@@ -1,5 +1,273 @@
 # @backcast/web
 
+## 0.12.0
+
+### Minor Changes
+
+- ac3a1d1: A chart's compared period is now a dashed line, so it reads as the comparison at a glance and not only by its paler colour. Charts in saved reports get a legend naming the days shown and the compared days, and the Overview chart's legend shows the dashed line too. `ChartLegend` in `@backcast/ui` draws the key.
+- 7c4c407: A HubSpot connector (ADR 0022), connected with a HubSpot service key or a private app's access token. It reads new contacts per day by lifecycle stage and original source, as counts with no contact data; and deals as records, replaced whole when they change and removed when HubSpot archives them. Marketing emails aren't loaded yet (#104). A HubSpot connection counts the brand's reporting days. New catalog metrics: `crm_contacts`, `deals_created`, `pipeline_created`, `deals_won`, `deals_lost`, `deals_closed`, `won_revenue`, `won_deals_with_amount`, `deal_win_rate` and `average_deal_size`. Migration 0042 adds `wh.crm_contact_daily`, `wh.crm_deals` and `wh.crm_pipelines`, and the `hubspot` platform app kind. A group-restated warehouse mapping can now upsert names into a dimension table, as window mappings do. See "HubSpot" in the connector docs.
+- 08a9c0a: A report module can carry a subtitle: one muted line under its title, such as where its numbers come from. A text module with only a heading and a subtitle starts a section, such as "Paid media" over "Google Ads and Meta Ads". The subtitle is optional, trimmed, and at most 160 characters.
+- 0a80e61: A saved report's line under its controls now says what its days are compared with, such as "Nov 1 – 30, 2026 compared with Oct 1 – 31, 2026", the days its modules were compared with, as the query API answered them. With no comparison, or when its modules differ, it names the days only.
+- 979225d: A chart by a breakdown can be drawn as a donut of each value's share of the whole, with a legend of values and shares; up to six slices, the rest summed as Other. Only for a metric that adds up; a rate draws as bars. Adds `donut` to `CHART_KINDS`, with `OVER_TIME_KINDS` and `MAX_DONUT_SLICES`.
+- 282735f: Saved reports can be duplicated: **Duplicate…** on a report makes a new, unpublished report from its draft, keeping its template and any lock, and opens it in the builder.
+- 95e3dad: A chart can be a funnel: two to four metrics as steps, each with its total for the days and its share of the step before (a ratio of the totals, only between counts). Adds `funnel` to `CHART_KINDS`; a funnel compiles to one total request.
+- 5238ea2: Report modules sit on a 12-column grid, with three new widths: two thirds, a quarter and a sixth, so up to six key numbers or small cards share a row on a wide screen. On a tablet a quarter is half the row and a sixth a third; on a phone every module is still full width. Reports saved with full, half or third widths look as before.
+- 15ca69a: In the report builder, a module can be dragged into place by its grip on a wide screen, with a line showing where it will land; Up and Down still reorder from the keyboard and on a phone. Adds a `grip` icon.
+- d9071e3: A saved report's module can be one to four rows tall on a wide screen, so shorter modules sit beside it; a tall chart over time grows to fill its rows.
+- dbfe811: A table by a breakdown can be a pivot: a column per day, week or month and one for each row's total, for one metric, with each period's total in the totals row. Adds `columns` to the table module and the `cells` and `column_totals` query roles; a pivot is never compared. Its CSV has the same grid.
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [ac3a1d1]
+- Updated dependencies [7c4c407]
+- Updated dependencies [08a9c0a]
+- Updated dependencies [979225d]
+- Updated dependencies [282735f]
+- Updated dependencies [95e3dad]
+- Updated dependencies [5238ea2]
+- Updated dependencies [15ca69a]
+- Updated dependencies [d9071e3]
+- Updated dependencies [dbfe811]
+- Updated dependencies [9c352eb]
+  - @backcast/db@0.12.0
+  - @backcast/connector-hubspot@0.12.0
+  - @backcast/ui@0.12.0
+  - @backcast/semantic@0.12.0
+  - @backcast/reporting@0.12.0
+  - @backcast/auth@0.12.0
+  - @backcast/demo@0.12.0
+  - @backcast/goals@0.12.0
+  - @backcast/plugin-api@0.12.0
+  - @backcast/connector-ga4@0.12.0
+  - @backcast/connector-gsc@0.12.0
+  - @backcast/connector-klaviyo@0.12.0
+  - @backcast/connector-merchant-center@0.12.0
+  - @backcast/plugins@0.12.0
+  - @backcast/ai@0.12.0
+  - @backcast/connectors-sdk@0.12.0
+  - @backcast/connector-choozle@0.12.0
+  - @backcast/connector-csv@0.12.0
+  - @backcast/connector-google-ads@0.12.0
+  - @backcast/connector-linkedin-ads@0.12.0
+  - @backcast/connector-meta-ads@0.12.0
+  - @backcast/connector-sheets@0.12.0
+  - @backcast/connector-shopify@0.12.0
+  - @backcast/connector-tiktok-ads@0.12.0
+  - @backcast/core@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- aa44345: The AI assistant's server side (ADR 0024): a turn runs the eight MCP read tools in process, as the person on one brand, plus an exact `compute` tool; every number in the answer is checked against the turn's queries, run again, and flagged when it doesn't trace; conversations are saved privately per person, with a usage row per answer, a rate of 30 questions in 10 minutes and the workspace's monthly token limit. The MCP read tools now take a reader rather than an API key (no change to what they answer), and the data marking moves to `@backcast/core`. Real-model evals run in a manual or nightly "AI evals" workflow when a key is set, never in PR CI.
+- 4449bb9: The AI assistant's chat, on every brand's new Assistant tab (ADR 0024). Ask about the brand's numbers. While it works, the chat lists each tool it reads, then shows the answer once its numbers are checked. Each answer is labelled as an AI draft with the model's name, marks any number that couldn't be checked against the data, and shows which tools ran with what input. Your conversations about the brand are private to you, and you can delete them. The assistant is no longer in preview: the `BACKCAST_AI` setting is gone, and the AI settings are always under Workspace > AI. A server that still sets `BACKCAST_AI` can leave it, since nothing reads it.
+- 0e198e6: AI provider settings for the assistant (ADR 0024), under Workspace > AI. Owners and admins pick a provider (Anthropic, OpenAI, Google Gemini, or any OpenAI-compatible endpoint, with Ollama and LM Studio presets), a model, an optional base URL and monthly token limit, and the workspace's own API key, then test the connection. The key is sealed with the workspace's key, bound to its provider and base URL, never shown again or logged; changing the provider or base URL needs the key again. Base URLs may reach your own network unless `BACKCAST_AI_PRIVATE_URLS=off`, and never a cloud metadata address. Migration 0040 adds the settings, conversation and usage tables. See "Set up the AI assistant" in the docs.
+- 1ecc637: A brand's pages move from a row of tabs into the menu. Under the workspace's links, a **Brand** switcher lists the workspace's brands you can open: type to narrow it, use the arrow keys and Enter, and land on the same page of the other brand (its Efforts from another brand's Efforts). Below it, a section headed with the brand's name lists its pages in three runs: results (Overview, Reports, Report), the work being measured (Efforts, Engagements), and setup (Conversions, Fields, Connections, Sharing, Settings). The phone menu has the same three parts, so a brand's pages no longer scroll sideways at 375 px.
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- a2c2cbe: Health lists a workspace's connections in a table, 25 to a page, instead of a card for each one. Last synced, the day it's complete through and the last error stay on the row. Load new data, Sync now, Backfill and Open connection sit in an Actions disclosure on the row, so a long list stays scannable and a phone still reaches every action.
+- df4016b: A host can offer report templates through the new `reportTemplates` service. They're checked like the workspace's own templates, listed after them under the host's library name in New report and Add tab, and left out if the host fails or takes longer than two seconds.
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+- 03a030b: A plugin's `start(core)` runs when the web app and each worker start, with `core.reports` bound to that plugin: it lists the reports made from its templates and proposes their new versions, one workspace at a time.
+- b9e60f0: The report builder saves the draft by itself, about a second after each edit and when you leave the page. **Discard draft** puts the draft back to the published version, and **History** lists every save and publish with **Restore**. When someone else saved the report first, saving stops and your changes stay on the page.
+- 2940440: Report builder behind `BACKCAST_REPORT_BUILDER=on`: make, edit, reorder and delete a saved report's controls, tabs and modules, with a metric picker over the catalog and custom metrics, and download any data module as CSV.
+- ed5637d: Saved reports: download any key numbers, chart or table module as CSV, for the view on screen, with exact decimals and text that a spreadsheet would run kept as text.
+- b874c5b: A Monthly report starter: the headline numbers against the month before and a year before, targets, and the first by day. The monthly report page gets **Save as a report** when the report builder is on, making a saved report from it set to that month.
+- f427b9b: Starter templates for saved reports: Summary, Site traffic, Paid media, Organic search, Email, Store sales and Leads, written per brand type. New report starts from all the starters that suit the brand, one starter, or blank, and Add tab can start a tab from a starter.
+- 943f60d: Reports made from a host's report template remember it, and a locked one keeps to it: the builder offers only the name and the controls' starting values, and owners and admins can Detach it. `hostServiceOwners` names the plugin behind each host service.
+- 67a5f7f: A report made from an unlocked template says when the template has a new version: Review changes lists what it would change, Use it puts it in the draft (keeping the report's starting values unless you choose the template's), and Keep mine leaves the draft. History names template updates and removed members.
+- da6d552: **Save as a template** in the report builder keeps a page or a whole report for anyone in the workspace to start from, with a name and what it's for. Saved templates show under **Your templates** in New report and Add tab, and on the Reports page, where owners and admins can edit and delete them.
+- d646386: Saved reports have a draft and published versions (migration 0044). Saving changes the draft; **Publish** in the builder makes it the next version, and the report's page shows the published version with its number, or the draft marked "Draft, not published" before the first publish. Every save and publish is kept in the report's history. Existing reports are published as version 1, so readers see what they saw before.
+
+  Upgrade: none. The migration publishes every existing report as version 1.
+
+- 0605047: Say when data retention removed the data (ADR 0025). With `BACKCAST_WH_RETENTION_MONTHS` set, a query whose range starts before the first day kept carries an additive `data_retention` warning (`months`, `removed_before`) in the API, MCP and the AI. Dashboards, reports, the report builder's tables and charts say "Removed by the data retention setting (N months)" instead of "No data" for a period entirely past the limit, with a note when a range reaches back past it. A target whose period is entirely past the limit says the same, and one partly past isn't judged, saying which days were removed (`data_retention` in MCP's `target_pacing`, with `retention_months` and `removed_before`).
+- f44c353: Share links are on for everyone (ADR 0020). The `BACKCAST_SHARE_LINKS` flag is gone: every brand
+  has a **Sharing** tab and a **Share** button on its Report and Overview, and links open their
+  read-only page.
+
+  Upgrade: share links are on for every workspace, with no setting to turn them off.
+  `BACKCAST_SHARE_LINKS` is now ignored, so you can remove it from your `.env`. Any member can make a
+  link; owners and admins see, copy and revoke every link to a brand, and members only their own.
+
+- bbdd92e: Sign-in limits now hold across several web replicas. Sign-in and sign-up attempts per address, failed sign-ins per account and confirmation emails count in a new `rate_limits` table, so two replicas behind a load balancer no longer give each visitor twice the allowance. The limits themselves are unchanged. Keys are stored as an HMAC made with `BACKCAST_AUTH_SECRET`, never as an address or email, and ended windows are deleted as new attempts arrive. Without a database the counts stay in memory, as before. A host plugin can count somewhere else with the new `rateLimiter` host service. Share link pages are still limited per process.
+
+  Upgrade: a new migration, 0048, which the `migrate` step applies. Nothing else to do.
+
+- 3109495: Until 2027-04-01, Connections and Health ask an owner or admin to reconnect a Shopify store whose sign-in still holds a non-expiring token that the next sync can't swap by itself: its app was removed, the connection is paused, or Shopify refused the swap. Signing in again keeps the connection and its history. A pasted token is left as it is.
+
+  Upgrade: nothing to do. Stores whose app is still on the Apps page move to expiring tokens on their next sync; reconnect any store the note names before 1 April 2027.
+
+- 38aaee8: The foot of the menu names the version running ("Backcast v0.10.0", or "Backcast dev" for a build from a checkout) and links its release notes on GitHub. Share links and other public pages don't show it.
+
+### Patch Changes
+
+- 78bdc53: Health: a row's actions open in a full-width row under it, so on a phone the table no longer scrolls sideways; the Actions button is a comfortable tap target; screen readers no longer repeat a connection's last error for every cell; and Sync now's answer comes in a toast, so closing the actions first doesn't lose it.
+- 6e6ed69: A Klaviyo connection's conversion metric can now be chosen. Owners and admins use **Conversion metric** on the connection to pick from the account's own metrics. Until now, an account without a "Placed Order" metric couldn't sync at all. Changing the metric reads the connection's history again. When such an account's sync is refused, its card links to the choice.
+
+  Upgrade: none.
+
+- c0f1c0d: The Monthly report starter says what it compares with now that whole months compare with the calendar month before: "the month before", not "the period before".
+- 349b9f0: Optional warehouse data retention (ADR 0025). `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS` keep the current month and the months before it, 13 or more; unset keeps everything, as before. Once a day the worker drops whole monthly partitions past each limit, through a narrow function only the system role may run (migration 0043), logging each one, and syncs hold a shared lock so it never drops a month being written. Loads never write a month past the limit, and never clear a report month raw can no longer refill. `backcast retention --dry-run` lists what would be dropped and drops nothing. The web app and worker refuse a value under 13 months and warn when report data keeps fewer than 25.
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [4449bb9]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [2723f17]
+- Updated dependencies [f8d9417]
+- Updated dependencies [df4016b]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [c0f1c0d]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b874c5b]
+- Updated dependencies [f427b9b]
+- Updated dependencies [943f60d]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [0605047]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+  - @backcast/ai@0.11.0
+  - @backcast/core@0.11.0
+  - @backcast/ui@0.11.0
+  - @backcast/connector-csv@0.11.0
+  - @backcast/connector-choozle@0.11.0
+  - @backcast/semantic@0.11.0
+  - @backcast/goals@0.11.0
+  - @backcast/auth@0.11.0
+  - @backcast/plugin-api@0.11.0
+  - @backcast/connector-klaviyo@0.11.0
+  - @backcast/connector-linkedin-ads@0.11.0
+  - @backcast/reporting@0.11.0
+  - @backcast/connector-shopify@0.11.0
+  - @backcast/demo@0.11.0
+  - @backcast/connector-sheets@0.11.0
+  - @backcast/connector-ga4@0.11.0
+  - @backcast/connector-gsc@0.11.0
+  - @backcast/connector-merchant-center@0.11.0
+  - @backcast/plugins@0.11.0
+  - @backcast/connectors-sdk@0.11.0
+  - @backcast/connector-google-ads@0.11.0
+  - @backcast/connector-meta-ads@0.11.0
+  - @backcast/connector-tiktok-ads@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- 5d22ed7: Show a saved report, behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). A brand gains a **Reports** tab
+  listing its saved reports. A report shows its tabs of key numbers, charts, tables, targets and text,
+  and its controls: interactive ones as pickers applied together and kept in the link, locked ones
+  as plain statements a link can't change. Targets are shared only unless the view includes internal
+  ones. `LineChart` takes a `kind`: `area` (as before), `line` or `bar`.
+- 5d6f9b8: Share links, groundwork: a `share_links` table (migration 0036) and the logic to make, copy, list, revoke and open a read-only link to a brand's monthly report or Overview. Links show shared targets only; a reader may change only the view's interactive controls (dates and comparison for these views). Nothing in the app makes or opens one yet.
+- 24ac8c3: Share links now open a page, in preview behind `BACKCAST_SHARE_LINKS=on`. The page shows a brand's report or Overview, read-only, to anyone with the link, with no account needed.
+
+  - It shows shared targets only, with **Powered by Backcast**.
+  - The reader can change only the month on a report, or the dates and comparison on the Overview.
+  - It prints in the light theme, and it's never cached or indexed.
+  - A revoked, expired or mistyped link gets one "doesn't work" page.
+  - Each address can open 60 shared pages a minute.
+
+- 2f66791: Share links, the team's side (in preview, behind `BACKCAST_SHARE_LINKS=on`): **Share** on a brand's
+  Report and Overview makes a read-only link, and a new **Sharing** tab lists a brand's links to copy
+  again or revoke. Owners and admins manage every link; members manage their own.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+- 9d70388: Self-hosters get an upgrade guide: the versioning policy, a backup and a pinned image tag before
+  each upgrade, step-by-step upgrades for Docker Compose, the all-in-one image and managed Postgres,
+  skipping versions, checking the result and going back. A new Upgrade notes page lists what each
+  version from 0.5.0 asks of an install. `/api/health` now also returns the running `version`, and
+  the image answers `backcast --version`.
+
+### Patch Changes
+
+- a466234: A connection with no login at all, like the demo workspace's, no longer says "Needs a login" on the Connections and Health pages, or shows under Health's "Needs a login" filter. Once it has data it says "Loaded", with a note that it doesn't sync, and MCP's `sync_status` reports its state as `loaded`. The banner and alert emails already never counted it as down, so now every screen agrees. A connection whose logins need signing in again still says "Needs a login".
+- 840e2ac: The quick start offers "Open the demo workspace" again. Its script gave `BACKCAST_DEMO=on` to the worker but not to the web app, so the demo loaded but nobody could open it. Both processes get it now. Pull the new quick start image and recreate the container with the same volume (`docker rm -f` it, then `docker run` again with the same `-v`): the demo already loaded stays, and nothing else changes. Docker Compose installs were never affected, since both services read `BACKCAST_DEMO` from the same `.env`.
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- d9f10c3: The sidebar's background and border now run the full height of every page. They used to stop one screen down: in full-page screenshots of long pages, and below a menu taller than the screen, whose foot couldn't be reached. The menu still stays in view as the page scrolls, and scrolls on its own when it's taller than the screen. The phone menu's panel keeps its background however long its menu is.
+- Updated dependencies [fd0182b]
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d22ed7]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/goals@0.10.0
+  - @backcast/core@0.10.0
+  - @backcast/semantic@0.10.0
+  - @backcast/connector-merchant-center@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/reporting@0.10.0
+  - @backcast/ui@0.10.0
+  - @backcast/connector-shopify@0.10.0
+  - @backcast/connector-tiktok-ads@0.10.0
+  - @backcast/demo@0.10.0
+  - @backcast/auth@0.10.0
+  - @backcast/plugin-api@0.10.0
+  - @backcast/connector-ga4@0.10.0
+  - @backcast/connector-gsc@0.10.0
+  - @backcast/connector-klaviyo@0.10.0
+  - @backcast/plugins@0.10.0
+  - @backcast/connectors-sdk@0.10.0
+  - @backcast/connector-csv@0.10.0
+  - @backcast/connector-google-ads@0.10.0
+  - @backcast/connector-meta-ads@0.10.0
+  - @backcast/connector-sheets@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

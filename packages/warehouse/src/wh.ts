@@ -4,6 +4,7 @@ import { and, asc, between, eq, gt, sql } from "drizzle-orm";
 import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { classifyLoadError, OUT_OF_RANGE } from "./errors.ts";
+import { floorsNow } from "./retention.ts";
 
 /**
  * A daily wh fact table: partitioned by month on `date`, one connection's rows per window. The
@@ -55,6 +56,12 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
   map: (row: Payload, ctx: MapContext) => Table["$inferInsert"][];
   /** Names the stream carries, upserted in the same transaction as the facts. */
   dimension?: WhDimension<Payload>;
+  /**
+   * For a period table (wh.ad_reach): the period this stream lands, which its rows carry in the
+   * table's `period` column. A load restates only that period's rows, so a platform's week stream
+   * and month stream share the table without clearing each other's.
+   */
+  period?: "week" | "month";
 }
 
 /**
@@ -64,12 +71,28 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
  * startup, and each mapping file's test does).
  */
 export function checkWhMappings(
-  mappings: readonly { provider: string; stream: string; table: PgTable }[],
+  mappings: readonly {
+    provider: string;
+    stream: string;
+    table: PgTable;
+    period?: string | undefined;
+  }[],
 ): void {
   const seen = new Map<string, string>();
   for (const m of mappings) {
     const { schema, name } = getTableConfig(m.table);
-    const key = `${m.provider}\u0000${schema ?? "public"}.${name}`;
+    // A period table's streams each name their period, and only a period table's do: a stream
+    // without one would clear every period's rows when it loads.
+    const periodTable = getTableConfig(m.table).columns.some((c) => c.name === "period");
+    if (periodTable !== (m.period !== undefined)) {
+      throw new Error(
+        periodTable
+          ? `${m.provider} ${m.stream} loads the period table ${schema ?? "public"}.${name} without naming its period`
+          : `${m.provider} ${m.stream} names a period, but ${schema ?? "public"}.${name} has none`,
+      );
+    }
+    // A period table takes one stream per provider and period.
+    const key = `${m.provider}\u0000${schema ?? "public"}.${name}\u0000${m.period ?? ""}`;
     const other = seen.get(key);
     if (other !== undefined) {
       throw new Error(
@@ -96,6 +119,12 @@ export interface LoadWhOptions<Payload = unknown, Table extends WhDailyTable = W
   runId: string;
   sourceTz: string;
   mapping: WhMapping<Payload, Table>;
+  /**
+   * The first day wh keeps (ADR 0025): the window is clipped to start there, and a window entirely
+   * before it loads nothing. Null keeps everything. Defaults to the later of the wh and
+   * raw limits' first days (loadFloors): a window raw can't refill is never cleared.
+   */
+  keepFrom?: string | null;
 }
 
 const INSERT_BATCH = 500;
@@ -109,14 +138,21 @@ const READ_PAGE = 5000;
  * from raw without calling the platform. Returns how many wh rows the window now holds.
  */
 export async function loadWh<Payload, Table extends WhDailyTable>(
-  opts: LoadWhOptions<Payload, Table>,
+  input: LoadWhOptions<Payload, Table>,
 ): Promise<number> {
-  const mapping = opts.mapping;
-  if (opts.window.from > opts.window.to) {
+  const mapping = input.mapping;
+  if (input.window.from > input.window.to) {
     throw new PermanentError(
-      `${opts.stream}: window ${opts.window.from} to ${opts.window.to} is backwards`,
+      `${input.stream}: window ${input.window.from} to ${input.window.to} is backwards`,
     );
   }
+  // Never a row for a month past the retention limit, so no dropped month comes back (ADR 0025).
+  const keep = input.keepFrom === undefined ? floorsNow().wh : input.keepFrom;
+  if (keep !== null && input.window.to < keep) return 0;
+  const opts =
+    keep !== null && input.window.from < keep
+      ? { ...input, window: { ...input.window, from: keep } }
+      : input;
   if (mapping.stream !== opts.stream) {
     throw new PermanentError(
       `the ${mapping.provider} mapping is for ${mapping.stream}, not ${opts.stream}`,
@@ -124,6 +160,13 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
   }
   const { schema, name } = getTableConfig(mapping.table);
   const qualified = `${schema ?? "public"}.${name}`;
+  const periodColumn = mapping.period
+    ? (mapping.table as unknown as { period?: PgColumn }).period
+    : undefined;
+  if (mapping.period && !periodColumn) {
+    throw new PermanentError(`${qualified} has no period column for ${mapping.stream}`);
+  }
+  const samePeriod = periodColumn && mapping.period ? eq(periodColumn, mapping.period) : undefined;
   const ctx: MapContext = {
     workspaceId: opts.workspaceId,
     connectionId: opts.connectionId,
@@ -159,6 +202,7 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
           and(
             eq(mapping.table.connectionId, opts.connectionId),
             between(mapping.table.date, opts.window.from, opts.window.to),
+            samePeriod,
           ),
         );
       let loaded = 0;
@@ -171,6 +215,7 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
           and(
             eq(mapping.table.connectionId, opts.connectionId),
             gt(mapping.table.date, opts.window.to),
+            samePeriod,
           ),
         )
         .limit(1);
@@ -263,6 +308,11 @@ function mapRow<Payload, Table extends WhDailyTable>(
         `the ${mapping.provider} ${opts.stream} mapping returned a row for another workspace or connection`,
       );
     }
+    if (mapping.period && r.period !== mapping.period) {
+      throw new ContractViolationError(
+        `the ${mapping.provider} ${opts.stream} mapping returned a ${String(r.period)} row for its ${mapping.period} stream`,
+      );
+    }
     if (typeof r.date !== "string" || r.date < opts.window.from || r.date > opts.window.to) {
       throw new ContractViolationError(
         `the ${mapping.provider} ${opts.stream} mapping dated a row ${String(r.date)}, outside ${opts.window.from} to ${opts.window.to}`,
@@ -277,7 +327,7 @@ function mapRow<Payload, Table extends WhDailyTable>(
  * row leaves out (null) keeps what the table holds. When the window is older than facts already
  * loaded, only names not yet known are added.
  */
-async function upsertDimension<Payload>(
+export async function upsertDimension<Payload>(
   tx: ScopedTx,
   dimension: WhDimension<Payload>,
   payloads: readonly Payload[],

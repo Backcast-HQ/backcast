@@ -71,6 +71,7 @@ const metadata = z.object({
           restateBy: z.string().optional(),
           quickWindowDays: z.int().min(1).optional(),
           fullWindowEveryHours: z.int().min(1).max(168).optional(),
+          everyHours: z.int().min(1).max(168).optional(),
           restatementWindowDays: z.int().min(1).max(366),
           reportingLagDays: z.int().min(0).max(30),
           backfillDays: z.int().min(1).max(3660),
@@ -99,6 +100,9 @@ const metadata = z.object({
         )
         .refine((s) => s.fullWindowEveryHours === undefined || s.quickWindowDays !== undefined, {
           message: "fullWindowEveryHours needs quickWindowDays",
+        })
+        .refine((s) => s.everyHours === undefined || s.quickWindowDays === undefined, {
+          message: "everyHours reads the full window every time, so it can't have quickWindowDays",
         }),
     )
     .min(1)

@@ -3,7 +3,7 @@ import { DEMO_BRAND_ID, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } fro
 import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Signing in with a platform, as far as the redirect to it. The e2e app runs with a fake Google
-// client (BACKCAST_GOOGLE_CLIENT_ID; see CI), and specs add fake Shopify apps and developer tokens
+// client (BACKCAST_GOOGLE_CLIENT_ID; see CI), and specs add fake Google clients and Shopify apps
 // to the workspace, so the buttons and start routes render; nothing here reaches a platform.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const START = `/api/connect/start`;

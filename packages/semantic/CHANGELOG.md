@@ -1,5 +1,105 @@
 # @backcast/semantic
 
+## 0.12.0
+
+### Minor Changes
+
+- 7c4c407: A HubSpot connector (ADR 0022), connected with a HubSpot service key or a private app's access token. It reads new contacts per day by lifecycle stage and original source, as counts with no contact data; and deals as records, replaced whole when they change and removed when HubSpot archives them. Marketing emails aren't loaded yet (#104). A HubSpot connection counts the brand's reporting days. New catalog metrics: `crm_contacts`, `deals_created`, `pipeline_created`, `deals_won`, `deals_lost`, `deals_closed`, `won_revenue`, `won_deals_with_amount`, `deal_win_rate` and `average_deal_size`. Migration 0042 adds `wh.crm_contact_daily`, `wh.crm_deals` and `wh.crm_pipelines`, and the `hubspot` platform app kind. A group-restated warehouse mapping can now upsert names into a dimension table, as window mappings do. See "HubSpot" in the connector docs.
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+  - @backcast/warehouse@0.12.0
+  - @backcast/core@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- 2723f17: A query over whole calendar months compares with whole calendar months: `previous_period` with the same number of months just before (October against September, not August 31 to September 30), and `previous_year` with the same months a year earlier. Other ranges still compare by days.
+
+  Upgrade: none. Saved comparisons of whole months now show the calendar month before.
+
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+- 6dbf5c3: Add paid ad engagement (ADR 0023): video views, likes, comments, shares, follows and the
+  platform's engagement total on each ad campaign day, from TikTok and LinkedIn, with cost per video
+  view, cost per paid engagement and paid engagement rate. Each rate counts spend and impressions
+  only on the rows that report its count. The upgrade fills history already synced from raw, with no
+  new reads from the platforms.
+- 0605047: Say when data retention removed the data (ADR 0025). With `BACKCAST_WH_RETENTION_MONTHS` set, a query whose range starts before the first day kept carries an additive `data_retention` warning (`months`, `removed_before`) in the API, MCP and the AI. Dashboards, reports, the report builder's tables and charts say "Removed by the data retention setting (N months)" instead of "No data" for a period entirely past the limit, with a note when a range reaches back past it. A target whose period is entirely past the limit says the same, and one partly past isn't judged, saying which days were removed (`data_retention` in MCP's `target_pacing`, with `retention_months` and `removed_before`).
+
+### Patch Changes
+
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [0605047]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+  - @backcast/core@0.11.0
+  - @backcast/warehouse@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- eb9a340: The query API groups and filters by two built-in breakdowns every brand has, `platform` and
+  `campaign_name`, beside custom dimensions, and `filter` also takes a list of up to five filters on
+  different dimensions, all of which must match (ADR 0019). Both are additive: a request that worked
+  before means the same.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/core@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/warehouse@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

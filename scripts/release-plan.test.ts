@@ -37,7 +37,7 @@ function commit(message: string) {
 //   init        0.0.0
 //   v0.1.0      0.1.0   tagged: predates nothing, sets the floor
 //   feature     0.1.0   (touches package.json, not the version)
-//   v0.2.0      0.2.0   untagged: the run that should have tagged it was cancelled
+//   v0.2.0      0.2.0   untagged: the run that should have tagged it was canceled
 //   side merge  0.2.0   (a merge commit whose second parent changed the file)
 //   v0.3.0      0.3.0   tagged
 //   v0.4.0      0.4.0   untagged: the current version
@@ -192,6 +192,10 @@ describe("release.mjs --dry-run", () => {
     );
     expect(out).toContain(`Release v0.2.0 at ${commits["0.2.0"]}\n`);
     expect(out).toContain(`Release v0.4.0 at ${commits["0.4.0"]} (latest)`);
+    // These commits were never pushed to GitHub, so CI either can't be read or has no run.
+    expect(out).toMatch(
+      new RegExp(`(Couldn't read CI|No CI run on a push to main) for ${commits["0.2.0"]}`),
+    );
     expect(out).toContain("Dry run: no tag or release created.");
     expect(git("ls-remote", "--tags", "--refs", "origin")).not.toContain("v0.2.0");
   });

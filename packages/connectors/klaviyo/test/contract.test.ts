@@ -11,7 +11,7 @@ import {
 } from "@backcast/connectors-sdk/testing";
 import { mappings } from "@backcast/warehouse";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { connector } from "../src/index.ts";
+import { connector, defaultConversionMetric, listKlaviyoMetrics } from "../src/index.ts";
 import recordings from "./fixtures/recordings.json" with { type: "json" };
 import { replay, type Exchange } from "./replay.ts";
 
@@ -132,6 +132,16 @@ describe("klaviyo accounts and logins", () => {
     expect(await loginIdentity(connector, { credentials, http, log, signal, reportUsage })).toBe(
       null,
     );
+  });
+
+  it("lists the account's metrics by name across pages, and finds Placed Order", async () => {
+    const metrics = await listKlaviyoMetrics(context());
+    expect(metrics).toEqual([
+      { id: "MtOpn1", name: "Opened Email", source: "Klaviyo" },
+      { id: "MtPlc1", name: "Placed Order", source: "Shopify" },
+    ]);
+    expect(defaultConversionMetric(metrics)?.id).toBe("MtPlc1");
+    expect(defaultConversionMetric(metrics.slice(0, 1))).toBeNull();
   });
 
   it("refuses a key that belongs to another account", async () => {

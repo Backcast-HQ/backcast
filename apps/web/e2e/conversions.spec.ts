@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { clearDemoPurchaseActions, DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import {
+  clearDemoLeadActions,
+  clearDemoPurchaseActions,
+  DEMO_BRAND_ID,
+  makeDemoAdmin,
+} from "./fixtures.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // The demo year ends 2026-11-30 and the app's today is 2026-12-15, so the default is November.
 const CONVERSIONS = `/w/demo/b/${DEMO_BRAND_ID}/conversions`;
@@ -11,9 +16,9 @@ test.beforeAll(async ({ request }) => {
   await makeDemoAdmin(request);
 });
 
-test("the Conversions tab breaks each account's conversions down by action", async ({ page }) => {
+test("the Conversions page breaks each account's conversions down by action", async ({ page }) => {
   await page.goto(`/w/demo/b/${DEMO_BRAND_ID}`);
-  await page.getByRole("link", { name: "Conversions", exact: true }).click();
+  await followMenuLink(page, "Conversions");
   await expect(page).toHaveURL(new RegExp(`${CONVERSIONS}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Conversions");
 
@@ -130,5 +135,40 @@ test("an admin chooses the purchase actions, and hears when two count the same p
     await expect(purchases).toContainText("No purchase actions chosen yet");
   } finally {
     await clearDemoPurchaseActions();
+  }
+});
+
+test("an admin chooses Google Ads lead actions, only on Google's rows", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "only one project changes the demo's choice");
+  await clearDemoLeadActions();
+  try {
+    await page.goto(CONVERSIONS);
+    const leads = page.getByRole("region", { name: "Google Ads leads" });
+    await expect(leads).toContainText("No Google Ads lead actions chosen");
+    // Meta's leads count by rule: its rows have no lead box.
+    const meta = page.getByRole("region", { name: /^Meta Ads:/ });
+    await expect(meta.getByRole("checkbox", { name: /^Count as a lead/ })).toHaveCount(0);
+
+    const google = page.getByRole("region", { name: /^Google Ads:/ });
+    await google.getByRole("checkbox", { name: "Count as a lead: Add to cart" }).check();
+    await page.getByRole("button", { name: "Save lead actions" }).click();
+    await expect(leads.getByRole("status")).toContainText("Saved.");
+    await expect(leads).toContainText("1 Google Ads action counts as ad leads");
+    await expect(
+      google.getByRole("rowheader", { name: /Count as a lead: Add to cart/ }),
+    ).toContainText("Counts as a lead");
+    await expectAccessible(page);
+    const dir = process.env.SCREENSHOT_DIR;
+    if (dir) {
+      await screenshot(page, info, "conversions-leads");
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.screenshot({ path: `${dir}/conversions-leads-phone.png`, fullPage: true });
+      await page.setViewportSize({ width: 1280, height: 900 });
+    }
+
+    await leads.getByRole("button", { name: "Clear the choice" }).click();
+    await expect(leads).toContainText("No Google Ads lead actions chosen");
+  } finally {
+    await clearDemoLeadActions();
   }
 });

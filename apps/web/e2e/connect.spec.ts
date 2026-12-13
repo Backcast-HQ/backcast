@@ -47,11 +47,35 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a pasted secret is never sent back, even when it's refused", async ({ page }, info) => {
   await page.goto(`${CONNECTIONS}/new?provider=shopify`);
-  const secret = "shpat_e2e-not-a-real-token";
+  const secret = "e2e-not-a-real-client-secret";
   // The paste form's field: with a Shopify app set, the sign-in form above has one too.
   const shop = page.locator("#field-shop");
   await shop.fill("Not A Domain");
-  await page.getByLabel("Admin API access token").fill(secret);
+  await page.getByLabel("Client ID").fill("e2e-client-id");
+  await page.getByLabel("Client secret").fill(secret);
+  await page.getByRole("button", { name: "Check and continue" }).click();
+  // Named before Shopify is asked.
+  await expect(page.locator("#form-error")).toContainText("Shop domain");
+  await expect(shop).toHaveValue("Not A Domain");
+  await expect(page.getByLabel("Client ID")).toHaveValue("e2e-client-id");
+  await expect(page.getByLabel("Client secret")).toHaveValue("");
+  expect(await page.content()).not.toContain(secret);
+  await expectAccessible(page);
+  await screenshot(page, info, "connect-refused");
+});
+
+test("an older custom app's token is pasted behind a disclosure", async ({ page }, info) => {
+  await page.goto(`${CONNECTIONS}/new?provider=shopify`);
+  const secret = "shpat_e2e-not-a-real-token";
+  const shop = page.locator("#field-shop");
+  const token = page.getByLabel("Admin API access token");
+  await expect(token).toBeHidden();
+  await page.getByText("I have a token from an older custom app").click();
+  await expect(token).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "connect-shopify-older-token");
+  await shop.fill("Not A Domain");
+  await token.fill(secret);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(page.locator("#form-error")).toContainText("Shop domain");
   // The shop domain comes back to be corrected; the token doesn't.
@@ -59,7 +83,7 @@ test("a pasted secret is never sent back, even when it's refused", async ({ page
   await expect(page.getByLabel("Admin API access token")).toHaveValue("");
   expect(await page.content()).not.toContain(secret);
   await expectAccessible(page);
-  await screenshot(page, info, "connect-refused");
+  await screenshot(page, info, "connect-refused-older-token");
 });
 
 test("an unknown platform is not found", async ({ page }) => {

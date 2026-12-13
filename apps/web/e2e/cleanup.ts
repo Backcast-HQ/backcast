@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { DEMO_WORKSPACE_ID } from "./fixtures.ts";
 import { E2E_USER } from "./support.ts";
 
 /** Slugs of the workspaces the create specs make start with this, so they can be removed. */
@@ -50,6 +51,63 @@ export async function makeMemberWorkspace(name: string): Promise<string | null> 
 }
 
 /**
+ * Makes a workspace the e2e user owns, for what only owners and admins see. Its slug, or null
+ * when there's no DATABASE_SYSTEM_URL to make it with.
+ */
+export async function makeOwnedWorkspace(name: string): Promise<string | null> {
+  const id = randomUUID();
+  const slug = `${CREATED_PREFIX}${name}`;
+  const done = await asSystem(async (client) => {
+    await client.query("begin");
+    await client.query("insert into workspaces (id, name, slug) values ($1, 'Owned', $2)", [
+      id,
+      slug,
+    ]);
+    await client.query(
+      `insert into memberships (workspace_id, user_id, role)
+       select $1, id, 'owner' from users where email = $2`,
+      [id, E2E_USER.email],
+    );
+    await client.query("commit");
+  });
+  return done ? slug : null;
+}
+
+/**
+ * Writes what the worker's update check would have found (migration 0058), or with null removes
+ * it. False when there's no system database URL.
+ */
+export async function setReleaseCheck(
+  check: { latest: string; security: string | null } | null,
+): Promise<boolean> {
+  return asSystem(async (client) => {
+    await client.query("delete from release_check");
+    if (check) {
+      await client.query(
+        `insert into release_check (checked_at, latest_version, security_version)
+         values (now(), $1, $2)`,
+        [check.latest, check.security],
+      );
+    }
+  });
+}
+
+/**
+ * Holds a lock on the update check's row, so the phone and desktop runs of a spec that writes it
+ * take turns. Returns what lets go, or null when there's no system database URL.
+ */
+export async function lockReleaseCheck(): Promise<(() => Promise<void>) | null> {
+  const url = systemUrl();
+  if (!url) return null;
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  await client.query("select pg_advisory_lock(hashtext('e2e:release_check'))");
+  return async () => {
+    await client.end();
+  };
+}
+
+/**
  * Like makeMemberWorkspace, with one brand in it. The e2e user is only a member. Null when there's
  * no system database URL to write with.
  */
@@ -67,6 +125,30 @@ export async function makeMemberBrand(
     ),
   );
   return done ? { slug, brandId } : null;
+}
+
+/**
+ * Like makeMemberWorkspace, with these brands in it, and an archived one the e2e user can't open
+ * any more. Null when there's no system database URL to write with.
+ */
+export async function makeMemberBrands(
+  name: string,
+  brands: readonly string[],
+  archived: string,
+): Promise<{ slug: string; ids: Record<string, string> } | null> {
+  const slug = await makeMemberWorkspace(name);
+  if (!slug) return null;
+  const ids = Object.fromEntries([...brands, archived].map((b) => [b, randomUUID()]));
+  const done = await asSystem(async (client) => {
+    for (const [brand, id] of Object.entries(ids)) {
+      await client.query(
+        `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency, archived_at)
+         select id, $2, $3, 'UTC', 'USD', $4 from workspaces where slug = $1`,
+        [slug, id, brand, brand === archived ? new Date() : null],
+      );
+    }
+  });
+  return done ? { slug, ids } : null;
 }
 
 // New for each run: the app counts verification emails per address for an hour, so a run that
@@ -119,19 +201,23 @@ export async function removeVerifyFixture(project: string): Promise<void> {
   });
 }
 
-/**
- * Runs `fn` as backcast_system, with DATABASE_SYSTEM_URL: from the environment (CI), else
- * apps/web/.env.local when the app under test is on this machine (a server elsewhere has a
- * database .env.local doesn't describe). False, without running `fn`, when there's no URL.
- */
-async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<boolean> {
+function systemUrl(): string | undefined {
   const envFile = fileURLToPath(new URL("../.env.local", import.meta.url));
   const base = process.env.E2E_BASE_URL;
   const local = !base || ["localhost", "127.0.0.1"].includes(new URL(base).hostname);
   if (!process.env.DATABASE_SYSTEM_URL && local && existsSync(envFile)) {
     process.loadEnvFile(envFile);
   }
-  const url = process.env.DATABASE_SYSTEM_URL;
+  return process.env.DATABASE_SYSTEM_URL;
+}
+
+/**
+ * Runs `fn` as backcast_system, with DATABASE_SYSTEM_URL: from the environment (CI), else
+ * apps/web/.env.local when the app under test is on this machine (a server elsewhere has a
+ * database .env.local doesn't describe). False, without running `fn`, when there's no URL.
+ */
+async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<boolean> {
+  const url = systemUrl();
   if (!url) return false;
   const client = new pg.Client({ connectionString: url });
   await client.connect();
@@ -167,4 +253,61 @@ export async function seedKeyEvents(brandId: string, names: readonly string[]): 
       );
     }
   });
+}
+
+/** The demo members the last-active spec adds, one pair per Playwright project. */
+export function activityFixture(project: string) {
+  return {
+    recent: { email: `e2e-active-${project}@example.com`, name: `Avery Active (${project})` },
+    never: { email: `e2e-never-${project}@example.com`, name: `Noor New (${project})` },
+  };
+}
+
+/**
+ * Adds two members to the demo workspace: one last active three days ago, one not yet. Removes any
+ * an earlier run left first. False when there's no DATABASE_SYSTEM_URL to write with.
+ */
+export async function addActivityFixture(project: string): Promise<boolean> {
+  await removeActivityFixture(project);
+  const { recent, never } = activityFixture(project);
+  return asSystem(async (client) => {
+    for (const [person, at] of [
+      [recent, "now() - interval '3 days 2 hours'"],
+      [never, "null"],
+    ] as const) {
+      const id = randomUUID();
+      await client.query("insert into users (id, email, name) values ($1, $2, $3)", [
+        id,
+        person.email,
+        person.name,
+      ]);
+      await client.query(
+        `insert into memberships (workspace_id, user_id, role, last_active_at)
+         values ($1, $2, 'member', ${at})`,
+        [DEMO_WORKSPACE_ID, id],
+      );
+    }
+  });
+}
+
+/** Removes the last-active spec's members, their memberships with them. */
+export async function removeActivityFixture(project: string): Promise<void> {
+  const { recent, never } = activityFixture(project);
+  await asSystem((client) =>
+    client.query("delete from users where email = any($1)", [[recent.email, never.email]]),
+  );
+}
+
+/** When the e2e user was last active in the demo workspace, or null. */
+export async function e2eLastActive(): Promise<Date | null> {
+  let at: Date | null = null;
+  await asSystem(async (client) => {
+    const { rows } = await client.query<{ at: Date | null }>(
+      `select m.last_active_at as at from memberships m join users u on u.id = m.user_id
+        where m.workspace_id = $1 and u.email = $2`,
+      [DEMO_WORKSPACE_ID, E2E_USER.email],
+    );
+    at = rows[0]?.at ?? null;
+  });
+  return at;
 }

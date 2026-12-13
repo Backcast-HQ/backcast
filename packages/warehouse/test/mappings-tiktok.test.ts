@@ -27,9 +27,11 @@ const report = (over = {}) => ({
   clicks: 143,
   spend: "87.425",
   currency: "USD",
-  // Kept in raw, not loaded: wh has no column for them yet.
   videoPlays: 900,
   likes: 12,
+  videoWatched2s: 610,
+  videoWatched6s: 320,
+  videoViewsP100: 95,
   ...over,
 });
 
@@ -51,7 +53,46 @@ describe("tiktok mappings", () => {
       spend: "87.425",
       conversions: null,
       conversionsValue: null,
+      // Engagement counts (ADR 0023); one the row doesn't carry is null, never zero.
+      videoViews: 900,
+      likes: 12,
+      comments: null,
+      shares: null,
+      follows: null,
+      engagements: null,
+      // Watch depth (ADR 0035).
+      videoViews2s: 610,
+      videoViews6s: 320,
+      // Landed before the quartiles were read: they fill on the next backfill.
+      videoP25: null,
+      videoP50: null,
+      videoP75: null,
+      videoP100: "95",
       runId: "run",
+    });
+  });
+
+  it("loads a row landed before the engagement counts with them null", () => {
+    const {
+      videoViews: _v,
+      videoPlays: _p,
+      likes: _l,
+      engagements: _e,
+      videoWatched2s: _2,
+      videoWatched6s: _6,
+      videoViewsP100: _100,
+      ...older
+    } = report() as Record<string, unknown>;
+    const [row] = mappings.tiktokCampaignReport.map(
+      mappings.tiktokCampaignReportDaily.parse(older),
+      ctx,
+    );
+    expect(row).toMatchObject({
+      videoViews: null,
+      likes: null,
+      engagements: null,
+      videoViews2s: null,
+      videoP100: null,
     });
   });
 
@@ -80,7 +121,7 @@ describe("tiktok mappings", () => {
 
   it("counts website purchases as purchases, and nothing else", () => {
     expect(mappings.tiktokActionCategory("complete_payment")).toBe("PURCHASE");
-    // Each ad group's optimisation event overlaps purchases: never counted as one.
+    // Each ad group's optimization event overlaps purchases: never counted as one.
     expect(mappings.tiktokActionCategory("conversion")).toBe("DEFAULT");
     expect(mappings.tiktokActionCategory("constructor")).toBe("DEFAULT");
     expect(mappings.tiktokActionName("complete_payment")).toBe("Purchases (website)");

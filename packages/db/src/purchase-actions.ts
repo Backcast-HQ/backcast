@@ -8,7 +8,13 @@ import { brands } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The providers whose conversion actions can count as purchases. */
-export const PURCHASE_ACTION_PROVIDERS = ["google-ads", "meta-ads", "tiktok-ads"] as const;
+export const PURCHASE_ACTION_PROVIDERS = [
+  "google-ads",
+  "meta-ads",
+  "tiktok-ads",
+  "linkedin-ads",
+  "choozle",
+] as const;
 /** More than any brand needs; it keeps one save bounded. */
 export const MAX_PURCHASE_ACTIONS = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

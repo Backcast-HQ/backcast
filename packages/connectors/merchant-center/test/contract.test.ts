@@ -93,7 +93,7 @@ describe("merchant center rows", () => {
     }
   });
 
-  it("cuts by offer with each offer's catalogue attributes", async () => {
+  it("cuts by offer with each offer's catalog attributes", async () => {
     const rows = await sync("product_daily");
     expect(rows).toHaveLength(4);
     expect(rows).toContainEqual(

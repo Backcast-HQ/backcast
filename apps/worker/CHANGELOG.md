@@ -1,5 +1,172 @@
 # @backcast/worker
 
+## 0.12.0
+
+### Minor Changes
+
+- 7c4c407: A HubSpot connector (ADR 0022), connected with a HubSpot service key or a private app's access token. It reads new contacts per day by lifecycle stage and original source, as counts with no contact data; and deals as records, replaced whole when they change and removed when HubSpot archives them. Marketing emails aren't loaded yet (#104). A HubSpot connection counts the brand's reporting days. New catalog metrics: `crm_contacts`, `deals_created`, `pipeline_created`, `deals_won`, `deals_lost`, `deals_closed`, `won_revenue`, `won_deals_with_amount`, `deal_win_rate` and `average_deal_size`. Migration 0042 adds `wh.crm_contact_daily`, `wh.crm_deals` and `wh.crm_pipelines`, and the `hubspot` platform app kind. A group-restated warehouse mapping can now upsert names into a dimension table, as window mappings do. See "HubSpot" in the connector docs.
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+  - @backcast/connector-hubspot@0.12.0
+  - @backcast/warehouse@0.12.0
+  - @backcast/demo@0.12.0
+  - @backcast/goals@0.12.0
+  - @backcast/plugin-api@0.12.0
+  - @backcast/connector-ga4@0.12.0
+  - @backcast/connector-gsc@0.12.0
+  - @backcast/connector-klaviyo@0.12.0
+  - @backcast/connector-merchant-center@0.12.0
+  - @backcast/plugins@0.12.0
+  - @backcast/connectors-sdk@0.12.0
+  - @backcast/connector-choozle@0.12.0
+  - @backcast/connector-csv@0.12.0
+  - @backcast/connector-google-ads@0.12.0
+  - @backcast/connector-linkedin-ads@0.12.0
+  - @backcast/connector-meta-ads@0.12.0
+  - @backcast/connector-sheets@0.12.0
+  - @backcast/connector-shopify@0.12.0
+  - @backcast/connector-tiktok-ads@0.12.0
+  - @backcast/core@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+- 03a030b: A plugin's `start(core)` runs when the web app and each worker start, with `core.reports` bound to that plugin: it lists the reports made from its templates and proposes their new versions, one workspace at a time.
+- 349b9f0: Optional warehouse data retention (ADR 0025). `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS` keep the current month and the months before it, 13 or more; unset keeps everything, as before. Once a day the worker drops whole monthly partitions past each limit, through a narrow function only the system role may run (migration 0043), logging each one, and syncs hold a shared lock so it never drops a month being written. Loads never write a month past the limit, and never clear a report month raw can no longer refill. `backcast retention --dry-run` lists what would be dropped and drops nothing. The web app and worker refuse a value under 13 months and warn when report data keeps fewer than 25.
+
+### Patch Changes
+
+- 854c3b5: A connection whose account the platform refuses to every login now says "The login no longer has access to this account." instead of "No login could reach the account. Sign in to the platform again." Signing in again never fixed it: the account's access does. When any of the logins needs signing in again, it still says so. The logins themselves stay working for their other accounts, as before.
+- e816ed0: A connection whose every login has spent its own call limit, such as a Meta user's (Meta's error 17), now shows **Waiting for quota** until the first limit resets, instead of **Failing** with "No login could reach the account. Sign in to the platform again." It waits for Meta's reset time, or an hour when Meta doesn't give one. If another of its logins needs signing in again, it still says so.
+- 971e8bd: The worker's database pools and advisory locks log through the worker's own logger, so a connection that ends is reported with `service: "worker"` rather than `service: "db"`.
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [df4016b]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [943f60d]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [0605047]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+  - @backcast/core@0.11.0
+  - @backcast/connector-csv@0.11.0
+  - @backcast/connector-choozle@0.11.0
+  - @backcast/warehouse@0.11.0
+  - @backcast/goals@0.11.0
+  - @backcast/plugin-api@0.11.0
+  - @backcast/connector-klaviyo@0.11.0
+  - @backcast/connector-linkedin-ads@0.11.0
+  - @backcast/connector-shopify@0.11.0
+  - @backcast/demo@0.11.0
+  - @backcast/connector-sheets@0.11.0
+  - @backcast/connector-ga4@0.11.0
+  - @backcast/connector-gsc@0.11.0
+  - @backcast/connector-merchant-center@0.11.0
+  - @backcast/plugins@0.11.0
+  - @backcast/connectors-sdk@0.11.0
+  - @backcast/connector-google-ads@0.11.0
+  - @backcast/connector-meta-ads@0.11.0
+  - @backcast/connector-tiktok-ads@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- Updated dependencies [fd0182b]
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/goals@0.10.0
+  - @backcast/core@0.10.0
+  - @backcast/connector-merchant-center@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/warehouse@0.10.0
+  - @backcast/connector-shopify@0.10.0
+  - @backcast/connector-tiktok-ads@0.10.0
+  - @backcast/demo@0.10.0
+  - @backcast/plugin-api@0.10.0
+  - @backcast/connector-ga4@0.10.0
+  - @backcast/connector-gsc@0.10.0
+  - @backcast/connector-klaviyo@0.10.0
+  - @backcast/plugins@0.10.0
+  - @backcast/connectors-sdk@0.10.0
+  - @backcast/connector-csv@0.10.0
+  - @backcast/connector-google-ads@0.10.0
+  - @backcast/connector-meta-ads@0.10.0
+  - @backcast/connector-sheets@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

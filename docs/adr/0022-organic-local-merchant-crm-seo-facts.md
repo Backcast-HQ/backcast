@@ -188,7 +188,7 @@ counters with no daily breakdown, so they're out of this ADR (open question 8).
   columns carry no `>= 0` check. LinkedIn writes no rows here yet.
 - `wh.social_account_snapshot` (snapshot): `date`, `account_id`, `followers`, `posts`. Dated the
   day read, not backfilled. The YouTube Data API rounds subscriber counts to three significant
-  figures, so YouTube's `followers` is labelled approximate; the connector PR checks whether the
+  figures, so YouTube's `followers` is labeled approximate; the connector PR checks whether the
   owner's grant reads an exact figure and drops the label if it does. LinkedIn's `networkSizes` is
   exact.
 
@@ -267,7 +267,7 @@ about. A person can link a post to an effort by hand once `effort_links.object_t
 **What it gives.** The Merchant API's `reports:search` with MerchantQL over
 `product_performance_view`: daily clicks, impressions, conversions and conversion value, by
 marketing method (`ORGANIC` free listings or `ADS` Shopping ads), customer country, and for the
-product cut, offer id and catalogue attributes. The Content API for Shopping shut down on August
+product cut, offer id and catalog attributes. The Content API for Shopping shut down on August
 18, 2026, so only the Merchant API is in scope.
 
 **Tables.**
@@ -299,7 +299,7 @@ product cut, offer id and catalogue attributes. The Content API for Shopping shu
 binds them: they're the same Shopping clicks Google Ads already reports, and binding them would
 count those twice. A query can still read them with a `marketing_method` filter.
 
-**Efforts.** None. Products are a catalogue, not campaigns. Shopping campaigns are already efforts
+**Efforts.** None. Products are a catalog, not campaigns. Shopping campaigns are already efforts
 through Google Ads.
 
 **Access for a self-hoster.** An OAuth client with the `content` scope (sensitive; same
@@ -536,3 +536,28 @@ soon as this ADR is accepted, because both reviews take weeks.
    values in two currencies; if it does, each currency is its own row, kept in its source currency
    and converted when read, instead of a sync that stops. A free listing row with no value from
    Google holds 0, like its conversions; Shopping and affiliate rows hold null.
+2. **HubSpot contacts table.** Settled answer 3 made contacts daily counts, so `wh.crm_contacts`
+   (record) is `wh.crm_contact_daily` instead: key (`connection_id`, `date`, `lifecycle_stage`,
+   `original_source`), `contacts bigint`, `source_tz`, restated for 60 days. There's no
+   `contact_key` or `became_customer_at`, and no weekly contacts-list job: counts hold no ids to
+   reconcile.
+3. **HubSpot days.** Settled answer 1 is met by giving a HubSpot connection the brand's reporting
+   zone when it's made, as Google Sheets does, so contacts are counted on the brand's days, not
+   the portal's. Deals are bucketed into the brand's zone at each load.
+   Brands can't change their zone today; if that comes, a HubSpot connection's counts move only
+   inside the restatement window.
+4. **HubSpot deletions.** Deals deleted or merged away land as tombstones from the CRM's archived
+   list on each sync, which keeps about 90 days and omits permanent deletes. Reconciling against
+   the full set of live ids is an SDK capability, tracked in
+   [#98](https://github.com/Backcast-HQ/backcast/issues/98).
+5. **HubSpot marketing emails not loaded yet.** The HubSpot connector reads contacts and deals
+   only. HubSpot's API doesn't document whether `counters.open` and `counters.click` count
+   recipients or events, or follow the portal's bot filtering, so they can't be summed with
+   Klaviyo's, and counting HubSpot's delivered alone would skew open and click rates. Marketing
+   emails wait on that definitions question, which ADR 0026 (proposed in
+   [#110](https://github.com/Backcast-HQ/backcast/pull/110)) takes up, and are tracked in
+   [#104](https://github.com/Backcast-HQ/backcast/issues/104).
+6. **HubSpot deals and retention.** `wh.crm_deals` is kept whole under ADR 0025's retention
+   (amended there): a deal counts on its creation day and closes months later. A deal's raw row is
+   dated by its last change, with its creation instant beside it, so raw's limit never drops a deal
+   that's still changing.

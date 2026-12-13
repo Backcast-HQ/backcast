@@ -26,7 +26,15 @@ import {
 
 export { detectDelimiter, parseCsv } from "./csv.ts";
 export { refuseUrl } from "./fetch.ts";
-export { isPublicAddress, PrivateAddressError, privateAllowed, replayHttp } from "./egress.ts";
+export {
+  guardedDispatcher,
+  isPublicAddress,
+  PrivateAddressError,
+  privateAddressIn,
+  privateAllowed,
+  replayHttp,
+  type AddressPolicy,
+} from "./egress.ts";
 export {
   addDecimal,
   mapColumns,

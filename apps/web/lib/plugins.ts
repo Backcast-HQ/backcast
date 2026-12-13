@@ -3,23 +3,46 @@
 // place the web app reads `@backcast/plugins`.
 import { lockActiveBrandCount, type MembershipRole, type ScopedTx } from "@backcast/db";
 import {
+  askHostTemplates,
+  hostServiceOwners,
   resolveHostServices,
   type BrandAllowance,
   type HostLink,
   type HostServices,
+  type HostTemplateBrand,
   type HostWorkspace,
   type SlugVerdict,
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
+import { e2ePlugins } from "./e2e-plugins.ts";
 import { safeLink, safeLinks } from "./host-links.ts";
+import { hostTemplateChoices, type TemplateChoice } from "./report-templates.ts";
 import { RESERVED_WORKSPACE_LABELS, sharedLabel, workspaceDomain } from "./workspace-hosts.ts";
 
 let services: HostServices | undefined;
 
+/**
+ * The plugins this build runs with, and in the browser checks a stand-in host (lib/e2e-plugins.ts),
+ * unless an installed plugin already adds workspace links: two would conflict.
+ */
+function installed() {
+  if (plugins.some((plugin) => plugin.services?.workspaceLinks)) return plugins;
+  return [...plugins, ...e2ePlugins()];
+}
+
 /** The host services, resolved once. Throws PluginConflictError if two plugins set one service. */
 export function hostServices(): HostServices {
-  services ??= resolveHostServices(plugins);
+  services ??= resolveHostServices(installed());
   return services;
+}
+
+/**
+ * The name of the plugin that lists report templates: what a report made from one records as its
+ * template's source, so the lock and the plugin's own lookups find it. Null with no such plugin.
+ */
+export function reportTemplatesSource(): string | null {
+  hostServices();
+  return hostServiceOwners(installed()).reportTemplates ?? null;
 }
 
 /**
@@ -82,4 +105,45 @@ export async function workspaceLinks(
     console.error("The host's workspaceLinks service failed:", error);
     return [];
   }
+}
+
+/**
+ * The report templates a host offers for the brand, checked: none without a reportTemplates
+ * service. It fails open: a host that throws or doesn't answer within REPORT_TEMPLATES_TIMEOUT_MS
+ * is logged and offers none, and a template that fails the checks is logged and left out, so the
+ * pickers always work.
+ */
+export async function hostReportTemplates(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+): Promise<TemplateChoice[]> {
+  const service = hostServices().reportTemplates;
+  if (!service) return [];
+  try {
+    const list = await askHostTemplates(
+      service,
+      { id: workspace.id, slug: workspace.slug },
+      { id: brand.id, businessType: brand.businessType },
+    );
+    const { choices, dropped } = hostTemplateChoices(list);
+    for (const t of dropped) {
+      console.error(`The host's report template "${t.id}" was left out: ${t.problems.join("; ")}`);
+    }
+    return choices;
+  } catch (error) {
+    console.error("The host's reportTemplates service failed:", error);
+    return [];
+  }
+}
+
+/**
+ * The host template a `host:` key names, asked for again so what's copied is the host's current
+ * version, never what a page listed earlier. Null when the host no longer offers it, or fails.
+ */
+export async function hostTemplateFor(
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+  key: string,
+): Promise<TemplateChoice | null> {
+  return (await hostReportTemplates(workspace, brand)).find((t) => t.key === key) ?? null;
 }

@@ -133,8 +133,17 @@ export const jobs = {
   }),
   /** Fetches the day's FX reference rates. Runs on a schedule. */
   fxRefresh: defineJob("fx.refresh", {}),
+  /** Asks GitHub for Backcast's newest releases (issue #192). Runs daily unless turned off. */
+  updateCheck: defineJob("update.check", {}),
   /** Deletes query log rows past their keeping time. Runs on a schedule. */
   queryLogsSweep: defineJob("query_logs.sweep", {}),
+  /**
+   * Ends operate-as sessions whose time or link ran out, and tells the host of each end (ADR
+   * 0030). Runs on a schedule.
+   */
+  operateAsSweep: defineJob("operate_as.sweep", {}),
+  /** Drops warehouse months past the retention settings (ADR 0025). Runs on a schedule. */
+  warehouseRetention: defineJob("warehouse.retention", {}),
   /** Carries out one recorded Shopify shop/redact request. */
   shopifyRedact: defineJob("shopify.redact", { workspaceId: z.uuid(), redactionId: z.uuid() }),
   /** Sends shopify.redact again for requests not yet done. Runs on a schedule. */

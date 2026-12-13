@@ -9,7 +9,7 @@ description: Read any brand's metrics, and their targets, with an API key.
 
 ## Make a key
 
-Open your workspace, then **API keys** in the menu (`/w/<workspace>/settings/api-keys`). Owners
+Open your workspace, then **Settings** in the menu and its **API keys** tab (`/w/<workspace>/settings/api-keys`). Owners
 and admins can make and revoke keys there; members see the list. Select **Make a key** beside
 the Keys heading.
 
@@ -49,22 +49,30 @@ stops it at once.
   one metric, added up across them, and since a sheet doesn't say what its numbers are in, a
   metric summed from more than one connection carries a `custom_metric_mixed_sources` warning
   naming them: check they count in the same currency or unit.
-- **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days.
+- **`from`, `to`**: inclusive days in the brand's reporting time zone, at most 1096 days. When the
+  install keeps report data for a limited time (see
+  [Keep data for a limited time](../get-started/self-hosting.mdx#keep-data-for-a-limited-time)) and
+  `from` is before the first day kept, the answer carries a `data_retention` warning with `months`
+  and `removed_before`: days before it were removed by that setting, so they have no rows. They're
+  not missing.
 - **`granularity`**: `day`, `week` (weeks start Monday), `month` or `total`.
 - **`revenue_scope`**: `whole_store` (default) or `attributed`. Attributed orders and revenue count
-  the conversion actions the brand chose as purchases on its **Conversions** tab; with none
+  the conversion actions the brand chose as purchases on its **Conversions** page; with none
   chosen they're `null` with an `unbound_metric` warning. When the chosen actions are on more
   than one ad platform, each metric that adds them up carries an `attribution_overlap` warning,
   since each platform credits itself.
 - **`revenue_basis`**: `net` (default) or `gross`, Shopify's gross sales before discounts and
   returns.
-- **`compare`**: `previous_period` or `previous_year`.
+- **`compare`**: `previous_period` or `previous_year`. When `from` to `to` is whole calendar
+  months (the 1st to a month's last day), `previous_period` is the same number of months just
+  before (October against September) and `previous_year` the same months a year earlier. Any
+  other range compares with as many days just before, or the same dates a year earlier.
 - **`targets`**: `true` to also get the targets set for these metrics.
 - **`group_by`**: `platform` (the connection's platform, such as `google-ads`), `campaign_name`
-  (the platform's campaign, by name), or a custom field's key, such as `channel`, to split each
-  period by its values. Each row then carries `dimensions`, such as
-  `{ "channel": "Paid search" }`; `null` is "(not set)": campaigns no rule gave a value, or with no
-  name.
+  (the platform's campaign, by name), a custom field's key, such as `channel`, or one of a
+  source's own breakdowns (below), to split each period by its values. Each row then carries
+  `dimensions`, such as `{ "channel": "Paid search" }`; `null` is "(not set)": campaigns no rule
+  gave a value, with no name, or a source's own "(not set)".
 - **`filter`**: `{ "dimension": "channel", "values": ["Paid search"] }` to count only rows whose
   dimension has one of those values (`null` for none). Send a list of up to five, each on a
   different dimension, and every one must match:
@@ -72,7 +80,127 @@ stops it at once.
 
 Every metric splits and filters by `platform`. Campaign names and custom fields are read from
 campaigns, so they split spend, impressions, clicks and the rates built from them (CTR, CPC, CPM).
-Any other metric comes back `null` with a `not_by_dimension` warning, never as an unsplit total.
+
+A source's own breakdowns split only that source's metrics:
+
+| Dimension                                                                                           | What it is                                                                            | Splits                                             |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `web.channel_group`                                                                                 | GA4's session default channel group, such as `Paid Search`                            | GA4 metrics, leads included                        |
+| `web.source`                                                                                        | GA4's session source, such as `google`                                                | GA4 metrics but leads                              |
+| `web.medium`                                                                                        | GA4's session medium, such as `cpc` or `(none)`                                       | GA4 metrics but leads                              |
+| `web.campaign`                                                                                      | GA4's session campaign: the UTM campaign, or the Google Ads campaign when auto-tagged | GA4 session metrics                                |
+| `web.device`                                                                                        | GA4's device category: `desktop`, `mobile`, `tablet`                                  | GA4 session metrics                                |
+| `web.new_vs_returning`                                                                              | `new` or `returning`                                                                  | GA4 session metrics                                |
+| `web.landing_page`                                                                                  | The page a session began on, without its query string                                 | GA4 session metrics                                |
+| `web.page`                                                                                          | A page's path, without its query string                                               | Page views, events, key events and engagement time |
+| `web.event_name`                                                                                    | GA4's event name, such as `purchase`                                                  | Events, key events and event value                 |
+| `web.item_name`                                                                                     | The product's name in GA4's ecommerce events                                          | GA4 item metrics                                   |
+| `web.item_brand`                                                                                    | The product's brand                                                                   | GA4 item metrics                                   |
+| `web.item_category`                                                                                 | The product's category                                                                | GA4 item metrics                                   |
+| `search.query`                                                                                      | The Search Console query                                                              | Search Console metrics                             |
+| `search.device`                                                                                     | Search Console's device: `DESKTOP`, `MOBILE`, `TABLET`                                | Search Console metrics                             |
+| `geo.country`                                                                                       | The country, as an ISO 3166-1 code such as `US`                                       | GA4 session metrics; Shopify orders, sales and AOV |
+| `geo.region`                                                                                        | The state or province, by name, such as `California`                                  | GA4 session metrics; Shopify orders, sales and AOV |
+| `product.title`                                                                                     | The Shopify product line's title as sold                                              | Shopify sales metrics                              |
+| `product.variant`                                                                                   | The variant's title, such as `12 oz / Ground`                                         | Shopify sales metrics                              |
+| `product.vendor`                                                                                    | The product's vendor                                                                  | Shopify sales metrics                              |
+| `product.type`                                                                                      | The product's type, as set on it now                                                  | Shopify sales metrics                              |
+| `product.sku`                                                                                       | The variant's SKU                                                                     | Shopify sales metrics                              |
+| `order.customer_type`                                                                               | `new` on a customer's first order, `returning` after                                  | Shopify orders and sales                           |
+| `order.sales_channel`                                                                               | The app the order came through, such as `Online Store`                                | Shopify orders and sales                           |
+| `order.discount_code`                                                                               | The order's first discount code                                                       | Shopify orders and sales                           |
+| `order.landing_page`                                                                                | The last visit's landing page, path only                                              | Shopify orders and sales                           |
+| `order.referring_site`                                                                              | The last visit's referrer, host only                                                  | Shopify orders and sales                           |
+| `order.visit_source`                                                                                | Shopify's name for the last visit's source, such as `google`                          | Shopify orders and sales                           |
+| `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term` | The last visit's UTM tags                                                             | Shopify orders and sales                           |
+| `customer.cohort`                                                                                   | The month (`YYYY-MM`) of the customer's first order                                   | Shopify orders and sales                           |
+
+Shopify sales metrics are revenue, gross sales, discounts, returns, taxes, shipping, total sales and
+units. Orders, average order value and units per order don't split by product: an order can hold several. Shipping,
+tips and fees have no product, so they fall under `null`. `order.` dimensions split orders and every
+Shopify sales metric, and are Shopify's own view of the last visit before an order, which differs
+from GA4's and the ad platforms'. An order with no online visit (most point of sale) has no customer
+type or visit, and falls under `null`. `customer.cohort` is `null` for an order with no customer, or whose customer's first order isn't loaded. Customers and returning customers count each customer once per period and group, never as the days' counts added up.
+
+Leads split by channel group but not by source or medium, because GA4's key events land by channel
+group only. GA4's breakdowns come from separate reports, so two that no one report holds (device
+and campaign, say) have no data together; campaign goes with source, medium and channel group, and
+device with new or returning and channel group. Sessions don't split by `web.page`: a session views
+many pages. GA4 metrics that are rows of their own (such as purchases) never split by
+`web.event_name`; read `event_count` or `key_events` by event name instead. Pages and landing pages
+add up to a little less than the site: Backcast keeps each day's 2,000 biggest and folds the rest,
+which no page includes; items work the same way, and split by nothing but their own three
+dimensions.
+
+GA4's users (`web_users`, `web_total_users`, `web_returning_users`) are people, and a person who
+visits on two days, or through two channels, is one user. Backcast keeps GA4's own count for
+each day, each Monday-to-Sunday week and each calendar month, and never adds them up: a row has a
+value only when it covers exactly one of those, and any other span (a partial week, the last 30
+days) comes back `null` with a `not_by_period` warning. Users split by `web.channel_group` only,
+and a filter that keeps more than one channel group's users is `not_by_dimension`. A brand with two
+GA4 properties adds their users together, as two sites' visitors. A `previous_year` comparison
+moves dates by a year, so a week compared with last year isn't a Monday-to-Sunday week and its
+users have no value: compare weeks with `previous_period`, or months with either. Search Console's queries add up to less than its total: it leaves out anonymized
+queries, and Backcast keeps each day's top queries and folds the rest, which no query group
+includes. A query by `search.query` and `search.device` together has no data, since queries land
+without a device. A breakdown by one of these that would answer more than 100,000 rows (periods times groups) is refused: queries by day over a long range can reach that, so filter them or ask by week, month or in total.
+
+A place comes from GA4 (where its sessions were) and Shopify (each order's shipping address, or its
+billing address when there's none), and is never finer than a state or province. Filter
+`geo.region` by a `geo.country` too: two countries can have regions of the same name. An unknown
+place is `null`. GA4 metrics split by place and by `web.channel_group` together (paid sessions by
+state, say), but not by source or medium. Shopify orders loaded before Backcast read places have
+none, so they count as `null` until the store's next full reload (see
+[Shopify](../connectors/shopify.mdx)).
+
+The ad platforms' own breakdowns split spend, impressions, clicks, video views and depth, Google's
+conversions and all conversions, the conversion actions (ad conversions, ad leads, link clicks,
+post engagements, appointments, and attributed orders and revenue), and the rates built on them:
+
+| Dimension           | What it is                                                 | Platforms                          |
+| ------------------- | ---------------------------------------------------------- | ---------------------------------- |
+| `ad.ad_group`       | Ad group, ad set or Performance Max asset group, by name   | Google Ads, Meta, TikTok, Choozle  |
+| `ad.ad`             | Ad or creative, by name                                    | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.ad_type`        | The ad's format, such as `RESPONSIVE_SEARCH_AD` or `VIDEO` | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.landing_page`   | The page the ad links to, without its query string         | Google Ads, Meta, TikTok, LinkedIn |
+| `ad.device`         | `MOBILE`, `DESKTOP`, `TABLET`, `CONNECTED_TV` or `OTHER`   | Google Ads, Meta                   |
+| `ad.keyword`        | Keyword text                                               | Google Ads                         |
+| `ad.match_type`     | The keyword's, or the search term's, match type            | Google Ads                         |
+| `ad.search_term`    | What people searched                                       | Google Ads                         |
+| `ad.campaign_group` | LinkedIn's campaign group                                  | LinkedIn                           |
+
+Ad groups and ads with the same name, on one platform or several, are one row. A platform a
+breakdown doesn't cover is left out of the values, not shown as "(not set)", and the
+`not_by_dimension` warning names it in `platform`: spend by `ad.keyword` for a brand on Google Ads
+and Meta is Google's keywords, with a warning that Meta's spend isn't in it. Search terms add up
+to less than the total: Google leaves out rare ones, and Backcast keeps each ad group's top terms
+a day and folds the rest, which no term includes. `ad.device` and `ad.search_term` together have
+no data. `ad.campaign_group` is a campaign's own, like its name: other platforms' campaigns are
+"(not set)" rather than left out. Only the metrics above split by these: paid engagement,
+view-through conversions and cart revenue answer null by them.
+
+Conversion actions split by ad group on Google Ads (the brand's chosen actions), Meta, TikTok and
+Choozle, by ad on Meta, TikTok and LinkedIn, and by device on Meta; Google's own conversions split
+by every breakdown above. An ad group, ad or device that spent and recorded none of an action is 0,
+not missing. Other platforms are left out with a warning naming them, as above: ad conversions by
+`ad.device` are Google's and Meta's, with a warning for TikTok, and by `ad.keyword` are Google's
+alone. LinkedIn's link clicks are its own column, with no breakdown, so they're left out of link
+clicks by any of these.
+
+Any metric whose source lacks a dimension the request groups or filters by comes back `null` with
+a `not_by_dimension` warning, never as an unsplit total or 0.
+
+`reach` and `frequency` (impressions per person reached) come from Meta, TikTok, LinkedIn and
+Google Ads per Monday-to-Sunday week and per calendar month, and can't be added up: the same person
+counts once in a week but could count in every day of it, in several campaigns, or on two
+platforms. A row has a value only when it covers exactly one stored week or month (ask by `week` or
+`month`, or for one such range in total) of one ad account, or of one campaign when you split or
+filter by campaign. Anything wider is `null` with a `not_by_period` warning that names the periods
+stored. The current week or month, asked whole, answers with reach so far. Google gives reach per
+campaign only, so it answers by campaign. An account total also needs every ad account in the row
+to report reach: one that ran ads with none (Choozle, or Google's search campaigns) leaves it
+`null`. A comparison answers reach only where its shifted rows are whole weeks or months too: compare
+whole past months, or whole past weeks with `previous_period`.
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.

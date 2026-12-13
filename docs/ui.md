@@ -29,6 +29,12 @@ those names, never raw hex, so dark mode follows.
   screen for six seconds (longer while the pointer is on it) in a polite live region. Forms in a
   `<details>` use `useDone` (`lib/use-done.ts`): on success it shows the toast, closes the
   disclosure and puts focus back on its summary. Errors stay in the form, as a danger `Alert`.
+- Every select is `Select` from `@backcast/ui`: still a native `<select>` (phones keep their own
+  picker, forms post it as ever), with the browser's arrow off and the kit's chevron drawn 12 px
+  from the right edge, room left for it (`pr-9`), and `Input`'s focus ring, red border under
+  `aria-invalid` and a sunken, muted look when disabled. `className` sizes the box,
+  `selectClassName` styles the control. Don't write a bare `<select>` in `apps/web`.
+  `e2e/select.spec.ts` checks the chevron's place: `docs/screenshots/select-*`.
 - Charts read `--chart-line`, `--chart-area`, `--chart-grid` and `--viz-1` to `--viz-6`.
 
 ## Theme
@@ -37,15 +43,96 @@ People pick light or dark with the toggle at the foot of the menu; with no choic
 setting decides. The choice is kept in `localStorage`, and a small inline script in the root
 layout applies it before the first paint.
 
+Under the toggle, signed-in pages show the running version in muted mono, "Backcast v0.10.0" or
+"Backcast dev", linking that release on GitHub or the releases list (`versionLink` in
+`lib/version.ts`, from `BACKCAST_VERSION` as `/api/health` reads it). Share links don't.
+
+## A brand's theme
+
+A brand can have an accent color (ADR 0029, `brands.accent_color`, migration 0057), chosen in its
+Settings' **Theme** card (`components/brand-theme-form.tsx`): eight presets or a custom hex. Spruce
+stores null. `@backcast/branding` derives the tokens from it for light and dark, re-hued from
+Contour's and checked to AA, plus a chart palette picked to stay apart with color blindness.
+`BrandTheme` (`components/brand-theme.tsx`) writes them as a plain `<style>` scoped to
+`:root:not(.dark)` and `:root.dark`, from the brand's layout (`w/[slug]/b/[brandId]/layout.tsx`)
+and from `SharedFrame`, so the brand's pages, menu included, and its share links wear it, and the
+workspace's own pages don't. Keep it a plain `<style>` with no `href` or `precedence`: React would
+hoist that and keep it after the brand's pages unmount. A theme never touches the target, status
+or `--brand` (Backcast's wordmark) tokens. Screens: `docs/screenshots/brand-theme-*`.
+
+A brand's logo is in `brand_logos` (migration 0057), set in the Settings' **Logo** card
+(`components/brand-logo-form.tsx`, `saveBrandLogo` and `removeLogo`). `lib/logo-file.ts` checks the
+upload by its bytes: PNG, JPEG or WebP, not animated, at most 512 KB, 32 to 4096 pixels a side;
+SVG is refused. `BrandSummary.logo` is the logo's SHA-256, and `logoUrl` makes the team's URL from
+it, `<brand>/logo/<sha256>`, served immutable; a share link's page loads `/r/<token>/logo`, which
+checks the token and is never stored. Both send `nosniff`, a sandboxing CSP and
+`Cross-Origin-Resource-Policy: same-origin` (`lib/logo-response.ts`). `BrandTile` shows the logo, or
+the initials without one, in the brand switcher and the Brands list; `SharedFrame` shows it in its
+header. Screens: `docs/screenshots/brand-logo-*`.
+
 ## Layout
 
 Design at 375 px wide first. Below 1024 px the shell is a top bar with a menu button that opens a
 modal panel; from 1024 px the same menu is a sidebar.
 
+The menu has three parts, the same in the sidebar and the phone panel:
+
+1. **The workspace.** Its tile (`components/workspace-switcher.tsx`) and its pages: Brands, Health
+   and Settings, then any host links (`lib/workspace-nav.ts`). Brands isn't lit on a brand's
+   pages, where the brand's own section is. Settings is lit on every settings page (see
+   [Settings](#settings)).
+2. **Brand**: the switcher (`components/brand-switcher.tsx`). A button shows the brand open, or
+   **Choose a brand** on the workspace's own pages; it opens a search box (an ARIA combobox) over a
+   listbox of the workspace's brands, with no link to the whole list: the workspace's Brands link
+   above is that list, so the panel doesn't repeat it. Type to narrow (any part of the name, any
+   case or accent), arrow keys to move, Enter to open, Escape to close (it closes the list, not the
+   phone menu). The brands are `listBrands` under RLS, read in the workspace's layout,
+   so it lists only brands the person can open. Choosing one keeps the page: from a brand's Efforts
+   to the other's Efforts, from one engagement or saved report to the other brand's list, and
+   otherwise to its Overview (`switchBrandHref` in `lib/brand-nav.ts`).
+3. **The brand open**, headed with its name, on its pages only: Overview, Reports,
+   Assistant; Efforts, Engagements; Conversions, Fields, Connections,
+   Settings. Nine links in one run are hard to scan, so they're three, split by a rule: the
+   brand's results, the work being measured, and how it's set up. No second tier of headings: the
+   brand's name is the section's.
+
+The brand open is the one in the URL; nothing else remembers it, so any link to a brand's page
+shows that brand. A brand page's heading carries the brand's name over the page's, so the page
+says where you are without the menu open. There are no breadcrumbs. Screens:
+`docs/screenshots/brand-menu-*` and `brand-switcher-*`.
+
+The workspace's tile is a card whose headline is the workspace's name, in Schibsted at 15 px,
+using the card's full width under a small row of its initials, **Workspace** and an up-down
+chevron. A long name wraps to two lines, then ends in an ellipsis, with the whole name in the
+name's title (not the link's, so a screen reader doesn't hear it twice). Nothing in it
+overflows: the sidebar is 232 px at every width from 1024 px, and the phone menu up to 320 px.
+The whole card links to the workspace list, to switch or create a workspace, and its accessible
+name ends "(switch workspace)", or "(workspace list)" with only one.
+`e2e/workspace-card.create.spec.ts` checks it with "Northwind Outdoor Supply Company", a longer
+name and one long word: `docs/screenshots/workspace-card-*`.
+
+The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
+`bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it
+sticks to the top of the viewport and scrolls on its own when it's taller than the screen. The
+phone panel is at least the dialog's height and grows with its menu, so a menu taller than the
+screen scrolls on the same background. `e2e/shell.spec.ts` checks both on the demo's Efforts page,
+many screens long: `docs/screenshots/shell-long-*` and `shell-menu-long-*`.
+
 A hosted deployment can add links to the end of a workspace's menu (the `workspaceLinks` host
 service, `lib/workspace-nav.ts`). They're plain links, never the current page, and only paths or
 http(s) URLs get through (`lib/host-links.ts`). A host's refusal on a form (`brandAllowance`) shows
 in the form's danger `Alert`, with the host's link after the reason.
+
+Owners and admins see a newer Backcast release above every page of a workspace
+(`components/update-banner.tsx`, from `lib/update-notice.ts`): the worker's daily check keeps what
+GitHub said in `release_check`, read with the system role, and it's compared with
+`BACKCAST_VERSION`. An ordinary release is an `info` `Alert`, "Backcast 0.13.0 is available. You're
+on 0.12.0.", with the release notes and upgrade guide, and **Dismiss** hides it until the next
+version. When any release newer than the running one fixes security issues it's a `warning`
+`Alert` whose only button is **Remind me tomorrow**. Both choices are cookies, read on the server so
+a hidden notice never flashes. Members never see it; with `BACKCAST_UPDATE_CHECK=off`, a dev build,
+or no check yet, nobody does. The browser checks pin the running version with
+`BACKCAST_E2E_VERSION` (outside production only): `docs/screenshots/update-notice-*`.
 
 A workspace a host has made read only (`workspaceAccess`) shows the host's message as a `warning`
 `Alert` above every page (`components/read-only-banner.tsx`), with its link after the message.
@@ -111,8 +198,14 @@ memberships, the second runs `fn` through `withMember` from `@backcast/db`, whic
 again inside the same transaction before anything is read. A workspace someone doesn't belong to
 is a 404, the same as one that doesn't exist.
 
-With `BACKCAST_DEMO=on`, someone with no workspaces sees "Open the demo workspace", which adds them
-to it as a member. Its data is invented, so anyone signed in may look.
+With `BACKCAST_DEMO=on` and the demo loaded, anyone signed in who isn't in it yet sees "Open the
+demo workspace" on the workspace list: in the empty state with no workspaces, and beside "Create a
+workspace" otherwise (the workspace card leads there). It adds them to it as a member and opens it;
+someone already in it keeps their role (`offersDemo` in `lib/demo.ts`, the `openDemo` action). Its
+data is invented, so anyone signed in may look. People aren't: a member of the demo (not its
+owners or admins) sees only their own row on Members, and "Demo member" where the reports list,
+a report's History or a conflict message would name who saved (`lib/demo-privacy.ts`). The API
+and MCP tools return no one's name or email. Screens: `docs/screenshots/workspaces-demo-offer-*`.
 
 **Creating a workspace.** Anyone signed in can create one at `/workspaces/new`, linked from the
 workspace list and its empty state. It takes a name and an address (the slug in `/w/<slug>`:
@@ -138,30 +231,38 @@ transaction, and RLS refuses a brand for any workspace but the one the transacti
 
 ## Brand report
 
-`/w/<slug>/b/<brand id>/report?month=YYYY-MM&internal=1`: one complete month (default: the last), from `lib/report-data.ts`. A Results table (the brand type's tiles, each against the month before and the same month a year before, the change in words), Targets (engagements that ran that month, each target with its progress as of the month's last day), and the first bound tile by day. Shared targets only unless `internal=1`, when internal ones show with an **Internal** badge. The month and internal choice are a GET form; **Print or save as PDF** calls `window.print()`. `print:hidden` drops the app's header, sidebar, brand tabs and the controls. The table region is focusable for sideways scrolling on a phone.
+The monthly report page is gone (#185): `/w/<slug>/b/<brand id>/report` redirects to the brand's
+saved reports, where it's the Monthly report starter. Its body (`components/report-body.tsx`,
+`lib/report-data.ts`) still renders brand report share links made before, at `/r/<token>`.
 
 ## Sharing
 
-`/w/<slug>/b/<brand id>/sharing`, behind `BACKCAST_SHARE_LINKS=on` (`lib/share-link-forms.ts`; off
-by default: without it the tab is hidden, and the page and the actions 404, though a read-only
-workspace refuses a create before the flag is checked): a brand's read-only share
-links (ADR 0020), from `loadShareLinks` in `lib/share-links.ts`. Owners and admins see every link; a
-member sees their own. One card per link, live ones first: the label, a state badge (Live, Expired,
+Share links (ADR 0020) are made from a saved report's page: **Share** in its header
+(`components/share-link-dialog.tsx`) says what the link shows (the report as last published, every
+page), or, for a report with no published version, asks to publish it first and offers no form. A
+label and an optional last day (min today) follow. After **Make link** the dialog locks (only
+**Done** closes it) and shows the address with **Copy link**, and **Share links** in its text closes
+it and moves focus to the list's heading. Creating is a write, so a read-only workspace refuses it;
+copying and revoking aren't, so they still work there.
+
+The report's page lists its own links under **Share links**, from `loadShareLinks` in
+`lib/share-links.ts`: owners and admins see every link, a member their own. One card per link
+(`components/share-link-card.tsx`), live ones first: the label, a state badge (Live, Expired,
 Revoked), what it shows, who made it and when, its last day in the brand's time zone, and how often
 it's been opened. A live link has **Copy link** (`components/share-link-copy.tsx`), which fetches
 the address from its sealed copy only when pressed, never with the page, and shows it to select by
-hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button.
+hand if the clipboard refuses; and **Revoke…**, a disclosure with the confirming button. Shared,
+the report renders through `components/reports/saved-report-body.tsx`, the same body as the team's
+page, without the internal targets switch or CSV downloads.
 
-**Share** (`components/share-link-dialog.tsx`) sits in the Report's control row and beside the
-Overview's. Its dialog makes a link to the view on screen: from the report, the latest complete
-month or the one shown; from the Overview, the dates, comparison and metric shown. A label and an
-optional last day (min today) follow. After **Make link** the dialog locks (only **Done** closes
-it) and shows the address with **Copy link**. Creating is a write, so a read-only workspace refuses
-it; copying and revoking aren't, so they still work there.
+Brand links (the monthly report and the Overview) can't be made any more: the Overview has no
+Share, the form takes only saved reports, and the brand's Sharing tab is gone
+(`/w/<slug>/b/<brand id>/sharing` redirects to Reports). Those made before are listed, live ones first, under
+**Older brand links** on the Reports page, the same cards, until revoked.
 
 ## Shared page
 
-`/r/<token>`, outside the app's layout, behind the same flag: a share link's view for anyone with
+`/r/<token>`, outside the app's layout: a share link's view for anyone with
 the link (ADR 0020). `openShareLink` in `lib/shared-view.ts` checks the token as the system role,
 then reads the view in the link's workspace as the `shared` reader and counts the visit; the title
 and the page share one read (React `cache`). `components/shared-frame.tsx` is the frame: the
@@ -180,16 +281,21 @@ too. It prints in light (`PrintInLight`).
 
 ## Saved reports
 
-Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`listReports`); `/reports/<id>?tab=<tab id>&c=<json>&internal=1` shows one. The page reads the stored definition with `readDefinition`, keeps only the URL picks `readControlValues` allows (interactive controls, each in its shape), and runs the open tab with `runReportTab` in `lib/report-run.ts`: each module compiled to query API requests, each distinct request once through `runQuery` in the caller's transaction. A refused request fails only its modules, shown as a warning in the card; a module that no longer parses is a card naming the problem.
+ADR 0019. `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`listReports`); `/reports/<id>?tab=<tab id>&c=<json>&internal=1` shows one. The page reads the stored definition with `readDefinition`, keeps only the URL picks `readControlValues` allows (interactive controls, each in its shape), and runs the open tab with `runReportTab` in `lib/report-run.ts`: each module compiled to query API requests, each distinct request once through `runQuery` in the caller's transaction. A refused request fails only its modules, shown as a warning in the card; a module that no longer parses is a card naming the problem.
 
 - **Controls** (`components/reports/report-controls-bar.tsx`). Interactive controls are one form applied with **Apply**, so a pick is one navigation and one `c`; locked ones are a plain list ("Campaign: All"). A filter is a disclosure of checkboxes with 40px rows, listing the values `filterChoices` reads under the report's locked filters, plus any picked value the data no longer has so it can be cleared. A custom range shows two date inputs.
-- **Grid**. One column below 640 px; from there six columns, modules `full`, `half` or `third` of the row, in tab order.
-- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis; a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). Tables put the change under each value and a totals row from its own request in `tfoot`; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML.
-- Report tabs are links (`?tab=`) styled like the brand tabs and keep `c` and `internal`. Prints like the monthly report.
+- **Range line**. Under the controls bar: the report's days, then "compared with" and the compared days (`comparedDays` in `lib/report-view.ts`: the `compare_range` the open tab's modules that follow the report's dates and comparison were answered with, so a cut for incomplete days shows; left out when those modules differ or none compared), then the currency and time zone in `text-muted`. Nothing about comparison with **No comparison**.
+- **Grid**. One column below 640 px; from there twelve columns, modules `full` (12), `two_thirds` (8), `half` (6), `third` (4), `quarter` (3) or `sixth` (2) of the row, except that below 1024 px a `quarter` spans 6 and a `sixth` 4, so nothing is narrower than a third on a tablet, in tab order. A module's `height` (1 to 4) spans that many grid rows from 640 px (`sm:row-span-N`), so shorter modules flow beside it; a tall chart over time's `LineChart` grows to fill them (at least its one-row 224 px, size-contained so its drawn height never holds rows open); breakdown bars, key numbers, tables and targets keep their size, with space below. The builder's module line adds "N rows tall" past one.
+- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. A `scorecard` (one metric, compiled as key numbers) is a single `KpiTile` with no `Card` around it, in a `section` named by its title (default the metric's name, which is also the tile's label); its subtitle, trend line, target and days ("Nov 1 – 30, 2026 · vs Oct 1 – 31, 2026", pushed to the bottom) sit inside the tile, which fills a tall row. It has no CSV link. With a note or an error it falls back to a card that says so. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis, the compared period a dashed `--muted` line (paler bars for `bar`) keyed by `ChartLegend` (the module's days, then the compared days; the Overview chart uses the same legend); a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). A breakdown drawn as a `donut` is a server-drawn SVG ring (`Donut`, slices from `donutSlices` in `lib/report-view.ts`): one hue, `--chart-line` at falling opacity, largest first, "Other" in `--muted`, a hairline gap between slices, `print-color-adjust: exact`; the legend beside it (below on a phone) gives each value in mono, its change in words under its name as bars do, and its share, and the ring's `aria-label` reads the shares. Up to `MAX_DONUT_SLICES` (6) slices; past the limit the smallest are one "Other", so the shares come to the whole. Only a metric `canShare` allows (a sum that adds across values) draws as a donut; a rate or a non-additive measure falls back to bars. Its CSV holds every value, exact, not the drawn "Other" sum; switching Draw as to Donut drops a limit outside 2 to 6, and changing the breakdown keeps the donut. Values at zero or below, or with no data, get no slice and are counted under the legend. The editor's **Draw as** select appears with a breakdown. A `map` (Draw as: Map, offered only by `geo.country` or `geo.region`; one metric, no limit) is `PlaceMap` over `MapChart` in `@backcast/ui` on ECharts: places from `mapPlaces` in `lib/report-view.ts`, each place's color computed on a scale from zero (a 35% tint of `--viz-1` over `--surface`) to the most drawn (`--viz-1`), a place with no data `--sunken`, borders `--surface`, a hovered place keeping its color under a `--text` border, and an HTML key under it (the ends in mono, and **No data**); a place the outline has no shape for (a small country at 1:110m) is named under the map and left out of the scale; a map that can't load its outline says so and points at the table; by region it draws US states (compile adds a `geo.country` = `US` filter, which counts toward the query's five filters), by country the world. Its outlines are GeoJSON in `apps/web/public/geo` (`pnpm --filter @backcast/ui build:maps`, checked by `packages/ui/test/maps.test.ts`; attributions in its `NOTICE.txt`), fetched once per page on a map's first draw (`EChart`'s `map`), outside the proxy (`geo/` in its matcher) so share pages and workspace hosts get them. Under the map an `ol` lists the five largest places with their numbers and changes in words, a line says what no known place had, and **Show as a table** holds every place; the chart's `aria-label` names the largest. A `pie` is the same shares on ECharts (`PieChart` in `@backcast/ui`): a full pie, each slice in its `--viz-N` color, "Other" `--muted`, the share written on each slice of 5% or more in `--text` on a `--surface` halo, and the same legend (swatches in `--viz-N`). Bars by a breakdown with two to four metrics, or `vertical`, draw on ECharts (`BreakdownBarChart` in `@backcast/ui`, rows from `breakdownRows`, metrics from `barParts` in `lib/report-view.ts`): each metric in its `--viz-N` color, side by side or `stacked` (only when every metric drawn adds up, else side by side and the module says so), across with the largest at the top or upright, one value axis in the first metric's unit (a metric in another unit is left out and the module says so; the editor refuses one), keyed by `SeriesLegend`, every value unless a limit is set, each tooltip and table cell with its change in words, with a table of every metric under **Show as a table**; its CSV holds the rows drawn, every metric. One metric across stays the HTML list. A `funnel` chart (over time's **Chart** select, which then hides **Points**; 2 to 4 metrics) compiles to one total request and draws as an `ol` of steps (`Funnel`, `funnelSteps` in `lib/report-view.ts`): each step's name and total in mono with its change in words, a centered `--chart-line` bar against the widest step in the same unit, and from the second step "N% of <step before>" above it. The rate is a ratio of the two totals, shown only between two additive counts (`canShare` and unit `count`); otherwise "No rate from <step>". A `combo` chart (over time's **Chart** select, 2 to 4 metrics) is one `ComboChart` in `@backcast/ui` on ECharts through the shared `EChart` (which reads `--viz-1` to `--viz-6`, `--chart-grid` and the text colors from its own element, so a brand theme and dark mode apply): each metric in its `--viz-N` color, its `lines` (default the last metric; the editor keeps one metric as bars) as lines over the rest as bars, one value axis per unit, named by its metrics, the second on the right without grid lines (`comboParts` in `lib/report-view.ts` leaves out a third unit and the module says so; the editor refuses one), each line compared as a dashed `--muted` line, as `LineChart`'s, bars not compared. Its key is `SeriesLegend` (squares for bars, lines for lines, "(right axis)", a dashed swatch for the compared days); its tooltip is built from text nodes. Tables put the change under each value (or, with `change_columns`, in a column after each metric, headed "% change" or "Change" with the metric's name `sr-only`, as `describeChange` or `differenceWords`, a percentage's difference in points) and a totals row from its own request in `tfoot`; `shading` gives each metric's cells `color-mix(in oklab, var(--viz-N) 6–36%, transparent)` against the column's largest shown value (`shade`, `columnMax` in `lib/report-view.ts`; totals unshaded, a pivot's cells against its largest cell); `labels` rename columns (and the CSV's), `number_style` and `decimals` pass `compact` and `decimals` to `formatValue` (`tableNumbers`). The editor's table settings after the metrics are `TableOptions` (`table-options.tsx`): **Sort by** and **Order**, **Look** (shading, change columns, **Change as**) and a `details` of each column's name, numbers and decimals; a table by a breakdown with `columns: { period }` is a pivot (`Pivot`, `pivotGrid` in `lib/report-view.ts`): one metric, named above the grid, a column per period and a **Total** column, the first column `sticky` while the rest scroll, rows sorted and cut from their own totals request as any table by a breakdown, cells from a second request by period (a missing cell is "–", never zero; no column for a period starting after `complete_through`), and with totals a `tfoot` of each period's total and the whole's. By day it reads at most `MAX_PIVOT_DAYS` (92) days; past that compile returns a `too_many_columns` note and the module says to pick weeks or months. It's never compared (the editor hides **Compared with** for it); printed, the grid isn't clipped (`print:overflow-visible`, the first column `print:static`); each half of the totals row shows if its own request answered; without its cells a pivot has no CSV rather than a different one. The editor's **Columns** select appears with rows by a breakdown and keeps one metric; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML. Any module's optional `subtitle` is one `text-muted` line under its title (or heading), so a text module with a heading and subtitle is a section heading; the builder's panel lists **Section heading** after the module types, a preset that adds a text module titled "New section" and opens its settings (no module type of its own). A `column` module stacks modules inside its width (Signal's group): it has a `width` and an optional `divider`, no title or height, and any other module on its tab names it with `column` (`checkDefinition` refuses a column in a column or a name not on the tab). The tab's `modules` stay one flat list in order, so compile, CSV, templates and proposals are unchanged; `inColumns` in `lib/report-view.ts` groups a tab's runs for `ModuleGrid`, which draws a column as a cell of its width (`self-start`, `sm:border-l sm:pl-4` with the divider) holding its own 12-column grid, so a module's width in a column is a share of the column's. An empty column draws nothing. In the builder a column is a dashed box around its modules (the list "Modules in Column N", N its place among the tab's columns unless titled); Earlier and Later move a module among the modules in the same place (`moveModule`, `containerOf`, `modulesIn` in `lib/report-edit.ts`), a drop lands in the place of the module it's dropped by, or last in a column dropped on, and a leaf module's settings have **In a column**. A drag over a column itself outlines it in `action` (it goes in, last) instead of drawing the bar; a click or drag on a module in a column is that module's, not the column's. A module added while one in a column, or the column, is selected goes in that column (last, for the column). Removing a column puts what it held back on the page, in order, where the column was; **Duplicate** on a column copies what it holds too. When a copy won't fit (`noRoomToCopy` in `lib/report-edit.ts`: past `MAX_MODULES_PER_TAB`, a column counting what it holds), the selected module's Duplicate is disabled and a `text-text-2` note above the canvas, referenced by `aria-describedby`, says why. A column counts toward `MAX_MODULES_PER_TAB`. A starter or template tab added again, or a tab duplicated (`freshModules` in `lib/report-edit.ts`), maps `column` to the new ids. A selected column has only the width handle, since it is as tall as what it holds; a module in a column resizes against the column's own grid. A module in a column that no longer parses draws full width on the page, since its column can't be read from it.
+- **Approximate values** (ADR 0035). A rate the catalog marks `approximate` (Google's search impression share and its lost shares, out of Google's estimate of eligible impressions; `isApproximate` in `lib/report-view.ts`) is shown with "≈" before it wherever a value is (`formatValue`'s `approximate` option): key numbers, tables, pivots, bars, funnels, chart tooltips, the Overview and the monthly report. A `KpiTile` gives the reason (`APPROXIMATE_NOTE`) as the value's `title` and as `sr-only` text; a table's column header and a pivot's metric name carry it as `title`. `e2e/approximate.spec.ts` reads the demo's share rows through a report per project, locked to one demo Search campaign, and removes the report after its run: `docs/screenshots/search-share-approximate-*`.
+- Report tabs are links (`?tab=`) styled as a row of tabs and keep `c` and `internal`. **Print or save as PDF** calls `window.print()`; `print:hidden` drops the app around it.
+- **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
+
+**Builder** (`/reports/<id>/edit`, `components/reports/report-builder.tsx`). **New report** on the list is a wide dialog: an optional **Name**, then a gallery of cards (`TemplateGallery` in `components/reports/template-gallery.tsx`) under **Start with** (Blank, All starters, then each starter, suited ones first, a warning-toned line under any the brand has no connection for), then a group per template source. Each card draws its first page (`lib/report-thumbnail.ts`: each module a block on the 12-column grid at its width and height, marked with its type's glyph, `ModuleGlyph`) and is a submit button sending `start=<key>`; its `::after` covers the card, and its accessible name is the card's name, the rest its description. One click makes the report; an empty name takes the card's (`startDefinition` gives "Untitled report" for Blank and "Report" for All starters). Enter in the name field doesn't submit, so a card is always picked. The action builds the definition with `startDefinition` in `lib/report-start.ts` (starters live in `@backcast/reporting`, written per brand type) and opens the builder. **Add tab** is the same gallery for one page (`AddTabDialog`): Blank, each starter's tab, then page templates; a starter's tab keeps its ids where free (`addStarterTab`), and an empty name takes the card's ("New tab" for Blank). The builder holds the whole definition in the browser; the pure edits in `lib/report-edit.ts` add, move and remove tabs, modules and filter controls (removing a filter drops modules' mentions of it). From the top: the name with **Save**, **Publish**, **History**, **Discard draft** and **View report**, a status line (`aria-live`), a Controls card (date range and comparison defaults, each with **Readers can change it**; filters added by dimension), a tab strip above the canvas (the tabs as underlined, pressed-state buttons in a group named "Tabs", 44 px tall, scrolling sideways on a phone, with **Add tab** at the strip's end; under it a group named "The <name> tab" with Rename, Earlier, Later, **Duplicate** and Remove tab; at `MAX_TABS` (12) Add tab and Duplicate are off and a note under the strip, which both buttons name with `aria-describedby`, says why), then the canvas: the open tab's modules drawn as the report draws them (`ReportCanvas` in `components/reports/report-canvas.tsx`), on the brand's data through `previewReportAction`, half a second after the last edit, one preview in flight, at their real widths and heights on the 12-column grid. Each module is a card with **Edit**; selecting one (a click on it, or Edit) outlines it and opens its settings in the panel beside the canvas (`ModuleEditor`, a `form` named "<Type> settings"; on a phone the panel is a sheet over the foot of the screen) with **Done**, and gives the card Earlier, Later, **Duplicate** and **Remove**. Every change applies at once; one that leaves the module incomplete waits in the panel with what's missing, and the canvas keeps the module as it was. From 640 px a card can be dragged (native drag and drop; not on a locked report): a 2 px `action` bar marks where it will land, and the drop calls `placeModule` in `lib/report-edit.ts`; Earlier and Later stay the way from the keyboard and on a phone. With nothing selected the panel shows the module library (`ModuleLibrary` in `components/reports/module-library.tsx`): a two-column grid of tiles, the module types then **Section heading**, each a small decorative SVG drawing in `--viz-1` and `--viz-2` (`--target` for a target's mark, `--border-strong` for the neutral parts) on `bg-sunken`, its name and its help line, and each a button named "Add <Type>" that inserts a module with suggested settings (`suggestedModule`: the brand's headline metrics for a module of numbers) after the selected one or at the end and selects it, then the Controls card. From 640 px a tile can also be dragged onto the canvas (native drag and drop, data type `application/x-backcast-library`; narrower, the drag is canceled and a tap adds): the canvas takes the drop from the drag's own types and data (`application/x-backcast-library-column` too for a column, which lands only on the page), so a drop counts from the first moment; from the frame after the drag starts, so nothing moves under the tile as the browser takes its picture, `ReportCanvas` gets it as `adding`, marks the landing place the way a moved module's is (the `DropMarker` bar beside a module, the `outline-action` outline over a column it would go into, never a column into a column), and shows a dashed strip under the page, "Drop here to put it last on the page", that turns solid `border-action` on `bg-action/10` under the pointer; an empty tab's message takes the drop too. Let go, the module goes in at that place (`dropModule`) through the same edit as a click, so it autosaves and selects the same way. The strip is `aria-hidden` and the tiles stay buttons, so the keyboard, a screen reader and a phone add by choosing a tile as before; a drag that ends anywhere else adds nothing. The metric picker is the picked metrics in order (move and remove buttons) and a select of the rest, catalog then custom. A disclosure holds the module's relation to the report's controls. The draft saves itself a second after the last edit and when the page is hidden (`autosaveDue` in `lib/report-autosave.ts`: not while a save is on its way, after a conflict, or while the name is empty or the definition has problems), saying "Draft saved."; **Save** saves at once and lists any problems. **Publish** (secondary, next to Save, disabled while there are unsaved edits) makes the saved draft the next version through `publishReportAction`; a line under the name says which version readers see, or that it isn't published yet. **History** is a dialog listing every kept save and publish (`reportHistoryAction`), newest first, each with **Restore** (`restoreReportAction`) except the current draft unless the page has edits that can't be saved. **Discard draft** (only once published) is a confirming dialog (`discardDraftAction`). Before either, edits that can be saved are saved first; edits that can't get a warning alert in the dialog saying they'll be dropped. Edits made while either is on its way stay on the page and save over the new draft (the replaced one stays in History). Every request (saves, Publish, Discard, Restore) goes through one queue, one at a time, each sending the `updated_at` the one before it left, so a change never conflicts with your own autosave. A failed save isn't retried until the next edit or **Save**. A refused change (someone saved first, or the report was deleted) stops saving: Save, Publish, History and Discard are disabled, the edits stay on the page, and **Reload the report** appears under the alert. The report's page reads `shownReport` (`lib/report-shown.ts`): the published version with a neutral **Version N** badge, or the draft with **Draft, not published**. Next to **Edit** it has **Duplicate…** (secondary, hidden in print), a dialog asking for the name ("<name> copy" to start) whose `duplicateReportAction` copies the draft with its starter, template and lock (`duplicateReport`), then opens the copy's builder; a blank name is a danger alert in the dialog. **Save** checks with `checkDefinition`, then `saveReportAction` checks again and saves only if nobody saved since the page loaded (`loadedAt`, the `updated_at` the last answer gave), else says who did. Leaving with unsaved changes asks first (`beforeunload`). **Delete…** is a confirming dialog. **Save as a template** (secondary, next to History; disabled while the definition has problems) is a dialog: a **Save** radio group (this page, the default, or the whole report), **Name** (the tab's, to start) and **What it's for**, then a "Template saved" step with **Done** (`saveTemplateAction`; a page stores the report's controls and that one tab, `templateDefinition`). Saved templates join the pickers through `templateChoices` in `lib/report-templates.ts`, the one place a template source beyond the starters is added: **New report** and **Add tab** list them as a **Your templates** group of cards after the starters (Add tab: pages only; `addTemplateTab` maps the page's control mentions onto the report's by kind and dimension and drops the rest). The Reports page lists them under a **Your templates** heading: name, a neutral **Page** or **Report** badge, what it's for and who saved it, with **Edit** (a dialog for name and what it's for, `updateTemplateAction`) and **Delete…** (confirming, `deleteTemplateAction`) for owners and admins (`canManageTemplates`). A plugin's templates (`hostReportTemplates`) follow under each library's name; a locked report's description ends "Locked: reports made from it keep to it." and the report made from it records the template (`reportTemplatesSource`, the plugin's name). On such a report the builder shows a bordered note above Controls ("This report follows a locked template…") and hides everything but the name, Save, Publish, History, Discard and the date and comparison selects: no **Readers can change** checkboxes, no filter add or remove, no tab or module buttons. Owners and admins (`canDetachReports`) get **Detach** in the note, a danger-confirmed dialog (`detachReportAction`); after it the whole builder is back at once. An unlocked report from a template with a newer version waiting (`waitingTemplateProposal`) shows a second bordered note, "**Template updated.** Its version N is waiting…", with **Review changes**: a dialog listing what would change (`proposalChanges` in `lib/report-proposal.ts`: controls, tabs, modules; starting values apart, with a **Starting values** radio group, "Keep this report's" by default), a warning-toned alert if unsaveable edits would be dropped, then **Use it** (primary, `useTemplateProposalAction`, through the same queue as Restore), **Keep mine** (secondary, `keepMineAction`) and **Cancel**. History labels template entries "Template update: version N" and ones still waiting (newer than the version the report follows, which `reportHistoryAction` returns as `follows`) "Template version N, waiting for review"; **Current draft** marks the latest entry that isn't a waiting proposal; an entry with nobody named and no template version says "by a removed member".
 
 ## Conversions
 
-`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorised** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
+`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorized** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
 
 **Purchases** (ADR 0016). A card above the accounts says what attributed orders and revenue come to with the brand's chosen purchase actions (`getPurchaseActions`, read through `queryMetrics` on the attributed scope), or warns that none are chosen, so they have no source. `doubleCounts` in `lib/conversions.ts` lists chosen actions that count the same purchases twice: two of Meta's types of one event (certain), a Meta custom conversion beside another chosen type, or two Google Purchase actions on one account (possible). Owners and admins tick actions in the tables (every row, Meta's other types too) and save with the form at the foot of the page; the checkboxes and a hidden list of the actions shown join that form through their `form` attribute. `savePurchaseActions` checks the role in the same transaction, keeps saved actions the page didn't show, and `setPurchaseActions` in `@backcast/db` refuses an action on a connection that isn't one of the brand's Google Ads or Meta accounts. Chosen rows carry a **Counts as a purchase** badge for everyone.
 
@@ -203,16 +309,15 @@ Behind `BACKCAST_REPORT_BUILDER=on` (ADR 0019). `/w/<slug>/b/<brand id>/reports`
 
 - **Dates.** Every range ends by yesterday in the brand's reporting time zone, so it covers complete days only. The default is last month, because agencies report by the month.
 - **Comparison.** The previous period or the same days last year, row for row, as the query API returns them. Each change shows an arrow and a word ("better", "worse"), judged by the metric's direction in the catalog, so color is never the only signal. A neutral metric (spend) says "up" or "down" in plain text instead, since more spend isn't good or bad news by itself.
-- **Honest gaps.** A metric with no source in the warehouse yet shows "No source yet". A metric with no rows shows "No data", never zero. The query's warnings appear above the tiles in plain words. The page states the currency, time zone and last complete day.
+- **Honest gaps.** A metric with no source in the warehouse yet shows "No source yet". A metric with no rows shows "No data", never zero; a period entirely before the install's data retention limit shows "Removed by the data retention setting (N months)" instead (ADR 0025). The query's warnings appear above the tiles in plain words. The page states the currency, time zone and last complete day.
 - **Charts.** `LineChart` in `@backcast/ui` loads only the ECharts parts it uses, renders SVG, and takes its colors from the CSS variables, so dark mode follows. Every chart has a table of the same numbers under "Show as a table".
 
-The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency.
+The page reads through `runQuery` from `@backcast/semantic`, in process, inside `inWorkspace`. It never calls the HTTP API. Numbers are formatted by `formatValue` in `@backcast/ui`, in the reader's language (from `Accept-Language`) and the brand's currency. A count is always a whole number, in full and in an axis's short form below a thousand (a platform's modeled conversions can be fractional), and a count chart's axis steps by whole numbers (`minInterval`).
 
-## Brand tabs
+## Brand pages
 
-Every page of one brand opens with its tabs (Overview, Efforts, Engagements, Report, Reports when the report builder is on, Conversions, Fields, Connections, Settings), from
-the layout at `app/(app)/w/[slug]/b/[brandId]/layout.tsx`. At 375px the row scrolls sideways.
-Each page still checks the brand itself.
+A brand's pages are in the menu (see Layout), not in tabs on the page. Each page checks the brand
+itself; one the person can't open is a 404.
 
 ## Fields
 
@@ -300,18 +405,36 @@ its owner, though only the engagement page uses it so far.
 
 ## Connections
 
-`/w/<slug>/b/<brand id>/connections`, linked from the brand tabs, lists the brand's connections:
+`/w/<slug>/b/<brand id>/connections`, linked from the brand's menu, lists the brand's connections:
 the platform, the account's name and id, its time zone and currency, and each stream's state, last
-clean sync and the day it's complete through. A connection with no working login says "Needs a
-login", since nothing syncs without one (ADR 0010). Account names come from the platforms and are
+clean sync and the day it's complete through. A connection whose every login needs signing in
+again says "Needs a login", since nothing syncs without one (ADR 0010). One with no login at all
+(the demo's) never does, and never counts as down. Once it has data it says "Loaded" (neutral,
+kind `loaded`, which MCP's `sync_status` reports too); before that "Not synced yet", and paused
+"Paused". A note says it doesn't sync, and that its data stays in reports when it has some and
+is used in reports (`connectionKind`, `connectionState`, `loginNote` and `streamState` in
+`lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
 rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
+
+**Shopify reconnect.** Until 2027-04-01 (`shopifyReconnectOpen`), a Shopify connection whose only
+working logins are sign-ins with a non-expiring token that the next sync can't swap by itself (the
+app was removed, the connection is paused, or Shopify refused the swap) gets a plain text-2 note
+on its Connections card (text-xs in its Health row's State cell, under the login note): "Reconnect to keep this store syncing." The
+link (`shopifyReconnectHref`) opens the Shopify sign-in with the shop filled in, and carries the
+store's name in an `sr-only` span so a list of them reads apart. Only owners and admins, who can
+reconnect, see the note; for anyone else the page doesn't open credentials to look. The ids come
+from `shopifyConnectionsToReconnect` in `@backcast/db`, which never returns credentials.
 
 **Last error.** When a stream's last run failed, the card shows the newest such error: when, which
 stream, and a fixed sentence for its code (`SyncErrorNote`, `syncErrorWords` in
 `lib/connections.ts`). The worker stores the code in `sync_state.last_error` with
 `last_error_at` (migration 0031): `syncErrorCode` in `apps/worker/src/sync.ts` maps the SDK's error
 classes, and the worker's own failures (no login left, bad config, no account time zone, a held
-restatement, a wh load) have codes of their own. The error's message is never stored: platform
+restatement, a wh load) have codes of their own. With no login left, the code is `access_denied`
+when the platform refused every linked login for this account, this run or when a skipped
+login's link last failed (`connection_logins.last_error`), with no login needing reauth: its
+access needs restoring, and a refusal backs off only that link, never the login. A login only
+waiting out its own quota counts neither way between those two. Otherwise it's `no_login` (`noLoginLeftCode`). But when a login tried spent its own quota (Meta's error 17), or a skipped login is still waiting out one, and no linked login needs reauth, the streams don't fail: they are `quota_exhausted` until the first of those quotas refills, the platform's reset or an hour (`loginQuotaWait`), and keep their last error. The error's message is never stored: platform
 errors can quote request bodies, account data or tokens, and the column's check refuses anything
 but a code. A failed run sets it, a clean run clears it, and a run that only waited out a quota
 leaves it.
@@ -321,6 +444,16 @@ and **Use in reports** (`in_reports`) leaves its data out of queries without tou
 loaded. They're plain form buttons with `role="switch"`, so they work without JavaScript. Owners
 and admins can change them; members see "On" or "Off". The server action checks the role itself on
 every call.
+
+**Conversion metric** (owners and admins, Klaviyo only) links to
+`connections/<id>/conversion-metric`. That page lists the account's metrics fresh, through the
+connection's first working login (`metricChoices` in `lib/klaviyo-metrics.ts`), in a native
+select. The first choice is "Placed Order (the default)" when the account has one, and "Choose a
+metric", with a warning, when it hasn't. Metric names come from Klaviyo and are shown as text
+only. The server action lists the metrics again and accepts only an id among them. It merges the
+id into the connection's config and, when that changes the config, clears the streams' cursors so
+the history is read again (`setConnectionConfig`). A Klaviyo card whose last error is
+`platform_refused` links there too: an account with no Placed Order fails that way.
 
 **Sync now** (owners and admins) is offered where the worker would sync the connection: a
 platform it runs, loading data, and a working login that isn't backing off after a failure
@@ -382,16 +515,22 @@ login; one failing stops none. All connected: back to Connections. Some failed: 
 each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
-provider's `emptyHelp`. Secret fields are password inputs that are never filled back in; platform errors
+provider's `emptyHelp`. A provider with two ways to paste (`choice` on its fields) keeps the older
+way behind a `<details>` named by `olderChoice`: Shopify asks for a Dev Dashboard app's **Client
+ID** and **Client secret**, and keeps **Admin API access token** under **I have a token from an
+older custom app**; whichever way is filled in is used, and the other's fields are ignored. A
+pasted field the schema refuses is named before the platform is asked. Secret fields are password inputs that are never filled back in; platform errors
 are logged and worded for people, never shown raw. The master key is read on first save, so a
 server without `BACKCAST_MASTER_KEY` says so then.
 
 When there's an app to sign in through (`lib/sign-in-apps.ts`: one of the workspace's apps from
-**Apps**, a Google client, Meta, Shopify or TikTok app, or for Google the server's own client,
+**Apps**, a Google client, Meta, Shopify, TikTok or LinkedIn app, or for Google the server's own client,
 `BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last), the form offers **Sign in with** that
 platform first (`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than
 one. Google Ads needs no developer token: Google retired them on 2026-09-09, and access belongs to
-the client's Cloud project; older developer-token rows stay in `platform_apps` but aren't offered.
+the client's Cloud project, at its access level (migration 0069 deleted the developer tokens added
+before). The **Add a Google client** dialog says which levels read real accounts and links Google's
+access levels page (`helpLink` in `lib/platform-app-forms.ts`).
 `GET /api/connect/start/<provider>?app=<id>` checks the role and that the app is this workspace's, signs a `state` (HMAC under a
 key derived from `BACKCAST_AUTH_SECRET`) binding the user, session, workspace, brand and app with a ten
 minute expiry and a nonce, sets the nonce in an HttpOnly cookie scoped to the callbacks, and sends
@@ -453,17 +592,29 @@ needs `DATABASE_URL`: CI sets it, and local runs read `apps/web/.env.local`.
 
 The account-picker spec runs against `e2e/fake-meta.mjs`, a stand-in for Meta's Graph API that
 Playwright's dev server loads with `NODE_OPTIONS=--import`, and the TikTok spec against
-`e2e/fake-tiktok.mjs`, the same for TikTok's Business API, loaded the same way. Each answers only
-its own two fake tokens (one reaching invented ad accounts, one reaching none) and passes every other request to the
-real `fetch`. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
+`e2e/fake-tiktok.mjs`, the same for TikTok's Business API, and the LinkedIn spec against
+`e2e/fake-linkedin.mjs`, for LinkedIn's token endpoint and Marketing API, and the Choozle spec
+against `e2e/fake-choozle.mjs`, for Choozle's sign-in and Reporting API, all loaded the same way.
+Each answers only
+its own two fake logins (one reaching invented ad accounts, one reaching none) and passes every other request to the
+real `fetch`; the Choozle stand-in checks each sign-in's HMAC signature and timestamp as Choozle
+does, so a wrong key is refused. Against an app you started yourself, start it with the same `NODE_OPTIONS`. Each
 project ticks its own accounts and removes those connections after each test. Screens:
-`docs/screenshots/connect-pick-*` and `docs/screenshots/connect-tiktok-*`.
+`docs/screenshots/connect-pick-*`, `docs/screenshots/connect-tiktok-*`,
+`docs/screenshots/connect-linkedin-*` and `docs/screenshots/connect-choozle-*`.
+
+**Choozle** pastes an API profile's email (a plain input) and secret key (a password input), with
+no sign-in to offer: Choozle has no OAuth. The login is keyed by the email (`identityKey`, lower
+case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts;
+like any login that reaches exactly one account, it takes that account's name instead.
+A refused key is the generic "Choozle refused these credentials" error, with the key field
+cleared; a profile that reaches no account is refused at paste, as it has no typed ID.
 
 ## Health
 
 `/w/<slug>/health`, under "Health" in the workspace's menu, lists every connection across the
 workspace's brands (`listWorkspaceConnections` in `@backcast/db`, inside `inWorkspace`), by brand,
-platform and name. Each card shows the account's name, platform and brand (a link to the brand),
+platform and name. Each row shows the account's name, platform and brand (a link to the brand),
 its state word, **Last synced** (the oldest stream's last clean sync, so it never claims more than
 every stream), **Complete through** (the oldest complete day among streams that have one) and the
 last error, as on Connections. Times are in each brand's reporting zone, with the zone named,
@@ -474,35 +625,113 @@ login** (`connectionKind`, the same rule as the state word); anything else shows
 is a row of links with counts, `aria-current` on the one showing, so a view is a URL and it works
 without JavaScript. A filter with nothing in it says so in an empty state.
 
-Owners and admins get **Load new data** (the same switch and server action as Connections, which
-revalidates both pages), **Sync now** and **Backfill…** where the worker would sync it; everyone
-gets **Open
-connection**, to `connections#connection-<id>` on the brand's page. Signal's warehouse page showed
+Each row's header cell holds only the connection's name and platform, and on phones the brand
+link (a screen reader repeats it for every cell); the state cell holds the state word, the last
+error and the login note, and below the large breakpoint, where those columns are hidden, the last
+sync and complete day in one labeled line. A row's **Actions** button
+(`aria-expanded`, `components/health-actions.tsx`) opens its actions in a full-width row under it
+(`<td colSpan>`), so they never widen the table on a phone. That row has no header of its own,
+so its actions sit in a group named for the connection. The button needs JavaScript, so without
+it a row's actions can't be reached on Health; every one of them is also on the brand's
+Connections page, which works without it. Owners and admins get **Load new
+data** (the same switch and server action as Connections, which revalidates both pages), **Sync
+now** and **Backfill…** where the worker would sync it; everyone gets **Open connection**, to
+`connections#connection-<id>` on the brand's page. A queued sync is said in a toast there, as
+Backfill's is, since the actions can be closed before the answer arrives; an error stays beside
+the button. Pages are 25 rows, linked by
+`healthHref`, which keeps the filter and leaves out `page=1`. Signal's warehouse page showed
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 
 ## Apps
 
-`/w/<slug>/settings/apps`, under "Apps" in the workspace's menu, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps; two columns
+`/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
+apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
-- Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's client ID); a developer
-  token shows only that it's stored encrypted. Secrets are sealed under
+- Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's and LinkedIn's client ID). Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's card shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
-- Adding the same Meta, Shopify or TikTok app (same client ID) twice in a workspace is refused.
+- Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
+- Each card names the connectors its apps serve, and the page ends with **How each connector
+  connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
+  pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
+  there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
+  connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
+- The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
+  access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
 - Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
+## Assistant
+
+A launcher on every brand page (ADR 0024, amended), from the brand's layout
+(`app/(app)/w/[slug]/b/[brandId]/layout.tsx`, `components/assistant-launcher.tsx`). It isn't in the
+brand's menu. `/w/<slug>/b/<brand>/assistant` redirects to the brand's Overview with
+`?assistant=new` (or `?assistant=<id>` from `?c=`), which opens the launcher and is then dropped
+from the address. Screens: `docs/screenshots/assistant-*`.
+
+- The launcher: a round spruce button fixed at the bottom right (`right-4 bottom-4`, `lg:right-6
+lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-expanded`, hidden
+  in print. The layout leaves a 4rem spacer at the foot of the page so it never covers the last
+  line.
+- The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
+  phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
+  tall, floating over the corner above the launcher, so the page stays usable. Escape inside it (unless it's
+  meant for a dialog inside, such as the delete confirmation) and the close button hide it, and
+  focus returns to the launcher. Opening it focuses the box.
+- Hiding doesn't unmount it, and the layout stays mounted across the brand's pages, so an answer
+  on its way still arrives and the open conversation stays open from page to page.
+- Not set up: a heading and a line of help, with **Set it up** for owners and admins.
+- The header has **Conversations** (`aria-pressed`), which swaps the chat for the person's own
+  conversations as buttons (the open one has `aria-current`), and **New** once one is open. They
+  load from `GET /api/assistant/conversations` when the panel first opens.
+- The chat (`components/assistant-chat.tsx`) scrolls above the box, which stays at the foot. It
+  posts to `/api/assistant` with the page's address (`page`), for the page's context, and reads
+  JSON lines: a polite `role="status"` lists each tool as it starts ("Querying metrics"), then the
+  answer arrives whole, already checked. Numbers are never shown unchecked.
+- A question is a right-aligned sunken bubble. An answer is an `<article>` labeled "Answer,
+  written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
+  A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
+  screen readers), with a line under the answer saying how many; out-of-date data says so too.
+- **N tool calls** is a `<details>`: each tool in words, then its name and input in code. Never
+  the results.
+- The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set
+  up) shows a danger `Alert` and puts the question back in the box.
+- The open conversation's title heads the chat, with **Delete**, which confirms in a dialog and
+  starts a new conversation.
+
+## AI
+
+`/w/<slug>/settings/ai`, the **AI** tab of Settings (ADR 0024). One card, **Provider**, with a badge (Set up, Not set up)
+and, once set up, a definition list: provider and model for everyone; base URL, whether a key is
+saved ("Saved, encrypted"), the monthly token limit and when it last changed for owners and admins
+only. Members read "Only owners and admins can set up or change AI."
+
+- **Set up** (or **Change**) opens a dialog with the form: a provider select, then for
+  OpenAI-compatible two preset buttons (Ollama, LM Studio) that fill the base URL; model; base
+  URL; API key (password field, never filled); an optional monthly token limit. The key's help
+  says a saved key is kept only while the provider and base URL stay the same, and updates as
+  they're edited. `lib/ai-forms.ts` validates on the server and is shared with the form.
+- **Test connection** submits the same form to `testAi`, which runs one tool-calling generation
+  and shows the result in a polite live region: a success line with a check, or a warning
+  `Alert` (failed, or answered without calling a tool). It saves nothing. **Save** closes the
+  dialog with a toast.
+- **Remove** confirms in a dialog, deletes the settings and the key, and moves focus to the card's
+  heading.
+- The footer line says whether this server may reach models on its own network
+  (`BACKCAST_AI_PRIVATE_URLS`).
+- Every action checks the role on every call and goes through `workspaceAction`, so a read-only
+  workspace refuses saving, testing and removing with the host's message.
+
 ## API keys
 
-`/w/<slug>/settings/api-keys`, under "API keys" in the workspace's menu, lists the workspace's query
+`/w/<slug>/settings/api-keys`, the **API keys** tab of Settings, lists the workspace's query
 API keys: name, what it can read ("All brands" or the brand's name), which targets it sees
 ("Shared only" or "Internal too"), when it was made, last used and revoked. Owners and
 admins make and revoke keys; members see the list read-only. The server actions check the role on
@@ -557,19 +786,33 @@ The specs read the demo year, which ends on 2026-11-30, so the app's "today" is 
 builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
 start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
 
-CI runs the same steps in the "Browser checks (Playwright)" job, against a Postgres service with
+CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`). When a test fails, the job uploads its traces and screenshots as the
-`playwright-results` artifact; open a trace with `pnpm --filter @backcast/web exec playwright
-show-trace <file>`.
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+so on, each running the setup step first), and one part for the create and update specs and the
+email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
+setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only
+when every part did. When a test fails, its part uploads the traces and screenshots as a
+`playwright-results-<part>` artifact; open a trace with `pnpm --filter @backcast/web exec
+playwright show-trace <file>`.
+
+## Settings
+
+**Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
+Members, Apps, API keys, AI and Notifications (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+`components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
+report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
+its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page
+keeps its address from when it had its own menu item, and its own checks on who may see and
+change what. `e2e/settings.spec.ts` covers it: `docs/screenshots/settings-*`.
 
 ## Members
 
-`/w/<slug>/settings/members`, in the workspace menu. Owners and admins select **Invite someone** beside the People heading, which opens a dialog for the email and role (member or admin; owners are made by changing a role). The same dialog then shows the link once, with **Copy link** and **Done**, locked as the API key dialog is; Done puts focus on the invitation under **Waiting to join**, marked **New**. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**.
+`/w/<slug>/settings/members`, the **Members** tab of Settings. Owners and admins select **Invite someone** beside the People heading, which opens a dialog for the email and role (member or admin; owners are made by changing a role). The same dialog then shows the link once, with **Copy link** and **Done**, locked as the API key dialog is; Done puts focus on the invitation under **Waiting to join**, marked **New**. Members are listed owners first, each with **Change role** (owners only) and **Remove…** or **Leave…** (owners anyone, admins members, anyone themselves; never the only owner). Open invitations are under **Waiting to join** with **Revoke**. Owners and admins (`canSeeActivity`) also see each person's last active time under their name (`activeAgo` in `lib/members.ts`: "Active 3 days ago", "Active in the last hour", "Not active yet"), a `<time>` with the exact UTC time as its title; their own card reads "Active in the last hour" when it's their own session. `memberships.last_active_at` (migration 0060) is written by `withMember` when `inWorkspace` or the assistant passes `active` (the person's own Better Auth session, `SignedInUser.own`), at most once an hour per person and workspace, in the background (`packages/db/src/activity.ts`). API keys, share links and anyone acting as the member never write it. Screens: `docs/screenshots/members-*`, with last active times `members-activity-*`.
 
 ## Notifications
 
-`/w/<slug>/settings/notifications`, in the workspace menu: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a plain form button with `role="switch"` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
+`/w/<slug>/settings/notifications`, the **Notifications** tab of Settings: the signed-in person's own **Email me about connections** switch for this workspace (`memberships.connection_alerts`, migration 0030), a plain form button with `role="switch"` like the connection switches. The `setAlerts` action changes only the caller's own membership. Members are told alerts go to owners and admins and get no switch. Without email set up, the card says alerts go to the server log. Screens: `docs/screenshots/notifications-*`.
 
 ## Connection alerts
 

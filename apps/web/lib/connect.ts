@@ -18,8 +18,11 @@ import {
   ReauthRequiredError,
   TransientError,
 } from "@backcast/connectors-sdk";
+import { ACCESS_LEVELS_URL, CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
+import { ShopifyClientCredentialsError } from "@backcast/connector-shopify";
 import {
+  adoptShopifyLogin,
   ConnectionRemovingError,
   credentialStore,
   getBrand,
@@ -47,6 +50,12 @@ export interface CredentialField {
   normalize?: (value: string) => string;
   /** An optional field that must be filled in when this other one is. */
   requiredWith?: string;
+  /**
+   * One of two ways to give credentials: "main" fields are required unless the "older" ones are
+   * filled in instead, which the form keeps behind a disclosure (a Shopify token from an app made
+   * in the store's admin before 2026).
+   */
+  choice?: "main" | "older";
 }
 
 export interface ProviderSetup {
@@ -56,10 +65,22 @@ export interface ProviderSetup {
   /** Where to get the credentials, in a sentence. */
   pasteHelp: string;
   fields: readonly CredentialField[];
-  /** The pasted credentials hold a refresh token only: trade it for an access token first. */
-  refreshFirst?: boolean;
+  /**
+   * The pasted credentials hold no access token (a refresh token, or an app's client ID and
+   * secret): trade them for one first. A function decides from what was pasted.
+   */
+  refreshFirst?: boolean | ((pasted: Record<string, string>) => boolean);
+  /** What the disclosure holding the "older" fields says, where a setup has them. */
+  olderChoice?: string;
+  /**
+   * The connection's days are the brand's reporting days, whatever zone the platform account is
+   * set to (HubSpot, ADR 0022). Taken when connecting.
+   */
+  brandZone?: boolean;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
+  /** Config keys a person sets on the connection afterwards, kept when it's connected again. */
+  keepConfig?: readonly string[];
   /**
    * The login lists no accounts: the person names what to read (a spreadsheet) and maps its
    * columns after signing in, instead of picking from a list.
@@ -69,6 +90,11 @@ export interface ProviderSetup {
   loginLabel?: (pasted: Record<string, string>) => string;
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
   emptyHelp: string;
+  /**
+   * How to set an account's time zone on the platform, shown on a connection whose days are in
+   * another zone than the brand's (ADR 0028). Absent where the zone can't be changed.
+   */
+  zoneHelp?: string;
   /**
    * Typing an account's ID by hand, for one the platform doesn't list. Absent where a login
    * reaches exactly one account (a shop token, an API key).
@@ -111,10 +137,21 @@ export function readCredentials(
   form: Record<string, unknown>,
 ): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const field of setup.fields) {
+  const read = (field: CredentialField) => {
     const value = form[field.name];
     const trimmed = typeof value === "string" ? value.trim() : "";
-    const text = trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
+    return trimmed && field.normalize ? field.normalize(trimmed) : trimmed;
+  };
+  // The main way whenever all its fields are filled in, so a value left in the closed disclosure
+  // (or put there by a password manager) never wins over what the person can see. Otherwise the
+  // older way, when any of its fields is filled in.
+  const mainFilled = setup.fields.every(
+    (f) => f.choice !== "main" || f.optional === true || read(f) !== "",
+  );
+  const older = !mainFilled && setup.fields.some((f) => f.choice === "older" && read(f) !== "");
+  for (const field of setup.fields) {
+    if (field.choice !== undefined && (field.choice === "older") !== older) continue;
+    const text = read(field);
     if (text) out[field.name] = text;
     else if (!field.optional) throw new ConnectError(`${field.label} is required.`);
   }
@@ -151,7 +188,20 @@ async function usableCredentials(
   const { connector } = setup;
   let candidate: unknown = pasted;
   let expiresAt: string | null = null;
-  if (setup.refreshFirst && connector.refresh) {
+  const first =
+    typeof setup.refreshFirst === "function" ? setup.refreshFirst(pasted) : setup.refreshFirst;
+  if (first && connector.refresh) {
+    // A pasted field the schema refuses (a shop that isn't a domain) is named before the platform
+    // is asked; the access token the refresh will add is stood in for.
+    const early = connector.credentialsSchema.safeParse({ ...pasted, accessToken: "pending" });
+    const named = early.success
+      ? null
+      : fieldLabel(setup.fields, early.error.issues[0]?.path ?? []);
+    if (named) {
+      throw new ConnectError(
+        `${named} isn't in the form ${setup.name} uses. Check it and try again.`,
+      );
+    }
     const refreshed = await connector.refresh({
       loginId: "new",
       credentials: { ...pasted, accessToken: "" },
@@ -202,7 +252,11 @@ async function listOrTypeLater(
   try {
     return (await discoverAccounts(setup.connector, ctx)).accounts;
   } catch (error) {
-    const listingOnly = error instanceof AccessDeniedError || error instanceof PermanentError;
+    // A Google Cloud project with only Test access can't read any production account, typed or
+    // listed, so that's said now rather than after an ID is typed.
+    const listingOnly =
+      (error instanceof AccessDeniedError || error instanceof PermanentError) &&
+      !(error instanceof CloudProjectNotApprovedError);
     if (!setup.typedId || identity === null || !listingOnly) throw error;
     deps.log("listing accounts failed; the login is saved for typed IDs", {
       provider: setup.id,
@@ -221,32 +275,72 @@ export async function addLogin(
   deps: ConnectDeps,
   setup: ProviderSetup,
   pasted: Record<string, string>,
-  opts: { grantedTo?: string } = {},
+  opts: {
+    grantedTo?: string;
+    /** When a sign-in's access token expires, where it does (Shopify's expiring tokens). */
+    expiresAt?: string | null;
+  } = {},
 ): Promise<string> {
   // The role first: a refresh may spend the pasted token, so don't make one for nothing.
   await deps.write(async () => undefined);
   // `grantedTo`: the client id of the app a sign-in granted the token to, kept with Shopify's
-  // credentials so its shop/redact finds them. Not part of the fingerprint below, so signing in
-  // again still finds the same login, and records the app on one made before it was kept.
-  const stored = await usableCredentials(
+  // credentials so its shop/redact finds them, and its refresh finds the app's secret. Not part of
+  // the fingerprint below, so signing in again still finds the same login, and records the app on
+  // one made before it was kept.
+  const usable = await usableCredentials(
     deps,
     setup,
     opts.grantedTo ? { ...pasted, clientId: opts.grantedTo } : pasted,
   );
+  const stored =
+    opts.expiresAt === undefined || usable.expiresAt !== null
+      ? usable
+      : { ...usable, expiresAt: opts.expiresAt };
+  // A Shopify sign-in's tokens are new every time: the login is the app's grant on the shop.
+  const expiringShop =
+    setup.id === "shopify" && opts.grantedTo !== undefined && pasted.refreshToken !== undefined
+      ? { shop: pasted.shop ?? "", clientId: opts.grantedTo }
+      : null;
+  // A pasted app's client ID and secret: the login is the app on the shop, so pasting a rotated
+  // secret updates it rather than leaving its connections on the old one. The secret still has to
+  // pass the grant above. Keyed apart from a sign-in through the same app.
+  const pastedApp =
+    setup.id === "shopify" && pasted.clientSecret !== undefined && pasted.refreshToken === undefined
+      ? { shop: pasted.shop ?? "", clientId: pasted.clientId ?? "", way: "client_credentials" }
+      : null;
   const ctx = accountContext(deps, stored.credentials);
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
+  // A Klaviyo app's install on one account: its tokens are new at every sign-in, so the login is
+  // the app on the account, and signing in again updates it rather than adding another.
+  let appInstall: { clientId: string; account: string } | null = null;
   if (!setup.source) {
     const accounts = await listOrTypeLater(deps, setup, ctx, identity);
     if (accounts.length === 0 && !setup.typedId) {
       throw new ConnectError(`These credentials work, but reach no ${setup.name} accounts.`);
     }
     if (accounts.length === 1 && accounts[0]) label = accounts[0].name;
+    if (
+      setup.id === "klaviyo" &&
+      pasted.refreshToken !== undefined &&
+      accounts.length === 1 &&
+      accounts[0]
+    ) {
+      appInstall = { clientId: pasted.clientId ?? "", account: accounts[0].id };
+    }
   }
   return deps.write(async (tx) => {
     const identityKey =
+      identity ??
       // What was pasted, not what a refresh returned, so the same paste always matches.
-      identity ?? (await deps.vault.fingerprint(tx, stableJson(pasted), setup.id));
+      (await deps.vault.fingerprint(
+        tx,
+        stableJson(expiringShop ?? pastedApp ?? appInstall ?? pasted),
+        setup.id,
+      ));
+    // Signing in again moves a login made before expiring tokens onto this one: its connections
+    // keep it, now with a token that refreshes.
+    if (expiringShop) await adoptShopifyLogin(tx, deps.vault, { ...expiringShop, identityKey });
     return saveLogin(tx, deps.vault, deps.workspaceId, {
       provider: setup.id,
       label,
@@ -424,7 +518,7 @@ async function connectOne(
   const c = { brandId, loginId, credentials, account, config: config.data };
   // Not `reauthOnRefusal`: a platform can word one account's refusal as the login's (Meta's
   // ads_read errors), and a mistyped ID mustn't stop every connection the login serves.
-  const described = await describeConnectedAccount(connector, connectContext(deps, c));
+  const described = await describeConnectedAccount(connector, await connectContext(deps, c));
   // A typed ID is only as good as the platform's word for it: with no description, refuse it.
   if (!described && opts.typed) {
     throw new ConnectError(`${setup.name} accounts can't be typed in.`);
@@ -473,6 +567,13 @@ export async function connectSource(
   return saved.id;
 }
 
+/** The brand's reporting zone, for a provider whose days are the brand's. */
+async function brandReportingZone(deps: ConnectDeps, brandId: string): Promise<string> {
+  const brand = await deps.write((tx) => getBrand(tx, brandId));
+  if (!brand) throw new ConnectError("That brand wasn't found.");
+  return brand.reportingTimeZone;
+}
+
 /** Runs `fn` with the saved login's fresh credentials; a refusal marks the login for sign-in. */
 export async function withLogin<T>(
   deps: ConnectDeps,
@@ -492,13 +593,18 @@ interface Checkable {
   config: unknown;
 }
 
-function connectContext(deps: ConnectDeps, c: Checkable): ConnectorContext<unknown, unknown> {
+async function connectContext(
+  deps: ConnectDeps,
+  c: Checkable,
+): Promise<ConnectorContext<unknown, unknown>> {
   return {
     ...accountContext(deps, c.credentials),
     connectionId: "new",
     loginId: c.loginId,
     config: c.config,
     accountTimeZone: c.account.timeZone ?? "UTC",
+    // The workspace's own, as a sync gets (ADR 0034), so a check sees what a sync would.
+    pseudonymize: await deps.write((tx) => deps.vault.pseudonymizer(tx)),
   };
 }
 
@@ -513,11 +619,13 @@ async function checkAndSave(
 ): Promise<{ id: string; name: string }> {
   const { connector } = setup;
   const { brandId, loginId, account } = c;
-  const ctx = connectContext(deps, c);
+  const ctx = await connectContext(deps, c);
   const found =
     (c.described === undefined ? await describeConnectedAccount(connector, ctx) : c.described) ??
     account;
-  const zone = found.timeZone ?? account.timeZone;
+  const zone = setup.brandZone
+    ? await brandReportingZone(deps, brandId)
+    : (found.timeZone ?? account.timeZone);
   const checked = await connector.check({ ...ctx, accountTimeZone: zone ?? "UTC" });
   if (!checked.ok) throw new ConnectError(`${setup.name} said: ${checked.reason}`);
   // A named source keeps the name the person saw; a listed account takes the platform's.
@@ -538,11 +646,24 @@ async function checkAndSave(
       accountCurrency: found.currency ?? account.currency,
       // A remapped source reads its whole history again under the new mapping.
       resyncOnConfigChange: setup.source !== undefined,
+      ...(setup.keepConfig ? { keepConfig: setup.keepConfig } : {}),
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     return connectionId;
   });
   return { id, name };
+}
+
+/**
+ * Which fixed outcome a sign-in that failed after the platform's grant goes back with (the words
+ * are OAUTH_OUTCOMES', in lib/oauth-copy.ts). Only "failed" is worth logging.
+ */
+export function signInFailure(error: unknown): "noaccounts" | "testaccess" | "failed" {
+  // The account reaches nothing Backcast can connect.
+  if (error instanceof ConnectError) return "noaccounts";
+  // The Google client's Cloud project can't read real Google Ads accounts yet.
+  if (error instanceof CloudProjectNotApprovedError) return "testaccess";
+  return "failed";
 }
 
 /** What to tell the person when a step fails. Platform details go to the log, not the page. */
@@ -553,6 +674,9 @@ export function failureMessage(error: unknown, platform: string): string {
   }
   if (error instanceof MasterKeyError) {
     return "Backcast can't store credentials yet: the server has no master key (BACKCAST_MASTER_KEY). Ask whoever runs this install to set one.";
+  }
+  if (error instanceof ShopifyClientCredentialsError) {
+    return "Shopify won't give this app a token for the store. Check the client ID and secret, that the app is installed on the store, and that the app and the store are in the same Shopify organization: Shopify allows client credentials only there. For a store in another organization, sign in with Shopify instead.";
   }
   if (error instanceof ReauthRequiredError) {
     return `${platform} refused these credentials. Check them, or sign in again, and try again.`;
@@ -566,6 +690,9 @@ export function failureMessage(error: unknown, platform: string): string {
   if (error instanceof TransientError) return `${platform} didn't answer. Try again in a minute.`;
   if (error instanceof UnregisteredProjectError) {
     return "This Google client's Cloud project isn't registered with the Merchant API yet. Register it once, as the Merchant Center connector's docs describe, then try again in five minutes.";
+  }
+  if (error instanceof CloudProjectNotApprovedError) {
+    return `The Google Cloud project that owns this Google client has only Test access to the Google Ads API, which can't read production accounts. Give the project Explorer, Basic or Standard access, then try again: ${ACCESS_LEVELS_URL}`;
   }
   if (error instanceof PermanentError) {
     return `${platform} turned the request down. Check the credentials and the app they belong to.`;

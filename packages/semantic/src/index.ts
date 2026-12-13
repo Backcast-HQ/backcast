@@ -10,6 +10,8 @@ export {
   periods,
   QueryError,
   queryMetrics,
+  retentionWarning,
+  storedPeriod,
   type Granularity,
   type MetricQuery,
   type MetricResult,

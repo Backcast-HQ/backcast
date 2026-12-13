@@ -103,6 +103,8 @@ export interface LinkedLogin {
   failures: number;
   /** ISO instant the link may be tried again, or null. */
   notBefore: string | null;
+  /** The base error class of the link's last failure, such as "AccessDeniedError", or null. */
+  lastError: string | null;
 }
 
 export interface LoginSummary {
@@ -170,6 +172,7 @@ export async function linkedLogins(
       status: logins.status,
       failures: connectionLogins.failures,
       notBefore: connectionLogins.notBefore,
+      lastError: connectionLogins.lastError,
     })
     .from(connectionLogins)
     .innerJoin(

@@ -1,15 +1,12 @@
 "use client";
 
-import { Alert, Button, Field, Input } from "@backcast/ui";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { CreateFormState } from "../app/(app)/create-actions.ts";
 import { currentZoneName, slugify } from "../lib/tenancy-names.ts";
 import { BusinessTypeChoice } from "./business-type-choice.tsx";
 
 type Action = (prev: CreateFormState, form: FormData) => Promise<CreateFormState>;
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
 /**
  * Marks only the field an error is about as invalid, described by the alert at the top (and its
@@ -132,37 +129,35 @@ export function BrandForm({
         label="Reporting time zone"
         help="Days, weeks and months are counted in this zone, whatever each source uses."
       >
-        <select
+        <Select
           ref={zone}
           {...fieldProps(state, "timeZone", true)}
           required
           defaultValue={state.values?.timeZone ?? "UTC"}
-          className={SELECT}
         >
           {timeZones.map((z) => (
             <option key={z.value} value={z.value}>
               {z.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field
         id="currency"
         label="Reporting currency"
         help="Amounts in other currencies are converted to this one at each day's rate."
       >
-        <select
+        <Select
           {...fieldProps(state, "currency", true)}
           required
           defaultValue={state.values?.currency ?? "USD"}
-          className={SELECT}
         >
           {currencies.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
         {pending ? "Adding brand…" : "Add brand"}

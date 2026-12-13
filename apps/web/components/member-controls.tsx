@@ -1,15 +1,12 @@
 "use client";
 
 import type { MembershipRole } from "@backcast/db";
-import { Alert, Button } from "@backcast/ui";
+import { Alert, Button, Select } from "@backcast/ui";
 import { useActionState } from "react";
 import type { MemberActionState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import { ROLE_COPY } from "../lib/members.ts";
 
 type Action = (prev: MemberActionState, form: FormData) => Promise<MemberActionState>;
-
-const SELECT =
-  "h-10 min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /** An owner's control for one member's role. */
 export function RoleForm({
@@ -30,13 +27,13 @@ export function RoleForm({
         <label htmlFor={`${id}-role`} className="sr-only">
           Role for {name}
         </label>
-        <select id={`${id}-role`} name="role" defaultValue={role} className={SELECT}>
+        <Select id={`${id}-role`} name="role" defaultValue={role}>
           {(["owner", "admin", "member"] as const).map((r) => (
             <option key={r} value={r}>
               {ROLE_COPY[r].label}
             </option>
           ))}
-        </select>
+        </Select>
         <Button type="submit" variant="secondary" size="sm" disabled={pending}>
           Change role
         </Button>

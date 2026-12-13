@@ -300,7 +300,9 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         currency: "USD",
         actionType,
         lineType,
-        quantity: 1,
+        // Shopify signs a line taken back negative; shipping and tips have no quantity.
+        quantity:
+          lineType !== "product" ? null : ["order", "order_edit"].includes(actionType) ? 1 : -1,
         totalAmount,
         totalDiscountBeforeTaxes: discount,
         totalTax,
@@ -312,7 +314,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         sale("s2", "o1", "2026-03-02", "shipping", "10", "0"),
         sale("s3", "o1", "2026-03-02", "tip", "5", "0"),
         sale("s4", "o2", "2026-03-02", "product", "60", "10"),
-        // A partial return of o1, and o2 cancelled: negative sales on the day they happened.
+        // A partial return of o1, and o2 canceled: negative sales on the day they happened.
         sale("s5", "o1", "2026-03-03", "product", "-50", "-5", "return"),
         // The shop kept a $10 restocking fee on that return.
         sale("s7", "o1", "2026-03-03", "adjustment", "10", "0", "return"),
@@ -320,6 +322,8 @@ describe.runIf(adminUrl)("queryMetrics", () => {
         // A refund with no return, and an edit that added an item: $10 back, $25 more sold.
         sale("s8", "o2", "2026-03-04", "product", "-12", "-2", "refund"),
         sale("s9", "o2", "2026-03-04", "product", "30", "5", "order_edit"),
+        // A price change on an earlier line: no money here, and never a unit returned.
+        sale("s10", "o1", "2026-03-04", "product", "0", "0", "update"),
       ]);
     });
     await c.tenant.withWorkspace(B, async (tx) => {
@@ -397,6 +401,21 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     });
     expect(rows[0]?.values.spend).toBe("0");
     expect(warnings.some((w) => w.code === "missing_fx_rate")).toBe(false);
+  });
+
+  it("warns when the range starts before the first day data retention keeps", async () => {
+    // 13 months on April 10, 2027 keeps from April 2026: March 2026 was removed.
+    const now = new Date("2027-04-10T12:00:00Z");
+    const cut = await query({ metrics: ["spend"], now, whRetentionMonths: 13 });
+    expect(cut.warnings).toContainEqual({
+      code: "data_retention",
+      months: 13,
+      removedBefore: "2026-04-01",
+    });
+    const all = await query({ metrics: ["spend"], now, whRetentionMonths: null });
+    expect(all.warnings.some((w) => w.code === "data_retention")).toBe(false);
+    const kept = await query({ metrics: ["spend"], now, whRetentionMonths: 25 });
+    expect(kept.warnings.some((w) => w.code === "data_retention")).toBe(false);
   });
 
   it("stops at the last finished day in the brand's zone", async () => {
@@ -578,7 +597,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     // less the $10 fee the shop kept. 4th: $25 added by an edit, $10 refunded without a return.
     expect(rows.map((r) => r.values.revenue)).toEqual(["150", "-85", "15"]);
     const [total] = (await query({ metrics: ["revenue", "aov"] })).rows;
-    // AOV is net sales over every order, the cancelled one included (ADR 0009).
+    // AOV is net sales over every order, the canceled one included (ADR 0009).
     expect(total?.values).toEqual({ revenue: "80", aov: "40" });
     // Another workspace's sales never reach this brand's revenue.
     const elsewhere = randomUUID();
@@ -659,6 +678,49 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     });
   });
 
+  it("reads taxes, shipping, total sales and units from the same sales lines", async () => {
+    // Workspace B's sales, landed by the tests above on its own shops, never reach these.
+    const { rows } = await query({
+      metrics: [
+        "taxes",
+        "shipping",
+        "total_sales",
+        "revenue",
+        "units_sold",
+        "units_returned",
+        "net_units",
+        "units_per_order",
+      ],
+      to: "2026-03-04",
+    });
+    expect(rows[0]?.values).toEqual({
+      // 20 + 10 sold, -5 and -10 returned, -2 refunded, 5 on the edit.
+      taxes: "18",
+      shipping: "10",
+      // Net sales, shipping and taxes; the $5 tip counts nowhere.
+      total_sales: "108",
+      revenue: "80",
+      // Two lines sold and one added by an edit; two RETURN lines. Units leave only on a return:
+      // the price update, and the "refund" line standing in for any other action type, carry a
+      // quantity here and count as no unit returned. (On a real store a refund without a return
+      // is a RETURN, so its units do count.)
+      units_sold: "3",
+      units_returned: "-2",
+      net_units: "1",
+      units_per_order: "1.5",
+    });
+    const byDay = await query({
+      metrics: ["taxes", "units_sold"],
+      granularity: "day",
+      to: "2026-03-04",
+    });
+    expect(byDay.rows.map((r) => r.values)).toEqual([
+      { taxes: "30", units_sold: "2" },
+      { taxes: "-15", units_sold: "0" },
+      { taxes: "3", units_sold: "1" },
+    ]);
+  });
+
   it("reports revenue and its rates on gross sales when asked", async () => {
     const gross = await query({ metrics: ["revenue", "aov"], revenueBasis: "gross" });
     expect(gross.rows[0]?.values).toEqual({ revenue: "190", aov: "95" });
@@ -671,7 +733,7 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     );
   });
 
-  it("counts every Shopify order, cancelled included", async () => {
+  it("counts every Shopify order, canceled included", async () => {
     const { rows } = await query({ metrics: ["orders"] });
     expect(rows[0]?.values.orders).toBe("2");
   });
@@ -735,16 +797,16 @@ describe.runIf(adminUrl)("queryMetrics", () => {
     );
   });
 
-  it("warns about an account whose days are in another zone", async () => {
-    const { warnings } = await query({ metrics: ["spend"] });
-    expect(warnings).toContainEqual({
-      code: "time_zone_mismatch",
-      connectionId: conn.meta,
-      timeZone: "Europe/Berlin",
+  it("reads an account's days as the brand's days, without a warning (ADR 0028)", async () => {
+    // Meta's Berlin March 2 and Google's New York March 2 are both the brand's March 2.
+    const { rows, warnings } = await query({
+      metrics: ["impressions"],
+      from: "2026-03-02",
+      to: "2026-03-02",
+      granularity: "day",
     });
-    expect(
-      warnings.some((w) => w.code === "time_zone_mismatch" && w.connectionId === conn.google),
-    ).toBe(false);
+    expect(rows.map((r) => r.values.impressions)).toEqual(["2000"]);
+    expect(warnings).toEqual([]);
   });
 
   it("can't see another workspace's brand", async () => {

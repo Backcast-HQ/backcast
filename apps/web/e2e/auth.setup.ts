@@ -1,5 +1,5 @@
 import { expect, test as setup } from "@playwright/test";
-import { removeCreatedWorkspaces } from "./cleanup.ts";
+import { removeCreatedWorkspaces, setReleaseCheck } from "./cleanup.ts";
 import { E2E_USER, expectAccessible, screenshot, STORAGE_STATE } from "./support.ts";
 
 // Signs the e2e user in once and saves the session for the other specs. On a fresh database the
@@ -7,6 +7,8 @@ import { E2E_USER, expectAccessible, screenshot, STORAGE_STATE } from "./support
 setup("sign in the e2e user", async ({ page }) => {
   // The other specs expect the demo workspace alone: drop any an earlier create spec made.
   await removeCreatedWorkspaces();
+  // A row an update notice run left when it was stopped would show the notice everywhere.
+  await setReleaseCheck(null);
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(E2E_USER.email);
   await page.getByLabel("Password").fill(E2E_USER.password);
@@ -38,5 +40,5 @@ setup("sign in the e2e user", async ({ page }) => {
   // Open a brand once, so a cold `next dev` has compiled the Overview before a spec's timeouts
   // start counting.
   await page.getByRole("list", { name: "Brands" }).getByRole("link").first().click();
-  await expect(page.getByRole("region", { name: "Totals" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible({ timeout: 60_000 });
 });

@@ -1,0 +1,9 @@
+alter table wh.shopify_sales
+  drop column region,
+  drop column region_code,
+  drop column country_code;
+alter table wh.shopify_orders
+  drop column region,
+  drop column region_code,
+  drop column country_code;
+drop table wh.web_geo_daily;

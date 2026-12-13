@@ -28,6 +28,16 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0021](0021-mcp-server.md)                              | The MCP server                                                    | Accepted |
 | [0022](0022-organic-local-merchant-crm-seo-facts.md)    | Warehouse facts for organic, local, merchant, CRM and SEO sources | Accepted |
 | [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
+| [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
+| [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
 | [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
+| [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
+| [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
+| [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
+| [0031](0031-region-and-country.md)                      | Region and country                                                | Accepted |
+| [0032](0032-breakdowns-and-landed-metrics.md)           | Breakdowns and metrics for data already landed                    | Accepted |
+| [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Accepted |
+| [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
+| [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

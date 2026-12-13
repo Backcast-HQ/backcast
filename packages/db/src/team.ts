@@ -16,6 +16,8 @@ export interface Member {
   email: string;
   role: MembershipRole;
   joinedAt: Date;
+  /** When they last used the workspace, to the hour; null: not yet (migration 0060). */
+  lastActiveAt: Date | null;
 }
 
 export interface OpenInvitation {
@@ -58,6 +60,7 @@ export async function listMembers(tx: ScopedTx): Promise<Member[]> {
       email: users.email,
       role: memberships.role,
       joinedAt: memberships.createdAt,
+      lastActiveAt: memberships.lastActiveAt,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))

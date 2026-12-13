@@ -7,13 +7,13 @@ import { OverviewBody } from "../../../components/overview-body.tsx";
 import { PrintButton, PrintInLight } from "../../../components/print-button.tsx";
 import { ReportBody } from "../../../components/report-body.tsx";
 import { ReportControls } from "../../../components/report-controls.tsx";
+import { SavedReportBody } from "../../../components/reports/saved-report-body.tsx";
 import { SharedFrame } from "../../../components/shared-frame.tsx";
 import { ViewControls } from "../../../components/view-controls.tsx";
 import { appNow } from "../../../lib/clock.ts";
 import { getDb, getSystemDb } from "../../../lib/db.ts";
 import { pickLocale } from "../../../lib/locale.ts";
 import { monthLabel, recentMonths } from "../../../lib/report.ts";
-import { shareLinksEnabled } from "../../../lib/share-link-forms.ts";
 import { openShareLink, type ReaderParams } from "../../../lib/shared-view.ts";
 
 // The token is the whole of the access: never sent on to another site, never indexed. The proxy
@@ -28,7 +28,6 @@ const PRIVATE: Pick<Metadata, "robots" | "referrer"> = {
  * The reader's choices are the URL's parameters; only the view's interactive controls are read.
  */
 const open = cache(async (token: string, query: string) => {
-  if (!shareLinksEnabled()) return null;
   const params: ReaderParams = Object.fromEntries(new URLSearchParams(query));
   return openShareLink({ db: getDb(), system: getSystemDb() }, token, appNow(), params);
 });
@@ -49,13 +48,18 @@ export async function generateMetadata(props: PageProps<"/r/[token]">): Promise<
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
   const what =
-    data.kind === "brand_report" ? `Report: ${monthLabel(data.view.month, locale)}` : "Overview";
+    data.kind === "saved_report"
+      ? data.report.name
+      : data.kind === "brand_report"
+        ? `Report: ${monthLabel(data.view.month, locale)}`
+        : "Overview";
   return { title: { absolute: `${what} · ${data.brand.name}` }, ...PRIVATE };
 }
 
 /**
- * A share link's page (ADR 0020): a brand's monthly report or Overview, read-only, for anyone with
- * the link and no account. Shared targets only, always. Every link that doesn't open (unknown,
+ * A share link's page (ADR 0020): a saved report's latest published version, or, for links made
+ * before reports were shared one by one, a brand's monthly report or Overview. Read-only, for anyone
+ * with the link and no account. Shared targets only, always. Every link that doesn't open (unknown,
  * wrong, revoked, expired, or for an archived brand) gets the same not-found page.
  */
 export default async function SharedPage(props: PageProps<"/r/[token]">) {
@@ -63,11 +67,37 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (!opened) notFound();
   const { data } = opened;
   const locale = pickLocale((await headers()).get("accept-language"));
+  // The logo through the link's own route, which checks the token as this page does.
+  const logo = data.brand.logo
+    ? {
+        src: `/r/${encodeURIComponent((await props.params).token)}/logo`,
+        background: data.brand.logoBackground,
+      }
+    : null;
 
+  if (data.kind === "saved_report") {
+    return (
+      <SharedFrame brand={data.brand.name}>
+        <PageHeader eyebrow={data.brand.name} title={data.report.name} actions={<PrintButton />} />
+        <PrintInLight />
+        <SavedReportBody
+          brand={data.brand}
+          definition={data.definition}
+          pages={data.pages}
+          all={data.all}
+          choices={data.choices}
+          dimensions={data.dimensions}
+          locale={locale}
+          picks={data.picks}
+          internal={false}
+        />
+      </SharedFrame>
+    );
+  }
   if (data.kind === "brand_report") {
     const { report, view } = data;
     return (
-      <SharedFrame brand={data.brand.name}>
+      <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo}>
         <PageHeader eyebrow={data.brand.name} title={`Report: ${monthLabel(view.month, locale)}`} />
         <PrintInLight />
         <ReportControls
@@ -81,7 +111,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
     );
   }
   return (
-    <SharedFrame brand={data.brand.name}>
+    <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo}>
       <PageHeader eyebrow="Overview" title={data.brand.name} />
       <PrintInLight />
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between print:hidden">

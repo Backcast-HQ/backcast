@@ -1,4 +1,6 @@
 // Advisory locks against a real database. Two lock objects stand for two app processes.
+import { randomBytes } from "node:crypto";
+import { createLogger } from "@backcast/core";
 import pg from "pg";
 import { afterEach, describe, expect, it } from "vitest";
 import { advisoryLock, type AdvisoryLock } from "../src/index.ts";
@@ -9,8 +11,10 @@ const KEY = 0x7465_7374_0001;
 
 describe.runIf(adminUrl)("advisoryLock", () => {
   const opened: AdvisoryLock[] = [];
-  const open = (timeoutMs?: number) => {
-    const lock = advisoryLock(adminUrl ?? "", KEY, timeoutMs ? { timeoutMs } : {});
+  const lines: string[] = [];
+  const log = createLogger({ write: (line) => lines.push(line) });
+  const open = (timeoutMs?: number, url = adminUrl ?? "") => {
+    const lock = advisoryLock(url, KEY, timeoutMs ? { timeoutMs, log } : { log });
     opened.push(lock);
     return lock;
   };
@@ -57,7 +61,8 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     await first;
   });
 
-  it("notices when the lock's connection is lost, without crashing", async () => {
+  it("notices when the lock's connection is lost, and logs it, without crashing", async () => {
+    lines.length = 0;
     const lock = await open().acquire();
     expect(lock.held).toBe(true);
     const admin = new pg.Client({ connectionString: adminUrl });
@@ -74,9 +79,95 @@ describe.runIf(adminUrl)("advisoryLock", () => {
       await admin.end();
     }
     await expect.poll(() => lock.held).toBe(false);
+    expect(lines.map((l) => JSON.parse(l) as Record<string, unknown>)).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        msg: expect.stringContaining("ended while held"),
+        key: String(KEY),
+        code: "57P01",
+      }),
+    ]);
     // Postgres let the lock go with the session, and releasing again is harmless.
     await expect(open(500).run(async () => "free")).resolves.toBe("free");
     await lock.release();
+  });
+
+  it("logs an idle lock connection that ends, and takes the lock on a new one", async () => {
+    lines.length = 0;
+    // Its own application_name, so ending its sessions can't touch another test file's.
+    const name = `locks_idle_${randomBytes(4).toString("hex")}`;
+    const url = new URL(adminUrl ?? "");
+    url.searchParams.set("application_name", name);
+    const lock = open(undefined, url.toString());
+    expect(await lock.run(async () => "first")).toBe("first");
+    const admin = new pg.Client({ connectionString: adminUrl });
+    await admin.connect();
+    try {
+      const { rowCount } = await admin.query(
+        "select pg_terminate_backend(pid) from pg_stat_activity where application_name = $1",
+        [name],
+      );
+      expect(rowCount).toBe(1);
+    } finally {
+      await admin.end();
+    }
+    await expect.poll(() => lines.length).toBe(1);
+    expect(JSON.parse(lines[0] ?? "{}")).toMatchObject({
+      level: "warn",
+      pool: "advisory-lock",
+      code: "57P01",
+    });
+    expect(await lock.run(async () => "again")).toBe("again");
+  });
+
+  it("in shared mode, lets holders run together and keeps the exclusive holder apart", async () => {
+    const shared = advisoryLock(adminUrl ?? "", KEY, { shared: true, connections: 3 });
+    opened.push(shared);
+    const events: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const one = shared.run(async () => {
+      events.push("shared 1");
+      await held;
+    });
+    const two = shared.run(async () => {
+      events.push("shared 2");
+      await held;
+    });
+    await expect.poll(() => events.length).toBe(2);
+    // The exclusive holder waits for both, and a shared request after it waits behind it.
+    const alone = open().run(async () => void events.push("alone"));
+    await new Promise((r) => setTimeout(r, 100));
+    const late = shared.run(async () => void events.push("shared late"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(events.sort()).toEqual(["shared 1", "shared 2"]);
+    release();
+    await Promise.all([one, two, alone, late]);
+    expect(events.slice(2)).toEqual(["alone", "shared late"]);
+  });
+
+  it("tryRun never waits: it skips while shared holders run, and never holds them up", async () => {
+    const shared = advisoryLock(adminUrl ?? "", KEY, { shared: true, connections: 2 });
+    opened.push(shared);
+    const alone = open();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started = false;
+    const one = shared.run(async () => {
+      started = true;
+      await held;
+    });
+    await expect.poll(() => started).toBe(true);
+    let ran = false;
+    expect(await alone.tryRun(async () => void (ran = true))).toEqual({ ran: false });
+    expect(ran).toBe(false);
+    // Nothing queued: a second shared holder gets in at once.
+    const at = Date.now();
+    await shared.run(async () => {});
+    expect(Date.now() - at).toBeLessThan(2_000);
+    release();
+    await one;
+    expect(await alone.tryRun(async () => "dropped")).toEqual({ ran: true, value: "dropped" });
   });
 
   it("refuses a key Postgres can't take exactly", () => {

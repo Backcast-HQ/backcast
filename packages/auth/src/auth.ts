@@ -1,8 +1,14 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { advisoryLock, hashInvitationToken, SIGN_UP_LOCK_KEY, type HeldLock } from "@backcast/db";
-import pg from "pg";
+import {
+  advisoryLock,
+  guardedPool,
+  hashInvitationToken,
+  SIGN_UP_LOCK_KEY,
+  type HeldLock,
+} from "@backcast/db";
+import type pg from "pg";
 
 export interface AuthConfig {
   /** Postgres URL for backcast_system: sign-in happens before a workspace is chosen, outside RLS. */
@@ -181,7 +187,7 @@ const VERIFICATION_DISABLED_PATHS = ["/send-verification-email"] as const;
 
 export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
-  const pool = new pg.Pool({ connectionString: config.systemDatabaseUrl, max: 5 });
+  const pool = guardedPool({ connectionString: config.systemDatabaseUrl, max: 5 }, "auth");
   const allowSignUp = config.allowSignUp ?? firstOrInvited;
   const allowSocialSignUp =
     config.allowSocialSignUp ??

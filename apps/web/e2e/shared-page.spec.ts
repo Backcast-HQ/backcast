@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo } from "./fixtures.ts";
+import { DEMO_WORKSPACE_ID, inDemo, seedBrandLink } from "./fixtures.ts";
 import { E2E_NOW, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // A share link's page (ADR 0020), as the person it was sent to sees it: signed out, read-only,
-// shared targets only, and the same "doesn't work" page for a revoked or expired link. The links
-// are made through the team's Share dialog, labelled per project, and revoked when the project's
-// done.
-const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
+// shared targets only, and the same "doesn't work" page for a revoked or expired link. These are
+// the brand links (monthly report and Overview) the app no longer makes, written as an earlier
+// version made them, since those already sent keep working; saved reports' links are in
+// report-share.spec.ts. All are labeled per project, and revoked when the project's done.
 // Not "E2E <project> ": that prefix is the Sharing spec's, which revokes its own links when it's done.
 const prefix = (project: string) => `E2E reader ${project} `;
 
@@ -24,17 +24,16 @@ test.afterAll(async ({}, info) => {
   );
 });
 
-/** Makes a link from the page at `from` as the signed-in team member, and returns its path. */
-async function makeLink(page: Page, from: string, pick?: string): Promise<string> {
+/** An Overview link as an earlier version made it, with these controls. */
+function overviewLink(controls: Record<string, unknown>): Promise<string> {
   const label = `${prefix(test.info().project.name)}${randomBytes(3).toString("hex")}`;
-  await page.goto(from);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
-  if (pick) await dialog.getByLabel(pick).check();
-  await dialog.getByLabel("Label (optional)").fill(label);
-  await dialog.getByRole("button", { name: "Make link" }).click();
-  const url = (await page.getByTestId("new-share-link").textContent()) ?? "";
-  return new URL(url).pathname;
+  return seedBrandLink("brand_overview", controls, label);
+}
+
+/** A monthly report link as an earlier version made it, for `month` ("latest" or `YYYY-MM`). */
+function reportLink(month = "latest"): Promise<string> {
+  const label = `${prefix(test.info().project.name)}${randomBytes(3).toString("hex")}`;
+  return seedBrandLink("brand_report", { month }, label);
 }
 
 /** A browser with nobody signed in, as the link's reader. */
@@ -47,11 +46,10 @@ async function reader(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
-test("a report link opens signed out, read-only, with the month the reader picks", async ({
-  page,
+test("an older report link opens signed out, read-only, with the month the reader picks", async ({
   browser,
 }) => {
-  const path = await makeLink(page, `${BRAND}/report`, "November 2026 only");
+  const path = await reportLink("2026-11");
   const r = await reader(browser);
   const res = await r.goto(path);
   expect(res?.status()).toBe(200);
@@ -62,7 +60,9 @@ test("a report link opens signed out, read-only, with the month the reader picks
   await expect(r.getByText("Read-only", { exact: true })).toBeVisible();
   await expect(r.getByText("Powered by")).toBeVisible();
   // No workspace around it, and no way to see internal targets.
-  await expect(r.getByRole("navigation", { name: "Brand" })).toHaveCount(0);
+  await expect(r.getByRole("navigation")).toHaveCount(0);
+  await expect(r.getByRole("button", { name: "Choose a brand" })).toHaveCount(0);
+  await expect(r.getByRole("link", { name: /^Backcast (v\d|dev)/ })).toHaveCount(0);
   await expect(r.getByLabel("Include internal targets")).toHaveCount(0);
   await expect(r.getByText("Internal", { exact: true })).toHaveCount(0);
   await expect(r.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
@@ -79,10 +79,9 @@ test("a report link opens signed out, read-only, with the month the reader picks
 });
 
 test("an Overview link keeps its metric and lets the reader change the dates", async ({
-  page,
   browser,
 }) => {
-  const path = await makeLink(page, `${BRAND}?range=last-28&compare=previous_period`);
+  const path = await overviewLink({ range: "last-28", compare: "previous_period", metric: null });
   const r = await reader(browser);
   await r.goto(path);
   await expect(r.getByRole("heading", { level: 1 })).toHaveText(/Fernhill/);
@@ -96,13 +95,9 @@ test("an Overview link keeps its metric and lets the reader change the dates", a
   await r.context().close();
 });
 
-test("a revoked or expired link, and a made-up one, all get the same page", async ({
-  page,
-  browser,
-}) => {
-  const revoked = await makeLink(page, `${BRAND}/report`);
-  const expired = await makeLink(page, `${BRAND}/report`);
-  await page.getByRole("button", { name: "Done" }).click();
+test("a revoked or expired link, and a made-up one, all get the same page", async ({ browser }) => {
+  const revoked = await reportLink();
+  const expired = await reportLink();
   const linkId = (path: string) => path.split("/").pop()?.split("_")[0] ?? "";
   await inDemo(async (c) => {
     await c.query("update share_links set revoked_at = now() where link_id = $1", [
@@ -126,8 +121,8 @@ test("a revoked or expired link, and a made-up one, all get the same page", asyn
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`the shared report is accessible in ${theme} mode`, async ({ page, browser }, info) => {
-    const path = await makeLink(page, `${BRAND}/report`);
+  test(`the shared report is accessible in ${theme} mode`, async ({ browser }, info) => {
+    const path = await reportLink();
     const r = await reader(browser);
     await useTheme(r, theme);
     await r.goto(path);
@@ -138,8 +133,8 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("prints in light, without the page's controls", async ({ page, browser }, info) => {
-  const path = await makeLink(page, `${BRAND}/report`);
+test("prints in light, without the page's controls", async ({ browser }, info) => {
+  const path = await reportLink();
   const r = await reader(browser);
   await useTheme(r, "dark");
   await r.goto(path);

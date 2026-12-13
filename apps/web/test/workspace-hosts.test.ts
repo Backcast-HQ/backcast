@@ -3,6 +3,7 @@ import {
   checkServerHostname,
   classifyHost,
   isOwnOrigin,
+  publicUrl,
   sharedUrl,
   workspaceDomain,
   workspaceOrigin,
@@ -162,5 +163,25 @@ describe("checkServerHostname", () => {
     expect(() =>
       checkServerHostname({ ...OFF, NODE_ENV: "production", HOSTNAME: "127.0.0.1" }),
     ).not.toThrow();
+  });
+});
+
+describe("publicUrl", () => {
+  it("puts a path on BACKCAST_BASE_URL, whatever the request's own address", () => {
+    expect(publicUrl("/sign-in?next=%2F", "http://0.0.0.0:3000/x", OFF).toString()).toBe(
+      "https://backcast.example.com/sign-in?next=%2F",
+    );
+  });
+
+  it("keeps an absolute URL, such as a workspace's own host", () => {
+    expect(publicUrl("https://acme.example.com/b/1", "http://0.0.0.0:3000", ON).toString()).toBe(
+      "https://acme.example.com/b/1",
+    );
+  });
+
+  it("falls back to the request's address only when BACKCAST_BASE_URL is unset", () => {
+    expect(publicUrl("/sign-in", "http://localhost:3000/x", {}).toString()).toBe(
+      "http://localhost:3000/sign-in",
+    );
   });
 });

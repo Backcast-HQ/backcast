@@ -10,6 +10,23 @@ describe("bindings", () => {
     }
   });
 
+  it("reads a paired rate's part only on the rows that report its pair", () => {
+    for (const key of [
+      "spend~video_views",
+      "spend~paid_engagements",
+      "impressions~paid_engagements",
+    ]) {
+      const resolved = resolveInput(key, "whole_store");
+      expect(resolved, key).toHaveProperty("bindings");
+      if (!("bindings" in resolved)) continue;
+      expect(resolved.bindings).toHaveLength(1);
+      expect(resolved.bindings[0]?.rows, key).toBeDefined();
+    }
+    // A pair on another table reads nothing, so the part is unbound, never all the rows.
+    expect(resolveInput("sessions~video_views", "whole_store")).toHaveProperty("unbound");
+    expect(resolveInput("spend~reach", "whole_store")).toHaveProperty("unbound");
+  });
+
   it("lists nothing as unbound that is also bound", () => {
     for (const input of Object.keys(UNBOUND)) {
       expect(resolveInput(input, "whole_store")).toHaveProperty("unbound");

@@ -72,7 +72,7 @@ describe("assertUsageReport", () => {
     expect(retryDecision(new Error("socket hang up"), 1, noJitter)).toMatchObject({ retry: true });
   });
 
-  it("honours Retry-After, capped at five minutes", () => {
+  it("honors Retry-After, capped at five minutes", () => {
     expect(retryDecision(new RateLimitedError("429", 30), 1).delayMs).toBe(30_000);
     expect(retryDecision(new RateLimitedError("429", 3600), 1).delayMs).toBe(300_000);
   });

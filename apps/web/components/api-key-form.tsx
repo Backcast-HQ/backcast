@@ -1,13 +1,10 @@
 "use client";
 
-import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
+import { Alert, Button, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import { useActionState, useEffect, useState } from "react";
 import { createKey, type NewKeyState } from "../app/(app)/w/[slug]/settings/api-keys/actions.ts";
 import { ALL_BRANDS } from "../lib/api-key-forms.ts";
 import { useMarkNew } from "./new-marks.tsx";
-
-const SELECT =
-  "h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
 interface Made {
   name: string;
@@ -165,12 +162,11 @@ function KeyFields({
         />
       </Field>
       <Field id="key-scope" label="Can read" help="A key for one brand can query only that brand.">
-        <select
+        <Select
           id="key-scope"
           name="scope"
           value={scope}
           onChange={(e) => setScope(e.target.value)}
-          className={SELECT}
           aria-describedby="key-scope-help"
           required
           {...invalid("scope")}
@@ -186,7 +182,7 @@ function KeyFields({
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {scope === ALL_BRANDS ? (
         <fieldset className="flex flex-col gap-2">

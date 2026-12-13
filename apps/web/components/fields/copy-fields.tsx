@@ -1,10 +1,9 @@
 "use client";
 
-import { Alert, Button, Modal, ModalButtons, useToast } from "@backcast/ui";
+import { Alert, Button, Modal, ModalButtons, Select, useToast } from "@backcast/ui";
 import { useId, useState, useTransition } from "react";
 import type { CopyFieldsResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
 import { copiedText } from "../../lib/fields.ts";
-import { selectClass } from "./rule-editor.tsx";
 
 type Copy = (fromBrandId: string, replace: boolean) => Promise<CopyFieldsResult>;
 
@@ -89,18 +88,13 @@ function CopyForm({
         <label htmlFor={`${id}-from`} className="text-[13px] font-medium">
           Brand
         </label>
-        <select
-          id={`${id}-from`}
-          className={selectClass}
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-        >
+        <Select id={`${id}-from`} value={from} onChange={(e) => setFrom(e.target.value)}>
           {brands.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       <label className="flex min-h-10 items-center gap-2.5 text-sm">
         <input

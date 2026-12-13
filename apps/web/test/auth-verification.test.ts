@@ -16,6 +16,11 @@ vi.mock("@backcast/auth", () => ({
   },
 }));
 vi.mock("../lib/email.ts", () => ({ sendEmail, canSendEmail: () => true }));
+// The limits count in memory here; lib/rate-limits.ts would use Postgres with DATABASE_SYSTEM_URL.
+vi.mock("../lib/rate-limits.ts", async () => {
+  const { memoryRateLimiter } = await import("../lib/throttle.ts");
+  return { rateLimiter: memoryRateLimiter };
+});
 
 const ENV = {
   DATABASE_SYSTEM_URL: "postgres://localhost/none",

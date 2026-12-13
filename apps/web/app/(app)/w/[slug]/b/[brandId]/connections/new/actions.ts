@@ -81,13 +81,17 @@ export const addLoginAction = workspaceAction(
     if (!ctx) return { error: FORBIDDEN };
     let loginId: string;
     try {
+      const pasted = readCredentials(setup, Object.fromEntries(form));
       loginId = await addLogin(
         connectDeps(ctx),
         setup,
-        readCredentials(setup, Object.fromEntries(form)),
+        pasted,
         // A pasted Shopify token is the store's own custom app's, not the sign-in app's: marked so
-        // the sign-in app's shop/redact leaves it alone (lib/shopify-webhooks.ts).
-        setup.id === "shopify" ? { grantedTo: PASTED_SHOPIFY_APP } : {},
+        // the sign-in app's shop/redact leaves it alone (lib/shopify-webhooks.ts). A pasted client
+        // ID names its app already, and the login refreshes with it.
+        setup.id === "shopify" && pasted.clientId === undefined
+          ? { grantedTo: PASTED_SHOPIFY_APP }
+          : {},
       );
     } catch (error) {
       // A 404 or redirect from the role check is Next's to handle, not a platform failure.

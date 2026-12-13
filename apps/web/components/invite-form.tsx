@@ -1,15 +1,12 @@
 "use client";
 
-import { Alert, Button, Field, Input, Modal, ModalButtons } from "@backcast/ui";
+import { Alert, Button, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import { useActionState, useEffect, useState } from "react";
 import type { InviteState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
 import { ROLE_COPY } from "../lib/members.ts";
 import { useMarkNew } from "./new-marks.tsx";
 
 type Action = (prev: InviteState, form: FormData) => Promise<InviteState>;
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 interface Invited {
   link: string;
@@ -124,16 +121,15 @@ function InviteForm({
         label="Role"
         help="Members see every brand and report and change nothing. Admins also add brands, connections and targets, and invite people."
       >
-        <select
+        <Select
           id="invite-role"
           name="role"
           defaultValue={state.role ?? "member"}
-          className={SELECT}
           aria-describedby="invite-role-help"
         >
           <option value="member">{ROLE_COPY.member.label}</option>
           <option value="admin">{ROLE_COPY.admin.label}</option>
-        </select>
+        </Select>
       </Field>
       <ModalButtons onCancel={onCancel} busy={pending}>
         <Button type="submit" disabled={pending}>

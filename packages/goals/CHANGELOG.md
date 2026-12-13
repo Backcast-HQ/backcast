@@ -1,5 +1,75 @@
 # @backcast/goals
 
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+
+### Patch Changes
+
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- fd0182b: Engagements show how many active efforts they have. The count read the effort's own columns instead of the engagement's, so every engagement said it had none.
+- Updated dependencies [95b4a4f]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/db@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

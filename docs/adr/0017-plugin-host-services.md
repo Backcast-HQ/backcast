@@ -3,6 +3,8 @@
 - Status: Accepted
 - Extends: [0003](0003-repositories.md): records the host services in `packages/plugin-api`, how
   each one fails, and how they may change.
+- Amended by: [0024](0024-ai-assistant.md): a read-only workspace still saves a person's own
+  assistant conversations and usage rows, and lets them delete their conversations.
 - Date: 2026-12-09
 
 ## Context

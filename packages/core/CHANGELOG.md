@@ -1,5 +1,40 @@
 # @backcast/core
 
+## 0.12.0
+
+No changes in this release.
+
+## 0.11.0
+
+### Minor Changes
+
+- aa44345: The AI assistant's server side (ADR 0024): a turn runs the eight MCP read tools in process, as the person on one brand, plus an exact `compute` tool; every number in the answer is checked against the turn's queries, run again, and flagged when it doesn't trace; conversations are saved privately per person, with a usage row per answer, a rate of 30 questions in 10 minutes and the workspace's monthly token limit. The MCP read tools now take a reader rather than an API key (no change to what they answer), and the data marking moves to `@backcast/core`. Real-model evals run in a manual or nightly "AI evals" workflow when a key is set, never in PR CI.
+- 0605047: Say when data retention removed the data (ADR 0025). With `BACKCAST_WH_RETENTION_MONTHS` set, a query whose range starts before the first day kept carries an additive `data_retention` warning (`months`, `removed_before`) in the API, MCP and the AI. Dashboards, reports, the report builder's tables and charts say "Removed by the data retention setting (N months)" instead of "No data" for a period entirely past the limit, with a note when a range reaches back past it. A target whose period is entirely past the limit says the same, and one partly past isn't judged, saying which days were removed (`data_retention` in MCP's `target_pacing`, with `retention_months` and `removed_before`).
+- 349b9f0: Optional warehouse data retention (ADR 0025). `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS` keep the current month and the months before it, 13 or more; unset keeps everything, as before. Once a day the worker drops whole monthly partitions past each limit, through a narrow function only the system role may run (migration 0043), logging each one, and syncs hold a shared lock so it never drops a month being written. Loads never write a month past the limit, and never clear a report month raw can no longer refill. `backcast retention --dry-run` lists what would be dropped and drops nothing. The web app and worker refuse a value under 13 months and warn when report data keeps fewer than 25.
+
+## 0.10.0
+
+### Minor Changes
+
+- 0fb38fc: An MCP server at `/mcp` (ADR 0021). Claude and other MCP clients can read a workspace's brands, metric catalog, custom metrics, custom dimensions, metrics (the same answers as `POST /v1/query`), target pacing, engagements, efforts and sync status, using an existing API key as a Bearer token. Keys keep their scope: a key for one brand reads only that brand, and internal targets reach only keys made to see them. Every tool only reads, keeps working in a read-only workspace, and marks the text in its results as data. The tools' inputs and outputs are Zod schemas in `@backcast/core`. See "Connect Claude and other MCP clients" in the docs.
+- eb9a340: The query API groups and filters by two built-in breakdowns every brand has, `platform` and
+  `campaign_name`, beside custom dimensions, and `filter` also takes a list of up to five filters on
+  different dimensions, all of which must match (ADR 0019). Both are additive: a request that worked
+  before means the same.
+
+### Patch Changes
+
+- a466234: A connection with no login at all, like the demo workspace's, no longer says "Needs a login" on the Connections and Health pages, or shows under Health's "Needs a login" filter. Once it has data it says "Loaded", with a note that it doesn't sync, and MCP's `sync_status` reports its state as `loaded`. The banner and alert emails already never counted it as down, so now every screen agrees. A connection whose logins need signing in again still says "Needs a login".
+- 24ac8c3: Logs and error reports scrub a share link's token from its page's path (`/r/<token>`).
+- 2991a2e: Add saved reports' storage and definition format (ADR 0019): the `reports` table (migration 0035)
+  with RLS and its `system_all` policy, helpers that check a definition before saving it and refuse
+  a save that lost a race, and in `@backcast/reporting` the versioned definition schema, the
+  report's own controls (a date range, a comparison and filters on any dimension, each with a
+  default and an interactive flag, and the URL parser that keeps only a viewer's picks for
+  interactive ones), report date ranges, and the compiler that turns each module into query API
+  requests. `@backcast/core` exports `MetricKey` and a browser-safe `@backcast/core/query` entry.
+  Nothing in the app uses it yet.
+
 ## 0.9.0
 
 ### Minor Changes

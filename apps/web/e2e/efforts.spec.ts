@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { fixtureGoals, resetFixtureGoals } from "./goal-fixtures.ts";
-import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
+import { appMenu, expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // The demo brand's efforts: its Google and Meta campaigns, Klaviyo campaigns and flows, which the
 // demo load discovered, all unassigned. The change tests work on fixture efforts of their own.
@@ -20,18 +20,22 @@ test.afterAll(async ({ request: _ }, info) => {
   await resetFixtureGoals(info.project.name);
 });
 
-test("the brand's tabs open its efforts", async ({ page }) => {
+test("the brand's menu opens its efforts", async ({ page }) => {
   await page.goto(OVERVIEW);
-  const tabs = page.getByRole("navigation", { name: "Brand" });
-  await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute(
+  const menu = await appMenu(page);
+  await expect(menu.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await tabs.getByRole("link", { name: "Efforts" }).click();
+  await menu.getByRole("link", { name: "Efforts", exact: true }).click();
   // The first visit compiles the route on the dev server; the config's expect timeout covers it.
   await expect(page).toHaveURL(new RegExp(`${EFFORTS}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Efforts" })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "Efforts" })).toHaveAttribute("aria-current", "page");
+  const after = await appMenu(page);
+  await expect(after.getByRole("link", { name: "Efforts", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 for (const theme of ["light", "dark"] as const) {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  conditionsOf,
   customReads,
   FieldCondition,
   FieldDefinition,
+  FieldRule,
   FieldKey,
   fieldReads,
   patternProblem,
@@ -36,6 +38,24 @@ describe("field schemas", () => {
       { field: "campaign_name", op: "sounds_like", value: "x" },
     ];
     for (const c of bad) expect(FieldCondition.safeParse(c).success, JSON.stringify(c)).toBe(false);
+  });
+
+  it("takes all or any on a rule and a group, groups one level deep and never empty", () => {
+    const is = { field: "campaign_name", op: "is", value: "x" };
+    const rule = (r: object) => FieldRule.safeParse({ then: { value: "y" }, ...r });
+    expect(rule({ when: [is] }).success).toBe(true);
+    expect(rule({ match: "any", when: [is, is] }).success).toBe(true);
+    expect(rule({ when: [is, { op: "any", when: [is, is] }] }).success).toBe(true);
+    expect(rule({ match: "either", when: [is] }).success).toBe(false);
+    expect(rule({ when: [{ op: "any", when: [] }] }).success).toBe(false);
+    expect(rule({ when: [{ op: "any", when: [{ op: "all", when: [is] }] }] }).success).toBe(false);
+    expect(rule({ when: [{ op: "any", when: [is], match: "all" }] }).success).toBe(false);
+    // A problem inside a group keeps its path, so the editor can put it under the control.
+    const bad = rule({ when: [{ op: "any", when: [is, { ...is, value: "" }] }] });
+    expect(bad.error?.issues[0]?.path).toEqual(["when", 0, "when", 1, "value"]);
+    expect(conditionsOf({ when: [is, { op: "any", when: [is, is] }] } as FieldRule)).toHaveLength(
+      3,
+    );
   });
 
   it("explains a broken pattern in words, and limits its length", () => {
@@ -98,6 +118,30 @@ describe("references between fields", () => {
   it("lists what a field reads, campaign fields included, once each", () => {
     expect(fieldReads(channel)).toEqual(["media", "campaign_name"]);
     expect(customReads(channel)).toEqual(["media"]);
+  });
+
+  it("reads the fields inside a group, and a cycle through one is still refused", () => {
+    const grouped = def([
+      {
+        when: [
+          { field: "platform", op: "is_set" },
+          { op: "any", when: [{ field: "media", op: "is", value: "PS" }] },
+        ],
+        then: { value: "x" },
+      },
+    ]);
+    expect(fieldReads(grouped)).toEqual(["platform", "media"]);
+    const looped = def([
+      { when: [{ op: "all", when: [{ field: "grouped", op: "is_set" }] }], then: { value: "x" } },
+    ]);
+    expect(
+      referenceProblem(
+        new Map([
+          ["grouped", grouped],
+          ["media", looped],
+        ]),
+      ),
+    ).toMatch(/can't read itself/);
   });
 
   it("accepts a chain, and refuses a missing field and a cycle", () => {

@@ -96,7 +96,7 @@ describe.runIf(adminUrl)("platform apps", () => {
     ).toBeNull();
   });
 
-  it("refuses the same app twice, but allows any number of developer tokens", async () => {
+  it("refuses the same app twice", async () => {
     const again = await add(A, {
       kind: "shopify",
       label: "Same app",
@@ -117,46 +117,53 @@ describe.runIf(adminUrl)("platform apps", () => {
         })
       ).ok,
     ).toBe(true);
-    for (const label of ["Manager one", "Manager two"]) {
-      expect(
-        (await add(A, { kind: "google-ads", label, clientId: null, secret: "t", createdBy: user }))
-          .ok,
-      ).toBe(true);
-    }
-    const tokens = await conn.tenant.withWorkspace(A, (tx) => listPlatformApps(tx, "google-ads"));
-    expect(tokens.map((t) => t.label)).toEqual(["Manager one", "Manager two"]);
   });
 
-  it("refuses a developer token with a client id, and an app without one", async () => {
+  it("refuses an app without a client id, and a Google Ads developer token (retired, 0069)", async () => {
+    type NewApp = Parameters<typeof addPlatformApp>[3];
     await expect(
-      add(A, { kind: "google-ads", label: "T", clientId: "x", secret: "t", createdBy: user }),
+      add(A, {
+        kind: "meta",
+        label: "M2",
+        clientId: null as unknown as string,
+        secret: "s",
+        createdBy: user,
+      }),
     ).rejects.toThrow();
-    await expect(
-      add(A, { kind: "meta", label: "M2", clientId: null, secret: "s", createdBy: user }),
-    ).rejects.toThrow();
+    for (const clientId of [null, "x"]) {
+      await expect(
+        add(A, {
+          kind: "google-ads",
+          label: "T",
+          clientId,
+          secret: "t",
+          createdBy: user,
+        } as unknown as NewApp),
+      ).rejects.toThrow();
+    }
   });
 
   it("renames an app, and replaces its secret only when given one", async () => {
     const added = await add(A, {
-      kind: "google-ads",
+      kind: "google",
       label: "Before",
-      clientId: null,
-      secret: "token-1",
+      clientId: "rename-client.apps.example",
+      secret: "secret-1",
       createdBy: user,
     });
     if (!added.ok) throw new Error("not added");
     const open = () =>
-      conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "google-ads"));
+      conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "google"));
     expect(
       await conn.tenant.withWorkspace(A, (tx) =>
         updatePlatformApp(tx, vault, added.id, { label: "After" }),
       ),
     ).toBe(true);
-    expect(await open()).toMatchObject({ label: "After", secret: "token-1" });
+    expect(await open()).toMatchObject({ label: "After", secret: "secret-1" });
     await conn.tenant.withWorkspace(A, (tx) =>
-      updatePlatformApp(tx, vault, added.id, { label: "After", secret: "token-2" }),
+      updatePlatformApp(tx, vault, added.id, { label: "After", secret: "secret-2" }),
     );
-    expect(await open()).toMatchObject({ label: "After", secret: "token-2" });
+    expect(await open()).toMatchObject({ label: "After", secret: "secret-2" });
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 

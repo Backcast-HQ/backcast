@@ -1,5 +1,56 @@
 # @backcast/docs
 
+## 0.12.0
+
+No changes in this release.
+
+## 0.11.0
+
+### Patch Changes
+
+- 2c831d9: The Connectors page is now a hub: every connector with what it needs before you connect it (an OAuth app, an API key or nothing), how apps, logins, connections and brands fit together, what the first sync and hourly syncs do, and what each connection error means. "Add platform apps" is now the general guide to the workspace's Apps page: which platforms use an app, the redirect URL each needs, one app for every brand or one per brand, editing and removing apps, and the server's own Google client.
+- d538379: Step-by-step setup pages for Klaviyo (the private API key and its four read scopes) and CSV files, and the TikTok Ads and Google Merchant Center pages brought up to the same standard: what each loads, what it needs, the platform-side steps, connecting a brand, troubleshooting each error, and what's stored.
+- 2ac485f: Step-by-step setup pages for Meta Ads, Google Ads, Google Analytics 4, Google Search Console and Google Sheets, plus a shared "Set up a Google client" page. Each says what the connector loads, how far back and how often, the roles and app it needs, every step on the platform's side (redirect URL, scopes, API access levels, review and verification), how to add the app and connect a brand, what each error means on that platform, and what's stored.
+- 1a76ea2: A step-by-step Shopify page: what it loads, which kind of app to make in Shopify's Dev Dashboard, the version's redirect URL and scopes, protected customer data access, the privacy webhooks, distribution and the IP allowlist, connecting a store, troubleshooting, and what's stored. How expiring tokens are refreshed, and that stores signed in through a public Shopify app before then should sign in again before April 1, 2027.
+- 6c2d17c: The docs have a public Roadmap page, built from GitHub issues labelled `roadmap`: what's being built now, what comes next and what may come later, grouped by area, with each item's 👍 votes and Cloud / PRO items marked, plus what recently shipped. The same items are published as `roadmap.json` for the website. The connector roadmap moves onto it, under Connectors.
+
+  Upgrade: none
+
+## 0.10.0
+
+### Patch Changes
+
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- 32f2026: An uninstall guide for self-hosters: a final backup, removing the Compose stack, its volumes and images, the all-in-one image, or the database and roles on managed Postgres, and revoking what Backcast was given on each platform.
+- 9d70388: Self-hosters get an upgrade guide: the versioning policy, a backup and a pinned image tag before
+  each upgrade, step-by-step upgrades for Docker Compose, the all-in-one image and managed Postgres,
+  skipping versions, checking the result and going back. A new Upgrade notes page lists what each
+  version from 0.5.0 asks of an install. `/api/health` now also returns the running `version`, and
+  the image answers `backcast --version`.
+
 ## 0.9.0
 
 ### Patch Changes

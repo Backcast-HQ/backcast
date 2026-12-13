@@ -18,7 +18,7 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
 }
 
 /**
- * A labelled field: label above, then the control, then help or an error. Pass the control's id;
+ * A labeled field: label above, then the control, then help or an error. Pass the control's id;
  * the error is announced through `aria-describedby` on the control.
  */
 export function Field({

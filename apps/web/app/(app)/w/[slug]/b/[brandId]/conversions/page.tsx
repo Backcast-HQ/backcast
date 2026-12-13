@@ -1,11 +1,11 @@
-import { getBrand, getPurchaseActions } from "@backcast/db";
+import { getBrand, getLeadActions, getPurchaseActions } from "@backcast/db";
 import {
   conversionBreakdown,
   queryMetrics,
   type ConversionActionLine,
   type ConversionSource,
 } from "@backcast/semantic";
-import { Alert, Badge, Button, Card, CardTitle, formatValue } from "@backcast/ui";
+import { Alert, Badge, Button, Card, CardTitle, formatValue, Select } from "@backcast/ui";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
@@ -14,6 +14,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import {
+  LEAD_FORM_ID,
   PURCHASE_FORM_ID,
   PurchaseActionsForm,
 } from "../../../../../../../components/purchase-actions-form.tsx";
@@ -31,6 +32,8 @@ import {
   share,
 } from "../../../../../../../lib/conversions.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
+import type { QueryWarning } from "@backcast/core";
+import { emptyLabel, removedByRetention, removedFor } from "../../../../../../../lib/retention.ts";
 import { warningNotices } from "../../../../../../../lib/notices.ts";
 import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
 import {
@@ -41,7 +44,7 @@ import {
 } from "../../../../../../../lib/report.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { savePurchaseActions } from "./actions.ts";
+import { saveLeadActions, savePurchaseActions } from "./actions.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
@@ -61,13 +64,11 @@ const OVERLAPPING: Readonly<Record<string, { title: string; label: string; why: 
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
- * What a brand's ad platform conversions are made of, for one complete month: every Google Ads and
- * Meta conversion action, its category, count, share and value, and whether Google's actions add
- * up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
+ * What a brand's ad platform conversions are made of, for one complete month: every Google Ads,
+ * Meta, TikTok and LinkedIn conversion action, its category, count, share and value, and whether
+ * Google's actions add up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
  * says what that choice adds up to, and where it would count the same purchases twice. Action and
  * account names are platform data, rendered as text only.
  */
@@ -89,6 +90,7 @@ export default async function ConversionsPage({
     const span = monthSpan(month);
     const breakdown = await conversionBreakdown(tx, { brandId, ...span, now });
     const chosen = await getPurchaseActions(tx, brandId);
+    const leadActions = await getLeadActions(tx, brandId);
     // What the choice adds up to, read the way reports, targets and the API read it.
     const attributed =
       chosen.length > 0
@@ -101,12 +103,16 @@ export default async function ConversionsPage({
             now,
           })
         : null;
-    return { brand, role, today, month, span, breakdown, chosen, attributed };
+    return { brand, role, today, month, span, breakdown, chosen, leadActions, attributed };
   });
   if (!data) notFound();
-  const { brand, today, month, span, breakdown, chosen, attributed } = data;
+  const { brand, today, month, span, breakdown, chosen, leadActions, attributed } = data;
   const editable = canAddBrands(data.role);
   const picked = new Set(chosen.map(actionKey));
+  const leads = new Set(leadActions.map(actionKey));
+  // Shown with saved choices too, so a month without Google's conversions can still clear them.
+  const google =
+    leadActions.length > 0 || breakdown.sources.some((s) => s.provider === "google-ads");
   const onPage = new Set(
     breakdown.sources.flatMap((s) =>
       s.actions.map((l) => actionKey({ connectionId: s.connectionId, actionId: l.actionId })),
@@ -120,11 +126,23 @@ export default async function ConversionsPage({
   const shown = breakdown.completeThrough < span.to ? breakdown.completeThrough : span.to;
   const window =
     shown >= span.from ? formatDays(span.from, shown, locale) : monthLabel(month, locale);
-  // Missing exchange rates, worded as everywhere else; syncing behind is the alert above.
+  // A month the data retention setting removed says so, not "No data" (ADR 0025).
+  const removed = removedByRetention(breakdown.warnings);
+  const empty = emptyLabel(removed, span.to);
+  // Said instead of "no conversions" when the month is gone.
+  const gone = removedFor(removed, span.to);
+  // Missing exchange rates and removed days, worded as everywhere else; syncing behind is the
+  // alert above.
   const notices = warningNotices(
-    breakdown.warnings.flatMap((w) => (w.code === "missing_fx_rate" ? [w] : [])),
+    breakdown.warnings.flatMap<QueryWarning>((w) =>
+      w.code === "missing_fx_rate"
+        ? [w]
+        : w.code === "data_retention"
+          ? [{ code: w.code, months: w.months, removed_before: w.removedBefore }]
+          : [],
+    ),
     (k) => k,
-    breakdown.timeZone,
+    locale,
   );
 
   return (
@@ -140,13 +158,13 @@ export default async function ConversionsPage({
       <form method="get" className="flex flex-wrap items-end gap-2.5">
         <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
           Month
-          <select name="month" defaultValue={month} className={SELECT}>
+          <Select name="month" defaultValue={month}>
             {recentMonths(today).map((m) => (
               <option key={m} value={m}>
                 {monthLabel(m, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <Button type="submit" variant="secondary" className="h-10">
           Show
@@ -184,8 +202,8 @@ export default async function ConversionsPage({
             </Button>
           }
         >
-          Connect the brand&apos;s Google Ads, Meta or TikTok account, and each conversion action it
-          records shows here.
+          Connect the brand&apos;s Google Ads, Meta, TikTok or LinkedIn account, and each conversion
+          action it records shows here.
         </EmptyState>
       ) : (
         <>
@@ -206,7 +224,7 @@ export default async function ConversionsPage({
                   <div>
                     <dt className="text-muted">Attributed orders</dt>
                     <dd className="tabular font-mono text-lg">
-                      {values.orders != null ? formatCount(values.orders, locale) : "No data"}
+                      {values.orders != null ? formatCount(values.orders, locale) : empty}
                     </dd>
                   </div>
                   <div>
@@ -218,14 +236,14 @@ export default async function ConversionsPage({
                             currency: breakdown.currency,
                             locale,
                           })
-                        : null) ?? "No data"}
+                        : null) ?? empty}
                     </dd>
                   </div>
                 </dl>
                 <p className="text-xs text-muted">
                   {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
                   {offPage > 0
-                    ? `, ${offPage} of them not listed below (no conversions in ${window}, or on an account out of reports)`
+                    ? `, ${offPage} of them not listed below (${gone ? gone.toLowerCase() : `no conversions in ${window}`}, or on an account out of reports)`
                     : ""}
                   .
                   {overlap
@@ -256,9 +274,11 @@ export default async function ConversionsPage({
               key={source.connectionId}
               source={source}
               window={window}
+              gone={gone}
               currency={breakdown.currency}
               locale={locale}
               picked={picked}
+              leads={leads}
               editable={editable}
             />
           ))}
@@ -274,6 +294,31 @@ export default async function ConversionsPage({
               />
             </Card>
           ) : null}
+          {google ? (
+            <Card className="flex flex-col gap-3" role="region" aria-labelledby="leads-title">
+              <CardTitle id="leads-title">Google Ads leads</CardTitle>
+              <p className="text-sm text-text-2">
+                Ad leads count Meta&apos;s and LinkedIn&apos;s lead forms as they are. Google&apos;s
+                lead actions are yours to choose, since Google lists secondary actions beside
+                primary ones and a rule by category could count one lead twice.
+                {editable
+                  ? " Tick them under Count as a lead in the Google Ads tables, then save."
+                  : ""}
+              </p>
+              <p className="text-xs text-muted">
+                {leadActions.length === 0
+                  ? "No Google Ads lead actions chosen, so Google adds no ad leads."
+                  : `${leadActions.length} Google Ads ${leadActions.length === 1 ? "action counts" : "actions count"} as ad leads.`}
+              </p>
+              {editable ? (
+                <PurchaseActionsForm
+                  kind="lead"
+                  action={saveLeadActions.bind(null, ctx.workspace.slug, brand.id)}
+                  chosen={leadActions.length > 0}
+                />
+              ) : null}
+            </Card>
+          ) : null}
         </>
       )}
     </>
@@ -283,16 +328,21 @@ export default async function ConversionsPage({
 function SourceCard({
   source,
   window,
+  gone,
   currency,
   locale,
   picked,
+  leads,
   editable,
 }: {
   source: ConversionSource;
   window: string;
+  /** Why the month has no conversions, when data retention removed it. */
+  gone: string | undefined;
   currency: string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
+  leads: ReadonlySet<string>;
   editable: boolean;
 }) {
   const money = (v: string | number | null) =>
@@ -306,6 +356,10 @@ function SourceCard({
       "Meta's standard events, each counted once across the pixel, app and offline, in its own attribution setting.",
     "tiktok-ads":
       "TikTok's website purchases, from its pixel, and the event each ad group optimizes for, in TikTok's attribution setting.",
+    "linkedin-ads":
+      "LinkedIn's Insight Tag conversions, every kind summed, and Lead Gen Form leads, in each conversion's own attribution window.",
+    choozle:
+      "Each Choozle conversion pixel, split into post-click and post-view, as Choozle attributes them. Most of Choozle's are post-view.",
   };
   const others = OVERLAPPING[source.provider] ?? {
     title: `Other types ${providerName(source.provider)} reports`,
@@ -328,7 +382,7 @@ function SourceCard({
       </div>
       {counted.length === 0 ? (
         <p className="rounded-lg border border-border p-4 text-sm text-muted">
-          No conversions recorded in {window}.
+          {gone ? `${gone}.` : `No conversions recorded in ${window}.`}
         </p>
       ) : (
         <>
@@ -348,6 +402,7 @@ function SourceCard({
             money={money}
             locale={locale}
             picked={picked}
+            leads={leads}
             editable={editable}
             footer={
               <tr className="border-t border-border font-medium">
@@ -390,6 +445,7 @@ function SourceCard({
               money={money}
               locale={locale}
               picked={picked}
+              leads={leads}
               editable={editable}
             />
           </div>
@@ -406,6 +462,7 @@ function ActionTable({
   money,
   locale,
   picked,
+  leads,
   editable,
   footer,
 }: {
@@ -415,6 +472,8 @@ function ActionTable({
   money: (v: string | null) => string;
   locale: string | undefined;
   picked: ReadonlySet<string>;
+  /** Google's actions chosen as ad leads (ADR 0032). */
+  leads: ReadonlySet<string>;
   editable: boolean;
   footer?: ReactNode;
 }) {
@@ -444,6 +503,8 @@ function ActionTable({
             const label = actionLabel(source, line);
             const key = actionKey({ connectionId: source.connectionId, actionId: line.actionId });
             const chosen = picked.has(key);
+            const lead = leads.has(key);
+            const google = source.provider === "google-ads";
             return (
               <tr key={line.actionId} className="border-t border-sunken">
                 <th scope="row" className="py-2 pr-2 align-top font-normal">
@@ -473,13 +534,31 @@ function ActionTable({
                       {line.actionId}
                     </span>
                   ) : null}
+                  {editable && google ? (
+                    <>
+                      <input type="hidden" form={LEAD_FORM_ID} name="leadShown" value={key} />
+                      <label className="mt-1.5 flex min-h-6 items-center gap-2.5 text-xs text-text-2">
+                        <input
+                          type="checkbox"
+                          form={LEAD_FORM_ID}
+                          name="lead"
+                          value={key}
+                          defaultChecked={lead}
+                          className="size-5 shrink-0 accent-(--action)"
+                        />
+                        <span aria-hidden="true">Count as a lead</span>
+                        <span className="sr-only">Count as a lead: {label}</span>
+                      </label>
+                    </>
+                  ) : null}
                   <span className="mt-1 flex flex-wrap gap-1.5">
                     {isUncategorised(line.category) ? (
-                      <Badge tone="warning">Uncategorised</Badge>
+                      <Badge tone="warning">Uncategorized</Badge>
                     ) : (
                       <Badge>{categoryLabel(line.category)}</Badge>
                     )}
                     {chosen ? <Badge tone="success">Counts as a purchase</Badge> : null}
+                    {lead ? <Badge tone="success">Counts as a lead</Badge> : null}
                   </span>
                 </th>
                 <td className="tabular py-2 align-top pl-2 text-right font-mono whitespace-nowrap">

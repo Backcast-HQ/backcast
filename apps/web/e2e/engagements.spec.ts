@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { CREATED_PREFIX, fixtureGoals, resetEngagementFixtures } from "./goal-fixtures.ts";
-import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, toast, useTheme } from "./support.ts";
 
 // The demo brand's engagements: a fixture engagement per Playwright project, and any the specs
 // make (named with CREATED_PREFIX, removed on reset).
@@ -24,10 +24,7 @@ for (const theme of ["light", "dark"] as const) {
     const f = fixtureGoals(info.project.name);
     await useTheme(page, theme);
     await page.goto(BASE);
-    await page
-      .getByRole("navigation", { name: "Brand" })
-      .getByRole("link", { name: "Engagements" })
-      .click();
+    await followMenuLink(page, "Engagements");
     // The first visit to a route compiles it on the dev server, which takes a while under load.
     await expect(page.getByRole("heading", { level: 1, name: "Engagements" })).toBeVisible({
       timeout: 20_000,

@@ -17,7 +17,7 @@ import { createEngagement, createTarget } from "@backcast/goals";
 import { readDefinition, resolveControls, type ReadDefinition } from "@backcast/reporting";
 import { QueryError } from "@backcast/semantic";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerTab, pickTab, runReportTab } from "../lib/report-run.ts";
+import { answerTab, pickTab, runReportPages, runReportTab } from "../lib/report-run.ts";
 
 const TODAY = "2026-12-15";
 const NOW = new Date("2026-12-15T17:00:00Z");
@@ -220,5 +220,47 @@ describe.runIf(adminUrl)("runReportTab", () => {
     const [kpis, goals] = other.modules;
     expect(kpis?.kind === "ready" && kpis.answers.main?.ok).toBe(false);
     expect(goals?.kind === "ready" && goals.targets?.engagements).toEqual([]);
+  });
+
+  it("runs every page in order when asked for all, else the one page", async () => {
+    const two = definitionOf({
+      version: 1,
+      controls: [
+        { id: "dates", type: "date_range", default: "last_month", interactive: true },
+        { id: "vs", type: "compare", default: "none", interactive: false },
+      ],
+      tabs: [
+        { id: "a", name: "A", modules: [{ id: "g", type: "targets" }] },
+        { id: "all", name: "All", modules: [{ id: "x", type: "text", body: "Hi" }] },
+      ],
+    });
+    const pages = (tabId: string | undefined, all: boolean, definition = two) =>
+      inWs(A, (tx) =>
+        runReportPages(tx, {
+          brandId: brand,
+          definition,
+          tabId,
+          all,
+          values: {},
+          today: TODAY,
+          now: NOW,
+          reader: "shared",
+        }),
+      );
+    const all = await pages(undefined, true);
+    expect(all.all).toBe(true);
+    expect(all.pages.map((p) => p.tab.id)).toEqual(["a", "all"]);
+    // Shared targets only on every page, as on one.
+    const goals = all.pages[0].modules[0];
+    expect(
+      goals?.kind === "ready" &&
+        goals.targets?.engagements.flatMap((e) => e.targets.map((t) => t.visibility)),
+    ).toEqual(["shared"]);
+    // A page whose id is "all" opens on its own: every page is a parameter of its own.
+    const one = await pages("all", false);
+    expect([one.all, one.pages.map((p) => p.tab.id)]).toEqual([false, ["all"]]);
+    // A report of one page has nothing more to show.
+    const single = await pages(undefined, true, targetsDef);
+    expect([single.all, single.pages.map((p) => p.tab.id)]).toEqual([false, ["t"]]);
   });
 });

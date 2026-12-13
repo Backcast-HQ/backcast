@@ -5,8 +5,12 @@ import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
+import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
+import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
@@ -18,6 +22,12 @@ import { parseShareToken, type ShareView } from "./share-links.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
+import {
+  dropExpiredPartition,
+  expiredPartitions,
+  type ExpiredPartition,
+  type RetentionCutoffs,
+} from "./retention.ts";
 
 export interface DueSync {
   workspaceId: string;
@@ -157,6 +167,19 @@ export interface SystemDatabase {
    * workspace.
    */
   pendingConnectionAlerts(limit: number): Promise<{ workspaceId: string; connectionId: string }[]>;
+  /** Monthly warehouse partitions entirely before their schema's cutoff (ADR 0025). */
+  expiredPartitions(cutoffs: RetentionCutoffs): Promise<ExpiredPartition[]>;
+  /**
+   * Detaches and drops one partition past `cutoff` through drop_expired_partition, which checks
+   * it again and refuses anything else.
+   */
+  dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
+  /** Attempt counts for the sign-in limits, shared by every web process (rate-limits.ts). */
+  rateLimits: RateLimitStore;
+  /** What the daily update check found, for the whole install (releases.ts). */
+  releases: ReleaseStore;
+  /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
+  operateAs: OperateAsStore;
   close(): Promise<void>;
 }
 
@@ -168,8 +191,22 @@ const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
 const SWEEP_BATCH = 10_000;
 
-export function systemDatabase(url: string, options: { max?: number } = {}): SystemDatabase {
-  const pool = new pg.Pool({ connectionString: url, max: options.max ?? 2 });
+export function systemDatabase(
+  url: string,
+  options: { max?: number; log?: Logger; connectionTimeoutMillis?: number } = {},
+): SystemDatabase {
+  const pool = guardedPool(
+    {
+      connectionString: url,
+      max: options.max ?? 2,
+      // Unset, a query waits for a free connection for as long as it takes.
+      ...(options.connectionTimeoutMillis
+        ? { connectionTimeoutMillis: options.connectionTimeoutMillis }
+        : {}),
+    },
+    "system",
+    options.log,
+  );
   const db = drizzle(pool);
   return {
     async authenticateApiKey(token) {
@@ -523,6 +560,11 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
     },
+    expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
+    dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
+    rateLimits: rateLimitStore(db),
+    releases: releaseStore(db),
+    operateAs: operateAsStore(db),
     close: () => pool.end(),
   };
 }

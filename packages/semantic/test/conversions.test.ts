@@ -18,6 +18,22 @@ import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { conversionBreakdown, queryMetrics, QueryError } from "../src/index.ts";
+import { isAddable } from "../src/conversions.ts";
+
+describe("which conversion actions add up", () => {
+  it("adds every Google and LinkedIn action, and only the classified types elsewhere", () => {
+    expect(isAddable("google-ads", "DEFAULT")).toBe(true);
+    // Website conversions happen on the site, Lead Gen Form leads on LinkedIn: never the same one.
+    expect(isAddable("linkedin-ads", "DEFAULT")).toBe(true);
+    expect(isAddable("linkedin-ads", "SUBMIT_LEAD_FORM")).toBe(true);
+    // Each Choozle pixel, post-click and post-view, is its own count.
+    expect(isAddable("choozle", "DEFAULT")).toBe(true);
+    expect(isAddable("meta-ads", "PURCHASE")).toBe(true);
+    expect(isAddable("meta-ads", "DEFAULT")).toBe(false);
+    // TikTok's optimization events repeat its purchases.
+    expect(isAddable("tiktok-ads", "DEFAULT")).toBe(false);
+  });
+});
 
 const A = randomUUID();
 const B = randomUUID();

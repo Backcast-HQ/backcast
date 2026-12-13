@@ -18,7 +18,7 @@ export const BUSINESS_TYPE_COPY: Record<BusinessType, { label: string; help: str
   },
   lead_generation: {
     label: "Lead generation",
-    help: "Wins customers through enquiries, calls or form fills. Leads lead the Overview.",
+    help: "Wins customers through inquiries, calls or form fills. Leads lead the Overview.",
   },
   both: { label: "Both", help: "Sells online and generates leads. The Overview shows both." },
 };

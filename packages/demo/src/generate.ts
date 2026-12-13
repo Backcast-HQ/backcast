@@ -2,6 +2,31 @@ import { createHmac } from "node:crypto";
 import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
+import {
+  ga4Items,
+  ga4Recuts,
+  ga4UsersByPeriod,
+  ga4UsersDay,
+  splitConsistently,
+  type CampaignRow,
+  type DeviceRow,
+  type EventRow,
+  type ItemRow,
+  type UsersRow,
+  type Ga4Day,
+  type LandingPageRow,
+  type PageRow,
+} from "./ga4.ts";
+import {
+  emptyAdDetail,
+  googleAllConversions,
+  googleDetail,
+  metaDetail,
+  reachRows,
+  type ActionDay,
+  type AdDetailStreams,
+} from "./ads.ts";
+import { drawPlace, PLACES } from "./places.ts";
 import { money, rng } from "./random.ts";
 
 /**
@@ -28,6 +53,7 @@ export type SearchDeviceRow = z.infer<typeof mappings.searchByDeviceDaily>;
 export type SearchQueryRow = z.infer<typeof mappings.searchByQueryDaily>;
 export type SessionRow = z.infer<typeof mappings.sessionsByChannelDaily>;
 export type KeyEventRow = z.infer<typeof mappings.keyEventsDaily>;
+export type GeoRow = z.infer<typeof mappings.geoDaily>;
 
 export type EmailCampaignRow = z.infer<typeof mappings.campaignSendsDaily>;
 export type EmailFlowRow = z.infer<typeof mappings.flowSendsDaily>;
@@ -37,7 +63,7 @@ export type SaleRow = z.infer<typeof mappings.saleLine>;
 
 export interface DemoDataset {
   brand: typeof DEMO_BRAND;
-  streams: {
+  streams: AdDetailStreams & {
     "google-ads/campaign_performance_daily": GoogleCampaignRow[];
     "google-ads/conversion_action_daily": GoogleActionRow[];
     "meta-ads/campaign_insights_daily": MetaCampaignRow[];
@@ -46,6 +72,16 @@ export interface DemoDataset {
     "gsc/search_by_query_daily": SearchQueryRow[];
     "ga4/sessions_by_channel_daily": SessionRow[];
     "ga4/key_events_daily": KeyEventRow[];
+    "ga4/geo_daily": GeoRow[];
+    "ga4/campaign_daily": CampaignRow[];
+    "ga4/device_daily": DeviceRow[];
+    "ga4/landing_page_daily": LandingPageRow[];
+    "ga4/page_daily": PageRow[];
+    "ga4/events_daily": EventRow[];
+    "ga4/items_daily": ItemRow[];
+    "ga4/users_daily": UsersRow[];
+    "ga4/users_weekly": UsersRow[];
+    "ga4/users_monthly": UsersRow[];
     "klaviyo/campaign_performance_daily": EmailCampaignRow[];
     "klaviyo/flow_performance_daily": EmailFlowRow[];
     "shopify/orders": OrderRow[];
@@ -196,6 +232,162 @@ const FLOWS: [id: string, name: string, channel: string, share: number, orderRat
   ["demo-flow-post-purchase", "Post-purchase", "email", 0.3, 0.003],
 ];
 
+// The shop's catalog (ADR 0034): each product line sells one of these, drawn by its share.
+const PRODUCTS: {
+  id: string;
+  title: string;
+  variants: string[];
+  vendor: string;
+  type: string;
+  sku: string;
+  share: number;
+}[] = [
+  {
+    id: "7100000001",
+    title: "House Blend",
+    variants: ["12 oz / Whole bean", "12 oz / Ground", "2 lb / Whole bean"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "HB",
+    share: 0.34,
+  },
+  {
+    id: "7100000002",
+    title: "Single Origin Ethiopia",
+    variants: ["12 oz / Whole bean", "12 oz / Ground"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "ETH",
+    share: 0.22,
+  },
+  {
+    id: "7100000003",
+    title: "Decaf Colombia",
+    variants: ["12 oz / Whole bean"],
+    vendor: "Demo Roasters",
+    type: "Coffee",
+    sku: "DEC",
+    share: 0.12,
+  },
+  {
+    id: "7100000004",
+    title: "Coffee Subscription",
+    variants: ["Monthly", "Every two weeks"],
+    vendor: "Demo Roasters",
+    type: "Subscription",
+    sku: "SUB",
+    share: 0.18,
+  },
+  {
+    id: "7100000005",
+    title: "Pour-Over Kettle",
+    variants: ["Matte black"],
+    vendor: "Brewline",
+    type: "Equipment",
+    sku: "KTL",
+    share: 0.08,
+  },
+  {
+    id: "7100000006",
+    title: "Ceramic Mug",
+    variants: ["White", "Slate"],
+    vendor: "Brewline",
+    type: "Merch",
+    sku: "MUG",
+    share: 0.06,
+  },
+];
+
+/** A product line's product, drawn on its own so the rest of the demo stays as it was. */
+function drawProduct(r: ReturnType<typeof rng>) {
+  let x = r.next();
+  const p = PRODUCTS.find((q) => (x -= q.share) < 0) ?? PRODUCTS[0];
+  if (!p) throw new Error("no products");
+  const v = Math.floor(r.next() * p.variants.length);
+  return {
+    productId: p.id,
+    productTitle: p.title,
+    variantTitle: p.variants[v] ?? null,
+    vendor: p.vendor,
+    sku: `${p.sku}-${v + 1}`,
+    productType: p.type,
+  };
+}
+
+// Where orders come from (ADR 0034): the last visit before each online order, by share.
+const VISITS: {
+  share: number;
+  source: string;
+  referrer: string | null;
+  utm: { source: string; medium: string; campaign: string } | null;
+}[] = [
+  {
+    share: 0.22,
+    source: "google",
+    referrer: "www.google.com",
+    utm: { source: "google", medium: "cpc", campaign: "Search | Brand" },
+  },
+  {
+    share: 0.1,
+    source: "google",
+    referrer: "www.google.com",
+    utm: { source: "google", medium: "cpc", campaign: "Performance Max | All products" },
+  },
+  {
+    share: 0.14,
+    source: "facebook",
+    referrer: "l.facebook.com",
+    utm: { source: "facebook", medium: "paid_social", campaign: "Prospecting | Subscriptions" },
+  },
+  {
+    share: 0.16,
+    source: "klaviyo",
+    referrer: null,
+    utm: { source: "klaviyo", medium: "email", campaign: "Newsletter" },
+  },
+  { share: 0.18, source: "google", referrer: "www.google.com", utm: null },
+  { share: 0.2, source: "direct", referrer: null, utm: null },
+];
+const LANDING = ["/", "/products/house-blend", "/collections/coffee", "/pages/subscribe"];
+
+/** An order's channel, code and last visit, drawn on its own so the rest stays as it was. */
+function drawVisit(r: ReturnType<typeof rng>, orderIndex: number, promo: boolean) {
+  const x = r.next();
+  const salesChannel = x < 0.86 ? "Online Store" : x < 0.94 ? "Point of Sale" : "Shop";
+  const code =
+    promo && r.next() < 0.5 ? "FALL15" : orderIndex === 1 && r.next() < 0.15 ? "WELCOME10" : null;
+  const none = {
+    customerOrderIndex: null,
+    customerType: null,
+    landingPath: null,
+    referringHost: null,
+    visitSource: null,
+    utmSource: null,
+    utmMedium: null,
+    utmCampaign: null,
+    utmContent: null,
+    utmTerm: null,
+  };
+  // A point-of-sale order has no online visit, so Shopify knows neither.
+  if (salesChannel === "Point of Sale") return { ...none, salesChannel, discountCode: code };
+  let y = r.next();
+  const v = VISITS.find((q) => (y -= q.share) < 0) ?? VISITS[0];
+  if (!v) throw new Error("no visits");
+  return {
+    ...none,
+    customerOrderIndex: orderIndex,
+    customerType: orderIndex === 1 ? ("new" as const) : ("returning" as const),
+    salesChannel,
+    discountCode: code,
+    landingPath: LANDING[Math.floor(r.next() * LANDING.length)] ?? "/",
+    referringHost: v.referrer,
+    visitSource: v.source,
+    utmSource: v.utm?.source ?? null,
+    utmMedium: v.utm?.medium ?? null,
+    utmCampaign: v.utm?.campaign ?? null,
+  };
+}
+
 const DEVICES: [device: "MOBILE" | "DESKTOP" | "TABLET", share: number, positionShift: number][] = [
   ["MOBILE", 0.62, 0.9],
   ["DESKTOP", 0.35, -1.1],
@@ -211,6 +403,7 @@ function customerKey(index: number): string {
 export function generateDemo(): DemoDataset {
   const days = eachDay();
   const streams: DemoDataset["streams"] = {
+    ...emptyAdDetail(),
     "google-ads/campaign_performance_daily": [],
     "google-ads/conversion_action_daily": [],
     "meta-ads/campaign_insights_daily": [],
@@ -219,12 +412,24 @@ export function generateDemo(): DemoDataset {
     "gsc/search_by_query_daily": [],
     "ga4/sessions_by_channel_daily": [],
     "ga4/key_events_daily": [],
+    "ga4/geo_daily": [],
+    "ga4/campaign_daily": [],
+    "ga4/device_daily": [],
+    "ga4/landing_page_daily": [],
+    "ga4/page_daily": [],
+    "ga4/events_daily": [],
+    "ga4/items_daily": [],
+    "ga4/users_daily": [],
+    "ga4/users_weekly": [],
+    "ga4/users_monthly": [],
     "klaviyo/campaign_performance_daily": [],
     "klaviyo/flow_performance_daily": [],
     "shopify/orders": [],
     "shopify/sales": [],
   };
   let customersSeen = 0;
+  // Each customer's orders so far, for the order index Shopify reports (ADR 0034).
+  const ordersByCustomer = new Map<number, number>();
   let orderNumber = 1000;
   let saleNumber = 0;
 
@@ -233,8 +438,34 @@ export function generateDemo(): DemoDataset {
 
     for (const c of GOOGLE) {
       const d = adDay("google", date, c);
+      const actions: ActionDay[] = [
+        {
+          id: GOOGLE_PURCHASE,
+          name: "Website purchase",
+          category: "PURCHASE",
+          conversions: d.purchases,
+          valueCents: d.purchaseValueCents,
+        },
+        {
+          id: GOOGLE_ADD_TO_CART,
+          name: "Add to cart",
+          category: "ADD_TO_CART",
+          conversions: d.addsToCart,
+          valueCents: 0,
+        },
+        {
+          id: GOOGLE_GA4_PURCHASE,
+          name: "Purchase (Google Analytics)",
+          category: "PURCHASE",
+          conversions: Math.round(d.purchases * 0.9),
+          valueCents: Math.round(d.purchaseValueCents * 0.9),
+        },
+      ];
       // Purchases are the primary action, so they make up the campaign's conversions; adds to
-      // cart are secondary and appear only in the conversion action breakdown.
+      // cart are secondary and appear only in the conversion action breakdown and in all
+      // conversions.
+      const all = googleAllConversions(actions);
+      const extra = rng("google-extra", c.id, date);
       streams["google-ads/campaign_performance_daily"].push({
         date,
         campaignId: c.id,
@@ -246,33 +477,53 @@ export function generateDemo(): DemoDataset {
         costMicros: String(d.spendCents * 10_000),
         conversions: String(d.purchases),
         conversionsValue: money(d.purchaseValueCents),
+        allConversions: String(all.conversions),
+        allConversionsValue: money(all.valueCents),
+        viewThroughConversions: Math.round(d.purchases * extra.jitter(0.15, 0.5)),
+        // Revenue from conversions with cart data: the purchases' value, before discounts.
+        cartRevenueMicros: String(
+          Math.round(d.purchaseValueCents * extra.jitter(1.05, 0.03)) * 10_000,
+        ),
         currency: CURRENCY,
       });
-      for (const [id, name, category, n, value] of [
-        [GOOGLE_PURCHASE, "Website purchase", "PURCHASE", d.purchases, d.purchaseValueCents],
-        [GOOGLE_ADD_TO_CART, "Add to cart", "ADD_TO_CART", d.addsToCart, 0],
-        [
-          GOOGLE_GA4_PURCHASE,
-          "Purchase (Google Analytics)",
-          "PURCHASE",
-          Math.round(d.purchases * 0.9),
-          Math.round(d.purchaseValueCents * 0.9),
-        ],
-      ] as const) {
+      for (const a of actions) {
         streams["google-ads/conversion_action_daily"].push({
           date,
           campaignId: c.id,
-          conversionActionId: id,
-          conversionActionName: name,
-          conversionActionCategory: category,
-          conversions: String(n),
-          conversionsValue: money(value),
+          conversionActionId: a.id,
+          conversionActionName: a.name,
+          conversionActionCategory: a.category,
+          conversions: String(a.conversions),
+          conversionsValue: money(a.valueCents),
           currency: CURRENCY,
         });
       }
+      googleDetail(streams, date, c, d, actions, CURRENCY);
     }
     for (const c of META) {
       const d = adDay("meta", date, c);
+      const actions: ActionDay[] = (
+        [
+          ["omni_purchase", d.purchases, d.purchaseValueCents],
+          ["omni_add_to_cart", d.addsToCart, 0],
+          // Meta reports the pixel's view of the same purchases, and a custom conversion sliced
+          // from them, beside its deduplicated total.
+          [
+            "offsite_conversion.fb_pixel_purchase",
+            Math.round(d.purchases * 0.95),
+            Math.round(d.purchaseValueCents * 0.95),
+          ],
+          [META_CUSTOM, Math.round(d.purchases * 0.4), Math.round(d.purchaseValueCents * 0.4)],
+        ] as const
+      ).map(([id, conversions, valueCents]) => ({
+        id,
+        name: id,
+        category: "",
+        conversions,
+        valueCents,
+      }));
+      // The campaign's video counts are its video ads'.
+      const video = metaDetail(streams, date, c.id, d, actions, CURRENCY);
       streams["meta-ads/campaign_insights_daily"].push({
         date,
         campaignId: c.id,
@@ -281,26 +532,16 @@ export function generateDemo(): DemoDataset {
         impressions: d.impressions,
         clicks: d.clicks,
         spend: money(d.spendCents),
+        ...video,
         currency: CURRENCY,
       });
-      for (const [actionType, n, value] of [
-        ["omni_purchase", d.purchases, d.purchaseValueCents],
-        ["omni_add_to_cart", d.addsToCart, 0],
-        // Meta reports the pixel's view of the same purchases, and a custom conversion sliced
-        // from them, beside its deduplicated total.
-        [
-          "offsite_conversion.fb_pixel_purchase",
-          Math.round(d.purchases * 0.95),
-          Math.round(d.purchaseValueCents * 0.95),
-        ],
-        [META_CUSTOM, Math.round(d.purchases * 0.4), Math.round(d.purchaseValueCents * 0.4)],
-      ] as const) {
+      for (const a of actions) {
         streams["meta-ads/campaign_actions_daily"].push({
           date,
           campaignId: c.id,
-          actionType,
-          conversions: String(n),
-          conversionsValue: money(value),
+          actionType: a.id,
+          conversions: String(a.conversions),
+          conversionsValue: money(a.valueCents),
           currency: CURRENCY,
         });
       }
@@ -354,6 +595,8 @@ export function generateDemo(): DemoDataset {
 
     const g = rng("ga4", date);
     const keyEventsByGroup = new Map<string, { purchase: number; sign_up: number }>();
+    const byGroup = new Map<string, number[]>(); // channel group -> measures, summed
+    const base: { channelGroup: string; source: string; medium: string; day: Ga4Day }[] = [];
     for (const [channelGroup, source, medium, sessions, rate] of CHANNELS) {
       const n = Math.round(g.jitter(sessions * f, 0.15));
       const engaged = Math.round(n * g.jitter(0.58, 0.1));
@@ -363,6 +606,41 @@ export function generateDemo(): DemoDataset {
       totals.purchase += purchases;
       totals.sign_up += signUps;
       keyEventsByGroup.set(channelGroup, totals);
+      const views = Math.round(n * g.jitter(3.2, 0.1));
+      const revenueCents = Math.round(purchases * g.jitter(AOV_CENTS, 0.12));
+      const seconds = Math.round(engaged * g.jitter(75, 0.15));
+      // The funnel above the purchase: carts about four times the purchases, checkouts about twice.
+      // Its own generator, so the sessions and orders above draw what they always have.
+      const fx = rng("ga4-funnel", date, source, medium);
+      const checkouts = purchases + Math.round(fx.jitter(purchases * 0.9 + n * 0.004, 0.3));
+      const addToCarts = checkouts + Math.round(fx.jitter(purchases * 2.2 + n * 0.01, 0.3));
+      const events: Record<string, number> = {
+        page_view: views,
+        session_start: n,
+        user_engagement: engaged * 2,
+        scroll: Math.round(views * fx.jitter(0.35, 0.15)),
+        view_item: Math.round(n * fx.jitter(0.6, 0.15)),
+        add_to_cart: addToCarts,
+        begin_checkout: checkouts,
+        purchase: purchases,
+        sign_up: signUps,
+      };
+      const day: Ga4Day = {
+        sessions: n,
+        engagedSessions: engaged,
+        screenPageViews: views,
+        keyEvents: purchases + signUps,
+        totalRevenueCents: revenueCents,
+        userEngagementSeconds: seconds,
+        newUsers: Math.round(n * fx.jitter(0.42, 0.1)),
+        eventCount: Object.values(events).reduce((a, b) => a + b, 0),
+        addToCarts,
+        checkouts,
+        purchases,
+        purchaseRevenueCents: revenueCents,
+        events,
+      };
+      base.push({ channelGroup, source, medium, day });
       streams["ga4/sessions_by_channel_daily"].push({
         date,
         channelGroup,
@@ -370,13 +648,124 @@ export function generateDemo(): DemoDataset {
         medium,
         sessions: n,
         engagedSessions: engaged,
-        screenPageViews: Math.round(n * g.jitter(3.2, 0.1)),
-        keyEvents: String(purchases + signUps),
-        totalRevenue: money(Math.round(purchases * g.jitter(AOV_CENTS, 0.12))),
-        userEngagementSeconds: Math.round(engaged * g.jitter(75, 0.15)),
+        screenPageViews: views,
+        keyEvents: String(day.keyEvents),
+        totalRevenue: money(revenueCents),
+        userEngagementSeconds: seconds,
+        newUsers: day.newUsers,
+        eventCount: day.eventCount,
+        addToCarts,
+        checkouts,
+        purchases,
+        purchaseRevenue: money(revenueCents),
+        // The value the purchase events carry: their revenue.
+        eventValue: money(revenueCents),
         currency: CURRENCY,
       });
+      const sums = byGroup.get(channelGroup) ?? Array<number>(12).fill(0);
+      [
+        n,
+        engaged,
+        views,
+        day.keyEvents,
+        revenueCents,
+        seconds,
+        day.newUsers,
+        day.eventCount,
+        addToCarts,
+        checkouts,
+        purchases,
+        revenueCents,
+      ].forEach((v, i) => {
+        sums[i] = (sums[i] ?? 0) + v;
+      });
+      byGroup.set(channelGroup, sums);
     }
+    // The same sessions by place: each channel group's day split across the places by weight,
+    // every measure on the same shares, so the re-cut adds up to the totals.
+    for (const [channelGroup, sums] of byGroup) {
+      const [
+        sessions = 0,
+        engagedSessions = 0,
+        screenPageViews = 0,
+        keyEvents = 0,
+        totalRevenueCents = 0,
+        userEngagementSeconds = 0,
+        newUsers = 0,
+        eventCount = 0,
+        addToCarts = 0,
+        checkouts = 0,
+        purchases = 0,
+        purchaseRevenueCents = 0,
+      ] = sums;
+      const r = rng("ga4-geo", date, channelGroup);
+      const parts = splitConsistently(
+        {
+          sessions,
+          engagedSessions,
+          screenPageViews,
+          keyEvents,
+          totalRevenueCents,
+          userEngagementSeconds,
+          newUsers,
+          eventCount,
+          addToCarts,
+          checkouts,
+          purchases,
+          purchaseRevenueCents,
+        },
+        PLACES.map((p) => r.jitter(p.weight, 0.3)),
+      );
+      PLACES.forEach((p, i) => {
+        const m = parts[i];
+        if (!m || Object.values(m).every((v) => v === 0)) return;
+        streams["ga4/geo_daily"].push({
+          date,
+          countryId: p.countryCode,
+          // GA4 names a UK visitor's nation, where Shopify has no province.
+          region: p.region ?? "England",
+          channelGroup,
+          sessions: m.sessions,
+          engagedSessions: m.engagedSessions,
+          screenPageViews: m.screenPageViews,
+          keyEvents: String(m.keyEvents),
+          totalRevenue: money(m.totalRevenueCents),
+          userEngagementSeconds: m.userEngagementSeconds,
+          newUsers: m.newUsers,
+          eventCount: m.eventCount,
+          addToCarts: m.addToCarts,
+          checkouts: m.checkouts,
+          purchases: m.purchases,
+          purchaseRevenue: money(m.purchaseRevenueCents),
+          currency: CURRENCY,
+        });
+      });
+    }
+    const recuts = ga4Recuts(date, base, CURRENCY);
+    streams["ga4/campaign_daily"].push(...recuts.campaign);
+    streams["ga4/device_daily"].push(...recuts.device);
+    streams["ga4/landing_page_daily"].push(...recuts.landing);
+    streams["ga4/page_daily"].push(...recuts.page);
+    streams["ga4/events_daily"].push(...recuts.events);
+    const site = { views: 0, addToCarts: 0, checkouts: 0, purchases: 0, revenueCents: 0 };
+    for (const { day } of base) {
+      site.views += day.events.view_item ?? 0;
+      site.addToCarts += day.addToCarts;
+      site.checkouts += day.checkouts;
+      site.purchases += day.purchases;
+      site.revenueCents += day.purchaseRevenueCents;
+    }
+    streams["ga4/items_daily"].push(...ga4Items(date, site, CURRENCY));
+    streams["ga4/users_daily"].push(
+      ...ga4UsersDay(
+        date,
+        [...byGroup].map(([channelGroup, sums]) => ({
+          channelGroup,
+          sessions: sums[0] ?? 0,
+          newUsers: sums[6] ?? 0,
+        })),
+      ),
+    );
     for (const [channelGroup, totals] of keyEventsByGroup) {
       for (const eventName of ["purchase", "sign_up"] as const) {
         if (totals[eventName] === 0) continue;
@@ -456,6 +845,11 @@ export function generateDemo(): DemoDataset {
     for (const { instant, customer } of placed) {
       const orderId = `gid://shopify/Order/${++orderNumber}`;
       const processedAt = instant.toISOString();
+      const { countryCode, regionCode, region } = drawPlace(rng("shopify-place", orderId));
+      const place = { countryCode, regionCode, region };
+      const orderIndex = (ordersByCustomer.get(customer) ?? 0) + 1;
+      ordersByCustomer.set(customer, orderIndex);
+      const visit = drawVisit(rng("shopify-visit", orderId), orderIndex, isPromoDay(date));
       streams["shopify/orders"].push({
         date: localDate(instant, TZ),
         orderId,
@@ -465,6 +859,8 @@ export function generateDemo(): DemoDataset {
         customerKey: customerKey(customer),
         test: false,
         currency: CURRENCY,
+        ...place,
+        ...visit,
       });
       const sale = (
         at: Date,
@@ -472,6 +868,7 @@ export function generateDemo(): DemoDataset {
         lineType: "PRODUCT" | "SHIPPING",
         quantity: number | null,
         cents: { amount: number; discount: number; tax: number },
+        product: ReturnType<typeof drawProduct> | null = null,
       ) =>
         streams["shopify/sales"].push({
           date: localDate(at, TZ),
@@ -486,6 +883,15 @@ export function generateDemo(): DemoDataset {
           totalTax: money(cents.tax),
           test: false,
           currency: CURRENCY,
+          ...place,
+          ...visit,
+          customerKey: customerKey(customer),
+          productId: product?.productId ?? null,
+          productTitle: product?.productTitle ?? null,
+          variantTitle: product?.variantTitle ?? null,
+          vendor: product?.vendor ?? null,
+          sku: product?.sku ?? null,
+          productType: product?.productType ?? null,
         });
       // Each product line: its price less any promotion discount, plus 6% tax.
       const lines = Array.from({ length: o.int(1, 4) }, () => {
@@ -494,7 +900,8 @@ export function generateDemo(): DemoDataset {
         const tax = Math.round((gross - discount) * 0.06);
         return { amount: gross - discount + tax, discount, tax };
       });
-      for (const line of lines) sale(instant, "ORDER", "PRODUCT", 1, line);
+      const products = lines.map((_, n) => drawProduct(rng("shopify-product", `${orderId}/${n}`)));
+      lines.forEach((line, n) => sale(instant, "ORDER", "PRODUCT", 1, line, products[n]));
       const merchandise = lines.reduce((n, l) => n + l.amount - l.tax, 0);
       sale(instant, "ORDER", "SHIPPING", null, {
         amount: merchandise >= 4000 ? 0 : 595,
@@ -507,15 +914,31 @@ export function generateDemo(): DemoDataset {
       if (first && o.next() < 0.04) {
         const at = new Date(instant.getTime() + o.int(7, 21) * 86_400_000);
         if (localDate(at, TZ) <= DEMO_TO) {
-          sale(at, "RETURN", "PRODUCT", -1, {
-            amount: -first.amount,
-            discount: -first.discount,
-            tax: -first.tax,
-          });
+          sale(
+            at,
+            "RETURN",
+            "PRODUCT",
+            -1,
+            {
+              amount: -first.amount,
+              discount: -first.discount,
+              tax: -first.tax,
+            },
+            products[0],
+          );
         }
       }
     }
   }
   streams["shopify/sales"].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
+  streams["ga4/users_weekly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "week"));
+  streams["ga4/users_monthly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "month"));
+  // Reach per week and month (ADR 0035), from each platform's campaign days.
+  const google = streams["google-ads/campaign_performance_daily"];
+  const meta = streams["meta-ads/campaign_insights_daily"];
+  streams["google-ads/reach_weekly"].push(...reachRows("google", google, "week"));
+  streams["google-ads/reach_monthly"].push(...reachRows("google", google, "month"));
+  streams["meta-ads/reach_weekly"].push(...reachRows("meta", meta, "week"));
+  streams["meta-ads/reach_monthly"].push(...reachRows("meta", meta, "month"));
   return { brand: DEMO_BRAND, streams };
 }

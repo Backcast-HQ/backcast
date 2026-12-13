@@ -12,13 +12,19 @@ import {
   addDecimal,
   chunkMetrics,
   classifyGoogleError,
+  cleanPath,
   connector,
+  DAILY_CAP,
+  FOLDED,
+  foldTail,
   mergeGroups,
   nextPacificMidnight,
+  periodDate,
   retryAfterSeconds,
   toDecimal,
 } from "../src/index.ts";
 import type { GoogleCredentials } from "../src/google.ts";
+import { BASE_METRICS } from "../src/measures.ts";
 import { readReport } from "../src/report.ts";
 import errors from "./fixtures/errors.json" with { type: "json" };
 import { replay, type Exchange } from "./replay.ts";
@@ -238,11 +244,16 @@ describe("the sessions stream", () => {
   });
 
   it("reads a sampled window again one day at a time", async () => {
+    const rest = BASE_METRICS.slice(1, 10).map((name) => ({ name }));
     const day = (date: string) => ({
       request: {
         method: "POST",
         url: URL_,
-        body: { dateRanges: [{ startDate: date, endDate: date }] },
+        // The first of the two metric groups; the second has no rows.
+        body: {
+          dateRanges: [{ startDate: date, endDate: date }],
+          metrics: [{ name: "sessions" }, ...rest],
+        },
       },
       response: {
         body: {
@@ -285,13 +296,18 @@ describe("the sessions stream", () => {
       },
       day("2026-11-01"),
       day("2026-11-02"),
+      {
+        request: { method: "POST", url: URL_ },
+        response: { body: { rowCount: 0, metadata: meta } },
+      },
     ]);
     const result = await stream.read(c, {
       window: { from: "2026-11-01", to: "2026-11-02" },
       mode: "incremental",
       state: null,
     });
-    expect(requests).toHaveLength(3);
+    // Two metric groups each time: the window, then each day.
+    expect(requests).toHaveLength(6);
     expect(result.rows).toMatchObject([
       { date: "2026-11-01", medium: "(not set)", sessions: 10, keyEvents: "0" },
       { date: "2026-11-02", medium: "(not set)", sessions: 10, keyEvents: "0" },
@@ -460,5 +476,201 @@ describe("retryAfterSeconds", () => {
     expect(retryAfterSeconds(" ", now)).toBeUndefined();
     expect(retryAfterSeconds(null, now)).toBeUndefined();
     expect(retryAfterSeconds("soon", now)).toBeUndefined();
+  });
+});
+
+describe("cleanPath", () => {
+  it("drops a query string and a fragment, and names an empty path (not set)", () => {
+    expect(cleanPath("/products/mug?email=someone@example.com")).toBe("/products/mug");
+    expect(cleanPath("/cart#top")).toBe("/cart");
+    expect(cleanPath("  ")).toBe("(not set)");
+    expect(cleanPath("?utm_source=x")).toBe("(not set)");
+    expect(cleanPath(`/${"a".repeat(600)}`)).toHaveLength(500);
+  });
+
+  it("never keeps a token or a customer's id from the path itself", () => {
+    expect(
+      cleanPath("/account/reset/7012345678901/0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d-1700000000"),
+    ).toBe("/account/reset/:id/:id");
+    expect(cleanPath("/account/activate/7012345678901/f00dbabe1234")).toBe(
+      "/account/activate/:id/:id",
+    );
+    expect(cleanPath("/60123456789/orders/9b2f0e4c1d7a8b3e5f6a7c8d9e0f1a2b")).toBe(
+      "/:id/orders/:id",
+    );
+    expect(cleanPath("/checkouts/cn/Z2NwLXVzLWNlbnRyYWwxOjAxSjk4/information")).toBe(
+      "/checkouts/cn/:id/information",
+    );
+    expect(cleanPath("/checkouts/c/a1b2c3d4e5/thank_you")).toBe("/checkouts/c/:id/thank_you");
+    expect(cleanPath("/account/login/multipass/eyJhbGciOiJIUzI1NiJ9abcDEFghiJKLmnoPQR")).toBe(
+      "/account/login/multipass/:id",
+    );
+    expect(cleanPath("/gift_cards/abcdefabcdefabcdef")).toBe("/gift_cards/:id");
+    expect(cleanPath("/discount/WELCOME-JANE")).toBe("/discount/:id");
+    expect(cleanPath("/checkouts/cn/AbCdEfGhIjKlMnOp")).toBe("/checkouts/cn/:id");
+    // Page names stay, numbers in them included.
+    expect(cleanPath("/products/summer-tee-2026")).toBe("/products/summer-tee-2026");
+    expect(cleanPath("/account/orders")).toBe("/account/orders");
+    expect(cleanPath("/collections/all")).toBe("/collections/all");
+  });
+});
+
+describe("foldTail", () => {
+  const row = (date: string, page: string, channel: string, views: string) => ({
+    date,
+    dimensions: { pagePath: page, sessionDefaultChannelGroup: channel },
+    metrics: { screenPageViews: views, keyEvents: "0.5" },
+  });
+
+  it("keeps each day's most viewed rows and folds the rest per channel group", () => {
+    const out = foldTail(
+      [
+        row("2026-12-01", "/a", "Direct", "10"),
+        row("2026-12-01", "/b", "Direct", "30"),
+        row("2026-12-01", "/c", "Direct", "20"),
+        row("2026-12-01", "/d", "Email", "1"),
+        row("2026-12-01", FOLDED, "Direct", "5"),
+        row("2026-12-02", "/a", "Direct", "7"),
+      ],
+      "pagePath",
+      "screenPageViews",
+      2,
+    );
+    expect(
+      out.map((r) => [
+        r.date,
+        r.dimensions.pagePath,
+        r.dimensions.sessionDefaultChannelGroup,
+        r.folded,
+        r.metrics.screenPageViews,
+        r.metrics.keyEvents,
+      ]),
+    ).toEqual([
+      ["2026-12-01", "/b", "Direct", false, "30", "0.5"],
+      ["2026-12-01", "/c", "Direct", false, "20", "0.5"],
+      // /a and GA4's own (other) row, summed exactly.
+      ["2026-12-01", FOLDED, "Direct", true, "15", "1"],
+      ["2026-12-01", FOLDED, "Email", true, "1", "0.5"],
+      ["2026-12-02", "/a", "Direct", false, "7", "0.5"],
+    ]);
+  });
+
+  it("folds several dimensions at once, as an item's id, name, brand and category", () => {
+    const item = (id: string, viewed: string) => ({
+      date: "2026-12-01",
+      dimensions: { itemId: id, itemName: `name ${id}`, itemBrand: "b", itemCategory: "c" },
+      metrics: { itemsViewed: viewed },
+    });
+    const dims = ["itemId", "itemName", "itemBrand", "itemCategory"];
+    const out = foldTail([item("a", "5"), item("b", "3"), item("c", "1")], dims, "itemsViewed", 1);
+    expect(out.map((r) => [r.dimensions, r.folded, r.metrics.itemsViewed])).toEqual([
+      [item("a", "5").dimensions, false, "5"],
+      [{ itemId: FOLDED, itemName: FOLDED, itemBrand: FOLDED, itemCategory: FOLDED }, true, "4"],
+    ]);
+  });
+
+  it("keeps every row of a day under the cap", () => {
+    const rows = [row("2026-12-01", "/a", "Direct", "1")];
+    expect(foldTail(rows, "pagePath", "screenPageViews", DAILY_CAP)).toEqual([
+      { ...rows[0], folded: false },
+    ]);
+  });
+});
+
+describe("periodDate", () => {
+  it("dates a day, an ISO week on its Monday and a month on its 1st", () => {
+    expect(periodDate("20261207", "date")).toBe("2026-12-07");
+    expect(periodDate("202612", "yearMonth")).toBe("2026-12-01");
+    expect(periodDate("202649", "isoYearIsoWeek")).toBe("2026-11-30");
+    // ISO week 1 of 2026 starts on Monday 2025-12-29; 2020 had a week 53.
+    expect(periodDate("202601", "isoYearIsoWeek")).toBe("2025-12-29");
+    expect(periodDate("202053", "isoYearIsoWeek")).toBe("2020-12-28");
+    expect(() => periodDate("202613", "yearMonth")).toThrow(/yearMonth/);
+    expect(() => periodDate("2026-12", "yearMonth")).toThrow();
+  });
+});
+
+describe("the users streams", () => {
+  const stream = connector.streams.find((s) => s.name === "users_daily");
+  if (!stream) throw new Error("no users stream");
+  const exchange = (
+    dims: string[],
+    metrics: string[],
+    rows: [string[], string[]][],
+    returning: boolean,
+  ): Exchange => ({
+    request: {
+      method: "POST",
+      url: URL_,
+      body: {
+        dimensions: [{ name: "date" }, ...dims.map((name) => ({ name }))],
+        metrics: metrics.map((name) => ({ name })),
+        ...(returning
+          ? {
+              dimensionFilter: {
+                filter: { fieldName: "newVsReturning", stringFilter: { value: "returning" } },
+              },
+            }
+          : {}),
+      },
+    },
+    response: {
+      body: {
+        dimensionHeaders: [{ name: "date" }, ...dims.map((name) => ({ name }))],
+        metricHeaders: metrics.map((name) => ({ name, type: "TYPE_INTEGER" })),
+        rows: rows.map(([d, m]) => ({
+          dimensionValues: d.map((value) => ({ value })),
+          metricValues: m.map((value) => ({ value })),
+        })),
+        rowCount: rows.length,
+        metadata: { timeZone: "UTC" },
+      },
+    },
+  });
+
+  it("caps returning users at users, and never adds up two rows for one key", async () => {
+    const channel = ["sessionDefaultChannelGroup"];
+    const { ctx: c } = ctx([
+      // Returning reports first: a recording without a filter would match a filtered request too.
+      exchange(channel, ["activeUsers"], [[["20261201", "Direct"], ["12"]]], true),
+      exchange([], ["activeUsers"], [[["20261201"], ["12"]]], true),
+      exchange(
+        channel,
+        ["activeUsers", "totalUsers"],
+        [
+          [
+            ["20261201", "Direct"],
+            ["10", "11"],
+          ],
+          [
+            ["20261201", ""],
+            ["4", "4"],
+          ],
+          [
+            ["20261201", "(not set)"],
+            ["3", "3"],
+          ],
+        ],
+        false,
+      ),
+      exchange([], ["activeUsers", "totalUsers"], [[["20261201"], ["15", "16"]]], false),
+    ]);
+    const { rows } = await stream.read(c, {
+      window: { from: "2026-12-01", to: "2026-12-01" },
+      mode: "incremental",
+      state: null,
+    });
+    const r = (channelGroup: string, active: number, total: number, returning: number) => ({
+      date: "2026-12-01",
+      channelGroup,
+      activeUsers: active,
+      totalUsers: total,
+      returningUsers: returning,
+    });
+    expect(rows).toEqual([
+      r("Direct", 10, 11, 10),
+      r("(not set)", 4, 4, 0),
+      r("(all)", 15, 16, 12),
+    ]);
   });
 });

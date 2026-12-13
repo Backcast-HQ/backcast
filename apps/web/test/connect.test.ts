@@ -37,11 +37,15 @@ import {
   loginAccounts,
   MAX_ACCOUNTS,
   readCredentials,
+  signInFailure,
   typedAccountId,
   type ConnectDeps,
   type ProviderSetup,
 } from "../lib/connect.ts";
+import { OAUTH_OUTCOMES } from "../lib/oauth-copy.ts";
+import { CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
 import { UnregisteredProjectError } from "@backcast/connector-merchant-center";
+import { providerSetup } from "../lib/connectors.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -49,9 +53,10 @@ const brand = randomUUID();
 const KEY = "pk_fake-key-not-real-0001";
 let revoked = false;
 /** What the fakes' account lists do: list, list nothing, or refuse to list. */
-let listing: "ok" | "empty" | "refused" = "ok";
+let listing: "ok" | "empty" | "refused" | "test-only project" = "ok";
 const list = (accounts: AccountInfo[]) => {
   if (listing === "refused") throw new AccessDeniedError("listing is off");
+  if (listing === "test-only project") throw new CloudProjectNotApprovedError();
   return listing === "empty" ? [] : accounts;
 };
 let brokenRefresh = false;
@@ -80,9 +85,9 @@ const keyed = define<{ accountId: string }, { apiKey: string }>({
   },
   // Every listed account, and one the list leaves out ("unlisted"), as a platform's can.
   describeAccount: async (ctx) => {
-    // "alias-1" is another way to write acct-1; "unauthorised" is refused in words that blame
+    // "alias-1" is another way to write acct-1; "unauthorized" is refused in words that blame
     // the login, as Meta's ads_read errors do.
-    if (ctx.config.accountId === "unauthorised") throw new ReauthRequiredError("no ads_read");
+    if (ctx.config.accountId === "unauthorized") throw new ReauthRequiredError("no ads_read");
     const id = ctx.config.accountId === "alias-1" ? "acct-1" : ctx.config.accountId;
     if (id !== "unlisted" && !ACCOUNTS.some((a) => a.id === id)) {
       throw new AccessDeniedError("no such account");
@@ -139,6 +144,37 @@ const grantedSetup: ProviderSetup = {
     }),
   } as never,
 };
+// Klaviyo's shape: an app's install on one account, with tokens new at every sign-in.
+const install = define<
+  { accountId: string },
+  { clientId: string; clientSecret: string; refreshToken: string; accessToken: string }
+>({
+  id: "klaviyo",
+  name: "Klaviyo",
+  sdkVersion: 1,
+  api: { version: "v1", sunsetsOn: null, docsUrl: "https://example.com" },
+  configSchema: z.object({ accountId: z.string() }),
+  credentialsSchema: z.object({
+    clientId: z.string(),
+    clientSecret: z.string(),
+    refreshToken: z.string(),
+    accessToken: z.string(),
+  }),
+  rateLimit: { concurrency: 1 },
+  streams: [],
+  listAccounts: async (ctx) =>
+    list([
+      (ctx.credentials.accessToken.endsWith("other") ? ACCOUNTS[0] : ACCOUNTS[1]) as AccountInfo,
+    ]),
+  check: async () => ({ ok: true }),
+});
+const installSetup: ProviderSetup = {
+  ...keyedSetup,
+  id: "klaviyo",
+  name: "Klaviyo",
+  connector: install as never,
+};
+
 const oauthSetup: ProviderSetup = {
   id: "fake-oauth",
   name: "Fake OAuth",
@@ -279,6 +315,183 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(credentials).toEqual({ apiKey: `${KEY}-granted`, clientId: "app-client-id" });
   });
 
+  it("keys a Klaviyo sign-in by the app's install on the account, not its tokens", async () => {
+    const signIn = (clientId: string, token: string) =>
+      addLogin(deps, installSetup, {
+        clientId,
+        clientSecret: "fake-secret",
+        refreshToken: `refresh-${token}`,
+        accessToken: `access-${token}`,
+      });
+    const first = await signIn("app-1", "a");
+    // Signing in again through the same app to the same account updates that login.
+    expect(await signIn("app-1", "b")).toBe(first);
+    const credentials = await credentialStore(conn, vault, A).withLock(
+      first,
+      async (stored) => stored.credentials,
+    );
+    expect(credentials).toMatchObject({ refreshToken: "refresh-b", accessToken: "access-b" });
+    // Another app, or another account, is another login.
+    expect(await signIn("app-2", "c")).not.toBe(first);
+    expect(await signIn("app-1", "other")).not.toBe(first);
+  });
+
+  it("keys a Shopify sign-in by the app's grant on the shop, moving an older login onto it", async () => {
+    const setup = providerSetup("shopify");
+    if (!setup) throw new Error("shopify must be set up");
+    const shop = "keyed-shop.myshopify.com";
+    const shopDeps: ConnectDeps = {
+      ...deps,
+      http: async () =>
+        Response.json({
+          data: {
+            shop: {
+              name: "Keyed",
+              ianaTimezone: "UTC",
+              currencyCode: "USD",
+              myshopifyDomain: shop,
+            },
+          },
+        }),
+    };
+    // Signed in before expiring tokens: a token that never expires, keyed by its fingerprint.
+    const old = await addLogin(
+      shopDeps,
+      setup,
+      { shop, accessToken: "shpat_old" },
+      { grantedTo: "shop-app" },
+    );
+    const signIn = (n: number) =>
+      addLogin(
+        shopDeps,
+        setup,
+        {
+          shop,
+          accessToken: `shpat_${n}`,
+          refreshToken: `shprt_${n}`,
+          refreshTokenExpiresAt: "2027-03-07T12:00:00.000Z",
+        },
+        { grantedTo: "shop-app", expiresAt: "2026-12-07T13:00:00.000Z" },
+      );
+    // New tokens every time, but the same login: the old one, now refreshing.
+    expect(await signIn(1)).toBe(old);
+    expect(await signIn(2)).toBe(old);
+    const [row] = (
+      await raw.query("select c.expires_at from login_credentials c where c.login_id = $1", [old])
+    ).rows as { expires_at: Date }[];
+    expect(row?.expires_at.toISOString()).toBe("2026-12-07T13:00:00.000Z");
+    const stored = await credentialStore(conn, vault, A).withLock(old, async (s) => s.credentials);
+    expect(stored).toEqual({
+      shop,
+      accessToken: "shpat_2",
+      refreshToken: "shprt_2",
+      refreshTokenExpiresAt: "2027-03-07T12:00:00.000Z",
+      // No app named shop-app in the workspace, so no secret is lent.
+      clientId: "shop-app",
+    });
+    // Another app's sign-in to the same shop is another login.
+    expect(
+      await addLogin(
+        shopDeps,
+        setup,
+        { shop, accessToken: "shpat_x", refreshToken: "shprt_x" },
+        { grantedTo: "other-app", expiresAt: "2026-12-07T13:00:00.000Z" },
+      ),
+    ).not.toBe(old);
+  });
+
+  it("connects a Shopify store by a pasted app's client ID and secret, or an older token", async () => {
+    const setup = providerSetup("shopify");
+    if (!setup) throw new Error("shopify must be set up");
+    const shop = "org-shop.myshopify.com";
+    const asked: string[] = [];
+    const shopDeps: ConnectDeps = {
+      ...deps,
+      http: async (request) => {
+        const body = await request.text();
+        asked.push(new URLSearchParams(body).get("grant_type") ?? "graphql");
+        if (request.url.endsWith("/admin/oauth/access_token")) {
+          return Response.json({
+            access_token: "cc-token",
+            scope: "read_orders",
+            expires_in: 86399,
+          });
+        }
+        return Response.json({
+          data: {
+            shop: { name: "Org", ianaTimezone: "UTC", currencyCode: "USD", myshopifyDomain: shop },
+          },
+        });
+      },
+    };
+    // Both ways in one form: the client ID and secret win when both are filled in, so a token
+    // left in the closed disclosure (or put there by a password manager) never overrides them;
+    // the older token is read when the main way isn't filled in.
+    expect(
+      readCredentials(setup, {
+        shop,
+        clientId: "app",
+        clientSecret: "secret",
+        accessToken: "shpat_left_behind",
+      }),
+    ).toEqual({ shop, clientId: "app", clientSecret: "secret" });
+    expect(readCredentials(setup, { shop, clientId: "", accessToken: "shpat_x" })).toEqual({
+      shop,
+      accessToken: "shpat_x",
+    });
+    expect(() => readCredentials(setup, { shop, clientId: "app" })).toThrow(
+      "Client secret is required.",
+    );
+    // A shop that isn't a domain is named before Shopify is asked.
+    const bad = await addLogin(shopDeps, setup, {
+      shop: "not a domain",
+      clientId: "app",
+      clientSecret: "secret",
+    }).catch((e) => e);
+    expect(bad).toBeInstanceOf(ConnectError);
+    expect(bad.message).toContain("Shop domain");
+    expect(asked).toEqual([]);
+
+    const id = await addLogin(shopDeps, setup, {
+      shop,
+      clientId: "org-app",
+      clientSecret: "org-app-secret",
+    });
+    expect(asked[0]).toBe("client_credentials");
+    const [row] = (
+      await raw.query("select expires_at from login_credentials where login_id = $1", [id])
+    ).rows as { expires_at: Date }[];
+    // A day from the paste, by the server's clock.
+    expect(row?.expires_at.getTime()).toBeGreaterThan(Date.now() + 86_000_000);
+    // The login's own secret is kept, and survives a refresh's save.
+    const store = credentialStore(conn, vault, A);
+    await store.withLock(id, async (stored, save) => {
+      expect(stored.credentials).toEqual({
+        shop,
+        accessToken: "cc-token",
+        clientId: "org-app",
+        clientSecret: "org-app-secret",
+      });
+      await save({ ...stored, expiresAt: "2026-12-08T12:00:00Z" });
+    });
+    expect(
+      await store.withLock(
+        id,
+        async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
+      ),
+    ).toBe("org-app-secret");
+    // Pasting the app's rotated secret updates the same login, so its connections keep working.
+    expect(
+      await addLogin(shopDeps, setup, { shop, clientId: "org-app", clientSecret: "rotated" }),
+    ).toBe(id);
+    expect(
+      await store.withLock(
+        id,
+        async (s) => (s.credentials as { clientSecret?: string }).clientSecret,
+      ),
+    ).toBe("rotated");
+  });
+
   it("trades a refresh token for an access token first, and keys the login by identity", async () => {
     const id = await addLogin(deps, oauthSetup, { refreshToken: "refresh-1" });
     expect(refreshedWith).toEqual({ refreshToken: "refresh-1", accessToken: "" });
@@ -303,6 +516,13 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(
       failureMessage(new UnregisteredProjectError("not registered"), "Google Merchant Center"),
     ).toMatch(/isn't registered with the Merchant API yet\. Register it once/);
+    // A Google Cloud project with only Test access: no sign-in fixes it either.
+    const testOnly = failureMessage(new CloudProjectNotApprovedError(), "Google Ads");
+    expect(testOnly).toMatch(/Cloud project .* has only Test access/);
+    expect(testOnly).toMatch(/Explorer, Basic or Standard access/);
+    expect(testOnly).toContain(
+      "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+    );
   });
 
   it("connects a picked account with its described zone and currency, linking the login", async () => {
@@ -328,6 +548,17 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(linked.map((l) => l.loginId)).toEqual([loginId]);
     const config = await raw.query("select config from connections where id = $1", [id]);
     expect(config.rows[0]?.config).toEqual({ accountId: "acct-1" });
+  });
+
+  it("takes the brand's reporting zone over the account's where the provider counts brand days", async () => {
+    const brandDays: ProviderSetup = { ...keyedSetup, brandZone: true };
+    const loginId = await addLogin(deps, brandDays, { apiKey: KEY });
+    const id = await connectAccount(deps, brandDays, brand, loginId, "acct-2");
+    const found = (
+      await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, brand))
+    ).find((c) => c.id === id);
+    // The account says America/Chicago; the brand reports in UTC.
+    expect(found).toMatchObject({ externalAccountId: "acct-2", accountTimeZone: "UTC" });
   });
 
   it("saves nothing when the check fails or the login doesn't reach the account", async () => {
@@ -501,6 +732,21 @@ describe.runIf(adminUrl)("connecting an account", () => {
       await expect(addLogin(deps, oauthSetup, { refreshToken: "r-empty" })).rejects.toThrow(
         AccessDeniedError,
       );
+      // A Google Cloud project with only Test access reads no production account, typed or not.
+      listing = "test-only project";
+      const testOnly = await addLogin(deps, typedOauth, { refreshToken: "r-empty" }).catch(
+        (e: unknown) => e,
+      );
+      expect(testOnly).toBeInstanceOf(CloudProjectNotApprovedError);
+      // A sign-in that ends here goes back saying so, with Google's page, not "didn't work".
+      expect(signInFailure(testOnly)).toBe("testaccess");
+      expect(OAUTH_OUTCOMES.testaccess).toMatch(/only Test access.*Explorer, Basic or Standard/);
+      expect(OAUTH_OUTCOMES.testaccess).toContain(
+        "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+      );
+      expect(signInFailure(new ConnectError("no accounts"))).toBe("noaccounts");
+      expect(signInFailure(new Error("boom"))).toBe("failed");
+      listing = "refused";
       // A key that names no one proves nothing until it lists something.
       await expect(addLogin(deps, keyedSetup, { apiKey: `${KEY}-unproven` })).rejects.toThrow(
         AccessDeniedError,
@@ -583,7 +829,7 @@ describe.runIf(adminUrl)("connecting an account", () => {
     const [alias] = await typed(["alias-1"]);
     expect(alias).toMatchObject({ accountId: "alias-1", name: "Described acct-1" });
     // One account refused in words that blame the login doesn't mark the login dead.
-    const [blamed] = await typed(["unauthorised"]);
+    const [blamed] = await typed(["unauthorized"]);
     expect(blamed && "error" in blamed && blamed.error).toBeInstanceOf(ReauthRequiredError);
     expect((await conn.tenant.withWorkspace(A, (tx) => getLogin(tx, loginId)))?.status).toBe("ok");
     const accounts = await raw.query(

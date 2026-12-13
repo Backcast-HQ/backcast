@@ -226,6 +226,560 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0066 adds GA4's items and users tables, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0066");
+    const tables = [
+      "wh.web_item_daily",
+      "wh.web_users_daily",
+      "wh.web_users_monthly",
+      "wh.web_users_weekly",
+    ];
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0066_ga4_items_and_users");
+    for (const t of tables) {
+      expect(await publicTables(c)).toContain(t);
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        [t.slice("wh.".length)],
+      );
+      expect(
+        rows.map((r) => r.policy),
+        t,
+      ).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        `select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = '${t}'::regclass`,
+      );
+      expect(rls, t).toEqual([{ on: true, forced: true }]);
+    }
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
+  it("0063 widens GA4's base report and adds its re-cuts, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0063");
+    const recuts = [
+      "wh.web_campaign_daily",
+      "wh.web_device_daily",
+      "wh.web_event_daily",
+      "wh.web_landing_page_daily",
+      "wh.web_page_daily",
+    ];
+    const funnel = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select table_name || '.' || column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name in ('web_sessions_daily', 'web_geo_daily')
+             and column_name in ('new_users', 'purchase_revenue', 'event_value') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of recuts) expect(await publicTables(c)).not.toContain(t);
+    expect(await funnel()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0063_ga4_wider_data");
+    for (const t of recuts) {
+      expect(await publicTables(c)).toContain(t);
+      const name = t.slice("wh.".length);
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        [name],
+      );
+      expect(
+        rows.map((r) => r.policy),
+        t,
+      ).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        `select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = '${t}'::regclass`,
+      );
+      expect(rls, t).toEqual([{ on: true, forced: true }]);
+    }
+    expect(await funnel()).toEqual([
+      "web_geo_daily.new_users",
+      "web_geo_daily.purchase_revenue",
+      "web_sessions_daily.event_value",
+      "web_sessions_daily.new_users",
+      "web_sessions_daily.purchase_revenue",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of recuts) expect(await publicTables(c)).not.toContain(t);
+    expect(await funnel()).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0061 adds places to GA4 sessions and Shopify orders, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0061");
+    const placeColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select table_name || '.' || column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name in ('shopify_orders', 'shopify_sales')
+             and column_name in ('country_code', 'region_code', 'region') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0061_region_and_country");
+    expect(await publicTables(c)).toContain("wh.web_geo_daily");
+    expect(await placeColumns()).toEqual([
+      "shopify_orders.country_code",
+      "shopify_orders.region",
+      "shopify_orders.region_code",
+      "shopify_sales.country_code",
+      "shopify_sales.region",
+      "shopify_sales.region_code",
+    ]);
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'web_geo_daily' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.web_geo_daily'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.web_geo_daily");
+    await migrateUp(c);
+  });
+
+  it("0062 adds lead actions with row level security, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0062");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.brand_lead_actions");
+    expect(await migrateUp(c)).toContain("0062_lead_actions");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'brand_lead_actions' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'brand_lead_actions'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
+      `select grantee, privilege_type as privilege from information_schema.role_table_grants
+       where table_name = 'brand_lead_actions' and grantee in ('backcast_app', 'backcast_system')
+       order by 1, 2`,
+    );
+    expect(grants).toEqual(
+      ["backcast_app", "backcast_system"].flatMap((grantee) =>
+        ["DELETE", "INSERT", "SELECT", "UPDATE"].map((privilege) => ({ grantee, privilege })),
+      ),
+    );
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.brand_lead_actions");
+    await migrateUp(c);
+  });
+
+  it("0065 adds ad detail tables and counts, fills counts from raw, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0065");
+    const detail = [
+      "wh.ad_daily",
+      "wh.ad_detail_action_daily",
+      "wh.ad_device_action_daily",
+      "wh.ad_device_daily",
+      "wh.ad_group_daily",
+      "wh.ad_groups",
+      "wh.ad_keyword_daily",
+      "wh.ad_keywords",
+      "wh.ad_search_share_daily",
+      "wh.ad_search_term_daily",
+      "wh.ads",
+    ];
+    const newColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name = 'ad_campaign_daily'
+             and column_name in ('all_conversions', 'link_clicks', 'video_views_2s', 'video_p100')
+           order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of detail) expect(await publicTables(c)).not.toContain(t);
+    expect(await newColumns()).toEqual([]);
+
+    const ws = "00000000-0000-4000-8000-000000000065";
+    const brand = "00000000-0000-4000-8000-000000000165";
+    const conn = {
+      tiktok: "00000000-0000-4000-8000-000000000265",
+      linkedin: "00000000-0000-4000-8000-000000000365",
+      google: "00000000-0000-4000-8000-000000000465",
+    };
+    const run = "00000000-0000-4000-8000-000000000565";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0065')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    for (const [provider, id] of [
+      ["tiktok-ads", conn.tiktok],
+      ["linkedin-ads", conn.linkedin],
+      ["google-ads", conn.google],
+    ] as const) {
+      await c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+         values ($1, $2, $3, $4, $5, 'c')`,
+        [ws, id, brand, provider, id],
+      );
+    }
+    for (const table of ["wh.ad_campaign_daily", "raw.records"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    for (const id of Object.values(conn)) {
+      await c.query(
+        `insert into wh.ad_campaign_daily (workspace_id, connection_id, date, campaign_id, source_tz,
+           currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', 'c1', 'UTC', 'USD', 100, 5, 10, $3)`,
+        [ws, id, run],
+      );
+    }
+    const land = (id: string, payload: object) =>
+      c.query(
+        `insert into raw.records (workspace_id, connection_id, stream, date, row_key, payload, run_id)
+         values ($1, $2, 'campaign_report_daily', '2026-03-02', '["c1"]', $3, $4)`,
+        [ws, id, JSON.stringify({ date: "2026-03-02", campaignId: "c1", ...payload }), run],
+      );
+    await land(conn.tiktok, { videoWatched2s: 50, videoWatched6s: 20, videoViewsP100: 8 });
+    await land(conn.linkedin, { landingPageClicks: 4 });
+    // Google's rows aren't read: none of these fields is in its raw rows.
+    await land(conn.google, { landingPageClicks: 99 });
+
+    expect(await migrateUp(c)).toContain("0065_ad_detail");
+    for (const t of detail) expect(await publicTables(c)).toContain(t);
+    expect(await newColumns()).toEqual([
+      "all_conversions",
+      "link_clicks",
+      "video_p100",
+      "video_views_2s",
+    ]);
+    const { rows } = await c.query(
+      `select connection_id, link_clicks, video_views_2s, video_views_6s, video_p100
+       from wh.ad_campaign_daily where workspace_id = $1 order by connection_id`,
+      [ws],
+    );
+    expect(rows).toEqual([
+      {
+        connection_id: conn.tiktok,
+        link_clicks: null,
+        video_views_2s: "50",
+        video_views_6s: "20",
+        video_p100: "8.000000",
+      },
+      {
+        connection_id: conn.linkedin,
+        link_clicks: "4",
+        video_views_2s: null,
+        video_views_6s: null,
+        video_p100: null,
+      },
+      {
+        connection_id: conn.google,
+        link_clicks: null,
+        video_views_2s: null,
+        video_views_6s: null,
+        video_p100: null,
+      },
+    ]);
+    for (const t of detail) {
+      const { rows: policies } = await c.query<{ policy: string }>(
+        `select policyname as policy from pg_policies
+         where schemaname = 'wh' and tablename = $1 order by 1`,
+        [t.slice(3)],
+      );
+      expect(policies.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of detail) expect(await publicTables(c)).not.toContain(t);
+    expect(await newColumns()).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
+  it("0064 adds products to Shopify sale lines, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0064");
+    const productColumns = async () =>
+      (
+        await c.query<{ column: string }>(
+          `select column_name as column from information_schema.columns
+           where table_schema = 'wh' and table_name = 'shopify_sales'
+             and column_name in ('product_id', 'product_title', 'variant_title', 'vendor', 'sku',
+               'product_type') order by 1`,
+        )
+      ).rows.map((r) => r.column);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await productColumns()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0064_shopify_products");
+    expect(await productColumns()).toEqual([
+      "product_id",
+      "product_title",
+      "product_type",
+      "sku",
+      "variant_title",
+      "vendor",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await productColumns()).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0067 adds attribution to Shopify orders and sales, and its down takes it away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0067");
+    const count = async () =>
+      Number(
+        (
+          await c.query<{ n: string }>(
+            `select count(*) as n from information_schema.columns
+             where table_schema = 'wh' and table_name in ('shopify_orders', 'shopify_sales')
+               and column_name in ('customer_order_index', 'customer_type', 'sales_channel',
+                 'discount_code', 'landing_path', 'referring_host', 'visit_source', 'utm_source',
+                 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term')`,
+          )
+        ).rows[0]?.n,
+      );
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await count()).toBe(0);
+    expect(await migrateUp(c)).toContain("0067_shopify_order_attribution");
+    expect(await count()).toBe(24);
+    // A customer type always agrees with its order index.
+    const { rows } = await c.query<{ name: string }>(
+      `select conname as name from pg_constraint
+       where conname in ('shopify_orders_customer_type', 'shopify_sales_customer_type') order by 1`,
+    );
+    expect(rows.map((r) => r.name)).toEqual([
+      "shopify_orders_customer_type",
+      "shopify_sales_customer_type",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await count()).toBe(0);
+    await migrateUp(c);
+  });
+
+  it("0070 adds the customer key to Shopify sales, and its down takes it away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0070");
+    const state = async () => {
+      const column = await c.query(
+        `select 1 from information_schema.columns
+         where table_schema = 'wh' and table_name = 'shopify_sales' and column_name = 'customer_key'`,
+      );
+      const indexes = await c.query<{ name: string }>(
+        `select indexname as name from pg_indexes where schemaname in ('wh', 'raw')
+           and indexname in ('shopify_sales_customer_idx', 'shopify_orders_workspace_customer_idx',
+                             'records_customer_key_idx')
+         order by 1`,
+      );
+      const erasures = await publicTables(c);
+      return {
+        column: column.rowCount,
+        indexes: indexes.rows.map((r) => r.name),
+        erasures: erasures.includes("public.pseudonym_erasures"),
+      };
+    };
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await state()).toEqual({ column: 0, indexes: [], erasures: false });
+    expect(await migrateUp(c)).toContain("0070_shopify_customer_key");
+    expect(await state()).toEqual({
+      column: 1,
+      indexes: [
+        "records_customer_key_idx",
+        "shopify_orders_workspace_customer_idx",
+        "shopify_sales_customer_idx",
+      ],
+      erasures: true,
+    });
+    // Only a pseudonym fits: a raw Shopify id is refused.
+    const { rows: checks } = await c.query<{ def: string }>(
+      `select pg_get_constraintdef(oid) as def from pg_constraint
+       where conrelid = 'wh.shopify_sales'::regclass and pg_get_constraintdef(oid) like '%customer_key%'`,
+    );
+    expect(checks.map((r) => r.def)).toEqual([expect.stringContaining("[0-9a-f]{64}")]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await state()).toEqual({ column: 0, indexes: [], erasures: false });
+    await migrateUp(c);
+  });
+
+  it("0068 adds the reach table with row level security, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0068");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.ad_reach");
+    expect(await migrateUp(c)).toContain("0068_ad_reach");
+    expect(await publicTables(c)).toContain("wh.ad_reach");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'ad_reach' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.ad_reach'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.ad_reach");
+    await migrateUp(c);
+  });
+
+  it("0059 adds operate-as sessions with row level security, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0059");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.operate_as_sessions");
+    expect(await migrateUp(c)).toContain("0059_operate_as");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'operate_as_sessions' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'operate_as_sessions'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    // The app starts sessions; only the system role opens and ends them, through the columns that
+    // record that alone, and nobody deletes one.
+    const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
+      `select grantee, privilege_type as privilege from information_schema.role_table_grants
+       where table_name = 'operate_as_sessions' and grantee in ('backcast_app', 'backcast_system')
+       order by 1, 2`,
+    );
+    expect(grants).toEqual([
+      { grantee: "backcast_app", privilege: "INSERT" },
+      { grantee: "backcast_app", privilege: "SELECT" },
+      { grantee: "backcast_system", privilege: "SELECT" },
+    ]);
+    const { rows: columns } = await c.query<{ column: string }>(
+      `select column_name as column from information_schema.column_privileges
+       where table_name = 'operate_as_sessions' and grantee = 'backcast_system'
+         and privilege_type = 'UPDATE' order by 1`,
+    );
+    expect(columns.map((r) => r.column)).toEqual([
+      "end_notified_at",
+      "end_reason",
+      "ended_at",
+      "redeemed_at",
+      "redeemed_ip",
+      "redeemed_user_agent",
+      "session_token_hash",
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.operate_as_sessions");
+    await migrateUp(c);
+  });
+
+  it("0043 adds drop_expired_partition for the system role, and its down takes it away", async () => {
+    const exists = async () =>
+      (
+        await c.query<{ system: boolean }>(
+          `select has_function_privilege('backcast_system', p.oid, 'execute') as system
+           from pg_proc p where p.proname = 'drop_expired_partition'`,
+        )
+      ).rows;
+    expect(await exists()).toEqual([{ system: true }]);
+    const migration = loadMigrations().find((m) => m.id === "0043_retention");
+    if (!migration) throw new Error("0043_retention is missing");
+    await c.query(migration.down);
+    expect(await exists()).toEqual([]);
+    await c.query(migration.up);
+    expect(await exists()).toEqual([{ system: true }]);
+  });
+
+  it("0045 lets a link name a saved report, and its down removes those links", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0045_share_saved_reports");
+    if (!migration) throw new Error("0045_share_saved_reports is missing");
+    const ws = "00000000-0000-4000-8000-000000000451";
+    const brand = "00000000-0000-4000-8000-000000000452";
+    const report = "00000000-0000-4000-8000-000000000453";
+    const link = (id: string, kind: string, view: string) =>
+      c.query(
+        `insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, secret_hash, token_sealed)
+         values ($1, $2, $3, $4, $5, repeat('a', 64), 'sealed')`,
+        [ws, id, brand, kind, view],
+      );
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w0045')", [ws]);
+    await c.query(
+      "insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency) values ($1, $2, 'b', 'UTC', 'USD')",
+      [ws, brand],
+    );
+    try {
+      await link("aaaaaaaaaaaa0451", "saved_report", report);
+      await link("aaaaaaaaaaaa0452", "brand_overview", brand);
+      await expect(link("aaaaaaaaaaaa0453", "something_else", report)).rejects.toThrow();
+      await c.query(migration.down);
+      const { rows } = await c.query<{ id: string }>(
+        "select link_id as id from share_links where workspace_id = $1 order by 1",
+        [ws],
+      );
+      expect(rows.map((r) => r.id)).toEqual(["aaaaaaaaaaaa0452"]);
+      await expect(link("aaaaaaaaaaaa0454", "saved_report", report)).rejects.toThrow();
+      await c.query(migration.up);
+      await link("aaaaaaaaaaaa0455", "saved_report", report);
+    } finally {
+      await c.query("delete from workspaces where id = $1", [ws]);
+    }
+  });
+
+  it("0049 makes drop_expired_partition refuse CRM deals, and its down lets it ask as before", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0049_keep_crm_deals");
+    if (!migration) throw new Error("0049_keep_crm_deals is missing");
+    // This month's partition: 0043's checks refuse it as too new, 0049's as kept whole first.
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    await c.query("select ensure_month_partitions('wh.crm_deals'::regclass, $1::date, $1::date)", [
+      month,
+    ]);
+    const partition = `wh.crm_deals_p${month.slice(0, 7).replace("-", "")}`;
+    const refusal = () =>
+      c.query("select * from drop_expired_partition($1, '2000-01-01')", [partition]).then(
+        () => "dropped",
+        (e: { message: string }) => e.message,
+      );
+    await c.query(migration.up);
+    expect(await refusal()).toBe(`${partition} is kept whole: retention never drops it`);
+    await c.query(migration.down);
+    expect(await refusal()).toMatch(/is not entirely before/);
+    await c.query(migration.up);
+    expect(await refusal()).toMatch(/kept whole/);
+    // Still the system role's alone, a security definer with its pinned search_path.
+    const { rows } = await c.query<{
+      system: boolean;
+      app: boolean;
+      definer: boolean;
+      config: string[];
+    }>(
+      `select has_function_privilege('backcast_system', p.oid, 'execute') as system,
+         has_function_privilege('backcast_app', p.oid, 'execute') as app, p.prosecdef as definer,
+         p.proconfig as config
+       from pg_proc p where p.proname = 'drop_expired_partition'`,
+    );
+    expect(rows).toEqual([
+      {
+        system: true,
+        app: false,
+        definer: true,
+        config: ["search_path=pg_catalog, pg_temp", "DateStyle=ISO, YMD", "lock_timeout=2s"],
+      },
+    ]);
+  });
+
   it("0035 adds reports, which go with their brand, and its down drops them", async () => {
     const ws = "00000000-0000-4000-8000-000000000351";
     const brand = "00000000-0000-4000-8000-000000000352";
@@ -250,15 +804,363 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
     const migration = loadMigrations().find((m) => m.id === "0035_reports");
-    if (!migration) throw new Error("0035_reports is missing");
+    const versions = loadMigrations().find((m) => m.id === "0044_report_versions");
+    const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    const dashboard = loadMigrations().find((m) => m.id === "0056_dashboard");
+    if (!migration || !versions || !lock || !dashboard) {
+      throw new Error("0035, 0044, 0047 or 0056 is missing");
+    }
+    // 0044's history and 0047's and 0056's columns hang off reports, so they come down first and
+    // go back up after.
+    await c.query(dashboard.down);
+    await c.query(lock.down);
+    await c.query(versions.down);
     await c.query(migration.down);
     expect(await publicTables(c)).not.toContain("public.reports");
     await c.query(migration.up);
+    await c.query(versions.up);
+    await c.query(lock.up);
+    await c.query(dashboard.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
     expect(rows).toEqual([]);
     await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0044 publishes every report as version 1, and its down keeps only what was published", async () => {
+    const ws = "00000000-0000-4000-8000-000000000441";
+    const brand = "00000000-0000-4000-8000-000000000442";
+    const report = "00000000-0000-4000-8000-000000000443";
+    const migration = loadMigrations().find((m) => m.id === "0044_report_versions");
+    const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    if (!migration || !lock) throw new Error("0044_report_versions or 0047 is missing");
+    // 0047 adds columns to report_versions, so it comes down first and goes back up after.
+    await c.query(lock.down);
+    await c.query(migration.down);
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0044')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, $2, $3, 'Monthly', '{"version": 1}'::jsonb)`,
+      [ws, report, brand],
+    );
+
+    await c.query(migration.up);
+    await c.query(lock.up);
+    const { rows: published } = await c.query(
+      `select r.published_version, v.version, v.name, v.definition
+       from reports r join report_versions v on v.report_id = r.id where r.id = $1`,
+      [report],
+    );
+    expect(published).toEqual([
+      { published_version: 1, version: 1, name: "Monthly", definition: { version: 1 } },
+    ]);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'report_versions'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
+
+    // A report made after 0044 and never published goes on the way down: readers never saw it.
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, gen_random_uuid(), $2, 'Never published', '{"version": 1}'::jsonb)`,
+      [ws, brand],
+    );
+    // A draft that was never published is dropped on the way down; readers keep version 1.
+    await c.query(
+      `update reports set name = 'Draft', definition = '{"version": 1, "draft": true}' where id = $1`,
+      [report],
+    );
+    await c.query(lock.down);
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.report_versions");
+    const { rows: after } = await c.query("select name, definition from reports where id = $1", [
+      report,
+    ]);
+    expect(after).toEqual([{ name: "Monthly", definition: { version: 1 } }]);
+    const { rows: left } = await c.query("select name from reports where workspace_id = $1", [ws]);
+    expect(left).toEqual([{ name: "Monthly" }]);
+    await c.query(migration.up);
+    await c.query(lock.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0046 keeps a workspace's templates behind RLS, and its down drops them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000461";
+    const migration = loadMigrations().find((m) => m.id === "0046_report_templates");
+    if (!migration) throw new Error("0046_report_templates is missing");
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0046')", [ws]);
+    const add = (kind: string, name: string) =>
+      c.query(
+        `insert into report_templates (workspace_id, id, kind, name, definition)
+         values ($1, gen_random_uuid(), $2, $3, '{"version": 1}'::jsonb)`,
+        [ws, kind, name],
+      );
+    await add("tab", "Paid media");
+    await expect(add("page", "Not a kind")).rejects.toThrow(/check/);
+    await expect(add("tab", " Untrimmed")).rejects.toThrow(/check/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'report_templates'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.report_templates");
+    await c.query(migration.up);
+    await add("report", "Quarterly");
+    await c.query("delete from workspaces where id = $1", [ws]);
+    const { rows } = await c.query("select 1 from report_templates where workspace_id = $1", [ws]);
+    expect(rows).toEqual([]);
+  });
+
+  it("0047 records a report's host template all or none, and its down drops the columns", async () => {
+    const ws = "00000000-0000-4000-8000-000000000471";
+    const brand = "00000000-0000-4000-8000-000000000472";
+    const migration = loadMigrations().find((m) => m.id === "0047_report_template_lock");
+    if (!migration) throw new Error("0047_report_template_lock is missing");
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0047')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const add = (template: string) =>
+      c.query(
+        `insert into reports (workspace_id, id, brand_id, name, definition${template ? ", " + template.split("=")[0] : ""})
+         values ($1, gen_random_uuid(), $2, 'r', '{"version": 1}'::jsonb${template ? ", " + template.split("=")[1] : ""})`,
+        [ws, brand],
+      );
+    await add("");
+    await add(
+      "template_source, template_id, template_version, locked_definition='host', 'monthly', 2, '{}'::jsonb",
+    );
+    await add("template_source, template_id, template_version='host', 'monthly', 2");
+    await expect(add("template_source, template_id='host', 'monthly'")).rejects.toThrow(
+      /reports_template_all_or_none/,
+    );
+    await expect(add("locked_definition='{}'::jsonb")).rejects.toThrow(
+      /reports_locked_from_template/,
+    );
+    await expect(
+      add("template_key, template_source, template_id, template_version='monthly', 'host', 'm', 1"),
+    ).rejects.toThrow(/reports_starter_or_template/);
+    await expect(
+      add("template_source, template_id, template_version='host', 'Not An Id', 1"),
+    ).rejects.toThrow(/check/);
+    const {
+      rows: [report],
+    } = await c.query<{ id: string }>("select id from reports where workspace_id = $1 limit 1", [
+      ws,
+    ]);
+    const entry = (columns: string) =>
+      c.query(
+        `insert into report_versions (workspace_id, id, report_id, name, definition${columns ? ", " + columns.split("=")[0] : ""})
+         values ($1, gen_random_uuid(), $2, 'r', '{}'::jsonb${columns ? ", " + columns.split("=")[1] : ""})`,
+        [ws, report?.id],
+      );
+    await entry("template_version, proposed_version=3, 3");
+    await entry("template_version=3");
+    await expect(entry("proposed_version=3")).rejects.toThrow(
+      /report_versions_proposed_from_template/,
+    );
+
+    await c.query(migration.down);
+    const columns = async (table: string) =>
+      (
+        await c.query<{ name: string }>(
+          "select column_name as name from information_schema.columns where table_name = $1",
+          [table],
+        )
+      ).rows.map((r) => r.name);
+    expect(await columns("reports")).not.toContain("locked_definition");
+    expect(await columns("report_versions")).not.toContain("proposed_version");
+    await c.query(migration.up);
+    expect(await columns("reports")).toContain("template_source");
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0048 adds rate limits for the system role only, and its down drops them", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0048_rate_limits");
+    if (!migration) throw new Error("0048_rate_limits is missing");
+    const add = (key: string, start: string, end: string) =>
+      c.query(
+        "insert into rate_limits (key, window_start, expires_at, count) values ($1, $2, $3, 1)",
+        [key, start, end],
+      );
+    await add("auth:client:abc", "2026-12-01T00:00:00Z", "2026-12-01T00:15:00Z");
+    await expect(add("bad", "2026-12-01T00:15:00Z", "2026-12-01T00:00:00Z")).rejects.toThrow(
+      /check/,
+    );
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'rate_limits'::regclass order by 1",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; system: boolean }>(
+      `select has_table_privilege('backcast_app', 'rate_limits', 'select') as app,
+              has_table_privilege('backcast_system', 'rate_limits', 'insert') as system`,
+    );
+    expect(grants).toEqual([{ app: false, system: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.rate_limits");
+    await c.query(migration.up);
+    await add("auth:client:abc", "2026-12-01T00:00:00Z", "2026-12-01T00:15:00Z");
+    await c.query("delete from rate_limits");
+  });
+
+  it("0058 keeps one release check for the system role only, and its down drops it", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0058_release_check");
+    if (!migration) throw new Error("0058_release_check is missing");
+    const add = (id: number, version: string) =>
+      c.query("insert into release_check (id, checked_at, latest_version) values ($1, now(), $2)", [
+        id,
+        version,
+      ]);
+    await add(1, "0.12.0");
+    await expect(add(2, "0.12.0")).rejects.toThrow(/check/);
+    await expect(add(1, "0.13.0")).rejects.toThrow(/duplicate key/);
+    const { rows: policies } = await c.query<{ name: string }>(
+      "select polname as name from pg_policy where polrelid = 'release_check'::regclass",
+    );
+    expect(policies.map((p) => p.name)).toEqual(["system_all"]);
+    const { rows: grants } = await c.query<{ app: boolean; system: boolean }>(
+      `select has_table_privilege('backcast_app', 'release_check', 'select') as app,
+              has_table_privilege('backcast_system', 'release_check', 'update') as system`,
+    );
+    expect(grants).toEqual([{ app: false, system: true }]);
+
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.release_check");
+    await c.query(migration.up);
+    await add(1, "0.12.0");
+    await c.query("delete from release_check");
+  });
+
+  // Before 0037's test, whose down and up put back 0037's own list of kinds.
+  it("0069 drops Google Ads developer tokens and needs a client ID, and its down allows them again", async () => {
+    const ws = "00000000-0000-4000-8000-000000000069";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0069')", [ws]);
+    const migration = loadMigrations().find((m) => m.id === "0069_drop_developer_tokens");
+    if (!migration) throw new Error("0069_drop_developer_tokens is missing");
+    const add = (kind: string, clientId: string | null) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    const rows = async () =>
+      (
+        await c.query<{ kind: string; client_id: string | null; sealed: string }>(
+          "select kind, client_id, sealed from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows;
+    const nullable = async () =>
+      (
+        await c.query<{ is_nullable: string }>(
+          `select is_nullable from information_schema.columns
+           where table_schema = 'public' and table_name = 'platform_apps' and column_name = 'client_id'`,
+        )
+      ).rows[0]?.is_nullable;
+
+    // As an install before it: a retired developer token beside a Google client.
+    await c.query(migration.down);
+    expect(await nullable()).toBe("YES");
+    await add("google-ads", null);
+    await add("google", "google-client-1");
+    // Down keeps 0022's rule: a token has no client ID, and an app always has one.
+    await expect(add("google-ads", "x")).rejects.toThrow(/platform_apps_client_id_kind/);
+    await expect(add("meta", null)).rejects.toThrow(/platform_apps_client_id_kind/);
+
+    await c.query(migration.up);
+    // The token goes, sealed secret and all; the Google client stays.
+    expect(await rows()).toEqual([
+      { kind: "google", client_id: "google-client-1", sealed: "tv1.1.sealed" },
+    ]);
+    expect(await nullable()).toBe("NO");
+    await expect(add("google-ads", null)).rejects.toThrow(/null value in column "client_id"/);
+    await expect(add("google-ads", "x")).rejects.toThrow(/platform_apps_kind_check/);
+    await expect(add("meta", null)).rejects.toThrow(/null value in column "client_id"/);
+    // 0042's HubSpot apps stay allowed.
+    await add("hubspot", "hubspot-client-1");
+
+    // Down restores the column as nullable and takes tokens again; the dropped ones don't return.
+    await c.query(migration.down);
+    expect(await nullable()).toBe("YES");
+    expect((await rows()).map((r) => r.kind)).toEqual(["google", "hubspot"]);
+    await add("google-ads", null);
+    await c.query(migration.up);
+    expect((await rows()).map((r) => r.kind)).toEqual(["google", "hubspot"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0054 takes Klaviyo apps, and its down removes them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000054";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0054')", [ws]);
+    const add = (kind: string, clientId: string) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    await add("klaviyo", "klaviyo-client-1");
+    await add("linkedin", "86client");
+    // 0042's HubSpot apps stay allowed both ways.
+    await add("hubspot", "hubspot-client-1");
+    const migration = loadMigrations().find((m) => m.id === "0054_klaviyo_apps");
+    if (!migration) throw new Error("0054_klaviyo_apps is missing");
+    await c.query(migration.down);
+    const kinds = async () =>
+      (
+        await c.query<{ kind: string }>(
+          "select kind from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows.map((r) => r.kind);
+    expect(await kinds()).toEqual(["hubspot", "linkedin"]);
+    await expect(add("klaviyo", "klaviyo-client-2")).rejects.toThrow(/platform_apps_kind_check/);
+    await c.query(migration.up);
+    await add("klaviyo", "klaviyo-client-2");
+    expect(await kinds()).toEqual(["hubspot", "klaviyo", "linkedin"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0060 adds each member's last active time, not yet for everyone, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0060");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000060";
+    const user = "00000000-0000-4000-8000-000000000061";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0060')", [ws]);
+    await c.query("insert into users (id, email) values ($1, 'm0060@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'member')",
+      [ws, user],
+    );
+    expect(await migrateUp(c)).toContain("0060_member_last_active");
+    const { rows } = await c.query<{ last_active_at: Date | null }>(
+      "select last_active_at from memberships where user_id = $1",
+      [user],
+    );
+    expect(rows).toEqual([{ last_active_at: null }]);
+    await c.query("update memberships set last_active_at = now() where user_id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'memberships' and column_name = 'last_active_at'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query("select role from memberships where user_id = $1", [user]);
+    expect(kept).toEqual([{ role: "member" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+    await migrateUp(c);
   });
 
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
@@ -292,6 +1194,118 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
+  it("0038 adds ad engagement counts, fills them from raw, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0038");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000038";
+    const brand = "00000000-0000-4000-8000-000000000138";
+    const conn = {
+      tiktok: "00000000-0000-4000-8000-000000000238",
+      linkedin: "00000000-0000-4000-8000-000000000338",
+      meta: "00000000-0000-4000-8000-000000000438",
+    };
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0038')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    for (const [provider, id] of [
+      ["tiktok-ads", conn.tiktok],
+      ["linkedin-ads", conn.linkedin],
+      ["meta-ads", conn.meta],
+    ] as const) {
+      await c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+         values ($1, $2, $3, $4, $5, 'c')`,
+        [ws, id, brand, provider, id],
+      );
+    }
+    for (const table of ["wh.ad_campaign_daily", "raw.records"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    const run = "00000000-0000-4000-8000-000000000538";
+    for (const id of Object.values(conn)) {
+      await c.query(
+        `insert into wh.ad_campaign_daily (workspace_id, connection_id, date, campaign_id, source_tz,
+           currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', 'c1', 'UTC', 'USD', 100, 5, 10, $3)`,
+        [ws, id, run],
+      );
+    }
+    const land = (id: string, payload: object) =>
+      c.query(
+        `insert into raw.records (workspace_id, connection_id, stream, date, row_key, payload, run_id)
+         values ($1, $2, 'campaign_report_daily', '2026-03-02', '["c1"]', $3, $4)`,
+        [ws, id, JSON.stringify({ date: "2026-03-02", campaignId: "c1", ...payload }), run],
+      );
+    await land(conn.tiktok, { videoPlays: 70, likes: 7, comments: 2, shares: 1, follows: 3 });
+    await land(conn.linkedin, {
+      videoViews: 40,
+      likes: 4,
+      comments: 0,
+      shares: 2,
+      follows: 1,
+      engagements: 30,
+    });
+    await land(conn.meta, { likes: 99 });
+
+    expect(await migrateUp(c)).toContain("0038_ad_engagement");
+    const { rows } = await c.query(
+      `select connection_id, video_views, likes, comments, shares, follows, engagements
+       from wh.ad_campaign_daily where workspace_id = $1 order by connection_id`,
+      [ws],
+    );
+    expect(rows).toEqual([
+      // TikTok has no engagement total: null, not a sum.
+      {
+        connection_id: conn.tiktok,
+        video_views: "70",
+        likes: "7",
+        comments: "2",
+        shares: "1",
+        follows: "3",
+        engagements: null,
+      },
+      {
+        connection_id: conn.linkedin,
+        video_views: "40",
+        likes: "4",
+        comments: "0",
+        shares: "2",
+        follows: "1",
+        engagements: "30",
+      },
+      // Meta's rows aren't read: its mapping doesn't fill the counts.
+      {
+        connection_id: conn.meta,
+        video_views: null,
+        likes: null,
+        comments: null,
+        shares: null,
+        follows: null,
+        engagements: null,
+      },
+    ]);
+    await expect(
+      c.query("update wh.ad_campaign_daily set likes = -1 where workspace_id = $1", [ws]),
+    ).rejects.toThrow(/check/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_schema = 'wh' and table_name = 'ad_campaign_daily'
+         and column_name in ('video_views', 'likes', 'engagements')`,
+    );
+    expect(columns).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0030 adds connection alerts, on for every member, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
@@ -321,6 +1335,92 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
     await c.query("delete from users where id = $1", [user]);
     await migrateUp(c);
+  });
+
+  it("0056 marks one Dashboard per brand at most, and its down unmarks it", async () => {
+    const ws = "00000000-0000-4000-8000-000000000561";
+    const brand = "00000000-0000-4000-8000-000000000562";
+    const other = "00000000-0000-4000-8000-000000000563";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0056')", [ws]);
+    for (const b of [brand, other]) {
+      await c.query(
+        `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+         values ($1, $2, 'b', 'UTC', 'USD')`,
+        [ws, b],
+      );
+    }
+    const report = (b: string, dashboard: boolean) =>
+      c.query(
+        `insert into reports (workspace_id, id, brand_id, name, definition, dashboard)
+         values ($1, gen_random_uuid(), $2, 'r', '{}'::jsonb, $3)`,
+        [ws, b, dashboard],
+      );
+    await report(brand, true);
+    await report(brand, false);
+    await report(brand, false);
+    // Each brand has its own; a second one for the same brand is refused.
+    await report(other, true);
+    await expect(report(brand, true)).rejects.toThrow(/reports_one_dashboard/);
+    const migration = loadMigrations().find((m) => m.id === "0056_dashboard");
+    if (!migration) throw new Error("0056_dashboard is missing");
+    await c.query(migration.down);
+    const { rows } = await c.query<{ n: string }>(
+      "select count(*) as n from reports where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ n: "4" }]);
+    await expect(report(brand, true)).rejects.toThrow(/column "dashboard"/);
+    await c.query(migration.up);
+    const { rows: after } = await c.query<{ dashboard: boolean }>(
+      "select distinct dashboard from reports where workspace_id = $1",
+      [ws],
+    );
+    expect(after).toEqual([{ dashboard: false }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
+  it("0057 adds a brand's theme and logo, deletes the logo with its brand, and reverts", async () => {
+    const ws = "00000000-0000-4000-8000-000000000571";
+    const brand = "00000000-0000-4000-8000-000000000572";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0057')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency,
+         accent_color, logo_background)
+       values ($1, $2, 'b', 'UTC', 'USD', '#3b3f8f', null)`,
+      [ws, brand],
+    );
+    // Only six-digit lowercase hex reaches the page's CSS.
+    for (const bad of ["#3B3F8F", "#abc", "red", "#3b3f8f;}body{x:y"]) {
+      await expect(
+        c.query("update brands set accent_color = $1 where id = $2", [bad, brand]),
+      ).rejects.toThrow(/brands_accent_color_check/);
+    }
+    const logo = (type: string, size: number) =>
+      c.query(
+        `insert into brand_logos (workspace_id, brand_id, content_type, bytes, sha256, width, height)
+         values ($1, $2, $3, $4, $5, 64, 64)
+         on conflict (workspace_id, brand_id) do update set bytes = excluded.bytes`,
+        [ws, brand, type, Buffer.alloc(size, 1), "a".repeat(64)],
+      );
+    await expect(logo("image/svg+xml", 10)).rejects.toThrow(/content_type_check/);
+    await expect(logo("image/png", 524_289)).rejects.toThrow(/bytes_check/);
+    await logo("image/png", 524_288);
+
+    await c.query("delete from brands where id = $1", [brand]);
+    const { rows } = await c.query("select 1 from brand_logos where workspace_id = $1", [ws]);
+    expect(rows).toEqual([]);
+
+    const migration = loadMigrations().find((m) => m.id === "0057_brand_theme");
+    if (!migration) throw new Error("0057_brand_theme is missing");
+    await c.query(migration.down);
+    expect(await publicTables(c)).not.toContain("public.brand_logos");
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_name = 'brands' and column_name in ('accent_color', 'logo_background')`,
+    );
+    expect(columns).toEqual([]);
+    await c.query(migration.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
   });
 
   it("matches the Drizzle schema: same tables, columns, types and nullability", async () => {

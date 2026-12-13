@@ -1,4 +1,6 @@
 import type { QueryWarning } from "@backcast/core";
+import { providerName } from "./connections.ts";
+import { dayText } from "./retention.ts";
 
 /**
  * The query's warnings as plain sentences, one per cause: metrics that read the same missing
@@ -7,7 +9,7 @@ import type { QueryWarning } from "@backcast/core";
 export function warningNotices(
   warnings: readonly QueryWarning[],
   label: (key: string) => string,
-  brandZone: string,
+  locale?: string,
 ): string[] {
   const unbound = new Map<string, string[]>(); // input -> metrics
   const notices: string[] = [];
@@ -40,13 +42,42 @@ export function warningNotices(
         );
         break;
       case "not_by_dimension":
+        // A platform the ad breakdown doesn't cover (ADR 0035): the others still split.
+        if (w.platform) {
+          add(
+            `${label(w.metric)} by ${label(w.dimension)} leaves out ${providerName(w.platform)}, which doesn't report it.`,
+          );
+          break;
+        }
+        // A source's own breakdown (ADR 0032) is dotted; the others need campaigns (ADR 0014).
         add(
-          `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
+          w.dimension.includes(".")
+            ? `${label(w.metric)} comes from a source that doesn't report ${label(w.dimension)}, so it can't be split or filtered by it and shows no value here.`
+            : `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
         );
         break;
-      case "time_zone_mismatch":
+      case "not_by_period": {
+        if (w.periods === undefined) {
+          add(
+            `${label(w.metric)} counts each person once per day, week or month, so it shows a value only for a whole day, a Monday-to-Sunday week or a calendar month.`,
+          );
+          break;
+        }
+        // Reach is stored per week or month (ADR 0035), never added up.
+        const by = w.periods.length === 1 ? `each ${w.periods[0]}` : "each week or month";
         add(
-          `A connection reports its days in ${w.time_zone.replaceAll("_", " ")}, not ${brandZone.replaceAll("_", " ")}, so its days may be a few hours off.`,
+          `${label(w.metric)} is reported by ${by} for one account or one campaign, and can't be added up across periods, campaigns or platforms, so it shows no value on rows that cover more.`,
+        );
+        break;
+      }
+      case "approximate_bound":
+        add(
+          `${label(w.metric)} is approximate: Google estimates the impressions it's out of, and on at least one day reported only that the share was under 10% (or the share lost over 90%), so this is a bound, not the share.`,
+        );
+        break;
+      case "data_retention":
+        add(
+          `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
         );
         break;
     }

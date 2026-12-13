@@ -15,6 +15,11 @@ const WORKSPACE = { id: "11111111-1111-4111-8111-111111111111", slug: "acme" };
 const TX = { tx: true };
 
 vi.mock("server-only", () => ({}));
+// No operate-as session in these requests (test/operate-as.test.ts covers one).
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("@backcast/db", () => ({
   lockActiveBrandCount: async (tx: unknown, workspaceId: string) => {
@@ -46,10 +51,12 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${url}`);
   },
 }));
+// Adding a brand refreshes the workspace's layout (the menu lists it); there's no cache here.
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const BRAND_FORM = () => {
   const form = new FormData();
-  form.set("name", "Harbour Tea");
+  form.set("name", "Harbor Tea");
   form.set("timeZone", "Europe/London");
   form.set("currency", "GBP");
   form.set("businessType", "online_store");
@@ -72,7 +79,7 @@ describe("brandAllowance", () => {
     await expect(addBrandAction("acme", {}, BRAND_FORM())).rejects.toThrow(
       "redirect:/w/acme/b/22222222-2222-4222-8222-222222222222",
     );
-    expect(created).toEqual(["Harbour Tea"]);
+    expect(created).toEqual(["Harbor Tea"]);
     expect(locked).toEqual([]);
   });
 
@@ -94,7 +101,7 @@ describe("brandAllowance", () => {
     await expect(addBrandAction("acme", {}, BRAND_FORM())).rejects.toThrow(/redirect:/);
     expect(locked).toEqual([WORKSPACE.id]);
     expect(asked).toEqual([[WORKSPACE, 3]]);
-    expect(created).toEqual(["Harbour Tea"]);
+    expect(created).toEqual(["Harbor Tea"]);
   });
 
   it("shows a refusal's reason and link in the form, and adds nothing", async () => {
@@ -119,7 +126,7 @@ describe("brandAllowance", () => {
     expect(state).toMatchObject({
       error: "This workspace has all the brands it can have.",
       action: { label: "See options", href: "https://host.example/options" },
-      values: { name: "Harbour Tea" },
+      values: { name: "Harbor Tea" },
     });
     expect(created).toEqual([]);
   });
@@ -189,10 +196,7 @@ describe("workspaceLinks", () => {
     expect(workspaceNav("acme", links).map((i) => i.label)).toEqual([
       "Brands",
       "Health",
-      "Members",
-      "Apps",
-      "API keys",
-      "Notifications",
+      "Settings",
     ]);
   });
 
@@ -252,6 +256,69 @@ describe("workspaceLinks", () => {
     ]);
   });
 
+  it("keeps an icon from the fixed set and shows it in the menu", async () => {
+    registered.push(
+      definePlugin({
+        name: "links",
+        services: {
+          workspaceLinks: () => [
+            { label: "Billing", href: "https://host.example/billing", icon: "billing" },
+            { label: "Help", href: "/help", icon: "help" },
+            { label: "Account", href: "/account" },
+          ],
+        },
+      }),
+    );
+    const { workspaceLinks } = await import("../lib/plugins.ts");
+    const { workspaceNav } = await import("../lib/workspace-nav.ts");
+    const links = await workspaceLinks(WORKSPACE, "owner");
+    expect(links).toEqual([
+      { label: "Billing", href: "https://host.example/billing", icon: "billing" },
+      { label: "Help", href: "/help", icon: "help" },
+      { label: "Account", href: "/account" },
+    ]);
+    expect(workspaceNav("acme", links).slice(-3)).toEqual([
+      { href: "https://host.example/billing", label: "Billing", icon: "card", host: true },
+      { href: "/help", label: "Help", icon: "help", host: true },
+      // No icon: the menu's usual one, as before icons.
+      { href: "/account", label: "Account", icon: "settings", host: true },
+    ]);
+  });
+
+  it("shows a link whose icon isn't one of the set, without the icon", async () => {
+    registered.push(
+      definePlugin({
+        name: "links",
+        services: {
+          // Plugins are untyped at runtime: these reach the core all the same.
+          workspaceLinks: () =>
+            [
+              { label: "Rocket", href: "/a", icon: "rocket" },
+              { label: "Number", href: "/b", icon: 7 },
+              { label: "Object", href: "/c", icon: { name: "billing" } },
+              { label: "Proto", href: "/d", icon: "toString" },
+              { label: "Case", href: "/e", icon: "Billing" },
+            ] as unknown as HostLink[],
+        },
+      }),
+    );
+    const { workspaceLinks } = await import("../lib/plugins.ts");
+    const { workspaceNav } = await import("../lib/workspace-nav.ts");
+    const links = await workspaceLinks(WORKSPACE, "owner");
+    expect(links).toEqual([
+      { label: "Rocket", href: "/a" },
+      { label: "Number", href: "/b" },
+      { label: "Object", href: "/c" },
+      { label: "Proto", href: "/d" },
+      { label: "Case", href: "/e" },
+    ]);
+    expect(
+      workspaceNav("acme", links)
+        .filter((i) => i.host)
+        .map((i) => i.icon),
+    ).toEqual(["settings", "settings", "settings", "settings", "settings"]);
+  });
+
   it("logs a service that throws and shows no links", async () => {
     registered.push(
       definePlugin({
@@ -280,6 +347,6 @@ describe("workspaceLinks", () => {
     const { activeHref } = await import("../lib/nav.ts");
     const { workspaceNav } = await import("../lib/workspace-nav.ts");
     const nav = workspaceNav("acme", [{ label: "Help", href: "/w/acme/settings/help" }]);
-    expect(activeHref("/w/acme/settings/help", nav)).toBe("/w/acme");
+    expect(activeHref("/w/acme/settings/help", nav)).toBe("/w/acme/settings/members");
   });
 });

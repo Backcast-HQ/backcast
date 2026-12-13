@@ -1,11 +1,18 @@
 import type { MasterKeyring } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
+  askHostTemplates,
   definePlugin,
+  hostServiceOwners,
   PluginConflictError,
   resolveHostServices,
   startHostKeyring,
+  startPlugins,
+  tellOperateAs,
+  type CoreServices,
+  type OperateAsEvent,
   type HostServices,
+  type HostTemplate,
 } from "../src/index.ts";
 
 const keyring: MasterKeyring = {
@@ -95,5 +102,157 @@ describe("startHostKeyring", () => {
     await expect(startHostKeyring(() => new Promise<MasterKeyring>(() => {}), 20)).rejects.toThrow(
       /took longer than 20 ms/,
     );
+  });
+});
+
+describe("askHostTemplates", () => {
+  const workspace = { id: "w", slug: "acme" };
+  const brand = { id: "b", businessType: "online_store" as const };
+  const template: HostTemplate = {
+    id: "monthly",
+    version: 1,
+    library: "Library",
+    kind: "report",
+    name: "Monthly",
+    definition: {},
+    locked: false,
+  };
+
+  it("hands back the host's list, sync or async, asked for the workspace and brand", async () => {
+    const asked: unknown[] = [];
+    await expect(
+      askHostTemplates(
+        (w, b) => {
+          asked.push(w, b);
+          return [template];
+        },
+        workspace,
+        brand,
+      ),
+    ).resolves.toEqual([template]);
+    expect(asked).toEqual([workspace, brand]);
+    await expect(askHostTemplates(async () => [template], workspace, brand)).resolves.toEqual([
+      template,
+    ]);
+  });
+
+  it("fails when the host fails, or answers with something that isn't a list", async () => {
+    await expect(
+      askHostTemplates(
+        () => {
+          throw new Error("library down");
+        },
+        workspace,
+        brand,
+      ),
+    ).rejects.toThrow(/library down/);
+    const notAList = (() => ({})) as unknown as NonNullable<HostServices["reportTemplates"]>;
+    await expect(askHostTemplates(notAList, workspace, brand)).rejects.toThrow(/aren't a list/);
+  });
+
+  it("fails a host that doesn't answer in time, so the pickers don't wait on it", async () => {
+    await expect(
+      askHostTemplates(() => new Promise<HostTemplate[]>(() => {}), workspace, brand, 20),
+    ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("tellOperateAs", () => {
+  const event: OperateAsEvent = {
+    sessionId: "s",
+    workspaceId: "w",
+    userId: "u",
+    staff: { name: "Sam", email: "sam@example.com" },
+    reason: "help",
+    write: false,
+    startedAt: new Date(0),
+    expiresAt: new Date(1_800_000),
+    endedAt: null,
+  };
+
+  it("passes the event and settles when the hook does", async () => {
+    const got: OperateAsEvent[] = [];
+    await tellOperateAs((e) => void got.push(e), event);
+    expect(got).toEqual([event]);
+  });
+
+  it("fails when the hook throws, rejects or takes too long", async () => {
+    await expect(
+      tellOperateAs(() => {
+        throw new Error("down");
+      }, event),
+    ).rejects.toThrow("down");
+    await expect(tellOperateAs(async () => Promise.reject(new Error("no")), event)).rejects.toThrow(
+      "no",
+    );
+    await expect(
+      tellOperateAs(() => new Promise<void>(() => undefined), event, 20),
+    ).rejects.toThrow(/took longer than 20 ms/);
+  });
+
+  it("gives the hook a copy of the staff, so it can't change the core's", async () => {
+    await tellOperateAs((e) => {
+      e.staff.name = "changed";
+    }, event);
+    expect(event.staff.name).toBe("Sam");
+  });
+});
+
+describe("hostServiceOwners", () => {
+  it("names the plugin that set each service, and none for a service nobody set", () => {
+    const owners = hostServiceOwners([
+      definePlugin({ name: "@example/keys", services: { masterKeyring: () => keyring } }),
+      definePlugin({
+        name: "@example/library",
+        services: { reportTemplates: () => [] },
+      }),
+    ]);
+    expect(owners).toEqual({ masterKeyring: "@example/keys", reportTemplates: "@example/library" });
+  });
+});
+
+describe("startPlugins", () => {
+  const coreFor = (name: string): CoreServices => ({
+    reports: {
+      listFromTemplate: async () => [],
+      proposeDraft: async () => (name === "@example/a" ? "skipped" : "detached"),
+    },
+  });
+
+  it("starts each plugin with its own services, and reports one that fails without stopping the rest", async () => {
+    const got: string[] = [];
+    const failed: string[] = [];
+    const settled = new Promise<void>((resolve) => {
+      startPlugins(
+        [
+          definePlugin({
+            name: "@example/a",
+            start: async (core) => {
+              got.push(`a:${await core.reports.proposeDraft("w", {} as never)}`);
+            },
+          }),
+          definePlugin({ name: "@example/none" }),
+          definePlugin({
+            name: "@example/throws",
+            start: () => {
+              throw new Error("boom");
+            },
+          }),
+          definePlugin({
+            name: "@example/b",
+            start: async (core) => {
+              got.push(`b:${await core.reports.proposeDraft("w", {} as never)}`);
+              resolve();
+            },
+          }),
+        ],
+        (plugin) => coreFor(plugin.name),
+        (plugin, error) => failed.push(`${plugin.name}: ${(error as Error).message}`),
+      );
+    });
+    await settled;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got.sort()).toEqual(["a:skipped", "b:detached"]);
+    expect(failed).toEqual(["@example/throws: boom"]);
   });
 });

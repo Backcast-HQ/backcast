@@ -56,8 +56,9 @@ doesn't have is null there. An unknown or turned-off key is a 400.
 
 - **`rows`:** one row per period. Values are decimal strings, never JSON numbers. A value is
   null where there's no data, or where a rate's denominator is zero.
-- **`compare_rows`:** present when `compare` is set. `compare_rows[i]` compares with `rows[i]`
-  and covers as many days.
+- **`compare_rows`:** present when `compare` is set. `compare_rows[i]` compares with `rows[i]`.
+  A range of whole calendar months compares with whole months (ADR 0009, amended); any other
+  range with as many days.
 - **`targets`:** present when `targets` is set. The targets for the asked metrics on the
   brand's active engagements and efforts (an effort in an archived engagement isn't active) that
   run during the asked days, set on the same revenue scope and basis as the query or on none. Each carries its

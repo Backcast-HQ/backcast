@@ -77,6 +77,116 @@ describe("compileModule", () => {
     expect(compile({ ...line, granularity: "week" }).queries[0]?.request.granularity).toBe("week");
   });
 
+  it("a combo reads its bars and lines in one request over time, compared", () => {
+    const { queries } = compile({
+      id: "c",
+      type: "chart",
+      chart: "combo",
+      metrics: ["spend", "roas"],
+      lines: ["roas"],
+      granularity: "week",
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["spend", "roas"],
+          granularity: "week",
+          compare: "previous_period",
+        },
+      },
+    ]);
+  });
+
+  it("a scorecard reads its total, compared, with targets and its trend as key numbers do", () => {
+    const { queries } = compile({
+      id: "s",
+      type: "scorecard",
+      metrics: ["revenue"],
+      targets: true,
+      spark: true,
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["revenue"],
+          granularity: "total",
+          compare: "previous_period",
+          targets: true,
+        },
+      },
+      { role: "spark", request: { ...span, metrics: ["revenue"], granularity: "day" } },
+    ]);
+  });
+
+  it("a funnel is one total of its steps, whatever its granularity", () => {
+    const { queries } = compile({
+      id: "f",
+      type: "chart",
+      chart: "funnel",
+      metrics: ["impressions", "clicks", "orders"],
+      granularity: "day",
+    });
+    expect(queries).toEqual([
+      {
+        role: "main",
+        request: {
+          ...span,
+          metrics: ["impressions", "clicks", "orders"],
+          granularity: "total",
+          compare: "previous_period",
+        },
+      },
+    ]);
+  });
+
+  it("a pivot reads its rows' totals, its cells by period and, with totals, each period's", () => {
+    const pivot: Module = {
+      id: "p",
+      type: "table",
+      rows: { breakdown: "platform" },
+      columns: { period: "week" },
+      metrics: ["spend"],
+      totals: true,
+    };
+    const base = { ...span, metrics: ["spend"] };
+    expect(compile(pivot)).toMatchObject({
+      compare: "none",
+      queries: [
+        { role: "main", request: { ...base, granularity: "total", group_by: "platform" } },
+        { role: "cells", request: { ...base, granularity: "week", group_by: "platform" } },
+        { role: "totals", request: { ...base, granularity: "total" } },
+        { role: "column_totals", request: { ...base, granularity: "week" } },
+      ],
+    });
+    // Never compared, whatever the report's comparison.
+    for (const q of compile(pivot).queries) expect(q.request.compare).toBeUndefined();
+  });
+
+  it("a pivot by day reads up to 92 days; past that it's a note, not a query", () => {
+    const pivot: Module = {
+      id: "p",
+      type: "table",
+      rows: { breakdown: "platform" },
+      columns: { period: "day" },
+      metrics: ["spend"],
+    };
+    expect(compile(pivot, view(days("2026-08-31", "2026-11-30"))).queries).toHaveLength(2);
+    expect(compile(pivot, view(days("2026-08-30", "2026-11-30")))).toMatchObject({
+      queries: [],
+      notes: [{ code: "too_many_columns", days: 92 + 1 }],
+    });
+    // By week, any length is fine.
+    const weeks = compile(
+      { ...pivot, columns: { period: "week" } },
+      view(days("2025-12-01", "2026-11-30")),
+    );
+    expect(weeks.queries).toHaveLength(2);
+  });
+
   it("a chart by a breakdown is one total grouped by it", () => {
     const { queries } = compile({
       id: "c",
@@ -255,6 +365,29 @@ describe("compileModule", () => {
         ),
       );
       expect(queries[0]?.request.filter).toEqual({ dimension: "funnel", values: ["Top"] });
+    });
+
+    it("a map by region reads only the United States, whose states it draws", () => {
+      const map: Module = {
+        id: "m",
+        type: "chart",
+        chart: "map",
+        metrics: ["sessions"],
+        breakdown: "geo.region",
+      };
+      const states = compile(map).queries[0]?.request;
+      expect(states).toMatchObject({ group_by: "geo.region" });
+      expect(states?.filter).toEqual({ dimension: "geo.country", values: ["US"] });
+      // The world by country keeps every country.
+      const world = compile({ ...map, breakdown: "geo.country" }).queries[0]?.request;
+      expect(world?.filter).toBeUndefined();
+      // A country filter that leaves out the US leaves the map of states nothing to read.
+      const { queries, notes } = compile(
+        map,
+        filters({ id: "c", dimension: "geo.country", values: ["CA"] }),
+      );
+      expect(queries).toEqual([]);
+      expect(notes).toEqual([{ code: "filter_excludes_all", dimension: "geo.country" }]);
     });
 
     it("never changes the module's own filter", () => {

@@ -9,7 +9,7 @@ const WEB = join(import.meta.dirname, "..");
 
 /** Server actions that change no workspace, so the guard doesn't apply. File: action names. */
 const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
-  // Joining the demo, for someone with no workspace yet.
+  // Joining the demo workspace, which anyone signed in may do while it's loaded.
   "app/(app)/actions.ts": ["openDemo"],
   // Makes a new workspace; there's none to be read only yet.
   "app/(app)/create-actions.ts": ["createWorkspaceAction"],
@@ -17,17 +17,35 @@ const NOT_WORKSPACE_ACTIONS: Record<string, string[]> = {
   "app/(auth)/actions.ts": ["signIn", "signUp", "signOut", "signInWith"],
   // Joining a workspace by invitation. Being read only doesn't stop people joining it.
   "app/(auth)/invite/[token]/actions.ts": ["acceptInvite"],
+  // Ending a session as a member (ADR 0030): the browser's own session, in no workspace.
+  "app/(auth)/operate-as/actions.ts": ["endOperateAsAction"],
+  // The report builder's live preview: reads a page of the draft and saves nothing, which
+  // read-only workspaces keep, as they keep the report itself.
+  "app/(app)/w/[slug]/b/[brandId]/reports/preview-action.tsx": ["previewReportAction"],
 };
 
 /** API routes that make no change a member asks for in a workspace. Path: why. */
 const NOT_WORKSPACE_WRITES: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth: accounts and sessions, not a workspace",
   "app/api/health/route.ts": "reads nothing",
+  "app/(auth)/operate-as/[token]/start/route.ts":
+    "opens a session as a member (ADR 0030): a browser's session, in no workspace",
+  "app/(auth)/operate-as/clear/route.ts":
+    "clears the cookie of a session as a member that's over (ADR 0030), in no workspace",
   "app/api/shopify/webhooks/[workspaceId]/[appId]/route.ts":
-    "Shopify's privacy requests: honoured whatever the workspace's state",
+    "Shopify's privacy requests: honored whatever the workspace's state",
   "app/v1/openapi.json/route.ts": "the API's description",
   "app/v1/query/route.ts": "the read API, which read-only workspaces keep",
   "app/mcp/route.ts": "the MCP server's tools only read, which read-only workspaces keep",
+  "app/api/assistant/route.ts":
+    "asking writes only the person's own conversation and usage row, which read-only workspaces keep (ADR 0024)",
+  "app/api/assistant/conversations/route.ts":
+    "reads the person's own conversations, which read-only workspaces keep (ADR 0024)",
+  "app/(app)/w/[slug]/b/[brandId]/reports/[reportId]/csv/route.ts":
+    "a saved report module's numbers as CSV: reads only, which read-only workspaces keep",
+  "app/(app)/w/[slug]/b/[brandId]/logo/[sha256]/route.ts":
+    "a brand's logo for its team: reads only, which read-only workspaces keep",
+  "app/r/[token]/logo/route.ts": "a brand's logo for a share link's page: reads only",
 };
 
 /** Build output, installed packages and test results: not the app's source. */

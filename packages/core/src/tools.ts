@@ -50,20 +50,25 @@ export type ListMetricsInput = z.infer<typeof ListMetricsInput>;
 export const ToolMetric = z.object({
   key: z.string(),
   label: z.string(),
-  unit: z.enum(["count", "currency", "percent", "ratio"]),
+  unit: z.enum(["count", "currency", "percent", "ratio", "seconds"]),
   direction: z.enum(["up", "down", "neutral"]).meta({
     description: "Which way is good news by default; neutral when it depends on the brand.",
   }),
-  aggregation: z.enum(["sum", "last", "ratio"]).meta({
+  aggregation: z.enum(["sum", "last", "distinct", "ratio"]).meta({
     description:
-      "sum: days add up. last: the latest day's level. ratio: recomputed from the summed numerator and denominator, never averaged.",
+      "sum: days add up. last: the latest day's level. distinct: each one counted once in the period (customers), never added up across days. ratio: recomputed from the summed numerator and denominator, never averaged.",
   }),
-  /** For sum and last: false where adding days or sources overcounts (reach). */
+  /** For sum, last and distinct: false where adding days or sources overcounts (reach, customers). */
   additive: z.boolean().optional(),
   /** For a ratio: what it divides, and what the quotient is multiplied by (100 for a percent). */
   numerator: z.string().optional(),
   denominator: z.string().optional(),
   multiplier: z.number().optional(),
+  /**
+   * The platform estimates what it divides by (Google's eligible impressions), so the value is
+   * approximate: never state it as exact.
+   */
+  approximate: z.boolean().optional(),
 });
 export type ToolMetric = z.infer<typeof ToolMetric>;
 
@@ -126,9 +131,17 @@ const Pacing = z.discriminatedUnion("measured", [
   }),
   z.object({
     measured: z.literal(false),
-    reason: z.enum(["efforts", "no_value", "no_span", "no_source", "unanswerable"]).meta({
-      description:
-        "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused.",
+    reason: z
+      .enum(["efforts", "no_value", "no_span", "no_source", "unanswerable", "data_retention"])
+      .meta({
+        description:
+          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged.",
+      }),
+    retention_months: z.int().optional().meta({
+      description: "With data_retention: how many months the install keeps report data.",
+    }),
+    removed_before: Day.optional().meta({
+      description: "With data_retention: the first day kept. Every day before it was removed.",
     }),
   }),
 ]);
@@ -268,7 +281,7 @@ export const ToolConnection = z.object({
   in_reports: z.boolean(),
   state: z.string().meta({
     description:
-      "The most pressing thing about it: paused, login (needs a person to sign in again), failing, quota (waiting out a platform limit), new (not synced yet) or ok.",
+      "The most pressing thing about it: paused, login (needs a person to sign in again), failing, quota (waiting out a platform limit), new (not synced yet), loaded (has data but no login at all, as in the demo workspace, so it doesn't sync; never a fault) or ok (syncing).",
   }),
   /** When every stream last synced cleanly: the oldest of them. */
   last_synced_at: Instant.nullable(),

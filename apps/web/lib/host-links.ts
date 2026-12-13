@@ -1,7 +1,7 @@
 // Links a host's plugin hands the core to show (packages/plugin-api: HostLink). They come from code
 // the core doesn't control, so each is checked before it reaches a page: only a path on this host
 // or an http(s) URL is shown, never `javascript:` or a protocol-relative `//elsewhere`.
-import type { HostLink } from "@backcast/plugin-api";
+import { HOST_LINK_ICONS, type HostLink, type HostLinkIcon } from "@backcast/plugin-api";
 
 const MAX_LABEL = 80;
 
@@ -40,8 +40,23 @@ export function safeLink(link: unknown): HostLink | null {
   return text ? { label: text, href: safe } : null;
 }
 
-/** The safe links of a list, in order; anything else is dropped. */
+/** The icon if it's one of the fixed set (`HOST_LINK_ICONS`), or null for anything else. */
+export function safeIcon(icon: unknown): HostLinkIcon | null {
+  return typeof icon === "string" && (HOST_LINK_ICONS as readonly string[]).includes(icon)
+    ? (icon as HostLinkIcon)
+    : null;
+}
+
+/**
+ * The safe links of a list, in order, each with its icon when that's one of the fixed set;
+ * anything else is dropped. An icon the core doesn't know is left off, never the link.
+ */
 export function safeLinks(links: unknown): HostLink[] {
   if (!Array.isArray(links)) return [];
-  return links.map(safeLink).filter((link): link is HostLink => link !== null);
+  return links.flatMap((link: unknown) => {
+    const safe = safeLink(link);
+    if (!safe) return [];
+    const icon = safeIcon((link as Record<string, unknown>).icon);
+    return [icon ? { ...safe, icon } : safe];
+  });
 }

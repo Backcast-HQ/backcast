@@ -1,0 +1,73 @@
+---
+title: The roadmap feed
+description: The JSON file the website reads the roadmap from, and what each field means.
+---
+
+The [roadmap](../roadmap.mdx) is also published as JSON at
+[docs.backcasthq.com/roadmap.json](https://docs.backcasthq.com/roadmap.json), for the website and
+anything else that wants to show it. Both come from the same GitHub issues, through
+`scripts/roadmap.mjs`, so they always agree.
+
+The file has no timestamps and its lists are sorted, so it only changes when an item, a vote count
+or a release changes. New fields may be added at any time; a field is only removed or changed in
+meaning when `version` goes up.
+
+## Shape
+
+```json
+{
+  "version": 1,
+  "repository": "Backcast-HQ/backcast",
+  "page": "https://docs.backcasthq.com/roadmap",
+  "stages": [{ "id": "now", "title": "Now" }],
+  "areas": [{ "id": "connectors", "title": "Connectors" }],
+  "items": [
+    {
+      "number": 1001,
+      "title": "Connect Pinterest Ads",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/1001",
+      "summary": "Read paid social and shopping pin campaigns.",
+      "stage": "next",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 4
+    }
+  ],
+  "shipped": {
+    "releases": [
+      {
+        "tag": "v0.9.0",
+        "name": "v0.9.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0",
+        "highlights": ["Optional email verification for password sign-up."]
+      }
+    ],
+    "issues": [
+      {
+        "number": 1002,
+        "title": "Share links for everyone",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/1002"
+      }
+    ]
+  }
+}
+```
+
+## Fields
+
+| Field                   | Meaning                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `version`               | The feed's format. Goes up only on a breaking change.                                                          |
+| `stages`                | Every stage, in page order: `now`, `next`, `later`.                                                            |
+| `areas`                 | Every area, in page order. `other` holds items with no area.                                                   |
+| `items`                 | Open roadmap items, by stage, then most votes first, then oldest issue first.                                  |
+| `items[].summary`       | Plain text: the issue's first paragraph, cut to about 280 characters. May hold Markdown code spans. Can be "". |
+| `items[].area`          | One of `areas[].id` other than `other`, or `null` when the issue has no area.                                  |
+| `items[].edition`       | `core` for the open source core, `pro` for Cloud / PRO.                                                        |
+| `items[].votes`         | The issue's 👍 count.                                                                                          |
+| `shipped.releases`      | The last three releases, newest version first.                                                                 |
+| `releases[].highlights` | Each release's headline changes, one sentence each, as plain text that may hold Markdown code spans.           |
+| `shipped.issues`        | Up to ten roadmap issues closed as done, most recently closed first.                                           |
+
+Titles, summaries and highlights are written by people on GitHub. Show them as text, never as
+HTML.

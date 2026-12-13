@@ -1,27 +1,15 @@
-import { Alert, Button, Field, Input } from "@backcast/ui";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import type { OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
-import { signInNote } from "../lib/oauth-copy.ts";
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none";
+import { OAUTH_OUTCOMES, signInNote } from "../lib/oauth-copy.ts";
 
 const FAMILY_NAMES: Record<OAuthFamily, string> = {
   google: "Google",
   meta: "Meta",
   shopify: "Shopify",
   tiktok: "TikTok",
-};
-
-/** What a sign-in that came back says, in fixed words: never anything the platform sent. */
-export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
-  denied: "Sign-in was cancelled, so nothing was added.",
-  failed: "Signing in didn't work, so nothing was added. Try again, or paste credentials below.",
-  shop: "Enter the shop's myshopify.com domain to sign in.",
-  noaccounts:
-    "That sign-in worked, but it reaches no accounts Backcast can connect. Try signing in as someone else.",
-  forbidden: "Only owners and admins can add connections.",
-  read_only: "This workspace is read only, so nothing was added.",
+  linkedin: "LinkedIn",
+  klaviyo: "Klaviyo",
 };
 
 /**
@@ -36,6 +24,7 @@ export function OAuthSignIn({
   brandId,
   outcome,
   choices,
+  shop,
 }: {
   choices: SignInOptions;
   provider: string;
@@ -43,6 +32,8 @@ export function OAuthSignIn({
   slug: string;
   brandId: string;
   outcome: string | undefined;
+  /** A shop domain already known, so reconnecting doesn't ask for it again. */
+  shop?: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (
@@ -75,6 +66,7 @@ export function OAuthSignIn({
             id="oauth-shop"
             name="shop"
             required
+            defaultValue={shop}
             autoComplete="off"
             spellCheck={false}
             aria-describedby="oauth-shop-help"
@@ -106,13 +98,13 @@ function Picker({
   if (choices.length > 1) {
     return (
       <Field id={id} label={label} help={help}>
-        <select id={id} name={name} className={SELECT} aria-describedby={`${id}-help`}>
+        <Select id={id} name={name} aria-describedby={`${id}-help`}>
           {choices.map((c) => (
             <option key={c.appId ?? "server"} value={c.appId ?? ""}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
     );
   }

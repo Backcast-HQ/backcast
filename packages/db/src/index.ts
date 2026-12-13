@@ -7,6 +7,34 @@ export {
   type Migration,
 } from "./migrate.ts";
 export * from "./schema/index.ts";
+export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
+export {
+  aiKeyContext,
+  canKeepKey,
+  getAiSettings,
+  openAiKey,
+  removeAiSettings,
+  saveAiSettings,
+  type AiSettings,
+  type AiSettingsInput,
+  type SaveAiSettingsOutcome,
+} from "./ai-settings.ts";
+export {
+  aiTokensThisMonth,
+  finishAiUsage,
+  reserveAiUsage,
+  type AiLimits,
+  appendMessages,
+  conversationTitle,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  type AiConversationSummary,
+  type AiMessage,
+  type AiUsageRow,
+  type NewAiMessage,
+} from "./ai-conversations.ts";
 export {
   connect,
   ping,
@@ -38,6 +66,7 @@ export {
   type NewBrand,
   type NewWorkspace,
 } from "./members.ts";
+export { getBrandLogo, removeBrandLogo, setBrandLogo, type BrandLogo } from "./brand-logos.ts";
 export {
   getPurchaseActions,
   MAX_PURCHASE_ACTIONS,
@@ -47,6 +76,14 @@ export {
   type SetPurchaseActionsResult,
 } from "./purchase-actions.ts";
 export {
+  getLeadActions,
+  LEAD_ACTION_PROVIDERS,
+  MAX_LEAD_ACTIONS,
+  setLeadActions,
+  type LeadAction,
+  type SetLeadActionsResult,
+} from "./lead-actions.ts";
+export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,
@@ -55,6 +92,9 @@ export {
   removeConnection,
   saveConnection,
   setConnectionSwitches,
+  getConnectionSettings,
+  setConnectionConfig,
+  type ConnectionSettings,
   type BrandConnection,
   type RemovedConnection,
   type NewConnection,
@@ -139,6 +179,7 @@ export {
   listShareLinks,
   parseShareToken,
   recordShareView,
+  revokeReportLinks,
   revokeShareLink,
   SHARE_LABEL_MAX,
   shareLinkToken,
@@ -146,23 +187,62 @@ export {
   type ShareLinkSummary,
   type ShareView,
 } from "./share-links.ts";
+export {
+  checkOperateAsRequest,
+  hashOperateAsToken,
+  isOperateAsToken,
+  listOperateAsSessions,
+  newOperateAsToken,
+  OPERATE_AS_LINK_SECONDS,
+  OPERATE_AS_MAX_MINUTES,
+  OPERATE_AS_REASON_MAX,
+  OPERATE_AS_STAFF_NAME_MAX,
+  OperateAsRefusedError,
+  operateAsStore,
+  startOperateAs,
+  type ActiveOperateAs,
+  type OperateAsRecord,
+  type OperateAsRequest,
+  type OperateAsStaff,
+  type OperateAsStore,
+  type StartedOperateAs,
+} from "./operate-as.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
   listPlatformApps,
   openPlatformApp,
+  platformAppSecret,
   removePlatformApp,
   updatePlatformApp,
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
 export {
+  adoptShopifyLogin,
+  isNonExpiringShopifySignIn,
+  shopifyConnectionsToReconnect,
+} from "./shopify-logins.ts";
+export {
   advisoryLock,
+  RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
   type AdvisoryLockOptions,
   type HeldLock,
 } from "./locks.ts";
+export { guardedPool } from "./pool.ts";
+export {
+  hashedKeys,
+  postgresRateLimiter,
+  RATE_LIMIT_SWEEP_MS,
+  rateLimitKey,
+  type RateLimiter,
+  type RateLimitSpec,
+  type RateLimitStore,
+  type RateLimitWindow,
+} from "./rate-limits.ts";
+export { type ReleaseStore, type StoredReleaseCheck } from "./releases.ts";
 export {
   systemDatabase,
   type ApiKeyIdentity,
@@ -205,6 +285,13 @@ export {
   type ShopRedaction,
 } from "./shop-redact.ts";
 export {
+  eraseShopifyCustomer,
+  erasedPseudonyms,
+  scrubErased,
+  shopifyCustomerOrders,
+  type ErasedCustomer,
+} from "./pseudonyms.ts";
+export {
   copyBrandFields,
   createField,
   deleteField,
@@ -220,16 +307,65 @@ export {
   type FieldInput,
 } from "./custom-dimensions.ts";
 export {
+  COALESCE_MINUTES,
   createReport,
   deleteReport,
+  duplicateReport,
+  detachReport,
+  discardDraft,
+  ensureDashboard,
+  getPublishedReport,
   getReport,
+  KEEP_DRAFT_SAVES,
+  listReportHistory,
+  listReportsFromTemplate,
   listReports,
   MAX_REPORT_NAME,
+  proposeReportDraft,
+  publishReport,
   ReportConflictError,
   ReportInvalidError,
+  restoreReportVersion,
   saveReport,
+  settleTemplateProposal,
+  templateReportServices,
+  useTemplateProposal,
+  waitingTemplateProposal,
+  type NewDashboard,
   type NewReport,
+  type ProposalOutcome,
+  type PublishedReport,
+  type ReportChange,
+  type ReportCopy,
+  type ReportHistoryEntry,
+  type ReportProposal,
   type ReportSave,
   type ReportSummary,
+  type ReportTemplateLink,
   type StoredReport,
+  type TemplateReport,
+  type TemplateReportServices,
+  type WaitingProposal,
 } from "./reports.ts";
+export {
+  createReportTemplate,
+  deleteReportTemplate,
+  getReportTemplate,
+  listReportTemplates,
+  MAX_TEMPLATE_PURPOSE,
+  TEMPLATE_KINDS,
+  updateReportTemplate,
+  type NewReportTemplate,
+  type ReportTemplate,
+  type TemplateKind,
+} from "./report-templates.ts";
+export {
+  dropExpiredPartition,
+  expiredPartitions,
+  KEPT_WHOLE,
+  retentionCutoffs,
+  retentionDryRun,
+  type ExpiredPartition,
+  type Queryable,
+  type RetentionCutoffs,
+} from "./retention.ts";

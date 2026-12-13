@@ -36,8 +36,44 @@ export function e2eCsvText(): string {
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * Klaviyo's accounts and metrics, for keys starting "pk_e2e_": the account's id is the rest of the
+ * key, so each spec's key is its own account. It has no "Placed Order" metric, so its conversion
+ * metric must be chosen. Any other key goes to the network.
+ */
+function fakeKlaviyo(request: Request, url: URL): Response | null {
+  const key = request.headers.get("authorization")?.replace(/^Klaviyo-API-Key /, "") ?? "";
+  if (url.origin !== "https://a.klaviyo.com" || !key.startsWith("pk_e2e_")) return null;
+  const page = (data: unknown[]) => json({ data, links: { next: null } });
+  if (url.pathname === "/api/accounts/") {
+    return page([
+      {
+        id: key.slice("pk_e2e_".length),
+        attributes: {
+          contact_information: { organization_name: "E2E Klaviyo account" },
+          timezone: "America/New_York",
+          preferred_currency: "USD",
+        },
+      },
+    ]);
+  }
+  if (url.pathname === "/api/metrics/") {
+    const metric = (id: string, name: string, source: string) => ({
+      id,
+      attributes: { name, integration: { name: source } },
+    });
+    return page([
+      metric("E2eOpn", "Opened Email", "Klaviyo"),
+      metric("E2eOrd", "Ordered Product", "API"),
+    ]);
+  }
+  return json({ errors: [{ code: "not_found" }] }, 404);
+}
+
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
+  const klaviyo = fakeKlaviyo(request, url);
+  if (klaviyo) return klaviyo;
   if (url.origin === E2E_FILE_HOST) {
     return url.pathname.endsWith(".csv")
       ? new Response(e2eCsvText(), { headers: { "Content-Type": "text/csv" } })

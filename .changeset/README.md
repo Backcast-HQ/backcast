@@ -12,3 +12,11 @@ queues behind it), the next push to main makes it: every run first tags each ver
 tag yet, at the commit that set it, with its CHANGELOG section. Versions older than the oldest tag
 are left alone. To see what the next run would release, run `node scripts/release.mjs --dry-run`;
 CI runs it on every pull request.
+
+A change that asks self-hosters to do something when they upgrade says so in a paragraph starting
+`Upgrade:` (or `Upgrade: none`). The Version Packages PR adds those to the docs' upgrade notes and
+the release's notes: see "Upgrade notes" in CONTRIBUTING.md.
+
+A change that fixes a security issue says so in a paragraph starting `Security:`. The release that
+carries it opens its notes with a security callout and a marker line: see
+"Security releases" in CONTRIBUTING.md.

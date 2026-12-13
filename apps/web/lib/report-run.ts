@@ -58,6 +58,8 @@ export async function answerTab(
   tab: ReadTab,
   ctx: { brandId: string; today: string; definition: ReadDefinition; resolved: ResolvedControls },
   run: (request: QueryRequest) => Promise<QueryResponse>,
+  /** Answers already given, by request: shared across the pages of one view. */
+  answers = new Map<string, Promise<Answer>>(),
 ): Promise<ModuleRun[]> {
   const compiled = tab.modules.map((m) =>
     m.ok
@@ -72,7 +74,6 @@ export async function answerTab(
         }
       : { read: m, compiled: null },
   );
-  const answers = new Map<string, Promise<Answer>>();
   const answer = (request: QueryRequest): Promise<Answer> => {
     const key = requestKey(request);
     let found = answers.get(key);
@@ -100,6 +101,33 @@ export async function answerTab(
     runs.push({ kind: "ready", module: read.module, compiled: c, answers: got });
   }
   return runs;
+}
+
+/** The most values one filter control offers. */
+export const MAX_FILTER_CHOICES = 500;
+
+/**
+ * A picker's values from rows grouped by its dimension: those with any value, biggest first by
+ * the first metric that has one (spend has none by search query), at most `max`: a source's own
+ * breakdown (Search Console's queries) can have tens of thousands of values.
+ */
+export function pickChoices(
+  rows: QueryResponse["rows"],
+  metrics: readonly string[],
+  dimension: string,
+  max = MAX_FILTER_CHOICES,
+): (string | null)[] {
+  const first = metrics.find((m) => rows.some((r) => r.values[m] != null));
+  const size = (r: QueryResponse["rows"][number]) => {
+    const v = first === undefined ? null : r.values[first];
+    return v == null ? null : Number(v);
+  };
+  const values = rows
+    .filter((r) => Object.values(r.values).some((v) => v !== null))
+    .map((r) => ({ value: r.dimensions?.[dimension] ?? null, size: size(r) }))
+    .sort((a, b) => (b.size ?? -Infinity) - (a.size ?? -Infinity) || 0)
+    .map((r) => r.value);
+  return [...new Set(values)].slice(0, max);
 }
 
 /**
@@ -143,10 +171,7 @@ export async function filterChoices(
         // Which targets a reader may see doesn't matter here: none are asked for.
         { now, reader: "shared" },
       );
-      const values = answer.rows
-        .filter((r) => Object.values(r.values).some((v) => v !== null))
-        .map((r) => r.dimensions?.[c.dimension] ?? null);
-      out[c.id] = [...new Set(values)];
+      out[c.id] = pickChoices(answer.rows, metrics, c.dimension);
     } catch (error) {
       if (!(error instanceof QueryError)) throw error;
       out[c.id] = [];
@@ -181,12 +206,16 @@ export async function runReportTab(
     now: Date;
     reader: "internal" | "shared";
   },
+  answers?: Map<string, Promise<Answer>>,
 ): Promise<TabRun> {
   const { brandId, definition, today, now, reader } = opts;
   const tab = pickTab(definition, opts.tabId);
   const resolved = resolveControls(definition.controls, opts.values, today);
-  const modules = await answerTab(tab, { brandId, today, definition, resolved }, (request) =>
-    runQuery(tx, request, { now, reader }),
+  const modules = await answerTab(
+    tab,
+    { brandId, today, definition, resolved },
+    (request) => runQuery(tx, request, { now, reader }),
+    answers,
   );
   for (const m of modules) {
     if (m.kind !== "ready" || m.module.type !== "targets") continue;
@@ -198,4 +227,29 @@ export async function runReportTab(
     });
   }
   return { tab, resolved, modules };
+}
+
+/**
+ * Whether a view asks for every page (`pages=all`), to read or print the whole report. Its own
+ * parameter, not a `tab` value, since any tab id could be "all".
+ */
+export function asksAllPages(pages: string | undefined): boolean {
+  return pages === "all";
+}
+
+/**
+ * The pages a view asks for: every tab in order when `all` (and there's more than one), otherwise
+ * the one tab, or the first. One after another, as they share the transaction; a request asked by
+ * more than one page runs once.
+ */
+export async function runReportPages(
+  tx: ScopedTx,
+  opts: Parameters<typeof runReportTab>[1] & { all: boolean },
+): Promise<{ all: boolean; pages: [TabRun, ...TabRun[]] }> {
+  const all = opts.all && opts.definition.tabs.length > 1;
+  const [first, ...rest] = all ? opts.definition.tabs.map((t) => t.id) : [opts.tabId];
+  const answers = new Map<string, Promise<Answer>>();
+  const pages: [TabRun, ...TabRun[]] = [await runReportTab(tx, { ...opts, tabId: first }, answers)];
+  for (const tabId of rest) pages.push(await runReportTab(tx, { ...opts, tabId }, answers));
+  return { all, pages };
 }

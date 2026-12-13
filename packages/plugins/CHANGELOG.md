@@ -1,5 +1,27 @@
 # @backcast/plugins
 
+## 0.12.0
+
+### Patch Changes
+
+- @backcast/plugin-api@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [df4016b]
+- Updated dependencies [03a030b]
+- Updated dependencies [943f60d]
+- Updated dependencies [bbdd92e]
+  - @backcast/plugin-api@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- @backcast/plugin-api@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes

@@ -11,6 +11,8 @@ import {
   authorizeUrl,
   newNonce,
   OAUTH_PROVIDERS,
+  pkceChallenge,
+  pkceVerifier,
   SHOP_DOMAIN,
   signState,
   STATE_TTL_SECONDS,
@@ -24,7 +26,7 @@ import {
 } from "../../../../../lib/oauth-server.ts";
 import { readOnly } from "../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../lib/workspace.ts";
-import { workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
+import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +46,7 @@ export async function GET(
   if (!OAUTH_PROVIDERS[provider] || !slug || !UUID.test(brandId)) return notFound();
   if (appId !== undefined && !UUID.test(appId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
-  if (!session) return NextResponse.redirect(new URL("/sign-in", request.url));
+  if (!session) return NextResponse.redirect(publicUrl("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const app = await inWorkspace(ctx, async (tx, role) =>
     canManageConnections(role) && (await getBrand(tx, brandId)) !== null
@@ -53,7 +55,7 @@ export async function GET(
   );
   if (!app) return notFound();
 
-  const back = new URL(
+  const back = publicUrl(
     workspaceUrl(ctx.workspace.slug, `/b/${brandId}/connections/new`),
     request.url,
   );
@@ -85,7 +87,14 @@ export async function GET(
     stateSecret(),
   );
   const response = NextResponse.redirect(
-    authorizeUrl(provider, app, redirectUri(app.family), state, shop),
+    authorizeUrl(
+      provider,
+      app,
+      redirectUri(app.family),
+      state,
+      shop,
+      app.family === "klaviyo" ? pkceChallenge(pkceVerifier(nonce, stateSecret())) : undefined,
+    ),
   );
   response.cookies.set(oauthCookie(nonce), nonce, {
     httpOnly: true,

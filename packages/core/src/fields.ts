@@ -140,10 +140,47 @@ export const FieldOutput = z.union([
 ]);
 export type FieldOutput = z.infer<typeof FieldOutput>;
 
+/** How a rule or a group combines its conditions: every one must hold, or at least one. */
+export const FIELD_MATCHES = ["all", "any"] as const;
+export type FieldMatch = (typeof FIELD_MATCHES)[number];
+
+/**
+ * A group of conditions inside a rule, combined its own way: all of them or any of them. It sits
+ * in a rule's list like one condition, so a rule can say "platform is Google Ads, and the name
+ * contains brand or search". A group holds conditions only, never another group.
+ */
+export const FieldGroup = z
+  .object({
+    op: z.enum(FIELD_MATCHES),
+    when: z.array(FieldCondition).min(1, "add a condition").max(MAX_CONDITIONS),
+  })
+  .strict();
+export type FieldGroup = z.infer<typeof FieldGroup>;
+
+/** One entry in a rule's list: a condition, or a group of them. */
+export const FieldTest = z.discriminatedUnion("op", [...FieldCondition.options, FieldGroup]);
+export type FieldTest = z.infer<typeof FieldTest>;
+
+export const isGroup = (t: FieldTest): t is FieldGroup => t.op === "all" || t.op === "any";
+
+/**
+ * One rule: when its list holds, it answers `then`. The list holds when all of it does, or with
+ * `match: "any"` when any of it does. An empty list holds for every campaign. A rule saved before
+ * `match` existed has none, which reads as "all".
+ */
 export const FieldRule = z
-  .object({ when: z.array(FieldCondition).max(MAX_CONDITIONS), then: FieldOutput })
+  .object({
+    match: z.enum(FIELD_MATCHES).optional(),
+    when: z.array(FieldTest).max(MAX_CONDITIONS),
+    then: FieldOutput,
+  })
   .strict();
 export type FieldRule = z.infer<typeof FieldRule>;
+
+/** Every condition a rule tests, groups opened, in order. */
+export function conditionsOf(rule: { readonly when: readonly FieldTest[] }): FieldCondition[] {
+  return rule.when.flatMap((t) => (isGroup(t) ? t.when : [t]));
+}
 
 /** A field's definition: what the editor saves and the evaluator reads. */
 export const FieldDefinition = z
@@ -171,7 +208,7 @@ export function fieldReads(def: RulesOf): string[] {
     if (o && "field" in o) seen.add(o.field);
   };
   for (const rule of def.rules) {
-    for (const c of rule.when) seen.add(c.field);
+    for (const c of conditionsOf(rule)) seen.add(c.field);
     add(rule.then);
   }
   add(def.fallback);

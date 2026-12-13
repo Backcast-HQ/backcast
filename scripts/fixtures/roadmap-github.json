@@ -1,0 +1,137 @@
+{
+  "issues": [
+    {
+      "number": 12,
+      "title": "Connect Pinterest Ads",
+      "state": "open",
+      "body": "Read paid social and shopping pin campaigns.\n\nNeeds a developer app with ads access.",
+      "labels": [{ "name": "roadmap" }, { "name": "stage: next" }, { "name": "area: connectors" }],
+      "reactions": { "+1": 4 }
+    },
+    {
+      "number": 7,
+      "title": "Connect Microsoft Ads",
+      "state": "open",
+      "body": "## What\n\nRead **paid search** and Shopping campaigns on [Bing](https://ads.microsoft.com).",
+      "labels": [{ "name": "roadmap" }, { "name": "stage: next" }, { "name": "area: connectors" }],
+      "reactions": { "+1": 4 }
+    },
+    {
+      "number": 30,
+      "title": "Ask the AI assistant about your numbers",
+      "state": "open",
+      "body": "<!-- template -->\nA chat panel that answers questions on your own model and key.",
+      "labels": [{ "name": "roadmap" }, { "name": "stage: now" }, { "name": "area: ai" }],
+      "reactions": { "+1": 9 }
+    },
+    {
+      "number": 41,
+      "title": "Client portal under your own brand and domain",
+      "state": "open",
+      "body": "Give each client a portal with your branding on your own domain.",
+      "labels": [
+        { "name": "roadmap" },
+        { "name": "stage: later" },
+        { "name": "area: reports" },
+        { "name": "edition: pro" }
+      ],
+      "reactions": { "+1": 2 }
+    },
+    {
+      "number": 50,
+      "title": "Something with no stage or area <b>{1+1}</b>",
+      "state": "open",
+      "body": "- {process.exit(1)} <script>alert(1)</script> [x](javascript:alert(1)) `a {b}`",
+      "labels": [{ "name": "roadmap" }],
+      "reactions": { "+1": 0 }
+    },
+    {
+      "number": 51,
+      "title": "An issue not on the roadmap",
+      "state": "open",
+      "body": "",
+      "labels": [{ "name": "enhancement" }],
+      "reactions": { "+1": 20 }
+    },
+    {
+      "number": 52,
+      "title": "A pull request with the label",
+      "state": "open",
+      "body": "",
+      "pull_request": { "url": "https://api.github.com/repos/x/y/pulls/52" },
+      "labels": [{ "name": "roadmap" }, { "name": "stage: now" }],
+      "reactions": { "+1": 0 }
+    },
+    {
+      "number": 53,
+      "title": "Unknown stage and area",
+      "state": "open",
+      "body": null,
+      "labels": [{ "name": "roadmap" }, { "name": "stage: someday" }, { "name": "area: billing" }],
+      "reactions": { "+1": 1 }
+    }
+  ],
+  "closedIssues": [
+    {
+      "number": 3,
+      "title": "Share links for everyone",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-01T10:00:00Z",
+      "labels": [{ "name": "roadmap" }]
+    },
+    {
+      "number": 4,
+      "title": "Connect a platform we dropped",
+      "state": "closed",
+      "state_reason": "not_planned",
+      "closed_at": "2026-12-05T10:00:00Z",
+      "labels": [{ "name": "roadmap" }]
+    },
+    {
+      "number": 5,
+      "title": "Connect TikTok Ads",
+      "state": "closed",
+      "state_reason": "completed",
+      "closed_at": "2026-12-08T10:00:00Z",
+      "labels": [{ "name": "roadmap" }]
+    }
+  ],
+  "releases": [
+    {
+      "tag_name": "v0.10.0",
+      "name": "v0.10.0",
+      "draft": false,
+      "prerelease": false,
+      "body": "### Upgrade notes\n\n- Set `BACKCAST_X` on the worker.\n\n### Minor Changes\n\n- 3885862: Show which sheets feed each custom metric, and warn when one is summed. More detail here.\n- aa69722: Two optional host services: `brandAllowance` and `workspaceLinks`.\n\n### Patch Changes\n\n- cd8a7a8: A small fix.\n- Updated dependencies [cd8a7a8]\n  - @backcast/core@0.10.0"
+    },
+    {
+      "tag_name": "v0.9.0",
+      "name": "v0.9.0",
+      "draft": false,
+      "prerelease": false,
+      "body": "### Patch Changes\n\n- 1234567: The sidebar fills the full height of every page.\n- Updated dependencies [1234567]"
+    },
+    {
+      "tag_name": "v0.11.0",
+      "name": "v0.11.0",
+      "draft": true,
+      "prerelease": false,
+      "body": "### Minor Changes\n\n- 1111111: A draft nobody should see."
+    },
+    {
+      "tag_name": "v0.8.0",
+      "name": "v0.8.0",
+      "draft": false,
+      "prerelease": false,
+      "body": "### Minor Changes\n\n- 2222222: Optional email verification for password sign-up."
+    },
+    {
+      "tag_name": "v0.7.0",
+      "name": "v0.7.0",
+      "draft": false,
+      "prerelease": false,
+      "body": "### Minor Changes\n\n- 3333333: Too old to show."
+    }
+  ]
+}

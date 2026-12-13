@@ -1,3 +1,5 @@
+import { BrandTile } from "../../../../components/brand-logo.tsx";
+import { logoUrl } from "../../../../lib/brand-theme.ts";
 import { listBrands } from "@backcast/db";
 import { Button } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -35,6 +37,13 @@ export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {
               key={c.id}
               href={workspacePath(ctx.workspace.slug, `/b/${c.id}`)}
               name={c.name}
+              tile={
+                <BrandTile
+                  name={c.name}
+                  logo={logoUrl(workspacePath(ctx.workspace.slug, `/b/${c.id}`), c.logo)}
+                  background={c.logoBackground}
+                />
+              }
               detail={`${c.reportingCurrency} · ${c.reportingTimeZone.replaceAll("_", " ")}`}
             />
           ))}

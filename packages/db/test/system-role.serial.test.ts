@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureRoles, loadMigrations, migrateDown, migrateUp } from "../src/index.ts";
-import { adminUrl, freshDatabase } from "./support.ts";
+import { adminUrl, dropDatabase, freshDatabase } from "./support.ts";
 
 /** 0034 and every migration after it, which going down past 0034 takes away too. */
 const fromSystemPolicies = () =>
@@ -86,7 +86,7 @@ describe.runIf(adminUrl)("migrations as a managed Postgres admin", () => {
   afterAll(async () => {
     await managed?.end();
     await inspect?.end();
-    await superuser.query(`drop database if exists ${database} with (force)`);
+    await dropDatabase(database);
     await superuser.query(`drop owned by ${role}`);
     await superuser.query(`drop role if exists ${role}`);
     // Leave the system role as 0034 does, for the other test files sharing the cluster.

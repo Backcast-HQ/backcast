@@ -5,11 +5,19 @@ import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { InviteButton } from "../../../../../../components/invite-form.tsx";
 import { NewBadge, NewMarksProvider } from "../../../../../../components/new-marks.tsx";
+import { hidesPeople, visibleMembers } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
 import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
-import { canChangeRoles, canInvite, canRemove, ROLE_COPY } from "../../../../../../lib/members.ts";
+import {
+  activeAgo,
+  canChangeRoles,
+  canInvite,
+  canRemove,
+  canSeeActivity,
+  ROLE_COPY,
+} from "../../../../../../lib/members.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { changeRole, inviteMember, removeFromWorkspace, revokeInvite } from "./actions.ts";
 
@@ -18,18 +26,26 @@ export const metadata: Metadata = { title: "Members" };
 /**
  * The workspace's people. Owners and admins invite by email, in a dialog that shows the link to
  * send once; the new invitation is marked New under "Waiting to join". Owners change
- * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list.
+ * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
+ * but for a member of the demo workspace, who sees only themselves (lib/demo-privacy.ts). Owners and
+ * admins also see when each member was last active.
  */
 export default async function MembersPage({ params }: PageProps<"/w/[slug]/settings/members">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const { members, invitations, role } = await inWorkspace(ctx, async (tx, role) => ({
-    members: await listMembers(tx),
+    members: visibleMembers(
+      await listMembers(tx),
+      ctx.user.id,
+      hidesPeople(ctx.workspace.id, role),
+    ),
     invitations: canInvite(role) ? await listInvitations(tx) : [],
     role,
   }));
   const me = { id: ctx.user.id, role };
+  // Real time, not the pinned demo clock: this is when people used the app.
+  const now = new Date();
   // The only owner can't leave or be removed: offering it would only fail.
   const owners = members.filter((m) => m.role === "owner").length;
   const removable = (m: (typeof members)[number]) =>
@@ -71,6 +87,13 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                         </span>
                         {m.name ? (
                           <span className="text-sm break-all text-text-2">{m.email}</span>
+                        ) : null}
+                        {canSeeActivity(role) ? (
+                          <LastActive
+                            at={self && ctx.user.own ? now : m.lastActiveAt}
+                            now={now}
+                            locale={locale}
+                          />
                         ) : null}
                       </div>
                       <Badge>{ROLE_COPY[m.role].label}</Badge>
@@ -135,5 +158,28 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
         ) : null}
       </NewMarksProvider>
     </>
+  );
+}
+
+/** "Active 3 days ago", with the exact time on hover; written to the hour, so shown to the hour. */
+function LastActive({
+  at,
+  now,
+  locale,
+}: {
+  at: Date | null;
+  now: Date;
+  locale: string | undefined;
+}) {
+  const text = activeAgo(at, now);
+  if (!at) return <span className="text-sm text-muted">{text}</span>;
+  return (
+    <time
+      dateTime={at.toISOString()}
+      title={formatKeyTime(at, locale)}
+      className="text-sm text-text-2"
+    >
+      {text}
+    </time>
   );
 }

@@ -9,7 +9,6 @@ const credentials: Credentials = {
   clientSecret: "demo-client-secret",
   refreshToken: "demo-refresh-token",
   accessToken: "demo-access-token",
-  developerToken: "demo-developer-token",
 };
 
 describeConnectorContract(connector, {

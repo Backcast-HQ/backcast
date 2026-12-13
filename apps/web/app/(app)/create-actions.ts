@@ -3,8 +3,10 @@
 import { asError, workspaceAction } from "../../lib/workspace-action.ts";
 import { createBrand, createWorkspace, postgresError, SlugTakenError } from "@backcast/db";
 import type { BrandAllowance, HostLink } from "@backcast/plugin-api";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "../../lib/db.ts";
+import { refusedInOperateAs } from "../../lib/operate-as.ts";
 import { requireUser } from "../../lib/session.ts";
 import { canAddBrands, parseNewBrand, parseNewWorkspace } from "../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../lib/workspace.ts";
@@ -35,6 +37,9 @@ export async function createWorkspaceAction(
 ): Promise<CreateFormState> {
   const user = await requireUser("/workspaces/new");
   const values = { name: text(form, "name"), slug: text(form, "slug") };
+  // A session as a member (ADR 0030) never makes a workspace in their name.
+  const operating = await refusedInOperateAs();
+  if (operating) return { error: operating, values };
   const parsed = parseNewWorkspace(values);
   if (!parsed.ok) return { error: parsed.error, field: parsed.field, values };
   const allowed = await workspaceSlugAllowed(parsed.data.slug);
@@ -92,6 +97,8 @@ export const addBrandAction = workspaceAction(
       const { reason, action } = outcome.refused;
       return action ? { error: reason, action, values } : { error: reason, values };
     }
+    // The menu's brand switcher (the workspace's layout) lists the new brand.
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     redirect(workspacePath(ctx.workspace.slug, `/b/${outcome.id}`));
   },
 );

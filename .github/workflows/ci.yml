@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# A PR's newer push cancels its older run. On main every commit runs to the end, so each
+# merged commit, and each release tag, shows its own result instead of a canceled run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -49,10 +51,32 @@ jobs:
       - run: pnpm test
       - run: pnpm api-sunset
 
-  e2e:
-    name: Browser checks (Playwright)
+  # The browser checks run in parallel parts, each with its own app and database: phone and desktop
+  # split in three shards, and one part for the create and update specs (which change the whole
+  # install, so they run apart) and the email verification pass. "Browser checks (Playwright)"
+  # below passes only when every part did.
+  e2e-part:
+    name: Browser checks (Playwright) ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 1/3
+            id: shard-1
+            args: --project=phone --project=desktop --shard=1/3
+          - name: 2/3
+            id: shard-2
+            args: --project=phone --project=desktop --shard=2/3
+          - name: 3/3
+            id: shard-3
+            args: --project=phone --project=desktop --shard=3/3
+          - name: create, updates and email verification
+            id: last
+            args: --project=create-phone --project=create-desktop --project=updates-phone --project=updates-desktop
+            split: "on"
+            verify: true
     services:
       postgres:
         image: postgres:16
@@ -76,7 +100,6 @@ jobs:
       BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
       BACKCAST_BASE_URL: http://localhost:3417
       BACKCAST_DEMO: "on"
-      BACKCAST_SHARE_LINKS: "on"
       # Fake platform apps, so the sign-in buttons and start routes render. Nothing calls a platform.
       BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
       BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
@@ -104,6 +127,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
@@ -115,9 +144,12 @@ jobs:
       - name: Load the demo workspace
         run: pnpm --filter @backcast/demo load
       - name: Browser checks
-        run: pnpm --filter @backcast/web e2e
+        run: pnpm --filter @backcast/web e2e ${{ matrix.args }}
+        env:
+          E2E_SPLIT: ${{ matrix.split }}
       # Email verification changes sign-up for the whole app, so it gets an app of its own.
       - name: Browser checks with email verification on
+        if: matrix.verify
         run: pnpm --filter @backcast/web e2e
         env:
           E2E_EMAIL_VERIFICATION: "on"
@@ -125,10 +157,25 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.id }}
           path: apps/web/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # One result for the PR and the merge scripts: fails when any part failed, was canceled or skipped.
+  e2e:
+    name: Browser checks (Playwright)
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: |
+          echo "Browser check parts: $RESULT"
+          test "$RESULT" = success
 
   e2e-subdomains:
     name: Browser checks, workspace subdomains (Playwright)
@@ -180,6 +227,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
@@ -241,6 +294,8 @@ jobs:
         working-directory: docker
         run: |
           curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health | grep -q '"version":"dev"'
+          # The map outlines ship in the image and are served signed out.
+          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/geo/us-states.json | grep -q '"California"'
           [ "$(docker run --rm backcast:ci --version)" = dev ]
           docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs worker | grep -q "job runner started"
       - name: Logs on failure
@@ -315,8 +370,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The Roadmap workflow's PR only regenerates docs from issues and needs no changeset. It's
+      # known by its branch in this repository and a bot author, never by its title, which anyone
+      # can copy.
       - name: Changeset
-        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        if: >-
+          !startsWith(github.event.pull_request.title, 'chore: version packages') &&
+          !(github.event.pull_request.head.ref == 'bot/roadmap' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.type == 'Bot')
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: pnpm changeset status --since="origin/$BASE_REF"
@@ -329,5 +391,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/check-pr-size.mjs "$BASE_SHA" "$HEAD_SHA"
+      - name: Upgrade notes (warns, never fails)
+        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/upgrade-notes.mjs check "$BASE_SHA" "$HEAD_SHA"
       - name: Releases the next push to main would make (dry run)
         run: node scripts/release.mjs --dry-run

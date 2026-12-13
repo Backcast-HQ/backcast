@@ -13,6 +13,11 @@ const WS = {
 const required: string[] = [];
 
 vi.mock("server-only", () => ({}));
+// No operate-as session in these requests (test/operate-as.test.ts covers one).
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
 vi.mock("@backcast/db", () => ({ lockActiveBrandCount: vi.fn() }));
 vi.mock("../lib/workspace.ts", () => ({

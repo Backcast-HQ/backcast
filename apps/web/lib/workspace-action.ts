@@ -2,6 +2,7 @@
 // workspace read only (lib/workspace-access.ts); then each action answers with the host's message
 // instead of running. test/workspace-actions.test.ts fails if a server action skips the wrapper.
 import "server-only";
+import { currentOperateAs, operateAsRefusal, type OperateAsUse } from "./operate-as.ts";
 import { hostServices } from "./plugins.ts";
 import { workspaceAccess } from "./workspace-access.ts";
 import { requireWorkspace, type WorkspaceContext } from "./workspace.ts";
@@ -30,6 +31,14 @@ export interface WorkspaceActionOptions<A extends unknown[]> {
    * in a workspace they can't change.
    */
   allowReadOnly?: (ctx: WorkspaceContext, ...args: A) => boolean;
+  /**
+   * What the action is to an operate-as session (ADR 0030): "read" if it only reads, so any
+   * session may run it; "write" if it's a change a session started with `write` may make. Left
+   * out, every session is refused. Never "write" for members and roles, API keys, connection
+   * credentials, share links, billing, deleting anything or the person's own settings:
+   * test/operate-as-actions.test.ts fails if one is.
+   */
+  operateAs?: OperateAsUse;
 }
 
 /**
@@ -45,6 +54,12 @@ export function workspaceAction<A extends unknown[], R>(
   options: WorkspaceActionOptions<A> = {},
 ): (...args: A) => Promise<R> {
   return async (...args: A): Promise<R> => {
+    // A session as a member is asked first, whatever the host says of the workspace.
+    const operating = await currentOperateAs();
+    if (operating) {
+      const refusal = operateAsRefusal(operating, options.operateAs);
+      if (refusal !== null) return refused(refusal);
+    }
     // With no host service every workspace is full access: nothing to ask.
     if (!hostServices().workspaceAccess) return action(...args);
     const slugs = actionSlugs(args);
@@ -52,7 +67,9 @@ export function workspaceAction<A extends unknown[], R>(
     for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
       const access = await workspaceAccess(ctx.workspace.id, ctx.workspace.slug);
-      if (access.mode === "read_only" && !options.allowReadOnly?.(ctx, ...args)) {
+      // Leaving a read-only workspace is the member's to do, never a session's.
+      const allowed = !operating && options.allowReadOnly?.(ctx, ...args);
+      if (access.mode === "read_only" && !allowed) {
         return refused(access.message);
       }
     }

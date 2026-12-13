@@ -1,8 +1,6 @@
-import { Button } from "@backcast/ui";
+import { Button, Select } from "@backcast/ui";
 import { COMPARES, RANGES, type OverviewView } from "../lib/overview.ts";
 
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 const LABEL = "flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48";
 
 /**
@@ -15,23 +13,23 @@ export function ViewControls({ view }: { view: OverviewView }) {
       {view.metric ? <input type="hidden" name="metric" value={view.metric} /> : null}
       <label className={LABEL}>
         Dates
-        <select name="range" defaultValue={view.range} className={SELECT}>
+        <Select name="range" defaultValue={view.range}>
           {Object.entries(RANGES).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className={LABEL}>
         Compare with
-        <select name="compare" defaultValue={view.compare} className={SELECT}>
+        <Select name="compare" defaultValue={view.compare}>
           {Object.entries(COMPARES).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <Button type="submit" variant="secondary" className="col-span-2 h-10 sm:w-auto">
         Show

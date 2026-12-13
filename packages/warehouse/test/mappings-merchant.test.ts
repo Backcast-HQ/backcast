@@ -1,5 +1,5 @@
 // The Merchant Center mappings: every marketing method lands, conversions stay null where Google
-// gives none, the account's zone, and a load of real rows with the catalogue upserted.
+// gives none, the account's zone, and a load of real rows with the catalog upserted.
 import { randomUUID } from "node:crypto";
 import {
   brands,
@@ -202,7 +202,7 @@ describe.runIf(adminUrl)("merchant center mappings, loaded", () => {
     ]);
   });
 
-  it("loads the product cut and keeps the catalogue's latest names", async () => {
+  it("loads the product cut and keeps the catalog's latest names", async () => {
     const key = PRODUCT_KEY;
     await landAndLoad("product_daily", key, [
       { ...total(), offerId: "sku-1", ...attributes, title: "Blue mug" },
