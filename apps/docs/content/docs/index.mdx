@@ -45,9 +45,10 @@ run it on your own servers; a hosted version, Backcast Cloud, is planned.
 - **Measures against targets.** Every metric is defined once in a catalog, and targets, dashboards,
   exports, the API and the AI assistant all read through it.
 - **Keeps credentials safe.** Saved logins and AI keys are encrypted with a key per workspace and
-  never written to logs. Self-hosted Backcast sends nothing to us. On its own it makes two outside
-  requests a day, neither carrying anything about you: the European Central Bank's exchange rates
-  and GitHub's list of Backcast releases. You can turn either off.
+  never written to logs. Self-hosted Backcast sends nothing to us. On its own it makes only two
+  kinds of outside request, neither carrying anything about you: the European Central Bank's
+  exchange rates, twice a day, and GitHub's list of Backcast releases, once a day. You can turn
+  either off.
 
 ## License
 

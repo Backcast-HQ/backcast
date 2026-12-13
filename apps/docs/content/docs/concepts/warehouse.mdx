@@ -15,8 +15,9 @@ built yet: today every query reads `wh` through the semantic layer.
 
 A connector only writes to `raw`. A mapping per stream, kept in the warehouse package, turns raw
 rows into `wh` rows, so when a mapping improves, history can be rebuilt from `raw` without calling
-the platform again. Like every other table, each warehouse table carries a `workspace_id` and is
-under Row Level Security. Fact tables are partitioned by month.
+the platform again. Like every other table, each warehouse table is under Row Level Security, and
+each carries a `workspace_id` except the exchange rates, which every workspace shares. Fact tables
+are partitioned by month.
 
 ## Days, weeks and months
 
