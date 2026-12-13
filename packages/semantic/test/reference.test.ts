@@ -1,0 +1,85 @@
+// The metric reference on the docs site is generated from the catalog: this fails when someone
+// changes the catalog, a binding or a mapping and forgets `pnpm metric-docs`, and checks the
+// generator says what the semantic layer does.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { METRICS } from "../src/catalog.ts";
+import { metricEntries, metricPages } from "../src/reference.ts";
+import { METRICS_DIR, renderMetricDocs } from "../scripts/metric-docs.ts";
+
+const entry = (key: string) => {
+  const e = metricEntries().find((x) => x.metric.key === key);
+  if (!e) throw new Error(`no entry for ${key}`);
+  return e;
+};
+const names = (p: string) => ({ name: p.toUpperCase(), href: `../connectors/${p}.mdx` });
+
+describe("metric reference", () => {
+  it("matches apps/docs/content/docs/metrics (run `pnpm metric-docs` after changing the catalog)", async () => {
+    const pages = await renderMetricDocs();
+    const fix = "out of date: run `pnpm metric-docs` and commit the result";
+    expect(readdirSync(METRICS_DIR).sort(), `the metrics folder is ${fix}`).toEqual(
+      [...pages.keys()].sort(),
+    );
+    for (const [name, text] of pages) {
+      expect(readFileSync(`${METRICS_DIR}${name}`, "utf8"), `metrics/${name} is ${fix}`).toBe(text);
+    }
+  });
+
+  it("lists every catalog metric once, under its key", () => {
+    const pages = [...metricPages(names).values()].join("\n");
+    for (const m of METRICS) {
+      expect(pages.match(new RegExp(`\\[#${m.key}\\]`, "g")), m.key).toHaveLength(1);
+    }
+  });
+
+  it("files a metric by the tables it reads, an ad rate under ads", () => {
+    expect(entry("orders").area.slug).toBe("sales");
+    expect(entry("aov").area.slug).toBe("sales");
+    expect(entry("roas").area.slug).toBe("ads");
+    expect(entry("open_rate").area.slug).toBe("email");
+    expect(entry("search_ctr").area.slug).toBe("search");
+    expect(entry("followers").area.slug).toBe("social");
+    expect(entry("keywords_top_10").area.slug).toBe("no-source-yet");
+  });
+
+  it("names the connectors feeding a metric, and those that need the brand's setup", () => {
+    expect(entry("open_rate").sources).toEqual(["klaviyo"]);
+    expect(entry("leads")).toMatchObject({ sources: [], afterSetup: ["ga4"] });
+    expect(entry("leads").unbound).toMatch(/no lead events chosen/);
+    expect(entry("ad_leads").afterSetup).toEqual(["google-ads"]);
+    expect(entry("orders").sources).toEqual(["shopify"]);
+    expect(entry("orders").attributed).toContain("google-ads");
+    expect(entry("reach").sources).toContain("meta-ads");
+  });
+
+  it("splits by a dimension only where the query can, naming the platforms when not all", () => {
+    const dims = (key: string) => entry(key).dimensions;
+    expect(dims("spend")).toContainEqual({ key: "ad.keyword", only: ["google-ads"] });
+    expect(dims("spend")).toContainEqual({ key: "campaign_name", only: null });
+    expect(dims("orders").map((d) => d.key)).not.toContain("campaign_name");
+    expect(dims("reach").map((d) => d.key)).toEqual(["platform", "campaign_name"]);
+    // A rate splits only where both its parts do.
+    expect(dims("roas").map((d) => d.key)).toEqual(["platform"]);
+  });
+
+  it("writes the calculation and notes from the catalog's own fields", () => {
+    const pages = metricPages(names);
+    const ads = pages.get("ads.mdx") ?? "";
+    const section = (key: string) => ads.slice(ads.indexOf(`[#${key}]`)).split("\n## ")[0] ?? "";
+    expect(section("cpm")).toContain("[Spend](#spend) ÷ [Impressions](#impressions) × 1000");
+    expect(section("roas")).toContain("[Revenue](./sales.mdx#revenue) ÷ [Spend](#spend)");
+    expect(section("search_impression_share")).toContain("≈ Approximate");
+    expect(section("cost_per_video_view")).toContain("only the rows that report [Video views]");
+    expect(section("spend")).toContain("**Currency:**");
+    expect(pages.get("social.mdx")).toContain("YOUTUBE feeds it: the platform rounds the count");
+    expect(pages.get("no-source-yet.mdx")).toContain("never zero");
+  });
+
+  it("links only to connector pages that exist", async () => {
+    const text = [...(await renderMetricDocs()).values()].join("\n");
+    for (const [, page] of text.matchAll(/\]\(\.\.\/(connectors\/[^)#]+)\)/g)) {
+      expect(existsSync(`${METRICS_DIR}../${page}`), page).toBe(true);
+    }
+  });
+});
