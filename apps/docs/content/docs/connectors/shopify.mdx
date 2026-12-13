@@ -74,8 +74,9 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Currency.** The store's currency. Backcast converts to the brand's currency at each day's rate.
 - **Rate limits.** Shopify budgets each app's API calls per store, by query cost. Backcast reads one
-  store a request at a time and waits when Shopify asks it to. When Shopify asks for a long wait,
-  the sync stops and is tried again later. A big store's first load can take several hours.
+  store a request at a time and waits when Shopify asks it to. When Shopify asks for a longer wait,
+  Backcast waits it out and retries, up to five times, before the sync fails and is tried again at
+  the next one. A big store's first load can take several hours.
 
 ## Before you start
 
