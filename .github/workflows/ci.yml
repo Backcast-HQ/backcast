@@ -310,9 +310,10 @@ jobs:
           push: false
           tags: backcast:quickstart-ci
           cache-from: type=gha
-      - name: Quick start is healthy and loads the demo within two minutes, and survives a restart
+      - name: Quick start is healthy, loads the demo before its job expires, and survives a restart
         run: |
           docker run -d --name quickstart -p 3100:3000 -v quickstart:/data backcast:quickstart-ci
+          booted=$SECONDS
           healthy() {
             for _ in $(seq 1 60); do
               [ "$(docker inspect -f '{{.State.Health.Status}}' quickstart)" = healthy ] && return 0
@@ -320,15 +321,38 @@ jobs:
             done
             return 1
           }
+          # Waits for a line in the container's log, up to $2 seconds counted from $3. A stopped
+          # container or a failed demo load fails at once; a timeout shows how far the load got.
+          wait_log() {
+            local logs
+            while :; do
+              logs=$(docker logs quickstart 2>&1)
+              if grep -qF "$1" <<< "$logs"; then
+                echo "\"$1\" after $((SECONDS - $3))s"
+                return 0
+              fi
+              if grep -qE '"msg":"(job failed","job":"demo\.load"|could not queue the demo load)' <<< "$logs"; then
+                echo "::error::The demo load failed before \"$1\"."
+                return 1
+              fi
+              if [ "$(docker inspect -f '{{.State.Running}}' quickstart)" != true ]; then
+                echo "::error::The quick start stopped before \"$1\"."
+                return 1
+              fi
+              if [ $((SECONDS - $3)) -ge "$2" ]; then
+                echo "::error::No \"$1\" within $2s. How far the demo load got:"
+                grep -E '"msg":"(demo|loading the demo)' <<< "$logs" || echo "(nothing)"
+                return 1
+              fi
+              sleep 2
+            done
+          }
           healthy
           curl -fsS http://localhost:3100/api/health
           docker logs quickstart 2>&1 | grep -q "job runner started"
-          # The demo workspace loads on first boot: up to two more minutes once the app is healthy.
-          for _ in $(seq 1 60); do
-            docker logs quickstart 2>&1 | grep -q "demo workspace loaded" && break
-            sleep 2
-          done
-          docker logs quickstart 2>&1 | grep -q "demo workspace loaded"
+          # The demo workspace loads on first boot, and must finish within its job's expiry
+          # (expireInSeconds in apps/worker/src/demo.ts): past that, pg-boss retries a running load.
+          wait_log "demo workspace loaded" 300 "$booted"
           # The first person can sign up through the form (as a browser without JavaScript does);
           # the next is turned away. Better Auth's own HTTP routes for it are closed. The first
           # person has no workspace yet, so home offers the demo: the web app sees BACKCAST_DEMO too.
@@ -345,11 +369,7 @@ jobs:
           healthy
           docker logs quickstart 2>&1 | grep -q "up: nothing to do"
           # Loaded once: a restart doesn't load it again.
-          for _ in $(seq 1 30); do
-            docker logs quickstart 2>&1 | grep -q "demo workspace already loaded" && break
-            sleep 1
-          done
-          docker logs quickstart 2>&1 | grep -q "demo workspace already loaded"
+          wait_log "demo workspace already loaded" 30 "$SECONDS"
       - name: Quick start logs on failure
         if: failure()
         run: docker logs quickstart || true
