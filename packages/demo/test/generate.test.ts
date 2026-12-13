@@ -4,7 +4,8 @@ import { DEMO_FROM, DEMO_TO, eachDay, localDate } from "../src/calendar.ts";
 import { generateDemo, type DemoDataset } from "../src/generate.ts";
 import { mappings } from "@backcast/warehouse";
 
-// Generating the whole dataset takes seconds on a busy CI runner, past Vitest's 5-second default.
+// Generating or walking the whole dataset takes seconds on a busy CI runner, past Vitest's 5-second
+// default, so every test here gets the same room.
 const GENERATE_MS = 60_000;
 
 let data: DemoDataset;
@@ -14,15 +15,11 @@ beforeAll(() => {
 
 const cents = (amount: string) => Math.round(Number(amount) * 100);
 
-describe("generateDemo", () => {
-  it(
-    "is identical on every run",
-    () => {
-      const again = generateDemo();
-      expect(JSON.stringify(again)).toBe(JSON.stringify(data));
-    },
-    GENERATE_MS,
-  );
+describe("generateDemo", { timeout: GENERATE_MS }, () => {
+  it("is identical on every run", () => {
+    const again = generateDemo();
+    expect(JSON.stringify(again)).toBe(JSON.stringify(data));
+  });
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
