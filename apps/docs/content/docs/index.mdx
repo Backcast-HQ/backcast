@@ -21,6 +21,9 @@ run it on your own servers; a hosted version, Backcast Cloud, is planned.
   <Card title="Self-hosting" href="/get-started/self-hosting">
     Docker Compose with HTTPS, Postgres 16 and nightly backups.
   </Card>
+  <Card title="Upgrading" href="/get-started/upgrading">
+    Move to a newer version, check it worked, and go back if you need to.
+  </Card>
   <Card title="Data model" href="/concepts/data-model">
     Workspaces, brands, engagements and where targets live.
   </Card>
@@ -34,16 +37,19 @@ run it on your own servers; a hosted version, Backcast Cloud, is planned.
 
 ## What Backcast does
 
-- **Connects your channels.** Read-only connectors for analytics, ads, search, email and stores,
-  each with a pinned API version and the same retry and restatement rules.
+- **Connects your channels.** Read-only connectors for stores, ads, analytics, search, email, CRM
+  and organic social, plus Google Sheets and CSV files, each with a pinned API version and the
+  same retry and restatement rules. See [Connectors](/connectors).
 - **Keeps one warehouse.** Data lands as the platform sent it, then is cleaned into daily facts in
-  each account's own time zone and currency.
+  each account's own currency, converted to the brand's when reports read it.
 - **Measures against targets.** Every metric is defined once in a catalog, and targets, dashboards,
   exports, the API and the AI assistant all read through it.
 - **Keeps credentials safe.** Saved logins and AI keys are encrypted with a key per workspace and
-  never written to logs. Self-hosted Backcast sends nothing to us.
+  never written to logs. Self-hosted Backcast sends nothing to us. On its own it makes two outside
+  requests a day, neither carrying anything about you: the European Central Bank's exchange rates
+  and GitHub's list of Backcast releases. You can turn either off.
 
 ## License
 
-The core is AGPL-3.0. The connector SDK and API SDKs are Apache-2.0, so you can build and ship a
-connector under any license.
+The core is AGPL-3.0. The connector SDK and `@backcast/mcp`, the local MCP bridge, are Apache-2.0,
+so you can build and ship a connector under any license.

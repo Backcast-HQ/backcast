@@ -3,43 +3,66 @@ title: Warehouse
 description: How data moves from a platform into reports, and the rules that keep the numbers right.
 ---
 
-Backcast keeps its warehouse in the same Postgres database, in three schemas:
+Backcast keeps its warehouse in the same Postgres database as the app, in two schemas:
 
-| Schema | Holds                                                                  |
-| ------ | ---------------------------------------------------------------------- |
-| `raw`  | Connector output exactly as it landed, kept so history can be replayed |
-| `wh`   | Cleaned, typed facts and dimensions, one row per day                   |
-| `agg`  | Rollups that dashboards read                                           |
+| Schema | Holds                                                                                    |
+| ------ | ---------------------------------------------------------------------------------------- |
+| `raw`  | Connector output exactly as it landed, kept so history can be rebuilt without refetching |
+| `wh`   | Cleaned, typed facts and dimensions that every report, target, export and API call reads |
 
-A connector only writes to `raw`. A mapping per stream turns raw rows into `wh` rows, so when a
-mapping improves, history is rebuilt from `raw` without calling the platform again.
+A third schema, `agg`, for rollups that dashboards read, is part of the design (ADR 0002) but isn't
+built yet: today every query reads `wh` through the semantic layer.
+
+A connector only writes to `raw`. A mapping per stream, kept in the warehouse package, turns raw
+rows into `wh` rows, so when a mapping improves, history can be rebuilt from `raw` without calling
+the platform again. Like every other table, each warehouse table carries a `workspace_id` and is
+under Row Level Security. Fact tables are partitioned by month.
 
 ## Days, weeks and months
 
-The day is the unit of truth. Weeks and months are computed from days, never stored as the source.
-The exception is a measure a platform can't split by day, such as weekly reach: it's stored at the
-platform's own period and never summed across periods.
+The day is the unit of truth: most `wh` facts have one row per day. Weeks and months are computed
+from days, never stored as the source. The exception is a measure a platform can't split by day,
+such as reach, which counts people: it's stored at the platform's own week or month and never
+summed across periods. Snapshots, such as a social account's follower count, are stored as they
+were read.
 
 ## Time zones
 
-Each daily fact keeps the time zone the platform reported it in. Store orders are placed into the
-brand's reporting time zone from the exact time of each order.
+Each daily fact keeps the time zone the platform counted its day in. A brand has one reporting
+time zone, and:
+
+- **Records with a timestamp**, such as Shopify orders and HubSpot deals, are placed on the
+  brand's day from the exact time of each one.
+- **Daily totals**, which is what ad, analytics, search and email platforms return, are read as the
+  brand's day of the same date (ADR 0028). The numbers then match the platform's own screens and
+  invoices. Where an account's zone differs from the brand's, the connections list says so under
+  the connection, instead of a warning on every chart. See [Time zones](../how-to/time-zones.mdx).
 
 ## Currency
 
 Amounts are stored in their source currency as exact decimals, never floating-point numbers, and
-converted with a daily rate table filled from the European Central Bank's reference rates. Ratios
-such as ROAS are computed after conversion.
+converted into the brand's reporting currency with each day's rate. The worker fills the rate
+table from the European Central Bank's daily reference rates (`BACKCAST_FX=off` turns that off,
+for a server without internet access). Ratios such as ROAS are computed after conversion. When a
+day's rate is missing, the amount isn't guessed: the query says which currency and day it's
+missing.
 
 ## Late changes
 
 Platforms revise recent numbers: conversions arrive late and orders are refunded. Each sync deletes
-and reloads a trailing window, two months normally and twelve on a backfill, so recent days settle
-to the platform's final figures.
+and reloads a trailing window of days for each stream, 60 days unless the stream sets its own, so
+recent days settle to the platform's final figures. A connection's first sync, and a backfill,
+reads further back the same way, up to a year by default.
+
+A reload that would replace a window's rows with none, or with far fewer, is more often a broken
+read than real data, so Backcast holds it back instead of writing it. The stored rows stay, and the
+connection says why: "A re-read returned far fewer rows than are stored, so it was held back for
+review."
 
 ## Rules every report follows
 
 - Rates such as CTR, cost per lead, ROAS and average order value are computed from raw counts and
   never stored. A rate over a period is a ratio of sums, never an average of daily rates.
-- Reports use complete periods only.
+- Reports use complete days only: through yesterday in the brand's time zone, and no further than
+  every connection feeding them has synced (see [Freshness](./freshness.mdx)).
 - No rows means no data, not zero.
