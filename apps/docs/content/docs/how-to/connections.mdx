@@ -47,8 +47,8 @@ paste them again to retry. Syncing starts on the worker's next round.
 
 Logins belong to the workspace, not to one brand. When the workspace already has a login for the
 platform, **Use a saved login** lists it first: choose it to go straight to its accounts for this
-brand, without signing in or pasting again. Each shows when it was added and how many connections
-it serves. A login the platform has stopped accepting is listed last, as needing to sign in again;
+brand, without signing in or pasting again. Each shows when it was last saved and how many
+connections it serves. A login the platform has stopped accepting is listed last, as needing to sign in again;
 signing in again as the same user revives it for every connection it serves.
 
 ## Pick the accounts
@@ -75,13 +75,15 @@ runs the same check before it saves anything, so a mistyped or unreachable ID co
 | Merchant Center       | The Merchant Center ID, such as `123456789`                                               |
 | YouTube               | The channel ID, starting with `UC`                                                        |
 
-Shopify tokens and Klaviyo keys each belong to one account, so there's nothing to type.
+Shopify, Klaviyo, HubSpot and Choozle have no **Type an account ID**: a Shopify token, a Klaviyo
+key or a HubSpot key belongs to one account, and a Choozle API profile lists every account it was
+made for.
 
 If the login lists no accounts, the page says why that usually happens on that platform (for
 example, a Meta system user not assigned to any ad account, or the Google Analytics Admin API
-turned off in your Cloud project) and offers typing the ID. A Google or Meta login whose account
-list the platform refuses is still saved, so you can type the ID; for Shopify and Klaviyo, a
-login that reaches nothing isn't saved.
+turned off in your Cloud project) and offers typing the ID. On a platform where you can type an
+ID, a login whose account list the platform refuses is still saved, so you can type the ID; for
+Shopify, Klaviyo, HubSpot and Choozle, a login that reaches nothing isn't saved.
 
 The same login added again is updated, not duplicated, and one login can serve accounts for many
 brands. If the brand already has a connection to the account you pick, the login is added to it
@@ -92,11 +94,12 @@ as another way in.
 A sheet holds what no platform reports: offline spend, events, numbers kept by hand. After you
 sign in with Google (or paste a login), Backcast asks for the sheet instead of listing accounts:
 
-1. **Paste the sheet's link**, as it is in the browser's address bar, and choose **Read columns**.
+1. Paste the sheet's link under **Sheet link**, as it is in the browser's address bar, and choose
+   **Read columns**.
    Row 1 must name the columns, and one column must hold dates. A "published to the web" link
    won't work, and the Google account you signed in with must be able to open the sheet.
-2. **Pick the tab**, if the spreadsheet has more than one. Each tab is its own connection.
-3. **Say what each column holds.** Backcast reads the first 50 rows and shows a few values from
+2. Pick the **Tab**, if the spreadsheet has more than one. Each tab is its own connection.
+3. Say what each column holds. Backcast reads the first 50 rows and shows a few values from
    each column, then suggests a mapping:
    - **Date column**: the day each row counts on. Dates can be real sheet dates or typed as text
      (`2026-12-01`, `12/1/2026`, `Dec 1, 2026`); the spreadsheet's locale settles whether
@@ -139,11 +142,11 @@ paste the `Authorization` header private ones need with the **File host** they'r
 `https://reports.example.com`: the header is only ever sent to that host, so a saved login can't
 send it anywhere else. Then:
 
-1. **Paste the file's link** and choose **Read columns**. The first line must name the columns,
+1. Paste the file's link under **File link** and choose **Read columns**. The first line must name the columns,
    and one column must hold dates. Links that aren't `https`, or that lead to an address on a
    private network, are refused. Don't put a token in the link: everyone who can see the connection sees
    its link.
-2. **Say what each column holds**, as for a sheet. A CSV file has no locale, so Backcast reads
+2. Say what each column holds, as for a sheet. A CSV file has no locale, so Backcast reads
    the date order and the decimal mark from its cells: a date such as `13/12/2026` is day first,
    a number such as `12,5` has a decimal comma. When the cells don't say, a file separated by
    semicolons is read the European way (`31.12.2026`, `1.234,50`), any other month first, with a
