@@ -55,19 +55,20 @@ meaning when `version` goes up.
 
 ## Fields
 
-| Field                   | Meaning                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `version`               | The feed's format. Goes up only on a breaking change.                                                          |
-| `stages`                | Every stage, in page order: `now`, `next`, `later`.                                                            |
-| `areas`                 | Every area, in page order. `other` holds items with no area.                                                   |
-| `items`                 | Open roadmap items, by stage, then most votes first, then oldest issue first.                                  |
-| `items[].summary`       | Plain text: the issue's first paragraph, cut to about 280 characters. May hold Markdown code spans. Can be "". |
-| `items[].area`          | One of `areas[].id` other than `other`, or `null` when the issue has no area.                                  |
-| `items[].edition`       | `core` for the open source core, `pro` for Cloud / PRO.                                                        |
-| `items[].votes`         | The issue's 👍 count.                                                                                          |
-| `shipped.releases`      | The last three releases, newest version first.                                                                 |
-| `releases[].highlights` | Each release's headline changes, one sentence each, as plain text that may hold Markdown code spans.           |
-| `shipped.issues`        | Up to ten roadmap issues closed as done, most recently closed first.                                           |
+| Field                   | Meaning                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `version`               | The feed's format. Goes up only on a breaking change.                                                                                                                                            |
+| `stages`                | Every stage, in page order: `now`, `next`, `later`.                                                                                                                                              |
+| `areas`                 | Every area, in page order. `other` holds items with no area.                                                                                                                                     |
+| `items`                 | Open roadmap items, by stage, then most votes first, then oldest issue first.                                                                                                                    |
+| `items[].summary`       | Plain text: the issue's first paragraph, cut to about 280 characters. May hold Markdown code spans. Can be "".                                                                                   |
+| `items[].stage`         | One of `stages[].id`. An issue with no stage label is `later`.                                                                                                                                   |
+| `items[].area`          | One of `areas[].id` other than `other`, or `null` when the issue has no area.                                                                                                                    |
+| `items[].edition`       | `core` for the open source core, `pro` for Cloud / PRO.                                                                                                                                          |
+| `items[].votes`         | The issue's 👍 count.                                                                                                                                                                            |
+| `shipped.releases`      | The last three releases, newest version first.                                                                                                                                                   |
+| `releases[].highlights` | Up to five of each release's headline changes (its major and minor changes, or its patch changes when it has none), the first sentence of each, as plain text that may hold Markdown code spans. |
+| `shipped.issues`        | Up to ten roadmap issues closed as done (not as not planned or duplicate), most recently closed first.                                                                                           |
 
 Titles, summaries and highlights are written by people on GitHub. Show them as text, never as
 HTML.
