@@ -84,8 +84,8 @@ site.
 
 You need:
 
-- **A Google account with at least the Viewer role** on the GA4 property, or on its account. A
-  role with **No Revenue Metrics** reads revenue as zero.
+- **A Google account with at least the Viewer role** on the GA4 property, or on its account. Use a
+  role that can see revenue: with **No Revenue Metrics**, revenue may be missing or zero.
 - **A Google client** whose Cloud project has the **Google Analytics Data API** and the **Google
   Analytics Admin API** enabled, added to the workspace under **Apps**. See
   [Set up a Google client](./google-client.mdx). The same client serves the other Google
@@ -121,7 +121,7 @@ serves every brand.
      with the `openid` and `analytics.readonly` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every GA4 property the Google account can view, by name and
    property ID. Tick the brand's properties and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed
-   can be typed with **Type an account ID**: its property ID, such as `123456789`, from **Admin →
+   can be typed with **Type an account ID instead**: its property ID, such as `123456789`, from **Admin →
    Property details** in GA4.
 
 Each property becomes its own connection, and its first sync starts within a few minutes.
@@ -145,8 +145,8 @@ Each property becomes its own connection, and its first sync starts within a few
 - **Items have no channel.** GA4 can't split item counts by channel group, source or medium.
 - **2,000 a day.** Landing pages, pages and items keep their top 2,000 a day; the rest are one
   "(other)" row.
-- **Revenue needs access.** A Google account whose role has **No Revenue Metrics** reads revenue as
-  zero.
+- **Revenue needs access.** For a Google account whose role has **No Revenue Metrics**, revenue
+  may be missing or zero. Connect through a role that can see revenue.
 - **No city.** Places stop at country and state or region.
 - **Estimates.** Sampled or thresholded reports, and GA4's users, are GA4's own estimates.
 

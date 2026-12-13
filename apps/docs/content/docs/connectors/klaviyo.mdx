@@ -42,7 +42,9 @@ The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo
 - **How often.** About once an hour.
 - **What each sync reads again.** Opens, clicks and orders keep landing on a campaign for weeks
   after it goes out, so every sync reads the last 60 days again. A campaign's counts are its totals
-  from its send up to a year later, all on the day it was sent. A flow's counts are on the day each
+  from its send up to the last time it was read, all on the day it was sent: about 60 days after it
+  went out for a campaign synced as it happens, and up to a year after for one loaded in a
+  backfill. A flow's counts are on the day each
   happened.
 - **Time zone and currency.** The Klaviyo account's own, from its settings. Each of its days counts
   as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
@@ -165,7 +167,9 @@ the connection's history again, so past days count the new one.
 - **Klaviyo's own attribution.** Conversions are what Klaviyo credits to a message, on one metric.
   They never add into the brand's sales.
 - **Campaigns on their send day.** A campaign's later opens and orders count on the day it was
-  sent, not the day they happened, so a campaign's day can grow for up to 60 days.
+  sent, not the day they happened, so a campaign's day grows for about 60 days and then stops: opens
+  and orders after that aren't counted, except on campaigns loaded in a backfill, which count up to
+  a year.
 - **One account per key or install.** Each brand's Klaviyo account connects on its own.
 
 ## Privacy
