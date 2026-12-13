@@ -72,6 +72,17 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("says a search share Google reported only as a bound is a bound", () => {
+    expect(
+      warningNotices(
+        [{ code: "approximate_bound", metric: "search_impression_share" }],
+        () => "Search impression share",
+      ),
+    ).toEqual([
+      "Search impression share is approximate: Google estimates the impressions it's out of, and on at least one day reported only that the share was under 10% (or the share lost over 90%), so this is a bound, not the share.",
+    ]);
+  });
+
   it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
     const own = { code: "not_by_dimension" as const, input: "spend", dimension: "web.medium" };
     expect(

@@ -129,6 +129,7 @@ export function toolMetric(m: MetricDefinition): ToolMetric {
         numerator: m.numerator,
         denominator: m.denominator,
         multiplier: m.multiplier,
+        ...(m.approximate ? { approximate: true } : {}),
       }
     : { ...base, aggregation: m.aggregation, additive: m.additive };
 }
