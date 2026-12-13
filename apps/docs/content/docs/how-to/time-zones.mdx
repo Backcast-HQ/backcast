@@ -4,7 +4,9 @@ description: How Backcast puts each platform's numbers on the brand's days.
 ---
 
 Each brand has one reporting time zone, set when the brand is made. "Today", whole periods,
-targets and pacing all use it.
+targets and pacing all use it. The brand's **Settings** page shows it under **Reporting**. It
+can't be changed after the brand is made, since changing it would recount every day already
+reported.
 
 ## Orders and other timestamped records are exact
 
@@ -15,8 +17,8 @@ HubSpot connection takes the brand's time zone when it's connected.
 
 ## Ad and analytics platforms count their own days
 
-Google Ads, Meta, TikTok, LinkedIn, Choozle, Google Analytics, Search Console, Merchant Center and
-Klaviyo only report totals for whole days, counted in the account's own time zone. A day in Los
+Google Ads, Meta, TikTok, LinkedIn, Choozle, Google Analytics, Search Console, YouTube, Merchant
+Center and Klaviyo only report totals for whole days, counted in the account's own time zone. A day in Los
 Angeles runs from 1 a.m. to 1 a.m. in Denver, so it covers parts of two Denver days, and with
 only the day's total there's no way to tell which part belongs to which. Changing the label to UTC
 or any other zone wouldn't help: the total is still for the platform's own day.
@@ -27,7 +29,8 @@ day's or a month's spend in Backcast matches what Google Ads and Meta show.
 
 Some platforms always use one zone:
 
-- **Search Console** counts days in Pacific time (`America/Los_Angeles`), for every site.
+- **Search Console** and **YouTube** count days in Pacific time (`America/Los_Angeles`), for every
+  site and channel.
 - **LinkedIn** and **Choozle** count days in UTC.
 
 ## Where you see it
@@ -36,8 +39,9 @@ Some platforms always use one zone:
   TikTok and others), the account list marks the ones that count their days in another zone than
   the brand's. Where a login reaches several accounts, pick the one in the brand's time zone if
   you can.
-- **Connections.** A connection whose days are in another zone says so under its name, and a
-  Google Analytics connection adds how to change the property's zone.
+- **Connections.** A connection whose days are in another zone says so under its name ("The
+  platform counts its days in …"), and a Google Analytics connection adds how to change the
+  property's zone.
 - Charts, reports, exports and the AI assistant don't repeat it.
 
 ## Changing an account's time zone
@@ -45,7 +49,7 @@ Some platforms always use one zone:
 - **Google Analytics:** a property's time zone can be changed in Admin, Property details. Days
   from then on count in the new zone; earlier ones keep the old.
 - **Google Ads:** an account's time zone is set when the account is made and can't be changed.
-- **Search Console:** always Pacific time.
+- **Search Console** and **YouTube:** always Pacific time.
 - **Other platforms:** each has its own rules; see the platform's help.
 
 After changing a Google Analytics property's time zone, its next sync stops and asks for it to be

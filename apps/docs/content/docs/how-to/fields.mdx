@@ -11,22 +11,28 @@ name, type, platform and account, so there's nothing to tag by hand. Open a bran
 
 Every field shows what it resolves to over the last 30 complete days: each value with its spend,
 its share of spend and its clicks. Spend no rule caught is called out under the table, with a few
-of those campaigns' names, so you can see which rule to add next. Open **rules** on a field to
-read them in words, and see what the field reads and which other fields read it.
+of those campaigns' names, so you can see which rule to add next. Open the rule count on a field
+(such as **3 rules**) to read them in words, and see what the field **Reads** and which other
+fields it's **Used by**.
 
 ## Add or edit a field
 
 Owners and admins choose **New field**, or **Edit rules** on a field. Members can read fields but
 not change them.
 
-1. Give it a **Name**. The **Key** is made from it, and is what the API calls the field. It can't
-   change once the field is saved.
-2. Add rules. Each rule has conditions ("if") and a value ("then"). Rules run in order, and the
-   first one whose conditions match gives the value, so use the arrows to put specific rules
-   above general ones.
-3. Choose what a campaign gets when no rule matches: a value, part of a field, or no value.
+1. Give it a **Name**. The **Key** is made from it, and is what the API and exports call the
+   field. It can't change once the field is saved.
+2. Add rules. Each rule has conditions (**If**) and a value (**Then the value is**). Rules run in
+   order, and the first one whose conditions match gives the value, so use the arrows to put
+   specific rules above general ones. A field holds up to 100 rules.
+3. Under **When no rule matches, the value is**, choose **This text**, **Part of a field**, or
+   **No value**.
+4. Select **Save field**.
 
-While you edit, the preview beside the rules updates with every change.
+While you edit, the **Preview** beside the rules updates with every change.
+
+To delete a field, open **Edit rules** and select **Remove field**. Reports grouped by it stop
+working.
 
 ### Conditions
 
@@ -50,8 +56,8 @@ back-references or look-arounds, so no pattern can slow a report down.
 ### All or any, and groups
 
 A rule with more than one condition asks whether **all** of them are true, or **any** of them.
-Choose **all** or **any** in "… of these are true" at the top of the rule; the word between the
-conditions changes to "and" or "or" to match.
+Choose **All** or **Any** in "… of these are true" at the top of the rule; the word between the
+conditions changes to "and" or "or" to match. A rule holds up to ten conditions.
 
 **Add a group** puts a box of conditions inside a rule that combines its own way, for a rule like
 "Platform is Google Ads, **and** Campaign name contains brand **or** contains search". A group can
@@ -63,7 +69,7 @@ report gets.
 
 ### Values
 
-A rule gives either **this text** or **part of a field**: split a field on a character and take
+A rule gives either **This text** or **Part of a field**: split a field on a character and take
 the Nth piece, trimmed. `part 2 of Campaign name, split on _` turns `BR_Search_Brand` into
 `Search`. When a campaign's name has no such part, the rule doesn't match and the next one is
 tried.
@@ -78,20 +84,26 @@ another field reads can't be turned off or removed until that field stops readin
 ## Copy fields from another brand
 
 **Copy from a brand** copies another brand's own fields to this one, rules and on or off as they
-are. It skips a field this brand already has with the same key, unless you tick **Replace fields
-this brand already has**. A copied field that reads another field needs that one copied too, or
+are. Pick the brand and select **Copy fields**. It skips a field this brand already has with the
+same key, unless you tick **Replace fields this brand already has with the same key**. A copied field that reads another field needs that one copied too, or
 here already, or nothing is copied.
 
 ## Share a field with every brand
 
 **Use for every brand** on a brand's own field makes it the workspace's: every brand without its
 own field of that key gets the same rules, and new brands start with them. The brand that shared
-it now inherits it like the rest. A brand that changes a workspace field keeps its own rules,
+it now inherits it like the rest, and the field is marked **Workspace field**. A brand that changes a workspace field keeps its own rules,
 marked **Changed for this brand**, and **Reset to the workspace's** goes back.
 
 ## Use fields in reports
 
-The [query API](/docs/how-to/query-the-api) splits a query by a field with `group_by`, or counts
+The [query API](./query-the-api.mdx) splits a query by a field with `group_by`, or counts
 only some of its values with `filter`. Fields read campaigns, so they split spend, impressions,
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
+
+## Lead events
+
+A brand that counts leads also has a **Lead events** section at the bottom of **Fields**, where
+owners and admins pick the Google Analytics key events that count as a lead. See
+[Choose what counts as a lead](./workspaces-and-brands.mdx#choose-what-counts-as-a-lead).

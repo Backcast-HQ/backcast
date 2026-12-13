@@ -4,8 +4,10 @@ description: What each ad platform's conversions are made of, action by action, 
 ---
 
 Each brand has a **Conversions** page. For one complete month (last month unless you pick another),
-it lists every conversion action the brand's Google Ads, Meta, TikTok, LinkedIn and Choozle accounts recorded, one card per
-account in reports.
+it lists every conversion action the brand's Google Ads, Meta, TikTok, LinkedIn and Choozle accounts
+recorded, one card per account in reports. Everyone in the workspace can read it; owners and admins
+choose the purchase and lead actions. With no ad accounts in reports, the page says so and links to
+**Connections**.
 
 ## What each card shows
 
@@ -23,12 +25,14 @@ Action and account names come from the platforms as they are.
 Under a Google Ads card, a line checks the actions against Google's own conversions total for the
 same days:
 
-- **Accounts for all**: the actions add up to Google's total.
-- **Every action here adds up to more**: Google's total counts only the actions the account marks
-  as primary, while each action is listed here, secondary ones too. The line says how many are
-  secondary.
-- **Unaccounted for**: the actions add up to less than Google's total, by more than the usual
-  rounding between two of Google's reports. That's flagged, because something is missing.
+- "Accounts for all" of Google's conversions: the actions add up to Google's total.
+- "Every action here adds up to" more than Google's total: Google's total counts only the actions
+  the account marks as primary, while each action is listed here, secondary ones too. The line
+  says how many are secondary.
+- A gap within half a percent (or one conversion) is "the usual disagreement between two of
+  Google's own reports", and isn't flagged.
+- "Unaccounted for": the actions add up to less than Google's total, by more than that. It's
+  flagged, because something is missing.
 
 Meta has no single conversions total to check against.
 
@@ -45,8 +49,8 @@ Meta reports**: listed, but not added up, because they count the same conversion
 TikTok reports **Purchases (website)**, its pixel's purchase event with the value passed back, and
 **Conversions (optimization events)**, the event each ad group is set to optimize for, which can be
 a purchase in one ad group and a form in the next. Only purchases add up. The optimization events
-are listed beside them, but they count the same purchases again wherever an ad group optimizes for
-purchases.
+are listed under **Other types TikTok reports**, not added up, because they count the same
+purchases again wherever an ad group optimizes for purchases.
 
 ## LinkedIn's two types
 
