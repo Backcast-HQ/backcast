@@ -298,6 +298,41 @@ export async function removeActivityFixture(project: string): Promise<void> {
   );
 }
 
+/** The person the walkthrough spec signs up as, new to Backcast, one per project and run. */
+export function walkthroughFixture(project: string) {
+  return { email: `e2e-walk-${project}-${VERIFY_RUN}@example.com`, name: "Wren Walker" };
+}
+
+/**
+ * An invitation into the demo workspace, as a member, for the walkthrough spec's newcomer.
+ * Returns its token, or null when there's no DATABASE_SYSTEM_URL to write with.
+ */
+export async function addWalkthroughInvitation(project: string): Promise<string | null> {
+  await removeWalkthroughFixture(project);
+  const { email } = walkthroughFixture(project);
+  const token = randomBytes(32).toString("base64url");
+  const done = await asSystem((client) =>
+    client.query(
+      `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+       values ($1, gen_random_uuid(), $2, 'member', $3, now() + interval '1 day')`,
+      [DEMO_WORKSPACE_ID, email, createHash("sha256").update(token).digest("hex")],
+    ),
+  );
+  return done ? token : null;
+}
+
+/** Removes the walkthrough spec's newcomer, their membership and invitation with them. */
+export async function removeWalkthroughFixture(project: string): Promise<void> {
+  const { email } = walkthroughFixture(project);
+  await asSystem(async (client) => {
+    await client.query("delete from invitations where workspace_id = $1 and email = $2", [
+      DEMO_WORKSPACE_ID,
+      email,
+    ]);
+    await client.query("delete from users where email = $1", [email]);
+  });
+}
+
 /** When the e2e user was last active in the demo workspace, or null. */
 export async function e2eLastActive(): Promise<Date | null> {
   let at: Date | null = null;

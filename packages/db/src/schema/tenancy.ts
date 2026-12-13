@@ -11,7 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0057's brand theme, 0060's last active). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -35,6 +35,8 @@ export const users = pgTable("users", {
   image: text("image"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When they closed the first-login walkthrough (migration 0055). Null: it opens by itself. */
+  walkthroughSeenAt: timestamp("walkthrough_seen_at", { withTimezone: true }),
 });
 
 export const MEMBERSHIP_ROLES = ["owner", "admin", "member"] as const;
