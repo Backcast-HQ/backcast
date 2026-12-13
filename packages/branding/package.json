@@ -1,6 +1,6 @@
 {
   "name": "@backcast/branding",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "Theme tokens and branding",
   "license": "AGPL-3.0-only",
