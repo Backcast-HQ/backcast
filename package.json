@@ -18,7 +18,8 @@
     "changeset": "changeset",
     "version-packages": "changeset version && node scripts/upgrade-notes.mjs write",
     "api-sunset": "tsx scripts/check-api-sunset.ts",
-    "openapi": "pnpm --filter @backcast/core openapi"
+    "openapi": "pnpm --filter @backcast/core openapi",
+    "metric-docs": "pnpm --filter @backcast/semantic metric-docs"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
