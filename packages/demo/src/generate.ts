@@ -17,6 +17,15 @@ import {
   type LandingPageRow,
   type PageRow,
 } from "./ga4.ts";
+import {
+  emptyAdDetail,
+  googleAllConversions,
+  googleDetail,
+  metaDetail,
+  reachRows,
+  type ActionDay,
+  type AdDetailStreams,
+} from "./ads.ts";
 import { drawPlace, PLACES } from "./places.ts";
 import { money, rng } from "./random.ts";
 
@@ -54,7 +63,7 @@ export type SaleRow = z.infer<typeof mappings.saleLine>;
 
 export interface DemoDataset {
   brand: typeof DEMO_BRAND;
-  streams: {
+  streams: AdDetailStreams & {
     "google-ads/campaign_performance_daily": GoogleCampaignRow[];
     "google-ads/conversion_action_daily": GoogleActionRow[];
     "meta-ads/campaign_insights_daily": MetaCampaignRow[];
@@ -394,6 +403,7 @@ function customerKey(index: number): string {
 export function generateDemo(): DemoDataset {
   const days = eachDay();
   const streams: DemoDataset["streams"] = {
+    ...emptyAdDetail(),
     "google-ads/campaign_performance_daily": [],
     "google-ads/conversion_action_daily": [],
     "meta-ads/campaign_insights_daily": [],
@@ -428,8 +438,34 @@ export function generateDemo(): DemoDataset {
 
     for (const c of GOOGLE) {
       const d = adDay("google", date, c);
+      const actions: ActionDay[] = [
+        {
+          id: GOOGLE_PURCHASE,
+          name: "Website purchase",
+          category: "PURCHASE",
+          conversions: d.purchases,
+          valueCents: d.purchaseValueCents,
+        },
+        {
+          id: GOOGLE_ADD_TO_CART,
+          name: "Add to cart",
+          category: "ADD_TO_CART",
+          conversions: d.addsToCart,
+          valueCents: 0,
+        },
+        {
+          id: GOOGLE_GA4_PURCHASE,
+          name: "Purchase (Google Analytics)",
+          category: "PURCHASE",
+          conversions: Math.round(d.purchases * 0.9),
+          valueCents: Math.round(d.purchaseValueCents * 0.9),
+        },
+      ];
       // Purchases are the primary action, so they make up the campaign's conversions; adds to
-      // cart are secondary and appear only in the conversion action breakdown.
+      // cart are secondary and appear only in the conversion action breakdown and in all
+      // conversions.
+      const all = googleAllConversions(actions);
+      const extra = rng("google-extra", c.id, date);
       streams["google-ads/campaign_performance_daily"].push({
         date,
         campaignId: c.id,
@@ -441,33 +477,53 @@ export function generateDemo(): DemoDataset {
         costMicros: String(d.spendCents * 10_000),
         conversions: String(d.purchases),
         conversionsValue: money(d.purchaseValueCents),
+        allConversions: String(all.conversions),
+        allConversionsValue: money(all.valueCents),
+        viewThroughConversions: Math.round(d.purchases * extra.jitter(0.15, 0.5)),
+        // Revenue from conversions with cart data: the purchases' value, before discounts.
+        cartRevenueMicros: String(
+          Math.round(d.purchaseValueCents * extra.jitter(1.05, 0.03)) * 10_000,
+        ),
         currency: CURRENCY,
       });
-      for (const [id, name, category, n, value] of [
-        [GOOGLE_PURCHASE, "Website purchase", "PURCHASE", d.purchases, d.purchaseValueCents],
-        [GOOGLE_ADD_TO_CART, "Add to cart", "ADD_TO_CART", d.addsToCart, 0],
-        [
-          GOOGLE_GA4_PURCHASE,
-          "Purchase (Google Analytics)",
-          "PURCHASE",
-          Math.round(d.purchases * 0.9),
-          Math.round(d.purchaseValueCents * 0.9),
-        ],
-      ] as const) {
+      for (const a of actions) {
         streams["google-ads/conversion_action_daily"].push({
           date,
           campaignId: c.id,
-          conversionActionId: id,
-          conversionActionName: name,
-          conversionActionCategory: category,
-          conversions: String(n),
-          conversionsValue: money(value),
+          conversionActionId: a.id,
+          conversionActionName: a.name,
+          conversionActionCategory: a.category,
+          conversions: String(a.conversions),
+          conversionsValue: money(a.valueCents),
           currency: CURRENCY,
         });
       }
+      googleDetail(streams, date, c, d, actions, CURRENCY);
     }
     for (const c of META) {
       const d = adDay("meta", date, c);
+      const actions: ActionDay[] = (
+        [
+          ["omni_purchase", d.purchases, d.purchaseValueCents],
+          ["omni_add_to_cart", d.addsToCart, 0],
+          // Meta reports the pixel's view of the same purchases, and a custom conversion sliced
+          // from them, beside its deduplicated total.
+          [
+            "offsite_conversion.fb_pixel_purchase",
+            Math.round(d.purchases * 0.95),
+            Math.round(d.purchaseValueCents * 0.95),
+          ],
+          [META_CUSTOM, Math.round(d.purchases * 0.4), Math.round(d.purchaseValueCents * 0.4)],
+        ] as const
+      ).map(([id, conversions, valueCents]) => ({
+        id,
+        name: id,
+        category: "",
+        conversions,
+        valueCents,
+      }));
+      // The campaign's video counts are its video ads'.
+      const video = metaDetail(streams, date, c.id, d, actions, CURRENCY);
       streams["meta-ads/campaign_insights_daily"].push({
         date,
         campaignId: c.id,
@@ -476,26 +532,16 @@ export function generateDemo(): DemoDataset {
         impressions: d.impressions,
         clicks: d.clicks,
         spend: money(d.spendCents),
+        ...video,
         currency: CURRENCY,
       });
-      for (const [actionType, n, value] of [
-        ["omni_purchase", d.purchases, d.purchaseValueCents],
-        ["omni_add_to_cart", d.addsToCart, 0],
-        // Meta reports the pixel's view of the same purchases, and a custom conversion sliced
-        // from them, beside its deduplicated total.
-        [
-          "offsite_conversion.fb_pixel_purchase",
-          Math.round(d.purchases * 0.95),
-          Math.round(d.purchaseValueCents * 0.95),
-        ],
-        [META_CUSTOM, Math.round(d.purchases * 0.4), Math.round(d.purchaseValueCents * 0.4)],
-      ] as const) {
+      for (const a of actions) {
         streams["meta-ads/campaign_actions_daily"].push({
           date,
           campaignId: c.id,
-          actionType,
-          conversions: String(n),
-          conversionsValue: money(value),
+          actionType: a.id,
+          conversions: String(a.conversions),
+          conversionsValue: money(a.valueCents),
           currency: CURRENCY,
         });
       }
@@ -887,5 +933,12 @@ export function generateDemo(): DemoDataset {
   streams["shopify/sales"].sort((a, b) => a.happenedAt.localeCompare(b.happenedAt));
   streams["ga4/users_weekly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "week"));
   streams["ga4/users_monthly"].push(...ga4UsersByPeriod(streams["ga4/users_daily"], "month"));
+  // Reach per week and month (ADR 0035), from each platform's campaign days.
+  const google = streams["google-ads/campaign_performance_daily"];
+  const meta = streams["meta-ads/campaign_insights_daily"];
+  streams["google-ads/reach_weekly"].push(...reachRows("google", google, "week"));
+  streams["google-ads/reach_monthly"].push(...reachRows("google", google, "month"));
+  streams["meta-ads/reach_weekly"].push(...reachRows("meta", meta, "week"));
+  streams["meta-ads/reach_monthly"].push(...reachRows("meta", meta, "month"));
   return { brand: DEMO_BRAND, streams };
 }

@@ -26,7 +26,7 @@ describe("generateDemo", () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("6cb55731d4974fe1764a698f7faeb6a09dbe7b457a877b4f0fb687258eaaf21c");
+    expect(hash).toBe("9db500cb89fee16acd973faadc456eeca53bc35cc992eec74db8871a5ae87ed9");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -35,6 +35,22 @@ describe("generateDemo", () => {
       ["google-ads/conversion_action_daily", mappings.conversionActionDaily],
       ["meta-ads/campaign_insights_daily", mappings.campaignInsightsDaily],
       ["meta-ads/campaign_actions_daily", mappings.campaignActionsDaily],
+      ["google-ads/ad_group_daily", mappings.adGroupDailyRow],
+      ["google-ads/ad_daily", mappings.adDailyRow],
+      ["google-ads/device_daily", mappings.deviceDailyRow],
+      ["google-ads/keyword_daily", mappings.keywordDailyRow],
+      ["google-ads/search_term_daily", mappings.searchTermDailyRow],
+      ["google-ads/ad_group_action_daily", mappings.adGroupActionDailyRow],
+      ["google-ads/search_share_daily", mappings.searchShareDailyRow],
+      ["google-ads/reach_weekly", mappings.reachPeriodRow],
+      ["google-ads/reach_monthly", mappings.reachPeriodRow],
+      ["meta-ads/ad_set_insights_daily", mappings.adSetInsightsDaily],
+      ["meta-ads/ad_insights_daily", mappings.adInsightsDaily],
+      ["meta-ads/device_insights_daily", mappings.deviceInsightsDaily],
+      ["meta-ads/ad_actions_daily", mappings.adActionsDaily],
+      ["meta-ads/device_actions_daily", mappings.deviceActionsDaily],
+      ["meta-ads/reach_weekly", mappings.reachPeriodRow],
+      ["meta-ads/reach_monthly", mappings.reachPeriodRow],
       ["ga4/sessions_by_channel_daily", mappings.sessionsByChannelDaily],
       ["ga4/key_events_daily", mappings.keyEventsDaily],
       ["ga4/geo_daily", mappings.geoDaily],
@@ -60,17 +76,99 @@ describe("generateDemo", () => {
     expect(days).toHaveLength(365);
     expect(days[0]).toBe(DEMO_FROM);
     expect(days.at(-1)).toBe(DEMO_TO);
-    for (const [name, rows] of Object.entries(data.streams)) {
+    for (const [name, rows] of Object.entries(data.streams) as [string, { date: string }[]][]) {
       // Campaigns have rows only on send days: no rows means no sends, not zero.
       if (name === "klaviyo/campaign_performance_daily") continue;
       const covered = new Set(rows.map((r) => r.date));
-      // Users by week and month are dated once per period: every ISO week and month of the year.
-      const expected = { "ga4/users_weekly": 53, "ga4/users_monthly": 12 }[name] ?? 365;
+      // Users and reach by week and month are dated once per period: every ISO week and month of
+      // the year.
+      const periods: Record<string, number> = {
+        "ga4/users_weekly": 53,
+        "ga4/users_monthly": 12,
+        "google-ads/reach_weekly": 53,
+        "google-ads/reach_monthly": 12,
+        "meta-ads/reach_weekly": 53,
+        "meta-ads/reach_monthly": 12,
+      };
+      const expected = periods[name] ?? 365;
       expect(covered.size, name).toBe(expected);
     }
     const sendDays = new Set(data.streams["klaviyo/campaign_performance_daily"].map((r) => r.date));
     expect(sendDays.size).toBeGreaterThan(100);
     expect(sendDays.size).toBeLessThan(140);
+  });
+
+  it("splits each ad campaign's day exactly across its ad groups, ads, devices and terms", () => {
+    type Delivery = { date: string; campaignId: string; impressions: number; clicks: number };
+    const totals = (rows: readonly Delivery[], keep: (r: Delivery) => boolean = () => true) => {
+      const by = new Map<string, string>();
+      const sums = new Map<string, [number, number]>();
+      for (const r of rows.filter(keep)) {
+        const key = `${r.date} ${r.campaignId}`;
+        const [i, c] = sums.get(key) ?? [0, 0];
+        sums.set(key, [i + r.impressions, c + r.clicks]);
+      }
+      for (const [k, v] of sums) by.set(k, v.join("/"));
+      return by;
+    };
+    const google = data.streams["google-ads/campaign_performance_daily"];
+    const meta = data.streams["meta-ads/campaign_insights_daily"];
+    expect(totals(data.streams["google-ads/ad_group_daily"])).toEqual(totals(google));
+    expect(totals(data.streams["google-ads/device_daily"])).toEqual(totals(google));
+    expect(totals(data.streams["meta-ads/ad_set_insights_daily"])).toEqual(totals(meta));
+    expect(totals(data.streams["meta-ads/ad_insights_daily"])).toEqual(totals(meta));
+    expect(totals(data.streams["meta-ads/device_insights_daily"])).toEqual(totals(meta));
+    // Ads, keywords and search terms cover the Search campaigns' ad groups whole.
+    const search = (r: Delivery) => r.campaignId !== "g-103";
+    expect(totals(data.streams["google-ads/ad_daily"])).toEqual(totals(google, search));
+    expect(totals(data.streams["google-ads/keyword_daily"])).toEqual(totals(google, search));
+    expect(totals(data.streams["google-ads/search_term_daily"])).toEqual(totals(google));
+    // A group's purchase action is its own conversions, and the actions add up to the campaign's.
+    const purchases = (rows: readonly { conversions: string }[]) =>
+      rows.reduce((n, r) => n + Number(r.conversions), 0);
+    const purchaseAction = "customers/5550001234/conversionActions/101";
+    expect(
+      purchases(
+        data.streams["google-ads/ad_group_action_daily"].filter(
+          (r) => r.conversionActionId === purchaseAction,
+        ),
+      ),
+    ).toBe(purchases(data.streams["google-ads/ad_group_daily"]));
+    expect(purchases(data.streams["meta-ads/ad_actions_daily"])).toBe(
+      purchases(data.streams["meta-ads/campaign_actions_daily"]),
+    );
+    expect(purchases(data.streams["meta-ads/device_actions_daily"])).toBe(
+      purchases(data.streams["meta-ads/campaign_actions_daily"]),
+    );
+  });
+
+  it("gives reach per week and month, never above impressions, and the account under its campaigns' sum", () => {
+    for (const name of [
+      "google-ads/reach_weekly",
+      "google-ads/reach_monthly",
+      "meta-ads/reach_weekly",
+      "meta-ads/reach_monthly",
+    ] as const) {
+      const rows = data.streams[name];
+      for (const r of rows) expect(r.reach, name).toBeLessThanOrEqual(r.impressions);
+      for (const date of new Set(rows.map((r) => r.date))) {
+        const campaigns = rows.filter((r) => r.date === date && r.campaignId !== "");
+        const account = rows.find((r) => r.date === date && r.campaignId === "");
+        const sum = campaigns.reduce((n, r) => n + r.reach, 0);
+        expect(account?.reach, `${name} ${date}`).toBeLessThanOrEqual(sum);
+        expect(account?.reach ?? 0).toBeGreaterThanOrEqual(
+          Math.max(...campaigns.map((r) => r.reach)),
+        );
+      }
+    }
+  });
+
+  it("marks some days of thin search share with Google's bound", () => {
+    const shares = data.streams["google-ads/search_share_daily"];
+    expect(shares.some((r) => r.searchImpressionShare === "0.0999")).toBe(true);
+    expect(shares.filter((r) => r.searchImpressionShare === "0.0999").length).toBeLessThan(
+      shares.length / 4,
+    );
   });
 
   it("keeps GA4's key events by name equal to the key event totals", () => {
