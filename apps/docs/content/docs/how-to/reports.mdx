@@ -64,7 +64,7 @@ report has one or more tabs of modules:
   writes each slice's share on it. A donut or pie has up to six slices, the smallest summed as Other past
   that, and a legend with each value, its change and its share; it's for a metric that adds up, like spend or
   orders, so a rate (CTR, ROAS) still draws as bars. Values at zero or below, or with no data, have
-  no slice, and a line under the legend counts them. A **map** (Draw as: Map, by country or by
+  no slice, and a line under the legend counts them. A **map** (**Draw as**: **Map**, by country or by
   state or region) shades one metric on the world by country or on US states, palest at zero
   and darkest at the most, a place with no data in gray, with the five largest places listed under it with their numbers
   and changes. A map by state or region reads the United States only, as its outline has no
@@ -75,10 +75,10 @@ report has one or more tabs of modules:
   lists every place. A rate made from metrics that have a place, such as average order value, can be
   mapped too, since a map shows each place on its own; one that divides by ad spend, such as
   ROAS, can't, as ad platforms don't report by place. A small country with no outline at the
-  map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (Chart: Funnel) takes two to four
+  map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (**Chart**: **Funnel**) takes two to four
   metrics as steps, in the order added, and shows each step's total for the days with its share of
   the step before, like clicks as a share of impressions. A share is only shown between two counts,
-  so there's none from spend to clicks. A **combo** (Chart: Combo) draws two to four metrics over
+  so there's none from spend to clicks. A **combo** (**Chart**: **Combo**) draws two to four metrics over
   time on one chart, some as bars and some as lines (**Drawn as lines**; the last metric when you
   tick none), like spend as bars with ROAS as a line. Metrics in one unit share an axis, a second
   unit gets the right axis, and a chart has two axes at most, so the builder won't save a combo of
@@ -96,7 +96,11 @@ report has one or more tabs of modules:
   metric's unit (a percentage's difference is in points); and, under **Column names and
   numbers**, rename any column and write a metric's numbers short (1.5K) or with a set number of
   decimals. The CSV uses your column names and keeps every number exact.
-- **Targets**: the engagements that ran in the report's days, with each target's progress.
+- **Targets**: the engagements that ran in the report's days, with each target's progress. Under
+  **Engagement**, keep **Every engagement that ran** or pick one. Key numbers and scorecards show a
+  metric's target too when you tick **Its target, when the brand has one**, under **Under each
+  number** (with **A trend line** beside it). Which targets show depends on who's reading: see
+  [Controls](#controls).
 - **Text**: a heading and paragraphs, shown as written. A text module with only a heading and a
   subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading**, among
   the kinds the builder can add, starts one for you.
@@ -110,12 +114,28 @@ report has one or more tabs of modules:
   what it holds too, when the tab has room for them all; when it hasn't, a note says so. A column can't go in another column.
 
 Besides platform, campaign and your fields, a chart or table can split by, and a filter can filter
-by, a source's own values: **GA4 channel**, **GA4 source** and **GA4 medium**, and Search
-Console's **Search query** and **Search device**. Each splits only its source's metrics, so
-sessions by channel or search clicks by query, but not spend by channel: a metric whose source
-lacks the breakdown shows no data, with a note saying so. A filter picker lists at most 500
-values, the biggest first. See [Query the API](./query-the-api.mdx) for which metrics split by
-each.
+by, a source's own values:
+
+- **Google Analytics**: **GA4 channel**, **GA4 source**, **GA4 medium**, **GA4 campaign**,
+  **Device**, **New or returning**, **Landing page**, **Page**, **Event**, **Item**, **Item
+  brand** and **Item category**.
+- **Search Console**: **Search query** and **Search device**.
+- **Places**, from GA4 and Shopify: **Country** and **State or region**.
+- **Shopify**: **Product**, **Product variant**, **Vendor**, **Product type**, **SKU**,
+  **Customer type**, **Sales channel**, **Discount code**, **Landing page**, **Referring site**,
+  **Visit source**, the five **UTM** tags and **Customer cohort**.
+- **Ad platforms**: **Ad group**, **Ad**, **Ad format**, **Landing page**, **Device**,
+  **Keyword**, **Match type**, **Search term** and **Campaign group**.
+- **YouTube**: **Traffic source** and **Content type**.
+
+Each splits only its source's metrics, so sessions by channel or search clicks by query, but not
+spend by channel: a metric whose source lacks the breakdown shows no data, with a note saying so.
+A filter picker lists at most 500 values, the biggest first. See
+[Query the API](./query-the-api.mdx#ask-for-what-you-need) for which metrics split by each.
+
+Google's search impression share and the shares lost to budget and rank are Google's own
+estimates, so reports show them with "≈"; hover the value for why (see
+[Video, conversion and search share metrics](./ad-detail-metrics.mdx#search-impression-share)).
 
 ### Controls
 
@@ -136,7 +156,9 @@ comparison**, or when the tab's modules were compared with different days, it na
 A module with its own dates or comparison says so on its card.
 
 A filter you pick only ever reads this brand's data, and lists only values the report's fixed
-filters allow. A saved report shows shared targets only until you choose **Include internal targets**.
+filters allow. A saved report shows shared targets only until someone in your workspace selects
+**Include internal targets** beside the dates line; **Show shared targets only** goes back.
+Internal targets then show with an **Internal** badge. A share link never shows them.
 
 A module that can't be shown any more, for example because a later version stopped
 understanding one of its settings, says what's wrong, and the rest of the report still shows.
@@ -178,9 +200,10 @@ releases that change a starter don't change reports already made from it.
 
 - **Report name**: shown at the top of the report and in the list.
 - **Controls**: the dates the report starts on and what it compares with, and for each, whether
-  readers can change it. Clear **Readers can change it** to fix it at the value you picked. Add a
-  filter by platform, campaign, a source's own values or one of your fields with **Add a filter
-  by…**; readers pick its values, and it starts at every value.
+  readers can change it. Clear **Readers can change the dates** or **Readers can change the
+  comparison** to fix it at the value you picked. Add a filter by platform, campaign, a source's
+  own values or one of your fields with **Add a filter by…** and **Add**, up to five; readers pick
+  its values, and it starts at every value.
 - **Tabs**: the tabs sit in a strip above the page, as readers see them, with **Add tab** at its
   end. The open tab's actions are under it: **Rename**, move it earlier or later, **Duplicate** (a
   copy with the same modules, right after it and named "… copy"), or **Remove tab** with its
@@ -221,7 +244,8 @@ releases that change a starter don't change reports already made from it.
   edge and one on its bottom edge: drag the right one to set its width, which snaps to full, two
   thirds, half, a third, a quarter or a sixth, and the bottom one to set its height, one to four
   rows. From the keyboard, focus a handle and use the arrow keys, or Home and End for the
-  narrowest and widest. The panel's **Width** and **Height** do the same on any screen.
+  narrowest and widest. The panel's **Width on a wide screen** and **Height on a wide screen** do
+  the same on any screen. A tab holds up to 40 modules.
 
 Your changes save to the report's draft as you go, about a second after each edit, and **Save**
 saves them at once. A report that can't be saved yet, such as one with no name or a module with

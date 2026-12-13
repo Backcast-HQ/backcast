@@ -12,7 +12,8 @@ engagement. Its targets are under **Targets**, each with the value in force toda
   alt="An engagement's Targets: reach $120,000 revenue each month, shared and primary, met; stay above 2.50 return on ad spend, shared, met; stay below $40,000 spend, internal, missed. Each shows its numbers for November."
 />
 
-Owners and admins can add and change targets; members can see them.
+Owners and admins can add and change targets; members can see them. An archived engagement's
+targets can't be changed until it's restored.
 
 ## Add a target
 
@@ -25,9 +26,9 @@ Owners and admins can add and change targets; members can see them.
 5. Set the day it applies **From**. It starts on today.
 6. Under **Counts**, choose whether the target reads the whole brand or only the engagement's
    efforts.
-7. Under **Who sees it**, leave it **Internal** or pick **Shared**, for anyone you report to,
-   such as a client or your leadership. To share it, also tick the box saying it will show in
-   their reports.
+7. Under **Who sees it**, leave it **Internal: your team only** or pick **Shared: anyone you
+   report to**, such as a client or your leadership. To share it, also tick **If it's shared: I
+   understand it will show in reports for anyone you report to.**
 8. Tick **Primary** for the engagement's main target. An engagement has one at most.
 9. Select **Add target**.
 
@@ -35,7 +36,9 @@ An engagement can't have two targets for the same metric and period.
 
 ## See how a target is doing
 
-Each target on an engagement shows its status and the numbers behind it:
+Each target on an engagement shows its badges (**Internal** or **Shared**, **Primary**, and
+**Its efforts only** for one that counts only the engagement's efforts), its status, and the
+numbers behind it:
 
 - **On track** or **Off track** while its period runs. A metric that adds up over days, such as
   revenue, leads or spend, is judged against a straight line to the target: halfway through the
@@ -50,8 +53,9 @@ against: it's judged on the value so far. Once an engagement has ended, its targ
 judged on the value in force on its last day. Only finished days count, and only data that has
 synced.
 
-Progress for targets on efforts, and for engagement targets that count only the engagement's
-efforts, isn't measured yet.
+Progress for engagement targets that count only the engagement's efforts isn't measured yet:
+they say "Progress on efforts isn't measured yet." A target with no value in force for the period,
+or whose metric has no source yet, says so instead of a status.
 
 ## Change a target's value
 
@@ -69,6 +73,15 @@ wherever it appears. Internal targets never reach anyone outside your team.
 To share one, open **Change**, tick the box saying the people you report to will see it, and
 select **Share it**. To hide it again, select **Make internal**. Backcast records who changed it
 and when.
+
+## Where targets show
+
+- The brand's Overview and saved reports: the **Targets** module, and the target under a key
+  number or scorecard. Shared targets only, unless someone in your team selects **Include
+  internal targets** (see [Reports](./reports.mdx#controls)).
+- [Share links](./share-links.mdx): shared targets only, always.
+- [The query API](./query-the-api.mdx#targets) and [MCP clients](./connect-mcp-clients.mdx):
+  shared targets only, unless the key was made with **Internal too**.
 
 ## Delete a target
 
