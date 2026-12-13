@@ -131,6 +131,20 @@ export async function followMenuLink(page: Page, name: string): Promise<void> {
     .click();
 }
 
+/**
+ * Closes the walkthrough someone sees on their first visit (components/walkthrough.tsx) with
+ * `close`, and waits for the server action that notes it, so a navigation straight after doesn't
+ * cut it off and leave it to open again.
+ */
+export async function closeFirstWalkthrough(page: Page, close: () => Promise<void>): Promise<void> {
+  const noted = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined,
+  );
+  await close();
+  await expect(page.getByRole("dialog", { name: "How Backcast works" })).toBeHidden();
+  await noted;
+}
+
 /** The toast that says something was done (`useToast`). */
 export function toast(page: Page): Locator {
   return page.getByTestId("toast");
