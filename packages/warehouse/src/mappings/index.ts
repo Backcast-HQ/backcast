@@ -39,6 +39,7 @@ import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
+import { youtubeChannelDaily, youtubeChannelSnapshot, youtubeVideoDaily } from "./youtube.ts";
 import {
   metaAdActions,
   metaAds,
@@ -141,6 +142,14 @@ export {
   merchantPerformanceRow,
   merchantProductRow,
 } from "./merchant-center.ts";
+export {
+  channelDaily,
+  channelSnapshot,
+  videoDaily,
+  youtubeChannelDaily,
+  youtubeChannelSnapshot,
+  youtubeVideoDaily,
+} from "./youtube.ts";
 export {
   adActionsDaily,
   adInsightsDaily,
@@ -288,6 +297,9 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(klaviyoFlows),
   entry(merchantPerformance),
   entry(merchantProductsDaily),
+  entry(youtubeChannelDaily),
+  entry(youtubeVideoDaily),
+  entry(youtubeChannelSnapshot),
   entry(hubspotContacts),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
