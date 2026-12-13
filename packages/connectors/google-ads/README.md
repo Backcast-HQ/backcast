@@ -54,6 +54,17 @@ past 0 or 1 is held to it, so one slip in Google's estimate can't fail the campa
 ad group through `wh.ad_daily`, never `wh.ads.ad_group_id`. A final URL an ad later loses stays on
 its names row, as every name does when the platform leaves it out.
 
+| Stream          | Grain | Key          | Notes                                                                                           |
+| --------------- | ----- | ------------ | ----------------------------------------------------------------------------------------------- |
+| `reach_weekly`  | week  | `campaignId` | `metrics.unique_users` and impressions per Monday-to-Sunday week. Once a day, the last 14 days. |
+| `reach_monthly` | month | `campaignId` | The same per calendar month. Once a day, the last 62 days.                                      |
+
+One query per period, filtering on `segments.date` without selecting it, so each campaign is one
+row over the period (unique users can't be summed from days; Google allows them over at most 92
+days). Only `DISPLAY`, `VIDEO`, `DEMAND_GEN` (and `DISCOVERY`) and `MULTI_CHANNEL` campaigns keep a
+row: Google measures people on no other type, and a missing count is no data, not 0. There is no
+account row: Google gives no deduplicated reach for a whole account.
+
 ## Errors
 
 - A login Google no longer accepts (revoked, expired grant) asks for a reconnect.

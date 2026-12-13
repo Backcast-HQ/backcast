@@ -2,6 +2,167 @@
   {
     "method": "POST",
     "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users", "BETWEEN '2026-11-23'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003",
+              "advertisingChannelType": "VIDEO"
+            },
+            "metrics": {
+              "impressions": "4200",
+              "uniqueUsers": "1800"
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001",
+              "advertisingChannelType": "SEARCH"
+            },
+            "metrics": {
+              "impressions": "900"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.advertisingChannelType,metrics.uniqueUsers,metrics.impressions",
+        "requestId": "demo-reach-week-0"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users", "BETWEEN '2026-11-30'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003",
+              "advertisingChannelType": "VIDEO"
+            },
+            "metrics": {
+              "impressions": "4300",
+              "uniqueUsers": "1840"
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001",
+              "advertisingChannelType": "SEARCH"
+            },
+            "metrics": {
+              "impressions": "900"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.advertisingChannelType,metrics.uniqueUsers,metrics.impressions",
+        "requestId": "demo-reach-week-1"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users", "BETWEEN '2026-12-07'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003",
+              "advertisingChannelType": "VIDEO"
+            },
+            "metrics": {
+              "impressions": "4400",
+              "uniqueUsers": "1880"
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001",
+              "advertisingChannelType": "SEARCH"
+            },
+            "metrics": {
+              "impressions": "900"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.advertisingChannelType,metrics.uniqueUsers,metrics.impressions",
+        "requestId": "demo-reach-week-2"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users", "BETWEEN '2026-11-01'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003",
+              "advertisingChannelType": "VIDEO"
+            },
+            "metrics": {
+              "impressions": "15800",
+              "uniqueUsers": "5200"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.advertisingChannelType,metrics.uniqueUsers,metrics.impressions",
+        "requestId": "demo-reach-month-0"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users", "BETWEEN '2026-12-01'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003",
+              "advertisingChannelType": "VIDEO"
+            },
+            "metrics": {
+              "impressions": "16700",
+              "uniqueUsers": "5500"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.advertisingChannelType,metrics.uniqueUsers,metrics.impressions",
+        "requestId": "demo-reach-month-1"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users"],
+    "body": [
+      {
+        "results": [],
+        "requestId": "demo-reach-empty"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
     "bodyIncludes": [
       "FROM ad_group WHERE",
       "segments.conversion_action,",

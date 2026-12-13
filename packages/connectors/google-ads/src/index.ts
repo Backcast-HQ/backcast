@@ -91,6 +91,15 @@ export {
   toSearchShareRow,
 } from "./search.ts";
 export type { AdGroupActionRow, KeywordRow, SearchShareRow, SearchTermRow };
+import {
+  periodSpans,
+  type ReachPeriod,
+  type ReachRow,
+  reachQuery,
+  reachRow,
+  toReachRow,
+} from "./reach.ts";
+
 export { buildGaql, responsePath } from "./gaql.ts";
 export { ACCESS_LEVELS_URL, CloudProjectNotApprovedError, googleAdsError } from "./client.ts";
 export {
@@ -106,6 +115,8 @@ export {
   typeWords,
 } from "./rows.ts";
 export type { AdGroupRow, AdRow, CampaignRow, ConversionActionRow, Credentials, DeviceRow };
+export { periodSpans, reachQuery, toReachRow } from "./reach.ts";
+export type { ReachRow } from "./reach.ts";
 
 const customerId = z
   .string()
@@ -155,6 +166,40 @@ function text(row: unknown, field: string): string {
 
 function isManager(row: unknown): boolean {
   return readField(row, "customer_client.manager") === true;
+}
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month. One query per period.
+ */
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "account",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: 24,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const { customerId: id, loginCustomerId } = ctx.config;
+      const rows: ReachRow[] = [];
+      for (const span of periodSpans(window, period)) {
+        const results = await asAccount(ctx, id, loginCustomerId, (login) =>
+          searchStream(ctx, id, reachQuery(span), login),
+        );
+        for (const result of results) {
+          const row = toReachRow(result, span.from);
+          if (row) rows.push(row);
+        }
+      }
+      ctx.log("google-ads reach read", { period, window, rows: rows.length });
+      return { rows, cursor: null };
+    },
+  });
 }
 
 export const connector = defineConnector<Config, Credentials>({
@@ -432,5 +477,7 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });
