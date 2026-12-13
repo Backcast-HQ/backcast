@@ -14,4 +14,4 @@ New metrics: new and returning customer orders, new and returning customer reven
 
 Orders and sales split and filter by `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source` and `order.utm_*`.
 
-Syncs read orders in smaller pages (100, down from 250). Orders loaded before the upgrade have none of this until they're loaded again. The demo store's orders carry it.
+Syncs read orders in smaller pages (100, down from 250). Orders loaded before the upgrade have none of this until the next full reload. The demo store's orders carry it.
