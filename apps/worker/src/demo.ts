@@ -29,8 +29,9 @@ export async function startDemo(deps: DemoDeps): Promise<void> {
     retryLimit: 3,
     retryDelay: 30,
     retryBackoff: true,
-    // A full year loads in about half a minute. A load cut off by a crash or SIGKILL stays active
-    // until it expires and is retried, so keep this short: five minutes is ten times the usual.
+    // A full year loads in one to two minutes on a CI runner. A load cut off by a crash or SIGKILL
+    // stays active until it expires and is retried, so keep this short, but past every real load:
+    // CI's quick-start check fails a load that takes longer.
     expireInSeconds: 5 * 60,
   });
   await workJob(boss, jobs.demoLoad, async () => {
