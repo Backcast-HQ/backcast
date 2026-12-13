@@ -822,7 +822,13 @@ database, as CI does: on one the other specs have used, their fixtures show in t
 stopped before its teardown leaves the docs engagement's targets on the Overview; run it again, or
 call `removeDocsFixtures`, to clear them. To add a screen, add its name to `DOCS_SHOTS`
 and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
-the list names. An MDX page shows one with `<Screenshot name="overview" alt="…" />`
+the list names. The Docs screenshots workflow
+(`.github/workflows/docs-screenshots.yml`) takes them again after each release, weekly and by hand,
+on a fresh database; `e2e/docs-shots-diff.ts` puts back every picture in which no more than 25
+pixels changed by more than a shade, fewer than a digit of text, and when any is left changed the
+workflow opens or updates a "docs: refresh screenshots" PR from `bot/docs-screenshots` (no
+changeset: CI skips that check for it, as for the roadmap PR). The job that runs the app has only
+read access; a second job, with no install, pushes the branch and opens the PR. An MDX page shows one with `<Screenshot name="overview" alt="…" />`
 (`apps/docs/components/screenshot.tsx`): the light or dark shot to match the reader's theme, the
 phone shot below 640 px. The alt text says what the picture shows; `apps/docs/test/screenshot.test.ts`
 checks each use has it and that its four files exist.
