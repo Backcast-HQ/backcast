@@ -45,6 +45,8 @@ import {
   metaCampaignInsights,
   metaDeviceActions,
   metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
 import { sheetsTableDaily } from "./sheets.ts";
 import {
@@ -149,6 +151,8 @@ export {
   metaCampaignInsights,
   metaDeviceActions,
   metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
 export {
   choozleActionCategory,
@@ -237,6 +241,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(metaDevices),
   entry(metaAdActions),
   entry(metaDeviceActions),
+  entry(metaReachWeekly),
+  entry(metaReachMonthly),
   entry(tiktokCampaignReport),
   entry(tiktokCampaignActions),
   entry(tiktokAdGroups),

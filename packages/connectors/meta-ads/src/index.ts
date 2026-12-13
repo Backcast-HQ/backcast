@@ -45,6 +45,7 @@ import {
   VIDEO_FIELDS,
 } from "./detail.ts";
 import { readInsights } from "./insights.ts";
+import { type ReachPeriod, type ReachRow, reachParams, reachRow, toReachRow } from "./reach.ts";
 import {
   type CampaignActionsRow,
   campaignActionsRow,
@@ -77,7 +78,9 @@ export type {
   Credentials,
   DeviceActionsRow,
   DeviceRow,
+  ReachRow,
 };
+export { reachParams, toReachRow } from "./reach.ts";
 
 export const configSchema = z.object({
   /** The ad account, as Meta's `act_` id. */
@@ -112,6 +115,44 @@ const DETAIL_EVERY_HOURS = 6;
 const ADS_PER_CALL = 50;
 
 const ACTION_FIELDS = "actions,action_values,conversions,conversion_values";
+
+/**
+ * Reach once a day (ADR 0035), over a window the SDK starts on a period's first day: 14 days is
+ * the current and previous week, 62 the current and previous month, so the period that just closed
+ * is restated once more and the current one holds reach to date.
+ */
+const REACH_EVERY_HOURS = 24;
+const REACH_WINDOW_DAYS: Record<ReachPeriod, number> = { week: 14, month: 62 };
+
+function reachStream(period: ReachPeriod) {
+  return defineStream<Config, Credentials, ReachRow>({
+    name: period === "week" ? "reach_weekly" : "reach_monthly",
+    grain: period,
+    timeZone: "account",
+    restatementWindowDays: REACH_WINDOW_DAYS[period],
+    everyHours: REACH_EVERY_HOURS,
+    rowSchema: reachRow,
+    key: ["campaignId"],
+    measures: ["reach", "impressions"],
+    async read(ctx, { window }) {
+      const rows: ReachRow[] = [];
+      for (const level of ["campaign", "account"] as const) {
+        const records = await readInsights(
+          ctx,
+          new UsageGuard(ctx.config.adAccountId),
+          ctx.config.adAccountId,
+          reachParams(level, period, window),
+        );
+        for (const record of records) {
+          const row = toReachRow(record, level, period);
+          if (row) rows.push(row);
+        }
+      }
+      ctx.log("meta reach read", { period, window, rows: rows.length });
+      return { rows, cursor: null };
+    },
+  });
+}
 
 function insightParams(
   fields: string,
@@ -416,5 +457,7 @@ export const connector = defineConnector<Config, Credentials>({
         return { rows, cursor: null };
       },
     }),
+    reachStream("week"),
+    reachStream("month"),
   ],
 });
