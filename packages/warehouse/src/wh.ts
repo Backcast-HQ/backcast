@@ -62,6 +62,15 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
    * and month stream share the table without clearing each other's.
    */
   period?: "week" | "month";
+  /**
+   * Runs in the load's transaction once its rows are in, for facts derived from this table's:
+   * organic social's folded `(other)` rows, recomputed from restated totals (ADR 0022). Gets the
+   * window as loaded (after retention clipped it).
+   */
+  afterLoad?: (
+    tx: ScopedTx,
+    load: { connectionId: string; window: DateWindow; runId: string },
+  ) => Promise<void>;
 }
 
 /**
@@ -242,9 +251,15 @@ export async function loadWh<Payload, Table extends WhDailyTable>(
         }
         loaded += values.length;
         const last = page.at(-1);
-        if (page.length < READ_PAGE || last === undefined) return loaded;
+        if (page.length < READ_PAGE || last === undefined) break;
         after = { date: last.date, rowKey: last.rowKey };
       }
+      await mapping.afterLoad?.(tx, {
+        connectionId: opts.connectionId,
+        window: opts.window,
+        runId: opts.runId,
+      });
+      return loaded;
     });
   } catch (e) {
     throw classifyLoadError(e, {
