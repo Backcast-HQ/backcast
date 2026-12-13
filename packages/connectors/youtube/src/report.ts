@@ -23,6 +23,9 @@ export const METRICS = {
 export type Measure = (typeof METRICS)[keyof typeof METRICS];
 export const MEASURES = Object.values(METRICS);
 
+/** The traffic source report's metrics: it has no engagement or subscriber counts. */
+export const TRAFFIC_METRICS = ["views", "estimatedMinutesWatched"] as const;
+
 const count = z.int().nonnegative();
 /** Watch minutes, as an exact decimal string. YouTube sends whole minutes; nothing assumes so. */
 const minutes = z.string().regex(/^\d+(\.\d+)?$/);
@@ -67,6 +70,22 @@ export const videoRow = z.object({
 });
 export type VideoRow = z.infer<typeof videoRow>;
 
+/**
+ * traffic_daily: a day's views and watch time from one traffic source, of one content type. Every
+ * source and type of the day is listed, so they add up to the channel's day.
+ */
+export const trafficRow = z.object({
+  date: z.iso.date(),
+  channelId,
+  /** YouTube's insightTrafficSourceType, lowercased: `yt_search`, `related_video`, `ext_url`... */
+  trafficSource: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
+  /** `video`, `short` or `live`; `story`, or `unspecified` where YouTube doesn't say. */
+  contentType: z.string().regex(/^[a-z][a-z_]{0,30}$/),
+  views: count,
+  watchMinutes: minutes,
+});
+export type TrafficRow = z.infer<typeof trafficRow>;
+
 /** channel_snapshot: the channel's levels as read today, with its name. */
 export const snapshotRow = z.object({
   date: z.iso.date(),
@@ -92,13 +111,13 @@ export function reportUrl(
   channel: string,
   from: string,
   to: string,
-  opts: { dimensions: string; sort: string; maxResults?: number },
+  opts: { dimensions: string; sort: string; maxResults?: number; metrics?: readonly string[] },
 ): string {
   const url = new URL(ANALYTICS_URL);
   url.searchParams.set("ids", `channel==${channel}`);
   url.searchParams.set("startDate", from);
   url.searchParams.set("endDate", to);
-  url.searchParams.set("metrics", Object.keys(METRICS).join(","));
+  url.searchParams.set("metrics", (opts.metrics ?? Object.keys(METRICS)).join(","));
   url.searchParams.set("dimensions", opts.dimensions);
   url.searchParams.set("sort", opts.sort);
   url.searchParams.set("maxResults", String(opts.maxResults ?? PAGE_SIZE));
@@ -110,9 +129,12 @@ export function reportUrl(
  * are the only thing that says which column is which; a missing metric column is refused rather
  * than read as 0.
  */
-export function records(res: ReportResponse): Record<string, string | number | null>[] {
+export function records(
+  res: ReportResponse,
+  metrics: readonly string[] = Object.keys(METRICS),
+): Record<string, string | number | null>[] {
   const names = res.columnHeaders.map((h) => h.name);
-  for (const metric of Object.keys(METRICS)) {
+  for (const metric of metrics) {
     if (!names.includes(metric))
       throw new PermanentError(`YouTube's report has no ${metric} column`);
   }
@@ -174,6 +196,51 @@ export function formatOf(type: unknown): VideoRow["format"] {
   if (type === "LIVE_STREAM") return "live";
   if (type === "VIDEO_ON_DEMAND") return "video";
   return null;
+}
+
+/** YouTube's creatorContentType as a traffic row's content type: never none, as it's in the key. */
+export function contentTypeOf(type: unknown): string {
+  return formatOf(type) ?? (type === "STORY" ? "story" : "unspecified");
+}
+
+/**
+ * The traffic source report's rows. Two of YouTube's content types that read the same here (an
+ * unnamed one beside UNSPECIFIED) are summed into one row.
+ */
+export function trafficRows(
+  channel: string,
+  rows: readonly Record<string, string | number | null>[],
+): TrafficRow[] {
+  const byKey = new Map<string, TrafficRow>();
+  for (const r of rows) {
+    const date = r.day;
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new PermanentError(`a YouTube report row has day ${String(date)}`);
+    }
+    const source =
+      typeof r.insightTrafficSourceType === "string"
+        ? r.insightTrafficSourceType.toLowerCase()
+        : "";
+    if (!/^[a-z][a-z0-9_]{0,60}$/.test(source)) {
+      throw new PermanentError(`YouTube sent traffic source ${String(r.insightTrafficSourceType)}`);
+    }
+    const contentType = contentTypeOf(r.creatorContentType);
+    const views = whole(r.views ?? null, "views");
+    const watchMinutes = minutesString(r.estimatedMinutesWatched ?? null);
+    const key = `${date}|${source}|${contentType}`;
+    const seen = byKey.get(key);
+    byKey.set(
+      key,
+      seen
+        ? {
+            ...seen,
+            views: seen.views + views,
+            watchMinutes: addDecimal(seen.watchMinutes, watchMinutes),
+          }
+        : { date, channelId: channel, trafficSource: source, contentType, views, watchMinutes },
+    );
+  }
+  return [...byKey.values()];
 }
 
 /** An ISO 8601 duration (`PT1H2M3S`, `P1DT2S`) in seconds; null for anything else. */

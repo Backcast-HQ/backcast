@@ -217,6 +217,18 @@ The organic social rates count only the rows where an account reports both parts
 A platform that reports views but no watch time, or engagements but no impressions (YouTube), adds
 nothing to either part of these rates.
 
+Organic social views and watch time split by two more dimensions:
+
+| Dimension               | What it is                                                                                                             | Platforms |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------- |
+| `social.traffic_source` | Where the views came from: YouTube's traffic source, lowercased (`yt_search`, `related_video`, `shorts`, `ext_url`...) | YouTube   |
+| `social.content_type`   | `video`, `short`, `live`, `story`, or `unspecified`                                                                    | YouTube   |
+
+YouTube reports every source and type of a day, so they add up to the channel's views and watch
+time. Only `social_video_views`, `social_watch_minutes` and `social_average_view_duration` split
+by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
+metric answers `null`.
+
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
 Rows stop at the last complete day, `meta.complete_through`.
 

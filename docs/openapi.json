@@ -182,7 +182,9 @@
                   "ad.keyword",
                   "ad.match_type",
                   "ad.search_term",
-                  "ad.campaign_group"
+                  "ad.campaign_group",
+                  "social.traffic_source",
+                  "social.content_type"
                 ]
               },
               { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -242,7 +244,9 @@
                           "ad.keyword",
                           "ad.match_type",
                           "ad.search_term",
-                          "ad.campaign_group"
+                          "ad.campaign_group",
+                          "social.traffic_source",
+                          "social.content_type"
                         ]
                       },
                       { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -315,7 +319,9 @@
                             "ad.keyword",
                             "ad.match_type",
                             "ad.search_term",
-                            "ad.campaign_group"
+                            "ad.campaign_group",
+                            "social.traffic_source",
+                            "social.content_type"
                           ]
                         },
                         { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }

@@ -32,6 +32,11 @@ Backcast also keeps each day's top 200 videos by views, with each video's title,
 length and format (video, Short or live), and the rest of the day in one **(other)** row, so the
 videos add up to the channel.
 
+It also keeps each day's views and watch time by traffic source (YouTube search, suggested videos,
+the Shorts feed, external sites and so on) and by content type (videos, Shorts, live and stories).
+Every source is kept, so they add up to the channel. Split **Social video views**, **Watch time**
+or **Average view duration** by **Traffic source** or **Content type** to see them.
+
 YouTube's Analytics API has no impressions or clicks for a channel, so **Social impressions**,
 **Social clicks** and **Social engagement rate** have no YouTube data. A rate counts only the days
 an account reports both of its parts, so YouTube's engagements never change another platform's
@@ -43,7 +48,8 @@ engagement rate.
   count is no data.
 - **History.** A new connection loads the last year of daily totals and top videos.
 - **How often.** About once an hour. Each sync reads the last 60 days of totals again, as YouTube
-  removes invalid views after the fact, and the last 7 days of top videos. The (other) row follows
+  removes invalid views after the fact, the same 60 days of traffic sources, and the last 7 days
+  of top videos. The (other) row follows
   the restated totals, so it may be negative on a day YouTube took views back.
 - **Time zone.** YouTube Analytics counts days midnight to midnight Pacific time, and each one is
   counted as [the brand's day of the same date](../how-to/time-zones.mdx). It trails by about two

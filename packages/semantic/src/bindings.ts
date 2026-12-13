@@ -26,6 +26,7 @@ import {
   merchantPerformanceDaily,
   socialAccountDaily,
   socialAccountSnapshot,
+  socialTrafficDaily,
   searchDeviceDaily,
   searchQueryDaily,
   shopifyOrders,
@@ -179,6 +180,8 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "ad.match_type",
   "ad.search_term",
   "ad.campaign_group",
+  "social.traffic_source",
+  "social.content_type",
 ]);
 
 /**
@@ -663,6 +666,27 @@ const social = (
   ...socialDay,
   measure: sql`${socialAccountDaily[column]}`,
   rows: sql`${socialAccountDaily[column]} is not null`,
+});
+/**
+ * Views and watch time, with their re-cut by traffic source and content type (YouTube's, which
+ * lists every source and type of the day, so it adds up to the account's).
+ */
+const socialReach = (column: "videoViews" | "watchMinutes"): Binding => ({
+  ...social(column),
+  recuts: [
+    {
+      table: socialTrafficDaily,
+      connectionId: socialTrafficDaily.connectionId,
+      date: socialTrafficDaily.date,
+      measure: sql`${socialTrafficDaily[column]}`,
+      rows: sql`${socialTrafficDaily[column]} is not null`,
+      columns: {
+        "social.traffic_source": socialTrafficDaily.trafficSource,
+        "social.content_type": socialTrafficDaily.contentType,
+      },
+      providers: ["youtube"],
+    },
+  ],
 });
 /** Reactions, comments and shares, on the rows that report any of them. */
 const SOCIAL_ENGAGEMENTS = sql`coalesce(${socialAccountDaily.likes}, 0) + coalesce(${socialAccountDaily.comments}, 0) + coalesce(${socialAccountDaily.shares}, 0)`;
@@ -1165,8 +1189,8 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   email_conversions: email("conversions"),
   email_conversion_value: email("conversionValue"),
   social_impressions: [social("impressions")],
-  social_video_views: [social("videoViews")],
-  social_watch_minutes: [social("watchMinutes")],
+  social_video_views: [socialReach("videoViews")],
+  social_watch_minutes: [socialReach("watchMinutes")],
   social_clicks: [social("clicks")],
   social_likes: [social("likes")],
   social_comments: [social("comments")],

@@ -618,6 +618,27 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0072 adds the social traffic table with row level security, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0072");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.social_traffic_daily");
+    expect(await migrateUp(c)).toContain("0072_wh_social_traffic");
+    expect(await publicTables(c)).toContain("wh.social_traffic_daily");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'social_traffic_daily' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.social_traffic_daily'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.social_traffic_daily");
+    await migrateUp(c);
+  });
+
   it("0071 adds the organic social tables with row level security, and its down drops them", async () => {
     const tables = [
       "wh.social_account_daily",
