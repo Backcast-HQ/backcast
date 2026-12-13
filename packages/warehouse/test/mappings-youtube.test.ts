@@ -202,13 +202,14 @@ describe.runIf(adminUrl)("youtube mappings, loaded", () => {
           likes: socialPostDaily.likes,
         })
         .from(socialPostDaily)
-        .orderBy(asc(socialPostDaily.date), asc(socialPostDaily.postId)),
+        // Listed first, then (other): no collation decides the order.
+        .orderBy(asc(socialPostDaily.date), asc(socialPostDaily.folded)),
     );
     expect(folded).toEqual([
-      { date: "2026-03-01", views: 20, likes: 0 },
       { date: "2026-03-01", views: 80, likes: 5 },
-      { date: "2026-03-02", views: -5, likes: -3 },
+      { date: "2026-03-01", views: 20, likes: 0 },
       { date: "2026-03-02", views: 30, likes: 5 },
+      { date: "2026-03-02", views: -5, likes: -3 },
     ]);
     const totals = await select((tx) =>
       tx
