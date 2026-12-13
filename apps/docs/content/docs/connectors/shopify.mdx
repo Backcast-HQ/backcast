@@ -57,16 +57,25 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   site** (its host only), the **Visit source**, and the **UTM source**, **medium**, **campaign**,
   **content** and **term**. Orders and sales split and filter by any of them. This is Shopify's own
   attribution, and won't match GA4's or the ad platforms'.
-- **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
-  timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Place.** Each order's country and state or province, from its shipping address, or its billing
   address when it has none, so reports can show orders and sales on a map. Nothing finer: no city,
   postal code or street. Shopify shares it only once the app has access to addresses (step 3).
   Orders loaded before Backcast read places have none until the next full reload.
+
+## History and syncing
+
+- **History.** A new connection loads the orders of the last year, newest first, a few months per
+  sync. Orders older than 60 days need `read_all_orders` (step 2).
+- **How often.** About once an hour.
+- **What each sync reads again.** Each order updated in the last 60 days, whole, with all its
+  sales: a return, an edit or a cancellation weeks after the order is counted on the day it
+  happened, and the order's earlier sales are replaced, not added again.
+- **Days.** Every sale and order is placed on the brand's reporting day exactly, from its own
+  timestamp, so a brand whose reporting zone differs from the store's still gets the right days.
 - **Currency.** The store's currency. Backcast converts to the brand's currency at each day's rate.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
-- **How often.** About once an hour. Every sync reads again each order updated in the last 60 days,
-  so a return or cancellation weeks after the order is counted on its own day.
+- **Rate limits.** Shopify budgets each app's API calls per store, by query cost. Backcast reads one
+  store a request at a time and waits when Shopify asks it to. When Shopify asks for a long wait,
+  the sync stops and is tried again later. A big store's first load can take several hours.
 
 ## Before you start
 
@@ -276,8 +285,22 @@ the app shows under **API credentials**.
 | Sign-in shows Shopify's error page                                                | The redirect URL in the app's version doesn't match Backcast's exactly, or the app isn't installable on that store (a custom app for another store).                                                                                                                                                                                                                                       | Copy the redirect URL from the **Shopify** card again; check the app's distribution.                                                       |
 | "Enter the shop's myshopify.com domain to sign in."                               | The shop domain was missing, or isn't the `myshopify.com` one.                                                                                                                                                                                                                                                                                                                             | Type the store's `myshopify.com` domain, not its own domain name.                                                                          |
 
-Shopify budgets each app's API calls per store, by query cost. Backcast reads one store's data a
-request at a time and waits when Shopify asks it to.
+## Limits
+
+- **Orders older than 60 days** need `read_all_orders`. Without it Shopify returns no older orders
+  at all, so Backcast refuses to connect a token without it rather than load a year that looks
+  empty.
+- **Product type** needs `read_products`, the **customer key** needs `read_customers`, and **place**
+  needs protected customer data access to addresses. Without them those orders load with no product
+  type, key or place. Sales and orders loaded before a scope or access was added keep none until the
+  next full reload of their days.
+- **New and returning** comes from Shopify's own count of a customer's orders, and only for orders
+  with an online visit Shopify recorded: most point-of-sale orders have no type.
+- **Customers and cohorts** count only orders with a customer key, so guest checkouts are left out,
+  and a cohort is `null` when the customer's first order is older than the loaded history.
+- **Attribution** is Shopify's last visit before the order, and won't match GA4's or the ad
+  platforms'.
+- **Gift cards and tips** count in none of the sales metrics, as in Shopify's own sales report.
 
 ## Privacy
 
