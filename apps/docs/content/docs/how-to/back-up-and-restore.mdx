@@ -4,9 +4,30 @@ description: Copy the nightly database dumps off the server, and restore one.
 ---
 
 In the [Compose setup](../get-started/self-hosting.mdx), the `backup` service writes a `pg_dump`
-every 24 hours to the `backups` volume and keeps the newest 14. Everything Backcast keeps is in the
+(Postgres's custom format) to the `backups` volume when it starts and every 24 hours after, and
+keeps the newest 14. Each file is named for when it was taken, in the container's clock (UTC), such
+as `backcast-20261207-0300.dump`. Everything Backcast keeps is in the
 database, brands' logos included, so the dump is the whole of it: there's no file volume to copy as
 well. Run these commands from the repository root on the server.
+
+## See the backups
+
+```sh
+docker compose -f docker/compose.yml exec backup ls -l /backups
+```
+
+`docker compose -f docker/compose.yml logs backup` shows a `backup: wrote` line for each dump, or
+`backup: pg_dump failed` when one didn't work.
+
+## Take a backup now
+
+Before an upgrade or a restore, take one by hand. It goes in the same volume, and counts toward the
+14 kept:
+
+```sh
+docker compose -f docker/compose.yml exec backup \
+  sh -c 'pg_dump --format=custom --file=/backups/backcast-$(date +%Y%m%d-%H%M).dump'
+```
 
 ## Copy backups off the server
 

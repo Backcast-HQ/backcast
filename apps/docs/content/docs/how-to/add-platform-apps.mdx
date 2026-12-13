@@ -67,7 +67,9 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
   | LinkedIn | `https://<your-host>/api/connect/callback/linkedin` |
   | Klaviyo  | `https://<your-host>/api/connect/callback/klaviyo`  |
 
-  `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says. Copy
+  `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
+  the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
+  [workspace subdomains](./workspace-subdomains.mdx) it's still the shared host. Copy
   the URL from the card rather than typing it: the platform must get it exactly, scheme and all.
 
 ## Add an app
@@ -75,11 +77,15 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
 1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
    app**, **Add a TikTok app**, **Add a LinkedIn app** or **Add a Klaviyo app**.
 2. Fill in the dialog:
-   - **Name**: any name your team will recognize. Say which brands or manager account it's for,
-     such as "Agency Google client" or "Brand A store app".
+   - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
+     manager account it's for, such as "Agency Google client" or "Brand A store app".
    - **Client ID** or **App ID**: the app's public ID, from the platform.
    - **Client secret**, **App secret** or **Secret**: the app's secret, from the platform.
-3. Select **Add** and the kind of app, such as **Add Google client**.
+
+   The dialog says where on the platform to find the ID and secret. A card shows the same help
+   until its first app is added.
+
+3. Select the button that names the kind of app, such as **Add Google client** or **Add Meta app**.
 
 The app then shows on its card, with its public ID. Its secret is stored encrypted with the
 workspace's key and never shown again. A **Shopify** app also shows its **Privacy webhooks URL**,
@@ -93,18 +99,18 @@ A workspace can have any number of apps of each kind:
   serves all its brands. This is the usual setup.
 - **An app per brand.** A Shopify app made for one store, or a brand's own Meta app or Google
   client, when the brand wants access to go through an app it owns.
-- **Both.** When a platform has more than one app, **Add a connection** asks which one to sign in
-  through (**Google client** or **App**).
+- **Both.** When a platform has more than one app, signing in on a brand's connection form asks
+  which one to use (**Google client** or **App**).
 
 Apps aren't tied to brands in Backcast: any app can be used for any brand. Name them so people
 pick the right one.
 
 ## Edit or remove an app
 
-- **Edit** renames an app, or replaces its secret after you rotate it on the platform. Leave the
-  secret blank to keep the stored one. To use a different client ID or app ID, add it as a new
-  app.
-- **Remove** stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn and Klaviyo accounts already
+- **Edit** renames an app, or replaces its secret after you rotate it on the platform: change
+  **Name** or type the new secret, then select **Save**. Leave the secret blank to keep the stored
+  one. To use a different client ID or app ID, add it as a new app.
+- **Remove** asks you to confirm with **Remove app**, then stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn and Klaviyo accounts already
   connected through it keep syncing with the logins they have. Shopify stores signed in through it
   stop within the hour: their tokens expire hourly and refresh with the app's secret, which Backcast
   keeps only on the app.

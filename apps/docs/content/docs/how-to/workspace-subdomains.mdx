@@ -37,12 +37,32 @@ Then point a wildcard DNS record (`*.example.com`) and a wildcard TLS certificat
 alongside the shared host. Don't serve anything else under the domain, such as a website,
 customer-written pages or another app: every host there receives the session cookie.
 
+If either rule is broken, the web app stops at startup with the reason: "BACKCAST_WORKSPACE_DOMAIN
+must be a domain name, such as example.com", "BACKCAST_BASE_URL must be set with
+BACKCAST_WORKSPACE_DOMAIN", or "BACKCAST_BASE_URL's host must be directly under
+BACKCAST_WORKSPACE_DOMAIN, such as app.example.com".
+
+### With Docker Compose
+
+In the [Compose setup](../get-started/self-hosting.mdx), `BACKCAST_BASE_URL` is made from
+`BACKCAST_DOMAIN`, so set these in `docker/.env`:
+
+```bash
+BACKCAST_DOMAIN=app.example.com
+BACKCAST_WORKSPACE_DOMAIN=example.com
+```
+
+Compose passes both to the web app and the worker. The bundled Caddy serves only
+`BACKCAST_DOMAIN`: it doesn't answer the workspaces' hosts or get a wildcard certificate. Replace
+`docker/Caddyfile` with one that serves `*.example.com` as well, with a wildcard certificate (which
+needs Caddy's DNS challenge, or a certificate you supply), or put your own proxy in front.
+
 ## What lives where
 
-| Address                          | Serves                                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `app.example.com` (shared host)  | Sign-in, sign-up, invitations, the workspace list, the API (`/v1`), OAuth callbacks, webhooks, share links' pages (`/r/...`) |
-| `acme.example.com` (a workspace) | That workspace, at `/`: `acme.example.com/b/<brand>/reports` and so on                                                       |
+| Address                          | Serves                                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.example.com` (shared host)  | Sign-in, sign-up, invitations, the workspace list, the API (`/v1`), the MCP server (`/mcp`), OAuth callbacks, webhooks, share links' pages (`/r/...`) |
+| `acme.example.com` (a workspace) | That workspace, at `/`: `acme.example.com/b/<brand>/reports` and so on                                                                                |
 
 - On a workspace's host, sign-in, sign-up, invitations, the APIs, the workspace list and share links' pages send you to
   the shared host.

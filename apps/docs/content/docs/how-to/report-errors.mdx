@@ -18,5 +18,23 @@ SENTRY_ENVIRONMENT=production
 docker compose -f docker/compose.yml up -d
 ```
 
+`SENTRY_ENVIRONMENT` is optional and defaults to `production`. Each event carries the release as
+`backcast@<version>`, so you can tell which version raised it.
+
+## What gets reported
+
+- **The web app**: errors while serving a page, an action or an API request (including `/v1/query`
+  and `/mcp`), and a failure that stops it at startup, such as a misconfigured
+  [workspace domain](./workspace-subdomains.mdx).
+- **The worker**: jobs that fail, such as a sync or a scheduled task, and errors that stop it.
+
+Errors in people's browsers aren't reported, and there's no performance tracing: errors only.
+
+## What's removed first
+
 Before an event leaves your server, Backcast removes credentials, tokens, passwords in URLs and
-personal data from it. Leave `SENTRY_DSN` empty to turn reporting off.
+personal data from it: request headers, cookies, URLs, extra data, breadcrumbs and error messages
+are scrubbed, and the user is reduced to an ID. A web request is reported with its method and path
+only, never its headers or body, and a share link's token is removed from the path.
+
+Leave `SENTRY_DSN` empty to turn reporting off.
