@@ -356,11 +356,9 @@ if (connectors.size === 0) {
   log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
 }
 // A retry of the demo load waits here, up to the job's expiry, for a load still running.
-const demoWaitMs = DEMO_QUEUE_OPTIONS.expireInSeconds * 1000;
 const demoLock = demo
   ? advisoryLock(url, DEMO_LOAD_LOCK_KEY, {
-      timeoutMs: demoWaitMs,
-      connectTimeoutMs: demoWaitMs,
+      timeoutMs: DEMO_QUEUE_OPTIONS.expireInSeconds * 1000,
       log,
     })
   : undefined;
@@ -393,7 +391,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
         log.error("job runner did not stop cleanly", { error });
         Sentry.captureException(error);
       }
-      for (const pool of [db, system, writeLock, retentionLock, demoLock]) {
+      for (const pool of [db, system, writeLock, retentionLock]) {
         try {
           await pool?.close();
         } catch (error) {
@@ -402,6 +400,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
           Sentry.captureException(error);
         }
       }
+      // A demo retry still waiting for the lock holds its connection until the wait ends, which
+      // closing doesn't cut short. Exiting does: Postgres ends the session, and the wait with it.
+      await Promise.race([
+        demoLock?.close().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000).unref()),
+      ]);
       if (code !== 0) await Sentry.flush(2000);
       process.exit(code);
     })();

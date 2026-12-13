@@ -8,7 +8,7 @@ export const DEMO_QUEUE = jobs.demoLoad.name;
 
 /**
  * The demo queue. A running load keeps its job alive with a heartbeat (pg-boss touches it every
- * half interval), so a load cut off by a crash or SIGKILL is retried within about two minutes,
+ * half interval), so a load cut off by a crash or SIGKILL is retried within about three minutes,
  * however long loads take. The expiry is only a backstop for a load that hangs: a full year takes
  * one to two minutes on a CI runner, and far longer on a small VPS, a Raspberry Pi or an emulated
  * image. Past it, pg-boss fails the job and stops waiting, and the load stops at its next step.
@@ -71,6 +71,16 @@ export async function startDemo(deps: DemoDeps): Promise<void> {
   // createQueue leaves a queue that's already there as it was: bring one an earlier version made
   // (a five-minute expiry and no heartbeat) up to these options.
   await boss.updateQueue(DEMO_QUEUE, DEMO_QUEUE_OPTIONS);
+  // A job keeps the options it was queued with, retries included: cancel one an earlier version
+  // queued, or left waiting to retry, so the send below queues one with these.
+  const stale = (await boss.findJobs(DEMO_QUEUE, { queued: true }))
+    .filter(
+      (job) =>
+        job.expireInSeconds !== DEMO_QUEUE_OPTIONS.expireInSeconds ||
+        job.heartbeatSeconds !== DEMO_QUEUE_OPTIONS.heartbeatSeconds,
+    )
+    .map((job) => job.id);
+  if (stale.length > 0) await boss.cancel(DEMO_QUEUE, stale);
   await workJob(boss, jobs.demoLoad, (_payload, job) => runDemoLoad(deps, job.signal));
   if (await deps.isLoaded(db)) {
     log.info("demo workspace already loaded");
