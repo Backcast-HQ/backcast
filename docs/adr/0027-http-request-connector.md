@@ -311,7 +311,7 @@ Core, under AGPL. It is a connector the team runs themselves, against their own 
 own key: the AGENTS.md split puts "connectors you run yourself" in core, and PRO is about agency
 presentation and many brands (white label, scheduled branded reports, portfolio rollups), not
 about which data a team can bring in. A self-hoster with an API Backcast lacks should not need a
-licence to read it.
+license to read it.
 
 ### Not covered
 
