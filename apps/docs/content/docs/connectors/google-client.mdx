@@ -74,8 +74,8 @@ and select **Get started** if the project has none yet.
 1. In the Google Auth Platform, open **Clients** and select **Create client**.
 2. **Application type**: **Web application**.
 3. **Name**: anything, such as "Backcast".
-4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's Apps page shows,
-   exactly:
+4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's **Apps** page shows
+   under **Redirect URL to allow**, exactly:
 
    ```
    https://<your-host>/api/connect/callback/google
@@ -116,11 +116,16 @@ used. Google says this takes up to about 10 business days
 4. **Client ID** and **Client secret**: from step 3.
 5. Select **Add Google client**.
 
-When a workspace has more than one, **Add a connection** asks which **Google client** to sign in
-through. A self-hosted server can also set one for every workspace, with `BACKCAST_GOOGLE_CLIENT_ID`
+The client's ID shows on the **Google** card, and **Edit** lets you rename it or paste a new secret
+after rotating it in Google Cloud. When a workspace has more than one client, **Add a connection**
+asks which **Google client** to sign in through, before **Sign in with Google**.
+
+A self-hosted server can also set one client for every workspace, with `BACKCAST_GOOGLE_CLIENT_ID`
 and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
-[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)): it's offered after the
-workspace's own.
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every Google
+connector offers it as **This server's Google client**, after the workspace's own, and the
+**Google** card on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
+URI.
 
 ## Logins, and pasting instead
 
