@@ -9,11 +9,11 @@ import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
-import { connector as youtube } from "@backcast/connector-youtube";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as youtube } from "@backcast/connector-youtube";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import type { CredentialField, ProviderSetup } from "./connect.ts";
 

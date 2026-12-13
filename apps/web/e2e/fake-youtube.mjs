@@ -24,6 +24,9 @@ const CHANNELS = {
   desktop: { id: "UCe2eFakeChannelDesk0001", title: "E2E Garden Videos", handle: "@e2egarden" },
 };
 
+/** The channel a fake login's suffix owns; none for any other suffix. */
+const channelOf = (suffix) => (Object.hasOwn(CHANNELS, suffix) ? CHANNELS[suffix] : undefined);
+
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -79,16 +82,19 @@ globalThis.fetch = async function fetch(input, init) {
           ? await input.clone().text()
           : "";
     const refresh = new URLSearchParams(body).get("refresh_token") ?? "";
-    if (refresh.startsWith("e2e-fake-youtube-")) {
+    if (
+      refresh.startsWith("e2e-fake-youtube-") &&
+      channelOf(refresh.slice("e2e-fake-youtube-".length))
+    ) {
       return json(200, { access_token: `e2e-${refresh}`, expires_in: 3599 });
     }
     return realFetch(input, init);
   }
   const auth = headers.get("authorization") ?? "";
-  if (auth.startsWith(PREFIX) && url.origin === "https://openidconnect.googleapis.com") {
-    return json(200, { sub: `e2e-youtube-${auth.slice(PREFIX.length)}` });
+  const channel = auth.startsWith(PREFIX) ? channelOf(auth.slice(PREFIX.length)) : undefined;
+  if (channel && url.origin === "https://openidconnect.googleapis.com") {
+    return json(200, { sub: `e2e-youtube-${channel.id}` });
   }
-  const channel = auth.startsWith(PREFIX) ? CHANNELS[auth.slice(PREFIX.length)] : undefined;
   const google =
     url.origin === "https://www.googleapis.com" ||
     url.origin === "https://youtubeanalytics.googleapis.com";

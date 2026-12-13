@@ -94,7 +94,7 @@ minutes.
 | **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed). | Sign in with Google again, choosing the same channel.             |
 | **Failing**, "The login no longer has access to this account." | The login doesn't own the channel, or lost its Brand Account access.                               | Sign in as the channel's owner or a manager of its Brand Account. |
 | "The platform refused the request."                            | The YouTube Data API or the YouTube Analytics API isn't enabled in the client's project.           | Enable both.                                                      |
-| Syncs wait until the next day                                  | The project's daily YouTube quota ran out. It resets at midnight Pacific time.                     | Nothing: syncs pick up after the reset.                           |
+| Syncs wait until midnight Pacific                              | The project's daily YouTube quota ran out. It resets at midnight Pacific time.                     | Nothing: syncs pick up after the reset.                           |
 | The login lists no channel                                     | The signed-in Google account has no channel of its own.                                            | Sign in again and pick the channel's Brand Account.               |
 
 ## Privacy
