@@ -59,8 +59,21 @@ describe("metric reference", () => {
     expect(dims("spend")).toContainEqual({ key: "campaign_name", only: null });
     expect(dims("orders").map((d) => d.key)).not.toContain("campaign_name");
     expect(dims("reach").map((d) => d.key)).toEqual(["platform", "campaign_name"]);
-    // A rate splits only where both its parts do.
-    expect(dims("roas").map((d) => d.key)).toEqual(["platform"]);
+    // A rate splits only where both its parts report: whole-store ROAS by platform has no rows
+    // with both Shopify's revenue and an ad platform's spend; attributed, it splits by campaign.
+    expect(dims("roas")).toEqual([]);
+    expect(entry("roas").attributedDimensions.map((d) => d.key)).toContain("campaign_name");
+    // A split that leaves out a source added by setup names the ones it covers.
+    expect(dims("ad_leads")).toContainEqual({ key: "ad.ad", only: ["linkedin-ads", "meta-ads"] });
+    // Campaign groups are LinkedIn's alone.
+    expect(dims("ad_conversions").map((d) => d.key)).not.toContain("ad.campaign_group");
+  });
+
+  it("gives a rate no source while any of its parts has none", () => {
+    expect(entry("engagement_rate")).toMatchObject({ sources: [], afterSetup: [] });
+    expect(entry("engagement_rate").area.slug).toBe("no-source-yet");
+    expect(entry("cost_per_lead").sources).toEqual([]);
+    expect(entry("cost_per_lead").afterSetup).toContain("ga4");
   });
 
   it("writes the calculation and notes from the catalog's own fields", () => {
@@ -71,6 +84,9 @@ describe("metric reference", () => {
     expect(section("roas")).toContain("[Revenue](./sales.mdx#revenue) ÷ [Spend](#spend)");
     expect(section("search_impression_share")).toContain("≈ Approximate");
     expect(section("cost_per_video_view")).toContain("only the rows that report [Video views]");
+    expect(section("cost_per_ad_conversion")).toContain("only the platforms");
+    expect(section("frequency")).toContain("both parts are stored at the platform's own period");
+    expect(pages.get("sales.mdx")).toContain("a distinct count counts each one once");
     expect(section("spend")).toContain("**Currency:**");
     expect(pages.get("social.mdx")).toContain("YOUTUBE feeds it: the platform rounds the count");
     expect(pages.get("no-source-yet.mdx")).toContain("never zero");

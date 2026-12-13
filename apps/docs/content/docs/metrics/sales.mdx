@@ -13,9 +13,11 @@ Key `orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
+
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Revenue [#revenue]
 
@@ -27,9 +29,11 @@ Key `revenue` · Amount in the brand's reporting currency · By default higher i
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by, whole store:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
+
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Gross sales [#gross_sales]
 
@@ -41,7 +45,7 @@ Key `gross_sales` · Amount in the brand's reporting currency · By default high
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Discounts [#discounts]
 
@@ -53,7 +57,7 @@ Key `discounts` · Amount in the brand's reporting currency · By default neithe
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Returns [#returns]
 
@@ -65,7 +69,7 @@ Key `returns` · Amount in the brand's reporting currency · By default neither 
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Taxes [#taxes]
 
@@ -77,7 +81,7 @@ Key `taxes` · Amount in the brand's reporting currency · By default neither hi
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Shipping [#shipping]
 
@@ -89,7 +93,7 @@ Key `shipping` · Amount in the brand's reporting currency · By default neither
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Total sales [#total_sales]
 
@@ -101,7 +105,7 @@ Key `total_sales` · Amount in the brand's reporting currency · By default high
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Units sold [#units_sold]
 
@@ -111,7 +115,7 @@ Key `units_sold` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Units returned [#units_returned]
 
@@ -121,7 +125,7 @@ Key `units_returned` · Count · By default neither higher nor lower is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Net units sold [#net_units]
 
@@ -131,7 +135,7 @@ Key `net_units` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## New customer orders [#new_customer_orders]
 
@@ -141,7 +145,7 @@ Key `new_customer_orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Returning customer orders [#returning_customer_orders]
 
@@ -151,7 +155,7 @@ Key `returning_customer_orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Orders with a customer type [#typed_orders]
 
@@ -161,7 +165,7 @@ Key `typed_orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 **Notes:**
 
@@ -177,7 +181,7 @@ Key `new_customer_revenue` · Amount in the brand's reporting currency · By def
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Returning customer revenue [#returning_customer_revenue]
 
@@ -189,17 +193,17 @@ Key `returning_customer_revenue` · Amount in the brand's reporting currency · 
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Customers [#customers]
 
 Key `customers` · Count · By default higher is better
 
-**How it's calculated:** Counted once each over the period, by the rows it names.
+**How it's calculated:** Each one counted once over the whole period, however many days, connections or groups it appears in.
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 **Notes:**
 
@@ -209,11 +213,11 @@ Key `customers` · Count · By default higher is better
 
 Key `returning_customers` · Count · By default higher is better
 
-**How it's calculated:** Counted once each over the period, by the rows it names.
+**How it's calculated:** Each one counted once over the whole period, however many days, connections or groups it appears in.
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 **Notes:**
 
@@ -227,7 +231,7 @@ Key `keyed_orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 **Notes:**
 
@@ -243,7 +247,7 @@ Key `keyed_revenue` · Amount in the brand's reporting currency · By default hi
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 **Notes:**
 
@@ -259,9 +263,11 @@ Key `aov` · Amount in the brand's reporting currency · By default higher is be
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
+
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Units per order [#units_per_order]
 
@@ -271,9 +277,9 @@ Key `units_per_order` · Ratio · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Returning customer rate [#returning_customer_rate]
 
@@ -283,36 +289,36 @@ Key `returning_customer_rate` · Percent · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Orders per customer [#orders_per_customer]
 
 Key `orders_per_customer` · Ratio · By default higher is better
 
-**How it's calculated:** [Orders with a customer key](#keyed_orders) ÷ [Customers](#customers), each summed over the period first: a ratio of sums, never an average of daily rates.
+**How it's calculated:** [Orders with a customer key](#keyed_orders) ÷ [Customers](#customers), each totaled over the period first (a distinct count counts each one once over the whole period): a ratio of totals, never an average of daily rates.
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Revenue per customer [#revenue_per_customer]
 
 Key `revenue_per_customer` · Amount in the brand's reporting currency · By default higher is better
 
-**How it's calculated:** [Net sales with a customer key](#keyed_revenue) ÷ [Customers](#customers), each summed over the period first: a ratio of sums, never an average of daily rates.
+**How it's calculated:** [Net sales with a customer key](#keyed_revenue) ÷ [Customers](#customers), each totaled over the period first (a distinct count counts each one once over the whole period): a ratio of totals, never an average of daily rates.
 
 **Currency:** amounts are converted to the brand's reporting currency at each day's rate before dividing.
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
 ## Returning customer share [#returning_customer_share]
 
 Key `returning_customer_share` · Percent · By default higher is better
 
-**How it's calculated:** [Returning customers](#returning_customers) ÷ [Customers](#customers) × 100, each summed over the period first: a ratio of sums, never an average of daily rates.
+**How it's calculated:** [Returning customers](#returning_customers) ÷ [Customers](#customers) × 100, each totaled over the period first (a distinct count counts each one once over the whole period): a ratio of totals, never an average of daily rates.
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`
+**Split by:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.

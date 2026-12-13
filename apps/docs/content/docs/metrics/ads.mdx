@@ -13,7 +13,7 @@ Key `impressions` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Clicks [#clicks]
 
@@ -23,7 +23,7 @@ Key `clicks` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Spend [#spend]
 
@@ -35,7 +35,7 @@ Key `spend` · Amount in the brand's reporting currency · By default neither hi
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Reach [#reach]
 
@@ -45,11 +45,11 @@ Key `reach` · Count · By default higher is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 **Notes:**
 
-- Has a value only for a period that is exactly one stored period; any other range shows no value, with a warning.
+- A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.
 
 ## Impressions in the reach period [#reach_impressions]
 
@@ -59,11 +59,11 @@ Key `reach_impressions` · Count · By default neither higher nor lower is bette
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 **Notes:**
 
-- Has a value only for a period that is exactly one stored period; any other range shows no value, with a warning.
+- A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.
 - An intermediate a rate is built from: the API answers it, but metric pickers, the MCP server's list and the assistant don't offer it.
 
 ## Paid engagements [#paid_engagements]
@@ -74,7 +74,7 @@ Key `paid_engagements` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Ad conversions [#ad_conversions]
 
@@ -84,11 +84,11 @@ Key `ad_conversions` · Count · By default higher is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion twice.
+- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion or lead twice.
 
 ## Ad conversion value [#ad_conversion_value]
 
@@ -100,11 +100,11 @@ Key `ad_conversion_value` · Amount in the brand's reporting currency · By defa
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion twice.
+- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion or lead twice.
 
 ## Ad leads [#ad_leads]
 
@@ -114,11 +114,11 @@ Key `ad_leads` · Count · By default higher is better
 
 **Sources:** [LinkedIn Ads](../connectors/linkedin-ads.mdx) and [Meta Ads](../connectors/meta-ads.mdx); after the brand's setup (its chosen key events or conversion actions), also [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Meta Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad` (LinkedIn Ads and Meta Ads only), `ad.ad_type` (LinkedIn Ads and Meta Ads only), `ad.landing_page` (LinkedIn Ads and Meta Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Each platform credits itself, so a total across Google Ads and Meta Ads can count one conversion twice.
+- Each platform credits itself, so a total across Google Ads and Meta Ads can count one conversion or lead twice.
 
 ## Link clicks [#link_clicks]
 
@@ -128,7 +128,7 @@ Key `link_clicks` · Count · By default higher is better
 
 **Sources:** [LinkedIn Ads](../connectors/linkedin-ads.mdx) and [Meta Ads](../connectors/meta-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad` (Meta Ads only), `ad.ad_type` (Meta Ads only), `ad.landing_page` (Meta Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (Meta Ads only), and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad` (Meta Ads only), `ad.ad_type` (Meta Ads only), `ad.landing_page` (Meta Ads only), `ad.device` (Meta Ads only), and your custom dimensions.
 
 ## Post engagements [#post_engagements]
 
@@ -138,7 +138,7 @@ Key `post_engagements` · Count · By default higher is better
 
 **Sources:** [Meta Ads](../connectors/meta-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, and your custom dimensions.
 
 ## Appointments scheduled [#appointments]
 
@@ -148,7 +148,7 @@ Key `appointments` · Count · By default higher is better
 
 **Sources:** [Meta Ads](../connectors/meta-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, and your custom dimensions.
 
 ## Video views [#video_views]
 
@@ -158,7 +158,7 @@ Key `video_views` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Likes [#likes]
 
@@ -168,7 +168,7 @@ Key `likes` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Comments [#comments]
 
@@ -178,7 +178,7 @@ Key `comments` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Shares [#shares]
 
@@ -188,7 +188,7 @@ Key `shares` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Follows [#follows]
 
@@ -198,7 +198,7 @@ Key `follows` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## All conversions [#all_conversions]
 
@@ -208,7 +208,7 @@ Key `all_conversions` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## All conversion value [#all_conversion_value]
 
@@ -220,7 +220,7 @@ Key `all_conversion_value` · Amount in the brand's reporting currency · By def
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## View-through conversions [#view_through_conversions]
 
@@ -230,7 +230,7 @@ Key `view_through_conversions` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Cart revenue (Google Ads) [#cart_revenue]
 
@@ -242,7 +242,7 @@ Key `cart_revenue` · Amount in the brand's reporting currency · By default hig
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## 2-second video views [#video_views_2s]
 
@@ -252,7 +252,7 @@ Key `video_views_2s` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## 6-second video views [#video_views_6s]
 
@@ -262,7 +262,7 @@ Key `video_views_6s` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## ThruPlays [#thruplays]
 
@@ -272,7 +272,7 @@ Key `thruplays` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Video watched to 25% [#video_p25]
 
@@ -282,7 +282,7 @@ Key `video_p25` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Video watched to 50% [#video_p50]
 
@@ -292,7 +292,7 @@ Key `video_p50` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Video watched to 75% [#video_p75]
 
@@ -302,7 +302,7 @@ Key `video_p75` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Video completions [#video_completions]
 
@@ -312,7 +312,7 @@ Key `video_completions` · Count · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Search network impressions [#search_share_impressions]
 
@@ -322,7 +322,7 @@ Key `search_share_impressions` · Count · By default neither higher nor lower i
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
@@ -336,7 +336,7 @@ Key `search_eligible_impressions` · Count · By default neither higher nor lowe
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
@@ -350,7 +350,7 @@ Key `search_lost_budget_impressions` · Count · By default neither higher nor l
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
@@ -364,7 +364,7 @@ Key `search_lost_rank_impressions` · Count · By default neither higher nor low
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
@@ -378,7 +378,7 @@ Key `ctr` · Percent · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Cost per click [#cost_per_click]
 
@@ -390,7 +390,7 @@ Key `cost_per_click` · Amount in the brand's reporting currency · By default l
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Cost per thousand impressions [#cpm]
 
@@ -402,7 +402,7 @@ Key `cpm` · Amount in the brand's reporting currency · By default lower is bet
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Cost per lead [#cost_per_lead]
 
@@ -412,9 +412,11 @@ Key `cost_per_lead` · Amount in the brand's reporting currency · By default lo
 
 **Currency:** amounts are converted to the brand's reporting currency at each day's rate before dividing.
 
-**Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx); after the brand's setup (its chosen key events or conversion actions), also [Google Analytics 4](../connectors/ga4.mdx).
+**Sources:** [Choozle](../connectors/choozle.mdx), [Google Analytics 4](../connectors/ga4.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx), once the brand's setup (its chosen key events or conversion actions) is done (`no lead events chosen: pick which key events count as leads in the brand's settings`).
 
-**Split by:** `platform`
+**Notes:**
+
+- Until it has a source, a query answers no data for it, never zero.
 
 ## Cost per order [#cost_per_order]
 
@@ -426,9 +428,9 @@ Key `cost_per_order` · Amount in the brand's reporting currency · By default l
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
 
-**Split by:** `platform`
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Return on ad spend [#roas]
 
@@ -438,9 +440,9 @@ Key `roas` · Ratio · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
 
-**Split by:** `platform`
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Cost per new customer [#cost_per_new_customer]
 
@@ -452,25 +454,15 @@ Key `cost_per_new_customer` · Amount in the brand's reporting currency · By de
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`
-
-## Engagement rate [#engagement_rate]
-
-Key `engagement_rate` · Percent · By default higher is better
-
-**How it's calculated:** [Engagements](./no-source-yet.mdx#engagements) ÷ [Reach](#reach) × 100, within one stored week or month: [Reach](#reach) is stored at the platform's own period, never summed.
-
-**Sources:** [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
-
 ## Frequency [#frequency]
 
 Key `frequency` · Ratio · By default neither higher nor lower is better
 
-**How it's calculated:** [Impressions in the reach period](#reach_impressions) ÷ [Reach](#reach), within one stored week or month: [Impressions in the reach period](#reach_impressions) is stored at the platform's own period, never summed.
+**How it's calculated:** [Impressions in the reach period](#reach_impressions) ÷ [Reach](#reach), within one stored week or month: both parts are stored at the platform's own period, never summed.
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 ## Cost per video view [#cost_per_video_view]
 
@@ -482,7 +474,7 @@ Key `cost_per_video_view` · Amount in the brand's reporting currency · By defa
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
@@ -496,7 +488,7 @@ Key `video_view_rate` · Percent · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
@@ -510,7 +502,7 @@ Key `video_completion_rate` · Percent · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
@@ -526,7 +518,7 @@ Key `cost_per_thruplay` · Amount in the brand's reporting currency · By defaul
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
@@ -540,11 +532,11 @@ Key `search_impression_share` · Percent · By default higher is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
-- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact.
+- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact. On a day the platform reports only a bound (a share under 10%, or lost over 90%), the value is a bound, with a warning.
 
 ## Search lost IS (budget) [#search_lost_is_budget]
 
@@ -554,11 +546,11 @@ Key `search_lost_is_budget` · Percent · By default lower is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
-- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact.
+- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact. On a day the platform reports only a bound (a share under 10%, or lost over 90%), the value is a bound, with a warning.
 
 ## Search lost IS (rank) [#search_lost_is_rank]
 
@@ -568,11 +560,11 @@ Key `search_lost_is_rank` · Percent · By default lower is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, and your custom dimensions.
 
 **Notes:**
 
-- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact.
+- ≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact. On a day the platform reports only a bound (a share under 10%, or lost over 90%), the value is a bound, with a warning.
 
 ## Cost per paid engagement [#cost_per_paid_engagement]
 
@@ -584,7 +576,7 @@ Key `cost_per_paid_engagement` · Amount in the brand's reporting currency · By
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 **Notes:**
 
@@ -598,7 +590,7 @@ Key `paid_engagement_rate` · Percent · By default higher is better
 
 **Sources:** [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, and your custom dimensions.
 
 **Notes:**
 
@@ -614,12 +606,12 @@ Key `cost_per_ad_conversion` · Amount in the brand's reporting currency · By d
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Both parts read only the rows that report [Ad conversions](#ad_conversions): a source that doesn't report it adds nothing to either part.
-- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion twice.
+- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad conversions](#ad_conversions): their whole spend or clicks count, not only the campaigns with one.
+- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion or lead twice.
 
 ## Ad conversion rate [#ad_conversion_rate]
 
@@ -629,12 +621,12 @@ Key `ad_conversion_rate` · Percent · By default higher is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Both parts read only the rows that report [Ad conversions](#ad_conversions): a source that doesn't report it adds nothing to either part.
-- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion twice.
+- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad conversions](#ad_conversions): their whole spend or clicks count, not only the campaigns with one.
+- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion or lead twice.
 
 ## Ad conversion ROAS [#ad_roas]
 
@@ -644,12 +636,12 @@ Key `ad_roas` · Ratio · By default higher is better
 
 **Sources:** [Google Ads](../connectors/google-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Google Ads only), `ad.match_type` (Google Ads only), `ad.search_term` (Google Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Both parts read only the rows that report [Ad conversions](#ad_conversions): a source that doesn't report it adds nothing to either part.
-- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion twice.
+- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad conversions](#ad_conversions): their whole spend or clicks count, not only the campaigns with one.
+- Each platform credits itself, so a total across Google Ads, Meta Ads and TikTok Ads can count one conversion or lead twice.
 
 ## Cost per ad lead [#cost_per_ad_lead]
 
@@ -661,9 +653,9 @@ Key `cost_per_ad_lead` · Amount in the brand's reporting currency · By default
 
 **Sources:** [LinkedIn Ads](../connectors/linkedin-ads.mdx) and [Meta Ads](../connectors/meta-ads.mdx); after the brand's setup (its chosen key events or conversion actions), also [Google Ads](../connectors/google-ads.mdx).
 
-**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device` (Meta Ads only), `ad.campaign_group`, and your custom dimensions
+**Split by:** `platform`, `campaign_name`, `ad.ad_group` (Meta Ads only), `ad.ad` (LinkedIn Ads and Meta Ads only), `ad.ad_type` (LinkedIn Ads and Meta Ads only), `ad.landing_page` (LinkedIn Ads and Meta Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 **Notes:**
 
-- Both parts read only the rows that report [Ad leads](#ad_leads): a source that doesn't report it adds nothing to either part.
-- Each platform credits itself, so a total across Google Ads and Meta Ads can count one conversion twice.
+- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad leads](#ad_leads): their whole spend or clicks count, not only the campaigns with one.
+- Each platform credits itself, so a total across Google Ads and Meta Ads can count one conversion or lead twice.

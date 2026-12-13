@@ -9,7 +9,8 @@ Every metric is defined once, in the metric catalog, and dashboards, reports, ta
 
 A few rules hold for every metric:
 
-- **Daily grain.** Facts are stored by day; weeks, months and totals are computed from the days.
+- **Daily grain.** Facts are stored by day, and weeks, months and totals are computed from the days, except a few measures a platform can't add up by day (reach, GA4's users), stored at their own period.
+- **Splits combine with care.** Each metric's splits are listed one at a time; a few don't combine in one query, such as Search Console's query with its device.
 - **Rates are ratios of sums.** A rate over a period divides the period's summed numerator by its summed denominator, never averages daily rates.
 - **No data isn't zero.** A day no source reported has no value, not 0.
 - **Currency.** Amounts are converted to the brand's reporting currency at each day's rate, before any rate is computed.
@@ -89,7 +90,6 @@ A few rules hold for every metric:
 | [Cost per order](./ads.mdx#cost_per_order)                                    | `cost_per_order`                 | currency |
 | [Return on ad spend](./ads.mdx#roas)                                          | `roas`                           | ratio    |
 | [Cost per new customer](./ads.mdx#cost_per_new_customer)                      | `cost_per_new_customer`          | currency |
-| [Engagement rate](./ads.mdx#engagement_rate)                                  | `engagement_rate`                | percent  |
 | [Frequency](./ads.mdx#frequency)                                              | `frequency`                      | ratio    |
 | [Cost per video view](./ads.mdx#cost_per_video_view)                          | `cost_per_video_view`            | currency |
 | [Video view rate](./ads.mdx#video_view_rate)                                  | `video_view_rate`                | percent  |
@@ -163,7 +163,6 @@ A few rules hold for every metric:
 | [Revenue per session (GA4)](./web-analytics.mdx#web_revenue_per_session)           | `web_revenue_per_session` | currency |
 | [New user share of sessions](./web-analytics.mdx#new_user_share)                   | `new_user_share`          | percent  |
 | [Item view-to-purchase rate](./web-analytics.mdx#item_purchase_rate)               | `item_purchase_rate`      | percent  |
-| [Organic conversion rate](./web-analytics.mdx#organic_conversion_rate)             | `organic_conversion_rate` | percent  |
 
 ## Search
 
@@ -223,9 +222,11 @@ A few rules hold for every metric:
 
 ## Metrics with no source yet
 
-| Metric                                                         | Key                   | Unit  |
-| -------------------------------------------------------------- | --------------------- | ----- |
-| [Organic conversions](./no-source-yet.mdx#organic_conversions) | `organic_conversions` | count |
-| [Keywords in top 10](./no-source-yet.mdx#keywords_top_10)      | `keywords_top_10`     | count |
-| [Keywords in top 3](./no-source-yet.mdx#keywords_top_3)        | `keywords_top_3`      | count |
-| [Engagements](./no-source-yet.mdx#engagements)                 | `engagements`         | count |
+| Metric                                                                 | Key                       | Unit    |
+| ---------------------------------------------------------------------- | ------------------------- | ------- |
+| [Organic conversions](./no-source-yet.mdx#organic_conversions)         | `organic_conversions`     | count   |
+| [Keywords in top 10](./no-source-yet.mdx#keywords_top_10)              | `keywords_top_10`         | count   |
+| [Keywords in top 3](./no-source-yet.mdx#keywords_top_3)                | `keywords_top_3`          | count   |
+| [Engagements](./no-source-yet.mdx#engagements)                         | `engagements`             | count   |
+| [Organic conversion rate](./no-source-yet.mdx#organic_conversion_rate) | `organic_conversion_rate` | percent |
+| [Engagement rate](./no-source-yet.mdx#engagement_rate)                 | `engagement_rate`         | percent |

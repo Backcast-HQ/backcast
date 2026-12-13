@@ -45,6 +45,11 @@ const CHOSEN: BrandChoices = {
   purchaseActions: [{ connectionId: ID, actionId: "0" }],
 };
 
+export interface Split {
+  key: string;
+  only: string[] | null;
+}
+
 export interface MetricEntry {
   metric: MetricDefinition;
   area: Area;
@@ -57,7 +62,9 @@ export interface MetricEntry {
   /** Connectors feeding its attributed scope, for revenue and orders and their rates. */
   attributed: string[];
   /** The dimensions it splits by, each with the connectors that split when not all do. */
-  dimensions: { key: string; only: string[] | null }[];
+  dimensions: Split[];
+  /** The same, read as attributed. */
+  attributedDimensions: Split[];
 }
 
 const providersOfTable = (t: PgTable): string[] =>
@@ -89,15 +96,15 @@ function partTables(part: string): string[] {
 }
 
 /** Each dimension a part splits by, as the query decides it: every binding, or its re-cut. */
-function partDimensions(part: string): Map<string, string[]> {
+function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   if (isPeriodInput(baseInput(part))) {
     const all = uniq(READ_AT_PERIOD.map((m) => m.provider));
     for (const d of ["platform", "campaign_name"]) out.set(d, all);
     return out;
   }
-  let bindings = bindingsOf(part, {});
-  if (typeof bindings === "string") bindings = bindingsOf(part, CHOSEN);
+  // With the brand's choices, so a split that leaves out a source added by setup says so.
+  const bindings = bindingsOf(part, CHOSEN, attributed);
   if (typeof bindings === "string") return out;
   const all = bindings;
   out.set("platform", uniq(all.flatMap(providersOf)));
@@ -118,39 +125,51 @@ function partDimensions(part: string): Map<string, string[]> {
   return out;
 }
 
+/**
+ * A rate's splits: those both its parts have, each covering the platforms that report both, since
+ * a group missing either part has no value (ROAS by platform: Shopify's revenue, Meta's spend).
+ */
+function splitsOf(parts: readonly string[], attributed: boolean, all: readonly string[]): Split[] {
+  const dims = parts.map((p) => partDimensions(p, attributed));
+  return [...(dims[0] ?? new Map<string, string[]>())].flatMap(([key, first]) => {
+    const covered = dims.reduce((ps, d) => ps.filter((p) => d.get(key)?.includes(p)), first);
+    if (covered.length === 0) return [];
+    // Only LinkedIn has campaign groups (bindings.ts campaignGroupOf): without it, all "(not set)".
+    if (key === "ad.campaign_group" && !covered.includes("linkedin-ads")) return [];
+    return [{ key, only: all.every((p) => covered.includes(p)) ? null : covered }];
+  });
+}
+
+/** The connectors feeding every part; none when any part has none, since the rate is then null. */
+function sourcesOf(parts: readonly string[], choices: BrandChoices, attributed = false): string[] {
+  const each = parts.map((p) => partProviders(p, choices, attributed));
+  return each.some((ps) => ps.length === 0) ? [] : uniq(each.flat());
+}
+
 export function metricEntries(): MetricEntry[] {
   return METRICS.map((metric) => {
     const parts = inputsOf(metric);
-    const sources = uniq(parts.flatMap((p) => partProviders(p, {})));
-    const chosen = uniq(parts.flatMap((p) => partProviders(p, CHOSEN)));
+    const sources = sourcesOf(parts, {});
+    const chosen = sourcesOf(parts, CHOSEN);
     const unbound = parts
       .map((p) => (isPeriodInput(baseInput(p)) ? null : bindingsOf(p, {})))
       .find((b): b is string => typeof b === "string");
-    const tables = parts.flatMap(partTables);
+    const tables = chosen.length > 0 ? parts.flatMap(partTables) : [];
     const areas = AREAS.filter((a) => a.prefix && tables.some((t) => t.startsWith(a.prefix)));
     const area =
       AREA_PRIORITY.map((s) => areas.find((a) => a.slug === s)).find((a) => a !== undefined) ??
       areas[0] ??
       (AREAS[AREAS.length - 1] as Area);
-    // A rate splits by a dimension only when both its parts do (the query checks each input).
-    const dims = parts.map(partDimensions);
-    const dimensions = [...(dims[0] ?? new Map<string, string[]>())].flatMap(([key]) => {
-      if (!dims.every((d) => d.has(key))) return [];
-      const covered = uniq(dims.flatMap((d) => d.get(key) ?? [])).filter((p) =>
-        sources.includes(p),
-      );
-      return [{ key, only: covered.length < sources.length ? covered : null }];
-    });
+    const attributed = isRevenueMetric(metric.key) ? sourcesOf(parts, CHOSEN, true) : [];
     return {
       metric,
       area,
       sources,
       afterSetup: chosen.filter((p) => !sources.includes(p)),
       unbound: unbound ?? null,
-      attributed: isRevenueMetric(metric.key)
-        ? uniq(parts.flatMap((p) => partProviders(p, CHOSEN, true)))
-        : [],
-      dimensions,
+      attributed,
+      dimensions: splitsOf(parts, false, chosen),
+      attributedDimensions: attributed.length > 0 ? splitsOf(parts, true, attributed) : [],
     };
   });
 }
@@ -191,7 +210,7 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
   if (isRate(m)) {
     if (m.approximate) {
       out.push(
-        "≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact.",
+        "≈ Approximate: the platform estimates the denominator, so the value is marked as approximate and the assistant never states it as exact. On a day the platform reports only a bound (a share under 10%, or lost over 90%), the value is a bound, with a warning.",
       );
     }
     if (m.pairedRows) {
@@ -200,8 +219,13 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
       );
     } else if (m.pairedOn) {
       const on = link(m.pairedOn, entries, e.area);
+      // Bindings that name their platforms pair by platform, not by row (bindings.ts resolvePaired).
+      const pairing = bindingsOf(m.pairedOn, CHOSEN);
+      const byPlatform = typeof pairing !== "string" && pairing.every((b) => b.providers);
       out.push(
-        `Both parts read only the rows that report ${on}: a source that doesn't report it adds nothing to either part.`,
+        byPlatform
+          ? `Both parts read only the platforms (and, for chosen actions, the accounts) that report ${on}: their whole spend or clicks count, not only the campaigns with one.`
+          : `Both parts read only the rows that report ${on}: a source that doesn't report it adds nothing to either part.`,
       );
     }
   } else {
@@ -213,13 +237,13 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
         "Counts each one once per period: never added up across days, connections or groups.",
       );
     }
-    if (m.byPeriod || isPeriodInput(m.key)) {
+    if (isPeriodInput(m.key)) {
       out.push(
-        "Has a value only for a period that is exactly one stored period; any other range shows no value, with a warning.",
+        "A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.",
       );
-    } else if (!m.additive && m.aggregation !== "distinct") {
+    } else if (m.byPeriod) {
       out.push(
-        "Not additive: adding it up across days or sources overcounts the same people, so a total over more than one comes with a warning.",
+        "Has a value only for exactly one whole day, Monday-to-Sunday week or calendar month; any other range shows no value, with a warning. A filter keeping more than one value of a dimension it isn't grouped by leaves it with no value too.",
       );
     }
     if (m.internal) {
@@ -236,7 +260,7 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
     const credited = [...(SELF_CREDITED.get(input) ?? [])].map((p) => names(p).name);
     if (credited.length > 0) {
       out.push(
-        `Each platform credits itself, so a total across ${list(credited)} can count one conversion twice.`,
+        `Each platform credits itself, so a total across ${list(credited)} can count one conversion or lead twice.`,
       );
     }
   }
@@ -257,9 +281,17 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
           ? ` × ${m.multiplier}`
           : "";
     const ratio = `${link(m.numerator, entries, area)} ÷ ${link(m.denominator, entries, area)}${scale}`;
-    const stored = [m.numerator, m.denominator].find(isPeriodInput);
-    return stored
-      ? `${ratio}, within one stored week or month: ${link(stored, entries, area)} is stored at the platform's own period, never summed.`
+    const stored = [m.numerator, m.denominator].filter(isPeriodInput);
+    if (stored.length > 0) {
+      const which =
+        stored.length === 2 ? "both parts are" : `${link(stored[0] ?? "", entries, area)} is`;
+      return `${ratio}, within one stored week or month: ${which} stored at the platform's own period, never summed.`;
+    }
+    const distinct = [m.numerator, m.denominator].some(
+      (k) => entries.find((x) => x.metric.key === k)?.metric.aggregation === "distinct",
+    );
+    return distinct
+      ? `${ratio}, each totaled over the period first (a distinct count counts each one once over the whole period): a ratio of totals, never an average of daily rates.`
       : `${ratio}, each summed over the period first: a ratio of sums, never an average of daily rates.`;
   }
   if (isPeriodInput(m.key)) {
@@ -274,7 +306,7 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
     case "last":
       return "The latest day's value in the period, for each account, added across accounts.";
     case "distinct":
-      return "Counted once each over the period, by the rows it names.";
+      return "Each one counted once over the whole period, however many days, connections or groups it appears in.";
   }
 }
 
@@ -312,18 +344,23 @@ function entryText(e: MetricEntry, entries: readonly MetricEntry[], names: Names
       : "";
     lines.push(
       "",
-      `**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in ${docs(e.attributed)} instead.${basis}`,
+      `**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in ${docs(e.attributed)} instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.${basis}`,
     );
   }
-  if (e.dimensions.length > 0) {
-    const dims = e.dimensions.map(
-      (d) => `\`${d.key}\`${d.only ? ` (${list(d.only.map((p) => names(p).name))} only)` : ""}`,
-    );
-    const custom = e.dimensions.some((d) => d.key === "campaign_name")
-      ? ", and your custom dimensions"
-      : "";
-    lines.push("", `**Split by:** ${dims.join(", ")}${custom}`);
-  }
+  const splits = (label: string, ds: readonly Split[]) => {
+    if (ds.length === 0) return;
+    const dims = ds.map((d) => {
+      const only = d.only ? ` (${list(d.only.map((p) => names(p).name))} only)` : "";
+      // Other platforms' rows are "(not set)".
+      return d.key === "ad.campaign_group"
+        ? `\`${d.key}\` (values from LinkedIn Ads only)`
+        : `\`${d.key}\`${only}`;
+    });
+    const custom = ds.some((d) => d.key === "campaign_name") ? ", and your custom dimensions" : "";
+    lines.push("", `**${label}:** ${dims.join(", ")}${custom}.`);
+  };
+  splits(e.attributed.length > 0 ? "Split by, whole store" : "Split by", e.dimensions);
+  splits("Split by, attributed", e.attributedDimensions);
   const notes = warnings(e, entries, names);
   if (notes.length > 0) lines.push("", "**Notes:**", "", ...notes.map((n) => `- ${n}`));
   return lines.join("\n");
@@ -346,7 +383,8 @@ export function metricPages(names: Names): Map<string, string> {
     "",
     "A few rules hold for every metric:",
     "",
-    "- **Daily grain.** Facts are stored by day; weeks, months and totals are computed from the days.",
+    "- **Daily grain.** Facts are stored by day, and weeks, months and totals are computed from the days, except a few measures a platform can't add up by day (reach, GA4's users), stored at their own period.",
+    "- **Splits combine with care.** Each metric's splits are listed one at a time; a few don't combine in one query, such as Search Console's query with its device.",
     "- **Rates are ratios of sums.** A rate over a period divides the period's summed numerator by its summed denominator, never averages daily rates.",
     "- **No data isn't zero.** A day no source reported has no value, not 0.",
     "- **Currency.** Amounts are converted to the brand's reporting currency at each day's rate, before any rate is computed.",
