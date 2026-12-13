@@ -1163,6 +1163,38 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0055 marks everyone already here as past the walkthrough, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0055");
+    await migrateDown(c, before.at(-1) ?? null);
+    const existing = "00000000-0000-4000-8000-000000000055";
+    const later = "00000000-0000-4000-8000-000000000056";
+    await c.query("insert into users (id, email) values ($1, 'm0055@example.com')", [existing]);
+    expect(await migrateUp(c)).toContain("0055_walkthrough");
+    const seen = async (id: string) =>
+      (
+        await c.query<{ at: Date | null }>(
+          "select walkthrough_seen_at as at from users where id = $1",
+          [id],
+        )
+      ).rows[0]?.at;
+    // Someone with an account before it: seen. Someone who signs up after: not yet.
+    expect(await seen(existing)).toBeInstanceOf(Date);
+    await c.query("insert into users (id, email) values ($1, 'm0056@example.com')", [later]);
+    expect(await seen(later)).toBeNull();
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'users' and column_name = 'walkthrough_seen_at'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query("select email from users where id = $1", [existing]);
+    expect(kept).toEqual([{ email: "m0055@example.com" }]);
+    await c.query("delete from users where id = any($1)", [[existing, later]]);
+    await migrateUp(c);
+  });
+
   it("0037 takes TikTok and LinkedIn apps, and its down removes them", async () => {
     const ws = "00000000-0000-4000-8000-000000000037";
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0037')", [ws]);
