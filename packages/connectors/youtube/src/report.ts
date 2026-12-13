@@ -77,7 +77,7 @@ export type VideoRow = z.infer<typeof videoRow>;
 export const trafficRow = z.object({
   date: z.iso.date(),
   channelId,
-  /** YouTube's insightTrafficSourceType, lowercased: `yt_search`, `suggested`, `external`... */
+  /** YouTube's insightTrafficSourceType, lowercased: `yt_search`, `related_video`, `ext_url`... */
   trafficSource: z.string().regex(/^[a-z][a-z0-9_]{0,60}$/),
   /** `video`, `short` or `live`; `story`, or `unspecified` where YouTube doesn't say. */
   contentType: z.string().regex(/^[a-z][a-z_]{0,30}$/),

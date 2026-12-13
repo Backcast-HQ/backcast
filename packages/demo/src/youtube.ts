@@ -180,7 +180,11 @@ const CONTENT_TYPE: Record<Format, string> = { video: "video", short: "short", l
 
 /** A whole count split by shares, exactly: the largest remainders take what rounding down left. */
 function split(n: number, shares: readonly [string, number][]): Map<string, number> {
-  const parts = shares.map(([k, w], i) => ({ k, i, x: n * w, v: Math.floor(n * w) }));
+  const all = shares.reduce((a, [, w]) => a + w, 0);
+  const parts = shares.map(([k, w], i) => {
+    const x = (n * w) / all;
+    return { k, i, x, v: Math.floor(x) };
+  });
   let left = n - parts.reduce((a, p) => a + p.v, 0);
   for (const p of [...parts].sort((a, b) => b.x - b.v - (a.x - a.v) || a.i - b.i)) {
     if (left <= 0) break;
@@ -226,8 +230,13 @@ export function youtubeRows(days: readonly string[]): YoutubeStreams {
     const add = (c: Counts, format: Format) => {
       for (const k of Object.keys(total) as (keyof Counts)[]) total[k] += c[k];
       const views = split(c.views, SOURCES[format]);
-      const minutes = split(c.minutes, SOURCES[format]);
+      // Minutes go only to the sources that brought views, and a source with neither is no row.
+      const minutes = split(
+        c.minutes,
+        SOURCES[format].filter(([source]) => (views.get(source) ?? 0) > 0),
+      );
       for (const [source] of SOURCES[format]) {
+        if ((views.get(source) ?? 0) === 0) continue;
         const key = `${source}|${CONTENT_TYPE[format]}`;
         const t = traffic.get(key) ?? { views: 0, minutes: 0 };
         t.views += views.get(source) ?? 0;

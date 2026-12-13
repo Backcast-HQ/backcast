@@ -1302,7 +1302,7 @@ export const socialTrafficDaily = whSchema.table(
     connectionId: uuid("connection_id").notNull(),
     date: date("date").notNull(),
     accountId: text("account_id").notNull(),
-    /** The platform's own source, lowercased: YouTube's `yt_search`, `suggested` and so on. */
+    /** The platform's own source, lowercased: YouTube's `yt_search`, `related_video` and so on. */
     trafficSource: text("traffic_source").notNull(),
     /** `video`, `short` or `live`; `story`, or `unspecified` where the platform doesn't say. */
     contentType: text("content_type").notNull(),

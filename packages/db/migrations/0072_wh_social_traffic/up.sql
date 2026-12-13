@@ -8,7 +8,7 @@ create table wh.social_traffic_daily (
   connection_id uuid not null,
   date date not null,
   account_id text not null check (length(account_id) between 1 and 100),
-  -- The platform's own source, lowercased: YouTube's yt_search, suggested, external and so on.
+  -- The platform's own source, lowercased: YouTube's yt_search, related_video, ext_url and so on.
   traffic_source text not null check (traffic_source ~ '^[a-z][a-z0-9_]{0,60}$'),
   -- video, short or live; story, or unspecified where the platform doesn't say.
   content_type text not null check (content_type ~ '^[a-z][a-z_]{0,30}$'),

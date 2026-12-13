@@ -215,6 +215,18 @@ describe.runIf(adminUrl)("organic social metrics", () => {
       await tx
         .insert(socialAccountSnapshot)
         .values(snapshot(B, connB, CHANNEL, "2026-03-06", 99999));
+      await tx.insert(socialTrafficDaily).values({
+        workspaceId: B,
+        connectionId: connB,
+        accountId: CHANNEL,
+        date: "2026-03-02",
+        trafficSource: "yt_search",
+        contentType: "video",
+        sourceTz: "America/Los_Angeles",
+        videoViews: 99999,
+        watchMinutes: "99999",
+        runId: run,
+      });
     });
   });
 
@@ -337,6 +349,20 @@ describe.runIf(adminUrl)("organic social metrics", () => {
   it("never reads another workspace's rows", async () => {
     expect(await total(B, brandB, "social_video_views")).toBe("99999");
     expect(await total(B, brandB, "followers")).toBe("99999");
+    // By traffic source too: each workspace sees only its own.
+    const split = async (ws: string, brand: string) =>
+      (
+        await query(ws, brand, {
+          metrics: ["social_video_views"],
+          groupBy: "social.traffic_source",
+        })
+      ).rows.map((r) => [r.dimensions?.["social.traffic_source"], r.values.social_video_views]);
+    expect(await split(B, brandB)).toEqual([["yt_search", "99999"]]);
+    expect(await split(A, brandA)).toEqual([
+      ["related_video", "80"],
+      ["shorts", "40"],
+      ["yt_search", "280"],
+    ]);
     // Brand A, asked from workspace B, isn't there at all.
     await expect(
       query(B, brandA, { metrics: ["social_video_views", "followers"] }),

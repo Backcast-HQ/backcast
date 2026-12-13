@@ -340,13 +340,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
             return own ? ps.filter((p) => own.includes(p)) : ps;
           }, b.providers ?? []);
     const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    // The platforms that can be left out: the ad platforms, unless the re-cut is another kind's
+    // (organic social's traffic sources are YouTube's alone), when every other platform can.
+    const named = b?.providers?.some((p) => !AD_PROVIDERS.includes(p)) ? null : AD_PROVIDERS;
     const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
     const through = query.to < lastDay ? query.to : lastDay;
     const others = accounts.filter(
       (a) =>
-        // A re-cut naming its platforms checks every other one (organic social's traffic sources
-        // are YouTube's alone); with none, only the ad platforms are named.
-        (b !== null || AD_PROVIDERS.includes(a.provider)) &&
+        (named?.includes(a.provider) ?? true) &&
         !providers.includes(a.provider) &&
         (totals.providers?.includes(a.provider) ?? true) &&
         (totals.connectionIds?.includes(a.id) ?? true) &&

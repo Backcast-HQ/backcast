@@ -168,9 +168,10 @@ async function topVideos(
 
 /**
  * A window's views and watch time by day, traffic source and content type. The report isn't
- * capped, but a response holds 200 rows: a window that fills one is read again in halves, down to
- * a day, which YouTube's two dozen or so sources and five content types can't fill. Asked with
- * `creatorContentType`; if YouTube refuses that, without it (every row then `unspecified`).
+ * capped, but a response holds 200 rows: a window that fills one is read again in pieces of as many
+ * days as fitted, down to a day, which YouTube's two dozen or so sources and five content types
+ * can't fill. Asked with `creatorContentType`; if YouTube refuses that, without it (every row then
+ * `unspecified`).
  */
 async function trafficDays(ctx: Ctx, window: DateWindow): Promise<TrafficRow[]> {
   const withType = { value: true };
@@ -203,8 +204,13 @@ async function trafficDays(ctx: Ctx, window: DateWindow): Promise<TrafficRow[]> 
     if (span.length === 1) {
       throw new PermanentError(`YouTube's traffic sources for ${from} are too many to read`);
     }
-    const half = Math.ceil(span.length / 2);
-    return [...(await read(span.slice(0, half))), ...(await read(span.slice(half)))];
+    // Rows come by day, so the days a full response reached, less its last (maybe cut short),
+    // are how many fit in one: read the span again in pieces that size.
+    const fit = new Set(rows.map((r) => r.day)).size - 1;
+    const size = Math.min(Math.max(fit, 1), span.length - 1);
+    const out: Record<string, string | number | null>[] = [];
+    for (let i = 0; i < span.length; i += size) out.push(...(await read(span.slice(i, i + size))));
+    return out;
   };
   return trafficRows(ctx.config.channelId, await read(days(window)));
 }

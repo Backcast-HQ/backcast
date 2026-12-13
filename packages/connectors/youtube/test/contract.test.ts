@@ -267,15 +267,62 @@ describe("youtube traffic sources", () => {
     }
   });
 
-  it("reads a window that fills a response again in halves", async () => {
-    const full: Exchange = {
+  it("reads a window that fills a response again in pieces of the days that fitted", async () => {
+    const headers = [
+      { name: "day" },
+      { name: "insightTrafficSourceType" },
+      { name: "creatorContentType" },
+      { name: "views" },
+      { name: "estimatedMinutesWatched" },
+    ];
+    const window = (startDate: string, endDate: string, rows: unknown[][]): Exchange => ({
       request: {
         url: ANALYTICS,
         params: {
           dimensions: "day,insightTrafficSourceType,creatorContentType",
-          startDate: "2026-10-07",
-          endDate: "2026-12-05",
+          startDate,
+          endDate,
         },
+      },
+      response: { body: { columnHeaders: headers, rows } },
+    });
+    // 200 rows reaching 25 days (the last maybe cut short): 24 days fit in a response.
+    const full = Array.from({ length: 200 }, (_, i) => [
+      `2026-10-${String(7 + Math.floor(i / 8)).padStart(2, "0")}`,
+      "YT_SEARCH",
+      "SHORTS",
+      1,
+      1,
+    ]);
+    const { rows, requests } = await sync("traffic_daily", [
+      window("2026-10-07", "2026-12-05", full),
+      window("2026-10-07", "2026-10-30", [["2026-10-08", "YT_SEARCH", "SHORTS", 5, 2]]),
+      window("2026-10-31", "2026-11-23", [["2026-11-20", "EXT_URL", "VIDEO_ON_DEMAND", 7, 9]]),
+      window("2026-11-24", "2026-12-05", [["2026-12-05", "SUBSCRIBER", "LIVE_STREAM", 3, 4]]),
+    ]);
+    const spans = requests.map((r) => {
+      const u = new URL(r.url);
+      return `${u.searchParams.get("startDate")}..${u.searchParams.get("endDate")}`;
+    });
+    expect(spans).toEqual([
+      "2026-10-07..2026-12-05",
+      "2026-10-07..2026-10-30",
+      "2026-10-31..2026-11-23",
+      "2026-11-24..2026-12-05",
+    ]);
+    // The pieces' rows, in order; none of the full response's.
+    expect(rows.map((r) => [r.date, r.trafficSource, r.views])).toEqual([
+      ["2026-10-08", "yt_search", 5],
+      ["2026-11-20", "ext_url", 7],
+      ["2026-12-05", "subscriber", 3],
+    ]);
+  });
+
+  it("refuses a day with more traffic rows than a response holds", async () => {
+    const full: Exchange = {
+      request: {
+        url: ANALYTICS,
+        params: { dimensions: "day,insightTrafficSourceType,creatorContentType" },
       },
       response: {
         body: {
@@ -286,24 +333,20 @@ describe("youtube traffic sources", () => {
             { name: "views" },
             { name: "estimatedMinutesWatched" },
           ],
-          rows: Array.from({ length: 200 }, () => ["2026-10-07", "YT_SEARCH", "SHORTS", 1, 1]),
+          rows: Array.from({ length: 200 }, () => ["2026-12-05", "YT_SEARCH", "SHORTS", 1, 1]),
         },
       },
     };
-    const { rows, requests } = await sync("traffic_daily", [full, ...(recordings as Exchange[])]);
-    const spans = requests
-      .filter((r) => r.url.includes("insightTrafficSourceType"))
-      .map((r) => {
-        const u = new URL(r.url);
-        return `${u.searchParams.get("startDate")}..${u.searchParams.get("endDate")}`;
-      });
-    expect(spans).toEqual([
-      "2026-10-07..2026-12-05",
-      "2026-10-07..2026-11-05",
-      "2026-11-06..2026-12-05",
-    ]);
-    // The halves' rows, not the full response's.
-    expect(rows.filter((r) => r.date === "2026-10-07")).toEqual([]);
+    const dest = new MemoryDestination();
+    const { ctx } = context([full]);
+    const result = await runSync(connector, "traffic_daily", ctx, dest, {
+      today: "2026-12-07",
+      mode: "incremental",
+      state: null,
+      now: () => "2026-12-07T12:00:00.000Z",
+      sleep: async () => {},
+    });
+    expect(String(result.error)).toMatch(/too many to read/);
   });
 
   it("asks without the content type when YouTube refuses it", async () => {
