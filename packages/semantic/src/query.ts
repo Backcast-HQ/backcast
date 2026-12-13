@@ -756,14 +756,14 @@ export function storedPeriod(period: { from: string; to: string }): StoredPeriod
  * be the same sale or lead as another's. LinkedIn's leads are its own Lead Gen Form fills, which no
  * other platform sees, so they overlap with nothing.
  */
-const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_leads", new Set(["google-ads", "meta-ads"])],
 ]);
 
 /** Counts a platform rounds, by input: YouTube's subscriber count (ADR 0022). */
-const ROUNDED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const ROUNDED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["followers", new Set(["youtube"])],
 ]);
 
