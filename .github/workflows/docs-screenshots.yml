@@ -1,0 +1,233 @@
+name: Docs screenshots
+
+# Takes the docs site's screenshots again from the demo workspace (apps/web/e2e/docs-screenshots.spec.ts,
+# on a fresh database of its own), after each release, weekly and by hand. A picture whose pixels
+# moved by no more than a small tolerance is kept as committed (apps/web/e2e/docs-shots-diff.ts);
+# when any changed beyond it, one bot PR, "docs: refresh screenshots", from the bot/docs-screenshots
+# branch carries the new ones, for a maintainer to review and merge. It never pushes to main and
+# never tags.
+#
+# "After each release" is when the Image workflow, which every published release starts, has
+# succeeded: a workflow_run run is on main, which the `roadmap` environment allows, where a
+# release's own run would be on its tag.
+on:
+  workflow_run:
+    workflows: [Image]
+    types: [completed]
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The newest run takes everything again, so an older one waiting or running can stop.
+concurrency:
+  group: docs-screenshots
+  cancel-in-progress: true
+
+env:
+  BRANCH: bot/docs-screenshots
+  SHOTS: apps/docs/public/screenshots
+
+jobs:
+  # Installs and runs the app, so it holds no write token and no app key: only read access.
+  take:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.main.outputs.changed }}
+      open: ${{ steps.pr.outputs.open }}
+      pr-same: ${{ steps.pr.outputs.same }}
+    # Test-only values for a database that lives as long as this job, as in CI. Never real secrets.
+    # Unlike CI's browser job, no fake Google or Microsoft sign-in apps: none of the docs' screens
+    # shows them, and the pictures show what a plain install does.
+    env:
+      DATABASE_ADMIN_URL: postgres://backcast:backcast@localhost:5432/backcast_e2e
+      BACKCAST_APP_DB_PASSWORD: e2e-only-app-password
+      BACKCAST_SYSTEM_DB_PASSWORD: e2e-only-system-password
+      DATABASE_URL: postgres://backcast_app:e2e-only-app-password@localhost:5432/backcast_e2e
+      DATABASE_SYSTEM_URL: postgres://backcast_system:e2e-only-system-password@localhost:5432/backcast_e2e
+      BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
+      BACKCAST_BASE_URL: http://localhost:3417
+      BACKCAST_DEMO: "on"
+      E2E_CHANNEL: chromium
+      NEXT_TELEMETRY_DISABLED: "1"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: backcast
+          POSTGRES_PASSWORD: backcast
+          POSTGRES_DB: backcast_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U backcast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # Main, whatever started the run: the PR goes to main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @backcast/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # As in CI: only Ubuntu's own apt sources, so a broken extra one can't fail the install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+      - name: Migrate
+        run: pnpm --filter @backcast/db migrate up
+      - name: Load the demo workspace
+        run: pnpm --filter @backcast/demo load
+
+      - name: Take the screenshots
+        run: pnpm --filter @backcast/web e2e:docs
+      # Puts back each picture within the tolerance of main's, and counts the rest.
+      - name: Compare with main
+        id: main
+        run: pnpm exec tsx apps/web/e2e/docs-shots-diff.ts
+      # An open PR that already carries these pictures needs no new push, which would start CI again
+      # and drop a review.
+      - name: Compare with the open PR
+        id: pr
+        if: steps.main.outputs.changed != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // ""')
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+          if [ -n "$open" ] && git fetch --quiet origin "$BRANCH" 2>/dev/null; then
+            out=$(mktemp)
+            GITHUB_OUTPUT="$out" pnpm exec tsx apps/web/e2e/docs-shots-diff.ts FETCH_HEAD
+            if grep -qx "changed=0" "$out"; then echo "same=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-screenshots
+          path: apps/docs/public/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Upload Playwright's results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results-docs
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Only git and gh, on the pictures the first job kept: no install, no app code.
+  pr:
+    needs: take
+    # Not when the open PR already carries these pictures.
+    if: needs.take.outputs.pr-same != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A PR opened with GITHUB_TOKEN gets no CI run, so the roadmap app opens it, as for the roadmap
+    # PR: it has only contents and pull-requests write, and its ID and key are the ROADMAP_APP_ID
+    # and ROADMAP_APP_PRIVATE_KEY secrets of the `roadmap` environment (see CONTRIBUTING.md).
+    # Without them the job falls back to GITHUB_TOKEN, which is why that may write here. Either
+    # way the job only pushes the bot/docs-screenshots branch.
+    environment: roadmap
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.ROADMAP_APP_ID != '' && secrets.ROADMAP_APP_PRIVATE_KEY != '' }}
+      CHANGED: ${{ needs.take.outputs.changed }}
+    steps:
+      - name: Open PR
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // ""')
+          echo "open=$open" >> "$GITHUB_OUTPUT"
+
+      - name: Roadmap app token
+        id: app-token
+        if: env.HAS_APP == 'true' && (env.CHANGED != '0' || steps.open.outputs.open != '')
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.ROADMAP_APP_ID }}
+          private-key: ${{ secrets.ROADMAP_APP_PRIVATE_KEY }}
+          repositories: backcast
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Close the PR when main's screenshots are still current
+        if: env.CHANGED == '0' && steps.open.outputs.open != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          OPEN: ${{ steps.open.outputs.open }}
+        run: |
+          gh pr close "$OPEN" --repo "$GITHUB_REPOSITORY" --delete-branch \
+            --comment "The screenshots on main match the app again, so this refresh isn't needed."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.CHANGED != '0'
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: env.CHANGED != '0'
+        with:
+          name: docs-screenshots
+          path: apps/docs/public/screenshots/
+
+      - name: Open or update the screenshots PR
+        if: env.CHANGED != '0'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          OPEN: ${{ steps.open.outputs.open }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$BRANCH"
+          git add -- "$SHOTS"
+          git commit --quiet --message "docs: refresh screenshots"
+          # The branch is the bot's own and always rebuilt from main, so it's replaced each time.
+          git push --quiet --force \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/$BRANCH"
+          if [ "$HAS_APP" != "true" ]; then
+            echo "::notice title=Screenshots PR::No roadmap app is set up, so this run used GITHUB_TOKEN. CI won't start on the PR until someone closes and reopens it. See CONTRIBUTING.md."
+          fi
+          body="Taken again from the demo workspace by \`pnpm --filter @backcast/web e2e:docs\` ([workflow run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})). ${CHANGED} pictures changed beyond the pixel tolerance; the rest are as on main. Check them in the Files tab before merging: a change here means a screen changed. Opened with the roadmap app's token (GITHUB_TOKEN when it isn't set up), so a maintainer must review and approve it."
+          if [ -z "$OPEN" ]; then
+            if ! gh pr create --base main --head "$BRANCH" --title "docs: refresh screenshots" --body "$body"; then
+              # Without the app, GITHUB_TOKEN can only open a PR when the repository allows Actions
+              # to create pull requests. Say what's missing rather than fail every week.
+              if [ "$HAS_APP" = "true" ]; then exit 1; fi
+              echo "::warning title=Screenshots PR::Pushed $BRANCH but couldn't open its PR. Set up the roadmap app, or allow GitHub Actions to create pull requests. See CONTRIBUTING.md."
+            fi
+          else
+            gh pr edit "$OPEN" --body "$body"
+          fi

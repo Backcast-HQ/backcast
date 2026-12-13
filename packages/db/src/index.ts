@@ -226,6 +226,7 @@ export {
 } from "./shopify-logins.ts";
 export {
   advisoryLock,
+  DEMO_LOAD_LOCK_KEY,
   RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,

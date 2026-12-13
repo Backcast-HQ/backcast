@@ -310,7 +310,7 @@ jobs:
           push: false
           tags: backcast:quickstart-ci
           cache-from: type=gha
-      - name: Quick start is healthy, loads the demo before its job expires, and survives a restart
+      - name: Quick start is healthy, loads the demo within five minutes, and survives a restart
         run: |
           docker run -d --name quickstart -p 3100:3000 -v quickstart:/data backcast:quickstart-ci
           booted=$SECONDS
@@ -352,8 +352,9 @@ jobs:
           healthy
           curl -fsS http://localhost:3100/api/health
           grep -q "job runner started" <<< "$(docker logs quickstart 2>&1)"
-          # The demo workspace loads on first boot, and must finish within its job's expiry
-          # (expireInSeconds in apps/worker/src/demo.ts): past that, pg-boss retries a running load.
+          # The demo workspace loads on first boot. Five minutes is this runner's budget, to catch a
+          # load that has grown slow; the job itself is kept alive by a heartbeat and only expires
+          # after an hour (DEMO_QUEUE_OPTIONS in apps/worker/src/demo.ts), so slower machines finish.
           wait_log "demo workspace loaded" 300 "$booted"
           # The first person can sign up through the form (as a browser without JavaScript does);
           # the next is turned away. Better Auth's own HTTP routes for it are closed. The first
@@ -393,13 +394,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The Roadmap workflow's PR only regenerates docs from issues and needs no changeset. It's
-      # known by its branch in this repository and a bot author, never by its title, which anyone
-      # can copy.
+      # The Roadmap and Docs screenshots workflows' PRs only regenerate docs files and need no
+      # changeset. Each is known by its branch in this repository and a bot author, never by its
+      # title, which anyone can copy.
       - name: Changeset
         if: >-
           !startsWith(github.event.pull_request.title, 'chore: version packages') &&
-          !(github.event.pull_request.head.ref == 'bot/roadmap' &&
+          !((github.event.pull_request.head.ref == 'bot/roadmap' ||
+             github.event.pull_request.head.ref == 'bot/docs-screenshots') &&
             github.event.pull_request.head.repo.full_name == github.repository &&
             github.event.pull_request.user.type == 'Bot')
         env:
