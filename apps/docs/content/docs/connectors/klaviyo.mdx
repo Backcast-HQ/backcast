@@ -3,8 +3,8 @@ title: Klaviyo
 description: Email, SMS and push campaigns and flows from Klaviyo's Reporting API, connected through one Klaviyo app for every account or a read-only private API key per account.
 ---
 
-The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo's Reporting API.
-It only reads. It connects one of two ways:
+The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo's Reporting API
+(revision 2025-10-15). It only reads. It connects one of two ways:
 
 - **One Klaviyo app for every account (recommended for agencies).** You make one OAuth app in your
   own Klaviyo account and add it under **Apps** once. Each brand's Klaviyo account installs it when
@@ -34,11 +34,25 @@ It only reads. It connects one of two ways:
   account's **Placed Order** unless you choose another (see below).
 - **Efforts.** Every campaign and flow with data becomes an [effort](../how-to/efforts.mdx) after
   its sync.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
-- **How often.** About once an hour. Opens, clicks and orders keep landing on a campaign's send day
-  for weeks, so every sync reads the last 60 days again.
+
+## History and syncing
+
+- **History.** A new connection loads the last year of campaigns and flows, newest first, a few
+  months per sync.
+- **How often.** About once an hour.
+- **What each sync reads again.** Opens, clicks and orders keep landing on a campaign for weeks
+  after it goes out, so every sync reads the last 60 days again. A campaign's counts are its totals
+  from its send up to the last time it was read, all on the day it was sent: about 60 days after it
+  went out for a campaign synced as it happens, and up to a year after for one loaded in a
+  backfill. A flow's counts are on the day each
+  happened.
 - **Time zone and currency.** The Klaviyo account's own, from its settings. Each of its days counts
-  as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
+  as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Rate limits.** Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per
+  account, shared by every tool that reads the account. Backcast spaces its requests, so a first
+  load takes a while. When the day's allowance runs out, the connection shows **Waiting for quota**
+  and resumes after Klaviyo's reset.
 
 ## Before you start
 
@@ -141,9 +155,22 @@ the connection's history again, so past days count the new one.
 | **Needs a login**                                              | The key was deleted in Klaviyo, or it lacks one of the four scopes (Klaviyo's 401 or 403). Through the app: the app was uninstalled from the account, or went unused for 90 days. | Make a new key as above, or sign in with Klaviyo again, under **Add a connection**, picking the same account: Backcast adds it to the existing connection.            |
 | **Failing**, "The login no longer has access to this account." | The key, or the app's install, belongs to a different Klaviyo account than the connection.                                                                                        | Paste a key made in the connected account, or switch to that account in Klaviyo and sign in with Klaviyo again.                                                       |
 | "The platform refused the request."                            | The account has no **Placed Order** metric, or no currency set.                                                                                                                   | Select **Conversion metric** on the connection (the card links to it) and pick the metric that counts orders. If that's set, check the account's currency in Klaviyo. |
-| **Waiting for quota**, or slow first syncs                     | Klaviyo's reporting endpoints allow 2 requests a minute and 225 a day per account, shared by every tool reading that account.                                                     | Nothing: Backcast spaces its requests and resumes after Klaviyo's reset. Other tools reading the same account use the same allowance.                                 |
+| **Waiting for quota**, or slow first syncs                     | Klaviyo's reporting allowance for the account ran out (see [History and syncing](#history-and-syncing)), shared by every tool reading that account.                               | Nothing: Backcast resumes after Klaviyo's reset.                                                                                                                      |
 | "Klaviyo refused these credentials." when pasting              | The key is wrong or deleted, or it's a public key (site ID) rather than a private one.                                                                                            | Copy a private key, starting `pk_`.                                                                                                                                   |
 | A campaign shows no data                                       | It hasn't been sent, or was sent more than a year ago.                                                                                                                            | Nothing: only sent campaigns have data.                                                                                                                               |
+
+## Limits
+
+- **Email only in reports for now.** SMS and push are loaded and stored, but the email metrics count
+  only email.
+- **Totals, not people.** Opens and clicks count every open and click, not unique recipients.
+- **Klaviyo's own attribution.** Conversions are what Klaviyo credits to a message, on one metric.
+  They never add into the brand's sales.
+- **Campaigns on their send day.** A campaign's later opens and orders count on the day it was
+  sent, not the day they happened, so a campaign's day grows for about 60 days and then stops: opens
+  and orders after that aren't counted, except on campaigns loaded in a backfill, which count up to
+  a year.
+- **One account per key or install.** Each brand's Klaviyo account connects on its own.
 
 ## Privacy
 

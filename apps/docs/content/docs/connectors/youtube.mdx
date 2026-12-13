@@ -1,59 +1,74 @@
 ---
 title: YouTube
-description: A channel's organic views, watch time, engagement and subscribers, from YouTube Analytics.
+description: A channel's organic views, watch time, engagement and subscribers, from YouTube Analytics, and how to connect a channel through the workspace's Google client.
 ---
 
-The YouTube connector reads how a brand's own YouTube channel performs organically: views, watch
-time, likes, comments, shares and subscribers, by day, plus each day's top videos. Paid YouTube
-ads are Google Ads' and stay in [Google Ads](./google-ads.mdx).
+The YouTube connector reads how a brand's own YouTube channel performs organically, from the
+YouTube Analytics API (v2) and the YouTube Data API (v3): views, watch time, likes, comments,
+shares and subscribers by day, each day's top videos, and views by traffic source and content
+type. It only reads. Paid YouTube ads are Google Ads' and stay in
+[Google Ads](./google-ads.mdx).
 
 ## What it loads
 
-The channel's daily totals:
+| Stream             | What it holds                                                                                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `channel_daily`    | The channel's totals per day: views, watch time, likes, comments, shares, and subscribers gained and lost. The source of every total.                                                                 |
+| `video_daily`      | Each day's top 200 videos by views, with each video's title, publish time, length and format (video, Short or live), and the rest of the day in one **(other)** row, so the videos add up to the day. |
+| `traffic_daily`    | Each day's views and watch time by traffic source (YouTube search, suggested videos, the Shorts feed, external sites and so on) and content type (videos, Shorts, live and stories). Every source.    |
+| `channel_snapshot` | The channel's subscriber and video counts, as read at each sync.                                                                                                                                      |
 
-| Metric                | What it is                                                                |
-| --------------------- | ------------------------------------------------------------------------- |
-| Social video views    | Views of the channel's videos, Shorts and live streams                    |
-| Watch time (minutes)  | Minutes watched                                                           |
-| Average view duration | Watch time over views, in minutes and seconds                             |
-| Social likes          | Likes                                                                     |
-| Social comments       | Comments                                                                  |
-| Social shares         | Shares                                                                    |
-| Social engagements    | Likes, comments and shares                                                |
-| New followers         | Subscribers gained                                                        |
-| Followers lost        | Subscribers lost                                                          |
-| Net followers         | Gained less lost                                                          |
-| Followers             | The channel's subscriber count, as read each day (approximate, see below) |
+The videos and the traffic sources each split the channel's day another way, and are never added
+to its totals.
 
-These are the organic social metrics every organic platform shares, named apart from the ad
-platforms' **Likes** and **Video views** so organic never adds into paid.
+- **Metrics.** The channel's days feed the organic social metrics every organic platform shares,
+  named apart from the ad platforms' **Likes** and **Video views** so organic never adds into
+  paid:
 
-Backcast also keeps each day's top 200 videos by views, with each video's title, publish time,
-length and format (video, Short or live), and the rest of the day in one **(other)** row, so the
-videos add up to the channel.
+  | Metric                    | What it is                                                      |
+  | ------------------------- | --------------------------------------------------------------- |
+  | **Social video views**    | Views of the channel's videos, Shorts and live streams          |
+  | **Watch time (minutes)**  | Minutes watched                                                 |
+  | **Average view duration** | Watch time over views, in minutes and seconds                   |
+  | **Social likes**          | Likes                                                           |
+  | **Social comments**       | Comments                                                        |
+  | **Social shares**         | Shares                                                          |
+  | **Social engagements**    | Likes, comments and shares                                      |
+  | **New followers**         | Subscribers gained                                              |
+  | **Followers lost**        | Subscribers lost                                                |
+  | **Net followers**         | Gained less lost                                                |
+  | **Followers**             | The channel's subscriber count (approximate: see the next list) |
 
-It also keeps each day's views and watch time by traffic source (YouTube search, suggested videos,
-the Shorts feed, external sites and so on) and by content type (videos, Shorts, live and stories).
-Every source is kept, so they add up to the channel. Split **Social video views**, **Watch time**
-or **Average view duration** by **Traffic source** or **Content type** to see them.
-
-YouTube's Analytics API has no impressions or clicks for a channel, so **Social impressions**,
-**Social clicks** and **Social engagement rate** have no YouTube data. A rate counts only the days
-an account reports both of its parts, so YouTube's engagements never change another platform's
-engagement rate.
-
+- **Splits.** Split **Social video views**, **Watch time (minutes)** or **Average view duration**
+  by **Traffic source** or **Content type** to see where views came from. Every source is kept,
+  so they add up to the channel.
+- **Engagement rate.** YouTube's Analytics API has no impressions or clicks for a channel, so
+  **Social impressions**, **Social clicks** and **Social engagement rate** have no YouTube data. A
+  rate counts only the days an account reports both of its parts, so YouTube's engagements never
+  change another platform's engagement rate.
 - **Followers are approximate.** YouTube rounds a channel's subscriber count down to three
-  significant figures (12,345 shows as 12,300), for the channel's owner too. Values that include it
-  carry a note saying so. **New followers** and **Followers lost** are exact. A hidden subscriber
-  count is no data.
-- **History.** A new connection loads the last year of daily totals and top videos.
-- **How often.** About once an hour. Each sync reads the last 60 days of totals again, as YouTube
-  removes invalid views after the fact, the same 60 days of traffic sources, and the last 7 days
-  of top videos. The (other) row follows
-  the restated totals, so it may be negative on a day YouTube took views back.
-- **Time zone.** YouTube Analytics counts days midnight to midnight Pacific time, and each one is
-  counted as [the brand's day of the same date](../how-to/time-zones.mdx). It trails by about two
-  days.
+  significant figures (12,345 shows as 12,300), for the channel's owner too. Values that include
+  it carry a note saying so. **New followers** and **Followers lost** are exact. A hidden
+  subscriber count is no data.
+
+## History and syncing
+
+- **History.** A new connection loads the last year of daily totals, top videos and traffic
+  sources, newest first, a few months per sync. The subscriber count starts on the day you
+  connect: YouTube has no history of it.
+- **How often.** About once an hour.
+- **What each sync reads again.** YouTube removes invalid views after the fact, so each sync reads
+  the last 60 days of totals and traffic sources again. Top videos take one request a day, so only
+  the last 7 days of them are read again; the **(other)** row of older days follows the restated
+  totals, so it may be negative on a day YouTube took views back.
+- **Lag.** YouTube Analytics trails by about two days, so a day isn't read until it's about
+  two days old.
+- **Time zone.** YouTube Analytics counts days midnight to midnight Pacific time, whatever the
+  channel. Each counts as [the brand's day of the same date](../how-to/time-zones.mdx). There's no
+  currency.
+- **Quota.** A sync makes a few calls to the Data API's daily units (one unit each) and stays at
+  most 120 requests a minute. If the Cloud project's daily YouTube quota runs out, the connection
+  shows **Waiting for quota** and resumes after midnight Pacific time, when Google resets it.
 
 ## Before you start
 
@@ -69,13 +84,25 @@ You need:
 
 ## Set up the Google client
 
-Follow [Set up a Google client](./google-client.mdx), with the `youtube.readonly` and
-`yt-analytics.readonly` scopes on the consent screen. Both are read-only.
+Follow [Set up a Google client](./google-client.mdx). For YouTube:
+
+1. In **APIs & Services → Library**, enable both the **YouTube Data API v3** (the channel's name,
+   subscriber count and videos) and the **YouTube Analytics API** (the reports).
+2. On the consent screen's **Data access**, add
+   `https://www.googleapis.com/auth/youtube.readonly`,
+   `https://www.googleapis.com/auth/yt-analytics.readonly` and `openid`. Both YouTube scopes are
+   read-only.
 
 Both scopes are sensitive, so an External app must be published: Google expires refresh tokens from
 apps left in **Testing** after 7 days. An unverified app works for up to 100 users behind Google's
 warning screen, and verification removes the limit (see
 [Publish and verify](./google-client.mdx#4-publish-and-verify)).
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
 
 ## Connect a brand
 
@@ -86,26 +113,42 @@ warning screen, and verification removes the limit (see
      channel's owner, and choose the channel when Google asks.
    - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a
      **Refresh token** with the `openid`, `youtube.readonly` and `yt-analytics.readonly` scopes.
-     Then **Check and continue**.
-3. **Pick the channel**, and select **Connect 1 account**. A channel that isn't listed was another
-   choice at Google's consent screen: sign in again and choose it there.
+     Then select **Check and continue**.
+3. **Pick the channel**, and select **Connect 1 account**. If the channel isn't listed, it was
+   another choice at Google's consent screen: sign in again and choose it there. Or open **Type an
+   account ID instead** and enter its **Channel ID**, which starts with `UC`, from YouTube Studio's
+   **Settings → Channel → Advanced settings** or the channel's `youtube.com/channel/` link.
 
-A brand with two channels makes two logins, one per channel. Its first sync starts within a few
-minutes.
+Before it saves the connection, Backcast reads one day of the channel's analytics, which only the
+channel's owner or a manager of its Brand Account can. A brand with two channels makes two logins,
+one per channel. The first sync starts within a few minutes.
 
 ## Troubleshooting
 
-| What you see                                                   | Usual cause                                                                                        | What to do                                                        |
+| What you see                                                   | Usual cause on YouTube                                                                             | What to do                                                        |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed). | Sign in with Google again, choosing the same channel.             |
 | **Failing**, "The login no longer has access to this account." | The login doesn't own the channel, or lost its Brand Account access.                               | Sign in as the channel's owner or a manager of its Brand Account. |
 | "The platform refused the request."                            | The YouTube Data API or the YouTube Analytics API isn't enabled in the client's project.           | Enable both.                                                      |
-| Syncs wait until midnight Pacific                              | The project's daily YouTube quota ran out. It resets at midnight Pacific time.                     | Nothing: syncs pick up after the reset.                           |
-| The login lists no channel                                     | The signed-in Google account has no channel of its own.                                            | Sign in again and pick the channel's Brand Account.               |
+| **Waiting for quota**                                          | The project's daily YouTube quota ran out. It resets at midnight Pacific time.                     | Nothing: syncing resumes after the reset.                         |
+| The login lists no channel                                     | The signed-in Google account has no channel of its own, and no Brand Account was chosen.           | Sign in again and pick the channel's Brand Account.               |
+| The newest two days are missing                                | YouTube Analytics hasn't reported them yet.                                                        | Nothing: they arrive about two days later.                        |
+
+## Limits
+
+- **No impressions or clicks.** The Analytics API doesn't give them for a channel, so YouTube has no
+  click-through or engagement rate. Thumbnail impressions come only from YouTube's bulk Reporting
+  API, which covers just the 30 days before a job is made, so Backcast doesn't read it.
+- **Subscribers are rounded** to three significant figures, and have no history before you connect.
+- **Top 200 videos a day.** The rest of a day's views are in one **(other)** row.
+- **One channel per login.** Each channel signs in on its own.
+- **Organic only.** YouTube ads are read by [Google Ads](./google-ads.mdx).
 
 ## Privacy
 
-Backcast stores the channel's daily totals, its name, handle and subscriber and video counts, and
-each day's top videos with their titles, publish times, lengths and formats. It reads no viewer
-data, comments' text or subscriber lists. The refresh token and client secret are stored encrypted
-with the workspace's key and only ever sent to Google.
+Backcast stores the channel's daily totals, its name, handle and subscriber and video counts, each
+day's top videos with their titles, publish times, lengths and formats, and views by traffic source
+and content type. It reads no viewer data, comments' text or subscriber lists. The refresh token
+and client secret are stored encrypted with the workspace's key and only ever sent to Google. To cut
+off access at Google, remove Backcast's app from the Google account's
+[third-party connections](https://myaccount.google.com/connections).
