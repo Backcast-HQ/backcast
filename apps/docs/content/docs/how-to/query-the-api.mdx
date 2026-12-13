@@ -48,9 +48,10 @@ reachable. Find a brand's ID in its address in the app: `/w/<workspace>/b/<brand
 
 ## Ask for what you need
 
-- **`metrics`**: 1 to 50 catalog keys, or custom keys such as `custom.offline_leads` for a
-  connected sheet's number columns (see [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)).
-  A custom metric is a plain sum, never converted, and null where no sheet has a value. When the
+- **`metrics`**: 1 to 50 catalog keys, each once, or custom keys such as `custom.offline_leads`
+  for the number columns of a connected sheet or CSV file (see
+  [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)). A custom metric is a plain
+  sum, never converted, and null where no sheet or file has a value. When the
   query names custom metrics, `meta.custom_metrics` lists, for each, the connections in reports
   that feed it (`id`, `name`, and the column's `header` there). The same header in two sheets is
   one metric, added up across them, and since a sheet doesn't say what its numbers are in, a
@@ -268,10 +269,10 @@ every source feeding the answer has synced through. A day still filling in is ne
 | `not_by_period`               | The metric can't be added up across days (users, reach), and the row isn't one stored week or month                                   |
 | `approximate_bound`           | Google reported only a bound for search impression share on some day, so the value is a bound                                         |
 | `rounded_count`               | The value adds up a count a platform rounds (`providers`), such as YouTube's subscribers                                              |
-| `missing_fx_rate`             | Amounts in `currency` have no exchange rate from `date`, so values that include them are null                                         |
+| `missing_fx_rate`             | Amounts in `currency` have no exchange rate on `date`, so values that include them are null                                           |
 | `sync_behind`                 | A connection's `stream` has synced only through `complete_through`, so rows stop there                                                |
 | `data_retention`              | The install keeps `months` of data, and days before `removed_before` were removed                                                     |
-| `custom_metric_mixed_sources` | A custom metric adds up more than one sheet (`connections`), which may count in different units                                       |
+| `custom_metric_mixed_sources` | A custom metric adds up more than one connection (`connections`), which may count in different units                                  |
 
 ### Errors
 
