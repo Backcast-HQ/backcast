@@ -68,8 +68,7 @@
         "ids": "channel==UCexampleexampleexample1",
         "dimensions": "day",
         "startDate": "2026-10-07",
-        "endDate": "2026-12-05",
-        "startIndex": "1"
+        "endDate": "2026-12-05"
       }
     },
     "response": {
@@ -136,8 +135,7 @@
         "ids": "channel==UCexampleexampleexample1",
         "dimensions": "day",
         "startDate": "2026-11-29",
-        "endDate": "2026-12-05",
-        "startIndex": "1"
+        "endDate": "2026-12-05"
       }
     },
     "response": {
@@ -475,6 +473,9 @@
             },
             "contentDetails": {
               "duration": "PT12M31S"
+            },
+            "liveStreamingDetails": {
+              "scheduledStartTime": "2026-11-20T16:00:00Z"
             }
           },
           {

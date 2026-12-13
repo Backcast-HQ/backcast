@@ -5,8 +5,10 @@
 // every report addresses `channel==<id>`, never `MINE`, so a grant can't silently report another
 // channel.
 import {
+  AccessDeniedError,
   addDays,
   dayIn,
+  PermanentError,
   defineConnector,
   defineStream,
   type AccountContext,
@@ -53,6 +55,7 @@ export {
   durationSeconds,
   formatOf,
   minutesString,
+  records,
   subtractDecimal,
   videoRows,
 } from "./report.ts";
@@ -100,26 +103,27 @@ function accountInfo(c: Channel): AccountInfo {
 
 async function describe(ctx: Ctx): Promise<AccountInfo> {
   const [found] = await listChannels(ctx, { id: ctx.config.channelId });
-  if (!found) throw new Error(`YouTube has no channel ${ctx.config.channelId}`);
+  if (!found) throw new AccessDeniedError(`YouTube has no channel ${ctx.config.channelId}`);
   return accountInfo(found);
 }
 
-/** One Query API report over a window, every page of it. */
+/**
+ * The channel's days over a window, in one request: a window is at most 60 days, well under the
+ * 200 rows a response holds. A full response would mean days were cut off, so it's refused.
+ */
 async function report(
   ctx: Ctx,
   window: DateWindow,
   opts: { dimensions: string; sort: string },
 ): Promise<Record<string, string | number | null>[]> {
-  const out: Record<string, string | number | null>[] = [];
-  for (let startIndex = 1; ; startIndex += PAGE_SIZE) {
-    const url = reportUrl(ctx.config.channelId, window.from, window.to, { ...opts, startIndex });
-    const page = records(
-      reportResponse.parse(await googleJson(ctx, new Request(url), "YouTube Analytics report")),
-    );
-    out.push(...page);
-    // The API sends no total or next token: a short page is the last.
-    if (page.length < PAGE_SIZE) return out;
+  const url = reportUrl(ctx.config.channelId, window.from, window.to, opts);
+  const rows = records(
+    reportResponse.parse(await googleJson(ctx, new Request(url), "YouTube Analytics report")),
+  );
+  if (rows.length >= PAGE_SIZE) {
+    throw new PermanentError(`YouTube's report for ${window.from} to ${window.to} is too long`);
   }
+  return rows;
 }
 
 async function channelDays(ctx: Ctx, window: DateWindow): Promise<ChannelRow[]> {

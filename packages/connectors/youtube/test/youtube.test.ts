@@ -1,6 +1,7 @@
 import {
   AccessDeniedError,
   PermanentError,
+  QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
   TransientError,
@@ -8,10 +9,12 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   addDecimal,
+  channelRows,
   classifyGoogleError,
   durationSeconds,
   formatOf,
   minutesString,
+  records,
   subtractDecimal,
   UnsupportedQueryError,
 } from "../src/index.ts";
@@ -25,7 +28,8 @@ describe("YouTube errors", () => {
   it("names each failure for what the runner should do", () => {
     const cases: [number, string, new (...args: never[]) => Error][] = [
       [401, error(401, "Invalid Credentials", "authError"), ReauthRequiredError],
-      [403, error(403, "Quota exceeded", "quotaExceeded"), RateLimitedError],
+      [403, error(403, "Quota exceeded", "quotaExceeded"), QuotaExhaustedError],
+      [403, error(403, "Rate limit exceeded", "rateLimitExceeded"), RateLimitedError],
       [403, error(403, "Insufficient scopes", "insufficientPermissions"), ReauthRequiredError],
       [403, error(403, "Forbidden", "forbidden"), AccessDeniedError],
       [403, error(403, "API not enabled", "accessNotConfigured"), PermanentError],
@@ -36,6 +40,21 @@ describe("YouTube errors", () => {
     for (const [status, body, kind] of cases) {
       expect(classifyGoogleError(status, body, "YouTube"), body).toBeInstanceOf(kind);
     }
+    // A spent daily quota waits for midnight Pacific, not a few seconds.
+    const spent = classifyGoogleError(
+      403,
+      error(403, "Quota exceeded", "quotaExceeded"),
+      "YouTube",
+      null,
+      new Date("2026-12-07T20:00:00Z"),
+    );
+    expect(spent).toMatchObject({ resetsAt: "2026-12-08T08:00:00.000Z" });
+    // A malformed report or value won't read better on a retry.
+    const views = { name: "views" };
+    expect(() => records({ columnHeaders: [views], rows: [] })).toThrow(PermanentError);
+    expect(() =>
+      channelRows("UCexampleexampleexample1", [{ day: "2026-12-01", views: -1 }]),
+    ).toThrow(PermanentError);
     // Only the unsupported pairing is caught to ask again.
     expect(classifyGoogleError(400, error(400, "Invalid metric"), "YouTube")).not.toBeInstanceOf(
       UnsupportedQueryError,

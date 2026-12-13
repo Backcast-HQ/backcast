@@ -3,6 +3,7 @@
 import {
   AccessDeniedError,
   PermanentError,
+  QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
   TransientError,
@@ -97,14 +98,10 @@ const googleError = z.object({
   }),
 });
 
-/** Reasons Google gives for a quota or rate limit, sometimes on a 403. */
-const RATE_REASONS = [
-  "rateLimitExceeded",
-  "userRateLimitExceeded",
-  "quotaExceeded",
-  "dailyLimitExceeded",
-  "RATE_LIMIT_EXCEEDED",
-];
+/** Reasons Google gives for a short rate limit, sometimes on a 403. */
+const RATE_REASONS = ["rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"];
+/** Reasons Google gives when the project's daily quota is spent: it resets at midnight Pacific. */
+const QUOTA_REASONS = ["quotaExceeded", "dailyLimitExceeded"];
 
 /** Sends an authorized request and returns the parsed JSON, or throws the matching SDK error. */
 export async function googleJson(
@@ -149,6 +146,9 @@ export function classifyGoogleError(
 
   if (status === 400 && /not supported/i.test(message)) return new UnsupportedQueryError(summary);
   if (status === 401) return new ReauthRequiredError(summary);
+  if ((status === 403 || status === 429) && reasons.some((r) => QUOTA_REASONS.includes(r))) {
+    return new QuotaExhaustedError(summary, nextPacificMidnight(now), "account");
+  }
   const throttled =
     parsed?.status === "RESOURCE_EXHAUSTED" || reasons.some((r) => RATE_REASONS.includes(r));
   if (status === 429 || (status === 403 && throttled)) {
@@ -183,6 +183,45 @@ export function retryAfterSeconds(
   const at = Date.parse(value);
   if (value === "" || Number.isNaN(at)) return undefined;
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
+}
+
+const PACIFIC = "America/Los_Angeles";
+
+/** Google's daily quotas reset at midnight Pacific. */
+export function nextPacificMidnight(now: Date): string {
+  const today = ymdIn(now, PACIFIC);
+  const tomorrow = new Date(`${today}T00:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  // Midnight in the zone is that wall-clock time minus the zone's offset at that moment.
+  let guess = tomorrow.getTime();
+  for (let i = 0; i < 2; i++) guess = tomorrow.getTime() - offsetMs(new Date(guess), PACIFIC);
+  return new Date(guess).toISOString();
+}
+
+function ymdIn(at: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
+}
+
+/** The zone's offset from UTC at an instant, in milliseconds (negative west of Greenwich). */
+function offsetMs(at: Date, zone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(at);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
+  return wall - Math.floor(at.getTime() / 1000) * 1000;
 }
 
 function safeJson(text: string): unknown {

@@ -178,7 +178,7 @@ describe("youtube top videos", () => {
     ]);
     // Refused once, then never asked again in the same read.
     expect(requests.filter((r) => r.url.includes("creatorContentType"))).toHaveLength(1);
-    // The format comes from the video: live when it streamed, otherwise unknown.
+    // The format comes from the video: live when it streamed (not a premiere), otherwise unknown.
     expect(rows.filter((r) => !r.folded && r.date === "2026-12-01").map((r) => r.format)).toEqual([
       null,
       null,

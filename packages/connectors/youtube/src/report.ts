@@ -1,6 +1,7 @@
 // YouTube Analytics Query API reports and YouTube Data API resources, parsed into rows (ADR 0022).
 // Only sums are read: averages and rates (average view duration, view percentage) can't be added
 // across days or videos, so they're computed from the sums when read.
+import { PermanentError } from "@backcast/connectors-sdk";
 import { z } from "zod";
 
 export const ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports";
@@ -91,7 +92,7 @@ export function reportUrl(
   channel: string,
   from: string,
   to: string,
-  opts: { dimensions: string; sort: string; startIndex?: number; maxResults?: number },
+  opts: { dimensions: string; sort: string; maxResults?: number },
 ): string {
   const url = new URL(ANALYTICS_URL);
   url.searchParams.set("ids", `channel==${channel}`);
@@ -101,7 +102,6 @@ export function reportUrl(
   url.searchParams.set("dimensions", opts.dimensions);
   url.searchParams.set("sort", opts.sort);
   url.searchParams.set("maxResults", String(opts.maxResults ?? PAGE_SIZE));
-  if (opts.startIndex !== undefined) url.searchParams.set("startIndex", String(opts.startIndex));
   return url.toString();
 }
 
@@ -113,10 +113,12 @@ export function reportUrl(
 export function records(res: ReportResponse): Record<string, string | number | null>[] {
   const names = res.columnHeaders.map((h) => h.name);
   for (const metric of Object.keys(METRICS)) {
-    if (!names.includes(metric)) throw new Error(`YouTube's report has no ${metric} column`);
+    if (!names.includes(metric))
+      throw new PermanentError(`YouTube's report has no ${metric} column`);
   }
   return (res.rows ?? []).map((row) => {
-    if (row.length !== names.length) throw new Error("a YouTube report row has the wrong width");
+    if (row.length !== names.length)
+      throw new PermanentError("a YouTube report row has the wrong width");
     return Object.fromEntries(names.map((n, i) => [n, row[i] ?? null]));
   });
 }
@@ -125,7 +127,7 @@ export function records(res: ReportResponse): Record<string, string | number | n
 function whole(value: string | number | null, name: string): number {
   const n = typeof value === "string" ? Number(value) : value;
   if (n === null || !Number.isSafeInteger(n) || n < 0) {
-    throw new Error(`YouTube sent ${String(value)} for ${name}`);
+    throw new PermanentError(`YouTube sent ${String(value)} for ${name}`);
   }
   return n;
 }
@@ -133,7 +135,8 @@ function whole(value: string | number | null, name: string): number {
 /** Minutes as an exact decimal string, from the JSON number YouTube sends. */
 export function minutesString(value: string | number | null): string {
   const text = typeof value === "number" ? String(value) : (value ?? "");
-  if (!/^\d+(\.\d+)?$/.test(text)) throw new Error(`YouTube sent ${String(value)} minutes`);
+  if (!/^\d+(\.\d+)?$/.test(text))
+    throw new PermanentError(`YouTube sent ${String(value)} minutes`);
   return text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
@@ -159,7 +162,7 @@ export function channelRows(
   return rows.map((r) => {
     const date = r.day;
     if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw new Error(`a YouTube report row has day ${String(date)}`);
+      throw new PermanentError(`a YouTube report row has day ${String(date)}`);
     }
     return { date, channelId: channel, ...measuresOf(r) };
   });
@@ -218,7 +221,10 @@ export const videosResponse = z.object({
             .loose()
             .optional(),
           contentDetails: z.object({ duration: z.string().optional() }).loose().optional(),
-          liveStreamingDetails: z.object({}).loose().optional(),
+          liveStreamingDetails: z
+            .object({ actualStartTime: z.string().optional() })
+            .loose()
+            .optional(),
         })
         .loose(),
     )
@@ -262,11 +268,13 @@ export function videoRows(
   for (const r of listed) {
     const id = typeof r.video === "string" ? r.video : "";
     if (!id || id === "(other)")
-      throw new Error(`YouTube listed a video with id ${String(r.video)}`);
+      throw new PermanentError(`YouTube listed a video with id ${String(r.video)}`);
     const m = measuresOf(r);
     const seen = byId.get(id);
     const video = videos.get(id);
-    const live = video?.liveStreamingDetails !== undefined ? "live" : null;
+    // A premiere or a scheduled stream has live details too: only one that went live is live.
+    const live = video?.liveStreamingDetails?.actualStartTime ? "live" : null;
+    // Listed under two content types, the video keeps the first type's format.
     const row: VideoRow = seen
       ? {
           ...seen,
