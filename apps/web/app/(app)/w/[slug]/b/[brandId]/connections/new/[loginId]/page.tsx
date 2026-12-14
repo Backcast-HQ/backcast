@@ -3,9 +3,16 @@ import {
   PermanentError,
   type DiscoveredAccounts,
 } from "@backcast/connectors-sdk";
-import { getBrand, getLogin, listBrandConnections, loginBrandConnections } from "@backcast/db";
+import {
+  getBrand,
+  getLogin,
+  listBrandConnections,
+  listLogins,
+  loginBrandConnections,
+} from "@backcast/db";
 import { Alert, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import {
@@ -18,7 +25,9 @@ import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/c
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
+import { pickLocale } from "../../../../../../../../../lib/locale.ts";
 import { pickableAccounts } from "../../../../../../../../../lib/pickable-accounts.ts";
+import { savedLoginDetail } from "../../../../../../../../../lib/saved-logins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -37,17 +46,21 @@ export default async function PickAccountPage({
   const { slug, brandId, loginId } = await params;
   if (!UUID.test(brandId) || !UUID.test(loginId)) notFound();
   const ctx = await requireWorkspace(slug);
+  const locale = pickLocale((await headers()).get("accept-language"));
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;
     const [brand, login] = await Promise.all([getBrand(tx, brandId), getLogin(tx, loginId)]);
     if (!brand || !login) return null;
     // One query at a time: they share the transaction's connection.
     const connections = await listBrandConnections(tx, brandId);
-    return { brand, login, connections, served: await loginBrandConnections(tx, brandId, loginId) };
+    const served = await loginBrandConnections(tx, brandId, loginId);
+    // When it was saved and what it serves, to tell it from others with the same label.
+    const saved = (await listLogins(tx, login.provider)).find((l) => l.id === login.id);
+    return { brand, login, connections, served, saved };
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
-  const { brand, login, connections, served } = found;
+  const { brand, login, connections, served, saved } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
@@ -132,6 +145,7 @@ export default async function PickAccountPage({
       <Card className="flex max-w-xl flex-col gap-4">
         <p className="text-xs text-muted">
           Login: <span className="break-words text-text-2">{login.label}</span>
+          {saved ? ` · saved ${savedLoginDetail(saved, brand.reportingTimeZone, locale)}` : null}
         </p>
         {error ? (
           <>

@@ -17,6 +17,7 @@ import {
   type SignInOptions,
 } from "../../../../../../../../lib/sign-in-apps.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
+import { savedLoginDetail } from "../../../../../../../../lib/saved-logins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
@@ -28,19 +29,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Add a connection: pick the platform, then paste its credentials. Owners and admins only; anyone
  * else gets a 404, as for a brand they can't see.
  */
-/** Enough to tell saved logins apart, as their labels can match. */
-function savedDetail(login: SavedLogin, zone: string, locale: string | undefined): string {
-  // Short, so it fits one line at 375 px.
-  const when = new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    month: "short",
-    day: "numeric",
-  }).format(new Date(login.updatedAt));
-  const serves = login.connections === 1 ? "1 connection" : `${login.connections} connections`;
-  if (login.status !== "ok") return `Sign in again below · ${serves}`;
-  return `${when} · ${serves}`;
-}
-
 export default async function NewConnectionPage({
   params,
   searchParams,
@@ -94,7 +82,12 @@ export default async function NewConnectionPage({
                     key={l.id}
                     {...(l.status === "ok" ? { href: `${base}/new/${l.id}` } : {})}
                     name={l.label}
-                    detail={savedDetail(l, brand.reportingTimeZone, locale)}
+                    detail={
+                      // Wraps rather than cutting off at 375 px: the time tells them apart.
+                      <span className="whitespace-normal">
+                        {savedLoginDetail(l, brand.reportingTimeZone, locale)}
+                      </span>
+                    }
                   />
                 ))}
               </LinkList>
