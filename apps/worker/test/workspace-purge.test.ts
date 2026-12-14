@@ -246,8 +246,8 @@ describe.runIf(adminUrl)("purgeWorkspace", () => {
           await tx
             .insert(adCampaigns)
             .values({ workspaceId: ws, connectionId: id, campaignId: "1", name: "c" });
-          // An effort linked to the campaign: the link's RESTRICT on its effort must not stop
-          // the workspace going.
+          // An effort linked to the campaign: the link goes with its connection, and the effort
+          // with the workspace.
           const effortId = randomUUID();
           await tx.insert(efforts).values({
             workspaceId: ws,

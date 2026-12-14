@@ -389,6 +389,7 @@ export function workspaceDeletionStore(db: Database): WorkspaceDeletionStore {
             .select({ id: users.id })
             .from(users)
             .where(inArray(users.id, members))
+            .orderBy(asc(users.id))
             .for("update");
         }
         await tx.delete(workspaces).where(eq(workspaces.id, workspaceId));
