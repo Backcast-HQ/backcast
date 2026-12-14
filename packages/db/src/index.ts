@@ -278,7 +278,10 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
+  type InvitationToResend,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,
