@@ -108,12 +108,28 @@ describe("docs overlay", () => {
     expect(() => mergeOverlay(core, [clash])).toThrow(/has the URL \/get-started\/quick-start/);
   });
 
-  it("fails when an overlay folder reuses a core section's name", () => {
-    const clash: VirtualFile = {
-      type: "page",
-      path: "develop/hosting.mdx",
-      data: { title: "Hosting" },
-    };
-    expect(() => mergeOverlay(core, [clash])).toThrow(/overlay folder develop\/ has the same name/);
+  it.each([
+    ["a folder named like a core section", "develop/hosting.mdx", "develop"],
+    ["a folder named like a core root page", "roadmap/plans.mdx", "roadmap"],
+    ["a root page named like a core section", "develop.mdx", "develop"],
+  ])("fails on %s", (_, path, name) => {
+    const clash: VirtualFile = { type: "page", path, data: { title: "Clash" } };
+    expect(() => mergeOverlay(core, [clash])).toThrow(
+      new RegExp(`overlay ${path.replace(".", "\\.")} uses the name "${name}"`),
+    );
+  });
+
+  it("fails when the overlay's root meta.json lists a core item", () => {
+    const files: VirtualFile[] = [
+      { type: "meta", path: "meta.json", data: { pages: ["x", "develop"] } },
+      { type: "page", path: "x/index.mdx", data: { title: "Ex" } },
+    ];
+    expect(() => mergeOverlay(core, files)).toThrow(/lists "develop", which belongs to core/);
+  });
+
+  it("lists a root overlay page under its file name, not its encoded URL", () => {
+    const page: VirtualFile = { type: "page", path: "café.mdx", data: { title: "Café" } };
+    const merged = tree(mergeOverlay(core, [page]));
+    expect(names(merged.children).slice(-3)).toEqual(["Develop", "Café", "Roadmap"]);
   });
 });

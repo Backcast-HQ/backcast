@@ -15,7 +15,7 @@ const docs = defineDocs({
 });
 
 // A host that builds this site with its own pages copies them into content/overlay, which core
-// leaves empty. See develop/docs-overlay.mdx.
+// doesn't have. See develop/docs-overlay.mdx.
 const overlay = defineDocs({
   dir: "content/overlay",
   docs: { schema },
