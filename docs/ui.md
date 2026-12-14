@@ -583,7 +583,11 @@ data**.
 
 With a platform picked, `connections/new?provider=<id>` lists the workspace's saved logins for it
 first (`listLogins` in `@backcast/db`, working ones first, then most recently changed; never their credentials): a working one links
-straight to its picker, one needing a sign-in is shown without a link. Screens:
+straight to its picker, one needing a sign-in is shown without a link. A login is labeled by the
+account it reaches when there's one, else "<Platform> login", so labels can repeat: each row, and
+the picker's **Login** line, says when it was saved, to the minute in the brand's zone, and how
+many connections it serves (`savedLoginDetail` in `lib/saved-logins.ts`), never anything from its
+credentials or its identity key (a Choozle one is an email). Screens:
 `docs/screenshots/connect-saved-login-*`.
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its

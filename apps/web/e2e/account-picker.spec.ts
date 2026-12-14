@@ -238,6 +238,10 @@ test("a saved login is offered before signing in again", async ({ page }, info) 
   await page.goto(`${CONNECTIONS}/new?provider=meta-ads`);
   const saved = page.getByRole("list", { name: "Saved logins" });
   await expect(saved).toBeVisible();
+  // Its label can be the platform's name alone, so it says when it was saved, to the minute.
+  await expect(saved.locator(`a[href="${picker}"]`)).toContainText(
+    /[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M · \d+ connections?/,
+  );
   // Signing in or pasting stays available below.
   await expect(page.getByRole("heading", { level: 2, name: "Or add another login" })).toBeVisible();
   await expect(page.getByLabel("Access token")).toBeVisible();
@@ -248,4 +252,7 @@ test("a saved login is offered before signing in again", async ({ page }, info) 
     page.getByRole("heading", { level: 1, name: "Pick Meta Ads accounts" }),
   ).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(8);
+  await expect(
+    page.getByText(/^Login: Meta Ads login · saved .+ · \d+ connections?$/),
+  ).toBeVisible();
 });
