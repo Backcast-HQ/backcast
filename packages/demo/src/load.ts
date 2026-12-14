@@ -20,15 +20,19 @@ import { mappings, rawDestination } from "@backcast/warehouse";
 import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
 import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
+import { YOUTUBE_CHANNEL } from "./youtube.ts";
 
 export { DEMO_WORKSPACE };
 const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 type StreamName = keyof DemoDataset["streams"];
-type Provider = "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify";
+type Provider = "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify" | "youtube";
 
 /** Each provider's demo connection: a fixed id and the zone its platform reports days in. */
-const CONNECTIONS: Record<Provider, { id: string; account: string; timeZone: string }> = {
+const CONNECTIONS: Record<
+  Provider,
+  { id: string; account: string; timeZone: string; currency?: null }
+> = {
   "google-ads": {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de101",
     account: "555-000-1234",
@@ -59,6 +63,13 @@ const CONNECTIONS: Record<Provider, { id: string; account: string; timeZone: str
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de106",
     account: "fernhill-demo.myshopify.com",
     timeZone: DEMO_BRAND.reportingTimeZone,
+  },
+  // YouTube Analytics' days are always Pacific, and organic social has no currency (ADR 0022).
+  youtube: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de107",
+    account: YOUTUBE_CHANNEL,
+    timeZone: "America/Los_Angeles",
+    currency: null,
   },
 };
 
@@ -110,6 +121,12 @@ const STREAMS = {
   "klaviyo/flow_performance_daily": { key: ["flowId", "sendChannel"] },
   "shopify/orders": { key: ["orderId"], restateBy: "orderId" },
   "shopify/sales": { key: ["saleId"], restateBy: "orderId" },
+  // The connector's stream keys (packages/connectors/youtube). The top videos land before the
+  // channel's days, whose load recomputes (other) from them, as a real sync's order allows.
+  "youtube/video_daily": { key: ["channelId", "videoId"] },
+  "youtube/channel_daily": { key: ["channelId"] },
+  "youtube/channel_snapshot": { key: ["channelId"] },
+  "youtube/traffic_daily": { key: ["channelId", "trafficSource", "contentType"] },
 } satisfies Record<StreamName, { key: string[]; restateBy?: string }>;
 
 // Orders per Shopify batch: one raw landing and one group load each.
@@ -121,6 +138,12 @@ export interface LoadDemoOptions {
   to?: string;
   /** Progress lines, one per stream. */
   log?: (line: string) => void;
+  /**
+   * Stops the load between steps (a month or a batch of orders) once aborted, as when the job
+   * running it has been given up on. Every step is delete-and-insert, so a stopped load leaves
+   * whole months and batches, and the next load redoes it all.
+   */
+  signal?: AbortSignal;
 }
 
 /** Creates the demo workspace if needed and (re)loads its data. Returns the wh rows loaded. */
@@ -170,6 +193,7 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
       const orders = orderIds;
       const byOrder = groupBy(rows, (r) => (r as unknown as { orderId: string }).orderId);
       for (let i = 0; i < orders.length; i += ORDER_BATCH) {
+        opts.signal?.throwIfAborted();
         const groups = orders.slice(i, i + ORDER_BATCH);
         const batch = groups.flatMap((id) => byOrder.get(id) ?? []);
         await raw.replaceGroups(connection.id, stream, spec.restateBy, groups, batch);
@@ -179,6 +203,7 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
       const load = mappings.windowLoaderFor(provider, stream);
       if (!load) throw new Error(`no window mapping for ${name}`);
       for (const window of monthWindows(from, to)) {
+        opts.signal?.throwIfAborted();
         const inWindow = rows.filter((r) => r.date >= window.from && r.date <= window.to);
         await raw.replaceWindow(connection.id, stream, window, inWindow);
         count += await load({ ...base, window });
@@ -188,6 +213,7 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
     opts.log?.(`${name}: ${count} rows`);
     loaded += count;
   }
+  opts.signal?.throwIfAborted();
   await discoverDemoEfforts(db, to);
   return loaded;
 }
@@ -244,7 +270,7 @@ async function createWorkspace(db: Connection): Promise<void> {
           externalAccountId: c.account,
           name: `${DEMO_BRAND.name}: ${provider}`,
           accountTimeZone: c.timeZone,
-          accountCurrency: DEMO_BRAND.reportingCurrency,
+          accountCurrency: c.currency === null ? null : DEMO_BRAND.reportingCurrency,
         };
         await tx
           .insert(connections)

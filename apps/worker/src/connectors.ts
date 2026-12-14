@@ -13,6 +13,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as youtube } from "@backcast/connector-youtube";
 
 /**
  * Widens one connector for the registry. Each argument is still checked against the SDK's type, so
@@ -39,6 +40,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(hubspot),
     register(klaviyo),
     register(merchantCenter),
+    register(youtube),
     register(sheets),
     register(csv),
   ].map((c) => [c.id, c]),

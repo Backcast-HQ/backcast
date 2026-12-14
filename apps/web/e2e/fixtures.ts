@@ -612,6 +612,23 @@ export async function deleteFakeMerchantConnections(accounts: readonly string[])
 }
 
 /**
+ * Removes the demo brand's connections to the fake YouTube channels (e2e/fake-youtube.mjs) that the
+ * YouTube spec connected, by channel. The logins stay.
+ */
+export async function deleteFakeYoutubeConnections(channels: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'youtube'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, channels],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
  * Removes the demo brand's connection to a fake HubSpot portal (e2e/fake-hubspot.mjs) and returns
  * the zone it was saved with, if there was one. The login stays, as the Meta spec's do.
  */

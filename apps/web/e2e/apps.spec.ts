@@ -152,10 +152,10 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(
       page
         .getByRole("region", { name: "Google", exact: true })
-        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets$/),
+        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube$/),
     ).toBeVisible();
     const ways = page.getByRole("region", { name: "How each connector connects" });
-    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(13);
+    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(14);
     const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
     await expect(meta).toHaveCount(2);
     await expect(meta.first()).toContainText("One Meta app for every brand");

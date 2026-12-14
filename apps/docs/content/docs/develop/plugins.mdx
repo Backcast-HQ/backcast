@@ -65,6 +65,32 @@ build time only. With the root moved, the server sits deeper in the output: at
 Without the variable, the build is the same as before it existed. A self-hosted install never needs
 it.
 
+## A brand's colors
+
+A brand's theme (its accent, the neutrals tinted to match, and its chart colors, light and dark) is
+derived from the one accent color its team picks. `@backcast/plugin-api` exports the same functions
+the core uses, so a plugin that draws a brand's colors (a branded export, say) gets exactly what
+the brand's pages show, without importing another core package:
+
+| Export               | What it does                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brandTheme(accent)` | The theme from a six-digit hex accent: `{ accent, light, dark }`, each a map of token to color. `null` for no theme: Spruce (the default) or anything not hex |
+| `themeCss(theme)`    | The theme as CSS custom properties, scoped to `:root:not(.dark)` and `:root.dark`. Throws on any value that isn't a color                                     |
+| `tileColors(theme)`  | A brand's letter tile, for when it has no logo: `{ light, dark }`, each `{ background, text }`. Takes `null` for the default                                  |
+| `THEME_TOKENS`       | The tokens a theme sets, without the leading `--` (`action`, `canvas`, `viz-1` and the rest)                                                                  |
+
+The types `BrandTheme`, `ThemeToken`, `ThemeTokens` and `Tile` come with them.
+
+```ts
+import { brandTheme, themeCss, tileColors } from "@backcast/plugin-api";
+
+const theme = brandTheme(brand.accentColor ?? ""); // null: use the default colors
+const css = theme ? themeCss(theme) : "";
+const tile = tileColors(theme).light; // { background, text }
+```
+
+Every color it gives meets the contrast checks in ADR 0029 in both modes, so don't adjust them.
+
 ## Host services
 
 A host service replaces one of the core's defaults. Every service is optional, and each may be set
@@ -87,7 +113,7 @@ and name both plugins.
 
 A function that returns a `MasterKeyring` (from `@backcast/db`), or a promise of one. The keyring
 wraps and unwraps each workspace's data key, as described in
-[Rotate the master key](/docs/how-to/rotate-the-master-key). The web app calls it when it first needs
+[Rotate the master key](../how-to/rotate-the-master-key.mdx). The web app calls it when it first needs
 the vault, and calls it again if it failed; the worker calls it at startup and stops if it fails.
 Either way, a keyring that takes longer than 30 seconds to come up counts as failed.
 With it set, `BACKCAST_MASTER_KEY` isn't read.
@@ -161,7 +187,7 @@ definePlugin({
 
 A function given the workspace (`{ id, slug }`) and the signed-in member's role (`owner`, `admin` or
 `member`), returning a list of links, or a promise of one. They appear at the end of the workspace's
-menu, after its settings pages, as plain links (they're never marked as the current page). It's
+menu, after **Brands**, **Health** and **Settings**, as plain links (they're never marked as the current page). It's
 asked on each page of the workspace, so keep it fast. Return links only for the roles that should
 see them. If it throws, the error is logged and the menu shows no host links.
 
@@ -418,8 +444,10 @@ definePlugin({
     onOperateAs: (event) => activity.record(event),
   },
   start: (core) => {
+    const sessions = core.sessions;
+    if (!sessions) return; // a core older than operate-as
     support.onRequest(async ({ workspaceId, userId, agent, ticket }) => {
-      const { url, expiresAt } = await core.sessions.operateAs({
+      const { url, expiresAt } = await sessions.operateAs({
         workspaceId,
         userId,
         staff: { name: agent.name, email: agent.email },
@@ -446,7 +474,10 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
 - It needs https: over plain http it rejects, except on `localhost`, so the session's cookie never
   travels unencrypted. It also rejects when `BACKCAST_BASE_URL` isn't set. Either way nothing is
   recorded and your hook isn't called.
-- `operateAs` runs in the web app's process; in the worker it rejects.
+- `operateAs` works in the web app and in the worker alike, with the same checks and the same link:
+  the link's host comes from `BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`, so give the worker
+  the same values as the web app (the Docker Compose file does). In the worker, with `onOperateAs`
+  set, it also needs `DATABASE_SYSTEM_URL`.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.
@@ -467,7 +498,7 @@ a session can't reach them.
 **Your own pages.** The core hides your `workspaceLinks`, and the link on a read-only workspace's
 notice, while a session lasts. If your plugin serves pages or routes of its own in the web app,
 refuse anything a session mustn't reach (billing, for one) when
-`await core.sessions.current()` isn't `null`. It gives the request's session as
+`await core.sessions?.current()` returns a session. It gives the request's session as
 `{ sessionId, workspaceId, userId, staff, write, expiresAt }`, any plugin's, and `null` outside a
 request and in the worker. The session's cookie belongs to the workspace's host alone, so with
 workspace subdomains a request to the shared host (sign-in, `/api` routes there) runs as whoever
@@ -479,6 +510,104 @@ reason, mode, start, end, and the address and browser the link was opened from) 
 workspace exists. The address is the one `BACKCAST_TRUSTED_PROXY_HOPS` lets the core trust, and
 none without it. The worker checks every minute for sessions that expired or whose link went
 unused, whether or not a plugin is installed, so the record says when each one ended.
+
+## Support actions
+
+A host's support staff sometimes need to send an email again: a confirmation link that went to
+spam, or an invitation that expired. Your plugin gets `core.support` in its `start` (absent from a
+core older than this feature, so check for it). Nothing in the core calls it, and no page, route or
+API reaches it: only your plugin can, with no one signed in.
+
+```ts
+definePlugin({
+  name: "@example/support",
+  start: (core) => {
+    const support = core.support;
+    if (!support) return; // a core older than support actions
+    // Resolves to { outcome, invitationId }: keep invitationId, the one to resend next time.
+    staffTools.onResendInvitation(({ workspaceId, invitationId }) =>
+      support.resendInvitation(workspaceId, invitationId),
+    );
+    staffTools.onResendVerification(({ userId }) => support.resendVerification(userId));
+  },
+});
+```
+
+- `support.resendVerification(userId)` mails a fresh link to confirm the address of an account
+  that hasn't yet, the same email signing in sends. Earlier links keep working until they expire.
+- `support.resendInvitation(workspaceId, invitationId)` mails an open invitation again, the same
+  email inviting sends. Like inviting the address again, it replaces the invitation with a new one
+  (a new id, the same address, role and inviter) whose link works for seven days, and the earlier
+  link stops working, even if the send then fails. It resolves to `{ outcome, invitationId }`:
+  `invitationId` is the invitation to name next time, the new one once it's replaced (always after
+  `"sent"`), otherwise the one you gave, and `null` with `"not_needed"`. It also works for an
+  invitation that expired without being revoked. Once the address has joined the workspace,
+  there's nothing to send.
+
+Each sends within the same hourly limits as the app's own email: a verification email five times
+per address and 200 times for the install (`BACKCAST_VERIFICATION_EMAILS_PER_HOUR`), counted by
+your `rateLimiter` if you set one; an invitation email 20 times per workspace and 100 times for the
+install (`BACKCAST_INVITE_EMAILS_PER_HOUR`). Every resend counts, of the same invitation too. The
+outcome is one of:
+
+| Answer         | When                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"sent"`       | The email went                                                                                                                                                                          |
+| `"limited"`    | An hourly limit was reached: nothing was sent, and the invitation's link is unchanged                                                                                                   |
+| `"failed"`     | Sending failed, or something else did (the database). Logged without the link. If an invitation was replaced first, its earlier link has stopped working: resend the new `invitationId` |
+| `"not_needed"` | No account by that id waiting to confirm its address, or no open invitation by that id in that workspace (or its address has joined)                                                    |
+| `"off"`        | The install doesn't send it: email isn't set up, or sign-up doesn't confirm addresses                                                                                                   |
+
+Neither rejects in the web app: anything unexpected answers `"failed"`. Both run in the web
+app's process; in the worker they reject.
+
+## Reading data as a host
+
+A host can read some of what the core records straight from the database, connected as
+`backcast_system`, the role that sees every workspace. These helpers in `@backcast/db` are a
+contract: their names, arguments and results stay as they are, and a later release only adds to a
+result in ways that don't break a caller. Each takes `tx`, anything that can select: a Drizzle
+database or a transaction.
+
+| Helper                        | Returns                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `lastActive(tx, workspaceId)` | `{ userId, lastActiveAt }[]`: each member and when they last used it           |
+| `signupSource(tx, userId)`    | `{ utm_source?, utm_medium?, utm_campaign? }`, or `null`: where they came from |
+
+Connected as `backcast_system`, a helper sees every workspace, so the `workspaceId` you pass is what
+keeps another workspace's rows out. Nothing else in the database is a contract: tables and columns
+may change in any release.
+
+### lastActive
+
+When each member last used the workspace: a signed-in page load, server action or API call,
+written at most once an hour per person. `null` means not since the core began recording it. API
+key calls and share-link views never count, since neither is a person.
+
+### signupSource
+
+Where a person's sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign`
+on the sign-up page's URL (`/sign-up?utm_source=newsletter`). Only those three keys are kept, each
+a non-empty string of at most 200 characters, and a key without a value is left out. It's `null`
+when the URL had none of them, for anyone who signed up before it was recorded, and for an unknown
+`userId`.
+
+A sign-up through Google or Microsoft carries it too: the sign-up page keeps the parameters in a
+short-lived cookie (`backcast_signup_source`, an hour) that comes back with the provider's
+redirect, and is cleared once the account is made. The first visit with parameters wins: a later
+one in the same browser doesn't replace them, and signing in again later changes nothing.
+
+The app shows it nowhere. You can also select the column yourself (`users.signup_source`, `jsonb`),
+but the helper is the contract.
+
+```ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { signupSource } from "@backcast/db";
+
+const db = drizzle(systemPool); // a pg.Pool connected as backcast_system
+const source = await signupSource(db, userId);
+// { utm_source: "newsletter", utm_campaign: "spring" }, or null
+```
 
 ## Session check for a host's pages
 

@@ -9,21 +9,22 @@ platform side step by step, and what to do when it stops syncing.
 
 ## Every connector
 
-| Connector                                       | Reads                                       | Status    | What you need to connect it                                   |
-| ----------------------------------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------- |
-| [Shopify](./shopify.mdx)                        | Orders, sales, discounts and returns        | Available | A Shopify app, made in Shopify's Dev Dashboard                |
-| [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram       | Available | A Meta app (sign-in), or a system user token (paste)          |
-| [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more       | Available | A Google client with Google Ads API access                    |
-| [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events and revenue  | Available | A Google client                                               |
-| [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries | Available | A Google client                                               |
-| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping            | Available | A Google client, registered with the Merchant API once        |
-| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                 | Available | A Google client                                               |
-| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                       | Available | A TikTok app, approved by TikTok                              |
-| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                  | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
-| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV         | Available | An API profile's email and secret key (paste). No app.        |
-| [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows     | Available | A private API key (paste). No app.                            |
-| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                      | Available | A service key or private app token (paste). No app.           |
-| [CSV file](./csv.mdx)                           | Anything you can export to a file           | Available | Nothing for a public link; a header for a file behind a login |
+| Connector                                       | Reads                                                                  | Status    | What you need to connect it                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------- | --------- | ------------------------------------------------------------- |
+| [Shopify](./shopify.mdx)                        | Orders, sales, returns, products and customers                         | Available | A Shopify app, made in Shopify's Dev Dashboard                |
+| [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram                                  | Available | A Meta app (sign-in), or a system user token (paste)          |
+| [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more                                  | Available | A Google client with Google Ads API access                    |
+| [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events, revenue, items and users               | Available | A Google client                                               |
+| [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries                            | Available | A Google client                                               |
+| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping, by product                           | Available | A Google client, registered with the Merchant API once        |
+| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                                            | Available | A Google client                                               |
+| [YouTube](./youtube.mdx)                        | A channel's organic views, watch time, traffic sources and subscribers | Available | A Google client                                               |
+| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                                                  | Available | A TikTok app, approved by TikTok                              |
+| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                                             | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
+| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV, by campaign and ad group          | Available | An API profile's email and secret key (paste). No app.        |
+| [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows                                | Available | A Klaviyo app (sign-in), or a private API key (paste)         |
+| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                 | Available | A service key or private app token (paste). No app.           |
+| [CSV file](./csv.mdx)                           | Anything you can export to a file                                      | Available | Nothing for a public link; a header for a file behind a login |
 
 A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
 connector, and every brand, once the project has each API turned on: see
@@ -37,7 +38,7 @@ yourself, see [Write a connector](./write-a-connector.mdx).
 Four things fit together. Knowing them makes every connector's page shorter.
 
 - **Apps** belong to the workspace. An app is your own developer app on a platform (a Google
-  client, a Meta app, a Shopify app, a TikTok app or a LinkedIn app) that people sign in through. Owners and admins
+  client, a Meta app, a Shopify app, a TikTok app, a LinkedIn app or a Klaviyo app) that people sign in through. Owners and admins
   add them under **Settings**, **Apps** in the workspace's menu. A workspace can have any number of each: one app
   for every brand, one for each brand, or both. See [Add platform apps](../how-to/add-platform-apps.mdx).
 - **Logins** belong to the workspace too. A login is one person's grant on a platform (a Google
@@ -52,8 +53,7 @@ Four things fit together. Knowing them makes every connector's page shorter.
 So connecting an account for a brand goes like this:
 
 1. **Once per workspace,** add the platform's app under **Apps**, if you want people to sign in
-   rather than paste credentials. Klaviyo, Choozle, HubSpot and CSV files have no app: you always
-   paste.
+   rather than paste credentials. Choozle, HubSpot and CSV files have no app: you always paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.
 3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or
@@ -88,7 +88,7 @@ state means, and how to pause, backfill or remove one.
   permission allows changes (Google Ads and Merchant Center).
 - **Pinned API versions.** Each connector records the platform API version it's tested against and
   when that version is retired. CI warns 90 days before.
-- **Same rules everywhere.** The runner plans sync windows, retries, rate limits, token refresh and
+- **Same rules everywhere.** The runner plans sync windows, retries after errors and rate limits, token refresh and
   restatement, so every source behaves the same way.
 - **Credentials stay encrypted.** They're stored with a key per workspace, never logged and never
   sent back to the browser.
@@ -97,16 +97,21 @@ state means, and how to pause, backfill or remove one.
 
 ## When a connection stops syncing
 
-A connection's card shows its state in a word, and its last error in one of a few fixed sentences.
-They mean the same thing on every platform:
+A connection's card shows its state in a word: **Syncing**, **Not synced yet**, **Paused**,
+**Needs a login**, **Failing** or **Waiting for quota**. When a stream's last sync failed, the card
+also shows why, in one of a few fixed sentences. They mean the same thing on every platform:
 
-| What the card says                                                                    | What happened                                                                                                                                                 | What to do                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Needs a login**, "No login could reach the account. Sign in to the platform again." | The platform stopped accepting the login: it expired, was revoked, or lost a permission.                                                                      | Add a connection for the same platform and sign in again as the same user, or paste that user's new credentials: every connection the login serves resumes. A new Klaviyo key or Shopify token makes a new login, which fixes only this connection. |
-| **Failing**, "The login no longer has access to this account."                        | The platform refused every login linked to the connection for this account: its access was removed or narrowed. The logins keep syncing their other accounts. | Give the user access to the account again on the platform, and it's tried again within a day, or connect the account through a login that can read it. Signing in again as the same user doesn't help until access is back.                         |
-| "The platform didn't answer after several tries. It's tried again later."             | An outage, a timeout, or a rate limit that didn't clear.                                                                                                      | Nothing: Backcast keeps retrying, waiting longer each time.                                                                                                                                                                                         |
-| "The platform refused the request."                                                   | A setup problem no retry fixes: an API turned off, an app missing a permission, a closed account.                                                             | See the connector's page for that platform's usual causes.                                                                                                                                                                                          |
-| **Waiting for quota**                                                                 | The platform's allowance ran out, for the account or for every login that can reach it (such as a Meta user's own call limit).                                | Nothing: syncing resumes when it resets.                                                                                                                                                                                                            |
+| What the card says                                                                                                                       | What happened                                                                                                                                                      | What to do                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**, "No login could reach the account. Sign in to the platform again."                                                    | The platform stopped accepting the login: it expired, was revoked, or lost a permission.                                                                           | Add a connection for the same platform and sign in again as the same user, or paste that user's new credentials: every connection the login serves resumes. A new Klaviyo key or Shopify token makes a new login, which fixes only this connection. |
+| **Failing**, "The login no longer has access to this account."                                                                           | The platform refused every login linked to the connection for this account: its access was removed or narrowed. The logins keep syncing their other accounts.      | Give the user access to the account again on the platform, and it's tried again within a day, or connect the account through a login that can read it. Signing in again as the same user doesn't help until access is back.                         |
+| "The platform didn't answer after several tries. It's tried again later."                                                                | An outage, a timeout, or a rate limit that didn't clear.                                                                                                           | Nothing: Backcast keeps retrying, waiting longer each time.                                                                                                                                                                                         |
+| "The platform refused the request."                                                                                                      | A setup problem no retry fixes: an API turned off, an app missing a permission, a closed account.                                                                  | See the connector's page for that platform's usual causes.                                                                                                                                                                                          |
+| **Waiting for quota**                                                                                                                    | The platform's allowance ran out, for the account or for every login that can reach it (such as a Meta user's own call limit).                                     | Nothing: syncing resumes when it resets.                                                                                                                                                                                                            |
+| "A re-read returned far fewer rows than are stored, so it was held back for review."                                                     | A sync read none, or less than half, of the rows Backcast already holds for those days. A broken read is more likely than data vanishing, so nothing was replaced. | Check the account on the platform. Each sync reads again and loads the rows if they come back. If the platform really holds less now, [open an issue](https://github.com/Backcast-HQ/backcast/issues/new).                                          |
+| "The platform sent data Backcast couldn't accept."                                                                                       | The platform's answer didn't fit what the connector expects, such as after a change to its API.                                                                    | Nothing to fix on the platform. If it lasts more than a day, [open an issue](https://github.com/Backcast-HQ/backcast/issues/new).                                                                                                                   |
+| "The data arrived but couldn't be loaded for reports."                                                                                   | The rows were read and kept, but loading them into the report tables failed.                                                                                       | Nothing: the next sync loads the same days again. If it lasts, [open an issue](https://github.com/Backcast-HQ/backcast/issues/new).                                                                                                                 |
+| "The connection's settings don't suit this platform.", "The account's time zone isn't known yet." or "Something went wrong in the sync." | The connection's saved settings no longer fit the connector, it has no time zone recorded, or an error Backcast doesn't classify.                                  | Nothing to fix on the platform. If it lasts more than a day, [open an issue](https://github.com/Backcast-HQ/backcast/issues/new).                                                                                                                   |
 
 When connecting fails, the page says so in words of its own too, such as "Shopify refused these
 credentials" or "These credentials work, but Google Ads won't let them read that account". Each

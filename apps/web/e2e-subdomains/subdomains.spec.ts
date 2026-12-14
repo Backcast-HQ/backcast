@@ -56,6 +56,11 @@ async function signUpOrIn(page: Page): Promise<void> {
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(signedIn).toBeAttached();
   }
+  // Past the first-login walkthrough (e2e/walkthrough.spec.ts covers it), so it never covers the
+  // pages these specs use.
+  await asSystem((client) =>
+    client.query("update users set walkthrough_seen_at = now() where email = $1", [OWNER.email]),
+  );
 }
 
 /** Makes acme, as the owner's, in a context of its own. */

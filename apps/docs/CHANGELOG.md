@@ -1,5 +1,23 @@
 # @backcast/docs
 
+## 0.13.0
+
+### Patch Changes
+
+- 1993eb6: The docs were checked against the app and corrected throughout: the home, get-started, concepts, develop, connector and how-to pages. The get-started pages cover checking out a release and pinning its image, the `major.minor` image tag, creating the first account, the demo and the walkthrough, quick start options, the update notice's buttons, each platform's access to revoke on uninstall, and the next version's upgrade notes. The freshness page explains complete-through days and how reports stop at them, the warehouse page no longer describes the unbuilt `agg` schema, and the data model, plugins and roadmap pages are corrected.
+- 4c60cc6: The docs show screenshots of Backcast from the demo workspace, in the reader's light or dark theme and at phone or desktop width, on the reports, connections, targets, engagements, efforts, members and assistant pages.
+- 19a46a5: A field's rule can match when any of its conditions is true, not only all of them, and can hold a group of conditions that combines its own way, such as "platform is Google Ads, and the name contains brand or search". Rules saved before keep matching as they did.
+- 08229ec: Google Ads no longer uses developer tokens, which Google retired on September 9, 2026. Backcast never sends one, even from a login saved with one, and the connector's credentials no longer include one. Migration 0069 deletes the developer tokens still stored under Apps and makes every platform app's client ID required; the Apps page no longer lists developer tokens.
+
+  Google Ads access now comes from the access level of the Google Cloud project behind your Google client. A project with only Test access (`CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`) now fails with a message saying the project needs Explorer, Basic or Standard access, with a link to Google's access levels page, and connecting through such a project says so instead of listing no accounts. The Add a Google client dialog and the docs explain access levels per Cloud project.
+
+- 5e0337c: Owners and admins see when each member was last active on the Members page, such as "Active 3 days ago" or "Not active yet" (migration 0060). A member's own signed-in page loads, actions and assistant questions count, recorded at most once an hour per person and workspace, in the background so it never slows or fails a request. API keys, share link views and anyone operating as the member don't count.
+
+  A host plugin can read the same times for daily and monthly active users with `lastActive(tx, workspaceId)` from `@backcast/db`, as `backcast_system`. Its signature is kept stable, like the migration exports.
+
+- 7bb4a87: The docs have a metric reference, generated from the metric catalog by `pnpm metric-docs`: every metric's key, unit, default direction, how it's calculated, the connectors that feed it, the dimensions it splits by and its caveats, grouped by area. A test fails when the committed pages differ from what the catalog generates.
+- 483bf48: The docs and the app are written in US English throughout ("organize", "color", "behavior"), and a lint check keeps British spellings out.
+
 ## 0.12.0
 
 No changes in this release.

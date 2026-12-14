@@ -47,6 +47,22 @@ Under the toggle, signed-in pages show the running version in muted mono, "Backc
 "Backcast dev", linking that release on GitHub or the releases list (`versionLink` in
 `lib/version.ts`, from `BACKCAST_VERSION` as `/api/health` reads it). Share links don't.
 
+## The walkthrough
+
+A workspace's pages carry the first-login walkthrough (issue #185, `components/walkthrough.tsx`): a
+modal `<dialog>` of a few short steps on how Backcast works. It opens by itself on someone's first
+visit to any workspace, the demo included, once: closing it (Skip, Close, Escape, the backdrop or
+Done on the last step) calls `walkthroughDone`, which sets `users.walkthrough_seen_at` (migration 0055) on their own row. **How Backcast works** in the account menu opens it again. It isn't on the
+workspace list or share links. In a session as a member (ADR 0030) it never opens by itself, and
+`walkthroughDone` writes nothing.
+
+The steps are one typed list, `WALKTHROUGH_STEPS` in `lib/walkthrough.ts`. A feature that ships adds
+its step there, with `roles` or a `feature` (added to `WalkthroughFeature`, and turned on in
+`walkthroughFeatures`) when not everyone has it. Keep each to two sentences. Next keeps focus as the
+steps change, which a polite live region reads out; arrow keys move too.
+`e2e/walkthrough.spec.ts` signs someone new up from an invitation to the demo:
+`docs/screenshots/walkthrough-*`.
+
 ## A brand's theme
 
 A brand can have an accent color (ADR 0029, `brands.accent_color`, migration 0057), chosen in its
@@ -603,6 +619,11 @@ project ticks its own accounts and removes those connections after each test. Sc
 `docs/screenshots/connect-pick-*`, `docs/screenshots/connect-tiktok-*`,
 `docs/screenshots/connect-linkedin-*` and `docs/screenshots/connect-choozle-*`.
 
+The YouTube spec runs against `e2e/fake-youtube.mjs`, loaded the same way. It stands in for the
+YouTube Data and Analytics APIs. Each project's refresh token owns one invented channel, since a
+YouTube grant is one channel. Each project connects its own channel and removes it afterward.
+Screens: `docs/screenshots/youtube-pick-*`.
+
 **Choozle** pastes an API profile's email (a plain input) and secret key (a password input), with
 no sign-in to offer: Choozle has no OAuth. The login is keyed by the email (`identityKey`, lower
 case) and named "Choozle (<email>)" (`loginLabel`), as one profile usually reaches many accounts;
@@ -785,6 +806,32 @@ The specs read the demo year, which ends on 2026-11-30, so the app's "today" is 
 2026-12-15 while they run: `BACKCAST_E2E_NOW`, read by `lib/clock.ts` and ignored by production
 builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
 start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
+
+The docs site (apps/docs) shows screenshots of its own, apart from `docs/screenshots`:
+`apps/docs/public/screenshots/<name>-<desktop|phone>-<light|dark>.png`, named in
+`e2e/docs-shots.ts`. `e2e/docs-screenshots.spec.ts` takes them from the demo workspace, the first
+screenful of each page at 1280 x 800 and 375 x 812, in the browser's light and dark settings, and
+writes each as a palette PNG. It runs only with its own config, never in the PR browser checks:
+`pnpm --filter @backcast/web e2e:docs` (`playwright.docs.config.ts`), with the same database setup
+as above. A prepare step adds what the pictures show beyond the demo (an engagement with targets, a
+published Monthly report, sync times pinned to the morning of the pinned "today"), the assistant's
+picture sets the AI settings to a stand-in model (`local-model` in `e2e/fake-openai.ts`), and a
+teardown takes out the engagement, the report, the AI settings and the assistant's conversations
+(the sync times stay pinned until the demo is loaded again). Take them on a freshly loaded demo
+database, as CI does: on one the other specs have used, their fixtures show in the pictures. A run
+stopped before its teardown leaves the docs engagement's targets on the Overview; run it again, or
+call `removeDocsFixtures`, to clear them. To add a screen, add its name to `DOCS_SHOTS`
+and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
+the list names. The Docs screenshots workflow
+(`.github/workflows/docs-screenshots.yml`) takes them again after each release, weekly and by hand,
+on a fresh database; `e2e/docs-shots-diff.ts` puts back every picture in which no more than 25
+pixels changed by more than a shade, fewer than a digit of text, and when any is left changed the
+workflow opens or updates a "docs: refresh screenshots" PR from `bot/docs-screenshots` (no
+changeset: CI skips that check for it, as for the roadmap PR). The job that runs the app has only
+read access; a second job, with no install, pushes the branch and opens the PR. An MDX page shows one with `<Screenshot name="overview" alt="…" />`
+(`apps/docs/components/screenshot.tsx`): the light or dark shot to match the reader's theme, the
+phone shot below 640 px. The alt text says what the picture shows; `apps/docs/test/screenshot.test.ts`
+checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium

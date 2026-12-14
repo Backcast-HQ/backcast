@@ -56,6 +56,15 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     fullAccessReason:
       "The Merchant API has no read-only permission, so it asks for full access to Merchant Center but never changes anything.",
   },
+  // A YouTube grant is one channel, picked on Google's consent screen (a Brand Account's).
+  youtube: {
+    family: "google",
+    scopes: [
+      "openid",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ],
+  },
   sheets: {
     family: "google",
     scopes: ["openid", "https://www.googleapis.com/auth/spreadsheets.readonly"],

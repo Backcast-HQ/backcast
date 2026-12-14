@@ -8,6 +8,8 @@ export {
 } from "./migrate.ts";
 export * from "./schema/index.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
+export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,
   canKeepKey,
@@ -207,6 +209,12 @@ export {
   type OperateAsStore,
   type StartedOperateAs,
 } from "./operate-as.ts";
+export {
+  beginOperateAs,
+  operateAsEvent,
+  OperateAsHookError,
+  type BeginOperateAsDeps,
+} from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
@@ -225,6 +233,7 @@ export {
 } from "./shopify-logins.ts";
 export {
   advisoryLock,
+  DEMO_LOAD_LOCK_KEY,
   RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
@@ -269,7 +278,10 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
+  type InvitationToResend,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,

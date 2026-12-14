@@ -33,16 +33,20 @@ newest version, and the newest one that fixes security issues, in the database.
   no version, no ID, no workspace data, and a generic `User-Agent`. GitHub sees the server's
   address, as with any request.
 - **In the app:** owners and admins see a notice above their workspace's pages, "Backcast 0.13.0
-  is available. You're on 0.12.0.", with links to the release notes and this guide. Dismiss it and
-  it stays away until the next version. Members never see it.
+  is available. You're on 0.12.0.", with links to the release notes and this guide. **Dismiss**
+  it and it stays away in that browser until the next version. Members never see it, and an image built from a
+  checkout, which reports its version as `dev`, never shows it.
 - **Security releases:** a release whose notes are marked as fixing security issues counts as one.
-  When one is newer than the version you run, the notice becomes a warning that can only be put
-  off until the next day, and every workspace owner gets one email about it, if
+  When one is newer than the version you run, the notice becomes a warning, "Security release:
+  upgrade Backcast to 0.13.0.", that **Remind me tomorrow** puts off for a day in that browser, and every
+  workspace owner gets one email about it, if
   [email is set up](./self-hosting.mdx#send-email). The check reads the newest 100 releases.
 - **When it fails:** if GitHub can't be reached, the check tries again the next day. Nothing is
   shown and nothing else is affected.
 - **Turning it off:** set `BACKCAST_UPDATE_CHECK=off`, for an air-gapped install or if you'd rather watch
-  [GitHub releases](https://github.com/Backcast-HQ/backcast/releases) yourself.
+  [GitHub releases](https://github.com/Backcast-HQ/backcast/releases) yourself. Compose passes it
+  to the web app and the worker; with it off, the worker never asks and the app shows no notice.
+  Any value but `on` or `off` stops the worker starting.
 
 ## Before you upgrade
 
@@ -74,6 +78,9 @@ Run a version you chose, such as `ghcr.io/backcast-hq/backcast:0.9.0`, not `:lat
 moves to each new release as it's published, so any `docker compose pull`, or a server rebuilt
 from scratch, can upgrade you without warning, past versions whose notes you haven't read. With an
 exact tag, an upgrade happens only when you change it.
+
+Each release is also published as `major.minor`, such as `:0.12`, which moves to that minor
+version's patch releases only. Patches never need action from you, so it's a safe middle ground.
 
 </Step>
 </Steps>

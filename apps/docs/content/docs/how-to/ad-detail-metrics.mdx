@@ -17,13 +17,15 @@ platforms is no data, not zero.
 | **ThruPlays**             | Plays to the end, or of at least 15 seconds.          |        | Yes  |        |          |
 | **Video watched to 25%**  | Plays that reached a quarter of the video, and so on. | Yes    | Yes  | Yes    | Yes      |
 | **Video completions**     | Plays that reached the end.                           | Yes    | Yes  | Yes    | Yes      |
-| **Video view rate**       | Video views as a share of impressions.                |        |      |        |          |
-| **Video completion rate** | Video completions as a share of impressions.          |        |      |        |          |
-| **Cost per ThruPlay**     | Spend divided by ThruPlays. Lower is better.          |        |      |        |          |
+| **Video view rate**       | Video views as a share of impressions.                | Yes    | Yes  | Yes    | Yes      |
+| **Video completion rate** | Video completions as a share of impressions.          | Yes    | Yes  | Yes    | Yes      |
+| **Cost per ThruPlay**     | Spend divided by ThruPlays. Lower is better.          |        | Yes  |        |          |
 
-Platforms count a view differently: a Google view is 30 seconds (or the whole ad, if shorter) or
-an interaction, a Meta video play is 3 seconds, and a TikTok play is a start. A total that adds up
-two platforms adds up different things.
+Video view rate reads **Video views**, which each platform counts its own way: a Google view is
+30 seconds (or the whole ad, if shorter) or an interaction, a Meta view is a play of 3 seconds,
+and a TikTok view is a play starting (see [Paid engagement](./paid-engagement.mdx)). A total that
+adds up two platforms adds up different things. Google Ads reports video only on Video, Demand
+Gen, Display and Performance Max campaigns.
 
 Google reports how far people watched as shares of impressions, not counts. Backcast keeps each
 share times the impressions, so Google's watched-to figures can be fractions, and a share over any
