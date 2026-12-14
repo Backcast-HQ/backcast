@@ -10,6 +10,7 @@
     "./email": "./src/email.ts",
     "./fields": "./src/fields.ts",
     "./query": "./src/query.ts",
+    "./signup-source": "./src/signup-source.ts",
     "./updates": "./src/updates.ts"
   },
   "scripts": {

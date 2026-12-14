@@ -384,6 +384,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db

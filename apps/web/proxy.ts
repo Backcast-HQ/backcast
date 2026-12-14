@@ -1,3 +1,9 @@
+import {
+  SIGNUP_SOURCE_COOKIE,
+  SIGNUP_SOURCE_COOKIE_SECONDS,
+  signupSourceCookieValue,
+  signupSourceFromParams,
+} from "@backcast/core/signup-source";
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInUrl } from "./lib/auth-messages.ts";
@@ -71,6 +77,29 @@ function sharedPage(request: NextRequest) {
 }
 
 /**
+ * The sign-up page: when its URL carries UTM parameters, they're kept in a short-lived cookie, so
+ * the account remembers where its sign-up came from (users.signup_source) whether it's made with a
+ * password or through Google's or Microsoft's round trip. @backcast/auth reads the cookie as the
+ * account is made, and clears it. First touch: a cookie already set is left as it is.
+ */
+function signUpPage(request: NextRequest) {
+  const res = NextResponse.next();
+  if (request.cookies.has(SIGNUP_SOURCE_COOKIE)) return res;
+  const source = signupSourceFromParams(request.nextUrl.searchParams);
+  if (!source) return res;
+  res.cookies.set(SIGNUP_SOURCE_COOKIE, signupSourceCookieValue(source), {
+    path: "/",
+    maxAge: SIGNUP_SOURCE_COOKIE_SECONDS,
+    httpOnly: true,
+    // Lax, so it comes back on the provider's redirect to the callback.
+    sameSite: "lax",
+    // As the session cookie is: Secure when the app's public address is https.
+    secure: (process.env.BACKCAST_BASE_URL ?? request.url).startsWith("https://"),
+  });
+  return res;
+}
+
+/**
  * An optimistic check, so someone signed out who opens a deep link signs in and comes back to it.
  * It only looks for the session cookie; pages and actions check the session itself (requireUser).
  * It also passes the requested path on, so requireUser can send an expired session back to it.
@@ -92,6 +121,7 @@ export function proxy(request: NextRequest) {
   }
   const { pathname, search } = request.nextUrl;
   if (SHARED_PAGE.test(pathname)) return sharedPage(request);
+  if (pathname === "/sign-up") return signUpPage(request);
   if (OPEN.test(pathname)) return NextResponse.next();
   return signedIn(request, `${pathname}${search}`, null, publicUrl("/", request.url));
 }

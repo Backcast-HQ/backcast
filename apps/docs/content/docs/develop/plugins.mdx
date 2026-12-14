@@ -482,6 +482,54 @@ workspace exists. The address is the one `BACKCAST_TRUSTED_PROXY_HOPS` lets the 
 none without it. The worker checks every minute for sessions that expired or whose link went
 unused, whether or not a plugin is installed, so the record says when each one ended.
 
+## Reading data as a host
+
+A host can read some of what the core records straight from the database, connected as
+`backcast_system`, the role that sees every workspace. These helpers in `@backcast/db` are a
+contract: their names, arguments and results stay as they are, and a later release only adds to a
+result in ways that don't break a caller. Each takes `tx`, anything that can select: a Drizzle
+database or a transaction.
+
+| Helper                        | Returns                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `lastActive(tx, workspaceId)` | `{ userId, lastActiveAt }[]`: each member and when they last used it           |
+| `signupSource(tx, userId)`    | `{ utm_source?, utm_medium?, utm_campaign? }`, or `null`: where they came from |
+
+Connected as `backcast_system`, a helper sees every workspace, so the `workspaceId` you pass is what
+keeps another workspace's rows out. Nothing else in the database is a contract: tables and columns
+may change in any release.
+
+### lastActive
+
+When each member last used the workspace: a signed-in page load, server action or API call,
+written at most once an hour per person. `null` means not since the core began recording it. API
+key calls and share-link views never count, since neither is a person.
+
+### signupSource
+
+Where a person's sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign`
+on the sign-up page's URL (`/sign-up?utm_source=newsletter`). Only those three keys are kept, each
+a non-empty string of at most 200 characters, and a key without a value is left out. It's `null`
+when the URL had none of them, for anyone who signed up before it was recorded, and for an unknown
+`userId`.
+
+A sign-up through Google or Microsoft carries it too: the sign-up page keeps the parameters in a
+short-lived cookie (`backcast_signup_source`, an hour) that comes back with the provider's
+redirect, and is cleared once the account is made. The first visit with parameters wins: a later
+one in the same browser doesn't replace them, and signing in again later changes nothing.
+
+The app shows it nowhere. You can also select the column yourself (`users.signup_source`, `jsonb`),
+but the helper is the contract.
+
+```ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { signupSource } from "@backcast/db";
+
+const db = drizzle(systemPool); // a pg.Pool connected as backcast_system
+const source = await signupSource(db, userId);
+// { utm_source: "newsletter", utm_campaign: "spring" }, or null
+```
+
 ## Session check for a host's pages
 
 A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
