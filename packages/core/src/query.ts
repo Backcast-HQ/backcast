@@ -94,8 +94,18 @@ export const BUILT_IN_DIMENSIONS = [
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
 export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
+/**
+ * Breakdowns of sourced metric keys only (ADR 0042): `connection` is the account, store, property
+ * or sheet a sourced metric's rows came from, by its connection id. With bare keys the name is
+ * read as a custom dimension's key, as it always was.
+ */
+export const SOURCE_DIMENSIONS = ["connection"] as const;
 /** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
-export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
+export const DimensionKey = z.union([
+  z.enum(BUILT_IN_DIMENSIONS),
+  z.enum(SOURCE_DIMENSIONS),
+  FieldKey,
+]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
 /** The longest value a filter takes: a page or landing page can be up to 500 characters (ADR 0033). */
@@ -159,7 +169,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([
@@ -299,6 +309,16 @@ export const QueryWarning = z.discriminatedUnion("code", [
     removed_before: Day,
   }),
   /**
+   * A bare metric key (no `@<source>`) adds up every source the brand has for it. Backcast is
+   * moving to metrics that each read one source (ADR 0042), and will refuse bare keys: `sources`
+   * are the sourced keys the brand has for this one.
+   */
+  z.object({
+    code: z.literal("source_required"),
+    metric: z.string(),
+    sources: z.array(z.string()),
+  }),
+  /**
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */
@@ -324,6 +344,17 @@ export const CustomMetricSources = z.object({
   ),
 });
 export type CustomMetricSources = z.infer<typeof CustomMetricSources>;
+
+/** A source a response read (ADR 0042): a platform, or for a sheet or file its connection. */
+export const QuerySource = z.object({
+  /** What follows `@` in a sourced key: a provider such as `meta-ads`, or a connection's id. */
+  key: z.string(),
+  /** The platform's name, or the sheet's or file's connection's. */
+  name: z.string(),
+  /** The brand's connections in reports of this source that the answer read, by name. */
+  connections: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type QuerySource = z.infer<typeof QuerySource>;
 
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
@@ -377,6 +408,11 @@ export const QueryResponse = z.object({
     custom_metrics: z.array(CustomMetricSources).optional().meta({
       description:
         "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
+    }),
+    /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
+    sources: z.array(QuerySource).optional().meta({
+      description:
+        "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
     }),
   }),
 });

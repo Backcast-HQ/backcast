@@ -10,6 +10,7 @@ import {
   QueryRequest,
   QueryResponse,
   QueryRow,
+  QuerySource,
   QueryWarning,
 } from "./query.ts";
 
@@ -20,6 +21,7 @@ const RESPONSES = {
   QueryRow,
   QueryWarning,
   CustomMetricSources,
+  QuerySource,
   ApiError,
 } as const;
 
