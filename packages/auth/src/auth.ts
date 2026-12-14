@@ -1,10 +1,12 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createEmailVerificationToken } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { SIGNUP_SOURCE_COOKIE, signupSourceFromCookieHeader } from "@backcast/core/signup-source";
 import {
   advisoryLock,
   guardedPool,
   hashInvitationToken,
+  recordSignupSource,
   SIGN_UP_LOCK_KEY,
   type HeldLock,
 } from "@backcast/db";
@@ -77,6 +79,8 @@ export interface EmailVerificationConfig {
   /** How long a link works, in seconds. Default: a day. */
   expiresIn?: number;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How long an emailed verification link works by default: a day. */
 export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
@@ -379,14 +383,67 @@ export function createAuth(config: AuthConfig) {
             if (!scope.lock.held) throw new Error("lost the sign-up lock");
             return { data: { ...user, email } };
           },
+          // Where the sign-up came from (users.signup_source): the UTM parameters the web app's
+          // sign-up page put in a short-lived cookie, which rides along on a password sign-up's
+          // request and on Google's or Microsoft's callback alike. Written once the account
+          // exists; a failed write is logged and never fails the sign-up.
+          after: async (user, context) => {
+            const source = signupSourceFromCookieHeader(context?.headers?.get("cookie"));
+            if (!source) return;
+            try {
+              await recordSignupSource(pool, user.id, source);
+            } catch (error) {
+              console.warn(
+                "sign-up source not recorded:",
+                error instanceof Error ? error.name : "unknown",
+              );
+            }
+            // Spent: a second account made in this browser later starts without it.
+            try {
+              context?.setCookie(SIGNUP_SOURCE_COOKIE, "", { path: "/", maxAge: 0 });
+            } catch {
+              // No response to set it on (a call without one): it expires on its own.
+            }
+          },
         },
       },
     },
   });
 
+  /**
+   * A fresh verification link for an account that hasn't confirmed its address, the same link
+   * signing in would mail, with where it lands after (`callbackURL`, a path on `baseURL`). Null
+   * when verification is off, or the account doesn't exist or has confirmed already. It mails
+   * nothing: the caller sends it, within its own limits.
+   */
+  async function verificationLink(
+    userId: string,
+    callbackURL = "/",
+  ): Promise<{ email: string; name: string; url: string } | null> {
+    if (!verification || !UUID.test(userId)) return null;
+    const { rows } = await pool.query<{ email: string; name: string | null }>(
+      "select email, name from users where id = $1::uuid and not email_verified",
+      [userId],
+    );
+    const user = rows[0];
+    if (!user) return null;
+    // As Better Auth's own sendVerificationEmailFn builds it, so its verify-email route takes it.
+    const token = await createEmailVerificationToken(
+      config.secret,
+      user.email,
+      undefined,
+      verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
+      { userId },
+    );
+    const base = `${config.baseURL.replace(/\/+$/, "")}/api/auth`;
+    const url = `${base}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
+    return { email: user.email, name: user.name ?? "", url };
+  }
+
   return {
     auth,
     serializeSignUp,
+    verificationLink,
     close: async () => {
       await Promise.all([pool.end(), signUpLock.close()]);
     },

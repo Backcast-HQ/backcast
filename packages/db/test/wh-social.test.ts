@@ -1,4 +1,4 @@
-// Organic social (migration 0071, ADR 0022): tenant isolation on all five tables, nulls kept as no
+// Organic social (migrations 0071 and 0072, ADR 0022): tenant isolation on all six tables, nulls kept as no
 // data, `(other)` folded and allowed below zero, the checks on everything else, restatement by
 // delete and insert only, and the cascade when a connection goes.
 import { randomUUID } from "node:crypto";
@@ -15,6 +15,7 @@ import {
   socialAccountSnapshot,
   socialPostDaily,
   socialPosts,
+  socialTrafficDaily,
   workspaces,
   type Connection,
 } from "../src/index.ts";
@@ -63,6 +64,20 @@ const post = (ws: string, over: Partial<typeof socialPostDaily.$inferInsert> = {
   sourceTz: TZ,
   videoViews: 900,
   watchMinutes: "2000",
+  runId: run,
+  ...over,
+});
+
+const traffic = (ws: string, over: Partial<typeof socialTrafficDaily.$inferInsert> = {}) => ({
+  workspaceId: ws,
+  connectionId: yt[ws] ?? "",
+  date: "2026-03-02",
+  accountId: CHANNEL,
+  trafficSource: "yt_search",
+  contentType: "video",
+  sourceTz: TZ,
+  videoViews: 700,
+  watchMinutes: "2100.5",
   runId: run,
   ...over,
 });
@@ -117,6 +132,7 @@ describe.runIf(adminUrl)("wh organic social", () => {
           "wh.social_account_daily",
           "wh.social_post_daily",
           "wh.social_account_snapshot",
+          "wh.social_traffic_daily",
         ]) {
           await tx.execute(
             sql`select ensure_month_partitions(${t}::regclass, '2026-03-01', '2026-04-30')`,
@@ -147,6 +163,9 @@ describe.runIf(adminUrl)("wh organic social", () => {
             post(ws, { postId: "(other)", folded: true, videoViews: 300, watchMinutes: "1456.5" }),
           ]);
         await tx.insert(socialAccountSnapshot).values(snapshot(ws));
+        await tx
+          .insert(socialTrafficDaily)
+          .values([traffic(ws), traffic(ws, { trafficSource: "suggested", contentType: "short" })]);
       });
     }
   });
@@ -163,6 +182,7 @@ describe.runIf(adminUrl)("wh organic social", () => {
     socialAccountDaily,
     socialPostDaily,
     socialAccountSnapshot,
+    socialTrafficDaily,
   ] as const;
 
   it("shows a workspace only its own rows, and nothing with no workspace set", async () => {
@@ -178,6 +198,7 @@ describe.runIf(adminUrl)("wh organic social", () => {
       "social_account_daily",
       "social_post_daily",
       "social_account_snapshot",
+      "social_traffic_daily",
     ]) {
       expect((await raw.query(`select * from wh.${name}`)).rows).toEqual([]);
     }
@@ -340,8 +361,33 @@ describe.runIf(adminUrl)("wh organic social", () => {
     }
   });
 
+  it("checks a traffic row's source, content type and counts", async () => {
+    const day = { date: "2026-03-05" };
+    expect(
+      await asA((tx) => tx.insert(socialTrafficDaily).values(traffic(A, day))),
+    ).toBeUndefined();
+    for (const bad of [
+      { trafficSource: "YT_SEARCH" },
+      { trafficSource: "" },
+      { contentType: "Shorts" },
+      { videoViews: -1 },
+      { watchMinutes: "-0.5" },
+    ]) {
+      expect(
+        (await asA((tx) => tx.insert(socialTrafficDaily).values(traffic(A, { ...day, ...bad }))))
+          ?.code,
+        JSON.stringify(bad),
+      ).toBe("23514");
+    }
+  });
+
   it("restates facts by delete and insert: the app can't update them", async () => {
-    for (const name of ["social_account_daily", "social_post_daily", "social_account_snapshot"]) {
+    for (const name of [
+      "social_account_daily",
+      "social_post_daily",
+      "social_account_snapshot",
+      "social_traffic_daily",
+    ]) {
       expect(
         (await asA((tx) => tx.execute(sql.raw(`update wh.${name} set run_id = run_id`))))?.code,
         name,

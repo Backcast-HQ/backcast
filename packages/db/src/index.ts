@@ -8,7 +8,16 @@ export {
 } from "./migrate.ts";
 export * from "./schema/index.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
+export {
+  finishSyncRun,
+  startSyncRun,
+  SYNC_RUN_KEEP_DAYS,
+  syncJobs,
+  type SyncJob,
+  type SyncJobState,
+} from "./sync-runs.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,
   canKeepKey,
@@ -113,6 +122,23 @@ export {
   type PurgeStep,
 } from "./connection-purge.ts";
 export {
+  cancelWorkspaceDeletion,
+  deleteWorkspace,
+  DELETION_WINDOW_DAYS,
+  overdue as deletionOverdue,
+  scheduleWorkspaceDeletion,
+  shredWorkspaceSecrets,
+  workspaceDeletion,
+  workspaceDeletionServices,
+  type DeleteWorkspaceOptions,
+  type DeleteWorkspaceResult,
+  type DeletionNotice,
+  type DeletionOrigin,
+  type PurgedWorkspace,
+  type ScheduledDeletion,
+  type WorkspaceDeletionStore,
+} from "./workspace-deletion.ts";
+export {
   alertRecipient,
   checkConnectionAlert,
   alertRecipients,
@@ -154,6 +180,8 @@ export {
   createShopRedactQueue,
   sendShopRedaction,
   createConnectionPurgeQueue,
+  createWorkspacePurgeQueue,
+  sendWorkspacePurge,
   sendConnectionPurge,
   createConnectionAlertQueue,
   sendConnectionAlertEmail,
@@ -208,6 +236,12 @@ export {
   type OperateAsStore,
   type StartedOperateAs,
 } from "./operate-as.ts";
+export {
+  beginOperateAs,
+  operateAsEvent,
+  OperateAsHookError,
+  type BeginOperateAsDeps,
+} from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
@@ -226,6 +260,7 @@ export {
 } from "./shopify-logins.ts";
 export {
   advisoryLock,
+  DEMO_LOAD_LOCK_KEY,
   RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
@@ -270,7 +305,10 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
+  type InvitationToResend,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,

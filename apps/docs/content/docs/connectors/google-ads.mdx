@@ -24,13 +24,11 @@ Search, Shopping, Performance Max, Demand Gen, Video and every other campaign ty
 
 The ad group, ad, device, keyword and search term splits are each the campaign totals cut finer,
 never added to them.
-Performance Max, Smart and Hotel campaigns have no ads of their own, so an account that runs them
-shows less spend by ad than in total, as Google Ads' own ads report does.
 
 Reach counts people, so it can't be added up across days, weeks or campaigns. Google measures it
 only on video, display, Demand Gen and app campaigns, so a search or Shopping campaign has no reach,
 and there's no reach for the whole account (Google doesn't give one, and campaigns can't be added).
-It's read once a day; the current week and month hold reach so far.
+The current week and month hold reach so far.
 
 - **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's
@@ -38,12 +36,13 @@ It's read once a day; the current week and month hold reach so far.
   [Check conversions](../how-to/conversions.mdx). Google's own **Conversions** column, its primary
   actions, also feeds **Ad conversions** beside Meta's and TikTok's purchases: see
   [Ad conversions and leads](../how-to/conversions.mdx#ad-conversions-and-leads-with-no-choice-to-make).
-- **All conversions.** Google's **All conv.**: primary and secondary conversion actions together,
-  beside **Conversions**, which counts only the primary ones. **View-through conversions** and
-  **cart data revenue** (revenue from conversions that carry cart data) come with them. Cart data
-  revenue is never added to the brand's sales: Shopify's are the sales.
-- **Video.** TrueView views and how far people watched (25%, 50%, 75% and 100% of the video), on
-  the campaign types that serve video: Video, Demand Gen, Display and Performance Max. On Search,
+- **All conversions.** Google's **All conv.** feeds **All conversions** and **All conversion
+  value**: primary and secondary conversion actions together, beside **Conversions**, which counts
+  only the primary ones. **View-through conversions** and **Cart revenue (Google Ads)** (revenue
+  from conversions that carry cart data) come with them. Cart revenue is never added to the
+  brand's sales: Shopify's are the sales.
+- **Video.** TrueView views (**Video views**) and how far people watched (25%, 50%, 75% and 100%
+  of the video, the last feeding **Video completions**), on the campaign types that serve video: Video, Demand Gen, Display and Performance Max. On Search,
   Shopping and the rest Google reports 0 rather than nothing, so Backcast leaves them empty there,
   and a view rate over Search and Video together counts only the Video impressions.
 - **Names.** An ad with no name of its own, as most search ads have, is named by its first
@@ -52,22 +51,33 @@ It's read once a day; the current week and month hold reach so far.
   tracking parameters don't split a page into many.
 - **Search terms.** Each ad group's day keeps its 200 terms with the most spend and its 200 with
   the most impressions; the rest add up into one **(other)** row, so the terms still add up to
-  what Google reported. Google itself leaves out terms searched too rarely to show, so a range's
-  search terms add up to less than its totals, as in Google Ads' own report. Performance Max
-  reports only some of its search terms. History goes back 13 months.
+  what Google reported.
 - **Search impression share.** Stored as the impressions behind it: the impressions the ads were
-  eligible for, and those lost to budget and to rank. So the share over any range is worked out
-  from the counts, never averaged. Eligible impressions are Google's estimate, so the share is
-  approximate. Where Google says only that the share was under 10%, or that over 90% was lost,
+  eligible for, and those lost to budget and to rank. So **Search impression share** over any
+  range is worked out from the counts, never averaged. Eligible impressions are Google's estimate,
+  so the share is approximate. Where Google says only that the share was under 10%, or that over 90% was lost,
   the day is stored at that bound and marked as one. Only Search and Shopping campaigns have it,
   and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
-- **History.** A new connection loads the last year, newest first, a few months per sync.
-- **How often.** Campaign totals and conversions about once an hour; ad groups, ads, devices,
-  keywords, conversions by ad group and impression share every 6 hours; search terms once a day. Google keeps revising conversions for up to 30 days, so every read covers the last
-  30 days again.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+  Search terms go back 13 months.
+- **How often.** Campaign totals and conversions by action about once an hour. Ad groups, ads,
+  devices, keywords, conversions by ad group and search impression share every 6 hours. Search
+  terms and reach once a day.
+- **What each read covers.** Google keeps revising conversions for up to 30 days as late
+  conversions arrive, so every read of a daily stream covers the last 30 days again. Reach reads
+  the current and previous week, and the current and previous month, so the period that just
+  ended is read once more.
 - **Time zone and currency.** The account's own, as set in Google Ads. Each of its days counts as
-  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the brand's currency when Backcast reports.
+  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Quota.** Every connection made through one Google client shares its Cloud project's daily
+  calls (see the access levels below). When Google says the day's calls are spent, the connection
+  shows **Waiting for quota** and resumes after Google's reset. A short burst limit is retried on
+  its own.
 
 ## Before you start
 
@@ -103,9 +113,9 @@ consent screen. Then give its Cloud project access to real accounts:
    | **Basic**    | Real and test accounts | 15,000                 | Explorer, plus brand verification of the Cloud project; minutes after that |
    | **Standard** | Real and test accounts | No daily limit         | Basic, plus Google's manual review; about 10 business days                 |
 
-   Backcast makes about 90 calls a day per account (two an hour for campaigns, eight every 6 hours
-   for the detail below them, and ten a day for search terms), so **Explorer** covers about 30
-   accounts and **Basic** about 165. Every connection made through the client shares the
+   Backcast makes about 95 calls a day per account (two an hour for campaigns and conversions,
+   eight every 6 hours for the detail below them, ten a day for search terms and a few for reach),
+   so **Explorer** covers about 30 accounts and **Basic** about 155. Every connection made through the client shares the
    project's daily calls.
 
 If your project had a developer token's access level before September 9, 2026, Google moved it to
@@ -140,7 +150,7 @@ serves every brand.
 3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
    a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold
    no spend. Tick the brand's accounts and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An account that isn't listed can be
-   typed with **Type an account ID**: its customer ID, such as `123-456-7890`, from the top of the
+   typed with **Type an account ID instead**: its customer ID, such as `123-456-7890`, from the top of the
    Google Ads screen.
 
 Backcast works out which manager account to go through (Google's `login-customer-id`) for you, and
@@ -159,6 +169,17 @@ Each account becomes its own connection, and its first sync starts within a few 
 | **Waiting for quota**                                                      | The project's daily calls ran out (Explorer's 2,880 go quickly with many accounts).                                                            | Nothing: syncing resumes after the reset. For many accounts, apply for Basic access.               |
 | The login lists no accounts                                                | The Google account has no access to any Google Ads account, or only to manager accounts with nothing under them.                               | Add the Google account to the accounts or their manager in Google Ads, or type the customer ID.    |
 | "These credentials work, but Google Ads won't let them read that account." | The typed customer ID isn't reachable by this Google account, or the project can't reach real accounts yet.                                    | Check the ID and the Google account's access; check the project's access level.                    |
+
+## Limits
+
+- Performance Max, Smart and Hotel campaigns have no ads of their own, so an account that runs
+  them shows less spend by ad than in total, as Google Ads' own ads report does.
+- Google leaves out search terms searched too rarely to show, so a range's search terms add up to
+  less than its totals, as in Google Ads' own report. Performance Max reports only some of its
+  search terms, per campaign rather than per ad group.
+- Search impression share exists only for Search and Shopping campaigns, and is approximate.
+- Reach exists only for video, display, Demand Gen and app campaigns, and never for the whole
+  account.
 
 ## Privacy
 

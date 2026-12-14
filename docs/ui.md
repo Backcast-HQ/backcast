@@ -807,6 +807,32 @@ The specs read the demo year, which ends on 2026-11-30, so the app's "today" is 
 builds. Playwright sets it on the server it starts. If you point `E2E_BASE_URL` at your own server,
 start that with `BACKCAST_E2E_NOW=2026-12-15T17:00:00Z`.
 
+The docs site (apps/docs) shows screenshots of its own, apart from `docs/screenshots`:
+`apps/docs/public/screenshots/<name>-<desktop|phone>-<light|dark>.png`, named in
+`e2e/docs-shots.ts`. `e2e/docs-screenshots.spec.ts` takes them from the demo workspace, the first
+screenful of each page at 1280 x 800 and 375 x 812, in the browser's light and dark settings, and
+writes each as a palette PNG. It runs only with its own config, never in the PR browser checks:
+`pnpm --filter @backcast/web e2e:docs` (`playwright.docs.config.ts`), with the same database setup
+as above. A prepare step adds what the pictures show beyond the demo (an engagement with targets, a
+published Monthly report, sync times pinned to the morning of the pinned "today"), the assistant's
+picture sets the AI settings to a stand-in model (`local-model` in `e2e/fake-openai.ts`), and a
+teardown takes out the engagement, the report, the AI settings and the assistant's conversations
+(the sync times stay pinned until the demo is loaded again). Take them on a freshly loaded demo
+database, as CI does: on one the other specs have used, their fixtures show in the pictures. A run
+stopped before its teardown leaves the docs engagement's targets on the Overview; run it again, or
+call `removeDocsFixtures`, to clear them. To add a screen, add its name to `DOCS_SHOTS`
+and a test that opens it; `test/docs-shots.test.ts` fails until the folder holds exactly the files
+the list names. The Docs screenshots workflow
+(`.github/workflows/docs-screenshots.yml`) takes them again after each release, weekly and by hand,
+on a fresh database; `e2e/docs-shots-diff.ts` puts back every picture in which no more than 25
+pixels changed by more than a shade, fewer than a digit of text, and when any is left changed the
+workflow opens or updates a "docs: refresh screenshots" PR from `bot/docs-screenshots` (no
+changeset: CI skips that check for it, as for the roadmap PR). The job that runs the app has only
+read access; a second job, with no install, pushes the branch and opens the PR. An MDX page shows one with `<Screenshot name="overview" alt="…" />`
+(`apps/docs/components/screenshot.tsx`): the light or dark shot to match the reader's theme, the
+phone shot below 640 px. The alt text says what the picture shows; `apps/docs/test/screenshot.test.ts`
+checks each use has it and that its four files exist.
+
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
 (`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
@@ -820,12 +846,35 @@ playwright show-trace <file>`.
 ## Settings
 
 **Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
-Members, Apps, API keys, AI and Notifications (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+Members, Apps, API keys, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
 `components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
 report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
 its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page
 keeps its address from when it had its own menu item, and its own checks on who may see and
 change what. `e2e/settings.spec.ts` covers it: `docs/screenshots/settings-*`.
+
+## Deleting a workspace
+
+`/w/<slug>/settings/workspace`, the **Workspace** tab of Settings, owners only (anyone else gets a
+404, and no tab). It shows the workspace's name and address, and a **Danger zone** (a `section`
+named by its heading, with a danger border) whose **Delete workspace…** opens a `Modal`
+(`components/delete-workspace.tsx`). The dialog says what goes, with the number of brands and
+people, and that anyone in no other workspace loses their account. An owner who signed in over 15
+minutes ago (`signedInRecently` in `lib/workspace-deletion.ts`, from the Better Auth session's
+`createdAt`) sees **Sign in again** instead, which signs that session out and returns to this page
+after sign-in; the same check runs again in the action. Otherwise they type the workspace's address,
+and **Delete workspace** stays off until it matches (`confirmsSlug`, any case). The action
+(`scheduleDeletionAction`) schedules the deletion 7 days out (ADR 0039), ends any running session
+as a member, and returns to the page.
+
+While a deletion is scheduled (`MemberWorkspace.deleteAfter`) the workspace's layout shows
+`components/deletion-scheduled.tsx` in place of every page: when it goes and whether an owner or
+the host asked, with **Cancel deletion** for owners and **Leave…** for everyone else. Every
+`workspaceAction` refuses with the same words unless it passes `allowLocked` (canceling, leaving);
+`readOnly` refuses the connect routes; the assistant and a report's CSV answer as if the workspace
+weren't there; and no session as a member starts. `e2e/workspace-deletion.create.spec.ts` covers
+it: `docs/screenshots/workspace-danger-zone-*`, `workspace-delete-dialog-*`,
+`workspace-delete-sign-in-again-*` and `workspace-deletion-scheduled-*`.
 
 ## Members
 

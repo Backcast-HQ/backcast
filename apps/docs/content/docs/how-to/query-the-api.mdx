@@ -10,12 +10,12 @@ description: Read any brand's metrics, and their targets, with an API key.
 ## Make a key
 
 Open your workspace, then **Settings** in the menu and its **API keys** tab (`/w/<workspace>/settings/api-keys`). Owners
-and admins can make and revoke keys there; members see the list. Select **Make a key** beside
-the Keys heading.
+and admins can make and revoke keys there; members see the list, read-only. Select **Make a key** beside
+the **Keys** heading.
 
-1. Give the key a name that says where it's used, such as "Looker Studio".
-2. Pick what it can read: **All brands**, or one brand.
-3. For a key that reads all brands, pick the targets it sees. **Shared targets only** is the
+1. In **Name**, say where the key is used, such as "Looker Studio".
+2. In **Can read**, pick **All brands**, or one brand.
+3. For a key that reads all brands, pick under **Targets it sees**. **Shared targets only** is the
    default. **Internal too** also returns the team's own targets, so never use that key in
    anything people outside your team see. A key for one brand only ever sees shared targets.
 4. Select **Make key**. The dialog shows the key: select **Copy key**, then **Done**. It's shown
@@ -23,8 +23,15 @@ the Keys heading.
 
 The new key is marked **New** in the list until you leave the page.
 
-The list shows each key's name, what it can read, which targets it sees, when it was made and
-last used, and whether it's revoked. **Revoke** asks first, then stops the key at once.
+Each key in the list shows its name, the start of the key (`bck_<key id>_…`), what it **Can
+read**, which **Targets** it sees, when it was **Made** and **Last used**, in UTC, and its state:
+
+- **Active**: it works.
+- **Stopped**: its brand was archived, so it no longer works.
+- **Revoked**: someone revoked it, with when.
+
+To stop a key, select **Revoke…** on it, then **Revoke key**. Anything using it stops working at
+once, and it can't be undone. **Keep it** closes the question without revoking.
 
 ## Send a key
 
@@ -35,15 +42,16 @@ curl https://<your-host>/v1/query \
   -d '{"brand_id":"…","metrics":["spend","roas"],"from":"2026-11-01","to":"2026-11-30","granularity":"total","targets":true}'
 ```
 
-A key belongs to one workspace. It can be scoped to a single brand, and then it can query only
-that brand. The whole key is shown once, when it's made. Revoking it, or archiving its brand,
-stops it at once.
+A key belongs to one workspace. A key for one brand can query only that brand, and stops when the
+brand is archived. A key for all brands can still query an archived brand, so its history stays
+reachable. Find a brand's ID in its address in the app: `/w/<workspace>/b/<brand id>`.
 
 ## Ask for what you need
 
-- **`metrics`**: 1 to 50 catalog keys, or custom keys such as `custom.offline_leads` for a
-  connected sheet's number columns (see [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)).
-  A custom metric is a plain sum, never converted, and null where no sheet has a value. When the
+- **`metrics`**: 1 to 50 catalog keys, each once, or custom keys such as `custom.offline_leads`
+  for the number columns of a connected sheet or CSV file (see
+  [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)). A custom metric is a plain
+  sum, never converted, and null where no sheet or file has a value. When the
   query names custom metrics, `meta.custom_metrics` lists, for each, the connections in reports
   that feed it (`id`, `name`, and the column's `header` there). The same header in two sheets is
   one metric, added up across them, and since a sheet doesn't say what its numbers are in, a
@@ -217,8 +225,72 @@ The organic social rates count only the rows where an account reports both parts
 A platform that reports views but no watch time, or engagements but no impressions (YouTube), adds
 nothing to either part of these rates.
 
-Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data.
-Rows stop at the last complete day, `meta.complete_through`.
+Organic social views and watch time split by two more dimensions:
+
+| Dimension               | What it is                                                                                                             | Platforms |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------- |
+| `social.traffic_source` | Where the views came from: YouTube's traffic source, lowercased (`yt_search`, `related_video`, `shorts`, `ext_url`...) | YouTube   |
+| `social.content_type`   | `video`, `short`, `live`, `story`, or `unspecified`                                                                    | YouTube   |
+
+YouTube reports every source and type of a day, so they add up to the channel's views and watch
+time. Only `social_video_views`, `social_watch_minutes` and `social_average_view_duration` split
+by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
+metric answers `null`.
+
+## Read the answer
+
+A `200` answer is JSON:
+
+- **`rows`**: one per period (and per group, with `group_by`), each with `from`, `to`, `values`
+  and, when grouped, `dimensions`. The first and last periods can be partial weeks or months;
+  each row says its own days.
+- **`compare_rows`**: with `compare`, the same rows for the compared days.
+- **`targets`**: with `targets: true`, the targets (see [Targets](#targets)).
+- **`meta`**: `currency` (the brand's reporting currency, which every amount is converted to),
+  `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
+  `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
+  names custom metrics.
+
+Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data,
+or where a rate's denominator is zero. Rows stop at the last complete day,
+`meta.complete_through`: the earliest of `to`, yesterday in the brand's time zone, and the day
+every source feeding the answer has synced through. A day still filling in is never reported.
+
+### Warnings
+
+`meta.warnings` says what's worth knowing about the answer. Each has a `code`, and most name the
+`metric` they apply to. New codes may be added, so ignore codes you don't know.
+
+| Code                          | Fields                                        | What it means, and what to do                                                                                                                                                                                                                          |
+| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unbound_metric`              | `metric`, `input`, `reason`                   | The metric reads something the brand hasn't set up yet, such as attributed revenue with no purchase actions chosen, and its value is null. Set it up (for purchases, on the brand's **Conversions** page; see [Check conversions](./conversions.mdx)). |
+| `attribution_overlap`         | `metric`, `providers`                         | An attributed value adds up more than one ad platform, and each credits itself, so a purchase two platforms claim counts twice. Group by `platform` to read each platform's own count.                                                                 |
+| `not_by_dimension`            | `metric`, `input`, `dimension`, `platform`    | The metric's source can't split or filter by `dimension`, so its value is null. With `platform`, only that platform is left out of the values. Drop the dimension for that metric, or ask for it in a separate query.                                  |
+| `not_by_period`               | `metric`, `input`, `periods`                  | The metric can't be added up across days (users, reach, frequency), and the row isn't one stored period, so it's null. Ask by the periods `periods` names (`week` or `month`), or for exactly one of them.                                             |
+| `approximate_bound`           | `metric`                                      | On some day Google reported only that search impression share was under 10% (or the share lost over 90%), so the value is a bound, not the share. Say so wherever you show it.                                                                         |
+| `rounded_count`               | `metric`, `providers`                         | The value adds up a count those platforms round, such as YouTube's subscribers, so it's approximate.                                                                                                                                                   |
+| `missing_fx_rate`             | `currency`, `date`                            | Amounts in `currency` have no exchange rate from `date`, so values that include them are null. The worker loads the ECB's rates daily; a self-hosted install without internet access, or with `BACKCAST_FX=off`, has to load its own.                  |
+| `sync_behind`                 | `connection_id`, `stream`, `complete_through` | That connection's `stream` has synced only through `complete_through`, so the rows stop there. Check the connection on the brand's **Connections** page (see [Manage connections](./connections.mdx)), or ask again after it syncs.                    |
+| `data_retention`              | `months`, `removed_before`                    | The install keeps `months` of data, and days before `removed_before` were removed, so they have no rows. They aren't missing; nothing brings them back.                                                                                                |
+| `custom_metric_mixed_sources` | `metric`, `connections`                       | A custom metric adds up more than one connection, which may count in different currencies or units. Check they match, or rename one sheet's column so they're separate metrics.                                                                        |
+
+### Errors
+
+An error answers with a status and `{ "error": { "code", "message" } }`. A body that fails the
+schema also carries `issues`, each with the `path` and `message` of what's wrong.
+
+| Status | Code                     | What to do                                                                                             |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| 400    | `invalid_request`        | The body isn't JSON, doesn't match the schema, or names an unknown metric or dimension. Read `message` |
+| 401    | `unauthorized`           | Send a valid key as `Authorization: Bearer <key>`. The key may be revoked, or its brand archived       |
+| 403    | `forbidden`              | A key for one brand named another brand                                                                |
+| 404    | `not_found`              | The brand isn't in the key's workspace                                                                 |
+| 413    | `payload_too_large`      | The body is over 16 KB                                                                                 |
+| 415    | `unsupported_media_type` | Send `Content-Type: application/json`                                                                  |
+| 500    | `internal`               | Something unexpected. Try again; the error is logged on the server                                     |
+
+`revenue_basis` with `revenue_scope: attributed` is a `400`: an ad platform's attributed revenue
+has no gross or net to choose.
 
 ## Targets
 

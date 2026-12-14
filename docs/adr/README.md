@@ -30,6 +30,8 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
 | [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
+| [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
+| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
 | [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
 | [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
 | [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
@@ -39,5 +41,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
 | [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
+| [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

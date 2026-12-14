@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 // - `e2e-text`: answers in words, calling no tool.
 // - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
 //   is in the conversation, answers in words with a number no tool returned, which the check flags.
+// - `local-model`: the same, but answers with DOCS_ANSWER, which has no number, for the docs pictures.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -31,6 +32,10 @@ interface ChatRequest {
 
 /** The `e2e-chat` model's answer, with a number no tool returned. */
 export const CHAT_ANSWER = "The brand is read. It had 4242 orders last month, by my reckoning.";
+
+/** The `local-model` model's answer: what the assistant can do, with no number to check. */
+export const DOCS_ANSWER =
+  "I can read this brand's numbers from the metric catalog: revenue, orders, spend, ROAS and the rest, for any period, against the period before or the brand's targets. Ask me, for example, how last month's revenue compares with the month before.";
 
 const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
 
@@ -66,10 +71,10 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
       usage,
     });
   }
-  if (req.model === "e2e-chat") {
+  if (req.model === "e2e-chat" || req.model === "local-model") {
     const read = req.messages?.some((m) => m.role === "tool") ?? false;
     const message = read
-      ? { role: "assistant", content: CHAT_ANSWER }
+      ? { role: "assistant", content: req.model === "local-model" ? DOCS_ANSWER : CHAT_ANSWER }
       : {
           role: "assistant",
           content: null,

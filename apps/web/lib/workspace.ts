@@ -48,11 +48,16 @@ export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceCon
  * Reads the workspace's data as the user, checking membership again inside the transaction (it
  * may have been removed since the page started). Not a member: a 404. Every signed-in page load
  * and action passes here, so it's where the member is noted as active, when it's their own session.
+ * A workspace scheduled for deletion (ADR 0039) is a 404 too, so no page's data is read from it
+ * even where the layout's notice isn't drawn again (a tab open from before), unless `whileLocked`:
+ * the layout, which draws the notice, and canceling or leaving.
  */
 export async function inWorkspace<T>(
   ctx: WorkspaceContext,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
+  { whileLocked = false }: { whileLocked?: boolean } = {},
 ): Promise<T> {
+  if (ctx.workspace.deleteAfter && !whileLocked) notFound();
   try {
     return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn, {
       active: ctx.user.own,

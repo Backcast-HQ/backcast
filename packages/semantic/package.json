@@ -1,6 +1,6 @@
 {
   "name": "@backcast/semantic",
-  "version": "0.12.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Semantic layer: the metric catalog and query planning",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,8 @@
     "./fields": "./src/fields.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "metric-docs": "tsx scripts/metric-docs.ts"
   },
   "dependencies": {
     "@backcast/core": "workspace:*",
@@ -20,7 +21,9 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "pg": "^8.23.1",
-    "@types/pg": "^8.23.1"
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15"
   }
 }

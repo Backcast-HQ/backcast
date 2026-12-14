@@ -21,8 +21,10 @@ import { shopifyRedactions } from "./shopify-redactions.ts";
 import { pseudonymErasures } from "./pseudonym-erasures.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
+import { syncRuns } from "./sync-runs.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
+import { workspaceDeletions } from "./workspace-deletions.ts";
 import { rawRecords } from "./raw.ts";
 import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
@@ -75,6 +77,7 @@ import {
   socialAccountDaily,
   socialPostDaily,
   socialAccountSnapshot,
+  socialTrafficDaily,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -95,8 +98,10 @@ export * from "./shopify-redactions.ts";
 export * from "./pseudonym-erasures.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
+export * from "./sync-runs.ts";
 export * from "./rate-limits.ts";
 export * from "./release-check.ts";
+export * from "./workspace-deletions.ts";
 export * from "./raw.ts";
 export * from "./reports.ts";
 export * from "./wh.ts";
@@ -109,6 +114,7 @@ export const allTables = {
   aiMessages,
   aiUsage,
   workspaces,
+  workspaceDeletions,
   users,
   memberships,
   brands,
@@ -148,6 +154,7 @@ export const allTables = {
   socialAccountDaily,
   socialPostDaily,
   socialAccountSnapshot,
+  socialTrafficDaily,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,
@@ -181,6 +188,7 @@ export const allTables = {
   targets,
   targetVersions,
   queryLogs,
+  syncRuns,
   rateLimits,
   releaseCheck,
   invitations,

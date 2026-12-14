@@ -1,5 +1,67 @@
 # @backcast/plugin-api
 
+## 0.14.0
+
+### Minor Changes
+
+- 73372ad: `@backcast/plugin-api` re-exports a brand's theme derivation from `@backcast/branding`: `brandTheme`, `themeCss`, `tileColors` and `THEME_TOKENS`, with their types. A plugin that draws a brand's colors gets exactly what the brand's pages show, without importing another core package.
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- b62c06b: A host plugin can delete a workspace for its own processes, with no signed-in session, through `core.workspaces.deleteWorkspace` and cancel one with `core.workspaces.cancelWorkspaceDeletion` (ADR 0039). Both are offered in the web app and the worker.
+
+### Patch Changes
+
+- 406d3f1: A plugin can start a session as a member (`sessions.operateAs`) from the worker as well as the web app. The link's host comes from the install's settings (`BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`), built by `@backcast/core/hosts`, and both processes start a session through one `beginOperateAs`, with the same checks: https except on localhost, the host's `onOperateAs` before the link is returned, and the TTL.
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/db@0.14.0
+  - @backcast/auth@0.14.0
+  - @backcast/branding@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- d57c9a2: Operate as (ADR 0030): a plugin can start a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, sees exactly what that member sees.
+
+  - Plugins get `core.sessions`, with `operateAs`, `endOperateAs` and `current`. It's optional on `CoreServices`, so code that builds one still compiles. A new optional host service, `onOperateAs`, hears when each session starts and ends.
+  - A session opens from a one-use link that works for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. Migration 0059 stores sessions, keeping only hashes of the link's and the session cookie's tokens.
+  - A session is read only unless the plugin asks for `write`, and even then the server allows only a listed set of changes to a brand's setup and reports. It refuses changes to members and roles, API keys, connection credentials, sharing and billing, adding brands, backfills, deletes, and the member's own settings.
+  - Every page shows a banner that can't be closed, with **End session**, and hides the host's own links. Logs scrub a link's token from its path.
+
+### Patch Changes
+
+- 3781002: A host's `workspaceLinks` can give each link an `icon` from a fixed set (`HOST_LINK_ICONS`): account, billing, plan, help, support, docs, settings, chart, mail or external. The menu shows it before the link's label, in the style of its own items. A link without an icon, or with a name outside the set, shows as before.
+- d75bee8: The `reportTemplates` documentation now says that a locked host report template is offered, marked as locked, as it has been since v0.11.0. Only a locked page is left out.
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [1993eb6]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [97d4e6b]
+- Updated dependencies [aaff27e]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3b44f04]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/db@0.13.0
+  - @backcast/auth@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

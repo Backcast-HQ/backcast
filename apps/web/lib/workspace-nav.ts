@@ -1,4 +1,5 @@
 import type { HostLink, HostLinkIcon } from "@backcast/plugin-api";
+import type { MembershipRole } from "@backcast/db";
 import type { IconName } from "@backcast/ui";
 import type { NavItem } from "./nav.ts";
 import { workspacePath } from "./workspace-hosts.ts";
@@ -48,13 +49,23 @@ const HOST_ICONS: Record<HostLinkIcon, IconName> = {
 };
 
 /** The workspace's settings pages, in the order of the Settings page's tabs. */
-export function settingsNav(slug: string): NavItem[] {
+export function settingsNav(slug: string, role?: MembershipRole): NavItem[] {
   return [
     { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
     { href: workspacePath(slug, `/settings/apps`), label: "Apps", icon: "connect" },
     { href: workspacePath(slug, `/settings/api-keys`), label: "API keys", icon: "code" },
     { href: workspacePath(slug, `/settings/ai`), label: "AI", icon: "spark" },
     { href: workspacePath(slug, `/settings/notifications`), label: "Notifications", icon: "bell" },
+    // Owners only: the workspace itself, and deleting it (ADR 0039).
+    ...(role === "owner"
+      ? [
+          {
+            href: workspacePath(slug, `/settings/workspace`),
+            label: "Workspace",
+            icon: "settings",
+          } as const,
+        ]
+      : []),
   ];
 }
 

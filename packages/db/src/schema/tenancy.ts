@@ -1,17 +1,20 @@
 import {
+  type AnyPgColumn,
   boolean,
   char,
   customType,
   integer,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -25,6 +28,19 @@ export const workspaces = pgTable("workspaces", {
   defaultCurrency: char("default_currency", { length: 3 }).notNull().default("USD"),
   defaultTimeZone: text("default_time_zone").notNull().default("UTC"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Deletion (ADR 0039, migration 0075): when it was asked; null when none is scheduled. */
+  deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+  deletionOrigin: text("deletion_origin", { enum: ["owner", "host"] }),
+  /** The owner who asked; null for a host, or once their account is gone. */
+  deletionRequestedBy: uuid("deletion_requested_by").references((): AnyPgColumn => users.id, {
+    onDelete: "set null",
+  }),
+  /** When the purge may start. The workspace is locked until then. */
+  deleteAfter: timestamp("delete_after", { withTimezone: true }),
+  /** When the owners were emailed that deletion is scheduled. */
+  deletionAnnouncedAt: timestamp("deletion_announced_at", { withTimezone: true }),
+  /** When the purge started: from then on it can't be canceled. */
+  deletionStartedAt: timestamp("deletion_started_at", { withTimezone: true }),
 });
 
 export const users = pgTable("users", {
@@ -37,6 +53,11 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   /** When they closed the first-login walkthrough (migration 0055). Null: it opens by itself. */
   walkthroughSeenAt: timestamp("walkthrough_seen_at", { withTimezone: true }),
+  /**
+   * The first-touch UTM parameters on their sign-up page's URL (migration 0073), or null. Shown
+   * nowhere; a host reads it with signupSource.
+   */
+  signupSource: jsonb("signup_source").$type<SignupSource>(),
 });
 
 export const MEMBERSHIP_ROLES = ["owner", "admin", "member"] as const;

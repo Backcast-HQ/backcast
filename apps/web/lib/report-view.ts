@@ -106,6 +106,8 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "ad.match_type": "Match type",
   "ad.search_term": "Search term",
   "ad.campaign_group": "Campaign group",
+  "social.traffic_source": "Traffic source",
+  "social.content_type": "Content type",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -138,6 +140,40 @@ const AD_DEVICES: Readonly<Record<string, string>> = {
   ...DEVICES,
   CONNECTED_TV: "Connected TV",
   OTHER: "Other",
+};
+
+/** YouTube's traffic sources (stored lowercased), as YouTube Studio names them. */
+const TRAFFIC_SOURCES: Readonly<Record<string, string>> = {
+  yt_search: "YouTube search",
+  related_video: "Suggested videos",
+  subscriber: "Browse features",
+  shorts: "Shorts feed",
+  ext_url: "External",
+  no_link_other: "Direct or unknown",
+  no_link_embedded: "Embedded players",
+  yt_channel: "Channel pages",
+  yt_other_page: "Other YouTube features",
+  yt_playlist_page: "Playlist pages",
+  playlist: "Playlists",
+  notification: "Notifications",
+  end_screen: "End screens",
+  advertising: "YouTube advertising",
+  hashtags: "Hashtag pages",
+  live_redirect: "Live redirects",
+  sound_page: "Sound pages",
+  video_remixes: "Remixed videos",
+  campaign_card: "Campaign cards",
+  annotation: "Cards and annotations",
+  product_page: "Product pages",
+  promoted: "Promotions",
+};
+/** A video's content type, as YouTube Studio names it. */
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  video: "Videos",
+  short: "Shorts",
+  live: "Live",
+  story: "Stories",
+  unspecified: "Unspecified",
 };
 
 /**
@@ -181,6 +217,9 @@ export function valueLabel(dimension: string, value: string | null): string {
   if (dimension === "order.customer_type") return CUSTOMER_TYPES[value] ?? value;
   if (dimension === "ad.device") return AD_DEVICES[value] ?? value;
   if (dimension === "ad.ad_type" || dimension === "ad.match_type") return codeWords(value);
+  if (dimension === "social.traffic_source")
+    return TRAFFIC_SOURCES[value] ?? codeWords(value.toUpperCase());
+  if (dimension === "social.content_type") return CONTENT_TYPES[value] ?? value;
   return value;
 }
 

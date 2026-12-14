@@ -504,5 +504,101 @@
         ]
       }
     }
+  },
+  {
+    "request": {
+      "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+      "params": {
+        "ids": "channel==UCexampleexampleexample1",
+        "dimensions": "day,insightTrafficSourceType,creatorContentType",
+        "metrics": "views,estimatedMinutesWatched",
+        "startDate": "2026-10-07",
+        "endDate": "2026-12-05"
+      }
+    },
+    "response": {
+      "body": {
+        "kind": "youtubeAnalytics#resultTable",
+        "columnHeaders": [
+          {
+            "name": "day",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "insightTrafficSourceType",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "creatorContentType",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "views",
+            "columnType": "METRIC",
+            "dataType": "INTEGER"
+          },
+          {
+            "name": "estimatedMinutesWatched",
+            "columnType": "METRIC",
+            "dataType": "INTEGER"
+          }
+        ],
+        "rows": [
+          ["2026-12-01", "YT_SEARCH", "VIDEO_ON_DEMAND", 420, 1700],
+          ["2026-12-01", "RELATED_VIDEO", "VIDEO_ON_DEMAND", 280, 900],
+          ["2026-12-01", "SHORTS", "SHORTS", 400, 300],
+          ["2026-12-01", "SUBSCRIBER", "LIVE_STREAM", 60, 610],
+          ["2026-12-01", "EXT_URL", "UNSPECIFIED", 70, 300],
+          ["2026-12-01", "NO_LINK_OTHER", "STORY", 30, 188],
+          ["2026-12-02", "YT_SEARCH", "VIDEO_ON_DEMAND", 300, 1100],
+          ["2026-12-02", "SHORTS", "SHORTS", 340, 910]
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://youtubeanalytics.googleapis.com/v2/reports",
+      "params": {
+        "ids": "channel==UCexampleexampleexample1",
+        "dimensions": "day,insightTrafficSourceType,creatorContentType"
+      }
+    },
+    "response": {
+      "body": {
+        "kind": "youtubeAnalytics#resultTable",
+        "columnHeaders": [
+          {
+            "name": "day",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "insightTrafficSourceType",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "creatorContentType",
+            "columnType": "DIMENSION",
+            "dataType": "STRING"
+          },
+          {
+            "name": "views",
+            "columnType": "METRIC",
+            "dataType": "INTEGER"
+          },
+          {
+            "name": "estimatedMinutesWatched",
+            "columnType": "METRIC",
+            "dataType": "INTEGER"
+          }
+        ],
+        "rows": []
+      }
+    }
   }
 ]

@@ -65,6 +65,7 @@ const KEYS: Record<string, string[]> = {
   channel_daily: ["channelId"],
   video_daily: ["channelId", "videoId"],
   channel_snapshot: ["channelId"],
+  traffic_daily: ["channelId", "trafficSource", "contentType"],
 };
 
 describe("youtube mappings", () => {
@@ -86,6 +87,34 @@ describe("youtube mappings", () => {
       followersGainedPaid: null,
       followersNetChange: null,
     });
+  });
+
+  it("lands traffic sources with their content type, and refuses YouTube's raw spellings", () => {
+    const traffic = {
+      date: "2026-03-01",
+      channelId: CHANNEL,
+      trafficSource: "yt_search",
+      contentType: "short",
+      views: 40,
+      watchMinutes: "12.5",
+    };
+    const [row] = mappings.youtubeTrafficDaily.map(mappings.trafficDaily.parse(traffic), ctx);
+    expect(row).toMatchObject({
+      accountId: CHANNEL,
+      trafficSource: "yt_search",
+      contentType: "short",
+      sourceTz: "America/Los_Angeles",
+      videoViews: 40,
+      watchMinutes: "12.5",
+    });
+    for (const bad of [
+      { trafficSource: "YT_SEARCH" },
+      { contentType: "SHORTS" },
+      { views: -1 },
+      { watchMinutes: "-1" },
+    ]) {
+      expect(mappings.trafficDaily.safeParse({ ...traffic, ...bad }).success).toBe(false);
+    }
   });
 
   it("lets only (other) go below zero, and only (other) fold", () => {

@@ -618,6 +618,91 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0075 adds deletion to workspaces and the tombstone table, and its down drops both", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0075");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000075";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0075')", [ws]);
+    const columns = async () =>
+      (
+        await c.query<{ name: string }>(
+          "select column_name as name from information_schema.columns where table_name = 'workspaces' and column_name like 'delet%' order by 1",
+        )
+      ).rows.map((r) => r.name);
+    expect(await columns()).toEqual([]);
+    expect(await publicTables(c)).not.toContain("public.workspace_deletions");
+
+    expect(await migrateUp(c)).toContain("0075_workspace_deletion");
+    expect(await columns()).toEqual([
+      "delete_after",
+      "deletion_announced_at",
+      "deletion_origin",
+      "deletion_requested_at",
+      "deletion_requested_by",
+      "deletion_started_at",
+    ]);
+    // Nothing is scheduled for a workspace already here.
+    const { rows } = await c.query("select delete_after from workspaces where id = $1", [ws]);
+    expect(rows).toEqual([{ delete_after: null }]);
+    // A request has its time and origin, or none of them.
+    await expect(
+      c.query("update workspaces set delete_after = now() where id = $1", [ws]),
+    ).rejects.toThrow(/workspaces_deletion/);
+    await expect(
+      c.query(
+        "update workspaces set delete_after = now(), deletion_requested_at = now() where id = $1",
+        [ws],
+      ),
+    ).rejects.toThrow(/workspaces_deletion/);
+    await c.query(
+      "update workspaces set delete_after = now(), deletion_requested_at = now(), deletion_origin = 'host' where id = $1",
+      [ws],
+    );
+    const { rows: policies } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'workspace_deletions'",
+    );
+    expect(policies.map((r) => r.policy)).toEqual(["system_all"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'public.workspace_deletions'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    const { rows: grants } = await c.query<{ grantee: string }>(
+      "select distinct grantee from information_schema.role_table_grants where table_name = 'workspace_deletions' and grantee like 'backcast_%'",
+    );
+    expect(grants.map((g) => g.grantee)).toEqual(["backcast_system"]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await columns()).toEqual([]);
+    expect(await publicTables(c)).not.toContain("public.workspace_deletions");
+    const { rows: kept } = await c.query("select slug from workspaces where id = $1", [ws]);
+    expect(kept).toEqual([{ slug: "w-0075" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
+  it("0072 adds the social traffic table with row level security, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0072");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.social_traffic_daily");
+    expect(await migrateUp(c)).toContain("0072_wh_social_traffic");
+    expect(await publicTables(c)).toContain("wh.social_traffic_daily");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'social_traffic_daily' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'wh.social_traffic_daily'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("wh.social_traffic_daily");
+    await migrateUp(c);
+  });
+
   it("0071 adds the organic social tables with row level security, and its down drops them", async () => {
     const tables = [
       "wh.social_account_daily",
@@ -1193,6 +1278,89 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(kept).toEqual([{ role: "member" }]);
     await c.query("delete from workspaces where id = $1", [ws]);
     await c.query("delete from users where id = $1", [user]);
+    await migrateUp(c);
+  });
+
+  it("0074 adds sync runs behind RLS, gone with their workspace, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0074");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.sync_runs");
+    expect(await migrateUp(c)).toContain("0074_sync_runs");
+    expect(await publicTables(c)).toContain("public.sync_runs");
+    const ws = "00000000-0000-4000-8000-000000000074";
+    const connection = "00000000-0000-4000-8000-000000000075";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0074')", [ws]);
+    await c.query("insert into sync_runs (workspace_id, connection_id) values ($1, $2)", [
+      ws,
+      connection,
+    ]);
+    const { rows } = await c.query<{ state: string; finished_at: Date | null }>(
+      "select state, finished_at from sync_runs where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ state: "running", finished_at: null }]);
+    // A finished run has its finish time, a running one none, and a run never ends before it starts.
+    await expect(
+      c.query("update sync_runs set state = 'succeeded' where workspace_id = $1", [ws]),
+    ).rejects.toThrow(/sync_runs_finished/);
+    await expect(
+      c.query(
+        "update sync_runs set state = 'failed', finished_at = started_at - interval '1 second' where workspace_id = $1",
+        [ws],
+      ),
+    ).rejects.toThrow(/sync_runs_order/);
+    await expect(
+      c.query("update sync_runs set state = 'queued' where workspace_id = $1", [ws]),
+    ).rejects.toThrow();
+    await c.query("delete from workspaces where id = $1", [ws]);
+    const { rows: gone } = await c.query("select 1 from sync_runs");
+    expect(gone).toEqual([]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.sync_runs");
+    await migrateUp(c);
+  });
+
+  it("0073 adds each person's sign-up source, null for everyone already here, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0073");
+    await migrateDown(c, before.at(-1) ?? null);
+    const existing = "00000000-0000-4000-8000-000000000073";
+    const later = "00000000-0000-4000-8000-000000000074";
+    await c.query("insert into users (id, email) values ($1, 'm0073@example.com')", [existing]);
+    expect(await migrateUp(c)).toContain("0073_signup_source");
+    const source = async (id: string) =>
+      (
+        await c.query<{ source: unknown }>(
+          "select signup_source as source from users where id = $1",
+          [id],
+        )
+      ).rows[0]?.source;
+    expect(await source(existing)).toBeNull();
+    await c.query(
+      `insert into users (id, email, signup_source) values ($1, 'm0074@example.com', '{"utm_source":"x"}')`,
+      [later],
+    );
+    expect(await source(later)).toEqual({ utm_source: "x" });
+    // An object or nothing: never a bare string, number or list.
+    await expect(
+      c.query(`update users set signup_source = '"x"' where id = $1`, [later]),
+    ).rejects.toThrow(/users_signup_source_object/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'users' and column_name = 'signup_source'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query(
+      "select email from users where id = any($1) order by email",
+      [[existing, later]],
+    );
+    expect(kept).toEqual([{ email: "m0073@example.com" }, { email: "m0074@example.com" }]);
+    await c.query("delete from users where id = any($1)", [[existing, later]]);
     await migrateUp(c);
   });
 

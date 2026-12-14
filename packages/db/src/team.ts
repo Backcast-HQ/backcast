@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
-import { memberships, users, type MembershipRole } from "./schema/tenancy.ts";
+import { memberships, users, workspaces, type MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** How long an invitation link works. */
@@ -222,4 +222,87 @@ export async function revokeInvitation(tx: ScopedTx, id: string, now = new Date(
     )
     .returning({ id: invitations.id });
   return rows.length > 0;
+}
+
+/** An open invitation as a resend needs it: who it's for, and the workspace and inviter it names. */
+export interface InvitationToResend {
+  id: string;
+  email: string;
+  role: InvitationRole;
+  workspaceName: string;
+  workspaceSlug: string;
+  /** The inviter's name; null when they have none or have left the workspace. */
+  inviterName: string | null;
+}
+
+/** An invitation not yet accepted or revoked (expired or not), or null. */
+export async function openInvitation(tx: ScopedTx, id: string): Promise<InvitationToResend | null> {
+  const [row] = await tx
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      role: invitations.role,
+      workspaceName: workspaces.name,
+      workspaceSlug: workspaces.slug,
+      inviterName: users.name,
+    })
+    .from(invitations)
+    .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+    .leftJoin(users, eq(users.id, invitations.invitedBy))
+    .where(
+      and(eq(invitations.id, id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
+    );
+  return row ?? null;
+}
+
+/**
+ * Sends an open invitation again: revokes it and makes a new one for the same address, role and
+ * inviter, with a new link valid for INVITATION_DAYS from `now`, recorded as emailed then by no
+ * member (a host's staff sent it). A new row, as inviting again makes, so every send counts
+ * toward the hourly email caps (invitationsSince) and the old link stops working. Returns the new
+ * invitation's id and token, the only time the token exists outside the link, or null when the
+ * invitation isn't open or its address has since joined the workspace. Take the counts
+ * (invitationsSince) in the same transaction, first.
+ */
+export async function reissueInvitation(
+  tx: ScopedTx,
+  id: string,
+  now = new Date(),
+): Promise<{ id: string; token: string; expiresAt: Date } | null> {
+  const open = and(
+    eq(invitations.id, id),
+    isNull(invitations.acceptedAt),
+    isNull(invitations.revokedAt),
+  );
+  const [old] = await tx.select().from(invitations).where(open);
+  if (!old) return null;
+  const [member] = await tx
+    .select({ userId: memberships.userId })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(users.email, old.email));
+  if (member) return null;
+  // Still open as it's revoked (an accept or a revoke in between leaves nothing to resend).
+  const revoked = await tx
+    .update(invitations)
+    .set({ revokedAt: now })
+    .where(open)
+    .returning({ id: invitations.id });
+  if (revoked.length === 0) return null;
+  const token = randomBytes(32).toString("base64url");
+  const fresh = randomUUID();
+  const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000);
+  await tx.insert(invitations).values({
+    workspaceId: old.workspaceId,
+    id: fresh,
+    email: old.email,
+    role: old.role,
+    tokenHash: hashInvitationToken(token),
+    invitedBy: old.invitedBy,
+    createdAt: now,
+    expiresAt,
+    emailedAt: now,
+    emailedBy: null,
+  });
+  return { id: fresh, token, expiresAt };
 }

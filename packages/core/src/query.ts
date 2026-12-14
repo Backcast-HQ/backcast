@@ -88,6 +88,8 @@ export const BUILT_IN_DIMENSIONS = [
   "ad.match_type",
   "ad.search_term",
   "ad.campaign_group",
+  "social.traffic_source",
+  "social.content_type",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */

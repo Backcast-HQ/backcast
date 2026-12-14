@@ -241,6 +241,27 @@ describe.runIf(adminUrl)("email verification", () => {
     expect((await signIn("follow@example.com")).status).toBe(200);
   });
 
+  it("makes a fresh link for an unverified account, the same one sign-in would mail", async () => {
+    const result = await signUp("resend@example.com");
+    const before = sent.length;
+    const fresh = await created.verificationLink(result.user.id, "/sign-in?confirmed=1");
+    // It mails nothing itself: the caller sends it, within its limits.
+    expect(sent.length).toBe(before);
+    expect(fresh).toMatchObject({ email: "resend@example.com", name: "Someone" });
+    const link = new URL(fresh?.url ?? "");
+    expect(link.origin + link.pathname).toBe(`${BASE}/api/auth/verify-email`);
+    expect(link.searchParams.get("callbackURL")).toBe("/sign-in?confirmed=1");
+    const res = await created.auth.handler(new Request(link));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/sign-in?confirmed=1");
+    expect(cookieOf(res)).not.toMatch(/session_token=[^;]+/);
+    expect(await verified("resend@example.com")).toBe(true);
+    // Verified now, so there's nothing to resend; nor for someone who doesn't exist.
+    expect(await created.verificationLink(result.user.id)).toBeNull();
+    expect(await created.verificationLink("00000000-0000-4000-8000-000000000000")).toBeNull();
+    expect(await created.verificationLink("not a uuid")).toBeNull();
+  });
+
   it("joins Google to a password account once its owner has verified the address", async () => {
     const back = await socialSignIn("google", "follow@example.com");
     expect(back.location).toBe("/w/home");
@@ -388,6 +409,8 @@ describe("without email verification", () => {
       });
       // Better Auth's resend route is left as it was.
       expect(options.disabledPaths).not.toContain("/send-verification-email");
+      // And there's no link to resend: no query is made.
+      expect(await auth.verificationLink("00000000-0000-4000-8000-000000000000")).toBeNull();
     } finally {
       await auth.close();
     }

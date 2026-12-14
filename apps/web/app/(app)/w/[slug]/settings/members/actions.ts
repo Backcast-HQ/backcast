@@ -28,6 +28,7 @@ import { getSystemDb } from "../../../../../../lib/db.ts";
 import { hidesPeople } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
+import { INVITATION_EMAIL_CAP } from "../../../../../../lib/invitation-emails.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import {
   sharedUrl,
@@ -36,21 +37,6 @@ import {
 } from "../../../../../../lib/workspace-hosts.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
-
-/**
- * Invitation emails allowed in an hour: per workspace, per person across workspaces, and for the
- * whole install. Past any of them, invitations still work, with the link to send yourself, so no
- * one can use Backcast to send mail in bulk from the install's address.
- */
-const EMAIL_CAP = {
-  workspace: 20,
-  person: 30,
-  // An install with many workspaces (a hosted one) raises it with BACKCAST_INVITE_EMAILS_PER_HOUR.
-  get install() {
-    const set = Number(process.env.BACKCAST_INVITE_EMAILS_PER_HOUR);
-    return Number.isInteger(set) && set > 0 ? set : 100;
-  },
-};
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
@@ -105,9 +91,9 @@ export const inviteMember = workspaceAction(
           const workspace = await invitationsSince(tx, hourAgo);
           const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
           limited =
-            workspace >= EMAIL_CAP.workspace ||
-            install.byUser >= EMAIL_CAP.person ||
-            install.all >= EMAIL_CAP.install;
+            workspace >= INVITATION_EMAIL_CAP.workspace ||
+            install.byUser >= INVITATION_EMAIL_CAP.person ||
+            install.all >= INVITATION_EMAIL_CAP.install;
         }
         const made = await createInvitation(tx, {
           workspaceId: ctx.workspace.id,
@@ -230,28 +216,33 @@ export const removeFromWorkspace = workspaceAction(
     _form: FormData,
   ): Promise<MemberActionState> {
     const ctx = await requireWorkspace(slug);
-    const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
-      const targetRole = await memberRole(tx, userId);
-      // Where people are hidden, someone who isn't there gets the same answer as someone who is,
-      // so the action can't be used to find out who's in the demo.
-      if (!targetRole) {
-        return hidesPeople(ctx.workspace.id, actorRole)
-          ? ("forbidden" as const)
-          : ("gone" as const);
-      }
-      const allowed = canRemove(
-        { id: ctx.user.id, role: actorRole },
-        { id: userId, role: targetRole },
-      );
-      if (!allowed) return "forbidden" as const;
-      try {
-        await removeMember(tx, userId);
-        return "done" as const;
-      } catch (error) {
-        if (error instanceof LastOwnerError) return "last_owner" as const;
-        throw error;
-      }
-    });
+    const outcome = await inWorkspace(
+      ctx,
+      async (tx, actorRole) => {
+        const targetRole = await memberRole(tx, userId);
+        // Where people are hidden, someone who isn't there gets the same answer as someone who is,
+        // so the action can't be used to find out who's in the demo.
+        if (!targetRole) {
+          return hidesPeople(ctx.workspace.id, actorRole)
+            ? ("forbidden" as const)
+            : ("gone" as const);
+        }
+        const allowed = canRemove(
+          { id: ctx.user.id, role: actorRole },
+          { id: userId, role: targetRole },
+        );
+        if (!allowed) return "forbidden" as const;
+        try {
+          await removeMember(tx, userId);
+          return "done" as const;
+        } catch (error) {
+          if (error instanceof LastOwnerError) return "last_owner" as const;
+          throw error;
+        }
+        // Leaving a workspace scheduled for deletion is allowed (the wrapper lets only that by).
+      },
+      { whileLocked: true },
+    );
     if (outcome === "forbidden") return { error: "You can't remove this person." };
     if (outcome === "last_owner") {
       return { error: "A workspace needs an owner. Make someone else an owner first." };
@@ -261,5 +252,9 @@ export const removeFromWorkspace = workspaceAction(
     return {};
   },
   // Leaving (removing yourself) works in a read-only workspace: nobody is stuck in one.
-  { allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id },
+  {
+    allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id,
+    // And in one scheduled for deletion (ADR 0039).
+    allowLocked: (ctx, _slug, userId) => userId === ctx.user.id,
+  },
 );

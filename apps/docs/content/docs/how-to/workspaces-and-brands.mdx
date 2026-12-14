@@ -9,16 +9,25 @@ targets and reports.
 
 ## Create a workspace
 
-Anyone signed in can create a workspace: open the workspace list (from the workspace name at the
-top of the menu), then **Create a workspace**.
+Anyone signed in can create a workspace. Select the workspace card at the top of the menu (it
+shows **Workspace** and the workspace's name) to open the **Workspaces** list, then select
+**Create a workspace**. Someone who isn't in any workspace yet sees the same button on the empty
+list.
 
-- **Workspace name**: what people see, such as your agency's name.
+- **Workspace name**: what people see, such as your agency's name. Up to 200 characters.
 - **Address**: the part of each link after `/w/`, such as `/w/northwind`. Lowercase letters,
-  numbers and hyphens, up to 63. Leave it blank and Backcast makes one from the name.
+  numbers and hyphens, up to 63, not starting or ending with a hyphen. Leave it blank and Backcast
+  makes one from the name. On an install that
+  [serves workspaces on subdomains](./workspace-subdomains.mdx), the address is the subdomain
+  instead, such as `northwind.example.com`, and the form says so.
 
-Addresses are unique across the whole Backcast install, so one that's already in use is refused,
-even when it belongs to a workspace you can't see. You become the new workspace's owner. To
-bring your team in, see [Invite your team](./members.mdx).
+Select **Create workspace**. Addresses are unique across the whole Backcast install, so one that's
+already in use is refused with "That address is taken. Try another.", even when it belongs to a
+workspace you can't see. You become the new workspace's owner, and the workspace opens. To bring
+your team in, see [Invite your team](./members.mdx).
+
+A workspace's name and address can't be changed after it's created. An owner can
+[delete it](#delete-a-workspace).
 
 ## How Backcast works
 
@@ -27,8 +36,8 @@ how Backcast fits together: brands, connections, the Overview, engagements and t
 and the assistant. Owners and admins get a step on Settings too, and the assistant's step shows
 only where the workspace has set the assistant up or you can set it up.
 
-Move through it with **Next** and **Back** or the arrow keys. **Skip**, the close button or
-Escape closes it at any step, and it doesn't open by itself again, on any device: it's kept with
+Move through it with **Next** and **Back** or the arrow keys, and **Done** on the last step.
+**Skip**, the close button or Escape closes it at any step, and it doesn't open by itself again, on any device: it's kept with
 your account. To see it again, choose **How Backcast works** at the foot of the menu.
 
 People who open a share link never see it. In a support session viewing as a member, it never
@@ -36,10 +45,10 @@ opens by itself, and closing it from the menu records nothing for the member.
 
 ## Add a brand
 
-Owners and admins add brands: open the workspace, then **Add a brand**. Members can see the
-brands but not add them.
+Owners and admins add brands: open the workspace's **Brands** page, then **Add a brand**. Members
+can see the brands but not add them.
 
-- **Brand name**: the brand's name.
+- **Brand name**: the brand's name, up to 200 characters.
 - **What kind of business is it?**: **Online store**, **Lead generation** or **Both**. It sets
   which numbers the brand's Overview starts from: revenue and orders for a store, leads and cost
   per lead for lead generation, and both for both. You can add or remove either half later.
@@ -50,44 +59,54 @@ brands but not add them.
 - **Reporting currency**: the currency every report for this brand uses. Amounts in other
   currencies are converted at each day's rate.
 
-Once the brand is added, its Overview opens. It stays empty until you connect its accounts: see
+Select **Add brand**. Once the brand is added, its Overview opens. It stays empty until you connect its accounts: see
 [Manage connections](./connections.mdx).
 
 ## Move between brands
 
-The menu (the sidebar, or the menu button on a phone) has the workspace's pages at the top, then
-**Brand**, then the pages of the brand you have open.
+The menu (the sidebar, or the menu button on a phone) has the workspace card at the top, then the
+workspace's pages (**Brands**, **Health** and **Settings**), then the brand switcher, then the pages
+of the brand you have open under its name.
 
-- **Switch brand**: select the brand under **Brand** (it says **Choose a brand** when none is
-  open), type part of a name to narrow the list, and pick one with the arrow keys and Enter, or
+- **Switch brand**: select the brand switcher (it says **Choose a brand** when none is open), type part of a name to narrow the list, and pick one with the arrow keys and Enter, or
   click it. You stay on the same page: from one brand's **Efforts** to the other's **Efforts**.
   From a single engagement or saved report you land on the other brand's list of them. For the
   workspace's whole list of brands, use **Brands** in the workspace's pages.
-- **A brand's pages** are listed under its name: **Overview**, **Reports** and **Assistant** for its
-  results; **Efforts** and **Engagements** for the work you measure; **Conversions**, **Fields**,
+- **A brand's pages** are listed under its name: **Overview** and **Reports** for its results;
+  **Efforts** and **Engagements** for the work you measure; **Conversions**, **Fields**,
   **Connections** and **Settings** for how it's set up.
+- **The assistant** isn't a menu item: it's the **Assistant** button at the foot of every brand
+  page (see [Set up the AI assistant](./set-up-ai.mdx)).
 
 The list holds only the brands you can open.
 
 ## Change a brand
 
-Open the brand, then **Settings** in the menu. Owners and admins can change its name. Members can read the
-settings. Which key events count as leads is on the brand's **Fields** page.
+Open the brand, then **Settings** in the menu. Owners and admins can change its name: edit
+**Brand name** and select **Save**. Members can read the settings, and the page tells them "Only
+owners and admins can change a brand." Which key events count as leads is on the brand's
+**Fields** page.
 
 Settings only show the halves a brand has. A store has an **Online sales** section and an **Add
 leads** button; a lead generation business has a **Leads** section and an **Add online sales**
-button. Add the other half when a brand does both, and **Remove** either half when it stops; a
-brand always keeps one. Reports follow straight away. So does the Overview's Dashboard, if nobody
+button. Add the other half when a brand does both. When a brand has both, each section has a
+**Remove online sales** or **Remove leads** button for when it stops; a brand always keeps one. Reports follow straight away. So does the Overview's Dashboard, if nobody
 has edited it: it becomes the starter for the brand's new kind of business, published. If someone
 has, Settings asks whether to **Keep my Dashboard** or **Reset to the starter** (see
 [The Dashboard](reports.mdx#the-dashboard)). Removing leads keeps the key events you chose, so
 adding leads back restores them.
 
+The **Reporting** section shows the brand's time zone and currency. They're set when the brand is
+added and can't be changed yet, since changing them would recount every day already reported.
+
+There's no way to delete a brand in the app yet.
+
 ## Give a brand its own color
 
-Under **Theme** in the brand's **Settings**, owners and admins choose an accent color: one of eight
-presets, or **Custom** with any color as six-digit hex, such as `#3b3f8f`. Spruce, Backcast's own
-green, is the default. **Save theme** applies it straight away.
+Under **Theme** in the brand's **Settings**, owners and admins choose an **Accent color**: one of
+eight presets (Spruce, Lagoon, Harbor, Indigo, Plum, Berry, Olive and Graphite), or **Custom** with
+any color as six-digit hex, such as `#3b3f8f`, typed or picked. Spruce, Backcast's own green, is the
+default. **Save theme** applies it straight away. Members see which color the brand uses.
 
 The accent colors the brand's buttons, links, menu and charts, and tints its pages, in light and
 dark mode, everywhere the brand appears: its pages, its reports, and its share links, printed or
@@ -104,17 +123,17 @@ saying why it may not work well. You can still use it.
 
 ## Add a brand's logo
 
-Under **Logo** in the brand's **Settings**, owners and admins upload a PNG, JPEG or WebP, up to
-512 KB and between 32 and 4096 pixels on each side. SVG isn't accepted: export the logo as a PNG.
-An animated image isn't accepted either.
+Under **Logo** in the brand's **Settings**, owners and admins choose a **Logo file**: a PNG, JPEG
+or WebP, up to 512 KB and between 32 and 4096 pixels on each side. SVG isn't accepted: export the
+logo as a PNG. An animated image isn't accepted either. **Background** is the color behind it in
+light and dark mode, white unless you pick another: choose a dark one for a logo drawn in white.
+Then select **Save logo**. To change it later, choose a file under **Replace the logo**.
 
 The logo shows in the menu's brand switcher, on the workspace's Brands list, and at the top of the
-brand's share links. **Background** is the color behind it in light and dark mode, white unless you
-pick another: choose a dark one for a logo drawn in white. **Remove logo** brings back the brand's
-initials.
+brand's share links. **Remove logo** brings back the brand's initials.
 
-The logo is kept in Backcast's database, so it's in every backup, and deleting the brand deletes
-it. Only people in the workspace, and people with one of the brand's share links, can load it.
+The logo is kept in Backcast's database, so it's in every backup. Only people in the workspace, and
+people with one of the brand's share links, can load it.
 
 ## Choose what counts as a lead
 
@@ -122,8 +141,10 @@ Leads are whatever the brand counts as one: a quote form for one business, a cal
 another. Backcast counts them from Google Analytics key events, so mark the event as a key event in
 GA4 first, then connect the brand's GA4 property.
 
-On the brand's **Fields** page, under **Lead events**, tick the key events that count. Backcast
-lists the ones the brand's GA4 reported in the last 90 days, most frequent first. For an event it
+On the brand's **Fields** page, under **Lead events**, owners and admins tick the key events that
+count; members see the ones chosen. The section shows only for a brand with leads (**Lead
+generation** or **Both**). Backcast lists the key events the brand's GA4 reported in the last 90
+days, most frequent first. For an event it
 hasn't reported yet, type its name under **Add an event name** and select **Add**: the name is
 checked as you add it, and shows as a chip you can remove. Then select **Save leads**.
 
@@ -131,5 +152,40 @@ Leads, and cost per lead, count only the events you chose, in every report, targ
 Until you choose some, the **Leads** tile says **No source yet**. GA4 counts a key event each time
 it happens, so one person who fills in a form twice counts as two leads.
 
-The reporting time zone and currency can't be changed yet, since changing them would recount every
-day already reported.
+## Delete a workspace
+
+Only an owner can delete a workspace. Deleting it removes everything in it for good: its brands,
+connections and the data they brought in, targets, reports, share links, API keys, the logins and
+keys saved for connecting accounts and the assistant, and its members' access. Anyone whose only
+workspace it was loses their account too. It can't be undone after the deletion runs.
+
+1. Open **Settings**, then the **Workspace** tab. Only owners see it.
+2. Under **Danger zone**, select **Delete workspace…**. The dialog lists what goes.
+3. If you signed in more than 15 minutes ago, select **Sign in again** first. Backcast signs you
+   out and brings you back to this page once you've signed in.
+4. Type the workspace's address (the part after `/w/`, or its subdomain) and select **Delete
+   workspace**.
+
+The workspace is then **scheduled for deletion** in 7 days, and every owner gets an email saying
+when (if the install sends email). Until then:
+
+- Every page of the workspace shows when it will be deleted and whether an owner or the service hosting it asked, and
+  nothing else. No one
+  can change anything in it.
+- Syncs stop, and its API keys, MCP clients and share links stop working. Pending invitations can't
+  be accepted.
+- An owner can select **Cancel deletion** on that page to keep the workspace as it was. API keys
+  and share links work again, and syncs pick up where they left off.
+- Anyone else can select **Leave…** to leave it now.
+
+When the 7 days are up, Backcast deletes the workspace and emails its owners that it's done. The
+first thing it deletes is the workspace's encryption keys, so its saved logins can't be read even
+before the rest is gone. Once the deletion has started it can't be canceled.
+
+If the service hosting your workspace schedules its deletion (for example, when an account is
+closed), it's locked the same way, the owners get the same emails, and the page says the service
+asked. An owner can still cancel it, unless it was set to be deleted at once: then it goes within
+minutes, and the owners hear only when it's done.
+
+On a self-hosted install, deleted data stays in older database backups until they're replaced: the
+Compose setup keeps the newest 14, about two weeks of them (see [Back up and restore](./back-up-and-restore.mdx)).
