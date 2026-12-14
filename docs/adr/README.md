@@ -3,20 +3,43 @@
 Each ADR records one decision: the context, what we decided, and what follows from it. EJ accepts
 or rejects each one. An accepted ADR changes only through a new ADR that supersedes it.
 
-| ADR                                          | Title                                            | Status   |
-| -------------------------------------------- | ------------------------------------------------ | -------- |
-| [0001](0001-tenancy-and-rls.md)              | Tenancy: `workspace_id` everywhere and RLS       | Accepted |
-| [0002](0002-warehouse.md)                    | Warehouse layout, grain and restatement          | Accepted |
-| [0003](0003-repositories.md)                 | Public core, private cloud                       | Accepted |
-| [0004](0004-core-data-model.md)              | Core data model                                  | Accepted |
-| [0005](0005-drizzle.md)                      | Drizzle for queries, hand-written SQL migrations | Accepted |
-| [0006](0006-credential-encryption.md)        | Credential encryption                            | Accepted |
-| [0007](0007-auth.md)                         | Sign-in with Better Auth                         | Accepted |
-| [0008](0008-jobs.md)                         | Background jobs on pg-boss                       | Accepted |
-| [0009](0009-semantic-layer-and-query-api.md) | Semantic layer bindings and the query API        | Accepted |
-| [0010](0010-logins-and-connections.md)       | Logins and connections, many to many             | Accepted |
-| [0011](0011-engagements-and-efforts.md)      | Engagements, efforts and targets                 | Accepted |
-| [0012](0012-brand-not-client.md)             | Brand, not client                                | Accepted |
-| [0013](0013-leads-are-chosen-key-events.md)  | Leads are the brand's chosen key events          | Accepted |
+| ADR                                                     | Title                                                             | Status   |
+| ------------------------------------------------------- | ----------------------------------------------------------------- | -------- |
+| [0001](0001-tenancy-and-rls.md)                         | Tenancy: `workspace_id` everywhere and RLS                        | Accepted |
+| [0002](0002-warehouse.md)                               | Warehouse layout, grain and restatement                           | Accepted |
+| [0003](0003-repositories.md)                            | Public core, private cloud                                        | Accepted |
+| [0004](0004-core-data-model.md)                         | Core data model                                                   | Accepted |
+| [0005](0005-drizzle.md)                                 | Drizzle for queries, hand-written SQL migrations                  | Accepted |
+| [0006](0006-credential-encryption.md)                   | Credential encryption                                             | Accepted |
+| [0007](0007-auth.md)                                    | Sign-in with Better Auth                                          | Accepted |
+| [0008](0008-jobs.md)                                    | Background jobs on pg-boss                                        | Accepted |
+| [0009](0009-semantic-layer-and-query-api.md)            | Semantic layer bindings and the query API                         | Accepted |
+| [0010](0010-logins-and-connections.md)                  | Logins and connections, many to many                              | Accepted |
+| [0011](0011-engagements-and-efforts.md)                 | Engagements, efforts and targets                                  | Accepted |
+| [0012](0012-brand-not-client.md)                        | Brand, not client                                                 | Accepted |
+| [0013](0013-leads-are-chosen-key-events.md)             | Leads are the brand's chosen key events                           | Accepted |
+| [0014](0014-custom-dimensions.md)                       | Custom dimensions: rules over campaigns                           | Accepted |
+| [0015](0015-custom-data.md)                             | Custom data: one long fact table                                  | Accepted |
+| [0016](0016-purchases-are-chosen-conversion-actions.md) | Purchases are the brand's chosen conversion actions               | Accepted |
+| [0017](0017-plugin-host-services.md)                    | Plugin host services                                              | Accepted |
+| [0018](0018-system-role-policies.md)                    | The system role crosses workspaces through policies               | Accepted |
+| [0019](0019-reports-and-the-report-builder.md)          | Reports and the report builder                                    | Accepted |
+| [0020](0020-share-links.md)                             | Share links                                                       | Accepted |
+| [0021](0021-mcp-server.md)                              | The MCP server                                                    | Accepted |
+| [0022](0022-organic-local-merchant-crm-seo-facts.md)    | Warehouse facts for organic, local, merchant, CRM and SEO sources | Accepted |
+| [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
+| [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
+| [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
+| [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
+| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
+| [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
+| [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
+| [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
+| [0031](0031-region-and-country.md)                      | Region and country                                                | Accepted |
+| [0032](0032-breakdowns-and-landed-metrics.md)           | Breakdowns and metrics for data already landed                    | Accepted |
+| [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Accepted |
+| [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
+| [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
+| [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

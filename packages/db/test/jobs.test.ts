@@ -14,6 +14,7 @@ import {
   jobs,
   createSyncQueue,
   queueSync,
+  queueBackfill,
   sendJob,
   workJob,
 } from "../src/index.ts";
@@ -98,6 +99,33 @@ describe.runIf(adminUrl)("jobs", () => {
       expect(job?.singletonKey).toBe(sync.connectionId);
       // Another connection queues beside it.
       expect(await queueSync(boss, { ...sync, connectionId: randomUUID() })).toBeTruthy();
+    } finally {
+      await boss.stop({ graceful: false, close: true });
+    }
+  });
+
+  it("queues a backfill under the connection's sync key, never beside a waiting sync", async () => {
+    const boss = jobQueue(db.appUrl);
+    boss.on("error", () => {});
+    await boss.start();
+    try {
+      await createSyncQueue(boss);
+      const ids = { workspaceId: randomUUID(), connectionId: randomUUID() };
+      const range = { ...ids, from: "2026-01-01", to: "2026-03-31" };
+      const id = await queueBackfill(boss, range);
+      const job = await boss.getJobById(jobs.syncConnection.name, id ?? "");
+      expect(job?.data).toEqual(range);
+      expect(job?.singletonKey).toBe(ids.connectionId);
+      // One waiting per connection: a sync or another backfill waits its turn.
+      expect(await queueSync(boss, ids)).toBeNull();
+      expect(await queueBackfill(boss, range)).toBeNull();
+      await expect(queueBackfill(boss, { ...range, from: "2026-04-01" })).rejects.toThrow(
+        /is after/,
+      );
+      // Only dates: anything else is refused before it reaches the jobs schema.
+      await expect(
+        queueBackfill(boss, { ...ids, connectionId: randomUUID(), from: "last year", to: "now" }),
+      ).rejects.toThrow(/payload refused|Invalid/);
     } finally {
       await boss.stop({ graceful: false, close: true });
     }

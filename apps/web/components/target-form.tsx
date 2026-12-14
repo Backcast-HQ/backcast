@@ -1,18 +1,16 @@
 "use client";
 
-import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
+import { useActionState, useRef } from "react";
 import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /** A choice in a list: the catalog and the database stay on the server, so the page passes these. */
 export interface Option {
   value: string;
   label: string;
 }
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text";
 
 /**
  * A new target on an engagement or an effort. Internal unless the box saying it will be shared
@@ -33,11 +31,13 @@ export function TargetForm({
   choices: { metrics: Option[]; rules: Option[]; periods: Option[] };
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(addTarget, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const v = state.values ?? {};
   const forEngagement = "engagementId" in owner;
   const id = (name: string) => `new-target-${name}`;
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form ref={form} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       {"engagementId" in owner ? (
@@ -46,43 +46,33 @@ export function TargetForm({
         <input type="hidden" name="effortId" value={owner.effortId} />
       )}
       <Field id={id("metric")} label="Metric">
-        <select
-          id={id("metric")}
-          name="metricKey"
-          defaultValue={v.metricKey ?? ""}
-          className={SELECT}
-        >
+        <Select id={id("metric")} name="metricKey" defaultValue={v.metricKey ?? ""}>
           <option value="">Pick a metric</option>
           {choices.metrics.map((m) => (
             <option key={m.value} value={m.value}>
               {m.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <div className="grid grid-cols-2 gap-2.5 sm:max-w-md">
         <Field id={id("rule")} label="Rule">
-          <select id={id("rule")} name="rule" defaultValue={v.rule ?? "reach"} className={SELECT}>
+          <Select id={id("rule")} name="rule" defaultValue={v.rule ?? "reach"}>
             {choices.rules.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field id={id("period")} label="Judged">
-          <select
-            id={id("period")}
-            name="period"
-            defaultValue={v.period ?? "month"}
-            className={SELECT}
-          >
+          <Select id={id("period")} name="period" defaultValue={v.period ?? "month"}>
             {choices.periods.map((p) => (
               <option key={p.value} value={p.value}>
                 {p.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field
           id={id("value")}
@@ -142,9 +132,6 @@ export function TargetForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : "Add target"}
         </Button>
-        <p aria-live="polite" className="text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {state.error ? (
         <Alert tone="danger" role="alert">

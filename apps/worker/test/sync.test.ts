@@ -28,6 +28,7 @@ import {
   envMasterKeyring,
   linkLogin,
   logins,
+  MissingCredentialsError,
   putCredentials,
   rawRecords,
   saveLogin,
@@ -42,7 +43,14 @@ import { mappings } from "@backcast/warehouse";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { madeComplete, syncConnection, syncErrorCode, type SyncDeps } from "../src/sync.ts";
+import {
+  madeComplete,
+  loginQuotaWait,
+  noLoginLeftCode,
+  syncConnection,
+  syncErrorCode,
+  type SyncDeps,
+} from "../src/sync.ts";
 
 const TZ = "America/New_York";
 const NOW = "2026-12-01T15:00:00.000Z";
@@ -50,12 +58,19 @@ const data = generateDemo();
 const inWindow = (w: DateWindow) => (r: { date: string }) => r.date >= w.from && r.date <= w.to;
 
 let failWith: Error | null = null;
+/** Called as the Google stream starts a read. */
+let onRead: (() => void) | null = null;
 let rejectToken: string | null = null;
 /** Reads with this token fail with this error: one login's trouble, not another's. */
 const failFor = new Map<string, Error>();
 /** Refreshing this token gets a response the connector can't use. */
 let brokenRefreshOf: string | null = null;
 const tokensSeen: string[] = [];
+/** A customer id, as the Google stream pseudonymizes it on each read (ADR 0034). */
+const CUSTOMER = "gid://shopify/Customer/6543210987654";
+const pseudonymsSeen: string[] = [];
+/** Every window the Google stream was asked for. */
+const windowsRead: DateWindow[] = [];
 let refreshes = 0;
 let refreshFailsWith: Error | null = null;
 
@@ -91,6 +106,11 @@ const google = defineConnector({
       read: (ctx, { window }) => {
         const { token } = ctx.credentials as { token: string };
         tokensSeen.push(token);
+        windowsRead.push(window);
+        const pseudonym = ctx.pseudonymize(CUSTOMER);
+        pseudonymsSeen.push(pseudonym);
+        ctx.log("pseudonymized a customer", { customer: pseudonym });
+        onRead?.();
         if (failWith) return Promise.reject(failWith);
         const own = failFor.get(token);
         if (own) return Promise.reject(own);
@@ -246,6 +266,80 @@ describe("syncErrorCode", () => {
   });
 });
 
+describe("loginQuotaWait", () => {
+  const at = "2026-12-01T15:00:00.000Z";
+  const quota = (resetsAt?: string) => new QuotaExhaustedError("user limit", resetsAt, "login");
+  it("waits for the first login quota to refill, an hour when the platform doesn't say", () => {
+    expect(loginQuotaWait([quota("2026-12-01T17:00:00Z"), quota()], at)).toBe(
+      "2026-12-01T16:00:00.000Z",
+    );
+    expect(
+      loginQuotaWait([new AccessDeniedError("denied"), quota("2026-12-01T15:20:00Z")], at),
+    ).toBe("2026-12-01T15:20:00.000Z");
+  });
+  it("doesn't wait when a login needs signing in again, or no login spent its own quota", () => {
+    expect(loginQuotaWait([quota(), new ReauthRequiredError("revoked")], at)).toBeNull();
+    expect(
+      loginQuotaWait([quota()], at, [
+        { status: "reauth_required", lastError: null, notBefore: null },
+      ]),
+    ).toBeNull();
+    expect(loginQuotaWait([new QuotaExhaustedError("account limit")], at)).toBeNull();
+    expect(loginQuotaWait([new AccessDeniedError("denied")], at)).toBeNull();
+    expect(loginQuotaWait([], at)).toBeNull();
+  });
+  it("counts a skipped login still waiting out its own quota", () => {
+    const waiting = {
+      status: "ok" as const,
+      lastError: "QuotaExhaustedError",
+      notBefore: "2026-12-01T15:10:00.000Z",
+    };
+    const refused = {
+      status: "ok" as const,
+      lastError: "AccessDeniedError",
+      notBefore: "2026-12-01T15:05:00.000Z",
+    };
+    expect(loginQuotaWait([quota("2026-12-01T17:00:00Z")], at, [waiting])).toBe(
+      "2026-12-01T15:10:00.000Z",
+    );
+    expect(loginQuotaWait([new AccessDeniedError("denied")], at, [waiting, refused])).toBe(
+      "2026-12-01T15:10:00.000Z",
+    );
+  });
+});
+
+describe("noLoginLeftCode", () => {
+  const denied = new AccessDeniedError("403");
+  it("says the account lost access when every login was refused for it", () => {
+    expect(noLoginLeftCode([denied])).toBe("access_denied");
+    expect(noLoginLeftCode([denied, new AccessDeniedError("403 again")])).toBe("access_denied");
+  });
+
+  it("asks for a sign-in when any login needs one, or none could be tried", () => {
+    expect(noLoginLeftCode([denied, new ReauthRequiredError("401")])).toBe("no_login");
+    expect(noLoginLeftCode([new ReauthRequiredError("401"), denied])).toBe("no_login");
+    expect(noLoginLeftCode([denied, new MissingCredentialsError("none")])).toBe("no_login");
+    // A broken refresh is the login's too.
+    expect(noLoginLeftCode([denied, new PermanentError("refresh broke")])).toBe("no_login");
+    expect(noLoginLeftCode([])).toBe("no_login");
+  });
+
+  it("counts the logins the run skipped, and leaves a login's own quota out of it", () => {
+    const dead = { status: "reauth_required" as const, lastError: null };
+    const refusedBefore = { status: "ok" as const, lastError: "AccessDeniedError" };
+    const brokeBefore = { status: "ok" as const, lastError: "PermanentError" };
+    const waitingBefore = { status: "ok" as const, lastError: "QuotaExhaustedError" };
+    const quota = new QuotaExhaustedError("user limit", undefined, "login");
+    expect(noLoginLeftCode([denied], [dead])).toBe("no_login");
+    expect(noLoginLeftCode([denied], [brokeBefore])).toBe("no_login");
+    expect(noLoginLeftCode([denied], [refusedBefore])).toBe("access_denied");
+    expect(noLoginLeftCode([denied], [waitingBefore])).toBe("access_denied");
+    expect(noLoginLeftCode([denied, quota])).toBe("access_denied");
+    // Only waiting on quotas: nothing was refused.
+    expect(noLoginLeftCode([quota], [waitingBefore])).toBe("no_login");
+  });
+});
+
 describe.runIf(adminUrl)("syncConnection", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
@@ -352,8 +446,11 @@ describe.runIf(adminUrl)("syncConnection", () => {
   // Each test starts from a never-synced connection with expired credentials.
   beforeEach(async () => {
     failWith = null;
+    onRead = null;
     rejectToken = null;
     tokensSeen.length = 0;
+    pseudonymsSeen.length = 0;
+    windowsRead.length = 0;
     refreshes = 0;
     refreshFailsWith = null;
     failFor.clear();
@@ -436,6 +533,29 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(state?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
   });
 
+  it("gives the connector its workspace's pseudonymizer, and never its key", async () => {
+    const lines: string[] = [];
+    const logged = { ...deps, log: createLogger({ level: "debug", write: (l) => lines.push(l) }) };
+    const outcome = await syncConnection(logged, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "incremental",
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    const [seen] = pseudonymsSeen;
+    const inA = await conn.tenant.withWorkspace(A, (tx) => deps.vault.pseudonymizer(tx));
+    const inB = await conn.tenant.withWorkspace(B, (tx) => deps.vault.pseudonymizer(tx));
+    expect(seen).toBe(inA(CUSTOMER));
+    expect(seen).not.toBe(inB(CUSTOMER));
+    expect(new Set(pseudonymsSeen).size).toBe(1);
+    // The only long hex in the run's logs is the pseudonym the connector chose to log, and nothing
+    // in them looks like a raw key.
+    const log = lines.join("\n");
+    expect(log).toContain(seen);
+    expect(new Set(log.match(/[0-9a-f]{40,}/g))).toEqual(new Set([seen]));
+    expect(log.replaceAll(seen ?? "", "")).not.toMatch(/[A-Za-z0-9+/_=-]{40,}/);
+  });
+
   it("never moves a stream's complete day back, and a failed run leaves it", async () => {
     const sync = () =>
       syncConnection(deps, { workspaceId: A, connectionId: ids.google, mode: "incremental" });
@@ -490,6 +610,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(state?.lastSuccessAt?.toISOString()).toBe(NOW);
     // The login's other connection falls back to its second login; the first isn't tried again.
     failWith = null;
+    onRead = null;
     tokensSeen.length = 0;
     expect((await sync(ids.fallback)).streams[0]).toMatchObject({ status: "ok" });
     expect(tokensSeen).toEqual(["backup"]);
@@ -551,9 +672,14 @@ describe.runIf(adminUrl)("syncConnection", () => {
     for (const loginId of [login.google, login.backup]) {
       expect((await linkOf(ids.fallback, loginId))?.failures).toBe(1);
     }
+    // Every login was refused for this account: its access needs restoring, not a sign-in.
     const [state] = await stateOf(ids.fallback);
-    expect(state?.lastError).toBe("no_login");
+    expect(state?.lastError).toBe("access_denied");
     expect(state?.lastErrorAt?.toISOString()).toBe(NOW);
+    // Neither login is marked as needing reauth, so their other accounts carry on.
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await statusOf(login.backup)).toBe("ok");
+    expect(await linkOf(ids.google, login.google)).toMatchObject({ failures: 0, notBefore: null });
     expect(
       await syncConnection(deps, {
         workspaceId: A,
@@ -561,6 +687,51 @@ describe.runIf(adminUrl)("syncConnection", () => {
         mode: "incremental",
       }),
     ).toEqual({ skipped: "no login can serve the connection now" });
+  });
+
+  it("counts the logins a run skips: a dead one asks for a sign-in, a refused one doesn't", async () => {
+    // The first login already needs signing in again, so the run tries only the backup.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.update(logins).set({ status: "reauth_required" }).where(eq(logins.id, login.google)),
+    );
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]?.lastError).toBe("no_login");
+
+    // The first login's link is instead backing off after this account refused it.
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.update(logins).set({ status: "ok" });
+      await tx.delete(syncState);
+      await tx.update(connectionLogins).set({ failures: 0, notBefore: null, lastError: null });
+      await tx
+        .update(connectionLogins)
+        .set({
+          failures: 1,
+          lastError: "AccessDeniedError",
+          notBefore: new Date(Date.parse(NOW) + 60 * 60_000),
+        })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.google),
+          ),
+        );
+    });
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]?.lastError).toBe("access_denied");
+  });
+
+  it("asks for a sign-in when one login is refused and the other needs reauth", async () => {
+    failFor.set("fresh", new AccessDeniedError("denied"));
+    failFor.set("backup", new ReauthRequiredError("revoked"));
+    failFor.set("backup-fresh", new ReauthRequiredError("revoked"));
+    const outcome = await sync(ids.fallback);
+    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
+    const [state] = await stateOf(ids.fallback);
+    expect(state?.lastError).toBe("no_login");
+    expect(await statusOf(login.google)).toBe("ok");
+    expect(await statusOf(login.backup)).toBe("reauth_required");
   });
 
   it("refreshes a backup login's early-revoked token before giving up on it", async () => {
@@ -584,14 +755,112 @@ describe.runIf(adminUrl)("syncConnection", () => {
     });
   });
 
-  it("doesn't make the other streams wait on a login's quota when no login is left", async () => {
+  it("waits for a login's own quota when no login is left, rather than failing", async () => {
     failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
     const outcome = await sync(ids.google);
-    expect(outcome.streams[0]).toMatchObject({ status: "failing" });
-    expect(outcome.streams[0]?.waitingUntil).toBeUndefined();
-    expect(outcome.streams[0]?.error).toMatch(/no login could serve.*QuotaExhaustedError/);
+    expect(outcome.streams[0]).toMatchObject({ status: "quota_exhausted" });
+    // Waiting isn't failing: the outcome carries no error.
+    expect(outcome.streams[0]?.error).toBeUndefined();
     const [state] = await stateOf(ids.google);
-    expect(state?.status).toBe("failing");
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+      consecutiveFailures: 0,
+      lastError: null,
+    });
+    // The login itself still works: only its link waits.
+    expect(await statusOf(login.google)).toBe("ok");
+  });
+
+  it("waits an hour for a login's quota when the platform doesn't say when it resets", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", undefined, "login"));
+    await sync(ids.google);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+    });
+  });
+
+  it("waits when the login's quota runs out as it refreshes", async () => {
+    refreshFailsWith = new QuotaExhaustedError("user limit", "2026-12-01T15:30:00Z", "login");
+    await sync(ids.google);
+    const [state] = await stateOf(ids.google);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00.000Z"),
+    });
+  });
+
+  it("waits on one login's quota even when the other login is refused", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await sync(ids.fallback);
+    const [state] = await stateOf(ids.fallback);
+    expect(state).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T16:00:00.000Z"),
+    });
+  });
+
+  it("waits for whichever login refills first, counting one still waiting from an earlier run", async () => {
+    // The first login spent its own quota in an earlier run; it refills at 15:30.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx
+        .update(connectionLogins)
+        .set({
+          lastError: "QuotaExhaustedError",
+          notBefore: new Date("2026-12-01T15:30:00Z"),
+        })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.google),
+          ),
+        ),
+    );
+    failFor.set("backup", new QuotaExhaustedError("user limit", "2026-12-01T17:00:00Z", "login"));
+    failFor.set(
+      "backup-fresh",
+      new QuotaExhaustedError("user limit", "2026-12-01T17:00:00Z", "login"),
+    );
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00Z"),
+    });
+
+    // The backup refused instead: the first login's wait still wins over the refusal.
+    failFor.set("backup", new AccessDeniedError("denied"));
+    failFor.set("backup-fresh", new AccessDeniedError("denied"));
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.delete(syncState);
+      await tx
+        .update(connectionLogins)
+        .set({ failures: 0, notBefore: null, lastError: null })
+        .where(
+          and(
+            eq(connectionLogins.connectionId, ids.fallback),
+            eq(connectionLogins.loginId, login.backup),
+          ),
+        );
+    });
+    await sync(ids.fallback);
+    expect((await stateOf(ids.fallback))[0]).toMatchObject({
+      status: "quota_exhausted",
+      notBefore: new Date("2026-12-01T15:30:00Z"),
+    });
+  });
+
+  it("asks for a sign-in over a login's quota when the other login needs one", async () => {
+    failFor.set("fresh", new QuotaExhaustedError("user limit", "2026-12-01T16:00:00Z", "login"));
+    failFor.set("backup", new ReauthRequiredError("revoked"));
+    failFor.set("backup-fresh", new ReauthRequiredError("revoked"));
+    await sync(ids.fallback);
+    const [state] = await stateOf(ids.fallback);
+    expect(state).toMatchObject({ status: "failing", lastError: "no_login" });
+    expect(await statusOf(login.backup)).toBe("reauth_required");
   });
 
   it("marks a login with no credentials as needing reauth, and fails its streams", async () => {
@@ -676,6 +945,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
       lastError: "platform_refused",
     });
     failWith = null;
+    onRead = null;
     await conn.tenant.withWorkspace(A, (tx) =>
       tx.update(syncState).set({ notBefore: null }).where(eq(syncState.connectionId, ids.google)),
     );
@@ -698,6 +968,116 @@ describe.runIf(adminUrl)("syncConnection", () => {
         tx.insert(syncState).values({ workspaceId: B, connectionId: ids.google, stream: "x" }),
       ),
     ).rejects.toThrow();
+  });
+
+  it("keeps no state from a run whose connection was remapped meanwhile", async () => {
+    const remap = (account: string) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(connections).set({ config: { account } }).where(eq(connections.id, ids.google)),
+      );
+    const remapping = {
+      ...google,
+      streams: google.streams.map((s) => ({
+        ...s,
+        read: async (...args: Parameters<typeof s.read>) => {
+          await remap("2");
+          return s.read(...args);
+        },
+      })),
+    } as ConnectorDefinition<unknown, unknown>;
+    try {
+      const outcome = await syncConnection(
+        { ...deps, connectors: new Map([["google-ads", remapping]]) },
+        { workspaceId: A, connectionId: ids.google, mode: "incremental" },
+      );
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      // Nothing says the old mapping's backfill happened: the next run starts over.
+      expect(await stateOf(ids.google)).toEqual([]);
+    } finally {
+      await remap("1");
+    }
+    await sync(ids.google);
+    expect(await stateOf(ids.google)).toHaveLength(1);
+  });
+
+  it("backfills only the days asked for, and leaves the stream's own state alone", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    windowsRead.length = 0;
+    const today = dayIn(NOW, TZ);
+    const range = { from: addDays(today, -120), to: addDays(today, -100) };
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range,
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    expect(outcome.streams[0]).toMatchObject({ status: "ok" });
+    expect(outcome.streams[0]?.rows).toBeGreaterThan(0);
+    expect(windowsRead).toEqual([range]);
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      cursor: before?.cursor,
+      backfilledFrom: before?.backfilledFrom,
+      lastSuccessAt: before?.lastSuccessAt,
+      completeThrough: before?.completeThrough,
+      status: "ok",
+    });
+    // Older than twelve months: nothing to read, and nothing recorded.
+    windowsRead.length = 0;
+    const old = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -800), to: addDays(today, -700) },
+    });
+    expect(old).toMatchObject({ streams: [] });
+    expect(windowsRead).toEqual([]);
+  });
+
+  it("doesn't count a backfill cut off by its deadline as a failure", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    const deadline = new AbortController();
+    onRead = () => deadline.abort();
+    failWith = new TransientError("aborted");
+    const today = dayIn(NOW, TZ);
+    const outcome = await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -40), to: addDays(today, -35) },
+      signal: deadline.signal,
+    });
+    if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      status: "ok",
+      consecutiveFailures: 0,
+      lastError: before?.lastError ?? null,
+      backfilledFrom: before?.backfilledFrom,
+    });
+  });
+
+  it("records a failed backfill on the stream, without moving its backfill", async () => {
+    await sync(ids.google);
+    const [before] = await stateOf(ids.google);
+    failWith = new PermanentError("400");
+    const today = dayIn(NOW, TZ);
+    await syncConnection(deps, {
+      workspaceId: A,
+      connectionId: ids.google,
+      mode: "backfill",
+      range: { from: addDays(today, -40), to: addDays(today, -35) },
+    });
+    const [after] = await stateOf(ids.google);
+    expect(after).toMatchObject({
+      status: "failing",
+      consecutiveFailures: 1,
+      lastError: "platform_refused",
+      backfilledFrom: before?.backfilledFrom,
+    });
   });
 
   it("stops before the next stream once its signal is aborted", async () => {

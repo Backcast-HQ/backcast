@@ -4,6 +4,14 @@
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
 - Amended by: [0013](0013-leads-are-chosen-key-events.md): `leads` is the brand's chosen GA4 key events.
+- Amended by: [0016](0016-purchases-are-chosen-conversion-actions.md): attributed `orders` and
+  `revenue` are the brand's chosen conversion actions.
+- Amended by: [0014](0014-custom-dimensions.md): a query can group or filter campaign-level
+  metrics by one custom dimension.
+- Amended by: [0015](0015-custom-data.md): `custom.<key>` metrics read mapped sheet columns.
+- Amended by: [0019](0019-reports-and-the-report-builder.md): built-in breakdowns by `platform`
+  and `campaign_name`, and `filter` may be a list of filters that must all match.
+- Amended: 2026-12-10, [comparing whole calendar months](#amendment-comparing-whole-calendar-months-2026-12-10).
 - Date: 2026-12-07
 
 ## Context
@@ -37,7 +45,7 @@ for the tables that exist today:
 | `leads`                                              | `ad_conversion_action_daily`                | `conversions`                                            | `action_category` in the client's lead categories                                                                                                                                                                                                           |
 | `orders` (attributed)                                | `ad_conversion_action_daily`                | `conversions`                                            | `action_category = 'PURCHASE'`, primary actions only                                                                                                                                                                                                        |
 | `revenue` (attributed)                               | `ad_conversion_action_daily`                | `conversions_value`                                      | `action_category = 'PURCHASE'`, primary actions only                                                                                                                                                                                                        |
-| `orders` (whole store)                               | `shopify_orders`                            | `count(*)`                                               | every loaded order, cancelled included (ADR 0002)                                                                                                                                                                                                           |
+| `orders` (whole store)                               | `shopify_orders`                            | `count(*)`                                               | every loaded order, canceled included (ADR 0002)                                                                                                                                                                                                            |
 | `revenue` (whole store, net basis)                   | `shopify_sales`                             | `total_amount - total_tax`                               | product and adjustment lines (net sales: discounts, returns and return adjustments net)                                                                                                                                                                     |
 | `revenue` (whole store, gross basis), `gross_sales`  | `shopify_sales`                             | `total_amount - total_tax + total_discount_before_taxes` | product lines from orders and order edits                                                                                                                                                                                                                   |
 | `discounts`                                          | `shopify_sales`                             | `-total_discount_before_taxes`                           | product lines from orders and order edits                                                                                                                                                                                                                   |
@@ -74,7 +82,7 @@ values from two providers overlap: an attributed value built from more than one 
 an `attribution_overlap` warning, and breakdowns by provider are the honest view.
 
 Whole-store AOV and cost per order divide revenue by `orders`, which counts every order,
-cancelled ones included, while net sales takes cancellations off. Whatever revenue definition is
+canceled ones included, while net sales takes cancellations off. Whatever revenue definition is
 chosen, AOV is that revenue over all orders, and the definition is tested.
 
 ### Picking rows
@@ -83,8 +91,8 @@ chosen, AOV is that revenue over all orders, and the definition is tested.
   every account of a provider summed (ADR 0002), inside `withWorkspace` so RLS applies.
 - A day is the client's reporting day. Shopify facts use `report_date`, which is exact. Platform
   facts use their own `date` as reported; where a connection's `source_tz` differs from the
-  client's reporting zone, the response carries a `time_zone_mismatch` warning naming the
-  connection. Nothing shifts a platform's day.
+  client's reporting zone, its day counts as the client's day of the same date, with no
+  warning (ADR 0028). Nothing shifts a platform's day.
 - "Today", complete periods and pacing use the client's reporting zone. Completeness comes from
   sync runs, not fact rows (a paused account has no rows and is still complete): a day is complete
   when every bound stream's last successful run covered it, after the stream's reporting lag. A
@@ -113,7 +121,7 @@ and MCP tools are generated from them.
   "to": "2026-11-30",              // inclusive
   "granularity": "total",          // day | week | month | total; weeks start Monday
   "revenue_scope": "whole_store",  // optional
-  "compare": "previous_period"     // optional: previous_period | previous_year
+  "compare": "previous_period"     // optional: previous_period | previous_year (see the amendment)
 }
 // response
 {
@@ -123,7 +131,7 @@ and MCP tools are generated from them.
     "currency": "USD",
     "time_zone": "America/New_York",
     "complete_through": "2026-11-30",
-    "warnings": [{ "code": "time_zone_mismatch", "connection_id": "…" }]
+    "warnings": [{ "code": "missing_fx_rate", "currency": "EUR", "date": "2026-11-03" }]
   }
 }
 ```
@@ -141,7 +149,7 @@ and MCP tools are generated from them.
 
 `packages/semantic` compiles a query into a plan (bindings, filters, dates) and runs it through
 the `WarehouseAdapter` (ADR 0002). It reads `wh` directly. When `agg` exists it becomes an
-optimisation with identical answers, and a test runs the same queries against both.
+optimization with identical answers, and a test runs the same queries against both.
 
 ## Consequences
 
@@ -178,3 +186,49 @@ can change any of them.
 - **Definitions matched to other reports.** Some agencies' existing reports define measures
   differently. Whether the catalog adopts any of those as extra metrics, each with its reason, is
   open.
+
+## Amendment: comparing whole calendar months (2026-12-10)
+
+- Status: Accepted
+
+### Context
+
+`previous_period` moved the reported days back by their own number of days, and `previous_year`
+moved each date back a year. For a calendar month that isn't the month before: October (31 days)
+was compared with August 31 to September 30, and March with January 29 to February 28. The
+monthly report has always compared with the calendar month before, so a report built from its
+starter showed different "against the month before" numbers from the page it came from. People
+read "previous period" on a month as the month before.
+
+### Decision
+
+When the reported range is whole calendar months (from the 1st of a month to the last day of a
+month, after the cut to `complete_through`):
+
+- `previous_period` compares with the same number of whole months just before: October with
+  September, March with February, a quarter with the quarter before.
+- `previous_year` compares with the same calendar months a year earlier, so a February is
+  compared with all of the other February, 28 or 29 days.
+- Rows still line up one for one. Each row moves back by the same number of months, to the same
+  day of the month, or to the month's last day when that month is shorter (March 29 to 31 all
+  compare with February 28). A row that ends on a month's last day ends on the compared month's
+  last day, so the compared rows cover the compared months whole at every granularity: April by
+  day ends with March 30 to 31, and `compare_range` is the same at day, week, month and total.
+
+Any other range keeps the rule above: `previous_period` moves back by the number of days reported,
+and `previous_year` takes the same dates a year earlier, February 29 as the 28th.
+
+### Consequences
+
+- The compared range of a whole-month query can have a different number of days from the reported
+  one. Ratios are unaffected; sums compare a month with a month, which is what people expect.
+- This changes `/v1/query` results for whole-month ranges. It lands before `/v1` is published, so
+  it's not a breaking change to a published API.
+- Every caller reads it through `comparePeriods` in `packages/semantic`, so the app, the API, MCP,
+  the AI and saved reports all agree.
+
+### Settled at acceptance
+
+The maintainer settled this on December 10, 2026, as the coordinator's decision under the
+maintainer's delegation: whole calendar months compare with whole calendar months, the year before
+the same way, and every other range keeps the shift by days.

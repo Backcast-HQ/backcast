@@ -8,13 +8,31 @@ Caddy for HTTPS, the web app, the worker, Postgres 16 and a nightly backup job.
 
 ## Before you start
 
-- A server with Docker and Docker Compose
+- A server with Docker and Docker Compose, on Intel or Arm
 - A domain name with a DNS record pointing at the server, and ports 80 and 443 open, so Caddy can
   get a certificate
+- Git, to check out the release you run
 
 ## Set up
 
 <Steps>
+<Step>
+
+### Check out a release
+
+The Compose file, the Caddyfile and the backup script live in the repository's `docker/` folder.
+Check out the release you mean to run, so they match its image:
+
+```sh
+git clone https://github.com/Backcast-HQ/backcast.git
+cd backcast
+git checkout v0.12.0
+```
+
+Use the newest version on [GitHub releases](https://github.com/Backcast-HQ/backcast/releases).
+Run every command on this page from this folder.
+
+</Step>
 <Step>
 
 ### Copy the environment file
@@ -38,7 +56,18 @@ cp docker/.env.example docker/.env
 | `BACKCAST_MASTER_KEY`         | Encrypts saved connector credentials and AI keys                        |
 
 Generate the passwords with `openssl rand -hex 24`, the auth secret with `openssl rand -hex 32` and
-the master key with `openssl rand -base64 32`.
+the master key with `openssl rand -base64 32`. The auth secret must be at least 32 characters.
+
+Then pin the image to the release you checked out, by uncommenting `BACKCAST_IMAGE` and setting
+its version:
+
+```sh
+BACKCAST_IMAGE=ghcr.io/backcast-hq/backcast:0.12.0
+```
+
+Left commented out, Compose runs `:latest`, which moves to each new release as it's published, so
+a later `docker compose pull` could upgrade you without warning. Every other setting is optional:
+see [Optional settings](#optional-settings).
 
 </Step>
 <Step>
@@ -50,32 +79,105 @@ docker compose -f docker/compose.yml up -d
 ```
 
 The `migrate` service creates the database roles and applies migrations, then exits. The web app
-and worker start after it, on every start.
+and worker start after it, on every start, and Caddy once the web app passes its health check.
+
+Check it's running:
+
+```sh
+docker compose -f docker/compose.yml ps -a
+```
+
+`migrate` has exited with code 0, `web` is `healthy`, and `worker`, `postgres`, `caddy` and
+`backup` are up. If `migrate` failed, `docker compose -f docker/compose.yml logs migrate` says why;
+if Caddy can't get a certificate, `logs caddy` does (usually DNS not pointing at the server yet,
+or ports 80 and 443 closed).
+
+</Step>
+<Step>
+
+### Create the first account
+
+Open `https://<BACKCAST_DOMAIN>` and select **Create the first account**. Enter your name, email
+and a password of at least 12 characters, then **Create account**. Only the first account can sign
+up freely: everyone after joins by invitation (see [Invite your team](../how-to/members.mdx)).
+
+Then select **Create a workspace**, for your team or agency, and add your first brand. The first
+time you open a workspace, a short walkthrough of how Backcast works opens; **How Backcast works**
+in the account menu opens it again later. [Workspaces and brands](../how-to/workspaces-and-brands.mdx)
+covers what comes next.
 
 </Step>
 </Steps>
 
+To move to a newer version later, follow [Upgrading](./upgrading.mdx). To remove Backcast, see
+[Uninstalling](./uninstalling.mdx).
+
+## Set by the Compose file
+
+You don't set these in `docker/.env`: `docker/compose.yml` builds them from the values above. If
+you run the image without Compose, set them yourself.
+
+| Variable              | Set to                                                                                                        | Used by     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | ----------- |
+| `DATABASE_URL`        | `postgres://backcast_app:<BACKCAST_APP_DB_PASSWORD>@postgres:5432/backcast`, the role RLS applies to          | web, worker |
+| `DATABASE_SYSTEM_URL` | `postgres://backcast_system:<BACKCAST_SYSTEM_DB_PASSWORD>@postgres:5432/backcast`, for sign-in and scheduling | web, worker |
+| `DATABASE_ADMIN_URL`  | `postgres://backcast_owner:<BACKCAST_OWNER_DB_PASSWORD>@postgres:5432/backcast`, to create roles and migrate  | migrate     |
+| `BACKCAST_BASE_URL`   | `https://<BACKCAST_DOMAIN>`: the address links in emails and redirects go to                                  | web, worker |
+
+The `migrate` service also gets `BACKCAST_APP_DB_PASSWORD` and `BACKCAST_SYSTEM_DB_PASSWORD`, to
+set the two roles' passwords.
+
 ## Optional settings
 
-| Variable                                                           | Default                               | Use                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SENTRY_DSN`                                                       | off                                   | Send server errors to your own Sentry. See [Report errors](../how-to/report-errors.mdx)                                                                                                                                |
-| `SENTRY_ENVIRONMENT`                                               | `production`                          | Environment name on those errors                                                                                                                                                                                       |
-| `BACKCAST_DEMO`                                                    | `off`                                 | Set to `on` to load a demo workspace, a year of data for a fictional store, on first boot                                                                                                                              |
-| `BACKCAST_FX`                                                      | `on`                                  | Fetches the ECB's daily euro reference rates to convert currencies. Set to `off` if the server has no internet access or you load `wh.fx_rates` yourself                                                               |
-| `BACKCAST_TRUSTED_PROXY_HOPS`                                      | `1`                                   | How many proxies stand in front of the app, Caddy included, so sign-in limits can read each visitor's address. Set `2` with a CDN or load balancer in front of Caddy; `0` limits attempts per account only             |
-| `BACKCAST_IMAGE`                                                   | `ghcr.io/backcast-hq/backcast:latest` | The published image, for Intel and Arm. Pin a release with its version, such as `ghcr.io/backcast-hq/backcast:0.4.0` or `:0.4` for its fixes. Comment it out to build from your checkout instead                       |
-| `BACKCAST_SMTP_URL`, `BACKCAST_EMAIL_FROM`                         | off                                   | Send email, such as invitations, through any SMTP service. See [Send email](#send-email)                                                                                                                               |
-| `BACKCAST_INVITE_EMAILS_PER_HOUR`                                  | `100`                                 | Invitation emails the whole install may send in an hour. See [Send email](#send-email)                                                                                                                                 |
-| `BACKCAST_GOOGLE_CLIENT_ID`, `BACKCAST_GOOGLE_CLIENT_SECRET`       | off                                   | Your Google Cloud OAuth client: your team signs in to Backcast with Google, and every workspace can also connect Google accounts through it. See [Sign in with Google or Microsoft](#sign-in-with-google-or-microsoft) |
-| `BACKCAST_GOOGLE_SIGN_IN`                                          | `off`                                 | Set to `on` to let your team sign in with the Google client above. Add its sign-in redirect URI first                                                                                                                  |
-| `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                                |
-| `BACKCAST_MICROSOFT_TENANT_ID`                                     | `common`                              | Limit Microsoft sign-in to your own tenant's accounts by setting its ID. `common` allows any work, school or personal account                                                                                          |
+| Variable                                                           | Default                               | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKCAST_MASTER_KEY_PREVIOUS`                                     | off                                   | Earlier master keys, comma-separated, kept after a rotation so credentials saved under them can still be read. See [Rotate the master key](../how-to/rotate-the-master-key.mdx)                                                                                                                                                                                                                                                                       |
+| `SENTRY_DSN`                                                       | off                                   | Send server errors to your own Sentry. See [Report errors](../how-to/report-errors.mdx)                                                                                                                                                                                                                                                                                                                                                               |
+| `SENTRY_ENVIRONMENT`                                               | `production`                          | Environment name on those errors                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `BACKCAST_DEMO`                                                    | `off`                                 | Set to `on` to load a demo workspace, a year of data for a fictional store, on first boot                                                                                                                                                                                                                                                                                                                                                             |
+| `BACKCAST_FX`                                                      | `on`                                  | Fetches the ECB's daily euro reference rates to convert currencies. Set to `off` if the server has no internet access or you load `wh.fx_rates` yourself                                                                                                                                                                                                                                                                                              |
+| `BACKCAST_UPDATE_CHECK`                                            | `on`                                  | Once a day the worker asks GitHub's public releases API for Backcast's newest release, sending nothing about the install. Owners and admins see a notice when a newer version is out, and workspace owners get an email about a security release. Set to `off` for an air-gapped install or to watch releases yourself; any value but `on` or `off` stops the worker starting. See [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade) |
+| `BACKCAST_TRUSTED_PROXY_HOPS`                                      | `1`                                   | How many proxies stand in front of the app, Caddy included, so sign-in and share link limits can read each visitor's address. Set `2` with a CDN or load balancer in front of Caddy; `0` limits sign-in attempts per account only, and share link pages per link                                                                                                                                                                                      |
+| `BACKCAST_IMAGE`                                                   | `ghcr.io/backcast-hq/backcast:latest` | The published image, for Intel and Arm. Pin the release you run, such as `ghcr.io/backcast-hq/backcast:0.12.0`, so you upgrade only when you choose (see [Upgrading](./upgrading.mdx)). Comment it out to build from your checkout instead                                                                                                                                                                                                            |
+| `BACKCAST_SMTP_URL`, `BACKCAST_EMAIL_FROM`                         | off                                   | Send email, such as invitations, through any SMTP service. See [Send email](#send-email)                                                                                                                                                                                                                                                                                                                                                              |
+| `BACKCAST_INVITE_EMAILS_PER_HOUR`                                  | `100`                                 | Invitation emails the whole install may send in an hour. See [Send email](#send-email)                                                                                                                                                                                                                                                                                                                                                                |
+| `BACKCAST_EMAIL_VERIFICATION`                                      | `off`                                 | Set to `on` so password sign-ups confirm their email address before they can sign in. Needs email. See [Confirm addresses at sign-up](#confirm-addresses-at-sign-up)                                                                                                                                                                                                                                                                                  |
+| `BACKCAST_VERIFICATION_EMAILS_PER_HOUR`                            | `200`                                 | Confirmation emails the whole install may send in an hour. See [Confirm addresses at sign-up](#confirm-addresses-at-sign-up)                                                                                                                                                                                                                                                                                                                          |
+| `BACKCAST_GOOGLE_CLIENT_ID`, `BACKCAST_GOOGLE_CLIENT_SECRET`       | off                                   | Your Google Cloud OAuth client: your team signs in to Backcast with Google, and every workspace can also connect Google accounts through it. See [Sign in with Google or Microsoft](#sign-in-with-google-or-microsoft)                                                                                                                                                                                                                                |
+| `BACKCAST_GOOGLE_SIGN_IN`                                          | `off`                                 | Set to `on` to let your team sign in with the Google client above. Add its sign-in redirect URI first                                                                                                                                                                                                                                                                                                                                                 |
+| `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET` | off                                   | Your Microsoft Entra app registration, so your team signs in to Backcast with Microsoft                                                                                                                                                                                                                                                                                                                                                               |
+| `BACKCAST_MICROSOFT_TENANT_ID`                                     | `common`                              | Limit Microsoft sign-in to your own tenant's accounts by setting its ID. `common` allows any work, school or personal account                                                                                                                                                                                                                                                                                                                         |
+| `BACKCAST_WORKSPACE_DOMAIN`                                        | off                                   | Serve each workspace on its own subdomain of this domain. The web server must be bound to `0.0.0.0` (the image's default): bound to a loopback address such as `127.0.0.1` it refuses to start. See [Workspace subdomains](../how-to/workspace-subdomains.mdx)                                                                                                                                                                                        |
+| `BACKCAST_RAW_RETENTION_MONTHS`, `BACKCAST_WH_RETENTION_MONTHS`    | off                                   | Keep only this many months of raw data, or of report data, 13 or more. See [Keep data for a limited time](#keep-data-for-a-limited-time)                                                                                                                                                                                                                                                                                                              |
+| `BACKCAST_CSV_ALLOW_PRIVATE`                                       | `off`                                 | Set to `on`, on the web app and the worker, to let CSV links reach addresses on your own network. See [Read CSV files from your own network](#read-csv-files-from-your-own-network)                                                                                                                                                                                                                                                                   |
+| `BACKCAST_AI_PRIVATE_URLS`                                         | `on`                                  | Set to `off` so AI base URLs reach public addresses only. A hosted deployment must set it off. See [Models on your own network](../how-to/set-up-ai.mdx#models-on-your-own-network)                                                                                                                                                                                                                                                                   |
 
 <Callout type="warn" title="Keep a copy of the master key">
   Backups don't contain `BACKCAST_MASTER_KEY`. A backup restored without it has no usable
   credentials, and every connection needs reconnecting. Store the key somewhere other than the
   server and its backups.
+</Callout>
+
+## Read CSV files from your own network
+
+A CSV connection reads a link a person in a workspace typed, from the web app and the worker,
+which sit next to your database. So by default Backcast connects only to public addresses: a link,
+or a redirect, whose host resolves to a private, loopback or link-local address is refused, as
+are names such as `localhost`, `files.lan` or a Compose service. The check is made on the address
+each connection actually goes to, so a name that changes address after it's checked can't get
+round it.
+
+If you keep CSV files on a server on your own network, such as `https://nas.lan/exports/spend.csv`,
+set `BACKCAST_CSV_ALLOW_PRIVATE=on` for both the `web` and `worker` services. Links must still use
+`https`.
+
+<Callout type="warn" title="Only when everyone who can add connections is trusted">
+  With `BACKCAST_CSV_ALLOW_PRIVATE=on`, anyone who can add a connection in any workspace can make
+  the server read addresses on its own network, such as the database, another service's admin page
+  or, on a cloud host, the metadata service at `169.254.169.254`, and see what comes back as a
+  file's columns. Turn it on only when you trust everyone who can add connections, and limit what
+  the web and worker containers can reach. Never turn it on for a hosted deployment with outside
+  workspaces.
 </Callout>
 
 ## Send email
@@ -92,8 +194,9 @@ values:
 - `BACKCAST_EMAIL_FROM`: the sender, such as `Backcast <backcast@example.com>`. Use an address on a
   domain you've verified with the service, or it may refuse the message or land it in spam.
 
-Email also needs `BACKCAST_BASE_URL` set to the app's full address, such as
-`https://backcast.example.com`, so links in emails open. Without it, email stays off.
+Email also needs `BACKCAST_BASE_URL`, the app's full address, so links in emails open. Compose sets
+it to `https://<BACKCAST_DOMAIN>`; if you run the image another way, set it yourself. Without it,
+email stays off.
 
 Some examples of the URL:
 
@@ -114,31 +217,67 @@ word that looks like a web address cut to its first part, so a name can't carry 
 Members page, so you can send it yourself if the email doesn't arrive. Without email, Backcast
 shows the link for you to send.
 
+The worker uses the same settings to email owners and admins when a connection goes down and
+when it recovers (see [Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)),
+so set them on the worker too; the Compose file already does. Without them, the worker logs each
+alert instead.
+
+### Confirm addresses at sign-up
+
+Set `BACKCAST_EMAIL_VERIFICATION=on` on the web app to make anyone who signs up with a password
+confirm their email address first. It's off unless you set it, and it needs email: with it on and
+email not set up, the web app refuses to start and says what to set.
+
+With it on:
+
+- Signing up with a password makes the account but doesn't sign it in. The page says to check
+  email, and the email holds a link that works for 24 hours. Following it confirms the address and
+  opens sign-in, which says so; signing in then takes them where they were going, such as the
+  invitation that brought them. The link itself signs nobody in.
+- An account that hasn't confirmed its address can't sign in with its password. Trying, with the
+  right password, sends a new link. One address gets at most 5 links an hour, and the install 200
+  (set `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` to change that).
+- Signing up with an address that already has an account, confirmed or not, looks the same as a
+  new sign-up and sends nothing. Where anyone may sign up, the form can't be used to find out who
+  has an account. With sign-up by invitation only, an address without an invitation is still told
+  so.
+- The email says to ignore it if you didn't sign up: someone may have used your address.
+- Google and Microsoft sign-in never join an account whose address hasn't been confirmed, with or
+  without this setting. Once its owner has confirmed it, signing in with Google or Microsoft for
+  the same address joins that account.
+
+Accounts made before you turn it on haven't confirmed their addresses, so each person gets a link
+the next time they sign in with a password. A self-hosted install already limits sign-up to the
+first account and invited addresses, so the setting matters most when a hosted deployment lets
+anyone sign up.
+
 ## Sign in with Google or Microsoft
 
 Your team can sign in to Backcast with Google or Microsoft instead of a password. Each is offered
 on the sign-in page once it's set up.
 
 - **Google.** In Google Cloud, use (or create) an OAuth client of type _Web application_ and add
-  `https://<your domain>/api/auth/callback/google` as an authorised redirect URI. It's the same
+  `https://<your domain>/api/auth/callback/google` as an authorized redirect URI. It's the same
   client that connects Google accounts, so one client does both.
 - **Microsoft.** In Microsoft Entra, register an app with the _Web_ platform and the redirect URI
   `https://<your domain>/api/auth/callback/microsoft`, and create a client secret. Under _Supported
   account types_, pick who may sign in; set `BACKCAST_MICROSOFT_TENANT_ID` to match if it's only
-  your own organisation.
+  your own organization.
 
 Who gets in doesn't change: the first account on an install is always made with a password, and
 after that people join by invitation (see [Invite your team](../how-to/members.mdx)). Someone
 invited can create their account with Google or Microsoft instead of a password, and then signs in
 with it each time.
 
-An account made with a password keeps signing in with its password. Backcast doesn't send email,
-so it can't confirm a password account's address, and joining Google or Microsoft to it could hand
-that sign-in to whoever made it.
+An account made with a password keeps signing in with its password until its address is
+confirmed: joining Google or Microsoft to an unconfirmed address could hand that sign-in to
+whoever made the account. Addresses are confirmed only with
+[Confirm addresses at sign-up](#confirm-addresses-at-sign-up) on; once one is, signing in with
+Google or Microsoft for the same address joins that account.
 
 Backcast trusts an address only when the provider vouches for it. Google always does. Microsoft
 does only when its token says the address is verified, because a work or school account's address
-is set by its organisation's admin. To have Microsoft send that, add the optional claims
+is set by its organization's admin. To have Microsoft send that, add the optional claims
 `verified_primary_email` and `verified_secondary_email` to the ID token in the app registration's
 _Token configuration_. Without them, Microsoft sign-in can't make a new Backcast account.
 
@@ -150,27 +289,46 @@ provider returns: it keeps the access token encrypted and the ID token not at al
 Without any platform app, people connect accounts by pasting credentials (see
 [Manage connections](../how-to/connections.mdx)). To let them sign in with the platform instead:
 
-- **Every platform's apps** (Google clients, Meta and Shopify apps) are added by each workspace's owners and admins under **Apps**, any number of each, so one app
-  can serve every brand or each brand its own. Nothing to set on the server. See
+- **Every platform's apps** (Google clients, and Meta, TikTok, LinkedIn, Shopify and Klaviyo apps)
+  are added by each workspace's owners and admins under **Settings**, then **Apps**, any number of
+  each, so one app can serve every brand or each brand its own. Nothing to set on the server. See
   [Add platform apps](../how-to/add-platform-apps.mdx).
 - **The server's Google client** (`BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET`)
-  is optional for connecting: when it's set, every workspace is offered it for GA4, Search Console
-  and Google Ads, after its own clients. Register
+  is optional for connecting: when it's set, every workspace is offered it as "This server's Google
+  client" for every Google connector (Google Ads, GA4, Search Console, Merchant Center, YouTube and
+  Google Sheets), after its own clients. Register
   `https://<your domain>/api/connect/callback/google` as a redirect URI.
+- **Google Ads access levels.** Google Ads takes no developer token: Google retired them on
+  September 9, 2026. Access belongs to the Google Cloud project that owns each Google client, the
+  server's and every workspace's alike, at that project's
+  [access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels).
+  **Test**, which a project gets by enabling the Google Ads API, reaches only test accounts; real
+  accounts need **Explorer** (2,880 calls a day on them), **Basic** (15,000, after brand
+  verification) or **Standard** (no daily limit, after Google's review). Each project's calls are
+  shared by every connection made through its clients. See
+  [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
 - **Scopes.** Backcast asks for the narrowest access each platform offers, and only ever reads:
-  `openid` plus `analytics.readonly` or `webmasters.readonly` from Google; `ads_read` from Meta;
-  `read_orders` and `read_all_orders` from Shopify. Google Ads has no read-only scope, so it asks
-  for `adwords`, which also allows changes; Backcast never makes any. Google's consent screen must
-  list the ones you use.
+  - Google: `openid` plus `analytics.readonly` (GA4), `webmasters.readonly` (Search Console),
+    `spreadsheets.readonly` (Sheets), or `youtube.readonly` and `yt-analytics.readonly` (YouTube).
+    Google Ads and the Merchant API have no read-only scope, so they ask for `adwords` and
+    `content`, which also allow changes; Backcast never makes any.
+  - Meta: `ads_read`. LinkedIn: `r_ads`, `r_ads_reporting` and `r_basicprofile`. TikTok takes no
+    scopes at sign-in: give the app only Ad Account Management (read) and Reporting.
+  - Shopify: `read_orders` and `read_all_orders`. Klaviyo: `accounts:read`, `campaigns:read`,
+    `flows:read` and `metrics:read`.
 
-Before v0.5, Meta and Shopify apps and the developer token were set with `BACKCAST_META_APP_*`,
-`BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN`. Those are no longer read: add
-them under **Apps** instead, and point your Shopify app's compliance webhooks at the address its
-card shows. Logins already made keep working.
+  Google's consent screen must list the ones you use, and the client's project must have the APIs
+  turned on (for Sheets, the Google Sheets API). Google counts `spreadsheets.readonly` as a
+  sensitive scope: a client for people outside your own Google Workspace organization needs
+  Google's verification before they can sign in without a warning.
+
+`BACKCAST_META_APP_*`, `BACKCAST_SHOPIFY_CLIENT_*` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN` aren't
+read: platform apps are added per workspace, and Google Ads needs no developer token. Remove them
+from `docker/.env` if they're there (see the [0.5.0 upgrade notes](./upgrade-notes.mdx#050)).
 
 ### Shopify's privacy webhooks
 
-Every Shopify app must answer them. Each Shopify app on the **Apps** page shows its own address,
+Every Shopify app must answer them. Each Shopify app under **Settings**, then **Apps**, shows its own address,
 `https://<your domain>/api/shopify/webhooks/<workspace>/<app>`, to set in the app's configuration
 for all three compliance webhooks (customer data request, customer data erasure and shop data
 erasure). Add each Shopify app in one workspace only: Shopify calls one address per app, so a
@@ -178,8 +336,11 @@ copy of the app in a second workspace would never hear about its stores.
 
 - Backcast checks each one's signature with the app's secret, and ignores one more than three
   days old.
-- It never loads a Shopify customer's details, so the two customer requests have nothing to
-  return or erase.
+- It never loads a Shopify customer's details, only a pseudonym for them (with `read_customers`).
+  A data request is logged with its ID and how many orders hold the customer's pseudonym. An erasure clears
+  the pseudonym in that workspace at once, in the warehouse and in raw data, and keeps it on an
+  erasure list so it never lands again. If the erasure fails, Backcast answers with an error and
+  Shopify retries. A request with no customer in it is logged as an error to handle by hand.
 - When a store uninstalls the app, Shopify asks 48 hours later for what the app got from it to
   be erased. Backcast saves the request and answers, and the worker then, in the workspace the
   app belongs to, deletes the
@@ -202,6 +363,146 @@ copy of the app in a second workspace would never hear about its stores.
 
 The app's secret is stored, encrypted, with each login it grants, because refreshing a Google token
 needs it. Changing the app later means people sign in again.
+
+### Removed connections
+
+Removing a connection under a brand's **Connections** takes it out of every page, report and sync
+at once. The worker then deletes the data it synced, one table and one month at a time, and finally
+the connection itself (a `connection.purge` job, retried with backoff). Every 15 minutes it sends the
+job again for any removed connection still there, so a restart or a failed send only delays it; one
+still there after a day is logged at error level ("still not purged"). That sweep needs
+`DATABASE_SYSTEM_URL` on the worker. Until the purge finishes, the same account can't be connected
+to that brand again.
+
+## Keep data for a limited time
+
+Backcast keeps every month it has synced unless you set a limit. Two settings, on the web app and
+the worker, each take a number of months, from 13 to 1200. A limit of N keeps the current month and the
+N-1 complete months before it, counted in UTC: 13 on December 10, 2026 keeps December 2025 onward.
+
+| Variable                        | What it limits                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `BACKCAST_RAW_RETENTION_MONTHS` | Raw data: what each platform sent, kept so reports can be rebuilt without refetching |
+| `BACKCAST_WH_RETENTION_MONTHS`  | Report data: what dashboards, targets, exports, the API and the assistant read       |
+
+- **Deleting raw** means a month past the limit can't be rebuilt (after a fix to how a source is
+  read, say) without fetching it from the platform again, and some platforms no longer hold that
+  history: Search Console keeps 16 months, Meta 37.
+- **Deleting report data** removes those months from dashboards and the API. They say "Removed by
+  the data retention setting" instead of "No data". Year-over-year comparisons need 25 months, so
+  the worker warns when the limit is lower.
+- **HubSpot deals are never deleted.** A deal won today can have been created years ago, so deals
+  are kept whole, whatever the limit.
+- **Brands' logos aren't data retention's.** They're kept in the database with the brand, whatever
+  the limit, and deleted with it.
+- **Backups** keep deleted months until those backups rotate out (14 days with the `backup`
+  service).
+
+The web app and the worker refuse to start on a value under 13 or one that isn't a whole number.
+Once a day the worker drops whole months past each limit, logging each one with its table, range
+and row estimate. It never touches the current month or a future one, and never deletes campaign,
+effort or other names. It needs `DATABASE_SYSTEM_URL`: the worker refuses to start with a limit set
+and no system URL. Syncs wait for it only while it drops, which takes seconds. If syncs keep the
+warehouse busy for 20 minutes it waits its turn, and syncs that start then may fail once and run
+again later. While a backup runs, it holds every table, so on a day the two meet the job drops
+nothing and the next day's run catches up.
+
+To see what it would drop now, without dropping anything:
+
+```bash
+docker compose -f docker/compose.yml run --rm worker retention --dry-run
+```
+
+Dashboards, reports and targets say "Removed by the data retention setting (N months)" for a
+period entirely before the first month kept, where they would otherwise say "No data", and a
+note above the numbers says which days were removed when a range reaches back past it. A change
+against a period that's only partly kept isn't shown, since it would count only the days kept. A
+target whose period starts before the first month kept isn't judged, for the same reason, and that
+holds for as long as the target runs. The query
+API, MCP and the AI get the same as a `data_retention` warning (see
+[Query the API](../how-to/query-the-api.mdx)).
+
+## Use managed Postgres
+
+You can run the database on a managed Postgres 16 service instead of the `postgres` service in the
+Compose file: Amazon RDS, Google Cloud SQL, Azure Database for PostgreSQL flexible server, Neon or
+Supabase. These services don't give you a superuser. Backcast doesn't need one: it migrates with the
+admin user the service creates for you.
+
+| Service                         | Migrate as                                         |
+| ------------------------------- | -------------------------------------------------- |
+| Amazon RDS for PostgreSQL       | The master user (`postgres` unless you renamed it) |
+| Google Cloud SQL for PostgreSQL | The `postgres` user, or another built-in user      |
+| Azure Database for PostgreSQL   | The server admin user                              |
+| Neon                            | The role that owns the database                    |
+| Supabase                        | The `postgres` role                                |
+
+<Steps>
+<Step>
+
+### Create the database
+
+Create an empty database named `backcast`, owned by that admin user.
+
+</Step>
+<Step>
+
+### Run the migrate step
+
+Run it once, and again on every upgrade, before web and worker start:
+
+```sh
+docker run --rm \
+  -e DATABASE_ADMIN_URL='postgres://ADMIN:ADMIN_PASSWORD@HOST:5432/backcast' \
+  -e BACKCAST_APP_DB_PASSWORD='...' \
+  -e BACKCAST_SYSTEM_DB_PASSWORD='...' \
+  ghcr.io/backcast-hq/backcast:latest migrate up
+```
+
+It creates the `backcast_app` and `backcast_system` roles with those passwords, applies the
+migrations, and makes the admin user a member of `backcast_system`, so migrations that update
+existing rows can see them. Neither role is a superuser or skips Row Level Security:
+`backcast_system` sees every workspace through a policy on each table.
+
+</Step>
+<Step>
+
+### Point web and worker at it
+
+In your copy of `docker/compose.yml`:
+
+- Set `DATABASE_URL` to `postgres://backcast_app:...@HOST:5432/backcast` (under `x-app`'s `environment`) and
+  `DATABASE_SYSTEM_URL` to `postgres://backcast_system:...@HOST:5432/backcast` (on `web` and
+  `worker`), adding any SSL settings your service asks for. Use the service's direct connection, not
+  a connection pooler.
+- Set the `migrate` service's `DATABASE_ADMIN_URL` to the admin user's URL, so upgrades migrate the
+  same way, or remove that service and run the step above before each upgrade (then also drop the
+  `migrate` entries under `depends_on` in `x-app`).
+- Remove the `postgres` and `backup` services, and `migrate`'s `depends_on: postgres`. Compose
+  refuses to start while anything depends on a service that isn't there. Back up with your service's
+  own snapshots instead.
+
+</Step>
+</Steps>
+
+Roles belong to the whole server, not one database. If one server holds several Backcast databases,
+upgrade them all together: see
+[Several databases on one Postgres server](./upgrading.mdx#several-databases-on-one-postgres-server).
+
+## Run more than one web replica
+
+You can run several `web` containers behind a load balancer, with one `worker`. Every replica must
+use the same database, `BACKCAST_AUTH_SECRET` and `BACKCAST_MASTER_KEY`.
+
+Sign-in limits are shared: attempts count in the database, so a visitor gets the same allowance
+however many replicas there are. That covers sign-in and sign-up attempts per address, failed
+sign-ins per account, and confirmation emails. Without a database (in development, say) the counts
+stay in each process's memory. Keys are stored as a hash made with `BACKCAST_AUTH_SECRET`, never as
+an address or email, and rows are deleted once their window ends.
+
+Share link pages are still limited per replica, so with two replicas a visitor may open twice as
+many a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` to count your load balancer, so the limits see each
+visitor's address rather than the balancer's.
 
 ## Backups
 

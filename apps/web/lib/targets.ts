@@ -8,9 +8,10 @@ import {
   type TargetPeriod,
   type TargetRule,
 } from "@backcast/db";
-import { getMetric, METRICS } from "@backcast/semantic";
+import { getMetric, LISTED_METRICS } from "@backcast/semantic";
 import type { TargetStatus } from "@backcast/goals";
-import { formatValue, type BadgeTone } from "@backcast/ui";
+import { formatValue, type BadgeTone, type ValueUnit } from "@backcast/ui";
+import { dayText, removedLabel } from "./retention.ts";
 import { z } from "zod";
 
 export const RULE_LABELS: Record<TargetRule, string> = {
@@ -27,7 +28,7 @@ export const PERIOD_LABELS: Record<TargetPeriod, string> = {
 
 /** The new-target form's lists: the catalog's metrics, the rules and the periods. */
 export const TARGET_CHOICES = {
-  metrics: METRICS.map((m) => ({ value: m.key, label: m.label })),
+  metrics: LISTED_METRICS.map((m) => ({ value: m.key, label: m.label })),
   rules: TARGET_RULES.map((r) => ({ value: r, label: RULE_LABELS[r] })),
   periods: TARGET_PERIODS.map((p) => ({
     value: p,
@@ -97,7 +98,9 @@ export const newTargetForm = z
     brandId: z.uuid(),
     engagementId: z.uuid().optional(),
     effortId: z.uuid().optional(),
-    metricKey: z.string().refine((k) => getMetric(k) !== undefined, "Pick a metric from the list."),
+    metricKey: z
+      .string()
+      .refine((k) => LISTED_METRICS.some((m) => m.key === k), "Pick a metric from the list."),
     rule: z.enum(TARGET_RULES, "Pick a rule."),
     period: z.enum(TARGET_PERIODS, "Pick a period."),
     value: targetValueField,
@@ -160,13 +163,43 @@ export function describeProgress(
         cumulative: boolean;
         progress: { status: TargetStatus; expected: number | null };
       }
-    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED },
+    | { kind: "unmeasured"; reason: keyof typeof UNMEASURED }
+    | {
+        kind: "unmeasured";
+        reason: "data_retention";
+        months: number;
+        removedBefore: string;
+        whole: boolean;
+      },
   t: { metricKey: string },
   currency: string,
   locale?: string,
 ): string {
-  if (view.kind === "unmeasured") return UNMEASURED[view.reason];
+  if (view.kind === "unmeasured") {
+    if (view.reason !== "data_retention") return UNMEASURED[view.reason];
+    return view.whole
+      ? `${removedLabel(view.months)}.`
+      : `Days before ${dayText(view.removedBefore, locale)} were removed by the data retention setting (${view.months} months), so this period can't be judged.`;
+  }
   const unit = getMetric(t.metricKey)?.unit ?? "count";
+  return describeMeasured(view, t.metricKey, unit, currency, locale);
+}
+
+function describeMeasured(
+  view: {
+    span: { from: string; to: string; ongoing?: boolean };
+    measured: { from: string; to: string } | null;
+    actual: string | null;
+    value: string;
+    cumulative: boolean;
+    progress: { status: TargetStatus; expected: number | null };
+  },
+  metricKey: string,
+  unit: ValueUnit,
+  currency: string,
+  locale?: string,
+): string {
+  const t = { metricKey };
   const fmt = (v: string | number) => formatValue(v, { unit, currency, locale }) ?? String(v);
   if (!view.measured) return `Starts ${spanText(view.span.from, view.span.from, locale)}.`;
   const days = spanText(view.measured.from, view.measured.to, locale);

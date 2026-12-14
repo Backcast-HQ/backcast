@@ -55,13 +55,13 @@ importers:
     dependencies:
       fumadocs-core:
         specifier: 16.19.6
-        version: 16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+        version: 16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       fumadocs-mdx:
         specifier: 15.6.4
-        version: 15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       fumadocs-ui:
         specifier: 16.19.6
-        version: 16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       next:
         specifier: ^16.5.0
         version: 16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -71,6 +71,9 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@tailwindcss/postcss':
         specifier: ^4.3.0
@@ -90,9 +93,21 @@ importers:
 
   apps/web:
     dependencies:
+      '@backcast/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@backcast/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@backcast/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
+      '@backcast/connector-choozle':
+        specifier: workspace:*
+        version: link:../../packages/connectors/choozle
+      '@backcast/connector-csv':
+        specifier: workspace:*
+        version: link:../../packages/connectors/csv
       '@backcast/connector-ga4':
         specifier: workspace:*
         version: link:../../packages/connectors/ga4
@@ -102,15 +117,33 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-hubspot':
+        specifier: workspace:*
+        version: link:../../packages/connectors/hubspot
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
+      '@backcast/connector-linkedin-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/linkedin-ads
+      '@backcast/connector-merchant-center':
+        specifier: workspace:*
+        version: link:../../packages/connectors/merchant-center
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-sheets':
+        specifier: workspace:*
+        version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-tiktok-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/tiktok-ads
+      '@backcast/connector-youtube':
+        specifier: workspace:*
+        version: link:../../packages/connectors/youtube
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../packages/connectors-sdk
@@ -126,6 +159,15 @@ importers:
       '@backcast/goals':
         specifier: workspace:*
         version: link:../../packages/goals
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
+      '@backcast/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
+      '@backcast/reporting':
+        specifier: workspace:*
+        version: link:../../packages/reporting
       '@backcast/semantic':
         specifier: workspace:*
         version: link:../../packages/semantic
@@ -141,6 +183,9 @@ importers:
       '@fontsource/schibsted-grotesk':
         specifier: ^5.3.1
         version: 5.3.1
+      '@modelcontextprotocol/server':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@sentry/node':
         specifier: ^11.23.0
         version: 11.23.0
@@ -150,9 +195,6 @@ importers:
       next:
         specifier: ^16.5.0
         version: 16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      nodemailer:
-        specifier: ^10.6.5
-        version: 10.6.5
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -169,15 +211,15 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.14.1
         version: 4.14.1(playwright-core@1.65.2)
+      '@modelcontextprotocol/client':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@playwright/test':
         specifier: ^1.65.2
         version: 1.65.2
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5
-      '@types/nodemailer':
-        specifier: ^8.0.2
-        version: 8.0.2
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
@@ -190,12 +232,18 @@ importers:
       '@types/smtp-server':
         specifier: ^3.5.13
         version: 3.5.13
+      ai:
+        specifier: ^7.1.4
+        version: 7.1.4(zod@4.6.7)
       pg:
         specifier: ^8.23.1
         version: 8.23.1
       postcss:
         specifier: ^8.5.34
         version: 8.5.34
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@22.20.7)
       smtp-server:
         specifier: ^3.21.9
         version: 3.21.9
@@ -205,6 +253,12 @@ importers:
 
   apps/worker:
     dependencies:
+      '@backcast/connector-choozle':
+        specifier: workspace:*
+        version: link:../../packages/connectors/choozle
+      '@backcast/connector-csv':
+        specifier: workspace:*
+        version: link:../../packages/connectors/csv
       '@backcast/connector-ga4':
         specifier: workspace:*
         version: link:../../packages/connectors/ga4
@@ -214,15 +268,33 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-hubspot':
+        specifier: workspace:*
+        version: link:../../packages/connectors/hubspot
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
+      '@backcast/connector-linkedin-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/linkedin-ads
+      '@backcast/connector-merchant-center':
+        specifier: workspace:*
+        version: link:../../packages/connectors/merchant-center
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-sheets':
+        specifier: workspace:*
+        version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-tiktok-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/tiktok-ads
+      '@backcast/connector-youtube':
+        specifier: workspace:*
+        version: link:../../packages/connectors/youtube
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../packages/connectors-sdk
@@ -238,6 +310,12 @@ importers:
       '@backcast/goals':
         specifier: workspace:*
         version: link:../../packages/goals
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
+      '@backcast/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@backcast/warehouse':
         specifier: workspace:*
         version: link:../../packages/warehouse
@@ -267,8 +345,51 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/ai:
+    dependencies:
+      '@ai-sdk/anthropic':
+        specifier: ^4.0.119
+        version: 4.0.119(zod@4.6.7)
+      '@ai-sdk/google':
+        specifier: ^4.0.137
+        version: 4.0.137(zod@4.6.7)
+      '@ai-sdk/openai':
+        specifier: ^4.0.133
+        version: 4.0.133(zod@4.6.7)
+      '@ai-sdk/openai-compatible':
+        specifier: ^3.0.103
+        version: 3.0.103(zod@4.6.7)
+      '@backcast/connector-csv':
+        specifier: workspace:*
+        version: link:../connectors/csv
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
+      ai:
+        specifier: ^7.1.4
+        version: 7.1.4(zod@4.6.7)
+      decimal.js:
+        specifier: ^10.6.0
+        version: 10.6.0
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
+      undici:
+        specifier: ^7.30.5
+        version: 7.30.5
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+
   packages/auth:
     dependencies:
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
@@ -297,11 +418,26 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/connectors/choozle:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/connectors/csv:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../connectors-sdk
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
+      undici:
+        specifier: ^7.30.5
+        version: 7.30.5
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -341,7 +477,42 @@ importers:
         specifier: workspace:*
         version: link:../../warehouse
 
+  packages/connectors/hubspot:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../warehouse
+
   packages/connectors/klaviyo:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../warehouse
+
+  packages/connectors/linkedin-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/merchant-center:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*
@@ -384,12 +555,43 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/core:
+  packages/connectors/tiktok-ads:
     dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/youtube:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../warehouse
+
+  packages/core:
+    dependencies:
+      nodemailer:
+        specifier: ^10.6.5
+        version: 10.6.5
+      re2js:
+        specifier: ^2.10.0
+        version: 2.10.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       prettier:
         specifier: ^3.10.2
         version: 3.10.2
@@ -402,6 +604,9 @@ importers:
       '@backcast/core':
         specifier: workspace:*
         version: link:../core
+      '@backcast/reporting':
+        specifier: workspace:*
+        version: link:../reporting
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -473,9 +678,45 @@ importers:
 
   packages/license: {}
 
-  packages/plugin-api: {}
+  packages/mcp:
+    dependencies:
+      '@modelcontextprotocol/client':
+        specifier: ^2.5.0
+        version: 2.5.0
+      '@modelcontextprotocol/server':
+        specifier: ^2.5.0
+        version: 2.5.0
+    devDependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
-  packages/reporting: {}
+  packages/plugin-api:
+    dependencies:
+      '@backcast/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@backcast/branding':
+        specifier: workspace:*
+        version: link:../branding
+      '@backcast/db':
+        specifier: workspace:*
+        version: link:../db
+
+  packages/plugins:
+    dependencies:
+      '@backcast/plugin-api':
+        specifier: workspace:*
+        version: link:../plugin-api
+
+  packages/reporting:
+    dependencies:
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/semantic:
     dependencies:
@@ -501,6 +742,12 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      prettier:
+        specifier: ^3.10.2
+        version: 3.10.2
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   packages/ui:
     dependencies:
@@ -526,12 +773,27 @@ importers:
       react:
         specifier: ^19.3.1
         version: 19.3.1
+      topojson-client:
+        specifier: 3.1.0
+        version: 3.1.0
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      us-atlas:
+        specifier: 3.0.1
+        version: 3.0.1
+      world-atlas:
+        specifier: 2.0.2
+        version: 2.0.2
 
   packages/warehouse:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../connectors-sdk
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
@@ -550,6 +812,46 @@ importers:
         version: 8.23.1
 
 packages:
+
+  '@ai-sdk/anthropic@4.0.119':
+    resolution: {integrity: sha512-OsaXgzMyWbIjmzmy0eKi/gtkjyfRx7HWCKkNYTPOGe8SBnSzvQm+xPGW5FrA4Un8zr0jn1sAWikJj57AXT4Itg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/gateway@4.0.166':
+    resolution: {integrity: sha512-lZ3TjNFGISZNg3EkoV9N3AhL/zFu9nhu0Q+sivjY6HXsFxE6z0tm8nyicr02l20F0WGQDe0w7Dn/UA9Fhl2TrQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/google@4.0.137':
+    resolution: {integrity: sha512-zLowIm5C9pn6M4q3GAe2a4Et2rALQ1JG+r15yRgMqH6fUuNR2c3kjLzNQ2A9FPNGynjOUJUkGKGELLeqGY05rw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/openai-compatible@3.0.103':
+    resolution: {integrity: sha512-/BR79/TFwhvGH3CGVvlWBCuaTpGvXZ54XzTX/Uojvod8OVqUiC00nQTFrA8uTTenDs3zbeJNwDmo9eKofZwZ6A==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/openai@4.0.133':
+    resolution: {integrity: sha512-6WSeyM5spF0W2cIFq6e5Yl0mVWxPBYvIxeLdDqPwiWNHaUEYZ5MGiHacNTNcNXpLxX1OybNfbd5Mo72je/17rw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider-utils@5.0.91':
+    resolution: {integrity: sha512-gNjTUeXwwvVjZuHLl8jYBmrimK8Z8ah7ZoLkZmvDlHXImUEvMfMKT3S2rQRG1jBPxXXRYFygmC5X1cNoeUnSTg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider@4.0.40':
+    resolution: {integrity: sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==}
+    engines: {node: '>=22'}
 
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
@@ -1170,6 +1472,18 @@ packages:
   '@mdx-js/mdx@3.1.1':
     resolution: {integrity: sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ==}
 
+  '@modelcontextprotocol/client@2.5.0':
+    resolution: {integrity: sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/core@2.5.0':
+    resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
+    engines: {node: '>=20'}
+
+  '@modelcontextprotocol/server@2.5.0':
+    resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
+    engines: {node: '>=20'}
+
   '@next/env@16.5.0':
     resolution: {integrity: sha512-OjJ76ZNpTqioAHu8DI2MEx5J0hmHwaRHq/rN7KHb0HkjNiryFwvcQ+6hg3WrrFaIBrA7CyyeYm0Sbsy2FQw5uA==}
 
@@ -1308,6 +1622,10 @@ packages:
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
+    engines: {node: '>=8.0.0'}
+
+  '@opentelemetry/api@1.9.1':
+    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
@@ -2209,6 +2527,10 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
+  '@vercel/oidc@3.2.0':
+    resolution: {integrity: sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==}
+    engines: {node: '>= 20'}
+
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
     peerDependencies:
@@ -2222,6 +2544,9 @@ packages:
 
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
+
+  '@workflow/serde@4.1.0':
+    resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
 
   '@yuku-core/binding-android-arm64@0.19.0':
     resolution: {integrity: sha512-wdL2XmTiZixAOaHk9Z0JJZ8u9Qm8d333Zjpc6gaxXFX+UR5BlsfxZ7a2+2Rm71pamppsPYGUGFq2oVLbh6DISw==}
@@ -2295,6 +2620,12 @@ packages:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
     engines: {node: '>=0.4.0'}
     hasBin: true
+
+  ai@7.1.4:
+    resolution: {integrity: sha512-4mxqX35u/jj9aldNSWFdNw0a4b1GV6MHrsfKwOWSFiZYtgs7em8n4aFJjx9hnKF1TeDB/U1Teo1RF4iqctM5Xw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -2451,6 +2782,9 @@ packages:
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
+
+  commander@2.20.3:
+    resolution: {integrity: sha512-GpVkmM8vF2vQUkj2LvZmD35JxeJOLCwJ9cUkugyk2nuhbv3+mJvpLYYt+0+USMxE+oj+ey/lJEnhZw75x/OMcQ==}
 
   compute-scroll-into-view@3.2.2:
     resolution: {integrity: sha512-X+jf3y2j3TbtxA3fq3/kBNiSnD1QlIChiIQdAc2Yo1LtOc0yjO1TzgxWJf8PwtKPGgSvSfWUlVvrb7vGx1eYWA==}
@@ -2700,6 +3034,14 @@ packages:
   esutils@2.0.3:
     resolution: {integrity: sha512-kVscqXk4OCp68SZ0dkgEKVi6/8ij300KBWTJq32P/dYeWTSwK41WyTxalN1eRmA5Z9UU/LX9D7FWSmV9SAYx6g==}
     engines: {node: '>=0.10.0'}
+
+  eventsource-parser@3.1.1:
+    resolution: {integrity: sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==}
+    engines: {node: '>=18.0.0'}
+
+  eventsource@3.0.7:
+    resolution: {integrity: sha512-CRT1WTyuQoD771GW56XEZFQ/ZoSfWid1alKGDYMmkt2yl8UXrVR4pspqWNEcqKvVIzg6PAltWjxcSSPrboA4iA==}
+    engines: {node: '>=18.0.0'}
 
   expect-type@1.4.0:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
@@ -2988,6 +3330,10 @@ packages:
   inline-style-parser@0.2.9:
     resolution: {integrity: sha512-IttN8BqKLxzUrnTqHI+/hwAJQItBAUjdoHERCDv+oOuX48VP6bzW8+QjOXSfoevzq3YrYAwX1uLHp8TqO9yIeg==}
 
+  ipaddr.js@2.5.0:
+    resolution: {integrity: sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w==}
+    engines: {node: '>= 10'}
+
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
 
@@ -3031,6 +3377,9 @@ packages:
 
   json-schema-traverse@0.4.1:
     resolution: {integrity: sha512-xbbCH5dCYU5T8LcEhhuh7HJ88HXuW3qsI3Y0zOZFKfZEHcpWiHU/Jxzk629Brsab/mMiHQti9wMP+845RPe3Vg==}
+
+  json-schema@0.4.0:
+    resolution: {integrity: sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA==}
 
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
@@ -3508,6 +3857,10 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  pkce-challenge@5.0.2:
+    resolution: {integrity: sha512-vCc54+qyIfKC5e2UN28AZKElwqjLINgiIV3RKI8pDu93TjaAJoB3QrgMzEBouy8yOKsXVXdAinO1QArJf9x5WA==}
+    engines: {node: '>=16.20.0'}
+
   playwright-core@1.65.2:
     resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
     engines: {node: '>=20'}
@@ -3568,6 +3921,10 @@ packages:
 
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
+
+  re2js@2.10.0:
+    resolution: {integrity: sha512-/P6FNnLbHjXJMRF1dPoZoVTyHvFcuVhbDpzml9DPMlbeErYlZ18GueAaG9GhYhAm/9AN7i7Y6crmDrLX0DeJ4Q==}
+    engines: {node: '>=20.0.0'}
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
@@ -3803,6 +4160,10 @@ packages:
     resolution: {integrity: sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==}
     engines: {node: '>=8.0'}
 
+  topojson-client@3.1.0:
+    resolution: {integrity: sha512-605uxS6bcYxGXw9qi62XyrV6Q3xwbndjachmNxu8HWTtVPxZfEJN9fd/SZS1Q54Sn2y0TMyMxFj/cJINqGHrKw==}
+    hasBin: true
+
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
@@ -3853,6 +4214,10 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
+  undici@7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
+    engines: {node: '>=20.18.1'}
+
   unified@11.0.5:
     resolution: {integrity: sha512-xKvGhPWw3k84Qjh8bI3ZeJjqnyadK+GEFtazSfZv/rKeTkTjOJho6mFqh2SM96iIcZokxiOpg78GazTSg8+KHA==}
 
@@ -3879,6 +4244,9 @@ packages:
 
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
+
+  us-atlas@3.0.1:
+    resolution: {integrity: sha512-wEIZCq0ImPvGblTd8gZMqNNCPkQshugMUG/8nkSWXb02+XqNFREg9atHOKP9w6prLZTpqcLhSvdBW81MkV3/0Q==}
 
   use-callback-ref@1.3.3:
     resolution: {integrity: sha512-jQL3lRnocaFtu3V00JToYz/4QkNWswxijDaCVNZRiRTO3HQDLsdu1ZtmIUvV4yPp+rvWm5j0y0TG/S61cuijTg==}
@@ -4007,6 +4375,9 @@ packages:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
     engines: {node: '>=0.10.0'}
 
+  world-atlas@2.0.2:
+    resolution: {integrity: sha512-IXfV0qwlKXpckz1FhwXVwKRjiIhOnWttOskm5CtxMsjgE/MXAYRHWJqgXOpM8IkcPBoXnyTU5lFHcYa5ChG0LQ==}
+
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
     engines: {node: '>=0.4'}
@@ -4049,6 +4420,49 @@ packages:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
 
 snapshots:
+
+  '@ai-sdk/anthropic@4.0.119(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/gateway@4.0.166(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      '@vercel/oidc': 3.2.0
+      zod: 4.6.7
+
+  '@ai-sdk/google@4.0.137(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/openai-compatible@3.0.103(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/openai@4.0.133(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/provider-utils@5.0.91(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@standard-schema/spec': 1.1.0
+      '@workflow/serde': 4.1.0
+      eventsource-parser: 3.1.1
+      zod: 4.6.7
+
+  '@ai-sdk/provider@4.0.40':
+    dependencies:
+      json-schema: 0.4.0
 
   '@alloc/quick-lru@5.3.0': {}
 
@@ -4415,8 +4829,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -4596,6 +5009,27 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@modelcontextprotocol/client@2.5.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
+      cross-spawn: 7.1.2
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      jose: 6.3.0
+      pkce-challenge: 5.0.2
+      zod: 4.6.7
+
+  '@modelcontextprotocol/core@2.5.0':
+    dependencies:
+      zod: 4.6.7
+
+  '@modelcontextprotocol/server@2.5.0':
+    dependencies:
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
+      zod: 4.6.7
+
   '@next/env@16.5.0': {}
 
   '@next/eslint-plugin-next@16.5.0(eslint@10.16.0(jiti@2.7.0))':
@@ -4693,6 +5127,8 @@ snapshots:
       fastq: 1.20.3
 
   '@opentelemetry/api@1.10.0': {}
+
+  '@opentelemetry/api@1.9.1': {}
 
   '@oxc-parser/binding-android-arm-eabi@0.152.0':
     optional: true
@@ -5503,6 +5939,8 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
+  '@vercel/oidc@3.2.0': {}
+
   '@vitest/mocker@5.1.2(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -5513,6 +5951,8 @@ snapshots:
       vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
+
+  '@workflow/serde@4.1.0': {}
 
   '@yuku-core/binding-android-arm64@0.19.0':
     optional: true
@@ -5557,6 +5997,13 @@ snapshots:
       acorn: 8.19.0
 
   acorn@8.19.0: {}
+
+  ai@7.1.4(zod@4.6.7):
+    dependencies:
+      '@ai-sdk/gateway': 4.0.166(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.91(zod@4.6.7)
+      zod: 4.6.7
 
   ajv@6.15.0:
     dependencies:
@@ -5664,6 +6111,8 @@ snapshots:
   collapse-white-space@2.1.0: {}
 
   comma-separated-tokens@2.0.3: {}
+
+  commander@2.20.3: {}
 
   compute-scroll-into-view@3.2.2: {}
 
@@ -5878,6 +6327,12 @@ snapshots:
 
   esutils@2.0.3: {}
 
+  eventsource-parser@3.1.1: {}
+
+  eventsource@3.0.7:
+    dependencies:
+      eventsource-parser: 3.1.1
+
   expect-type@1.4.0: {}
 
   extend@3.0.2: {}
@@ -5947,7 +6402,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7):
+  fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7):
     dependencies:
       '@fumari/image-size': 0.1.1
       acorn: 8.19.0
@@ -5972,6 +6427,7 @@ snapshots:
       zbsearch: 4.0.4
     optionalDependencies:
       '@mdx-js/mdx': 3.1.1
+      '@modelcontextprotocol/server': 2.5.0
       '@types/estree-jsx': 1.0.5
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
@@ -5984,7 +6440,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  fumadocs-mdx@15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  fumadocs-mdx@15.6.4(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rolldown@1.3.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@mdx-js/mdx': 3.1.1
       '@standard-schema/spec': 1.1.0
@@ -5993,7 +6449,7 @@ snapshots:
       chokidar: 6.0.0
       esbuild: 0.28.2
       estree-util-value-to-estree: 3.5.0
-      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       github-slugger: 2.0.0
       magic-string: 1.4.5
       mdast-util-from-markdown: 2.1.0
@@ -6020,7 +6476,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  fumadocs-ui@16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
+  fumadocs-ui@16.19.6(@types/mdx@2.0.14)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(fumadocs-core@16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5):
     dependencies:
       '@fuma-translate/react': 1.0.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@fumadocs/tailwind': 0.1.5(tailwindcss@4.3.5)
@@ -6036,7 +6492,7 @@ snapshots:
       '@radix-ui/react-tabs': 1.2.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority: 0.7.1
       cn: 0.5.2
-      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
+      fumadocs-core: 16.19.6(@mdx-js/mdx@3.1.1)(@modelcontextprotocol/server@2.5.0)(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.3)(lucide-react@1.88.0(@types/react@19.3.3)(react@19.3.1))(next@16.5.0(@opentelemetry/api@1.10.0)(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(zod@4.6.7)
       lucide-react: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       motion: 14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       next-themes: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -6175,6 +6631,8 @@ snapshots:
 
   inline-style-parser@0.2.9: {}
 
+  ipaddr.js@2.5.0: {}
+
   is-alphabetical@2.0.1: {}
 
   is-alphanumerical@2.0.1:
@@ -6205,6 +6663,8 @@ snapshots:
   jose@6.3.0: {}
 
   json-schema-traverse@0.4.1: {}
+
+  json-schema@0.4.0: {}
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
@@ -6940,6 +7400,8 @@ snapshots:
 
   picomatch@4.0.7: {}
 
+  pkce-challenge@5.0.2: {}
+
   playwright-core@1.65.2: {}
 
   playwright@1.65.2:
@@ -6983,6 +7445,8 @@ snapshots:
       hookified: 2.2.0
 
   queue-microtask@1.2.3: {}
+
+  re2js@2.10.0: {}
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:
@@ -7202,7 +7666,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 22.20.7
-    optional: true
 
   shebang-command@2.0.0:
     dependencies:
@@ -7277,6 +7740,10 @@ snapshots:
     dependencies:
       is-number: 7.0.0
 
+  topojson-client@3.1.0:
+    dependencies:
+      commander: 2.20.3
+
   trim-lines@3.0.1: {}
 
   trough@2.2.0: {}
@@ -7328,6 +7795,8 @@ snapshots:
 
   undici-types@6.21.0: {}
 
+  undici@7.30.5: {}
+
   unified@11.0.5:
     dependencies:
       '@types/unist': 3.0.3
@@ -7373,6 +7842,8 @@ snapshots:
   uri-js@4.4.1:
     dependencies:
       punycode: 2.3.1
+
+  us-atlas@3.0.1: {}
 
   use-callback-ref@1.3.3(@types/react@19.3.3)(react@19.3.1):
     dependencies:
@@ -7446,6 +7917,8 @@ snapshots:
   why-is-node-running@3.2.1: {}
 
   word-wrap@1.2.5: {}
+
+  world-atlas@2.0.2: {}
 
   xtend@4.0.2: {}
 

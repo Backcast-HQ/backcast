@@ -3,28 +3,41 @@ title: Invite your team
 description: Invite people to a workspace with a link, choose what each can do, and remove them.
 ---
 
-A workspace's people are on its **Members** page, in the menu.
+A workspace's people are on its **Members** page: **Settings** in the menu opens on it.
+
+<Screenshot
+  name="members"
+  alt="A workspace's Members page under Settings: the people in it, each with their email, role and when they were last active, and Invite someone."
+/>
 
 ## Roles
 
-- **Owner**: everything an admin can do, and changes anyone's role. A workspace always has at
-  least one owner.
-- **Admin**: adds brands, connections, targets and API keys, and invites people.
-- **Member**: sees every brand and report, and changes nothing.
+- **Owner**: everything an admin can do, changes anyone's role, and removes anyone. A workspace
+  always has at least one owner.
+- **Admin**: adds and changes brands, connections, fields, engagements, efforts, targets, purchase
+  and lead actions, API keys, platform apps and the AI assistant's settings; invites people and
+  removes members; sees when each person was last active; copies and revokes anyone's share links;
+  renames and deletes templates, and detaches reports from them.
+- **Member**: sees every brand, and everything above without changing it. Members also make,
+  change and delete reports, save templates, make share links (and copy or revoke their own), and
+  ask the assistant.
 
 ## Invite someone
 
-Owners and admins invite people. On **Members**, enter their email, choose **Member** or
-**Admin**, and select **Send invitation**. If your Backcast is set up to send email (see
+Owners and admins invite people. On **Members**, select **Invite someone**, enter their email,
+choose **Member** or **Admin**, and select **Send invitation**. If your Backcast is set up to send email (see
 [Send email](../get-started/self-hosting.mdx#send-email)), it emails them the link. The link is
 also shown once, so you can send it yourself if the email doesn't arrive. Without email, the button
-reads **Make invitation link**: copy the link and send it to them yourself.
+reads **Make invitation link**: copy the link and send it to them yourself. Select **Done** when
+you have it; the invitation is then marked **New** under **Waiting to join**.
 
 The link:
 
 - works for 7 days, and once;
 - joins only as the address it was made for;
-- is needed to make an account with that address: knowing someone was invited isn't enough;
+- is needed to make an account with that address and a password: knowing someone was invited
+  isn't enough. Google or Microsoft sign-in, which proves the address, needs only an invitation
+  that's still open;
 - is shown only once. Backcast keeps only a fingerprint of it. If it's lost, invite them again:
   the new link replaces the old one.
 
@@ -41,6 +54,21 @@ use that instead of a password: see
 without an invitation.
 
 To make someone an owner, invite them as an admin, then change their role.
+
+## See who's active
+
+Owners and admins see when each person last used the workspace, under their name on **Members**:
+for example "Active 3 days ago", or "Not active yet" for someone who hasn't since your Backcast
+started keeping track. Hover over it for the date and time (UTC).
+
+It counts any page they open and anything they do while signed in, and it's kept to the hour, so
+"Active in the last hour" is as close as it gets. It doesn't count:
+
+- API keys and the MCP server: a key belongs to the workspace, not to a person;
+- people opening a share link, who aren't members;
+- anyone else viewing the workspace as them, such as support staff helping them.
+
+Members don't see it.
 
 ## Change a role, remove someone, or leave
 

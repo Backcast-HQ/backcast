@@ -16,7 +16,8 @@ import {
 import { ALL_BRANDS, canManageApiKeys, type KeyField, type NewKeyInput } from "./api-key-forms.ts";
 
 export type MakeKeyResult =
-  { ok: true; name: string; token: string } | { ok: false; field?: KeyField; error: string };
+  | { ok: true; name: string; keyId: string; token: string }
+  | { ok: false; field?: KeyField; error: string };
 
 export interface ApiKeyRow {
   keyId: string;
@@ -85,13 +86,13 @@ export async function makeApiKey(
     if (!brand) return { ok: false, field: "scope", error: "That brand isn't in this workspace." };
     brandId = brand.id;
   }
-  const { token } = await createApiKey(tx, who.workspaceId, {
+  const { keyId, token } = await createApiKey(tx, who.workspaceId, {
     name: input.name,
     brandId,
     createdBy: who.userId,
     targetVisibility: input.visibility,
   });
-  return { ok: true, name: input.name, token };
+  return { ok: true, name: input.name, keyId, token };
 }
 
 /** Revokes a key for an owner or admin. "missing" when it isn't a live key of this workspace. */

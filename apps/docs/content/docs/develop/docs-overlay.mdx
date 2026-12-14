@@ -1,0 +1,86 @@
+---
+title: Building the docs with your own pages
+description: How a host adds its own sections to this docs site, marks pages for one edition, and what makes the build fail.
+---
+
+The docs site in `apps/docs` builds from the core's pages on its own. A host that runs its own
+deployment can build the same site with its own pages added: one site, with the core's docs and the
+host's sections side by side, rather than two sites to keep in step.
+
+A self-hosted install doesn't need any of this. The core ships no extra pages, and without them the
+site builds exactly as it always has.
+
+## Adding an overlay
+
+Put your pages in `apps/docs/content/overlay/` before you build. The folder doesn't exist in the core and
+is ignored by git, so copy it in as a build step, for example from your own repository:
+
+```sh
+cp -R ../host-docs/. core/apps/docs/content/overlay/
+pnpm --filter @backcast/docs build
+```
+
+Give each section its own top-level folder, with a `meta.json` and the pages it lists:
+
+```
+content/overlay/
+  billing/
+    meta.json
+    index.mdx
+    plans.mdx
+    invoices.mdx
+```
+
+```json
+{ "title": "Billing", "defaultOpen": true, "pages": ["plans", "invoices"] }
+```
+
+The overlay's pages are written the same way as the core's, in MDX with the same frontmatter. A
+section's `meta.json` works the same way too: its `title`, `defaultOpen` and page order are used as
+written, and `index.mdx` is the page the section's name links to.
+
+## Where your sections appear
+
+Your sections join the sidebar after the core's sections and before **Roadmap**. The core's root
+`meta.json` marks the place with `"..."`. The core lists every one of its own top-level pages, so
+without an overlay that place is empty.
+
+With more than one section, they're in alphabetical order by folder name. To choose the order, add
+a `meta.json` at the top of the overlay that lists your folders:
+
+```json
+{ "pages": ["billing", "domains"] }
+```
+
+That file only orders your sections, so it can't list a core section; the core's sections keep their
+own order. A folder it leaves out doesn't appear in the sidebar.
+
+## Marking pages for one edition
+
+A page that applies only to some editions can say so in its frontmatter. The page shows a small badge
+for each edition, under its title:
+
+```mdx
+---
+title: Plans
+description: What each plan includes.
+editions: ["cloud"]
+---
+```
+
+`editions` is optional, and works on any page, the core's included. The core's pages leave it out.
+
+## What makes the build fail
+
+Two pages can't share a URL, and two sidebar entries can't share a name, so the build stops when
+your overlay would hide a core page or show next to one under the same name. It fails, naming each
+file, when:
+
+- an overlay page has the same URL as a core page, such as `roadmap.mdx` or
+  `get-started/quick-start.mdx`;
+- an overlay folder or top-level page has the same name as a core section or top-level page, such as
+  `develop/`, `roadmap/` or `develop.mdx`. Put your pages in a folder of your own instead;
+- the overlay's top-level `meta.json` lists a core section or page.
+
+The error starts with `The docs overlay in content/overlay clashes with core's docs` and lists every
+clash it found, so you can fix them in one go.

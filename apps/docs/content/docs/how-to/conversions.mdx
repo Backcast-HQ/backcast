@@ -3,9 +3,11 @@ title: Check conversions
 description: What each ad platform's conversions are made of, action by action, and whether they add up to the platform's own total.
 ---
 
-Each brand has a **Conversions** tab. For one complete month (last month unless you pick another),
-it lists every conversion action the brand's Google Ads and Meta accounts recorded, one card per
-account in reports.
+Each brand has a **Conversions** page. For one complete month (last month unless you pick another),
+it lists every conversion action the brand's Google Ads, Meta, TikTok, LinkedIn and Choozle accounts
+recorded, one card per account in reports. Everyone in the workspace can read it; owners and admins
+choose the purchase and lead actions. With no ad accounts in reports, the page says so and links to
+**Connections**.
 
 ## What each card shows
 
@@ -13,7 +15,7 @@ account in reports.
   Submit lead form and so on), so you can see at a glance what a "conversions" number is made of.
 - **The actions**: each conversion action with its category, its count, its share of the total and
   its value, biggest first. An action the platform left without a category is marked
-  **Uncategorised**. Values are in the brand's currency, converted at each day's rate.
+  **Uncategorized**. Values are in the brand's currency, converted at each day's rate.
 - **The total**, and how many of it are purchases.
 
 Action and account names come from the platforms as they are.
@@ -23,12 +25,14 @@ Action and account names come from the platforms as they are.
 Under a Google Ads card, a line checks the actions against Google's own conversions total for the
 same days:
 
-- **Accounts for all**: the actions add up to Google's total.
-- **Every action here adds up to more**: Google's total counts only the actions the account marks
-  as primary, while each action is listed here, secondary ones too. The line says how many are
-  secondary.
-- **Unaccounted for**: the actions add up to less than Google's total, by more than the usual
-  rounding between two of Google's reports. That's flagged, because something is missing.
+- "Accounts for all" of Google's conversions: the actions add up to Google's total.
+- "Every action here adds up to" more than Google's total: Google's total counts only the actions
+  the account marks as primary, while each action is listed here, secondary ones too. The line
+  says how many are secondary.
+- A gap within half a percent (or one conversion) is "the usual disagreement between two of
+  Google's own reports", and isn't flagged.
+- "Unaccounted for": the actions add up to less than Google's total, by more than that. It's
+  flagged, because something is missing.
 
 Meta has no single conversions total to check against.
 
@@ -39,6 +43,94 @@ and as its own deduplicated total across all of them. Backcast counts the dedupl
 each standard event (purchases, adds to cart, checkouts, registrations, leads). The rest, including
 custom conversions, which are each a filtered slice of one pixel event, are under **Other types
 Meta reports**: listed, but not added up, because they count the same conversions again.
+
+## TikTok's two types
+
+TikTok reports **Purchases (website)**, its pixel's purchase event with the value passed back, and
+**Conversions (optimization events)**, the event each ad group is set to optimize for, which can be
+a purchase in one ad group and a form in the next. Only purchases add up. The optimization events
+are listed under **Other types TikTok reports**, not added up, because they count the same
+purchases again wherever an ad group optimizes for purchases.
+
+## LinkedIn's two types
+
+LinkedIn reports **Website conversions (Insight Tag)**, every conversion its Insight Tag tracks for
+the campaign added together with their value, and **Leads (Lead Gen Forms)**, forms filled in on
+LinkedIn itself, classed as Submit lead form. Website conversions mix every kind the account tracks
+(purchases, sign-ups, downloads), so they're never classed as purchases. The two never count the
+same conversion, so both add up to the card's total.
+
+## Choozle's pixels
+
+Choozle reports each conversion pixel on the account twice: **post-click**, after a click on the
+ad, and **post-view**, after someone saw it without clicking. They're listed as **Conversion pixel
+1 (post-click)**, **Conversion pixel 1 (post-view)** and so on, each with the revenue the pixel
+passed back. Choozle doesn't say what each pixel counts, so none is a purchase until you tick it.
+Most of Choozle's conversions are post-view.
+
+## Ad conversions and leads, with no choice to make
+
+Some metrics read each platform's own numbers, with nothing to pick first. They're the platforms'
+headline figures, so they can differ from the purchases you choose below:
+
+- **Ad conversions** and **Ad conversion value**: Google Ads' **Conversions** column (its primary
+  actions, of any type), plus Meta's and TikTok's purchases (Meta's purchases across web, app and
+  offline, TikTok's website purchases). Google's other actions are never added, so nothing counts
+  twice. **Cost per ad conversion**, **Ad conversion rate** and **Ad conversion ROAS** use only the
+  spend and clicks of those three platforms, never LinkedIn's or Choozle's.
+- **Ad leads**: Meta's **Leads** and LinkedIn's Lead Gen Form leads, plus the Google Ads actions
+  you choose (below). **Cost per ad lead** uses only those platforms' spend. **Ad leads** is not
+  **Leads**, the GA4 key events chosen in the brand's settings: a lead from an ad is in both.
+- **Link clicks**, **Post engagements** and **Appointments scheduled**: Meta's own counts, and
+  for link clicks LinkedIn's landing page clicks too, the same click through to the brand's site. Post
+  engagements (reactions, comments, shares, clicks and video plays) aren't **Paid engagements**,
+  and appointments are kept apart from leads, since for one brand a booking is the lead and for
+  another it isn't.
+
+Each platform credits itself, so a sale that two platforms claim counts twice in a total across
+platforms: the answer says so, and splitting by platform shows each one's own count. LinkedIn's
+leads are form fills on LinkedIn itself, which no other platform sees, so they never overlap.
+
+## Choose Google Ads lead actions
+
+Google lists secondary actions beside primary ones, and the same form fill can be both, so a rule
+by category could count one lead twice. Instead, each Google Ads action has **Count as a lead** on
+the brand's **Conversions**: tick the ones that are leads, then **Save lead actions** in the
+**Google Ads leads** card. Owners and admins choose. Until you do, Google adds no ad leads. An
+action chosen before that had no conversions in the month shown stays chosen, and **Clear the
+choice** goes back to none. Google's leads and Meta's can be the same person, so a total of both
+says it may count one twice.
+
+## Choose which actions are purchases
+
+Attributed orders and revenue, and the ROAS and cost per order built on them, count only the
+conversion actions you choose as the brand's purchases. That holds everywhere they're read:
+reports, targets and the API. Until you choose, they have no value, and the **Purchases** card at
+the top of the page says so.
+
+Owners and admins:
+
+1. Tick each action that is a purchase. Any row can be ticked, including Meta's other types.
+2. Select **Save purchase actions**, in the card below the account cards.
+
+The **Purchases** card then shows what attributed orders and revenue come to for the month, and
+each chosen action carries a **Counts as a purchase** badge. An action you chose before that had no
+conversions in the month you're looking at stays chosen. **Clear the choice** goes back to none.
+
+The card warns when the choice counts purchases twice:
+
+- **Two of Meta's types of one event**, such as **Purchase (all sources)** and **Purchase
+  (pixel)**. They're the same purchases, so keep one. The "all sources" type counts each purchase
+  once, wherever Meta saw it.
+- **A Meta custom conversion beside another chosen type.** A custom conversion is a slice of one
+  pixel event. If it's built on a type you also chose, those purchases count twice. Its rule in
+  Meta's Events Manager says which event it's built on.
+- **Two Google Ads Purchase actions on one account.** One is often the same purchases imported from
+  Google Analytics, or tracked by a second tag. Keep the one the account uses as primary.
+
+Each ad platform credits itself for a purchase. So when the chosen actions are on more than one
+platform, the attributed total counts a purchase twice if both platforms claim it, and the page
+and the API both say so.
 
 ## Choose the month
 

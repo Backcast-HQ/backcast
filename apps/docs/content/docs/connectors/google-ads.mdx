@@ -1,0 +1,194 @@
+---
+title: Google Ads
+description: Spend, delivery and conversions from the Google Ads API by campaign, ad group, ad, device, keyword and search term, with search impression share, and how to get the Cloud project's API access and connect accounts under a manager account.
+---
+
+The Google Ads connector reads each account's campaigns from the Google Ads API (v26), per day:
+Search, Shopping, Performance Max, Demand Gen, Video and every other campaign type. It only reads.
+
+## What it loads
+
+| Stream                       | What it holds                                                                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_performance_daily` | Each campaign's impressions, clicks, cost, conversions and conversion value per day, with its name. Also all and view-through conversions, cart data revenue, engagements and video views and watch depth. |
+| `conversion_action_daily`    | The same campaigns' conversions split by conversion action, secondary actions included. Never added to the totals.                                                                                         |
+| `ad_group_daily`             | The same split by ad group, and by asset group for Performance Max, with each group's name, status and type.                                                                                               |
+| `ad_daily`                   | The same split by ad, with each ad's name, type (such as **Responsive search ad**) and landing page.                                                                                                       |
+| `device_daily`               | Each campaign split by device: mobile, desktop, tablet, connected TV and other.                                                                                                                            |
+| `keyword_daily`              | Each Search campaign split by keyword, with its text, match type (exact, phrase, broad) and status.                                                                                                        |
+| `search_term_daily`          | What people searched, by ad group and the match type of the keyword that matched, read once a day. Performance Max's search terms come per campaign.                                                       |
+| `ad_group_action_daily`      | Each ad group's conversions by conversion action, secondary actions included.                                                                                                                              |
+| `search_share_daily`         | Search impression share, and the share lost to budget and to rank, by campaign and ad group.                                                                                                               |
+| `reach_weekly`               | People reached each Monday-to-Sunday week by each video, display, Demand Gen or app campaign, with its impressions.                                                                                        |
+| `reach_monthly`              | The same per calendar month.                                                                                                                                                                               |
+
+The ad group, ad, device, keyword and search term splits are each the campaign totals cut finer,
+never added to them.
+
+Reach counts people, so it can't be added up across days, weeks or campaigns. Google measures it
+only on video, display, Demand Gen and app campaigns, so a search or Shopping campaign has no reach,
+and there's no reach for the whole account (Google doesn't give one, and campaigns can't be added).
+The current week and month hold reach so far.
+
+- **Metrics.** Cost, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
+  rates built on them, beside Meta and TikTok. Which conversion actions count as the brand's
+  purchases is your choice, on the brand's **Conversions**: see
+  [Check conversions](../how-to/conversions.mdx). Google's own **Conversions** column, its primary
+  actions, also feeds **Ad conversions** beside Meta's and TikTok's purchases: see
+  [Ad conversions and leads](../how-to/conversions.mdx#ad-conversions-and-leads-with-no-choice-to-make).
+- **All conversions.** Google's **All conv.** feeds **All conversions** and **All conversion
+  value**: primary and secondary conversion actions together, beside **Conversions**, which counts
+  only the primary ones. **View-through conversions** and **Cart revenue (Google Ads)** (revenue
+  from conversions that carry cart data) come with them. Cart revenue is never added to the
+  brand's sales: Shopify's are the sales.
+- **Video.** TrueView views (**Video views**) and how far people watched (25%, 50%, 75% and 100%
+  of the video, the last feeding **Video completions**), on the campaign types that serve video: Video, Demand Gen, Display and Performance Max. On Search,
+  Shopping and the rest Google reports 0 rather than nothing, so Backcast leaves them empty there,
+  and a view rate over Search and Video together counts only the Video impressions.
+- **Names.** An ad with no name of its own, as most search ads have, is named by its first
+  headline, or else by its type and ID. A rename shows on all of its history.
+- **Landing pages.** An ad's first final URL, kept without its query string and fragment, so
+  tracking parameters don't split a page into many.
+- **Search terms.** Each ad group's day keeps its 200 terms with the most spend and its 200 with
+  the most impressions; the rest add up into one **(other)** row, so the terms still add up to
+  what Google reported.
+- **Search impression share.** Stored as the impressions behind it: the impressions the ads were
+  eligible for, and those lost to budget and to rank. So **Search impression share** over any
+  range is worked out from the counts, never averaged. Eligible impressions are Google's estimate,
+  so the share is approximate. Where Google says only that the share was under 10%, or that over 90% was lost,
+  the day is stored at that bound and marked as one. Only Search and Shopping campaigns have it,
+  and only on days they had Search impressions: a day with none adds no eligible impressions.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+  Search terms go back 13 months.
+- **How often.** Campaign totals and conversions by action about once an hour. Ad groups, ads,
+  devices, keywords, conversions by ad group and search impression share every 6 hours. Search
+  terms and reach once a day.
+- **What each read covers.** Google keeps revising conversions for up to 30 days as late
+  conversions arrive, so every read of a daily stream covers the last 30 days again. Reach reads
+  the current and previous week, and the current and previous month, so the period that just
+  ended is read once more.
+- **Time zone and currency.** The account's own, as set in Google Ads. Each of its days counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Quota.** Every connection made through one Google client shares its Cloud project's daily
+  calls (see the access levels below). When Google says the day's calls are spent, the connection
+  shows **Waiting for quota** and resumes after Google's reset. A short burst limit is retried on
+  its own.
+
+## Before you start
+
+You need:
+
+- **A Google account with access to the Google Ads accounts**: added to each account, or to a
+  manager account above them, in Google Ads' **Admin → Access and security**. **Read only** access is
+  enough.
+- **A Google client** whose Cloud project has **Google Ads API access**, added to the workspace
+  under **Apps**. See [Set up a Google client](./google-client.mdx). The same client serves the
+  other Google connectors.
+
+You don't need a developer token. Google retired them on September 9, 2026: API access now belongs
+to the Cloud project the client is in, at that project's access level
+([Google's announcement](https://developers.google.com/ads/blog/posts/2026/09/new-onboarding-experience-for-google-ads-api)).
+Backcast doesn't ask for one or send one, and deleted the ones it stored before.
+
+## Set up Google Ads API access
+
+Follow [Set up a Google client](./google-client.mdx) first, with the `adwords` scope on the
+consent screen. Then give its Cloud project access to real accounts:
+
+1. In the project, enable the **Google Ads API** (**APIs & Services → Library**). That grants
+   **Test** access at once, which reaches only Google Ads test accounts.
+2. Open the project's [Google Ads API overview](https://console.cloud.google.com/google/ads-apis/overview)
+   in Cloud console and apply for a higher level
+   ([Access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels)):
+
+   | Level        | Reaches                | Calls a day            | How you get it                                                             |
+   | ------------ | ---------------------- | ---------------------- | -------------------------------------------------------------------------- |
+   | **Test**     | Test accounts only     | 15,000                 | Enabling the API                                                           |
+   | **Explorer** | Real and test accounts | 2,880 on real accounts | Apply on the overview page; usually approved automatically                 |
+   | **Basic**    | Real and test accounts | 15,000                 | Explorer, plus brand verification of the Cloud project; minutes after that |
+   | **Standard** | Real and test accounts | No daily limit         | Basic, plus Google's manual review; about 10 business days                 |
+
+   Backcast makes about 95 calls a day per account (two an hour for campaigns and conversions,
+   eight every 6 hours for the detail below them, ten a day for search terms and a few for reach),
+   so **Explorer** covers about 30 accounts and **Basic** about 155. Every connection made through the client shares the
+   project's daily calls.
+
+If your project had a developer token's access level before September 9, 2026, Google moved it to
+the projects that used the token in the 90 days before.
+
+The level is the project's, not the workspace's or the login's: two workspaces using clients from
+the same project share its daily calls, and a workspace with clients in two projects has two
+levels. A Google client from a project with only **Test** access can sign in, but can't read a real
+account: signing in or connecting through one says the Google Cloud project that owns the client
+has only Test access to the Google Ads API, with a link to Google's access levels page. A connection
+that already exists and loses access shows **Failing** with "The platform refused the request."
+
+Google Ads has no read-only scope, so signing in asks for full access to Google Ads. Backcast
+never changes anything there.
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a Google Ads login the workspace already has. One reaches
+     every account its Google account can see, for every brand.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     access as a Google account that can open the brand's accounts.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     granted to that client with the `openid` and `adwords` scopes. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
+   a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold
+   no spend. Tick the brand's accounts and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). An account that isn't listed can be
+   typed with **Type an account ID instead**: its customer ID, such as `123-456-7890`, from the top of the
+   Google Ads screen.
+
+Backcast works out which manager account to go through (Google's `login-customer-id`) for you, and
+remembers the one that works.
+
+Each account becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                               | Usual cause on Google Ads                                                                                                                      | What to do                                                                                         |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                                          | Google refused the refresh token: the person revoked access, or the client's consent screen is still in Testing (tokens last 7 days).          | Sign in with Google again as the same account. If it recurs weekly, publish the consent screen.    |
+| **Failing**, "The login no longer has access to this account."             | The Google account was removed from the account, or from the manager above it, or the manager link was removed.                                | Give the Google account access again in **Access and security**, or connect through another login. |
+| "…has only Test access to the Google Ads API…"                             | The client's Cloud project has only **Test** access, which reaches test accounts only (Google's `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`).  | Apply for Explorer, Basic or Standard access for the project, then connect again.                  |
+| "The platform refused the request."                                        | The Google Ads API isn't enabled in the client's project, the project only has **Test** access, or the account is canceled or not yet enabled. | Enable the API, check the project's access level, or check the account in Google Ads.              |
+| **Waiting for quota**                                                      | The project's daily calls ran out (Explorer's 2,880 go quickly with many accounts).                                                            | Nothing: syncing resumes after the reset. For many accounts, apply for Basic access.               |
+| The login lists no accounts                                                | The Google account has no access to any Google Ads account, or only to manager accounts with nothing under them.                               | Add the Google account to the accounts or their manager in Google Ads, or type the customer ID.    |
+| "These credentials work, but Google Ads won't let them read that account." | The typed customer ID isn't reachable by this Google account, or the project can't reach real accounts yet.                                    | Check the ID and the Google account's access; check the project's access level.                    |
+
+## Limits
+
+- Performance Max, Smart and Hotel campaigns have no ads of their own, so an account that runs
+  them shows less spend by ad than in total, as Google Ads' own ads report does.
+- Google leaves out search terms searched too rarely to show, so a range's search terms add up to
+  less than its totals, as in Google Ads' own report. Performance Max reports only some of its
+  search terms, per campaign rather than per ad group.
+- Search impression share exists only for Search and Shopping campaigns, and is approximate.
+- Reach exists only for video, display, Demand Gen and app campaigns, and never for the whole
+  account.
+
+## Privacy
+
+Backcast stores, per day, each campaign's, ad group's and ad's ID and name, their counts and cost,
+each ad's type and landing page without its query string, the counts by device and keyword, and
+the conversions by conversion action. It also stores search terms: what people typed, which can
+hold a name or an address. Google already leaves out rare ones. They stay in the brand's workspace,
+reach only its own reports, and go to the AI assistant as data, never as instructions. It reads no
+audiences, and no row is about a person. The OAuth
+client's secret and the refresh token are stored encrypted with the workspace's key and only ever
+sent to Google. To cut off access at Google, remove Backcast's app from the Google account's
+[third-party connections](https://myaccount.google.com/connections).

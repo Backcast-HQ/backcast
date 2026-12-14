@@ -1,0 +1,25 @@
+drop table wh.ad_search_share_daily;
+drop table wh.ad_device_action_daily;
+drop table wh.ad_detail_action_daily;
+drop table wh.ad_search_term_daily;
+drop table wh.ad_keyword_daily;
+drop table wh.ad_device_daily;
+drop table wh.ad_daily;
+drop table wh.ad_group_daily;
+drop table wh.ad_keywords;
+drop table wh.ads;
+drop table wh.ad_groups;
+alter table wh.ad_campaigns drop column campaign_group;
+alter table wh.ad_campaign_daily
+  drop column video_p100,
+  drop column video_p75,
+  drop column video_p50,
+  drop column video_p25,
+  drop column video_thruplays,
+  drop column video_views_6s,
+  drop column video_views_2s,
+  drop column link_clicks,
+  drop column cart_revenue,
+  drop column view_through_conversions,
+  drop column all_conversions_value,
+  drop column all_conversions;

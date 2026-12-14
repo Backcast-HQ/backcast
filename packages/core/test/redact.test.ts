@@ -33,6 +33,24 @@ describe("redactText", () => {
     expect(redactText(input)).toBe(expected);
   });
 
+  it("scrubs a share link's token from its page's path, keeping the rest", () => {
+    const token = `abcdefgh12345678_${"A1_-".repeat(10)}xyz`;
+    expect(redactText(`GET https://app.example.com/r/${token}?month=2026-10`)).toBe(
+      "GET https://app.example.com/r/[redacted]?month=2026-10",
+    );
+    expect(redactText("/reports/2026 and /r/short")).toBe("/reports/2026 and /r/short");
+  });
+
+  it("scrubs a session-as-a-member link's token from its path", () => {
+    const token = "A1_-".repeat(10) + "xyz";
+    expect(redactText(`POST https://acme.example.com/operate-as/${token}/start`)).toBe(
+      "POST https://acme.example.com/operate-as/[redacted]/start",
+    );
+    expect(redactText("/operate-as/ended and /operate-as/invalid")).toBe(
+      "/operate-as/ended and /operate-as/invalid",
+    );
+  });
+
   it("leaves ordinary text alone", () => {
     const text = "synced 1,204 rows for google-ads/ad_performance_daily in 3.2s";
     expect(redactText(text)).toBe(text);

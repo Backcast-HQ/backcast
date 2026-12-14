@@ -15,6 +15,9 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url });
+// Role setup and migrations explain anything they had to skip, such as a role attribute managed
+// Postgres won't let them change.
+client.on("notice", (notice) => console.log(`notice: ${notice.message}`));
 await client.connect();
 try {
   const passwords: { app?: string; system?: string } = {};

@@ -51,6 +51,16 @@
                               "amount": "5.40",
                               "currencyCode": "USD"
                             }
+                          },
+                          "lineItem": {
+                            "title": "Trail Runner",
+                            "variantTitle": "Blue / 9",
+                            "vendor": "Northpeak",
+                            "sku": "TR-BLU-9",
+                            "product": {
+                              "id": "gid://shopify/Product/8000000001",
+                              "productType": "Shoes"
+                            }
                           }
                         },
                         {
@@ -81,6 +91,38 @@
                     }
                   }
                 ]
+              },
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CA",
+                "province": "California"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CA",
+                "province": "California"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
               }
             },
             {
@@ -123,12 +165,40 @@
                               "amount": "0.00",
                               "currencyCode": "USD"
                             }
+                          },
+                          "lineItem": {
+                            "title": "Wool Socks",
+                            "variantTitle": null,
+                            "vendor": "Northpeak",
+                            "sku": null,
+                            "product": {
+                              "id": "gid://shopify/Product/8000000002",
+                              "productType": ""
+                            }
                           }
                         }
                       ]
                     }
                   }
                 ]
+              },
+              "shippingAddress": null,
+              "billingAddress": null,
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": null,
+              "customerJourneySummary": {
+                "customerOrderIndex": 3,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/account/reset/123456/8f14e45fceea167a5a36dedd4bea2543",
+                  "referrerUrl": null,
+                  "source": "direct",
+                  "utmParameters": null
+                }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000002"
               }
             }
           ]
@@ -203,13 +273,35 @@
                               "amount": "7.20",
                               "currencyCode": "USD"
                             }
+                          },
+                          "lineItem": {
+                            "title": "Trail Runner",
+                            "variantTitle": "Blue / 9",
+                            "vendor": "Northpeak",
+                            "sku": "TR-BLU-9",
+                            "product": {
+                              "id": "gid://shopify/Product/8000000001",
+                              "productType": "Shoes"
+                            }
                           }
                         }
                       ]
                     }
                   }
                 ]
-              }
+              },
+              "shippingAddress": null,
+              "billingAddress": {
+                "countryCodeV2": "CA",
+                "provinceCode": "ON",
+                "province": "Ontario"
+              },
+              "app": {
+                "name": "Point of Sale"
+              },
+              "discountCode": null,
+              "customerJourneySummary": null,
+              "customer": null
             }
           ]
         }
@@ -275,6 +367,16 @@
                             "amount": "7.20",
                             "currencyCode": "USD"
                           }
+                        },
+                        "lineItem": {
+                          "title": "Trail Runner",
+                          "variantTitle": "Blue / 9",
+                          "vendor": "Northpeak",
+                          "sku": "TR-BLU-9",
+                          "product": {
+                            "id": "gid://shopify/Product/8000000001",
+                            "productType": "Shoes"
+                          }
                         }
                       }
                     ]
@@ -314,6 +416,16 @@
                             "amount": "-2.40",
                             "currencyCode": "USD"
                           }
+                        },
+                        "lineItem": {
+                          "title": "Trail Runner",
+                          "variantTitle": "Blue / 9",
+                          "vendor": "Northpeak",
+                          "sku": "TR-BLU-9",
+                          "product": {
+                            "id": "gid://shopify/Product/8000000001",
+                            "productType": "Shoes"
+                          }
                         }
                       }
                     ]
@@ -321,7 +433,13 @@
                 }
               }
             ]
-          }
+          },
+          "app": {
+            "name": "Point of Sale"
+          },
+          "discountCode": null,
+          "customerJourneySummary": null,
+          "customer": null
         }
       },
       "extensions": {
@@ -470,6 +588,12 @@
             },
             {
               "handle": "read_all_orders"
+            },
+            {
+              "handle": "read_products"
+            },
+            {
+              "handle": "read_customers"
             }
           ]
         }
@@ -490,7 +614,7 @@
   {
     "method": "POST",
     "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
-    "bodyIncludes": ["\"grant_type\":\"refresh_token\""],
+    "bodyIncludes": ["grant_type=refresh_token"],
     "body": {
       "access_token": "demo-access-token-new",
       "expires_in": 3600,
@@ -517,7 +641,39 @@
               "processedAt": "2026-11-02T01:30:00Z",
               "cancelledAt": null,
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "NY",
+                "province": "New York"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
+              }
             },
             {
               "id": "gid://shopify/Order/6000000002",
@@ -525,7 +681,29 @@
               "processedAt": "2026-11-05T17:00:00Z",
               "cancelledAt": "2026-11-06T09:15:00Z",
               "sourceName": "pos",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": null,
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": null,
+              "customerJourneySummary": {
+                "customerOrderIndex": 3,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/account/reset/123456/8f14e45fceea167a5a36dedd4bea2543",
+                  "referrerUrl": null,
+                  "source": "direct",
+                  "utmParameters": null
+                }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000002"
+              }
             },
             {
               "id": "gid://shopify/Order/6000000003",
@@ -533,7 +711,19 @@
               "processedAt": "2026-11-10T12:00:00Z",
               "cancelledAt": null,
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "GB",
+                "provinceCode": null,
+                "province": null
+              },
+              "billingAddress": null,
+              "app": {
+                "name": "Point of Sale"
+              },
+              "discountCode": null,
+              "customerJourneySummary": null,
+              "customer": null
             }
           ]
         }
@@ -569,7 +759,39 @@
               "processedAt": "2026-11-02T01:30:00Z",
               "cancelledAt": "2026-12-01T10:00:00Z",
               "sourceName": "web",
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "CO",
+                "province": "Colorado"
+              },
+              "billingAddress": {
+                "countryCodeV2": "US",
+                "provinceCode": "NY",
+                "province": "New York"
+              },
+              "app": {
+                "name": "Online Store"
+              },
+              "discountCode": "WELCOME10",
+              "customerJourneySummary": {
+                "customerOrderIndex": 1,
+                "lastVisit": {
+                  "landingPage": "https://demo-shop.example/products/trail-runner?utm_source=google&email=someone%40example.com#reviews",
+                  "referrerUrl": "https://www.Google.com/search?q=trail+runner",
+                  "source": "google",
+                  "utmParameters": {
+                    "source": "google",
+                    "medium": "cpc",
+                    "campaign": "Fall Shoes",
+                    "content": null,
+                    "term": "trail runner"
+                  }
+                }
+              },
+              "customer": {
+                "id": "gid://shopify/Customer/7000000001"
+              }
             },
             {
               "id": "gid://shopify/Order/6000000004",
@@ -577,7 +799,15 @@
               "processedAt": "2026-12-06T23:00:00Z",
               "cancelledAt": null,
               "sourceName": null,
-              "currencyCode": "USD"
+              "currencyCode": "USD",
+              "shippingAddress": null,
+              "billingAddress": null,
+              "app": null,
+              "discountCode": "  ",
+              "customerJourneySummary": {
+                "customerOrderIndex": null,
+                "lastVisit": null
+              }
             }
           ]
         }

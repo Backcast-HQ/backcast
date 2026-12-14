@@ -3,7 +3,7 @@ import { cn } from "./cn.ts";
 
 // The Confluence mark (kit: Logo): five fine lines bend into one short, heavier line, many sources
 // becoming one number. Below 28 px it drops to three lines so it stays crisp, as the favicon does.
-// Tile and lines keep the brand colours in both themes, as on backcasthq.com.
+// Tile and lines keep the brand colors in both themes, as on backcasthq.com.
 const DETAIL =
   "M7 6.5C14 6.5 14.5 16 20 16M7 11.25C13 11.25 15 16 20 16M7 16H20M7 20.75C13 20.75 15 16 20 16M7 25.5C14 25.5 14.5 16 20 16";
 const SIMPLE = "M7 7.5C13.5 7.5 14.5 16 20 16M7 16H20M7 24.5C13.5 24.5 14.5 16 20 16";

@@ -1,15 +1,12 @@
 "use client";
 
-import { Alert, Button, Field, Input } from "@backcast/ui";
+import { Alert, Button, Field, Input, Select } from "@backcast/ui";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { CreateFormState } from "../app/(app)/create-actions.ts";
 import { currentZoneName, slugify } from "../lib/tenancy-names.ts";
 import { BusinessTypeChoice } from "./business-type-choice.tsx";
 
 type Action = (prev: CreateFormState, form: FormData) => Promise<CreateFormState>;
-
-const SELECT =
-  "h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_var(--secondary-hover-border)] focus-visible:outline-none aria-invalid:border-danger";
 
 /**
  * Marks only the field an error is about as invalid, described by the alert at the top (and its
@@ -30,12 +27,28 @@ function FormError({ state }: { state: CreateFormState }) {
   return state.error ? (
     <Alert tone="danger" role="alert" id="form-error">
       {state.error}
+      {state.action ? (
+        <>
+          {" "}
+          {/* A host's link (checked as safe on the server), maybe to its own pages: a plain link. */}
+          <a href={state.action.href} className="font-semibold underline">
+            {state.action.label}
+          </a>
+        </>
+      ) : null}
     </Alert>
   ) : null;
 }
 
 /** "Create a workspace": a name, and the slug its links use (made from the name if left blank). */
-export function WorkspaceForm({ action }: { action: Action }) {
+export function WorkspaceForm({
+  action,
+  domain,
+}: {
+  action: Action;
+  /** With workspace subdomains, the domain each workspace's address sits under. */
+  domain?: string | undefined;
+}) {
   const [state, formAction, pending] = useActionState<CreateFormState, FormData>(action, {});
   const [name, setName] = useState(state.values?.name ?? "");
   const suggested = slugify(name);
@@ -55,7 +68,7 @@ export function WorkspaceForm({ action }: { action: Action }) {
       <Field
         id="slug"
         label="Address"
-        help="Used in links, as /w/address. Lowercase letters, numbers and hyphens. Leave it blank to make one from the name."
+        help={`Used in links, as ${domain ? `address.${domain}` : "/w/address"}. Lowercase letters, numbers and hyphens. Leave it blank to make one from the name.`}
       >
         <Input
           {...fieldProps(state, "slug", true)}
@@ -116,37 +129,35 @@ export function BrandForm({
         label="Reporting time zone"
         help="Days, weeks and months are counted in this zone, whatever each source uses."
       >
-        <select
+        <Select
           ref={zone}
           {...fieldProps(state, "timeZone", true)}
           required
           defaultValue={state.values?.timeZone ?? "UTC"}
-          className={SELECT}
         >
           {timeZones.map((z) => (
             <option key={z.value} value={z.value}>
               {z.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field
         id="currency"
         label="Reporting currency"
         help="Amounts in other currencies are converted to this one at each day's rate."
       >
-        <select
+        <Select
           {...fieldProps(state, "currency", true)}
           required
           defaultValue={state.values?.currency ?? "USD"}
-          className={SELECT}
         >
           {currencies.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Button type="submit" disabled={pending} className="mt-1 w-full sm:w-auto sm:self-start">
         {pending ? "Adding brand…" : "Add brand"}

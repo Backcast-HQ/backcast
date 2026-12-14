@@ -1,7 +1,7 @@
 /**
  * What each ad platform's conversions are made of, for one brand: every conversion action its
- * Google Ads and Meta accounts in reports recorded over a range, with its category, count and
- * value, and Google's own headline total to check the parts against. Read from the conversion
+ * Google Ads, Meta, TikTok, LinkedIn and Choozle accounts in reports recorded over a range, with its category,
+ * count and value, and Google's own headline total to check the parts against. Read from the conversion
  * re-cut (`wh.ad_conversion_action_daily`) with the same rules as `queryMetrics`: complete days
  * only, amounts converted to the brand's currency on each row's own day. Runs inside
  * withWorkspace, so RLS keeps it to one workspace.
@@ -21,6 +21,7 @@ import {
   dayIn,
   fxTable,
   QueryError,
+  retentionWarning,
   syncedThrough,
   UUID,
   type QueryWarning,
@@ -29,7 +30,13 @@ import {
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
 /** The platforms that land conversions by action. */
-export const CONVERSION_PROVIDERS = ["google-ads", "meta-ads"] as const;
+export const CONVERSION_PROVIDERS = [
+  "google-ads",
+  "meta-ads",
+  "tiktok-ads",
+  "linkedin-ads",
+  "choozle",
+] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 
 export interface ConversionActionLine {
@@ -42,13 +49,26 @@ export interface ConversionActionLine {
   conversions: string;
   /** In the brand's currency; null when a day's amount had no exchange rate. */
   value: string | null;
-  /**
-   * Whether it adds up with the other lines. Every Google action is its own count. Meta reports one
-   * conversion under several overlapping types (pixel, app, offline and their deduplicated `omni_`
-   * total) and custom conversions that slice a pixel event; only the one deduplicated type per
-   * category Backcast classifies adds up.
-   */
+  /** Whether it adds up with the other lines: see `isAddable`. */
   addable: boolean;
+}
+
+/**
+ * Platforms whose actions never count one conversion twice, so every one adds up: each Google
+ * action is its own count, LinkedIn's website conversions happen on the site while its Lead Gen
+ * Form leads happen on LinkedIn, and each Choozle pixel's post-click and post-view counts are
+ * separate conversions.
+ */
+const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads", "choozle"]);
+
+/**
+ * Whether an action adds up with the account's other actions. Meta reports one conversion under
+ * several overlapping types (pixel, app, offline and their deduplicated `omni_` total) and custom
+ * conversions that slice a pixel event, and TikTok's optimization events repeat its purchases
+ * wherever an ad group optimizes for them: there only the types Backcast classifies add up.
+ */
+export function isAddable(provider: string, category: string): boolean {
+  return DISJOINT_ACTIONS.has(provider) || category !== "DEFAULT";
 }
 
 export interface ConversionSource {
@@ -75,7 +95,7 @@ export interface ConversionBreakdown {
   currency: string;
   timeZone: string;
   sources: ConversionSource[];
-  /** `missing_fx_rate` and `sync_behind`, as `queryMetrics` words them. */
+  /** `missing_fx_rate`, `sync_behind` and `data_retention`, as `queryMetrics` words them. */
   warnings: QueryWarning[];
 }
 
@@ -89,12 +109,12 @@ interface Row {
 }
 
 /**
- * Every conversion action of the brand's Google Ads and Meta connections in reports, from `from`
+ * Every conversion action of the brand's Google Ads, Meta, TikTok and LinkedIn connections in reports, from `from`
  * through `to` (inclusive reporting days), cut to complete days.
  */
 export async function conversionBreakdown(
   tx: ScopedTx,
-  q: { brandId: string; from: string; to: string; now?: Date },
+  q: { brandId: string; from: string; to: string; now?: Date; whRetentionMonths?: number | null },
 ): Promise<ConversionBreakdown> {
   if (!UUID.test(q.brandId)) throw new QueryError(`${q.brandId} is not a brand id`);
   if (q.from > q.to) throw new QueryError("from is after to");
@@ -122,6 +142,8 @@ export async function conversionBreakdown(
   const ids = accounts.map((a) => a.id);
 
   const warnings: QueryWarning[] = [];
+  const removed = retentionWarning(q.from, q.whRetentionMonths, q.now);
+  if (removed) warnings.push(removed);
   const yesterday = addDays(dayIn(brand.tz, q.now ?? new Date()), -1);
   let to = q.to < yesterday ? q.to : yesterday;
   const tables = new Set([adConversionActionDaily, adCampaignDaily]);
@@ -176,12 +198,8 @@ export async function conversionBreakdown(
   );
 
   // Exchange rates for every currency and day an amount is in.
-  const byDay = new Map<string, Map<string, Decimal>>();
-  for (const r of [...actionRows, ...headlineRows]) {
-    const days = byDay.get(r.day) ?? new Map<string, Decimal>();
-    byDay.set(r.day, days.set(r.currency, new D(0)));
-  }
-  const rates = await fxTable(tx, new Map([["value", byDay]]), brand.currency, q.from, to);
+  const currencies = new Set([...actionRows, ...headlineRows].map((r) => r.currency));
+  const rates = await fxTable(tx, currencies, brand.currency, q.from, to);
   const missing = new Map<string, string>();
   /** Sums conversions, and values converted on each row's day; null value once a rate is missing. */
   const sum = (rows: readonly Row[]) => {
@@ -209,7 +227,7 @@ export async function conversionBreakdown(
     const grouped = new Map<string, typeof mine>();
     for (const r of mine) grouped.set(r.key, [...(grouped.get(r.key) ?? []), r]);
     const lines = [...grouped].map(([actionId, rows]) => {
-      // An action recategorised mid-range reads as its latest category.
+      // An action recategorized mid-range reads as its latest category.
       const latest = rows.reduce((x, y) => (y.day > x.day ? y : x));
       const s = sum(rows);
       return {
@@ -218,7 +236,7 @@ export async function conversionBreakdown(
         category: latest.category,
         conversions: s.conversions,
         value: s.value,
-        addable: provider === "google-ads" || latest.category !== "DEFAULT",
+        addable: isAddable(provider, latest.category),
       };
     });
     lines.sort(

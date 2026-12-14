@@ -1,5 +1,146 @@
 # @backcast/auth
 
+## 0.14.0
+
+### Minor Changes
+
+- 7c30bcb: Each new account remembers where its sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign` on the sign-up page's URL, kept in `users.signup_source` (migration 0073), or null when it had none. Sign-ups through Google and Microsoft keep them too, carried across the provider's round trip in a short-lived cookie. The app shows it nowhere; a host plugin reads it with `signupSource(tx, userId)` from `@backcast/db`, as `backcast_system`, a stable contract like `lastActive`.
+
+### Patch Changes
+
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [1993eb6]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [97d4e6b]
+- Updated dependencies [aaff27e]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3b44f04]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/db@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- f8d9417: An idle database connection that Postgres ends, when it restarts or fails over or a proxy closes a quiet connection, no longer crashes web or the worker. It's logged as a warning, with its error code and never the connection string, and the next query opens a new connection.
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies [95b4a4f]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/db@0.10.0
+
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [aa69722]
+- Updated dependencies [dd72675]
+- Updated dependencies [43c5eef]
+- Updated dependencies [aca2f66]
+  - @backcast/db@0.9.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 23d77e4: Optional email verification for password sign-up. Set `BACKCAST_EMAIL_VERIFICATION=on`, with email set up, and a password sign-up gets a confirmation link by email and can't sign in until it follows it; signing in before then sends a new link. Google and Microsoft sign-in never join an account whose address isn't confirmed. Off by default: without the setting, sign-up works as before. `createAuth` in `@backcast/auth` takes an `emailVerification` option with the sender.
+- 3203efd: With workspace subdomains on, one sign-in on the shared host covers every workspace's host: the session cookie is shared across the domain, signing in from a workspace's page returns there, and signing out anywhere signs out everywhere. Membership is still checked on every request. Without the setting nothing changes.
+
+### Patch Changes
+
+- @backcast/db@0.8.0
+
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [ab2e475]
+- Updated dependencies [c074482]
+- Updated dependencies [b087552]
+  - @backcast/db@0.7.0
+
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [ab222c2]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

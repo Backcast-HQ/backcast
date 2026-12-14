@@ -2,7 +2,7 @@
 // workspaces apart, but `withWorkspace` trusts the id it's given; these helpers are how the app
 // checks the person is a member before it reads a workspace's data.
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import {
   brands,
   memberships,
@@ -10,6 +10,7 @@ import {
   type BusinessType,
   type MembershipRole,
 } from "./schema/tenancy.ts";
+import { noteActive } from "./activity.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -17,6 +18,8 @@ export interface MemberWorkspace {
   name: string;
   slug: string;
   role: MembershipRole;
+  /** When its scheduled deletion may start (ADR 0039); null when none is scheduled. */
+  deleteAfter: Date | null;
 }
 
 export interface BrandSummary {
@@ -25,7 +28,29 @@ export interface BrandSummary {
   reportingCurrency: string;
   reportingTimeZone: string;
   businessType: BusinessType;
+  /** The seed of its theme, or null for Contour's own colors (ADR 0029). */
+  accentColor: string | null;
+  /** The color behind its logo, or null for white. */
+  logoBackground: string | null;
+  /** Its logo's SHA-256, which the logo's URL carries, or null when it has none. */
+  logo: string | null;
 }
+
+/** The columns a BrandSummary reads. */
+const BRAND_SUMMARY = {
+  id: brands.id,
+  name: brands.name,
+  reportingCurrency: brands.reportingCurrency,
+  reportingTimeZone: brands.reportingTimeZone,
+  businessType: brands.businessType,
+  accentColor: brands.accentColor,
+  logoBackground: brands.logoBackground,
+  // Written out in full: Drizzle drops table names from a one-table select's columns, which would
+  // leave the inner query comparing brand_logos with itself. The outer table is always "brands".
+  logo: sql<
+    string | null
+  >`(select bl.sha256 from brand_logos bl where bl.workspace_id = "brands"."workspace_id" and bl.brand_id = "brands"."id")`,
+};
 
 /** Thrown when someone opens a workspace they don't belong to. Treat it as not found. */
 export class NotAMemberError extends Error {
@@ -52,7 +77,12 @@ export async function workspacesForUser(
   for (const { workspaceId, role } of rows) {
     const [ws] = await tenant.withWorkspace(workspaceId, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug })
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          slug: workspaces.slug,
+          deleteAfter: workspaces.deleteAfter,
+        })
         .from(workspaces)
         .where(eq(workspaces.id, workspaceId)),
     );
@@ -64,12 +94,17 @@ export async function workspacesForUser(
 /**
  * Runs `fn` inside the workspace, as `withWorkspace` does, after checking in the same transaction
  * that the user is a member. Throws NotAMemberError otherwise, before `fn` runs.
+ *
+ * With `active`, notes the member as active (activity.ts): pass it only for a request the member
+ * makes themselves, signed in through their own session. Anyone acting as them (support staff in an
+ * operate-as session) leaves it off, so their visits never count as the member's.
  */
 export async function withMember<T>(
   tenant: TenantDatabase,
   userId: string,
   workspaceId: string,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
+  options: { active?: boolean } = {},
 ): Promise<T> {
   return tenant.withWorkspace(workspaceId, async (tx) => {
     const [membership] = await tx
@@ -77,6 +112,9 @@ export async function withMember<T>(
       .from(memberships)
       .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
     if (!membership) throw new NotAMemberError();
+    // Every signed-in page load, action and API call passes here: their last active time, written
+    // at most hourly in the background, never holding up or failing this request.
+    if (options.active) noteActive(tenant, workspaceId, userId);
     // app.user_id stays unset: with it, own_memberships would also show the user's rows in their
     // other workspaces, and fn must see this workspace only.
     return fn(tx, membership.role);
@@ -86,13 +124,7 @@ export async function withMember<T>(
 /** The workspace's brands that aren't archived, by name. Run inside withMember. */
 export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
   return tx
-    .select({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    })
+    .select(BRAND_SUMMARY)
     .from(brands)
     .where(isNull(brands.archivedAt))
     .orderBy(asc(brands.name), asc(brands.id));
@@ -101,13 +133,7 @@ export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
 /** One brand of the workspace, or null if it has none by that id (or it's archived). */
 export async function getBrand(tx: ScopedTx, brandId: string): Promise<BrandSummary | null> {
   const [row] = await tx
-    .select({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    })
+    .select(BRAND_SUMMARY)
     .from(brands)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
   return row ?? null;
@@ -174,7 +200,7 @@ export async function createWorkspace(
     }
     throw error;
   }
-  return { id, name: input.name, slug: input.slug, role: "owner" };
+  return { id, name: input.name, slug: input.slug, role: "owner", deleteAfter: null };
 }
 
 export interface NewBrand {
@@ -199,24 +225,41 @@ export async function createBrand(
   const [row] = await tx
     .insert(brands)
     .values({ workspaceId, id: randomUUID(), ...input })
-    .returning({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    });
+    .returning(BRAND_SUMMARY);
   if (!row) throw new Error("the brand was not saved");
   return row;
+}
+
+/**
+ * Locks the workspace's row until the transaction ends, then counts its active (not archived)
+ * brands. Run inside withMember, before adding a brand when a limit applies: a second add in the
+ * same workspace waits here until the first commits or rolls back, so two adds at once can't both
+ * pass a limit. Other writes in the workspace don't wait (the lock is `FOR NO KEY UPDATE`).
+ */
+export async function lockActiveBrandCount(tx: ScopedTx, workspaceId: string): Promise<number> {
+  const locked = await tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .for("no key update");
+  if (locked.length === 0) throw new Error("the workspace was not found");
+  const [row] = await tx
+    .select({ n: count() })
+    .from(brands)
+    .where(and(eq(brands.workspaceId, workspaceId), isNull(brands.archivedAt)));
+  return row?.n ?? 0;
 }
 
 export interface BrandChanges {
   name?: string;
   businessType?: BusinessType;
+  /** Six-digit lowercase hex, or null for Contour's own colors. The caller checks the format. */
+  accentColor?: string | null;
+  logoBackground?: string | null;
 }
 
 /**
- * Changes a brand's name or business type. Run inside withMember; the caller decides which roles
+ * Changes a brand's name, business type or theme. Run inside withMember; the caller decides which roles
  * may. Null when the workspace has no such brand, or it's archived.
  */
 export async function updateBrand(
@@ -224,19 +267,12 @@ export async function updateBrand(
   brandId: string,
   changes: BrandChanges,
 ): Promise<BrandSummary | null> {
-  if (changes.name === undefined && changes.businessType === undefined)
-    return getBrand(tx, brandId);
+  if (Object.values(changes).every((v) => v === undefined)) return getBrand(tx, brandId);
   const [row] = await tx
     .update(brands)
     .set(changes)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
-    .returning({
-      id: brands.id,
-      name: brands.name,
-      reportingCurrency: brands.reportingCurrency,
-      reportingTimeZone: brands.reportingTimeZone,
-      businessType: brands.businessType,
-    });
+    .returning(BRAND_SUMMARY);
   return row ?? null;
 }
 

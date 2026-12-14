@@ -43,6 +43,16 @@ saves) when it isn't valid UTF-8.
 
 The URL must be https and name a public host: loopback, private and link-local addresses,
 single-label names (such as a Compose service) and local suffixes (`.internal`, `.local`) are
-refused, on the first request and on every redirect. The login header goes only to the host
-configured. This checks the address as written; a public name that resolves to a private address
-needs a guard on the worker's outbound traffic.
+refused, on the first request and on every redirect (five at most). The login header goes only to
+the host configured.
+
+Every request goes out through the connector's guarded fetch (`src/egress.ts`): undici's own
+`fetch` with a guarded dispatcher, never the platform's `ctx.http`, which a framework may wrap and
+rebuild without a dispatcher (Next.js's does). Only an `http` marked with `replayHttp`, a test's
+recordings or the e2e stand-in, is used as it is. The dispatcher's socket lookup resolves the name
+once, refuses it unless
+every address is public (`isPublicAddress`: IPv4 unicast only, IPv6 global unicast only, and IPv6
+forms that carry an IPv4 address judged by that address), and hands the socket only the addresses
+it checked, so a name that rebinds can't reach anything else. TLS still verifies against the name.
+`BACKCAST_CSV_ALLOW_PRIVATE=on` lifts the address and local-name checks for self-hosters reading
+from their own network; https is still required.

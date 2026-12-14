@@ -1,5 +1,6 @@
 // What the sign-in and sign-up forms say when Better Auth refuses. Plain and calm (kit voice): say
 // what happened and what to do, never echo the server's own wording.
+import { isOwnOrigin, workspaceDomain } from "./workspace-hosts.ts";
 
 export type AuthForm = "sign-in" | "sign-up";
 
@@ -11,6 +12,10 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
     "There's already an account with that email. Sign in instead.",
+  // Only after the right password (BACKCAST_EMAIL_VERIFICATION). Signing in sends a fresh link
+  // unless an hourly limit is reached, so this doesn't promise one.
+  EMAIL_NOT_VERIFIED:
+    "Confirm your email address first: follow the link we emailed you, then sign in. If you can't find it, signing in again sends another, up to 5 an hour.",
 };
 
 const INVITE_ONLY =
@@ -20,6 +25,8 @@ const INVITE_ONLY =
 export function authErrorMessage(error: unknown, form: AuthForm): string {
   const { status, code } = describe(error);
   if (code && MESSAGES[code]) return MESSAGES[code];
+  // The sign-up rule refused the address: a 403, or a 422 with this code when verification is on.
+  if (form === "sign-up" && code === "SIGN_UP_NOT_ALLOWED") return INVITE_ONLY;
   // Sign-up's database hook refuses everyone after the first person (onlyFirstUser).
   if (form === "sign-up" && status === "FORBIDDEN") return INVITE_ONLY;
   if (status === "TOO_MANY_REQUESTS") return "Too many attempts. Wait a minute and try again.";
@@ -39,16 +46,27 @@ function describe(error: unknown): { status?: string; code?: string } {
 
 /**
  * Where to go after signing in: the page that sent the person here, if it's a path on this site.
- * Anything else (another origin, `//host`, a backslash trick) goes home.
+ * With workspace subdomains, also a full address on one of this install's hosts (a workspace's
+ * page, which is on another host than sign-in). Anything else (another origin, `//host`, a
+ * backslash trick) goes home.
  */
-export function safeNext(next: unknown): string {
+export function safeNext(
+  next: unknown,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
   if (typeof next !== "string") return "/";
-  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/";
-  // Control characters (a newline, say) have no place in a path.
+  // Control characters (a newline, say) have no place in a path or an address.
   for (const char of next) {
     const code = char.charCodeAt(0);
     if (code < 0x20 || code === 0x7f) return "/";
   }
+  if (next.includes("\\")) return "/";
+  const config = /^https?:\/\//i.test(next) ? workspaceDomain(env) : null;
+  if (config) {
+    const url = URL.parse(next);
+    return url && isOwnOrigin(config, url) ? url.toString() : "/";
+  }
+  if (!next.startsWith("/") || next.startsWith("//")) return "/";
   return next;
 }
 
@@ -56,6 +74,15 @@ export function safeNext(next: unknown): string {
 export function signInUrl(next: unknown): string {
   const target = safeNext(next);
   return target === "/" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(target)}`;
+}
+
+/**
+ * Where an emailed confirmation link lands once it has confirmed the address: sign-in, which says
+ * so and then goes on to `next`. A link that didn't work lands here too, with `error` added.
+ */
+export function confirmedUrl(next: unknown): string {
+  const url = signInUrl(next);
+  return `${url}${url.includes("?") ? "&" : "?"}confirmed=1`;
 }
 
 /**
@@ -70,7 +97,11 @@ export function socialErrorMessage(code: unknown): string | null {
   if (code === "account_not_linked") {
     return "That email address already has an account here, made with a password. Sign in with your password.";
   }
-  if (code === "access_denied") return "Sign-in was cancelled.";
+  if (code === "access_denied") return "Sign-in was canceled.";
+  // From an emailed confirmation link (BACKCAST_EMAIL_VERIFICATION) that didn't work.
+  if (code === "TOKEN_EXPIRED" || code === "INVALID_TOKEN" || code === "USER_NOT_FOUND") {
+    return "That confirmation link has expired or isn't valid. Sign in with your password and we'll send a new one.";
+  }
   if (code.startsWith("state_") || code === "please_restart_the_process") {
     return "That sign-in took too long or was interrupted. Try again.";
   }

@@ -102,7 +102,7 @@ describe("invitationEmail", () => {
     );
     // The link itself is untouched.
     expect(m.text).toContain(base.link);
-    // Any script: an internationalised domain is cut too.
+    // Any script: an internationalized domain is cut too.
     const idn = invitationEmail({ ...base, workspace: "Verify at пример.рф/login" });
     expect(idn.subject).not.toContain("пример.рф");
     expect(idn.subject).toContain("Verify at пример ");

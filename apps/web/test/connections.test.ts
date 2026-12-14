@@ -1,15 +1,24 @@
-import type { StreamHealth } from "@backcast/db";
+import type { BrandConnection, StreamHealth } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
   canManageConnections,
   completeThrough,
   connectionKind,
   connectionState,
+  DOWN_REASONS,
+  downConnections,
   formatInstant,
   healthFilter,
+  healthHref,
+  healthPage,
   inHealthFilter,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
+  pageSlice,
   lastError,
   lastSynced,
+  loginNote,
+  getsConnectionAlerts,
   providerName,
   streamName,
   streamState,
@@ -48,9 +57,6 @@ describe("connections wording", () => {
       connectionState({ ...live, enabled: false, logins: { linked: 0, ok: 0, ready: 0 } }).label,
     ).toBe("Paused");
     expect(connectionState({ ...live, logins: { linked: 2, ok: 0, ready: 0 } }).label).toBe(
-      "Needs a login",
-    );
-    expect(connectionState({ ...live, logins: { linked: 0, ok: 0, ready: 0 } }).label).toBe(
       "Needs a login",
     );
     // A stream from before ADR 0010 may still say so itself.
@@ -120,12 +126,36 @@ describe("health", () => {
     expect(completeThrough({ streams: [] })).toBeNull();
   });
 
+  it("links to a Health page, keeping the filter and leaving out the first page", () => {
+    const path = "/w/acme/health";
+    expect(healthHref(path, "all", 1)).toBe("/w/acme/health");
+    expect(healthHref(path, "all", 3)).toBe("/w/acme/health?page=3");
+    expect(healthHref(path, "failing", 1)).toBe("/w/acme/health?show=failing");
+    expect(healthHref(path, "login", 2)).toBe("/w/acme/health?show=login&page=2");
+  });
+
   it("filters connections by what they need", () => {
     expect(healthFilter("failing")).toBe("failing");
     expect(healthFilter("login")).toBe("login");
-    expect(healthFilter(["failing"])).toBe("all");
+    // A repeated parameter counts by its first value, for the filter and the page alike.
+    expect(healthFilter(["failing", "login"])).toBe("failing");
+    expect(healthFilter(["nonsense", "failing"])).toBe("all");
     expect(healthFilter("nonsense")).toBe("all");
     expect(healthFilter(undefined)).toBe("all");
+    expect(healthPage(undefined)).toBe(1);
+    expect(healthPage("3")).toBe(3);
+    expect(healthPage("0")).toBe(1);
+    expect(healthPage("1.5")).toBe(1);
+    expect(healthPage(["2"])).toBe(2);
+    expect(healthPage(["no"])).toBe(1);
+    expect(healthPage("-1")).toBe(1);
+    expect(healthPage("abc")).toBe(1);
+    expect(healthPage("")).toBe(1);
+    expect(pageSlice([], 1)).toEqual({ page: 1, pages: 1, start: 0, items: [] });
+    expect(pageSlice([], 4)).toEqual({ page: 1, pages: 1, start: 0, items: [] });
+    const paged = pageSlice(["a", "b", "c", "d", "e"], 2, 2);
+    expect(paged).toEqual({ page: 2, pages: 3, start: 2, items: ["c", "d"] });
+    expect(pageSlice(["a"], 9, 2)).toEqual({ page: 1, pages: 1, start: 0, items: ["a"] });
     const failing = { ...live, streams: [failed("2026-12-01T06:00:00.000Z")] };
     const noLogin = { ...live, logins: { linked: 1, ok: 0, ready: 0 } };
     expect(inHealthFilter(failing, "failing")).toBe(true);
@@ -159,5 +189,89 @@ describe("syncBlocked", () => {
     expect(syncBlocked({ ...ready, logins: { linked: 1, ok: 1, ready: 0 } }, runs)).toMatch(
       /waiting to retry/,
     );
+  });
+});
+
+describe("downConnections", () => {
+  const card = (over: Partial<BrandConnection> = {}): BrandConnection => ({
+    id: "c1",
+    provider: "google-ads",
+    name: "Main",
+    externalAccountId: "1",
+    accountTimeZone: "UTC",
+    accountCurrency: "USD",
+    enabled: true,
+    inReports: true,
+    logins: { linked: 1, ok: 1, ready: 1 },
+    streams: [stream()],
+    ...over,
+  });
+
+  it("lists the connections the alert emails call down, and says why", () => {
+    const down = downConnections([
+      card(),
+      card({ id: "c2", logins: { linked: 1, ok: 0, ready: 0 } }),
+      card({ id: "c3", streams: [stream({ status: "failing", consecutiveFailures: 2 })] }),
+      card({ id: "c4", streams: [stream({ status: "failing", consecutiveFailures: 1 })] }),
+      card({ id: "c5", enabled: false, logins: { linked: 1, ok: 0, ready: 0 } }),
+    ]);
+    expect(down.map((d) => [d.id, d.reason])).toEqual([
+      ["c2", "reauth"],
+      ["c3", "failing"],
+    ]);
+    expect(DOWN_REASONS.reauth).toBe("needs someone to sign in again");
+  });
+
+  it("never treats a connection with no login at all (the demo's) as needing one or down", () => {
+    const none = { linked: 0, ok: 0, ready: 0 };
+    const loaded = card({ logins: none });
+    expect(connectionKind(loaded)).toBe("loaded");
+    expect(connectionState(loaded)).toEqual({ label: "Loaded", tone: "neutral" });
+    expect(loginNote(loaded)).toBe(
+      "No login is linked, so it doesn't sync. The data already loaded stays in reports.",
+    );
+    // Not even a stream still marked from before ADR 0010, on the card or the stream.
+    const old = stream({ status: "reauth_required" });
+    const stale = card({ logins: none, streams: [old] });
+    expect(connectionKind(stale)).toBe("loaded");
+    expect(connectionState(stale).label).toBe("Loaded");
+    expect(streamState(old, { noLogin: true })).toEqual({ label: "Not syncing", tone: "neutral" });
+    expect(streamState(old).label).toBe("Needs a login");
+    // Nothing loaded yet, or left out of reports: the note claims no data in reports.
+    const empty = card({ logins: none, streams: [] });
+    expect(connectionKind(empty)).toBe("new");
+    expect(loginNote(empty)).toBe("No login is linked, so it doesn't sync.");
+    expect(loginNote(card({ logins: none, inReports: false }))).toBe(
+      "No login is linked, so it doesn't sync.",
+    );
+    for (const c of [loaded, stale]) {
+      expect(inHealthFilter(c, "login")).toBe(false);
+      expect(inHealthFilter(c, "failing")).toBe(false);
+    }
+    expect(downConnections([loaded, stale])).toEqual([]);
+    // A dead login still needs signing in again, and says so.
+    const dead = card({ logins: { linked: 1, ok: 0, ready: 0 } });
+    expect(connectionState(dead).label).toBe("Needs a login");
+    expect(loginNote(dead)).toMatch(/needs signing in again/);
+    expect(loginNote(card())).toBeNull();
+    // A working connection still says it's syncing.
+    expect(connectionState(card()).label).toBe("Syncing");
+  });
+
+  it("asks to reconnect a non-expiring Shopify sign-in until 2027-04-01", () => {
+    expect(shopifyReconnectOpen(new Date("2027-03-31T23:59:59.000Z"))).toBe(true);
+    expect(shopifyReconnectOpen(new Date("2027-04-01T00:00:00.000Z"))).toBe(false);
+    expect(shopifyReconnectHref("/w/demo/b/brand", "acme.myshopify.com")).toBe(
+      "/w/demo/b/brand/connections/new?provider=shopify&shop=acme.myshopify.com",
+    );
+    expect(shopifyReconnectHref("/w/demo/b/brand", "not a shop")).toBe(
+      "/w/demo/b/brand/connections/new?provider=shopify",
+    );
+  });
+
+  it("sends alerts to owners and admins only", () => {
+    expect(getsConnectionAlerts("owner")).toBe(true);
+    expect(getsConnectionAlerts("admin")).toBe(true);
+    expect(getsConnectionAlerts("member")).toBe(false);
   });
 });

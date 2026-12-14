@@ -1,6 +1,8 @@
-// A fixed-window attempt counter, in this process's memory. It slows password guessing through
-// the sign-in and sign-up forms. One web process (the self-hosted default) sees every attempt; with
-// several, each counts its own, so the limit is per process.
+// A fixed-window attempt counter, in this process's memory: each web process counts its own. The
+// sign-in limits count in Postgres instead whenever there's a database (lib/rate-limits.ts), so
+// every replica shares them; this one serves without a database, in tests, and for the proxy's
+// share link limits, which run before every share page and stay per process.
+import type { RateLimiter } from "@backcast/db";
 
 export interface ThrottleOptions {
   /** Attempts allowed per key in one window. */
@@ -71,4 +73,14 @@ export class Throttle {
       if (w.count < this.#limit) this.#windows.delete(key);
     }
   }
+}
+
+/** A RateLimiter that counts in this process's memory, with a Throttle. */
+export function memoryRateLimiter(opts: ThrottleOptions): RateLimiter {
+  const t = new Throttle(opts);
+  return {
+    hit: async (key, now) => t.hit(key, now),
+    wait: async (key, now) => t.wait(key, now),
+    reset: async (key) => t.reset(key),
+  };
 }

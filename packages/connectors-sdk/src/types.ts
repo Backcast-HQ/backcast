@@ -5,7 +5,7 @@ import type { DateString, DateWindow } from "./dates.ts";
 /**
  * The contract every connector implements. A connector only reads: it declares its
  * streams and returns rows plus new state. The runner plans windows, retries, writes to the
- * warehouse and stores state, so every connector gets the same behaviour.
+ * warehouse and stores state, so every connector gets the same behavior.
  */
 export interface ConnectorDefinition<Config = unknown, Credentials = unknown> {
   /** Stable id, lowercase with dashes: `shopify`, `google-ads`. */
@@ -166,6 +166,13 @@ export interface StreamDefinition<
   /** How often the full window is re-read when `quickWindowDays` is set. Default 24 hours. */
   fullWindowEveryHours?: number;
   /**
+   * Run incrementally at most this often, for detail that needn't refresh with every hourly sync
+   * (ad groups, search terms, weekly reach). An incremental run skips the stream while its last
+   * full pass (`lastFullAt`) is younger than this; backfill chunks still run when due. Every pass
+   * of such a stream is full, so it can't have `quickWindowDays`. Absent: every sync.
+   */
+  everyHours?: number;
+  /**
    * Days re-read on every run because the platform keeps revising them. Default 60. Longer needs
    * evidence in a comment (Google Sheets was measured at 90).
    */
@@ -216,6 +223,14 @@ export interface ConnectorContext<Config = unknown, Credentials = unknown> {
   /** Structured log. Never pass credentials; values under secret-looking keys are redacted. */
   log: (message: string, fields?: Record<string, unknown>) => void;
   signal: AbortSignal;
+  /**
+   * A person's id from the platform as a stable pseudonym (ADR 0034): the lowercase hex
+   * HMAC-SHA256 of `value` under a key for the workspace, which the connector never sees. The same
+   * value gives the same pseudonym in every connection of the workspace, and one that can't be
+   * linked to any other workspace's. Emit it in place of the id, never beside it. Pass the platform's
+   * full id (a Shopify GID, say) so ids from different platforms don't meet.
+   */
+  pseudonymize: (value: string) => string;
 }
 
 /** Stored per connection and stream by the runner. */

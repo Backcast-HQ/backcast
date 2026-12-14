@@ -3,6 +3,7 @@ import { createLogger } from "@backcast/core";
 import { ConnectError, type ConnectDeps } from "./connect.ts";
 import { canManageConnections } from "./connections.ts";
 import { getDb, getVault } from "./db.ts";
+import { connectHttp } from "./e2e-google.ts";
 import { inWorkspace, type WorkspaceContext } from "./workspace.ts";
 
 const log = createLogger({ fields: { service: "web", task: "connect" } });
@@ -30,7 +31,7 @@ export function connectDeps(ctx: WorkspaceContext): ConnectDeps {
         if (!canManageConnections(role)) throw new ForbiddenError();
         return fn(tx);
       }),
-    http: (request) => fetch(request),
+    http: connectHttp(),
     log: (message, fields) => log.info(message, fields),
     now: () => new Date(),
   };

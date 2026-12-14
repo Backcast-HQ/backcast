@@ -18,5 +18,28 @@ SENTRY_ENVIRONMENT=production
 docker compose -f docker/compose.yml up -d
 ```
 
-Before an event leaves your server, Backcast removes credentials, tokens, passwords in URLs and
-personal data from it. Leave `SENTRY_DSN` empty to turn reporting off.
+`SENTRY_ENVIRONMENT` is optional and defaults to `production`. Each event carries the release as
+`backcast@<version>`, so you can tell which version raised it.
+
+## What gets reported
+
+- **The web app**: errors while serving a page, an action or an API request (including `/v1/query`
+  and `/mcp`), and a failure that stops it at startup, such as a misconfigured
+  [workspace domain](./workspace-subdomains.mdx).
+- **The worker**: jobs that fail, such as a sync or a scheduled task, and errors that stop it.
+
+Errors in people's browsers aren't reported, and there's no performance tracing: errors only.
+
+## What's removed first
+
+Before an event leaves your server, Backcast scrubs credentials from every part of it, request
+headers, URLs, extra data, breadcrumbs and error messages included: anything under a name such as
+password, token, secret, cookie or authorization, bearer tokens, passwords in connection URLs,
+credentials in query strings, and share links' tokens. The user is reduced to an ID, and Sentry's
+default personal data, such as IP addresses, is off. Backcast adds only a web request's method and
+path to its event, never its headers or body.
+
+Other text in an error message isn't removed: if an error quotes a name or email address, the event
+carries it.
+
+Leave `SENTRY_DSN` empty to turn reporting off.

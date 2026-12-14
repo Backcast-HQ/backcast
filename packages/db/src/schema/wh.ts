@@ -5,12 +5,14 @@ import {
   date,
   foreignKey,
   integer,
+  jsonb,
   numeric,
   pgSchema,
   primaryKey,
   text,
   timestamp,
   uuid,
+  unique,
   type PgColumn,
 } from "drizzle-orm/pg-core";
 import { connections } from "./connections.ts";
@@ -47,6 +49,8 @@ export const adCampaigns = whSchema.table(
     name: text("name").notNull(),
     status: text("status"),
     campaignType: text("campaign_type"),
+    /** LinkedIn's campaign group, by name (ADR 0035). */
+    campaignGroup: text("campaign_group"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -57,6 +61,20 @@ export const adCampaigns = whSchema.table(
     }).onDelete("cascade"),
   ],
 );
+
+/**
+ * Video watch depth (ADR 0035). Google's quartiles are its shares of impressions times the row's
+ * impressions, so they're decimals; every other platform's are whole counts.
+ */
+const videoDepth = () => ({
+  videoViews2s: count("video_views_2s"),
+  videoViews6s: count("video_views_6s"),
+  videoThruplays: count("video_thruplays"),
+  videoP25: money("video_p25"),
+  videoP50: money("video_p50"),
+  videoP75: money("video_p75"),
+  videoP100: money("video_p100"),
+});
 
 export const adCampaignDaily = whSchema.table(
   "ad_campaign_daily",
@@ -73,6 +91,27 @@ export const adCampaignDaily = whSchema.table(
     /** Google's metrics.conversions; null where the platform has no single field (Meta). */
     conversions: money("conversions"),
     conversionsValue: money("conversions_value"),
+    /**
+     * Engagement on the ads (ADR 0023): null where the platform doesn't report the count, never
+     * zero. `engagements` is the platform's own total (LinkedIn's), never one Backcast adds up.
+     */
+    videoViews: count("video_views"),
+    likes: count("likes"),
+    comments: count("comments"),
+    shares: count("shares"),
+    follows: count("follows"),
+    engagements: count("engagements"),
+    /**
+     * More of the platforms' own counts (ADR 0035), null where a platform doesn't report them:
+     * Google's all and view-through conversions and cart data revenue, LinkedIn's landing page
+     * clicks, and video watch depth.
+     */
+    allConversions: money("all_conversions"),
+    allConversionsValue: money("all_conversions_value"),
+    viewThroughConversions: count("view_through_conversions"),
+    cartRevenue: money("cart_revenue"),
+    linkClicks: count("link_clicks"),
+    ...videoDepth(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -132,6 +171,26 @@ export const adConversionActionDaily = whSchema.table(
 );
 
 /**
+ * Where a Shopify order came from and whose it was (ADR 0034), on the order and each of its sale
+ * lines: the customer's order index and type, the sales channel, the discount code, and the last
+ * visit's landing path, referring host, source and UTM tags. Null when unknown.
+ */
+const shopifyAttribution = () => ({
+  customerOrderIndex: integer("customer_order_index"),
+  customerType: text("customer_type").$type<"new" | "returning">(),
+  salesChannel: text("sales_channel"),
+  discountCode: text("discount_code"),
+  landingPath: text("landing_path"),
+  referringHost: text("referring_host"),
+  visitSource: text("visit_source"),
+  utmSource: text("utm_source"),
+  utmMedium: text("utm_medium"),
+  utmCampaign: text("utm_campaign"),
+  utmContent: text("utm_content"),
+  utmTerm: text("utm_term"),
+});
+
+/**
  * One row per Shopify sale line (ADR 0002). Each measure is one field of Shopify's Sale; the
  * semantic layer composes gross sales, returns and net sales from them with line and action type.
  */
@@ -153,6 +212,20 @@ export const shopifySales = whSchema.table(
     totalAmount: money("total_amount").notNull(),
     totalDiscountBeforeTaxes: money("total_discount_before_taxes").notNull(),
     totalTax: money("total_tax").notNull(),
+    /** The order's place (ADR 0031): shipping address, else billing. Null when unknown. */
+    countryCode: char("country_code", { length: 2 }),
+    regionCode: text("region_code"),
+    region: text("region"),
+    /** A product line's product (ADR 0034); null on other lines and when unknown. */
+    productId: text("product_id"),
+    productTitle: text("product_title"),
+    variantTitle: text("variant_title"),
+    vendor: text("vendor"),
+    sku: text("sku"),
+    productType: text("product_type"),
+    ...shopifyAttribution(),
+    /** The order's customer as the workspace's keyed hash (ADR 0034), or null. */
+    customerKey: text("customer_key"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -179,6 +252,11 @@ export const shopifyOrders = whSchema.table(
     sourceName: text("source_name"),
     /** A keyed SHA-256 of the customer id; never the id or contact details. */
     customerKey: text("customer_key"),
+    /** The order's place (ADR 0031): shipping address, else billing. Null when unknown. */
+    countryCode: char("country_code", { length: 2 }),
+    regionCode: text("region_code"),
+    region: text("region"),
+    ...shopifyAttribution(),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -199,6 +277,36 @@ const factKeys = (t: { workspaceId: PgColumn; connectionId: PgColumn }) =>
     foreignColumns: [connections.workspaceId, connections.id],
   }).onDelete("cascade");
 
+/**
+ * The funnel, new users and events GA4's base report gained (ADR 0033). Nullable on the tables
+ * that predate them, where a row loaded before migration 0063 has none: no data, never 0.
+ */
+const webFunnel = () => ({
+  newUsers: count("new_users"),
+  eventCount: count("event_count"),
+  addToCarts: count("add_to_carts"),
+  checkouts: count("checkouts"),
+  purchases: count("purchases"),
+  purchaseRevenue: money("purchase_revenue"),
+});
+
+/** Every measure of GA4's base report, as its re-cuts since migration 0063 carry them. */
+const webMeasures = () => ({
+  currency: char("currency", { length: 3 }).notNull(),
+  sessions: count("sessions").notNull(),
+  engagedSessions: count("engaged_sessions").notNull(),
+  screenPageViews: count("screen_page_views").notNull(),
+  keyEvents: money("key_events").notNull(),
+  totalRevenue: money("total_revenue").notNull(),
+  userEngagementSeconds: count("user_engagement_seconds").notNull(),
+  newUsers: count("new_users").notNull(),
+  eventCount: count("event_count").notNull(),
+  addToCarts: count("add_to_carts").notNull(),
+  checkouts: count("checkouts").notNull(),
+  purchases: count("purchases").notNull(),
+  purchaseRevenue: money("purchase_revenue").notNull(),
+});
+
 /** GA4 sessions per property day by channel, source and medium: the web totals table. */
 export const webSessionsDaily = whSchema.table(
   "web_sessions_daily",
@@ -217,6 +325,9 @@ export const webSessionsDaily = whSchema.table(
     keyEvents: money("key_events").notNull(),
     totalRevenue: money("total_revenue").notNull(),
     userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    ...webFunnel(),
+    /** The sum of every event's `value` parameter (ADR 0033); null on rows before 0063. */
+    eventValue: money("event_value"),
     runId: uuid("run_id").notNull(),
   },
   (t) => [
@@ -247,6 +358,252 @@ export const webKeyEventDaily = whSchema.table(
     factKeys(t),
   ],
 );
+
+/**
+ * GA4 sessions by country, region and channel group (ADR 0031): a re-cut of web_sessions_daily,
+ * read only for a place query. An unknown place is null, so the key is a unique constraint with
+ * nulls equal, not a primary key.
+ */
+export const webGeoDaily = whSchema.table(
+  "web_geo_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    countryCode: char("country_code", { length: 2 }),
+    region: text("region"),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    sessions: count("sessions").notNull(),
+    engagedSessions: count("engaged_sessions").notNull(),
+    screenPageViews: count("screen_page_views").notNull(),
+    keyEvents: money("key_events").notNull(),
+    totalRevenue: money("total_revenue").notNull(),
+    userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    ...webFunnel(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("web_geo_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.countryCode, t.region, t.channelGroup)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 sessions by the session's campaign, source, medium and channel group (ADR 0033): a re-cut
+ * of web_sessions_daily with its measures, read only for a query by `web.campaign`.
+ */
+export const webCampaignDaily = whSchema.table(
+  "web_campaign_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    campaignName: text("campaign_name").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    source: text("source").notNull(),
+    medium: text("medium").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.campaignName,
+        t.campaignId,
+        t.source,
+        t.medium,
+        t.channelGroup,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** GA4 sessions by device category, new versus returning and channel group (ADR 0033): a re-cut. */
+export const webDeviceDaily = whSchema.table(
+  "web_device_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    deviceCategory: text("device_category").notNull(),
+    newVsReturning: text("new_vs_returning").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.deviceCategory,
+        t.newVsReturning,
+        t.channelGroup,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 sessions by landing page and channel group (ADR 0033): a re-cut, capped per day. The tail
+ * past the cap is one row per channel group with `folded` and landing page '(other)'.
+ */
+export const webLandingPageDaily = whSchema.table(
+  "web_landing_page_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    landingPage: text("landing_page").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    ...webMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.landingPage, t.channelGroup],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4 page views and the events on each page, by page path and channel group (ADR 0033), capped
+ * per day like landing pages. No sessions: a session views many pages.
+ */
+export const webPageDaily = whSchema.table(
+  "web_page_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    pagePath: text("page_path").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    screenPageViews: count("screen_page_views").notNull(),
+    eventCount: count("event_count").notNull(),
+    keyEvents: money("key_events").notNull(),
+    userEngagementSeconds: count("user_engagement_seconds").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.pagePath, t.channelGroup],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Every GA4 event by name and channel group (ADR 0033): count, key event count and value. */
+export const webEventDaily = whSchema.table(
+  "web_event_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    eventName: text("event_name").notNull(),
+    channelGroup: text("channel_group").notNull(),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    eventCount: count("event_count").notNull(),
+    keyEvents: money("key_events").notNull(),
+    /** The sum of the events' `value` parameter, in the property's currency. */
+    eventValue: money("event_value").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.eventName, t.channelGroup],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4's item-scoped ecommerce per day, by item (migration 0066, ADR 0033): its own grain, never a
+ * re-cut of the sessions tables. The folded tail past the per-day cap has every key '(other)'.
+ */
+export const webItemDaily = whSchema.table(
+  "web_item_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    itemId: text("item_id").notNull(),
+    itemName: text("item_name").notNull(),
+    itemBrand: text("item_brand").notNull(),
+    itemCategory: text("item_category").notNull(),
+    folded: boolean("folded").notNull().default(false),
+    sourceTz: sourceTz(),
+    currency: char("currency", { length: 3 }).notNull(),
+    itemsViewed: count("items_viewed").notNull(),
+    itemsAddedToCart: count("items_added_to_cart").notNull(),
+    itemsCheckedOut: count("items_checked_out").notNull(),
+    itemsPurchased: count("items_purchased").notNull(),
+    itemRevenue: money("item_revenue").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.itemId,
+        t.itemName,
+        t.itemBrand,
+        t.itemCategory,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * GA4's distinct users for a whole period (migration 0066, ADR 0033): a day, an ISO week dated its
+ * Monday, or a month dated the 1st. Never summed across periods or channel groups; the row with a
+ * null channel group is the whole property's.
+ */
+const webUsers = (name: string) =>
+  whSchema.table(
+    name,
+    {
+      workspaceId: uuid("workspace_id").notNull(),
+      connectionId: uuid("connection_id").notNull(),
+      date: date("date").notNull(),
+      channelGroup: text("channel_group"),
+      sourceTz: sourceTz(),
+      activeUsers: count("active_users").notNull(),
+      totalUsers: count("total_users").notNull(),
+      returningUsers: count("returning_users").notNull(),
+      runId: uuid("run_id").notNull(),
+    },
+    (t) => [
+      unique(`${name}_key`)
+        .on(t.workspaceId, t.connectionId, t.date, t.channelGroup)
+        .nullsNotDistinct(),
+      factKeys(t),
+    ],
+  );
+export const webUsersDaily = webUsers("web_users_daily");
+export const webUsersWeekly = webUsers("web_users_weekly");
+export const webUsersMonthly = webUsers("web_users_monthly");
 
 const searchMeasures = () => ({
   clicks: count("clicks").notNull(),
@@ -365,6 +722,618 @@ export const emailFlowDaily = whSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.flowId, t.sendChannel] }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * Custom data (migration 0032, ADR 0015): one mapped number column of a kept table (a sheet) per
+ * day and set of text values. `metric` is the key after `custom.`; `value` is exact, any scale.
+ */
+export const customDaily = whSchema.table(
+  "custom_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    dimsKey: text("dims_key").notNull(),
+    metric: text("metric").notNull(),
+    label: text("label").notNull(),
+    dimensions: jsonb("dimensions").$type<Record<string, string | null>>().notNull().default({}),
+    sourceTz: sourceTz(),
+    value: numeric("value").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.dimsKey, t.metric] }),
+    factKeys(t),
+  ],
+);
+
+// Mirrors migrations/0041_wh_merchant/up.sql (ADR 0022).
+
+/** Merchant Center offers as the catalog describes them now. Facts carry only the offer id. */
+export const merchantProducts = whSchema.table(
+  "merchant_products",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    offerId: text("offer_id").notNull(),
+    title: text("title"),
+    brand: text("brand"),
+    categoryL1: text("category_l1"),
+    categoryL2: text("category_l2"),
+    categoryL3: text("category_l3"),
+    categoryL4: text("category_l4"),
+    categoryL5: text("category_l5"),
+    productTypeL1: text("product_type_l1"),
+    productTypeL2: text("product_type_l2"),
+    productTypeL3: text("product_type_l3"),
+    productTypeL4: text("product_type_l4"),
+    productTypeL5: text("product_type_l5"),
+    customLabel0: text("custom_label_0"),
+    customLabel1: text("custom_label_1"),
+    customLabel2: text("custom_label_2"),
+    customLabel3: text("custom_label_3"),
+    customLabel4: text("custom_label_4"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.offerId] }), factKeys(t)],
+);
+
+const merchantMeasures = () => ({
+  /** MarketingMethodEnum as Google sends it: ORGANIC (free listings), ADS, AFFILIATE. */
+  marketingMethod: text("marketing_method").notNull(),
+  /** ISO 3166-1 alpha-2, or ZZ where Google can't tell. */
+  customerCountry: char("customer_country", { length: 2 }).notNull(),
+  sourceTz: sourceTz(),
+  clicks: count("clicks").notNull(),
+  impressions: count("impressions").notNull(),
+  /** Free listings only: null on ADS and AFFILIATE rows, which Google gives none for. */
+  conversions: numeric("conversions"),
+  conversionValue: money("conversion_value"),
+  /** The conversion value's currency; null when there's no value, or a zero one without it. */
+  currency: char("currency", { length: 3 }),
+  /** The currency as a key column (a primary key can't hold a null): two currencies, two rows. */
+  currencyKey: text("currency_key").notNull(),
+});
+
+/** Merchant Center totals per account day, marketing method and customer country. */
+export const merchantPerformanceDaily = whSchema.table(
+  "merchant_performance_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    ...merchantMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.marketingMethod,
+        t.customerCountry,
+        t.currencyKey,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** A re-cut of merchantPerformanceDaily by offer: never summed with it, never totals. */
+export const merchantProductDaily = whSchema.table(
+  "merchant_product_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    offerId: text("offer_id").notNull(),
+    ...merchantMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.marketingMethod,
+        t.customerCountry,
+        t.offerId,
+        t.currencyKey,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
+// Mirrors migrations/0042_wh_crm/up.sql.
+
+/**
+ * HubSpot contacts created per day in the brand's reporting zone, by lifecycle stage and original
+ * source as they stand when read ('' where unset). Counts only: no contact data lands.
+ */
+export const crmContactDaily = whSchema.table(
+  "crm_contact_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    lifecycleStage: text("lifecycle_stage").notNull(),
+    originalSource: text("original_source").notNull(),
+    sourceTz: sourceTz(),
+    contacts: count("contacts").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.lifecycleStage, t.originalSource],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * One row per HubSpot deal, replaced whole when it changes and removed when it's deleted. Days are
+ * the brand's reporting zone: `reportDate` is the day it was created, `closedReportDate` the day
+ * it closed.
+ */
+export const crmDeals = whSchema.table(
+  "crm_deals",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    dealId: text("deal_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    reportDate: date("created_report_date").notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedReportDate: date("closed_report_date"),
+    reportTz: text("report_tz").notNull(),
+    pipelineId: text("pipeline_id").notNull(),
+    stageId: text("stage_id").notNull(),
+    isClosed: boolean("is_closed").notNull(),
+    isWon: boolean("is_won").notNull(),
+    /** amount_in_home_currency, in the portal's company currency; null with no amount. */
+    amount: money("amount"),
+    currency: char("currency", { length: 3 }),
+    originalSource: text("original_source").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.dealId, t.reportDate] }),
+    factKeys(t),
+  ],
+);
+
+/** Each HubSpot deal pipeline stage's names, so a renamed stage shows its new name everywhere. */
+export const crmPipelines = whSchema.table(
+  "crm_pipelines",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    pipelineId: text("pipeline_id").notNull(),
+    stageId: text("stage_id").notNull(),
+    pipelineLabel: text("pipeline_label").notNull(),
+    stageLabel: text("stage_label").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.pipelineId, t.stageId] }),
+    factKeys(t),
+  ],
+);
+
+// Ad platform detail below the campaign (ADR 0035, migration 0065). Facts carry ids; names live in
+// the dimension tables. Each daily table is a re-cut of ad_campaign_daily, never summed with it.
+
+/** Ad groups, ad sets and Performance Max asset groups (`adGroupType` ASSET_GROUP). */
+export const adGroups = whSchema.table(
+  "ad_groups",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adGroupId: text("ad_group_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    name: text("name").notNull(),
+    status: text("status"),
+    adGroupType: text("ad_group_type"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.adGroupId] }), factKeys(t)],
+);
+
+/** Ads and creatives, with their format and final URL (no query string or fragment). */
+export const ads = whSchema.table(
+  "ads",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adId: text("ad_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    adGroupId: text("ad_group_id"),
+    name: text("name").notNull(),
+    status: text("status"),
+    adType: text("ad_type"),
+    finalUrl: text("final_url"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.adId] }), factKeys(t)],
+);
+
+/** Google's keyword criteria; a criterion id is unique only within its ad group. */
+export const adKeywords = whSchema.table(
+  "ad_keywords",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    adGroupId: text("ad_group_id").notNull(),
+    criterionId: text("criterion_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    text: text("text").notNull(),
+    matchType: text("match_type").notNull(),
+    status: text("status"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.adGroupId, t.criterionId] }),
+    factKeys(t),
+  ],
+);
+
+const adFact = () => ({
+  workspaceId: uuid("workspace_id").notNull(),
+  connectionId: uuid("connection_id").notNull(),
+  date: date("date").notNull(),
+  campaignId: text("campaign_id").notNull(),
+});
+/** Every ad re-cut's measures; a count the platform doesn't report on that level is null. */
+const adMeasures = () => ({
+  sourceTz: sourceTz(),
+  currency: char("currency", { length: 3 }).notNull(),
+  impressions: count("impressions").notNull(),
+  clicks: count("clicks").notNull(),
+  spend: money("spend").notNull(),
+  conversions: money("conversions"),
+  conversionsValue: money("conversions_value"),
+  allConversions: money("all_conversions"),
+  allConversionsValue: money("all_conversions_value"),
+});
+const actionMeasures = () => ({
+  actionId: text("action_id").notNull(),
+  actionCategory: text("action_category").notNull(),
+  sourceTz: sourceTz(),
+  currency: char("currency", { length: 3 }).notNull(),
+  conversions: money("conversions").notNull(),
+  conversionsValue: money("conversions_value").notNull(),
+  runId: uuid("run_id").notNull(),
+});
+
+export const adGroupDaily = whSchema.table(
+  "ad_group_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    ...videoDepth(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Per ad and day. LinkedIn's creatives have no ad group, so the key allows a null one. */
+export const adDaily = whSchema.table(
+  "ad_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    adId: text("ad_id").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    ...videoDepth(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.adId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Device is MOBILE, DESKTOP, TABLET, CONNECTED_TV or OTHER. */
+export const adDeviceDaily = whSchema.table(
+  "ad_device_daily",
+  {
+    ...adFact(),
+    device: text("device").notNull(),
+    ...adMeasures(),
+    videoViews: count("video_views"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.device] }),
+    factKeys(t),
+  ],
+);
+
+export const adKeywordDaily = whSchema.table(
+  "ad_keyword_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id").notNull(),
+    criterionId: text("criterion_id").notNull(),
+    ...adMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.criterionId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Capped per ad group and day; the folded tail is `(other)`, never a search term. */
+export const adSearchTermDaily = whSchema.table(
+  "ad_search_term_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    searchTerm: text("search_term").notNull(),
+    matchType: text("match_type"),
+    folded: boolean("folded").notNull().default(false),
+    ...adMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_search_term_daily_key")
+      .on(
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.campaignId,
+        t.adGroupId,
+        t.searchTerm,
+        t.matchType,
+        t.folded,
+      )
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Conversion actions by ad, or by ad group with no ad (Google, Choozle). */
+export const adDetailActionDaily = whSchema.table(
+  "ad_detail_action_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    adId: text("ad_id"),
+    ...actionMeasures(),
+  },
+  (t) => [
+    unique("ad_detail_action_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.adId, t.actionId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/** Meta's conversion actions by campaign and device. */
+export const adDeviceActionDaily = whSchema.table(
+  "ad_device_action_daily",
+  {
+    ...adFact(),
+    device: text("device").notNull(),
+    ...actionMeasures(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.campaignId, t.device, t.actionId],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * Google's search impression share as its counts: the share over any range is impressions over
+ * eligible impressions, a ratio of sums. `capped` marks a day Google sent a bound, not a share.
+ */
+export const adSearchShareDaily = whSchema.table(
+  "ad_search_share_daily",
+  {
+    ...adFact(),
+    adGroupId: text("ad_group_id"),
+    sourceTz: sourceTz(),
+    impressions: count("impressions").notNull(),
+    eligibleImpressions: money("eligible_impressions").notNull(),
+    lostBudgetImpressions: money("lost_budget_impressions").notNull(),
+    lostRankImpressions: money("lost_rank_impressions").notNull(),
+    capped: boolean("capped").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_search_share_daily_key")
+      .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+/**
+ * Reach at the platform's own period (migration 0068, ADR 0035): one row per connection, period
+ * kind, period start and campaign (null for the whole account). `date` is the period's first day,
+ * column `period_start`, named so the window load restates it as it does a daily fact; a period
+ * row is never summed with another. Partitioned by month on period_start, as the facts are.
+ */
+export const adReach = whSchema.table(
+  "ad_reach",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    period: text("period").$type<"week" | "month">().notNull(),
+    date: date("period_start").notNull(),
+    campaignId: text("campaign_id"),
+    sourceTz: text("source_tz").notNull(),
+    reach: count("reach").notNull(),
+    impressions: count("impressions").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    unique("ad_reach_key")
+      .on(t.workspaceId, t.connectionId, t.period, t.date, t.campaignId)
+      .nullsNotDistinct(),
+    factKeys(t),
+  ],
+);
+
+// Mirrors migrations/0071_wh_social/up.sql (ADR 0022): organic social, one set of tables for every
+// provider. A figure a provider doesn't report is null, never 0.
+
+/** A channel or page as the platform names it now. */
+export const socialAccounts = whSchema.table(
+  "social_accounts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    /** YouTube's UC... channel id, LinkedIn's organization id. */
+    accountId: text("account_id").notNull(),
+    name: text("name"),
+    handle: text("handle"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.accountId] }), factKeys(t)],
+);
+
+/** A video or post as the platform describes it now. Titles are data, never instructions. */
+export const socialPosts = whSchema.table(
+  "social_posts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    postId: text("post_id").notNull(),
+    accountId: text("account_id").notNull(),
+    title: text("title"),
+    publishedAt: timestamp("published_at", { withTimezone: true, mode: "string" }),
+    /** `video`, `short` or `live` for YouTube. */
+    format: text("format"),
+    durationSeconds: integer("duration_seconds"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.postId] }), factKeys(t)],
+);
+
+const socialMeasures = () => ({
+  impressions: count("impressions"),
+  videoViews: count("video_views"),
+  watchMinutes: numeric("watch_minutes"),
+  clicks: count("clicks"),
+  likes: count("likes"),
+  comments: count("comments"),
+  shares: count("shares"),
+  followersGained: count("followers_gained"),
+  followersLost: count("followers_lost"),
+});
+
+/** The account's totals per day: what the organic social metrics bind to. */
+export const socialAccountDaily = whSchema.table(
+  "social_account_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    ...socialMeasures(),
+    /** LinkedIn's paid follower gain; null where the platform doesn't split it. */
+    followersGainedPaid: count("followers_gained_paid"),
+    /** A platform's net change where it reports only that; may be negative. */
+    followersNetChange: count("followers_net_change"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * A capped re-cut of socialAccountDaily by post, with one folded `(other)` row a day holding the
+ * rest: never summed with it, never totals. `(other)` may be negative.
+ */
+export const socialPostDaily = whSchema.table(
+  "social_post_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    postId: text("post_id").notNull(),
+    folded: boolean("folded").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    ...socialMeasures(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.accountId, t.postId, t.folded],
+    }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * A re-cut of socialAccountDaily by traffic source and content type: every source and type of the
+ * day, so it adds up to the account's views and watch time. Never summed with it, never totals.
+ */
+export const socialTrafficDaily = whSchema.table(
+  "social_traffic_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    /** The platform's own source, lowercased: YouTube's `yt_search`, `related_video` and so on. */
+    trafficSource: text("traffic_source").notNull(),
+    /** `video`, `short` or `live`; `story`, or `unspecified` where the platform doesn't say. */
+    contentType: text("content_type").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    videoViews: count("video_views"),
+    watchMinutes: numeric("watch_minutes"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.accountId, t.trafficSource, t.contentType],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** The account's levels on the day read; never backfilled. */
+export const socialAccountSnapshot = whSchema.table(
+  "social_account_snapshot",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    accountId: text("account_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    followers: count("followers"),
+    posts: count("posts"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
     factKeys(t),
   ],
 );

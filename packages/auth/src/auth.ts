@@ -1,8 +1,16 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createEmailVerificationToken } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { advisoryLock, hashInvitationToken, SIGN_UP_LOCK_KEY, type HeldLock } from "@backcast/db";
-import pg from "pg";
+import { SIGNUP_SOURCE_COOKIE, signupSourceFromCookieHeader } from "@backcast/core/signup-source";
+import {
+  advisoryLock,
+  guardedPool,
+  hashInvitationToken,
+  recordSignupSource,
+  SIGN_UP_LOCK_KEY,
+  type HeldLock,
+} from "@backcast/db";
+import type pg from "pg";
 
 export interface AuthConfig {
   /** Postgres URL for backcast_system: sign-in happens before a workspace is chosen, outside RLS. */
@@ -38,7 +46,53 @@ export interface AuthConfig {
   };
   /** Framework glue, such as Better Auth's `nextCookies()` so Next server actions set cookies. */
   plugins?: BetterAuthPlugin[];
+  /**
+   * Shares the session across subdomains: the session cookie is set on this domain (for example
+   * "example.com"), so signing in on app.example.com signs in on acme.example.com too. Only for a
+   * domain whose every subdomain this app serves. Unset, the cookie stays on the one host.
+   */
+  cookieDomain?: string;
+  /** The session cookies' name prefix. Unset, Better Auth's own ("better-auth"). */
+  cookiePrefix?: string;
+  /**
+   * Origins besides baseURL that may send requests and be returned to after sign-in, such as
+   * "https://*.example.com". Patterns as in Better Auth's trustedOrigins.
+   */
+  trustedOrigins?: string[];
+  /**
+   * Email verification for password sign-up, off when unset. When set, a password sign-up makes
+   * the account but no session, and `send` mails a link to the address; the account can't sign in
+   * with its password until the link is followed. Signing in before then sends a fresh link.
+   * Google and Microsoft never join an account whose address isn't verified, whether this is set
+   * or not.
+   */
+  emailVerification?: EmailVerificationConfig;
 }
+
+export interface EmailVerificationConfig {
+  /**
+   * Sends the link. `url` is absolute, on `baseURL`. Better Auth logs an error thrown at sign-up,
+   * and fails a sign-in with it, so a caller that wants sign-in to say "check your email" anyway
+   * handles its own errors.
+   */
+  send: (message: { to: string; name: string; url: string }) => Promise<void>;
+  /** How long a link works, in seconds. Default: a day. */
+  expiresIn?: number;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** How long an emailed verification link works by default: a day. */
+export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
+
+/**
+ * The error code sign-up refuses with when the address may not make an account (allowSignUp).
+ * With email verification on, Better Auth answers a 403 from sign-up as if the address already had
+ * an account (so sign-up can't reveal who has one), which would hide the refusal: so with
+ * verification on the refusal is a 422 with this code instead. Without it, it stays the 403 it
+ * always was, with no code.
+ */
+export const SIGN_UP_NOT_ALLOWED = "SIGN_UP_NOT_ALLOWED";
 
 /** What a sign-up brings with it besides the email: the invitation link's token, if any. */
 export interface SignUpContext {
@@ -128,14 +182,22 @@ export const DISABLED_PATHS = [
   "/change-password",
 ] as const;
 
+/**
+ * With email verification on, also Better Auth's resend route: it mails a link to any unverified
+ * account's address, for anyone who asks. Signing in with the right password sends a fresh link
+ * instead, behind the sign-in form's throttle. With it off the route is left as it was.
+ */
+const VERIFICATION_DISABLED_PATHS = ["/send-verification-email"] as const;
+
 export function createAuth(config: AuthConfig) {
   if (config.secret.length < 32) throw new Error("the auth secret must be at least 32 characters");
-  const pool = new pg.Pool({ connectionString: config.systemDatabaseUrl, max: 5 });
+  const pool = guardedPool({ connectionString: config.systemDatabaseUrl, max: 5 }, "auth");
   const allowSignUp = config.allowSignUp ?? firstOrInvited;
   const allowSocialSignUp =
     config.allowSocialSignUp ??
     (config.allowSignUp === undefined ? socialSignUpAllowed : async () => false);
   const { google, microsoft } = config.socialProviders ?? {};
+  const verification = config.emailVerification;
   // allowSignUp and Better Auth's insert of the user are separate statements, so two sign-ups at
   // once could both pass the check (two first users). Every sign-up holds one advisory lock from
   // just before the check until the sign-up is done. The user-create hook takes it (after the
@@ -163,7 +225,8 @@ export function createAuth(config: AuthConfig) {
     secret: config.secret,
     database: pool,
     telemetry: { enabled: false },
-    disabledPaths: [...DISABLED_PATHS],
+    disabledPaths: [...DISABLED_PATHS, ...(verification ? VERIFICATION_DISABLED_PATHS : [])],
+    ...(config.trustedOrigins ? { trustedOrigins: config.trustedOrigins } : {}),
     plugins: config.plugins ?? [],
     socialProviders: {
       // Redirect sign-in only: a posted ID token (`/sign-in/social` with idToken) is refused.
@@ -188,7 +251,35 @@ export function createAuth(config: AuthConfig) {
           }
         : {}),
     },
-    emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      // Also skips the session at sign-up, and answers a sign-up for an address that already has
+      // an account as if it were new, so the form can't be used to find out who has one.
+      requireEmailVerification: verification !== undefined,
+    },
+    ...(verification
+      ? {
+          emailVerification: {
+            sendVerificationEmail: async ({
+              user,
+              url,
+            }: {
+              user: { email: string; name: string };
+              url: string;
+            }) => verification.send({ to: user.email, name: user.name, url }),
+            sendOnSignUp: true,
+            // An unverified account signing in with the right password gets a fresh link.
+            sendOnSignIn: true,
+            // Following the link confirms the address but doesn't sign anyone in: the person then
+            // signs in with their password. Signing in whoever opens a link would let someone send
+            // their own account's link to another person and switch them into it.
+            autoSignInAfterVerification: false,
+            expiresIn: verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
+          },
+        }
+      : {}),
     // A sign-in that fails before Backcast knows where to return to (lost or stale state) lands on
     // the sign-in page, which says what happened, not on Better Auth's own error page.
     onAPIError: { errorURL: `${config.baseURL.replace(/\/$/, "")}/sign-in` },
@@ -196,6 +287,10 @@ export function createAuth(config: AuthConfig) {
       database: { generateId: "uuid" },
       ipAddress: { disableIpTracking: true },
       useSecureCookies: config.baseURL.startsWith("https://"),
+      ...(config.cookiePrefix ? { cookiePrefix: config.cookiePrefix } : {}),
+      ...(config.cookieDomain
+        ? { crossSubDomainCookies: { enabled: true, domain: config.cookieDomain } }
+        : {}),
     },
     user: {
       modelName: "users",
@@ -220,10 +315,13 @@ export function createAuth(config: AuthConfig) {
       // access and refresh tokens: encrypted with the auth secret. The ID token isn't kept at all
       // (databaseHooks.account).
       encryptOAuthTokens: true,
-      // Linking stays Better Auth's default: a provider joins an existing account only when both
-      // the provider and the account vouch for the address. A password account never does
-      // (Backcast sends no email), so whoever made it may not own the address, and joining it
-      // would hand them the provider's sign-in. People with a password keep using it.
+      // A provider joins an existing account only when both the provider and the account vouch
+      // for the address. A password account vouches only once its owner has followed an emailed
+      // link (emailVerification); until then, and always with verification off, whoever made it
+      // may not own the address, and joining it would hand them the provider's sign-in. People
+      // with a password keep using it. These are Better Auth's defaults, spelled out so they
+      // can't drift: no provider is trusted to skip the check.
+      accountLinking: { requireLocalEmailVerified: true, trustedProviders: [] },
       fields: {
         userId: "user_id",
         accountId: "account_id",
@@ -271,21 +369,81 @@ export function createAuth(config: AuthConfig) {
             scope.lock ??= await signUpLock.acquire();
             const email = user.email.toLowerCase();
             if (!(await allowSignUp(email, pool, scope.ctx))) {
-              throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+              // Without verification, exactly the refusal sign-up has always given.
+              if (!verification) {
+                throw new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+              }
+              throw new APIError("UNPROCESSABLE_ENTITY", {
+                code: SIGN_UP_NOT_ALLOWED,
+                message: "Sign-up is by invitation only",
+              });
             }
             // The lock's connection failed during the check, so another sign-up may have passed it
             // too. Refuse rather than risk a second first account.
             if (!scope.lock.held) throw new Error("lost the sign-up lock");
             return { data: { ...user, email } };
           },
+          // Where the sign-up came from (users.signup_source): the UTM parameters the web app's
+          // sign-up page put in a short-lived cookie, which rides along on a password sign-up's
+          // request and on Google's or Microsoft's callback alike. Written once the account
+          // exists; a failed write is logged and never fails the sign-up.
+          after: async (user, context) => {
+            const source = signupSourceFromCookieHeader(context?.headers?.get("cookie"));
+            if (!source) return;
+            try {
+              await recordSignupSource(pool, user.id, source);
+            } catch (error) {
+              console.warn(
+                "sign-up source not recorded:",
+                error instanceof Error ? error.name : "unknown",
+              );
+            }
+            // Spent: a second account made in this browser later starts without it.
+            try {
+              context?.setCookie(SIGNUP_SOURCE_COOKIE, "", { path: "/", maxAge: 0 });
+            } catch {
+              // No response to set it on (a call without one): it expires on its own.
+            }
+          },
         },
       },
     },
   });
 
+  /**
+   * A fresh verification link for an account that hasn't confirmed its address, the same link
+   * signing in would mail, with where it lands after (`callbackURL`, a path on `baseURL`). Null
+   * when verification is off, or the account doesn't exist or has confirmed already. It mails
+   * nothing: the caller sends it, within its own limits.
+   */
+  async function verificationLink(
+    userId: string,
+    callbackURL = "/",
+  ): Promise<{ email: string; name: string; url: string } | null> {
+    if (!verification || !UUID.test(userId)) return null;
+    const { rows } = await pool.query<{ email: string; name: string | null }>(
+      "select email, name from users where id = $1::uuid and not email_verified",
+      [userId],
+    );
+    const user = rows[0];
+    if (!user) return null;
+    // As Better Auth's own sendVerificationEmailFn builds it, so its verify-email route takes it.
+    const token = await createEmailVerificationToken(
+      config.secret,
+      user.email,
+      undefined,
+      verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
+      { userId },
+    );
+    const base = `${config.baseURL.replace(/\/+$/, "")}/api/auth`;
+    const url = `${base}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
+    return { email: user.email, name: user.name ?? "", url };
+  }
+
   return {
     auth,
     serializeSignUp,
+    verificationLink,
     close: async () => {
       await Promise.all([pool.end(), signUpLock.close()]);
     },

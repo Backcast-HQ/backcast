@@ -12,12 +12,14 @@
     "dev": "turbo run dev",
     "test": "vitest run",
     "typecheck": "turbo run typecheck",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && node scripts/us-english.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "changeset": "changeset",
+    "version-packages": "changeset version && node scripts/upgrade-notes.mjs write",
     "api-sunset": "tsx scripts/check-api-sunset.ts",
-    "openapi": "pnpm --filter @backcast/core openapi"
+    "openapi": "pnpm --filter @backcast/core openapi",
+    "metric-docs": "pnpm --filter @backcast/semantic metric-docs"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",

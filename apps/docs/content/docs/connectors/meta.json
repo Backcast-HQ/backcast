@@ -1,1 +1,23 @@
-{ "title": "Connectors", "defaultOpen": true, "pages": ["index", "roadmap", "write-a-connector"] }
+{
+  "title": "Connectors",
+  "defaultOpen": true,
+  "pages": [
+    "index",
+    "shopify",
+    "google-client",
+    "google-ads",
+    "ga4",
+    "search-console",
+    "merchant-center",
+    "google-sheets",
+    "youtube",
+    "meta-ads",
+    "tiktok-ads",
+    "linkedin-ads",
+    "choozle",
+    "klaviyo",
+    "hubspot",
+    "csv",
+    "write-a-connector"
+  ]
+}

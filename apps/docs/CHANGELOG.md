@@ -1,5 +1,139 @@
 # @backcast/docs
 
+## 0.14.0
+
+### Minor Changes
+
+- 1a0c15f: The docs site can be built with a host's own sections added from `apps/docs/content/overlay/`. They join the sidebar before Roadmap, pages can carry an `editions` badge, and the build fails when an overlay page would take a core page's URL.
+
+## 0.13.0
+
+### Patch Changes
+
+- 1993eb6: The docs were checked against the app and corrected throughout: the home, get-started, concepts, develop, connector and how-to pages. The get-started pages cover checking out a release and pinning its image, the `major.minor` image tag, creating the first account, the demo and the walkthrough, quick start options, the update notice's buttons, each platform's access to revoke on uninstall, and the next version's upgrade notes. The freshness page explains complete-through days and how reports stop at them, the warehouse page no longer describes the unbuilt `agg` schema, and the data model, plugins and roadmap pages are corrected.
+- 4c60cc6: The docs show screenshots of Backcast from the demo workspace, in the reader's light or dark theme and at phone or desktop width, on the reports, connections, targets, engagements, efforts, members and assistant pages.
+- 19a46a5: A field's rule can match when any of its conditions is true, not only all of them, and can hold a group of conditions that combines its own way, such as "platform is Google Ads, and the name contains brand or search". Rules saved before keep matching as they did.
+- 08229ec: Google Ads no longer uses developer tokens, which Google retired on September 9, 2026. Backcast never sends one, even from a login saved with one, and the connector's credentials no longer include one. Migration 0069 deletes the developer tokens still stored under Apps and makes every platform app's client ID required; the Apps page no longer lists developer tokens.
+
+  Google Ads access now comes from the access level of the Google Cloud project behind your Google client. A project with only Test access (`CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`) now fails with a message saying the project needs Explorer, Basic or Standard access, with a link to Google's access levels page, and connecting through such a project says so instead of listing no accounts. The Add a Google client dialog and the docs explain access levels per Cloud project.
+
+- 5e0337c: Owners and admins see when each member was last active on the Members page, such as "Active 3 days ago" or "Not active yet" (migration 0060). A member's own signed-in page loads, actions and assistant questions count, recorded at most once an hour per person and workspace, in the background so it never slows or fails a request. API keys, share link views and anyone operating as the member don't count.
+
+  A host plugin can read the same times for daily and monthly active users with `lastActive(tx, workspaceId)` from `@backcast/db`, as `backcast_system`. Its signature is kept stable, like the migration exports.
+
+- 7bb4a87: The docs have a metric reference, generated from the metric catalog by `pnpm metric-docs`: every metric's key, unit, default direction, how it's calculated, the connectors that feed it, the dimensions it splits by and its caveats, grouped by area. A test fails when the committed pages differ from what the catalog generates.
+- 483bf48: The docs and the app are written in US English throughout ("organize", "color", "behavior"), and a lint check keeps British spellings out.
+
+## 0.12.0
+
+No changes in this release.
+
+## 0.11.0
+
+### Patch Changes
+
+- 2c831d9: The Connectors page is now a hub: every connector with what it needs before you connect it (an OAuth app, an API key or nothing), how apps, logins, connections and brands fit together, what the first sync and hourly syncs do, and what each connection error means. "Add platform apps" is now the general guide to the workspace's Apps page: which platforms use an app, the redirect URL each needs, one app for every brand or one per brand, editing and removing apps, and the server's own Google client.
+- d538379: Step-by-step setup pages for Klaviyo (the private API key and its four read scopes) and CSV files, and the TikTok Ads and Google Merchant Center pages brought up to the same standard: what each loads, what it needs, the platform-side steps, connecting a brand, troubleshooting each error, and what's stored.
+- 2ac485f: Step-by-step setup pages for Meta Ads, Google Ads, Google Analytics 4, Google Search Console and Google Sheets, plus a shared "Set up a Google client" page. Each says what the connector loads, how far back and how often, the roles and app it needs, every step on the platform's side (redirect URL, scopes, API access levels, review and verification), how to add the app and connect a brand, what each error means on that platform, and what's stored.
+- 1a76ea2: A step-by-step Shopify page: what it loads, which kind of app to make in Shopify's Dev Dashboard, the version's redirect URL and scopes, protected customer data access, the privacy webhooks, distribution and the IP allowlist, connecting a store, troubleshooting, and what's stored. How expiring tokens are refreshed, and that stores signed in through a public Shopify app before then should sign in again before April 1, 2027.
+- 6c2d17c: The docs have a public Roadmap page, built from GitHub issues labelled `roadmap`: what's being built now, what comes next and what may come later, grouped by area, with each item's 👍 votes and Cloud / PRO items marked, plus what recently shipped. The same items are published as `roadmap.json` for the website. The connector roadmap moves onto it, under Connectors.
+
+  Upgrade: none
+
+## 0.10.0
+
+### Patch Changes
+
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- 32f2026: An uninstall guide for self-hosters: a final backup, removing the Compose stack, its volumes and images, the all-in-one image, or the database and roles on managed Postgres, and revoking what Backcast was given on each platform.
+- 9d70388: Self-hosters get an upgrade guide: the versioning policy, a backup and a pinned image tag before
+  each upgrade, step-by-step upgrades for Docker Compose, the all-in-one image and managed Postgres,
+  skipping versions, checking the result and going back. A new Upgrade notes page lists what each
+  version from 0.5.0 asks of an install. `/api/health` now also returns the running `version`, and
+  the image answers `backcast --version`.
+
+## 0.9.0
+
+### Patch Changes
+
+- 3885862: Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one. A sheet or CSV connection's card lists the custom metrics it **Feeds** and which other connections each is summed with. The query API adds `meta.custom_metrics` (each custom metric asked for, with the connections in reports that feed it) and a `custom_metric_mixed_sources` warning when a custom metric adds up rows from more than one connection, since custom metrics have no unit yet and the sheets' currencies or units may differ.
+- aca2f66: `migrate up` now works on managed Postgres (Amazon RDS, Cloud SQL, Azure Database for PostgreSQL, Neon, Supabase), migrating as the admin user the service gives you. Self-hosting docs explain the steps.
+
+  A database role permission changed. `backcast_system`, the role used for sign-in and for the few tasks that look across workspaces, no longer has `BYPASSRLS`. Instead, every table with Row Level Security has a `system_all` policy that lets that role, and only that role, see and write every row. Migration 0034 adds the policies first and removes the attribute after, in one transaction, so the role sees the same rows throughout. Where the migrating role can't change the attribute, it logs a notice and carries on; migrating down gives the attribute back where it can.
+
+  Nothing is needed from you: run `migrate up` as usual. If one Postgres server holds several Backcast databases, upgrade them together, since roles are shared across the server.
+
+## 0.8.0
+
+### Minor Changes
+
+- 85964db: Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
+- 23d77e4: Optional email verification for password sign-up. Set `BACKCAST_EMAIL_VERIFICATION=on`, with email set up, and a password sign-up gets a confirmation link by email and can't sign in until it follows it; signing in before then sends a new link. Google and Microsoft sign-in never join an account whose address isn't confirmed. Off by default: without the setting, sign-up works as before. `createAuth` in `@backcast/auth` takes an `emailVerification` option with the sender.
+- 87cdc40: A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins. A relative value resolves against the web app's folder. Without it, the build is unchanged.
+- f465b38: With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address. A new optional `slugPolicy` host service lets a host add its own rules for workspace addresses. Without the setting or a plugin nothing changes.
+- 8dbbdf1: An optional mode serves each workspace on its own subdomain. Set `BACKCAST_WORKSPACE_DOMAIN` (with `BACKCAST_BASE_URL` directly under it), and `acme.<domain>` serves the workspace `acme` at `/`, while the shared host keeps sign-in, invitations, the workspace list, the APIs, OAuth callbacks and webhooks. `/w/<slug>` addresses move to the workspace's host. Without the setting nothing changes.
+- 3203efd: With workspace subdomains on, one sign-in on the shared host covers every workspace's host: the session cookie is shared across the domain, signing in from a workspace's page returns there, and signing out anywhere signs out everywhere. Membership is still checked on every request. Without the setting nothing changes.
+
+### Patch Changes
+
+- 9304e30: Documents how Google and Microsoft sign-in and connected accounts work with workspace subdomains: redirect URIs stay on the shared host, and people come back to the workspace they started from.
+
+## 0.7.0
+
+### Minor Changes
+
+- ab2e475: Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
+- b087552: Adding a connection offers the workspace's saved logins for that platform first, under **Use a saved login**, so connecting another brand's account doesn't mean signing in or pasting credentials again. `listLogins` in `@backcast/db` lists a workspace's logins for one provider, without their credentials.
+
+## 0.6.0
+
+### Minor Changes
+
+- 239dd18: The account picker connects several accounts at once: tick every account that belongs to the brand, and each becomes its own connection. Long lists have a search box. An account the platform doesn't list can be connected by typing its ID (Google Ads, Google Analytics 4, Search Console and Meta Ads), checked with the platform before anything is saved. When a login lists no accounts, the page says why that usually happens on that platform, and a Google or Meta login whose list the platform refuses is still saved so its accounts can be typed.
+- 7db4851: Backcast now tells you when a connection goes down. When a login needs someone to sign in again, or a stream fails two syncs in a row, the brand's Overview and Connections pages show a banner naming it, and the workspace's owners and admins get one email; they get one more when it's syncing again. Each owner and admin can turn the emails off for themselves under **Notifications**. Without email set up, the worker logs each alert instead.
+- 17da177: Each brand has a **Conversions** tab: for a month, every Google Ads and Meta conversion action with its category, count, share and value, a check that Google's actions add up to its own conversions total, and Meta's overlapping types listed apart so nothing is counted twice.
+- 0b7f4bf: `POST /v1/query` takes `group_by` and `filter` to split or filter by one of the brand's custom fields (ADR 0014). Grouped rows carry `dimensions`. Spend, impressions, clicks and the rates built from them split by campaign, with each rate a ratio of sums within its group; any other metric answers null with a `not_by_dimension` warning. With `compare`, both sides list the same groups in the same order.
+- 83cde6c: Fields can be copied from another brand, keeping or replacing fields with the same key, and a brand's field can become the workspace's for every brand with **Use for every brand**.
+- 44f21fb: Lead events move to the brand's Fields page. The GA4 key-event checkboxes stay, and names it hasn't reported yet are added one at a time as chips, each checked as it's added. Settings links there.
+- 15213da: Each brand has a **Fields** tab: your own ways to group campaigns, such as channel or funnel stage, built from rules over campaign names, types, platforms and accounts. Every field shows what it resolves to over the last 30 days, with the spend no rule caught and examples of those campaigns. Owners and admins add and edit fields in a dialog whose preview updates as they type, with plain-language tests ("contains", "starts with", "has at least N parts") and a pattern test for regular expressions that explains a broken pattern before it can be saved. Fields can be turned off, removed, or reset to the workspace's.
+- 4927ea3: Plugins can now register with the core. `@backcast/plugin-api` exports `definePlugin` and the first host services, both optional: a master keyring in place of `BACKCAST_MASTER_KEY`, and a sign-up policy in place of "first person, then invited". The web app and the worker read their plugins from the new `@backcast/plugins` package, which is empty in the core, and refuse to start if two plugins set the same service. A self-hosted install has no plugins and behaves as before.
+- 7e6e3e7: Owners and admins choose which conversion actions count as a brand's purchases, on its **Conversions** tab. Attributed orders, revenue, ROAS and cost per order then count only those actions everywhere they're read: reports, targets and the API. The page warns when the choice would count the same purchases twice, for example Meta's pixel purchases beside its deduplicated total, a custom conversion beside the event it's built on, or two Google Ads purchase actions on one account. A query that adds up attributed purchases from more than one ad platform carries a new `attribution_overlap` warning.
+- 6a350a1: Removing a connection is now quick, however much data it synced. The connection leaves the page, every report and every sync at once, with its efforts settled and its logins deleted as before; the worker deletes its data in the background, a month at a time, and retries until it's done. Connecting the same account again waits until that has finished.
+- 0688124: Owners and admins can remove a connection from a brand's **Connections** page. After a confirmation, it deletes the connection, all the data it synced and its sync history, and the efforts found only in that account that are still as discovery left them. By default it also deletes the logins no other connection uses, with their saved credentials; untick the box to keep them. To stop syncing but keep the data, turn off **Load new data** instead.
+- 1cc8b53: A new **Health** page in the workspace's menu lists every connection across all brands, with its state, when it last synced, the day it's complete through and why its last sync failed. Filter it to **Failing** or **Needs a login**; owners and admins can **Sync now** and pause or resume loading from it, and anyone can open the connection on its brand's page. The brand's **Connections** page shows the last error too. Backcast stores only the kind of failure (migration 0031), never the platform's message, which can quote account data.
+
+### Patch Changes
+
+- 6338633: **Make a key** on the API keys page now opens a dialog. The new key shows once in that dialog, with **Copy key** and **Done**, and is marked **New** in the list. Notices are now spruce-tinted in both themes instead of blue, so they sit on the green palette in dark mode.
+- 409ee1d: Google OAuth clients are workspace apps now, like Meta and Shopify apps: add any number under **Apps**, and connect Google Ads, GA4 and Search Console through any of them. The server's own Google client (`BACKCAST_GOOGLE_CLIENT_ID`) is still used for signing in to Backcast and is offered for connecting after the workspace's own clients, so nothing changes for installs that set it. Migration `0025_google_clients` allows the new kind.
+
+  Google Ads no longer asks for a developer token. Google retired them on September 9, 2026: API access belongs to the OAuth client's Cloud project, and the API ignores the header. The connector sends a token only for older logins that have one, the paste form drops the field, and the Apps page no longer offers developer tokens (any already added stay stored, unused).
+
+- 08ed111: Confirmations are now a toast at the foot of the screen instead of a message left inside the form: saving a brand's name or its lead events, adding, changing or sharing a target, editing an engagement or an effort, changing efforts in bulk, and adding, editing or removing an app. A form inside a disclosure closes once it's saved. **Invite someone** on the Members page opens a dialog, which shows the new invitation link once; the invitation is then marked **New** under **Waiting to join**.
+
 ## 0.5.0
 
 ### Minor Changes

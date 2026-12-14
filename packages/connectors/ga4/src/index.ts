@@ -18,10 +18,28 @@ import {
   refreshGoogleToken,
   type GoogleCredentials,
 } from "./google.ts";
-import { DATA_API, readReport, toCount, type Report, type ReportSpec } from "./report.ts";
+import {
+  BASE_METRICS,
+  baseMeasures,
+  cleanPath,
+  foldTail,
+  MAX_PATH,
+  measuresOf,
+} from "./measures.ts";
+import {
+  DATA_API,
+  mergeGroups,
+  readReport,
+  toCount,
+  type Period,
+  type Report,
+  type ReportRow,
+  type ReportSpec,
+} from "./report.ts";
 
 export { classifyGoogleError, nextPacificMidnight, retryAfterSeconds } from "./google.ts";
-export { addDecimal, chunkMetrics, mergeGroups, toDecimal } from "./report.ts";
+export { addDecimal, chunkMetrics, mergeGroups, periodDate, toDecimal } from "./report.ts";
+export { cleanPath, DAILY_CAP, FOLDED, foldTail } from "./measures.ts";
 
 const ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
 
@@ -41,16 +59,9 @@ const sessionsRow = z.object({
   channelGroup: label(100),
   source: label(300),
   medium: label(300),
-  sessions: count,
-  engagedSessions: count,
-  screenPageViews: count,
-  /** Every key event together; fractional when a key event counts by value. */
-  keyEvents: decimalString,
-  /** In the property's currency; negative on a day refunds outweigh sales. */
-  totalRevenue: decimalString,
-  /** userEngagementDuration, in seconds. */
-  userEngagementSeconds: count,
-  currency: z.string().regex(/^[A-Z]{3}$/),
+  ...baseMeasures,
+  /** The sum of every event's `value` parameter, in the property's currency. Base only. */
+  eventValue: decimalString,
 });
 type SessionsRow = z.infer<typeof sessionsRow>;
 
@@ -62,22 +73,316 @@ const keyEventsRow = z.object({
 });
 type KeyEventsRow = z.infer<typeof keyEventsRow>;
 
+/**
+ * Sessions by place (ADR 0031): GA4's countryId (ISO 3166-1 alpha-2) and region (an English
+ * subdivision name), each "(not set)" where GA4 can't tell. Never city: a state is as fine as
+ * reports go.
+ */
+const geoRow = z.object({
+  date: z.iso.date(),
+  countryId: z.union([z.string().regex(/^[A-Z]{2}$/), z.literal("(not set)")]),
+  region: label(200),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type GeoRow = z.infer<typeof geoRow>;
+
+/** Event value is on the base and the events re-cut only: the other re-cuts don't need it. */
 const SESSIONS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "sessionSource", "sessionMedium"],
-  metrics: [
-    "sessions",
-    "engagedSessions",
-    "screenPageViews",
-    "keyEvents",
-    "totalRevenue",
-    "userEngagementDuration",
-  ],
+  metrics: [...BASE_METRICS, "eventValue"],
 };
+
+/** The measures every re-cut of the base carries in full. */
+const MEASURES = Object.keys(baseMeasures).filter((m) => m !== "currency");
+
+const GEO: ReportSpec = {
+  dimensions: ["countryId", "region", "sessionDefaultChannelGroup"],
+  metrics: BASE_METRICS,
+};
+
+/**
+ * A GA4 row's place as the warehouse keeps it (ADR 0031): a country GA4 names by ISO code, and a
+ * region only within a known country. Anything else is "(not set)", so two rows GA4 told apart
+ * only by a place it couldn't name (a blank region, its "(other)" row) are summed into one.
+ */
+function place(r: ReportRow): ReportRow {
+  const country = r.dimensions.countryId ?? "";
+  const known = /^[A-Z]{2}$/.test(country);
+  const region = (r.dimensions.region ?? "").trim().slice(0, 200);
+  return {
+    ...r,
+    dimensions: {
+      ...r.dimensions,
+      countryId: known ? country : "(not set)",
+      region: known && region !== "" && region !== "(other)" ? region : "(not set)",
+    },
+  };
+}
 
 const KEY_EVENTS: ReportSpec = {
   dimensions: ["sessionDefaultChannelGroup", "eventName"],
   metrics: ["keyEvents"],
 };
+
+/** Sessions by the session's campaign, with its source, medium and channel group (ADR 0033). */
+const campaignRow = z.object({
+  date: z.iso.date(),
+  campaignName: label(500),
+  campaignId: label(100),
+  source: label(300),
+  medium: label(300),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type CampaignRow = z.infer<typeof campaignRow>;
+
+const CAMPAIGN: ReportSpec = {
+  dimensions: [
+    "sessionCampaignName",
+    "sessionCampaignId",
+    "sessionSource",
+    "sessionMedium",
+    "sessionDefaultChannelGroup",
+  ],
+  metrics: BASE_METRICS,
+};
+
+/** Sessions by device category and new versus returning, with channel group (ADR 0033). */
+const deviceRow = z.object({
+  date: z.iso.date(),
+  deviceCategory: label(50),
+  newVsReturning: label(50),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type DeviceRow = z.infer<typeof deviceRow>;
+
+const DEVICE: ReportSpec = {
+  dimensions: ["deviceCategory", "newVsReturning", "sessionDefaultChannelGroup"],
+  metrics: BASE_METRICS,
+};
+
+/** A path with no query string, or the folded tail's "(other)". */
+const path = z
+  .string()
+  .min(1)
+  .max(MAX_PATH)
+  .regex(/^[^?#]*$/);
+
+/** Sessions by the page they began on, with channel group, capped per day (ADR 0033). */
+const landingPageRow = z.object({
+  date: z.iso.date(),
+  landingPage: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  ...baseMeasures,
+});
+type LandingPageRow = z.infer<typeof landingPageRow>;
+
+const LANDING_PAGE: ReportSpec = {
+  dimensions: ["landingPage", "sessionDefaultChannelGroup"],
+  metrics: BASE_METRICS,
+};
+
+/** Page views and the events on each page, by page path and channel group, capped per day. */
+const pageRow = z.object({
+  date: z.iso.date(),
+  pagePath: path,
+  folded: z.boolean(),
+  channelGroup: label(100),
+  screenPageViews: count,
+  eventCount: count,
+  keyEvents: decimalString,
+  userEngagementSeconds: count,
+});
+type PageRow = z.infer<typeof pageRow>;
+
+const PAGE: ReportSpec = {
+  dimensions: ["pagePath", "sessionDefaultChannelGroup"],
+  metrics: ["screenPageViews", "eventCount", "keyEvents", "userEngagementDuration"],
+};
+
+/** Every event by name and channel group: count, key events and value (ADR 0033). */
+const eventRow = z.object({
+  date: z.iso.date(),
+  eventName: label(100),
+  channelGroup: label(100),
+  eventCount: count,
+  keyEvents: decimalString,
+  /** The sum of the events' `value` parameter, in the property's currency. */
+  eventValue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+type EventRow = z.infer<typeof eventRow>;
+
+const EVENTS: ReportSpec = {
+  dimensions: ["eventName", "sessionDefaultChannelGroup"],
+  metrics: ["eventCount", "keyEvents", "eventValue"],
+};
+
+/**
+ * Items (ADR 0033): GA4's item-scoped ecommerce counts and item revenue, by the item's id, name,
+ * brand and category. GA4 won't pair an item dimension with a session or channel one, so this is
+ * its own grain, not a re-cut of anything. Capped per day by items viewed, like pages.
+ */
+const itemRow = z.object({
+  date: z.iso.date(),
+  itemId: label(100),
+  itemName: label(500),
+  itemBrand: label(200),
+  itemCategory: label(200),
+  folded: z.boolean(),
+  itemsViewed: count,
+  itemsAddedToCart: count,
+  itemsCheckedOut: count,
+  itemsPurchased: count,
+  itemRevenue: decimalString,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+type ItemRow = z.infer<typeof itemRow>;
+
+const ITEM_DIMENSIONS = ["itemId", "itemName", "itemBrand", "itemCategory"] as const;
+const ITEM_LENGTHS: Record<(typeof ITEM_DIMENSIONS)[number], number> = {
+  itemId: 100,
+  itemName: 500,
+  itemBrand: 200,
+  itemCategory: 200,
+};
+const ITEMS: ReportSpec = {
+  dimensions: ITEM_DIMENSIONS,
+  metrics: ["itemsViewed", "itemsAddedToCart", "itemsCheckedOut", "itemsPurchased", "itemRevenue"],
+};
+
+/**
+ * GA4's distinct users for a whole day, ISO week or month (ADR 0033), by channel group and for the
+ * whole property: the property's row is ALL_CHANNELS, never the sum of the groups, since one user
+ * can arrive through two. Never summed across periods.
+ */
+const usersRow = z.object({
+  date: z.iso.date(),
+  channelGroup: label(100),
+  activeUsers: count,
+  totalUsers: count,
+  returningUsers: count,
+});
+type UsersRow = z.infer<typeof usersRow>;
+
+/** The channel group of the whole property's users row. */
+export const ALL_CHANNELS = "(all)";
+
+const RETURNING = {
+  filter: { fieldName: "newVsReturning", stringFilter: { value: "returning" } },
+};
+
+/** The property's currency, required once a report has rows with amounts. */
+function currencyOf(report: Report): string {
+  if (report.rows.length > 0 && !report.currencyCode) {
+    throw new PermanentError("GA4 report has revenue but no currency");
+  }
+  return report.currencyCode ?? "";
+}
+
+/** A dimension GA4 left out of a row, as "(not set)". */
+const dim = (r: ReportRow, name: string) => r.dimensions[name] ?? "(not set)";
+
+/** The rows of a path re-cut: paths cleaned, rows they now share summed, the tail folded. */
+function pathRows(report: Report, spec: ReportSpec, dimension: string, rankBy: string) {
+  const cleaned = report.rows.map((r) => ({
+    ...r,
+    dimensions: { ...r.dimensions, [dimension]: cleanPath(r.dimensions[dimension]) },
+  }));
+  return foldTail(mergeGroups([cleaned], spec), dimension, rankBy);
+}
+
+/**
+ * Users for each period in the window: four small reports (users by channel group and in total,
+ * returning users by channel group and in total), joined into one row per period and group. Read
+ * whole, never a day at a time: distinct users don't add up across days.
+ */
+async function readUsers(ctx: Ctx, period: Period, window: DateWindow): Promise<UsersRow[]> {
+  const spec = (dimensions: string[], metrics: string[], filter?: Record<string, unknown>) => ({
+    period,
+    dimensions,
+    metrics,
+    distinct: true,
+    ...(filter ? { filter } : {}),
+  });
+  const channel = ["sessionDefaultChannelGroup"];
+  const reports = [
+    await readReport(
+      ctx,
+      ctx.config.propertyId,
+      spec(channel, ["activeUsers", "totalUsers"]),
+      window,
+    ),
+    await readReport(ctx, ctx.config.propertyId, spec([], ["activeUsers", "totalUsers"]), window),
+    await readReport(ctx, ctx.config.propertyId, spec(channel, ["activeUsers"], RETURNING), window),
+    await readReport(ctx, ctx.config.propertyId, spec([], ["activeUsers"], RETURNING), window),
+  ];
+  for (const report of reports) checkReport(ctx, report, window);
+  const [byChannel, total, returningByChannel, returningTotal] = reports.map((r) => r.rows);
+  const rows = new Map<string, UsersRow>();
+  const at = (r: ReportRow, grouped: boolean) => {
+    const channelGroup = grouped ? dim(r, "sessionDefaultChannelGroup") : ALL_CHANNELS;
+    const key = `${r.date}\u0000${channelGroup}`;
+    let row = rows.get(key);
+    if (!row) {
+      row = { date: r.date, channelGroup, activeUsers: 0, totalUsers: 0, returningUsers: 0 };
+      rows.set(key, row);
+    }
+    return row;
+  };
+  const users = (r: ReportRow, metric: string) => toCount(r.metrics[metric] ?? "0", metric);
+  for (const [list, grouped] of [
+    [byChannel, true],
+    [total, false],
+  ] as const) {
+    // Distinct users are never added up: two rows for one key ("" and "(not set)") keep the
+    // larger count.
+    for (const r of list ?? []) {
+      const row = at(r, grouped);
+      row.activeUsers = Math.max(row.activeUsers, users(r, "activeUsers"));
+      row.totalUsers = Math.max(row.totalUsers, users(r, "totalUsers"));
+    }
+  }
+  for (const [list, grouped] of [
+    [returningByChannel, true],
+    [returningTotal, false],
+  ] as const) {
+    for (const r of list ?? []) {
+      const row = at(r, grouped);
+      row.returningUsers = Math.max(row.returningUsers, users(r, "activeUsers"));
+    }
+  }
+  // Each report is GA4's own estimate, and thresholding can withhold a row from one and not
+  // another, so returning users can come back above users: they're some of them, never more.
+  const out = [...rows.values()];
+  for (const row of out) {
+    if (row.returningUsers > row.activeUsers) {
+      ctx.log("ga4 returning users above users; capped", {
+        date: row.date,
+        channelGroup: row.channelGroup,
+      });
+      row.returningUsers = row.activeUsers;
+    }
+  }
+  return out;
+}
+
+function usersStream(name: string, grain: "day" | "week" | "month", period: Period) {
+  return defineStream<Config, GoogleCredentials, UsersRow>({
+    name,
+    grain,
+    timeZone: "account",
+    // Re-reads the periods in the last 7 days, the current one until it's complete.
+    restatementWindowDays: 7,
+    rowSchema: usersRow,
+    measures: ["activeUsers", "totalUsers", "returningUsers"],
+    key: ["channelGroup"],
+    read: async (ctx, { window }) => ({ rows: await readUsers(ctx, period, window), cursor: null }),
+  });
+}
 
 const property = z.object({
   name: z.string(),
@@ -232,36 +537,19 @@ export const connector = defineConnector<Config, GoogleCredentials>({
       // GA4 keeps processing for a few days, then settles (measured at 7).
       restatementWindowDays: 7,
       rowSchema: sessionsRow,
-      measures: [
-        "sessions",
-        "engagedSessions",
-        "screenPageViews",
-        "keyEvents",
-        "totalRevenue",
-        "userEngagementSeconds",
-      ],
+      measures: [...MEASURES, "eventValue"],
       key: ["channelGroup", "source", "medium"],
       async read(ctx, { window }) {
         const report = await read(ctx, SESSIONS, window);
         checkReport(ctx, report, window);
-        if (report.rows.length > 0 && !report.currencyCode) {
-          throw new PermanentError("GA4 report has revenue but no currency");
-        }
+        const currency = currencyOf(report);
         const rows = report.rows.map((r): SessionsRow => ({
           date: r.date,
-          channelGroup: r.dimensions.sessionDefaultChannelGroup ?? "(not set)",
-          source: r.dimensions.sessionSource ?? "(not set)",
-          medium: r.dimensions.sessionMedium ?? "(not set)",
-          sessions: toCount(r.metrics.sessions ?? "0", "sessions"),
-          engagedSessions: toCount(r.metrics.engagedSessions ?? "0", "engagedSessions"),
-          screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
-          keyEvents: r.metrics.keyEvents ?? "0",
-          totalRevenue: r.metrics.totalRevenue ?? "0",
-          userEngagementSeconds: toCount(
-            r.metrics.userEngagementDuration ?? "0",
-            "userEngagementDuration",
-          ),
-          currency: report.currencyCode ?? "",
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          source: dim(r, "sessionSource"),
+          medium: dim(r, "sessionMedium"),
+          ...measuresOf(r, currency),
+          eventValue: r.metrics.eventValue ?? "0",
         }));
         return { rows, cursor: null };
       },
@@ -288,5 +576,217 @@ export const connector = defineConnector<Config, GoogleCredentials>({
         return { rows, cursor: null };
       },
     }),
+    defineStream<Config, GoogleCredentials, GeoRow>({
+      name: "geo_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // The base stream's sessions split by place: never summed with it (ADR 0031).
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: geoRow,
+      measures: MEASURES,
+      key: ["countryId", "region", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, GEO, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = mergeGroups([report.rows.map(place)], GEO).map((r): GeoRow => ({
+          date: r.date,
+          countryId: r.dimensions.countryId ?? "(not set)",
+          region: r.dimensions.region ?? "(not set)",
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, CampaignRow>({
+      name: "campaign_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // The base stream's sessions by campaign (ADR 0033): never summed with it.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: campaignRow,
+      measures: MEASURES,
+      key: ["campaignName", "campaignId", "source", "medium", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, CAMPAIGN, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        // A name past the column's length is cut, and rows that then share a key are summed.
+        const cut = report.rows.map((r) => ({
+          ...r,
+          dimensions: {
+            ...r.dimensions,
+            sessionCampaignName: dim(r, "sessionCampaignName").slice(0, 500),
+            sessionCampaignId: dim(r, "sessionCampaignId").slice(0, 100),
+          },
+        }));
+        const rows = mergeGroups([cut], CAMPAIGN).map((r): CampaignRow => ({
+          date: r.date,
+          campaignName: dim(r, "sessionCampaignName"),
+          campaignId: dim(r, "sessionCampaignId"),
+          source: dim(r, "sessionSource"),
+          medium: dim(r, "sessionMedium"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, DeviceRow>({
+      name: "device_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: deviceRow,
+      measures: MEASURES,
+      key: ["deviceCategory", "newVsReturning", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, DEVICE, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = report.rows.map((r): DeviceRow => ({
+          date: r.date,
+          deviceCategory: dim(r, "deviceCategory"),
+          newVsReturning: dim(r, "newVsReturning"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          ...measuresOf(r, currency),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, LandingPageRow>({
+      name: "landing_page_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: landingPageRow,
+      measures: MEASURES,
+      key: ["landingPage", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, LANDING_PAGE, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = pathRows(report, LANDING_PAGE, "landingPage", "sessions").map(
+          (r): LandingPageRow => ({
+            date: r.date,
+            landingPage: dim(r, "landingPage"),
+            folded: r.folded,
+            channelGroup: dim(r, "sessionDefaultChannelGroup"),
+            ...measuresOf(r, currency),
+          }),
+        );
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, PageRow>({
+      name: "page_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // Page views and events by page: a part of the base's, read only for a query by page.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: pageRow,
+      measures: ["screenPageViews", "eventCount", "keyEvents", "userEngagementSeconds"],
+      key: ["pagePath", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, PAGE, window);
+        checkReport(ctx, report, window);
+        const rows = pathRows(report, PAGE, "pagePath", "screenPageViews").map((r): PageRow => ({
+          date: r.date,
+          pagePath: dim(r, "pagePath"),
+          folded: r.folded,
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          screenPageViews: toCount(r.metrics.screenPageViews ?? "0", "screenPageViews"),
+          eventCount: toCount(r.metrics.eventCount ?? "0", "eventCount"),
+          keyEvents: r.metrics.keyEvents ?? "0",
+          userEngagementSeconds: toCount(
+            r.metrics.userEngagementDuration ?? "0",
+            "userEngagementDuration",
+          ),
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, EventRow>({
+      name: "events_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      // Every event by name: event count and key events split by name, never summed with the base.
+      cutOf: "sessions_by_channel_daily",
+      rowSchema: eventRow,
+      measures: ["eventCount", "keyEvents", "eventValue"],
+      key: ["eventName", "channelGroup"],
+      async read(ctx, { window }) {
+        const report = await read(ctx, EVENTS, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        const rows = report.rows.map((r): EventRow => ({
+          date: r.date,
+          eventName: dim(r, "eventName"),
+          channelGroup: dim(r, "sessionDefaultChannelGroup"),
+          eventCount: toCount(r.metrics.eventCount ?? "0", "eventCount"),
+          keyEvents: r.metrics.keyEvents ?? "0",
+          eventValue: r.metrics.eventValue ?? "0",
+          currency,
+        }));
+        return { rows, cursor: null };
+      },
+    }),
+    defineStream<Config, GoogleCredentials, ItemRow>({
+      name: "items_daily",
+      grain: "day",
+      timeZone: "account",
+      restatementWindowDays: 7,
+      rowSchema: itemRow,
+      measures: [
+        "itemsViewed",
+        "itemsAddedToCart",
+        "itemsCheckedOut",
+        "itemsPurchased",
+        "itemRevenue",
+      ],
+      key: [...ITEM_DIMENSIONS],
+      async read(ctx, { window }) {
+        const report = await read(ctx, ITEMS, window);
+        checkReport(ctx, report, window);
+        const currency = currencyOf(report);
+        // Values past a column's length are cut, and rows that then share a key are summed.
+        const cut = report.rows.map((r) => ({
+          ...r,
+          dimensions: Object.fromEntries(
+            ITEM_DIMENSIONS.map((d) => [
+              d,
+              dim(r, d).trim().slice(0, ITEM_LENGTHS[d]) || "(not set)",
+            ]),
+          ),
+        }));
+        const rows = foldTail(mergeGroups([cut], ITEMS), ITEM_DIMENSIONS, "itemsViewed").map(
+          (r): ItemRow => ({
+            date: r.date,
+            itemId: dim(r, "itemId"),
+            itemName: dim(r, "itemName"),
+            itemBrand: dim(r, "itemBrand"),
+            itemCategory: dim(r, "itemCategory"),
+            folded: r.folded,
+            itemsViewed: toCount(r.metrics.itemsViewed ?? "0", "itemsViewed"),
+            itemsAddedToCart: toCount(r.metrics.itemsAddedToCart ?? "0", "itemsAddedToCart"),
+            itemsCheckedOut: toCount(r.metrics.itemsCheckedOut ?? "0", "itemsCheckedOut"),
+            itemsPurchased: toCount(r.metrics.itemsPurchased ?? "0", "itemsPurchased"),
+            itemRevenue: r.metrics.itemRevenue ?? "0",
+            currency,
+          }),
+        );
+        return { rows, cursor: null };
+      },
+    }),
+    usersStream("users_daily", "day", "date"),
+    usersStream("users_weekly", "week", "isoYearIsoWeek"),
+    usersStream("users_monthly", "month", "yearMonth"),
   ],
 });

@@ -1,5 +1,80 @@
 # @backcast/connector-sheets
 
+## 0.14.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.14.0
+  - @backcast/connector-csv@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [74b724a]
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/connector-csv@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.12.0
+  - @backcast/connector-csv@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [0e198e6]
+  - @backcast/connector-csv@0.11.0
+  - @backcast/connectors-sdk@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.10.0
+  - @backcast/connector-csv@0.10.0
+
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [cd8a7a8]
+  - @backcast/connector-csv@0.9.0
+  - @backcast/connectors-sdk@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+  - @backcast/connector-csv@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+
+## 0.7.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.7.0
+  - @backcast/connector-csv@0.7.0
+
+## 0.6.0
+
+### Minor Changes
+
+- 4977316: Connect a Google Sheets tab from **Add a connection**: sign in with Google (`spreadsheets.readonly`)
+  or paste a login, paste the sheet's link, pick the tab, and choose what each column holds (date,
+  text, number or skip) with sample values from each column. The mapping is checked as it's made and
+  again against the sheet before saving. The worker syncs sheets into raw; reports don't read them yet.
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.6.0
+  - @backcast/connector-csv@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

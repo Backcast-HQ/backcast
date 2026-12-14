@@ -1,6 +1,6 @@
 {
   "name": "@backcast/db",
-  "version": "0.5.0",
+  "version": "0.14.0",
   "private": true,
   "description": "Schema, migrations and RLS-scoped database helpers",
   "license": "AGPL-3.0-only",
@@ -12,7 +12,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/cli.ts",
-    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/migrate.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/migrate.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\" && esbuild src/retention-cli.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/retention.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
@@ -22,6 +22,7 @@
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
     "@backcast/core": "workspace:*",
+    "@backcast/reporting": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "pg-boss": "12.41.0",

@@ -3,31 +3,49 @@ import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
-import { InviteForm } from "../../../../../../components/invite-form.tsx";
+import { InviteButton } from "../../../../../../components/invite-form.tsx";
+import { NewBadge, NewMarksProvider } from "../../../../../../components/new-marks.tsx";
+import { hidesPeople, visibleMembers } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
 import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
-import { canChangeRoles, canInvite, canRemove, ROLE_COPY } from "../../../../../../lib/members.ts";
+import {
+  activeAgo,
+  canChangeRoles,
+  canInvite,
+  canRemove,
+  canSeeActivity,
+  ROLE_COPY,
+} from "../../../../../../lib/members.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { changeRole, inviteMember, removeFromWorkspace, revokeInvite } from "./actions.ts";
 
 export const metadata: Metadata = { title: "Members" };
 
 /**
- * The workspace's people. Owners and admins invite by email and get a link to send; owners change
- * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list.
+ * The workspace's people. Owners and admins invite by email, in a dialog that shows the link to
+ * send once; the new invitation is marked New under "Waiting to join". Owners change
+ * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
+ * but for a member of the demo workspace, who sees only themselves (lib/demo-privacy.ts). Owners and
+ * admins also see when each member was last active.
  */
 export default async function MembersPage({ params }: PageProps<"/w/[slug]/settings/members">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const { members, invitations, role } = await inWorkspace(ctx, async (tx, role) => ({
-    members: await listMembers(tx),
+    members: visibleMembers(
+      await listMembers(tx),
+      ctx.user.id,
+      hidesPeople(ctx.workspace.id, role),
+    ),
     invitations: canInvite(role) ? await listInvitations(tx) : [],
     role,
   }));
   const me = { id: ctx.user.id, role };
+  // Real time, not the pinned demo clock: this is when people used the app.
+  const now = new Date();
   // The only owner can't leave or be removed: offering it would only fail.
   const owners = members.filter((m) => m.role === "owner").length;
   const removable = (m: (typeof members)[number]) =>
@@ -36,95 +54,132 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
   return (
     <>
       <PageHeader eyebrow={ctx.workspace.name} title="Members" />
-      {canInvite(role) ? (
-        <Card className="flex max-w-xl flex-col gap-4">
-          <h2 className="text-base font-semibold">Invite someone</h2>
-          <InviteForm
-            action={inviteMember.bind(null, ctx.workspace.slug)}
-            emails={canSendEmail()}
-          />
-        </Card>
-      ) : (
+      {canInvite(role) ? null : (
         <p className="text-sm text-text-2">Only owners and admins can invite people.</p>
       )}
 
-      <section aria-labelledby="members-heading" className="flex max-w-xl flex-col gap-3">
-        <h2 id="members-heading" className="text-base font-semibold">
-          People ({members.length})
-        </h2>
-        <ul aria-label="Members" className="flex flex-col gap-3">
-          {members.map((m) => {
-            const name = m.name ?? m.email;
-            const id = `member-${m.userId}`;
-            const self = m.userId === me.id;
-            return (
-              <li key={m.userId}>
-                <Card className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-col">
-                      <span className="font-medium break-words">
-                        {name}
-                        {self ? <span className="font-normal text-muted"> (you)</span> : null}
-                      </span>
-                      {m.name ? (
-                        <span className="text-sm break-all text-text-2">{m.email}</span>
-                      ) : null}
+      <NewMarksProvider>
+        <section aria-labelledby="members-heading" className="flex max-w-xl flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="members-heading" className="text-base font-semibold">
+              People ({members.length})
+            </h2>
+            {canInvite(role) ? (
+              <InviteButton
+                action={inviteMember.bind(null, ctx.workspace.slug)}
+                emails={canSendEmail()}
+              />
+            ) : null}
+          </div>
+          <ul aria-label="Members" className="flex flex-col gap-3">
+            {members.map((m) => {
+              const name = m.name ?? m.email;
+              const id = `member-${m.userId}`;
+              const self = m.userId === me.id;
+              return (
+                <li key={m.userId}>
+                  <Card className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="font-medium break-words">
+                          {name}
+                          {self ? <span className="font-normal text-muted"> (you)</span> : null}
+                        </span>
+                        {m.name ? (
+                          <span className="text-sm break-all text-text-2">{m.email}</span>
+                        ) : null}
+                        {canSeeActivity(role) ? (
+                          <LastActive
+                            at={self && ctx.user.own ? now : m.lastActiveAt}
+                            now={now}
+                            locale={locale}
+                          />
+                        ) : null}
+                      </div>
+                      <Badge>{ROLE_COPY[m.role].label}</Badge>
                     </div>
-                    <Badge>{ROLE_COPY[m.role].label}</Badge>
-                  </div>
-                  {canChangeRoles(role) ? (
-                    <RoleForm
-                      action={changeRole.bind(null, ctx.workspace.slug, m.userId)}
-                      role={m.role}
-                      name={name}
-                      id={id}
-                    />
-                  ) : null}
-                  {removable(m) ? (
-                    <RemoveForm
-                      action={removeFromWorkspace.bind(null, ctx.workspace.slug, m.userId)}
-                      self={self}
-                      name={name}
-                      id={id}
-                    />
-                  ) : null}
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      {canInvite(role) && invitations.length > 0 ? (
-        <section aria-labelledby="invites-heading" className="flex max-w-xl flex-col gap-3">
-          <h2 id="invites-heading" className="text-base font-semibold">
-            Waiting to join
-          </h2>
-          <ul aria-label="Invitations" className="flex flex-col gap-3">
-            {invitations.map((i) => (
-              <li key={i.id}>
-                <Card className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 flex-col">
-                    <span className="font-medium break-all">{i.email}</span>
-                    <span className="text-sm text-text-2">
-                      {ROLE_COPY[i.role].label} ·{" "}
-                      {i.expired
-                        ? "Link expired: invite them again"
-                        : `Link works until ${formatKeyTime(i.expiresAt, locale)}`}
-                    </span>
-                  </div>
-                  <form action={revokeInvite.bind(null, ctx.workspace.slug, i.id)}>
-                    <Button type="submit" variant="ghost" size="sm">
-                      {i.expired ? "Remove" : "Revoke"}
-                      <span className="sr-only"> invitation for {i.email}</span>
-                    </Button>
-                  </form>
-                </Card>
-              </li>
-            ))}
+                    {canChangeRoles(role) ? (
+                      <RoleForm
+                        action={changeRole.bind(null, ctx.workspace.slug, m.userId)}
+                        role={m.role}
+                        name={name}
+                        id={id}
+                      />
+                    ) : null}
+                    {removable(m) ? (
+                      <RemoveForm
+                        action={removeFromWorkspace.bind(null, ctx.workspace.slug, m.userId)}
+                        self={self}
+                        name={name}
+                        id={id}
+                      />
+                    ) : null}
+                  </Card>
+                </li>
+              );
+            })}
           </ul>
         </section>
-      ) : null}
+
+        {canInvite(role) && invitations.length > 0 ? (
+          <section aria-labelledby="invites-heading" className="flex max-w-xl flex-col gap-3">
+            <h2 id="invites-heading" className="text-base font-semibold">
+              Waiting to join
+            </h2>
+            <ul aria-label="Invitations" className="flex flex-col gap-3">
+              {invitations.map((i) => (
+                <li key={i.id}>
+                  <Card className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-col">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span data-invite={i.email} tabIndex={-1} className="font-medium break-all">
+                          {i.email}
+                        </span>
+                        <NewBadge mark={i.email} />
+                      </span>
+                      <span className="text-sm text-text-2">
+                        {ROLE_COPY[i.role].label} ·{" "}
+                        {i.expired
+                          ? "Link expired: invite them again"
+                          : `Link works until ${formatKeyTime(i.expiresAt, locale)}`}
+                      </span>
+                    </div>
+                    <form action={revokeInvite.bind(null, ctx.workspace.slug, i.id)}>
+                      <Button type="submit" variant="ghost" size="sm">
+                        {i.expired ? "Remove" : "Revoke"}
+                        <span className="sr-only"> invitation for {i.email}</span>
+                      </Button>
+                    </form>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </NewMarksProvider>
     </>
+  );
+}
+
+/** "Active 3 days ago", with the exact time on hover; written to the hour, so shown to the hour. */
+function LastActive({
+  at,
+  now,
+  locale,
+}: {
+  at: Date | null;
+  now: Date;
+  locale: string | undefined;
+}) {
+  const text = activeAgo(at, now);
+  if (!at) return <span className="text-sm text-muted">{text}</span>;
+  return (
+    <time
+      dateTime={at.toISOString()}
+      title={formatKeyTime(at, locale)}
+      className="text-sm text-text-2"
+    >
+      {text}
+    </time>
   );
 }

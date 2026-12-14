@@ -1,0 +1,137 @@
+---
+title: Serve workspaces on subdomains
+description: Give every workspace its own address, such as acme.example.com, with one sign-in for all of them.
+---
+
+By default, a workspace lives under one address with its slug in the path:
+`https://backcast.example.com/w/acme`. A hosted deployment can give each workspace its own subdomain
+instead, `https://acme.example.com`. The mode is off unless you turn it on, and most self-hosted
+installs don't need it.
+
+## Choose a domain for workspaces
+
+The session cookie is set on the workspace domain, so the browser sends it to every host under that
+domain, not just Backcast's. That's only safe when Backcast is the only thing served there. Use a
+domain, or a subdomain, that nothing else lives on: a separate domain such as `example-reports.com`,
+or a subdomain set aside for it such as `reports.example.com` (workspaces then live at
+`acme.reports.example.com`). Never use your company's main domain, the one your website, docs, mail
+or other apps run on: any of those hosts would receive your users' Backcast sessions.
+
+The examples below use `example.com` to stand for that dedicated domain.
+
+## Turn it on
+
+Set two variables, on the web app and the worker alike (the worker uses them for links in email):
+
+```bash
+BACKCAST_BASE_URL=https://app.example.com
+BACKCAST_WORKSPACE_DOMAIN=example.com
+```
+
+- `BACKCAST_WORKSPACE_DOMAIN` is the domain workspaces are served under, set aside for Backcast as
+  above.
+- `BACKCAST_BASE_URL` is the shared host. It must sit directly under that domain (`app.example.com`,
+  not `example.com` or `app.eu.example.com`), or the web app refuses to start.
+
+Then point a wildcard DNS record (`*.example.com`) and a wildcard TLS certificate at the web app,
+alongside the shared host. Don't serve anything else under the domain, such as a website,
+customer-written pages or another app: every host there receives the session cookie.
+
+If either rule is broken, the web app stops at startup with the reason: "BACKCAST_WORKSPACE_DOMAIN
+must be a domain name, such as example.com", "BACKCAST_BASE_URL must be set with
+BACKCAST_WORKSPACE_DOMAIN", or "BACKCAST_BASE_URL's host must be directly under
+BACKCAST_WORKSPACE_DOMAIN, such as app.example.com".
+
+### With Docker Compose
+
+In the [Compose setup](../get-started/self-hosting.mdx), `BACKCAST_BASE_URL` is made from
+`BACKCAST_DOMAIN`, so set these in `docker/.env`:
+
+```bash
+BACKCAST_DOMAIN=app.example.com
+BACKCAST_WORKSPACE_DOMAIN=example.com
+```
+
+Compose passes both to the web app and the worker. The bundled Caddy serves only
+`BACKCAST_DOMAIN`: it doesn't answer the workspaces' hosts or get a wildcard certificate. Replace
+`docker/Caddyfile` with one that serves `*.example.com` as well, with a wildcard certificate (which
+needs Caddy's DNS challenge, or a certificate you supply), or put your own proxy in front.
+
+## What lives where
+
+| Address                          | Serves                                                                                                                                                |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app.example.com` (shared host)  | Sign-in, sign-up, invitations, the workspace list, the API (`/v1`), the MCP server (`/mcp`), OAuth callbacks, webhooks, share links' pages (`/r/...`) |
+| `acme.example.com` (a workspace) | That workspace, at `/`: `acme.example.com/b/<brand>/reports` and so on                                                                                |
+
+- On a workspace's host, sign-in, sign-up, invitations, the APIs, the workspace list and share links' pages send you to
+  the shared host.
+- A `/w/<slug>/...` address, on any host, goes to that workspace's host without the prefix, so old
+  links and bookmarks keep working.
+- A subdomain no workspace could have (two labels deep, or not a valid slug) is a plain 404.
+- Someone signed out who opens a workspace's host goes to sign-in on the shared host, whether or not
+  that workspace exists; signed in, a workspace they don't belong to is a 404, the same as one that
+  doesn't exist.
+
+## One sign-in for every workspace
+
+People sign in on the shared host, and stay signed in on every workspace's host: the session cookie
+is set on the parent domain, and workspace hosts are trusted as places to return to
+after sign-in.
+
+<Callout type="warn" title="Give Backcast a domain of its own">
+  The cookie isn't limited to Backcast's hosts: the browser sends it to every host under the domain.
+  Backcast also treats any one-label subdomain as a workspace's when deciding where sign-in may
+  return to. So the domain must serve Backcast and nothing else. Use a domain or subdomain set aside
+  for workspaces, such as `example-reports.com` or `reports.example.com`, never your company's main
+  domain or the one your website, docs or mail run on.
+</Callout>
+
+- Signing in from a workspace's page returns there afterwards, on the workspace's host.
+- Signing out on any host signs out everywhere.
+- Turning the setting on or off signs everyone out once: the shared session cookie has a name of its
+  own, so a cookie from before is ignored.
+- A session never opens a workspace on its own: membership is checked on every request, so someone
+  signed in who isn't a member gets a 404 on that workspace's host.
+
+A workspace on a domain of its own (rather than a subdomain) couldn't share this cookie, and would
+need a sign-in handoff from the shared host. That isn't built.
+
+## Google, Microsoft and connected accounts
+
+Every OAuth redirect URI stays on the shared host (`BACKCAST_BASE_URL`). If turning this on
+doesn't change that address, nothing changes on any platform (Google Cloud, Microsoft Entra, Meta,
+Shopify, TikTok, LinkedIn or Klaviyo); if it does (the shared host must sit directly under the
+domain), register the new redirect URIs. A sign-in started from a workspace's page carries that
+page with it and comes back there afterwards; connecting an account comes back to the
+workspace it was started from. Backcast only returns to the shared host or a workspace's host on
+the same domain: any other address sends people home instead.
+
+## Links in email
+
+Invitations and connection alerts link to the workspace's own host, such as
+`https://acme.example.com`. An invitation is still accepted on the shared host: the workspace's
+host hands `/invite/...` over to it. Addresses registered with platforms (OAuth redirect URIs and
+Shopify's webhooks) stay on the shared host.
+
+## Workspace addresses
+
+A workspace can't take the shared host's label (`app` in `app.example.com`) as its address, nor
+one of the names mail clients, DNS and browsers look up on their own: `www`, `mail`, `smtp`,
+`imap`, `pop`, `mx`, `ns1`, `ns2`, `autodiscover`, `autoconfig`, `localhost` and `wpad`. A
+workspace holding one of those could catch traffic meant for something else. With the mode off,
+these names are allowed. A workspace that took one before you turn the mode on keeps it, and is
+then served at that host (`www.example.com`, say): check your workspace addresses before turning
+the mode on.
+
+A workspace's address can't be changed after it's created, so links in email, bookmarks and anything shared keep
+working.
+
+## Behind a reverse proxy
+
+Pass the original `Host` header through to the web app (Caddy and most proxies do by default): it's
+how Backcast tells the shared host from a workspace's.
+
+Bind the web server to `0.0.0.0`, as the Docker image does (`HOSTNAME=0.0.0.0`), and keep it private
+with your firewall or proxy. With this mode on, a server bound to a loopback address such as `127.0.0.1` refuses
+to start, because Next.js would loop on every workspace's page.

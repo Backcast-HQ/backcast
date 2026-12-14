@@ -1,4 +1,5 @@
-import { getBrand, listBrandConnections } from "@backcast/db";
+import { getBrand, listBrandConnections, shopifyConnectionsToReconnect } from "@backcast/db";
+import { customMetricSources } from "@backcast/semantic";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -6,25 +7,42 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
+import { ConnectionsDown } from "../../../../../../../components/connections-down.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { InitialsTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
+import { ShopifyReconnect } from "../../../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
+import { BackfillButton } from "../../../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
   connectionState,
+  downConnections,
   formatInstant,
   lastError,
+  loginNote,
   providerName,
+  shopifyReconnectHref,
+  shopifyReconnectOpen,
   streamName,
   streamState,
   syncBlocked,
 } from "../../../../../../../lib/connections.ts";
-import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
+import {
+  CUSTOM_DATA_PROVIDERS,
+  providerSetup,
+  WORKER_PROVIDERS,
+} from "../../../../../../../lib/connectors.ts";
+import { daysZone, otherDaysNote, otherDaysZone } from "../../../../../../../lib/days-zone.ts";
+import { feedsByConnection } from "../../../../../../../lib/custom-metrics.ts";
+import { listOf } from "../../../../../../../lib/notices.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
-import { formatDays } from "../../../../../../../lib/overview.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { formatDays, todayIn } from "../../../../../../../lib/overview.ts";
+import { getVault } from "../../../../../../../lib/db.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Connections" };
 
@@ -45,13 +63,28 @@ export default async function ConnectionsPage({
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    return { brand, role, connections: await listBrandConnections(tx, brandId) };
+    const connections = await listBrandConnections(tx, brandId);
+    const custom = connections.some((c) => CUSTOM_DATA_PROVIDERS.has(c.provider));
+    // Only owners and admins can reconnect, so only they are told to, and only their pages
+    // open credentials to look.
+    const reconnect =
+      canManageConnections(role) && shopifyReconnectOpen(appNow())
+        ? await shopifyConnectionsToReconnect(tx, getVault(), { brandId })
+        : [];
+    return {
+      brand,
+      role,
+      connections,
+      reconnect: new Set(reconnect),
+      feeds: feedsByConnection(custom ? await customMetricSources(tx, brandId) : []),
+    };
   });
   if (!data) notFound();
-  const { brand, connections } = data;
+  const { brand, connections, feeds, reconnect } = data;
   const editable = canManageConnections(data.role);
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
+  const today = todayIn(zone, appNow());
   const add = editable ? (
     <Button asChild>
       <Link href={`${base}/connections/new`}>Add a connection</Link>
@@ -69,6 +102,10 @@ export default async function ConnectionsPage({
         title="Connections"
         actions={add}
       />
+      <ConnectionsDown
+        down={downConnections(connections)}
+        connectionsHref={`${base}/connections`}
+      />
       {connections.length === 0 ? (
         <EmptyState title="No connections yet" action={add}>
           Each platform account this brand reports from shows here, with how its data is syncing.
@@ -80,6 +117,12 @@ export default async function ConnectionsPage({
             const id = `connection-${c.id}`;
             const target = { slug: ctx.workspace.slug, brandId: brand.id, connectionId: c.id };
             const error = lastError(c);
+            const setup = providerSetup(c.provider);
+            const connector = setup?.connector;
+            const days = {
+              zone: (connector && daysZone(connector, c.accountTimeZone)) ?? c.accountTimeZone,
+              other: connector ? otherDaysZone(connector, c.accountTimeZone, zone) : null,
+            };
             return (
               // Health links here by this id.
               <li key={c.id} id={id} className="scroll-mt-20">
@@ -94,22 +137,84 @@ export default async function ConnectionsPage({
                         {providerName(c.provider)} · {c.externalAccountId}
                       </p>
                       <p className="text-xs text-text-2">
-                        {c.accountTimeZone?.replaceAll("_", " ") ?? "No time zone"} ·{" "}
+                        {days.zone?.replaceAll("_", " ") ?? "No time zone"} ·{" "}
                         {c.accountCurrency ?? "No currency"}
                       </p>
+                      {days.other ? (
+                        // Said here once, not on every chart (ADR 0028).
+                        <p className="text-xs text-text-2">
+                          {otherDaysNote(days.other)} {setup?.zoneHelp ?? null}
+                        </p>
+                      ) : null}
                     </div>
                     <Badge tone={state.tone}>{state.label}</Badge>
                   </div>
                   {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
-                  {c.logins.ok === 0 ? (
+                  {error?.code === "platform_refused" && c.provider === "klaviyo" && editable ? (
+                    // Klaviyo refuses to report without a conversion metric, and an account with
+                    // no Placed Order has none until one is chosen.
                     <p className="text-sm text-text-2">
-                      {c.logins.linked === 0
-                        ? "No login reaches this account, so it can't sync."
-                        : "Every login for this account needs signing in again, so it can't sync."}
+                      If this account has no Placed Order metric,{" "}
+                      <Link
+                        href={`${base}/connections/${c.id}/conversion-metric`}
+                        className="text-action underline underline-offset-2"
+                      >
+                        choose its conversion metric
+                      </Link>
+                      .
                     </p>
                   ) : null}
+                  {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {reconnect.has(c.id) ? (
+                    <ShopifyReconnect
+                      href={shopifyReconnectHref(base, c.externalAccountId)}
+                      name={c.name}
+                    />
+                  ) : null}
+                  {CUSTOM_DATA_PROVIDERS.has(c.provider) ? (
+                    <section
+                      aria-labelledby={`${id}-name ${id}-feeds`}
+                      className="flex flex-col gap-2 border-t border-sunken pt-3"
+                    >
+                      <h3 id={`${id}-feeds`} className="text-xs font-medium text-muted">
+                        Feeds
+                      </h3>
+                      {(feeds.get(c.id) ?? []).length === 0 ? (
+                        <p className="text-sm text-text-2">
+                          No custom metrics yet. After a sync, each number column is one, named
+                          after its header (such as <code className="font-mono">custom.spend</code>
+                          ).
+                        </p>
+                      ) : (
+                        <ul className="flex flex-col gap-2">
+                          {(feeds.get(c.id) ?? []).map((f) => (
+                            <li key={f.metric} className="flex flex-col gap-0.5">
+                              <span className="flex flex-wrap items-baseline gap-x-2">
+                                <code className="font-mono text-sm break-all">{f.metric}</code>
+                                <span className="text-xs break-words text-muted">
+                                  from “{f.header}”
+                                </span>
+                              </span>
+                              {f.summedWith.length > 0 ? (
+                                <span className="text-xs break-words text-text-2">
+                                  Summed with {listOf(f.summedWith)}. Check they count in the same
+                                  currency or unit.
+                                </span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="text-xs text-muted">
+                        The query API reads custom metrics. Dashboards can&apos;t show them yet.
+                      </p>
+                    </section>
+                  ) : null}
                   {editable && !syncBlocked(c, WORKER_PROVIDERS) ? (
-                    <SyncNow {...target} name={c.name} />
+                    <div className="flex flex-col gap-2">
+                      <SyncNow {...target} name={c.name} />
+                      <BackfillButton {...target} name={c.name} today={today} />
+                    </div>
                   ) : null}
                   <div className="flex flex-col gap-3 border-t border-sunken pt-3">
                     <ConnectionSwitch
@@ -134,7 +239,7 @@ export default async function ConnectionsPage({
                       <h3 className="text-xs font-medium text-muted">Streams</h3>
                       <ul className="flex flex-col gap-2.5">
                         {c.streams.map((s) => {
-                          const ss = streamState(s);
+                          const ss = streamState(s, { noLogin: c.logins.linked === 0 });
                           return (
                             <li
                               key={s.stream}
@@ -159,7 +264,19 @@ export default async function ConnectionsPage({
                     </div>
                   ) : null}
                   {editable ? (
-                    <div className="border-t border-sunken pt-3">
+                    <div className="flex flex-wrap items-start gap-2 border-t border-sunken pt-3">
+                      {c.provider === "klaviyo" ? (
+                        <Button asChild variant="secondary" size="sm">
+                          {/* A label, not hidden text: the button is a flex box, which would part
+                              the name's words with a space. Starts with the visible words. */}
+                          <Link
+                            href={`${base}/connections/${c.id}/conversion-metric`}
+                            aria-label={`Conversion metric: ${c.name}`}
+                          >
+                            Conversion metric
+                          </Link>
+                        </Button>
+                      ) : null}
                       <RemoveConnection {...target} name={c.name} />
                     </div>
                   ) : null}

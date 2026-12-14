@@ -40,6 +40,7 @@ export {
   checkRestatement,
   DEFAULT_FULL_WINDOW_EVERY_HOURS,
   DEFAULT_MAX_DROP_RATIO,
+  incrementalDue,
   incrementalWindow,
   initialStreamState,
   nextState,

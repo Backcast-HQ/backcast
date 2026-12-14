@@ -1,12 +1,13 @@
 "use client";
 
 import { Alert, Button } from "@backcast/ui";
-import { useActionState, useId, type ReactNode } from "react";
+import { useActionState, useId, useRef, type ReactNode } from "react";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /**
- * A small goals form: hidden fields, whatever controls are passed in, one button, and the result in
- * place. A server action, so it works without JavaScript.
+ * A small goals form: hidden fields, whatever controls are passed in and one button. A server
+ * action, so it works without JavaScript; with it, success is a toast and an error shows in place.
  */
 export function GoalActionForm({
   action: serverAction,
@@ -22,9 +23,12 @@ export function GoalActionForm({
   children?: ReactNode;
 }) {
   const [state, action, pending] = useActionState(serverAction, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const errorId = useId();
   return (
     <form
+      ref={form}
       action={action}
       className="flex flex-col gap-2"
       aria-describedby={state.error ? errorId : undefined}
@@ -37,9 +41,6 @@ export function GoalActionForm({
         <Button type="submit" variant={variant} disabled={pending} className="w-fit">
           {submit}
         </Button>
-        <p aria-live="polite" className="text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {state.error ? (
         <Alert tone="danger" role="alert" id={errorId}>

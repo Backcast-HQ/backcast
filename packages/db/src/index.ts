@@ -7,6 +7,44 @@ export {
   type Migration,
 } from "./migrate.ts";
 export * from "./schema/index.ts";
+export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
+export {
+  finishSyncRun,
+  startSyncRun,
+  SYNC_RUN_KEEP_DAYS,
+  syncJobs,
+  type SyncJob,
+  type SyncJobState,
+} from "./sync-runs.ts";
+export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
+export {
+  aiKeyContext,
+  canKeepKey,
+  getAiSettings,
+  openAiKey,
+  removeAiSettings,
+  saveAiSettings,
+  type AiSettings,
+  type AiSettingsInput,
+  type SaveAiSettingsOutcome,
+} from "./ai-settings.ts";
+export {
+  aiTokensThisMonth,
+  finishAiUsage,
+  reserveAiUsage,
+  type AiLimits,
+  appendMessages,
+  conversationTitle,
+  createConversation,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  type AiConversationSummary,
+  type AiMessage,
+  type AiUsageRow,
+  type NewAiMessage,
+} from "./ai-conversations.ts";
 export {
   connect,
   ping,
@@ -24,6 +62,7 @@ export {
   getBrand,
   getLeadEvents,
   listBrands,
+  lockActiveBrandCount,
   NotAMemberError,
   setLeadEvents,
   updateBrand,
@@ -37,13 +76,35 @@ export {
   type NewBrand,
   type NewWorkspace,
 } from "./members.ts";
+export { getBrandLogo, removeBrandLogo, setBrandLogo, type BrandLogo } from "./brand-logos.ts";
+export {
+  getPurchaseActions,
+  MAX_PURCHASE_ACTIONS,
+  PURCHASE_ACTION_PROVIDERS,
+  setPurchaseActions,
+  type PurchaseAction,
+  type SetPurchaseActionsResult,
+} from "./purchase-actions.ts";
+export {
+  getLeadActions,
+  LEAD_ACTION_PROVIDERS,
+  MAX_LEAD_ACTIONS,
+  setLeadActions,
+  type LeadAction,
+  type SetLeadActionsResult,
+} from "./lead-actions.ts";
 export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,
+  ConnectionRemovingError,
+  lockConnectionEfforts,
   removeConnection,
   saveConnection,
   setConnectionSwitches,
+  getConnectionSettings,
+  setConnectionConfig,
+  type ConnectionSettings,
   type BrandConnection,
   type RemovedConnection,
   type NewConnection,
@@ -52,10 +113,54 @@ export {
   type WorkspaceConnection,
 } from "./brand-connections.ts";
 export {
+  finishConnectionPurge,
+  monthsBetween,
+  PURGE_TABLES,
+  purgeStep,
+  purgeSteps,
+  removedConnection,
+  type PurgeStep,
+} from "./connection-purge.ts";
+export {
+  cancelWorkspaceDeletion,
+  deleteWorkspace,
+  DELETION_WINDOW_DAYS,
+  overdue as deletionOverdue,
+  scheduleWorkspaceDeletion,
+  shredWorkspaceSecrets,
+  workspaceDeletion,
+  workspaceDeletionServices,
+  type DeleteWorkspaceOptions,
+  type DeleteWorkspaceResult,
+  type DeletionNotice,
+  type DeletionOrigin,
+  type PurgedWorkspace,
+  type ScheduledDeletion,
+  type WorkspaceDeletionStore,
+} from "./workspace-deletion.ts";
+export {
+  alertRecipient,
+  checkConnectionAlert,
+  alertRecipients,
+  connectionAlertDetails,
+  connectionAlertsOn,
+  connectionDown,
+  FAILING_AFTER,
+  markConnectionAlertSent,
+  recordAlertEmail,
+  setConnectionAlerts,
+  type AlertRecipient,
+  type ConnectionAlertDetails,
+  type ConnectionAlertKind,
+  type ConnectionHealthInput,
+  type DueConnectionAlert,
+} from "./connection-alerts.ts";
+export {
   getLogin,
   linkedLogins,
   holdLogin,
   linkLogin,
+  listLogins,
   markLoginReauth,
   recordLinkFailure,
   recordLinkOk,
@@ -63,6 +168,7 @@ export {
   type LinkedLogin,
   type LoginSummary,
   type NewLogin,
+  type SavedLogin,
 } from "./logins.ts";
 export {
   defineJob,
@@ -73,7 +179,15 @@ export {
   createSyncQueue,
   createShopRedactQueue,
   sendShopRedaction,
+  createConnectionPurgeQueue,
+  createWorkspacePurgeQueue,
+  sendWorkspacePurge,
+  sendConnectionPurge,
+  createConnectionAlertQueue,
+  sendConnectionAlertEmail,
   queueSync,
+  queueBackfill,
+  BACKFILL_MAX_DAYS,
   sendJob,
   workJob,
   type JobDefinition,
@@ -89,23 +203,82 @@ export {
   type ApiKeySummary,
   type NewApiKey,
 } from "./api-keys.ts";
+export {
+  createShareLink,
+  listShareLinks,
+  parseShareToken,
+  recordShareView,
+  revokeReportLinks,
+  revokeShareLink,
+  SHARE_LABEL_MAX,
+  shareLinkToken,
+  type NewShareLink,
+  type ShareLinkSummary,
+  type ShareView,
+} from "./share-links.ts";
+export {
+  checkOperateAsRequest,
+  hashOperateAsToken,
+  isOperateAsToken,
+  listOperateAsSessions,
+  newOperateAsToken,
+  OPERATE_AS_LINK_SECONDS,
+  OPERATE_AS_MAX_MINUTES,
+  OPERATE_AS_REASON_MAX,
+  OPERATE_AS_STAFF_NAME_MAX,
+  OperateAsRefusedError,
+  operateAsStore,
+  startOperateAs,
+  type ActiveOperateAs,
+  type OperateAsRecord,
+  type OperateAsRequest,
+  type OperateAsStaff,
+  type OperateAsStore,
+  type StartedOperateAs,
+} from "./operate-as.ts";
+export {
+  beginOperateAs,
+  operateAsEvent,
+  OperateAsHookError,
+  type BeginOperateAsDeps,
+} from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
   listPlatformApps,
   openPlatformApp,
+  platformAppSecret,
   removePlatformApp,
   updatePlatformApp,
   type NewPlatformApp,
   type PlatformApp,
 } from "./platform-apps.ts";
 export {
+  adoptShopifyLogin,
+  isNonExpiringShopifySignIn,
+  shopifyConnectionsToReconnect,
+} from "./shopify-logins.ts";
+export {
   advisoryLock,
+  DEMO_LOAD_LOCK_KEY,
+  RETENTION_LOCK_KEY,
   SIGN_UP_LOCK_KEY,
   type AdvisoryLock,
   type AdvisoryLockOptions,
   type HeldLock,
 } from "./locks.ts";
+export { guardedPool } from "./pool.ts";
+export {
+  hashedKeys,
+  postgresRateLimiter,
+  RATE_LIMIT_SWEEP_MS,
+  rateLimitKey,
+  type RateLimiter,
+  type RateLimitSpec,
+  type RateLimitStore,
+  type RateLimitWindow,
+} from "./rate-limits.ts";
+export { type ReleaseStore, type StoredReleaseCheck } from "./releases.ts";
 export {
   systemDatabase,
   type ApiKeyIdentity,
@@ -115,6 +288,7 @@ export {
   type SystemDatabase,
   type AcceptOutcome,
   type InvitationView,
+  type SharedLinkScope,
 } from "./system.ts";
 export {
   AlreadyMemberError,
@@ -131,7 +305,10 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
+  type InvitationToResend,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,
@@ -146,3 +323,88 @@ export {
   SHOP_DOMAIN,
   type ShopRedaction,
 } from "./shop-redact.ts";
+export {
+  eraseShopifyCustomer,
+  erasedPseudonyms,
+  scrubErased,
+  shopifyCustomerOrders,
+  type ErasedCustomer,
+} from "./pseudonyms.ts";
+export {
+  copyBrandFields,
+  createField,
+  deleteField,
+  FieldRuleError,
+  listBrandFields,
+  listFieldTemplates,
+  makeFieldTemplate,
+  setBrandFieldEnabled,
+  setTemplateEnabled,
+  updateField,
+  type BrandField,
+  type CustomField,
+  type FieldInput,
+} from "./custom-dimensions.ts";
+export {
+  COALESCE_MINUTES,
+  createReport,
+  deleteReport,
+  duplicateReport,
+  detachReport,
+  discardDraft,
+  ensureDashboard,
+  getPublishedReport,
+  getReport,
+  KEEP_DRAFT_SAVES,
+  listReportHistory,
+  listReportsFromTemplate,
+  listReports,
+  MAX_REPORT_NAME,
+  proposeReportDraft,
+  publishReport,
+  ReportConflictError,
+  ReportInvalidError,
+  restoreReportVersion,
+  saveReport,
+  settleTemplateProposal,
+  templateReportServices,
+  useTemplateProposal,
+  waitingTemplateProposal,
+  type NewDashboard,
+  type NewReport,
+  type ProposalOutcome,
+  type PublishedReport,
+  type ReportChange,
+  type ReportCopy,
+  type ReportHistoryEntry,
+  type ReportProposal,
+  type ReportSave,
+  type ReportSummary,
+  type ReportTemplateLink,
+  type StoredReport,
+  type TemplateReport,
+  type TemplateReportServices,
+  type WaitingProposal,
+} from "./reports.ts";
+export {
+  createReportTemplate,
+  deleteReportTemplate,
+  getReportTemplate,
+  listReportTemplates,
+  MAX_TEMPLATE_PURPOSE,
+  TEMPLATE_KINDS,
+  updateReportTemplate,
+  type NewReportTemplate,
+  type ReportTemplate,
+  type TemplateKind,
+} from "./report-templates.ts";
+export {
+  dropExpiredPartition,
+  expiredPartitions,
+  KEPT_WHOLE,
+  retentionCutoffs,
+  retentionDryRun,
+  type ExpiredPartition,
+  type Queryable,
+  type RetentionCutoffs,
+} from "./retention.ts";

@@ -1,0 +1,99 @@
+[
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-1"],
+    "body": {
+      "access_token": "demo-access-2",
+      "expires_in": 3600,
+      "refresh_token": "demo-refresh-2",
+      "refresh_token_expires_in": 7776000,
+      "scope": "read_orders,read_all_orders"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-2"],
+    "body": {
+      "access_token": "demo-access-3",
+      "expires_in": 3600,
+      "refresh_token": "demo-refresh-3",
+      "refresh_token_expires_in": 7772400,
+      "scope": "read_orders,read_all_orders"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-revoked"],
+    "status": 401,
+    "body": { "error": "invalid_request" }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-wrong-app"],
+    "status": 400,
+    "body": { "error": "invalid_client" }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["grant_type=refresh_token", "refresh_token=demo-refresh-outage"],
+    "status": 503,
+    "body": "Service Unavailable"
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["subject_token=demo-offline-token", "expiring=1"],
+    "body": {
+      "access_token": "demo-access-exchanged",
+      "expires_in": 3600,
+      "refresh_token": "demo-refresh-exchanged",
+      "refresh_token_expires_in": 7776000,
+      "scope": "read_orders,read_all_orders"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["subject_token=demo-offline-refused", "expiring=1"],
+    "status": 400,
+    "body": { "error": "invalid_subject_token", "error_description": "Subject token is invalid." }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["subject_token=demo-offline-outage", "expiring=1"],
+    "status": 503,
+    "body": "Service Unavailable"
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["subject_token=demo-offline-garbled", "expiring=1"],
+    "body": { "access_token": "only-this" }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["client_id=demo-org-app", "grant_type=client_credentials"],
+    "body": {
+      "access_token": "demo-cc-access",
+      "scope": "read_orders,read_all_orders",
+      "expires_in": 86399
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://demo-shop.myshopify.com/admin/oauth/access_token",
+    "bodyIncludes": ["client_id=demo-other-org-app", "grant_type=client_credentials"],
+    "status": 400,
+    "body": {
+      "error": "shop_not_permitted",
+      "error_description": "Client credentials cannot be performed on this shop."
+    }
+  }
+]

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { addRetiredToken, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
 import {
   addPlatformApp,
   APPS_PAGE,
   expectAccessible,
   openMenu,
   screenshot,
+  toast,
   useTheme,
   type Theme,
 } from "./support.ts";
@@ -24,11 +25,15 @@ test.afterAll(async ({}, info) => {
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
 
-test("the workspace's menu links to its apps", async ({ page }, info) => {
+test("the workspace's Settings links to its apps", async ({ page }, info) => {
   await page.goto("/w/demo");
   const nav =
     info.project.name === "phone" ? await openMenu(page) : page.getByRole("complementary");
-  await nav.getByRole("link", { name: "Apps" }).click();
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: "Apps", exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
 });
@@ -50,6 +55,16 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await addPlatformApp(page, "Meta app", {
       label: label(p, `meta ${theme}`),
       clientId: `e2e-meta-${p}-${theme}`,
+      secret,
+    });
+    await addPlatformApp(page, "TikTok app", {
+      label: label(p, `tiktok ${theme}`),
+      clientId: `e2e-tiktok-${p}-${theme}`,
+      secret,
+    });
+    await addPlatformApp(page, "LinkedIn app", {
+      label: label(p, `linkedin ${theme}`),
+      clientId: `e2e-linkedin-${p}-${theme}`,
       secret,
     });
     // Any number of Google clients, at the workspace level.
@@ -93,25 +108,65 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await page.getByRole("button", { name: `Remove ${renamed}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
   await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
-  // Said out loud, with focus on the card rather than lost.
-  await expect(page.getByRole("status").filter({ hasText: `Removed “${renamed}”.` })).toHaveCount(
-    1,
-  );
+  // A toast says so, with focus on the card rather than lost.
+  await expect(toast(page)).toHaveText(`Removed “${renamed}”.`);
   await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
 });
 
-test("lists a retired developer token on the Google card, only to remove it", async ({
-  page,
-}, info) => {
-  const token = label(info.project.name, "retired token");
-  await addRetiredToken(token);
-  await page.goto(APPS_PAGE);
-  const retired = page.getByRole("list", { name: "Retired developer tokens" });
-  await expect(retired.getByText(token)).toBeVisible();
-  await expect(page.getByRole("button", { name: `Edit ${token}` })).toHaveCount(0);
-  await page.getByRole("button", { name: `Remove ${token}` }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
-  // Gone from the card (the "Removed" announcement still names it).
-  await expect(page.getByRole("button", { name: `Remove ${token}` })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Google", exact: true })).toBeFocused();
-});
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`asks a Google client for no developer token and links access levels, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    // No developer tokens listed: 0069 dropped them.
+    await expect(page.getByRole("list", { name: "Retired developer tokens" })).toHaveCount(0);
+    const google = page.getByRole("region", { name: "Google", exact: true });
+    await google.getByRole("button", { name: "Add a Google client" }).click();
+    const form = page.getByRole("dialog").getByRole("form", { name: "Add a Google client" });
+    await expect(form.getByText(/needs Explorer, Basic or Standard access/)).toBeVisible();
+    await expect(form.getByRole("link", { name: "Google Ads API access levels" })).toHaveAttribute(
+      "href",
+      "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
+    );
+    // A name, the client's ID and its secret: nothing else.
+    await expect(form.getByLabel("Name")).toBeVisible();
+    await expect(form.getByLabel("Client ID")).toBeVisible();
+    await expect(form.getByLabel("Client secret")).toBeVisible();
+    await expect(form.locator("input:not([type=hidden])")).toHaveCount(3);
+    await expect(form.getByLabel(/developer token/i)).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-google-client-dialog-${theme}`, { fullPage: false });
+    await form.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`says how each connector connects, the recommended way first, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    // Each platform card names the connectors its apps serve.
+    await expect(
+      page
+        .getByRole("region", { name: "Google", exact: true })
+        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube$/),
+    ).toBeVisible();
+    const ways = page.getByRole("region", { name: "How each connector connects" });
+    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(14);
+    const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
+    await expect(meta).toHaveCount(2);
+    await expect(meta.first()).toContainText("One Meta app for every brand");
+    await expect(meta.first()).toContainText("Recommended");
+    await expect(meta.nth(1)).not.toContainText("Recommended");
+    // A single way in isn't called recommended.
+    await expect(
+      ways.getByRole("list", { name: "Ways to connect Choozle" }).getByText("Recommended"),
+    ).toHaveCount(0);
+    await expectAccessible(page);
+    await ways.scrollIntoViewIfNeeded();
+    await screenshot(page, info, `apps-ways-in-${theme}`);
+  });
+}

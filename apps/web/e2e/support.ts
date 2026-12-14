@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
@@ -28,19 +28,51 @@ const unQuote = (s: string) =>
     .replace(/=\r?\n/g, "")
     .replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
+const addressedTo = (raw: string, to: string) =>
+  new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw);
+
+/**
+ * Every message the app has sent to `to` so far, oldest first, with its file name. Specs run in
+ * parallel and each clears its own address's mail (`clearMailTo`), so a file listed here can be gone
+ * by the time it's read: that one was another address's, and is skipped. The catcher renames each
+ * message into place once written, so only whole `.eml` files are read.
+ */
+function mailTo(to: string): { file: string; raw: string }[] {
+  if (!existsSync(E2E_MAIL_DIR)) return [];
+  const found: { file: string; raw: string }[] = [];
+  for (const file of readdirSync(E2E_MAIL_DIR).sort()) {
+    if (!file.endsWith(".eml")) continue;
+    let raw: string;
+    try {
+      raw = unQuote(readFileSync(join(E2E_MAIL_DIR, file), "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    if (addressedTo(raw, to)) found.push({ file, raw });
+  }
+  return found;
+}
+
 /** The newest message the app sent to `to`, as raw text, waiting for it to arrive. */
 export async function lastMailTo(to: string, timeoutMs = 15_000): Promise<string> {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const files = existsSync(E2E_MAIL_DIR) ? readdirSync(E2E_MAIL_DIR).sort().reverse() : [];
-    for (const f of files) {
-      const raw = unQuote(readFileSync(join(E2E_MAIL_DIR, f), "utf8"));
-      if (new RegExp(`^To: .*${to.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "im").test(raw))
-        return raw;
-    }
+    const newest = mailTo(to).at(-1);
+    if (newest) return newest.raw;
     if (Date.now() > until) throw new Error(`no email to ${to}`);
     await new Promise((r) => setTimeout(r, 250));
   }
+}
+
+/** The files of every message the app has sent to `to` so far, oldest first. */
+export function mailFilesTo(to: string): string[] {
+  return mailTo(to).map((m) => m.file);
+}
+
+/** Forgets what was sent to `to`, so a spec that reuses an address reads only its own mail. */
+export function clearMailTo(to: string): void {
+  for (const f of mailFilesTo(to)) rmSync(join(E2E_MAIL_DIR, f), { force: true });
 }
 
 /** Where the setup project saves the signed-in session. */
@@ -49,6 +81,19 @@ export const STORAGE_STATE = "e2e/.auth/user.json";
 /** Sets the theme the way the toggle does, before the page's own scripts run. */
 export async function useTheme(page: Page, theme: Theme): Promise<void> {
   await page.addInitScript((t) => localStorage.setItem("backcast-theme", t), theme);
+}
+
+/**
+ * Clicks `button` until `shown` is visible, such as the dialog or confirmation it opens. A click
+ * that lands before the page has hydrated does nothing (likely right after a `goto` on `next dev`).
+ * Once `shown` is visible it never clicks again, so a late-opening dialog, or a confirmation whose
+ * button has the same name, isn't clicked twice.
+ */
+export async function clickUntilShown(button: Locator, shown: Locator): Promise<void> {
+  await expect(async () => {
+    if (!(await shown.isVisible())) await button.click({ timeout: 2_000 });
+    await expect(shown).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**
@@ -64,25 +109,68 @@ export async function openMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+/**
+ * The menu, where a brand's pages and the brand switcher are: the sidebar on a desktop, or on a
+ * phone the menu panel, opened.
+ */
+export async function appMenu(page: Page): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1280) >= 1024) return page.getByRole("complementary");
+  return openMenu(page);
+}
+
+/**
+ * Follows a link to one of the open brand's pages in the menu (`appMenu`). The workspace's own
+ * pages are in the menu's Main navigation, which has a Settings too, so it's left out.
+ */
+export async function followMenuLink(page: Page, name: string): Promise<void> {
+  await (
+    await appMenu(page)
+  )
+    .locator('nav:not([aria-label="Main"])')
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+
+/**
+ * Closes the walkthrough someone sees on their first visit (components/walkthrough.tsx) with
+ * `close`, and waits for the server action that notes it, so a navigation straight after doesn't
+ * cut it off and leave it to open again.
+ */
+export async function closeFirstWalkthrough(page: Page, close: () => Promise<void>): Promise<void> {
+  const noted = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined,
+  );
+  await close();
+  await expect(page.getByRole("dialog", { name: "How Backcast works" })).toBeHidden();
+  await noted;
+}
+
+/** The toast that says something was done (`useToast`). */
+export function toast(page: Page): Locator {
+  return page.getByTestId("toast");
+}
+
 /** Fails on any WCAG 2.1 A or AA violation axe finds on the page as it stands. */
 export async function expectAccessible(page: Page): Promise<void> {
   // Next streams the title in after the content, so right after a server action re-renders the
   // page it can be missing for a moment, even while axe runs. Retry the whole check briefly: a
   // violation that stays, a missing title included, still fails.
-  // toPass reports only its timeout, so the last attempt's findings are kept to say what failed.
-  let last = "no attempt finished";
-  try {
-    await expect(async () => {
-      await expect(page).toHaveTitle(/\S/, { timeout: 1_000 });
+  // One axe pass over a long page can take ten seconds or more on a busy runner, so the window
+  // only limits when a new attempt may start: an attempt that has started always finishes and
+  // counts, rather than being cut off with nothing to report (as `toPass` would do).
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    let last = "the page has no title";
+    if (/\S/.test(await page.title())) {
       const { violations } = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
       const summary = violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`);
-      last = summary.length > 0 ? summary.join("\n") : "no violations";
-      expect(summary).toEqual([]);
-    }).toPass({ timeout: 10_000 });
-  } catch (error) {
-    throw new Error(`Not accessible. Last check:\n${last}`, { cause: error });
+      if (summary.length === 0) return;
+      last = summary.join("\n");
+    }
+    if (Date.now() >= deadline) throw new Error(`Not accessible. Last check:\n${last}`);
+    await page.waitForTimeout(250);
   }
 }
 
@@ -97,7 +185,7 @@ export async function screenshot(
   const dir = process.env.SCREENSHOT_DIR;
   if (!dir) return;
   // Named by width: the create projects are phone and desktop too, and setup runs at desktop.
-  const project = info.project.name.replace(/^create-/, "");
+  const project = info.project.name.replace(/^(create|updates)-/, "");
   const width = project === "setup" ? "desktop" : project;
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
@@ -106,11 +194,12 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
- * what the page calls it: "Google client", "Shopify app" or "Meta app".
+ * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app" or "Klaviyo app".
  */
 export async function addPlatformApp(
   page: Page,
-  noun: "Google client" | "Shopify app" | "Meta app",
+  noun:
+    "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app" | "Klaviyo app",
   app: { label: string; clientId: string; secret: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
@@ -118,16 +207,15 @@ export async function addPlatformApp(
   await page.getByRole("button", { name: `Add a ${noun}` }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
   await form.getByLabel("Name").fill(app.label);
-  await form.getByLabel(noun === "Meta app" ? "App ID" : "Client ID").fill(app.clientId);
-  await form
-    .getByLabel(noun === "Meta app" ? "App secret" : "Client secret", { exact: true })
-    .fill(app.secret);
+  const appId = noun === "Meta app" || noun === "TikTok app";
+  const secretLabel =
+    noun === "Meta app" ? "App secret" : noun === "TikTok app" ? "Secret" : "Client secret";
+  await form.getByLabel(appId ? "App ID" : "Client ID").fill(app.clientId);
+  await form.getByLabel(secretLabel, { exact: true }).fill(app.secret);
   await form.getByRole("button", { name: `Add ${noun}` }).click();
   // Added: the dialog closes and says so.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: `Added “${app.label}”.` })).toHaveCount(
-    1,
-  );
+  await expect(toast(page)).toHaveText(`Added “${app.label}”.`);
   return page
     .locator("li")
     .filter({ has: page.getByRole("heading", { name: app.label, exact: true }) });

@@ -1,5 +1,435 @@
 # @backcast/worker
 
+## 0.14.0
+
+### Minor Changes
+
+- 406d3f1: A plugin can start a session as a member (`sessions.operateAs`) from the worker as well as the web app. The link's host comes from the install's settings (`BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`), built by `@backcast/core/hosts`, and both processes start a session through one `beginOperateAs`, with the same checks: https except on localhost, the host's `onOperateAs` before the link is returned, and the TTL.
+- 409e25e: The worker records each run of a connection's sync job in a new `sync_runs` table (migration 0074): when it started, and whether it succeeded or failed and when. A host plugin reads each workspace's sync backlog and sync minutes with `syncJobs(tx, { workspaceId?, since })` from `@backcast/db`, as `backcast_system`, without reading pg-boss's tables. It's a stable contract like `lastActive`, and it includes the jobs still queued. Runs are kept 35 days after they end, and the daily sweep deletes them after that.
+- 7b87162: A workspace can be scheduled for deletion (ADR 0039). While scheduled it's locked: its API keys, share links and invitations stop working and nothing syncs. When its time comes, the worker shreds its data keys and stored credentials, deletes its warehouse rows a connection, table and month at a time, then the workspace, its jobs and the accounts of people left in no workspace, keeping only a tombstone with no client data. Owners are emailed when deletion is scheduled and when it's done. Migration 0075 adds the schedule to workspaces and the `workspace_deletions` tombstone.
+
+### Patch Changes
+
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- Updated dependencies [406d3f1]
+- Updated dependencies [73372ad]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+  - @backcast/plugin-api@0.14.0
+  - @backcast/warehouse@0.14.0
+  - @backcast/demo@0.14.0
+  - @backcast/goals@0.14.0
+  - @backcast/plugins@0.14.0
+  - @backcast/connector-ga4@0.14.0
+  - @backcast/connector-gsc@0.14.0
+  - @backcast/connector-hubspot@0.14.0
+  - @backcast/connector-klaviyo@0.14.0
+  - @backcast/connector-merchant-center@0.14.0
+  - @backcast/connector-youtube@0.14.0
+  - @backcast/connectors-sdk@0.14.0
+  - @backcast/connector-choozle@0.14.0
+  - @backcast/connector-csv@0.14.0
+  - @backcast/connector-google-ads@0.14.0
+  - @backcast/connector-linkedin-ads@0.14.0
+  - @backcast/connector-meta-ads@0.14.0
+  - @backcast/connector-sheets@0.14.0
+  - @backcast/connector-shopify@0.14.0
+  - @backcast/connector-tiktok-ads@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 3b9cc7c: Connectors can pseudonymize a person's platform ID with `ctx.pseudonymize(id)` (ADR 0034). It returns the lowercase hex HMAC-SHA256 of the ID under a key for the workspace, which the runner derives from the workspace's earliest data key; the connector never sees the key. The same ID gives the same pseudonym in every connection of a workspace, one that can't be linked to another workspace's, and it survives data key and master key rotation.
+
+  The SDK's `testContext` pseudonymizes under a fixed `TEST_PSEUDONYM_KEY`, or under `pseudonymKey` to stand in for another workspace. The change is additive: no existing connector changes.
+
+- d57c9a2: Operate as (ADR 0030): a plugin can start a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, sees exactly what that member sees.
+
+  - Plugins get `core.sessions`, with `operateAs`, `endOperateAs` and `current`. It's optional on `CoreServices`, so code that builds one still compiles. A new optional host service, `onOperateAs`, hears when each session starts and ends.
+  - A session opens from a one-use link that works for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. Migration 0059 stores sessions, keeping only hashes of the link's and the session cookie's tokens.
+  - A session is read only unless the plugin asks for `write`, and even then the server allows only a listed set of changes to a brand's setup and reports. It refuses changes to members and roles, API keys, connection credentials, sharing and billing, adding brands, backfills, deletes, and the member's own settings.
+  - Every page shows a banner that can't be closed, with **End session**, and hides the host's own links. Logs scrub a link's token from its path.
+
+- 65aaf1a: Backcast tells you when a new version is out. Once a day the worker checks GitHub's public releases, sending nothing about the install (migration 0058). Owners and admins then see a notice when a newer release is out, with links to its release notes and the upgrade guide. A release after a security fix shows as a warning that can only be put off until the next day, and workspace owners get one email about it when email is set up. Set `BACKCAST_UPDATE_CHECK=off` to turn the check and the notice off.
+
+  Upgrade: none
+
+- 1993eb6: A YouTube connector, and organic social reporting (ADR 0022). Connect a YouTube channel by signing in with Google through one of the workspace's Google clients and picking the channel, or by pasting a client and refresh token. YouTube is listed under Apps beside the other Google connectors, and its docs page covers setup and what it loads. For one channel, it reads:
+
+  - daily views, watch minutes, likes, comments, shares, and subscribers gained and lost, in Pacific days, restated for 60 days;
+  - each day's top 200 videos, with titles, formats (video, Short or live) and lengths, and an `(other)` row for the rest of the day;
+  - each day's views and watch time by traffic source and content type, restated for 60 days;
+  - the channel's subscriber and public video counts, as read each day.
+
+  The data lands in new organic social tables that every organic social source will share (migrations 0071 and 0072): accounts, posts, each account's daily totals, a daily breakdown by post that still adds up to the totals, traffic sources, and a daily snapshot of follower and post counts. A figure a platform doesn't report is empty, never 0.
+
+  New metrics: social impressions, video views, watch time, clicks, likes, comments, shares and engagements; follower gains, paid gains, losses and net change; and the follower count, which adds up each account's latest count in the period. Average view duration and social engagement rate count only the rows that report both their parts. A value that includes YouTube's rounded subscriber count carries a `rounded_count` warning. Video views, watch time and average view duration split by the new `social.traffic_source` and `social.content_type` dimensions.
+
+  The demo workspace has a YouTube channel: a year of long-form videos, Shorts and live tastings, with traffic sources, each day adding up exactly to the channel, and a rounded subscriber count.
+
+### Patch Changes
+
+- 97d4e6b: The quick start loads its demo safely on slow machines. A demo load that runs past five minutes is
+  no longer given up on and started again from the beginning: the running load keeps its job alive,
+  and a retry waits for a load still in progress and then finds the demo loaded instead of loading
+  it a second time.
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [1993eb6]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [97d4e6b]
+- Updated dependencies [19a46a5]
+- Updated dependencies [aaff27e]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [08229ec]
+- Updated dependencies [3781002]
+- Updated dependencies [a5d3994]
+- Updated dependencies [bf88b41]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [d75bee8]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [74b724a]
+- Updated dependencies [3b44f04]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/db@0.13.0
+  - @backcast/warehouse@0.13.0
+  - @backcast/connector-google-ads@0.13.0
+  - @backcast/connector-meta-ads@0.13.0
+  - @backcast/connector-tiktok-ads@0.13.0
+  - @backcast/connector-linkedin-ads@0.13.0
+  - @backcast/connector-choozle@0.13.0
+  - @backcast/core@0.13.0
+  - @backcast/demo@0.13.0
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/connector-ga4@0.13.0
+  - @backcast/plugin-api@0.13.0
+  - @backcast/connector-klaviyo@0.13.0
+  - @backcast/connector-shopify@0.13.0
+  - @backcast/connector-youtube@0.13.0
+  - @backcast/goals@0.13.0
+  - @backcast/connector-gsc@0.13.0
+  - @backcast/connector-hubspot@0.13.0
+  - @backcast/connector-merchant-center@0.13.0
+  - @backcast/connector-csv@0.13.0
+  - @backcast/connector-sheets@0.13.0
+  - @backcast/plugins@0.13.0
+
+## 0.12.0
+
+### Minor Changes
+
+- 7c4c407: A HubSpot connector (ADR 0022), connected with a HubSpot service key or a private app's access token. It reads new contacts per day by lifecycle stage and original source, as counts with no contact data; and deals as records, replaced whole when they change and removed when HubSpot archives them. Marketing emails aren't loaded yet (#104). A HubSpot connection counts the brand's reporting days. New catalog metrics: `crm_contacts`, `deals_created`, `pipeline_created`, `deals_won`, `deals_lost`, `deals_closed`, `won_revenue`, `won_deals_with_amount`, `deal_win_rate` and `average_deal_size`. Migration 0042 adds `wh.crm_contact_daily`, `wh.crm_deals` and `wh.crm_pipelines`, and the `hubspot` platform app kind. A group-restated warehouse mapping can now upsert names into a dimension table, as window mappings do. See "HubSpot" in the connector docs.
+
+### Patch Changes
+
+- Updated dependencies [b325694]
+- Updated dependencies [98bb177]
+- Updated dependencies [7c4c407]
+- Updated dependencies [282735f]
+  - @backcast/db@0.12.0
+  - @backcast/connector-hubspot@0.12.0
+  - @backcast/warehouse@0.12.0
+  - @backcast/demo@0.12.0
+  - @backcast/goals@0.12.0
+  - @backcast/plugin-api@0.12.0
+  - @backcast/connector-ga4@0.12.0
+  - @backcast/connector-gsc@0.12.0
+  - @backcast/connector-klaviyo@0.12.0
+  - @backcast/connector-merchant-center@0.12.0
+  - @backcast/plugins@0.12.0
+  - @backcast/connectors-sdk@0.12.0
+  - @backcast/connector-choozle@0.12.0
+  - @backcast/connector-csv@0.12.0
+  - @backcast/connector-google-ads@0.12.0
+  - @backcast/connector-linkedin-ads@0.12.0
+  - @backcast/connector-meta-ads@0.12.0
+  - @backcast/connector-sheets@0.12.0
+  - @backcast/connector-shopify@0.12.0
+  - @backcast/connector-tiktok-ads@0.12.0
+  - @backcast/core@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- 2211eb7: Add the Choozle connector: daily programmatic campaign spend, impressions and clicks per account,
+  summed exactly from Choozle's ad groups and loaded into the same ad tables as the other ad
+  platforms, with conversions per pixel, post-click and post-view. Connect by pasting an API
+  profile's email and secret key, then pick its accounts. Every Choozle campaign becomes an effort
+  after its sync, on the Other channel for now.
+- 418395b: Add the LinkedIn Ads connector: daily campaign spend, impressions and clicks per ad account, loaded
+  into the same ad tables as Google Ads, Meta and TikTok, with website conversions and Lead Gen Form
+  leads by type. Workspaces can add LinkedIn apps under Apps and connect ad accounts by signing in
+  with LinkedIn or pasting a refresh token, then pick them from the account picker. Every LinkedIn
+  campaign becomes an effort after its sync.
+- 03a030b: A plugin's `start(core)` runs when the web app and each worker start, with `core.reports` bound to that plugin: it lists the reports made from its templates and proposes their new versions, one workspace at a time.
+- 349b9f0: Optional warehouse data retention (ADR 0025). `BACKCAST_RAW_RETENTION_MONTHS` and `BACKCAST_WH_RETENTION_MONTHS` keep the current month and the months before it, 13 or more; unset keeps everything, as before. Once a day the worker drops whole monthly partitions past each limit, through a narrow function only the system role may run (migration 0043), logging each one, and syncs hold a shared lock so it never drops a month being written. Loads never write a month past the limit, and never clear a report month raw can no longer refill. `backcast retention --dry-run` lists what would be dropped and drops nothing. The web app and worker refuse a value under 13 months and warn when report data keeps fewer than 25.
+
+### Patch Changes
+
+- 854c3b5: A connection whose account the platform refuses to every login now says "The login no longer has access to this account." instead of "No login could reach the account. Sign in to the platform again." Signing in again never fixed it: the account's access does. When any of the logins needs signing in again, it still says so. The logins themselves stay working for their other accounts, as before.
+- e816ed0: A connection whose every login has spent its own call limit, such as a Meta user's (Meta's error 17), now shows **Waiting for quota** until the first limit resets, instead of **Failing** with "No login could reach the account. Sign in to the platform again." It waits for Meta's reset time, or an hour when Meta doesn't give one. If another of its logins needs signing in again, it still says so.
+- 971e8bd: The worker's database pools and advisory locks log through the worker's own logger, so a connection that ends is reported with `service: "worker"` rather than `service: "db"`.
+- Updated dependencies [854c3b5]
+- Updated dependencies [aedee74]
+- Updated dependencies [aa44345]
+- Updated dependencies [0e198e6]
+- Updated dependencies [2211eb7]
+- Updated dependencies [f8d9417]
+- Updated dependencies [df4016b]
+- Updated dependencies [6e6ed69]
+- Updated dependencies [418395b]
+- Updated dependencies [6dbf5c3]
+- Updated dependencies [03a030b]
+- Updated dependencies [943f60d]
+- Updated dependencies [b861f6e]
+- Updated dependencies [2cf30b2]
+- Updated dependencies [67a5f7f]
+- Updated dependencies [254e896]
+- Updated dependencies [d646386]
+- Updated dependencies [0605047]
+- Updated dependencies [bbdd92e]
+- Updated dependencies [4317a6d]
+- Updated dependencies [1f3b1e1]
+- Updated dependencies [3109495]
+- Updated dependencies [349b9f0]
+  - @backcast/db@0.11.0
+  - @backcast/core@0.11.0
+  - @backcast/connector-csv@0.11.0
+  - @backcast/connector-choozle@0.11.0
+  - @backcast/warehouse@0.11.0
+  - @backcast/goals@0.11.0
+  - @backcast/plugin-api@0.11.0
+  - @backcast/connector-klaviyo@0.11.0
+  - @backcast/connector-linkedin-ads@0.11.0
+  - @backcast/connector-shopify@0.11.0
+  - @backcast/demo@0.11.0
+  - @backcast/connector-sheets@0.11.0
+  - @backcast/connector-ga4@0.11.0
+  - @backcast/connector-gsc@0.11.0
+  - @backcast/connector-merchant-center@0.11.0
+  - @backcast/plugins@0.11.0
+  - @backcast/connectors-sdk@0.11.0
+  - @backcast/connector-google-ads@0.11.0
+  - @backcast/connector-meta-ads@0.11.0
+  - @backcast/connector-tiktok-ads@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- 95b4a4f: A Google Merchant Center connector (ADR 0022). It reads free listing and Shopping performance from the Merchant API, by day, marketing method and customer country, and per product with each product's catalogue attributes. New catalog metrics read free listings only, so they never double Google Ads' Shopping clicks: `listing_impressions`, `listing_clicks`, `listing_conversions`, `listing_conversion_value`, `listing_ctr` and `listing_conversion_rate`. Connect it by signing in through a Google client, or by pasting one. An advanced account lists its sub-accounts in its place. When the Google client's Cloud project isn't registered with the Merchant API yet, Backcast says so instead of asking you to sign in again. Migration 0041 adds `wh.merchant_products`, `wh.merchant_performance_daily` and `wh.merchant_product_daily`. See "Google Merchant Center" in the connector docs.
+- c15f87f: Add the TikTok Ads connector: daily campaign spend, impressions, clicks and conversions per
+  advertiser, loaded into the same ad tables as Google Ads and Meta. Workspaces can add TikTok apps
+  under Apps and connect advertisers by signing in with TikTok or pasting a token, then pick them
+  from the account picker. Every TikTok campaign becomes an effort after its sync, and TikTok's
+  website purchases can be chosen as the brand's purchases.
+
+### Patch Changes
+
+- 6cc9317: Signing in with Shopify works again for apps created on or after 1 December 2026. Backcast now asks
+  for Shopify's expiring offline tokens (`expiring=1`), keeps the refresh token and both expiry
+  times sealed with the login, and refreshes the hourly access token before it lapses, saving each
+  rotated refresh token under the login's lock. The refresh uses the secret of the workspace's
+  Shopify app, which is never copied into the login, so rotating it under Apps reaches every store.
+  A refresh token Shopify refuses, or one unused for 90 days, marks the login "Needs a login".
+  Signing in to a store again moves an older login onto an expiring token and keeps its
+  connections, and Shopify's shop/redact still erases logins whose grant the uninstall revoked.
+
+  Upgrade: Shopify stops accepting tokens that never expire from public apps on 1 April 2027. If
+  your workspace connected stores by signing in through a public Shopify app before this release,
+  sign in to each store again before then (Add a connection, Shopify); the login keeps its
+  connections. Logins through custom apps, and tokens pasted from a store's own app, keep working.
+
+- a5deccd: Connecting Shopify by pasting now takes a Dev Dashboard app's client ID and secret, since stores
+  can no longer create custom apps in their admin (from 1 January 2026). Backcast runs Shopify's
+  client credentials grant for a 24-hour token and gets a new one each day, keeping the secret
+  sealed with the login. Shopify allows this only for an app and store in the same Shopify
+  organization; for anything else, the form says to sign in with Shopify. A token from a custom app
+  made in the store's admin before 2026 still works, under **I have a token from an older custom
+  app**. A shop domain that isn't one is named before Shopify is asked.
+
+  Upgrade: none
+
+- Updated dependencies [fd0182b]
+- Updated dependencies [0fb38fc]
+- Updated dependencies [95b4a4f]
+- Updated dependencies [a466234]
+- Updated dependencies [eb9a340]
+- Updated dependencies [24ac8c3]
+- Updated dependencies [2991a2e]
+- Updated dependencies [5d6f9b8]
+- Updated dependencies [6cc9317]
+- Updated dependencies [a5deccd]
+- Updated dependencies [c15f87f]
+  - @backcast/goals@0.10.0
+  - @backcast/core@0.10.0
+  - @backcast/connector-merchant-center@0.10.0
+  - @backcast/db@0.10.0
+  - @backcast/warehouse@0.10.0
+  - @backcast/connector-shopify@0.10.0
+  - @backcast/connector-tiktok-ads@0.10.0
+  - @backcast/demo@0.10.0
+  - @backcast/plugin-api@0.10.0
+  - @backcast/connector-ga4@0.10.0
+  - @backcast/connector-gsc@0.10.0
+  - @backcast/connector-klaviyo@0.10.0
+  - @backcast/plugins@0.10.0
+  - @backcast/connectors-sdk@0.10.0
+  - @backcast/connector-csv@0.10.0
+  - @backcast/connector-google-ads@0.10.0
+  - @backcast/connector-meta-ads@0.10.0
+  - @backcast/connector-sheets@0.10.0
+
+## 0.9.0
+
+### Minor Changes
+
+- dd72675: An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only. Its pages and the read API keep working, changes are refused with the host's message, a banner shows it, and scheduled syncs pause. Members can still leave. `GET /api/auth/get-session` is now a documented contract for a host's own pages. A self-hosted install with no plugins works as before.
+
+### Patch Changes
+
+- Updated dependencies [cd8a7a8]
+- Updated dependencies [3885862]
+- Updated dependencies [aa69722]
+- Updated dependencies [dd72675]
+- Updated dependencies [43c5eef]
+- Updated dependencies [aca2f66]
+  - @backcast/connector-csv@0.9.0
+  - @backcast/core@0.9.0
+  - @backcast/plugin-api@0.9.0
+  - @backcast/db@0.9.0
+  - @backcast/connector-sheets@0.9.0
+  - @backcast/plugins@0.9.0
+  - @backcast/demo@0.9.0
+  - @backcast/goals@0.9.0
+  - @backcast/warehouse@0.9.0
+  - @backcast/connector-ga4@0.9.0
+  - @backcast/connector-gsc@0.9.0
+  - @backcast/connector-klaviyo@0.9.0
+  - @backcast/connectors-sdk@0.9.0
+  - @backcast/connector-google-ads@0.9.0
+  - @backcast/connector-meta-ads@0.9.0
+  - @backcast/connector-shopify@0.9.0
+
+## 0.8.0
+
+### Minor Changes
+
+- 85964db: Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
+- f465b38: With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address. A new optional `slugPolicy` host service lets a host add its own rules for workspace addresses. Without the setting or a plugin nothing changes.
+
+### Patch Changes
+
+- Updated dependencies [85964db]
+- Updated dependencies [f465b38]
+  - @backcast/connector-csv@0.8.0
+  - @backcast/warehouse@0.8.0
+  - @backcast/plugin-api@0.8.0
+  - @backcast/core@0.8.0
+  - @backcast/connector-sheets@0.8.0
+  - @backcast/connector-ga4@0.8.0
+  - @backcast/connector-gsc@0.8.0
+  - @backcast/connector-klaviyo@0.8.0
+  - @backcast/demo@0.8.0
+  - @backcast/plugins@0.8.0
+  - @backcast/db@0.8.0
+  - @backcast/goals@0.8.0
+  - @backcast/connectors-sdk@0.8.0
+  - @backcast/connector-google-ads@0.8.0
+  - @backcast/connector-meta-ads@0.8.0
+  - @backcast/connector-shopify@0.8.0
+
+## 0.7.0
+
+### Minor Changes
+
+- ab2e475: Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
+- c074482: A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).
+
+### Patch Changes
+
+- Updated dependencies [ab2e475]
+- Updated dependencies [c074482]
+- Updated dependencies [b087552]
+  - @backcast/db@0.7.0
+  - @backcast/warehouse@0.7.0
+  - @backcast/core@0.7.0
+  - @backcast/demo@0.7.0
+  - @backcast/goals@0.7.0
+  - @backcast/plugin-api@0.7.0
+  - @backcast/connector-ga4@0.7.0
+  - @backcast/connector-gsc@0.7.0
+  - @backcast/connector-klaviyo@0.7.0
+  - @backcast/plugins@0.7.0
+  - @backcast/connectors-sdk@0.7.0
+  - @backcast/connector-google-ads@0.7.0
+  - @backcast/connector-meta-ads@0.7.0
+  - @backcast/connector-sheets@0.7.0
+  - @backcast/connector-shopify@0.7.0
+
+## 0.6.0
+
+### Minor Changes
+
+- 7db4851: Backcast now tells you when a connection goes down. When a login needs someone to sign in again, or a stream fails two syncs in a row, the brand's Overview and Connections pages show a banner naming it, and the workspace's owners and admins get one email; they get one more when it's syncing again. Each owner and admin can turn the emails off for themselves under **Notifications**. Without email set up, the worker logs each alert instead.
+- 4927ea3: Plugins can now register with the core. `@backcast/plugin-api` exports `definePlugin` and the first host services, both optional: a master keyring in place of `BACKCAST_MASTER_KEY`, and a sign-up policy in place of "first person, then invited". The web app and the worker read their plugins from the new `@backcast/plugins` package, which is empty in the core, and refuse to start if two plugins set the same service. A self-hosted install has no plugins and behaves as before.
+- 6a350a1: Removing a connection is now quick, however much data it synced. The connection leaves the page, every report and every sync at once, with its efforts settled and its logins deleted as before; the worker deletes its data in the background, a month at a time, and retries until it's done. Connecting the same account again waits until that has finished.
+- 4977316: Connect a Google Sheets tab from **Add a connection**: sign in with Google (`spreadsheets.readonly`)
+  or paste a login, paste the sheet's link, pick the tab, and choose what each column holds (date,
+  text, number or skip) with sample values from each column. The mapping is checked as it's made and
+  again against the sheet before saving. The worker syncs sheets into raw; reports don't read them yet.
+- 1cc8b53: A new **Health** page in the workspace's menu lists every connection across all brands, with its state, when it last synced, the day it's complete through and why its last sync failed. Filter it to **Failing** or **Needs a login**; owners and admins can **Sync now** and pause or resume loading from it, and anyone can open the connection on its brand's page. The brand's **Connections** page shows the last error too. Backcast stores only the kind of failure (migration 0031), never the platform's message, which can quote account data.
+
+### Patch Changes
+
+- Updated dependencies [3ef0344]
+- Updated dependencies [7db4851]
+- Updated dependencies [17da177]
+- Updated dependencies [0b7f4bf]
+- Updated dependencies [ab222c2]
+- Updated dependencies [15213da]
+- Updated dependencies [409ee1d]
+- Updated dependencies [4927ea3]
+- Updated dependencies [7e6e3e7]
+- Updated dependencies [6a350a1]
+- Updated dependencies [0688124]
+- Updated dependencies [3d3d8c1]
+- Updated dependencies [4977316]
+- Updated dependencies [1cc8b53]
+  - @backcast/db@0.6.0
+  - @backcast/core@0.6.0
+  - @backcast/demo@0.6.0
+  - @backcast/connector-google-ads@0.6.0
+  - @backcast/plugin-api@0.6.0
+  - @backcast/plugins@0.6.0
+  - @backcast/goals@0.6.0
+  - @backcast/connector-sheets@0.6.0
+  - @backcast/warehouse@0.6.0
+  - @backcast/connector-ga4@0.6.0
+  - @backcast/connector-gsc@0.6.0
+  - @backcast/connector-klaviyo@0.6.0
+  - @backcast/connectors-sdk@0.6.0
+  - @backcast/connector-meta-ads@0.6.0
+  - @backcast/connector-shopify@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,11 +1,19 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as choozle } from "@backcast/connector-choozle";
+import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
+import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
+import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as youtube } from "@backcast/connector-youtube";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import type { CredentialField, ProviderSetup } from "./connect.ts";
 
@@ -22,6 +30,15 @@ const googleFields: CredentialField[] = [
   },
 ];
 
+/** A file host as people paste it: a bare host, or any link on it. */
+export function fileOrigin(value: string): string {
+  try {
+    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`).origin;
+  } catch {
+    return value; // the connector's schema says what's wrong with it
+  }
+}
+
 /** A shop domain as people copy it: any case, with a scheme or a trailing slash. */
 export function shopDomain(value: string): string {
   return value
@@ -36,7 +53,7 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "Shopify",
     connector: as(shopify),
     pasteHelp:
-      "In the store's admin, create a custom app with the read_orders and read_all_orders scopes, install it, and copy its Admin API access token.",
+      "In the Shopify Dev Dashboard of the store's own organization, create an app with the read_orders and read_all_orders scopes, release a version, install it on the store, and copy its client ID and secret from Settings. Backcast gets a new token from them every day.",
     fields: [
       {
         name: "shop",
@@ -45,9 +62,22 @@ const SETUPS: readonly ProviderSetup[] = [
         help: "Such as example.myshopify.com",
         normalize: shopDomain,
       },
-      { name: "accessToken", label: "Admin API access token", secret: true },
+      { name: "clientId", label: "Client ID", secret: false, choice: "main" },
+      { name: "clientSecret", label: "Client secret", secret: true, choice: "main" },
+      {
+        name: "accessToken",
+        label: "Admin API access token",
+        secret: true,
+        choice: "older",
+        help: "From an app created in the store's admin before 2026, which shows it under API credentials.",
+      },
     ],
+    // A client ID and secret hold no token yet: Shopify's client credentials grant makes one.
+    refreshFirst: (pasted) => pasted.clientSecret !== undefined,
+    olderChoice: "I have a token from an older custom app",
     configFor: (a) => ({ shop: a.id }),
+    emptyHelp:
+      "A Shopify token belongs to one store. If the store isn't listed, the app may have been uninstalled: sign in or paste a new token.",
   },
   {
     id: "google-ads",
@@ -61,6 +91,13 @@ const SETUPS: readonly ProviderSetup[] = [
       customerId: a.id,
       ...(a.parentId ? { loginCustomerId: a.parentId } : {}),
     }),
+    emptyHelp:
+      "Google Ads lists the accounts the signed-in Google user can open, directly or through a manager account. Add the user to the account, or to its manager, in Google Ads' Access and security, or type the customer ID.",
+    typedId: {
+      label: "Customer ID",
+      help: "Ten digits, such as 123-456-7890, from the top of the Google Ads screen.",
+      normalize: (v) => v.replace(/[\s-]/g, ""),
+    },
   },
   {
     id: "meta-ads",
@@ -78,6 +115,59 @@ const SETUPS: readonly ProviderSetup[] = [
       },
     ],
     configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Meta lists the ad accounts the token's user or system user is assigned to. In Meta's Business Settings, assign them to the ad account (viewing performance is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "Such as act_1234567890, or just its digits, from Ads Manager's account menu.",
+      normalize: (v) => (/^\d+$/.test(v) ? `act_${v}` : v),
+    },
+  },
+  {
+    id: "tiktok-ads",
+    name: "TikTok Ads",
+    connector: as(tiktokAds),
+    pasteHelp:
+      "Use an access token from your TikTok for Business developer app's authorization, with the app's ID and secret, which listing the advertisers needs.",
+    fields: [
+      { name: "accessToken", label: "Access token", secret: true },
+      { name: "appId", label: "App ID", secret: false },
+      { name: "appSecret", label: "App secret", secret: true },
+    ],
+    configFor: (a) => ({ advertiserId: a.id }),
+    emptyHelp:
+      "TikTok lists the advertisers the signed-in TikTok user was given, directly or through a Business Center. In Business Center, assign the user to the ad account (Analyst is enough), or type the advertiser ID.",
+    typedId: {
+      label: "Advertiser ID",
+      help: "The ad account's ID, a long number, from the account menu at the top of TikTok Ads Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "linkedin-ads",
+    name: "LinkedIn Ads",
+    connector: as(linkedinAds),
+    pasteHelp:
+      "Use your LinkedIn developer app's client ID and secret, and a refresh token granted to it with the r_ads, r_ads_reporting and r_basicprofile scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From the Developer Portal's OAuth token tool, or a sign-in through the app.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "LinkedIn lists the ad accounts the signed-in member has a role on in Campaign Manager. In the account's settings under Manage access, give them a role (Viewer is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The number shown beside the account's name in Campaign Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
   },
   {
     id: "ga4",
@@ -88,6 +178,15 @@ const SETUPS: readonly ProviderSetup[] = [
     fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({ propertyId: a.id }),
+    zoneHelp:
+      "A property's time zone can be changed in Google Analytics, in Admin, Property details. Days from then on count in the new zone; earlier ones keep the old.",
+    emptyHelp:
+      "Google Analytics lists the GA4 properties the signed-in Google user has at least the Viewer role on; Universal Analytics properties are never listed. If the Google Analytics Admin API is off in the OAuth client's Cloud project, nothing is listed: turn it on, or type the property ID.",
+    typedId: {
+      label: "Property ID",
+      help: "The number in Admin, Property details, such as 123456789.",
+      normalize: (v) => v.replace(/^properties\//, ""),
+    },
   },
   {
     id: "gsc",
@@ -98,6 +197,114 @@ const SETUPS: readonly ProviderSetup[] = [
     fields: googleFields,
     refreshFirst: true,
     configFor: (a) => ({ siteUrl: a.id }),
+    emptyHelp:
+      "Search Console lists the properties the signed-in Google user is an owner or user of. Add the user in the property's Settings, Users and permissions, or type the property.",
+    typedId: {
+      label: "Property",
+      help: "As Search Console names it: sc-domain:example.com for a domain property, or a URL prefix such as https://www.example.com/.",
+    },
+  },
+  {
+    id: "merchant-center",
+    name: "Google Merchant Center",
+    connector: as(merchantCenter),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the content scope. Register the project with the Merchant API once first, or every call is refused.",
+    fields: googleFields,
+    refreshFirst: true,
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Merchant Center lists the accounts the signed-in Google user can open, and an advanced account's sub-accounts in its place. Add the user in Merchant Center's Settings, People and access, with Performance and insights access, or type the account ID.",
+    typedId: {
+      label: "Merchant Center ID",
+      help: "The number at the top of Merchant Center, beside the account name, such as 123456789.",
+      normalize: (v) => v.replace(/^accounts\//, "").replace(/[\s-]/g, ""),
+    },
+  },
+  {
+    id: "youtube",
+    name: "YouTube",
+    connector: as(youtube),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the youtube.readonly and yt-analytics.readonly scopes, signed in as the channel (pick its Brand Account at Google's consent screen).",
+    fields: googleFields,
+    refreshFirst: true,
+    configFor: (a) => ({ channelId: a.id }),
+    emptyHelp:
+      "YouTube lists the channel the signed-in Google account owns. A channel on a Brand Account is picked at Google's consent screen: sign in again and choose it there.",
+    typedId: {
+      label: "Channel ID",
+      help: "Starts with UC, from YouTube Studio's Settings, Channel, Advanced settings, or the channel's youtube.com/channel/ link.",
+      normalize: (v) => v.replace(/^.*\/channel\//, "").replace(/[/?#].*$/, ""),
+    },
+  },
+  {
+    id: "sheets",
+    name: "Google Sheets",
+    connector: as(sheets),
+    pasteHelp:
+      "Use an OAuth client from your Google Cloud project and a refresh token granted to it with the spreadsheets.readonly scope. Then paste the sheet's link and choose what each column holds.",
+    fields: googleFields,
+    refreshFirst: true,
+    source: "table",
+    // A sheet is named by its link, not picked from a list.
+    configFor: () => ({}),
+    emptyHelp: "A sheet is connected by pasting its link, not picked from a list.",
+  },
+  {
+    id: "csv",
+    name: "CSV file",
+    connector: as(csv),
+    pasteHelp:
+      "A CSV file at an https link, such as a report your tools export on a schedule. Leave both fields blank for public files. Then paste the file's link and choose what each column holds.",
+    fields: [
+      {
+        name: "authorization",
+        label: "Authorization header",
+        secret: true,
+        optional: true,
+        requiredWith: "origin",
+        help: "For files behind a login: the whole value, such as Bearer followed by a token. Never put a token in the link: everyone who sees the connection sees its link.",
+      },
+      {
+        name: "origin",
+        label: "File host",
+        secret: false,
+        optional: true,
+        requiredWith: "authorization",
+        help: "With a header: the https address the files are on, such as https://reports.example.com. The header is only ever sent there.",
+        normalize: fileOrigin,
+      },
+    ],
+    loginLabel: (pasted) =>
+      pasted.origin
+        ? `CSV files on ${pasted.origin.replace(/^https:\/\//, "")}`
+        : "Public CSV files",
+    source: "table",
+    // A file is named by its link, not picked from a list.
+    configFor: () => ({}),
+    emptyHelp: "A file is connected by pasting its link, not picked from a list.",
+  },
+  {
+    id: "choozle",
+    name: "Choozle",
+    connector: as(choozle),
+    pasteHelp:
+      "Use a Choozle API profile: its email, and the secret key Choozle support sends for it. An organization or advertiser admin creates the profile in Choozle.",
+    fields: [
+      { name: "email", label: "API profile email", secret: false },
+      {
+        name: "apiKey",
+        label: "Secret key",
+        secret: true,
+        help: "Never sent to Choozle: each sync signs a request with it instead.",
+      },
+    ],
+    // The API profile's email names the login: one profile often reaches many accounts.
+    loginLabel: (pasted) => `Choozle (${(pasted.email ?? "").trim()})`,
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
   },
   {
     id: "klaviyo",
@@ -107,6 +314,23 @@ const SETUPS: readonly ProviderSetup[] = [
       "In Klaviyo, create a private API key with read-only access, and paste it here. It starts with pk_.",
     fields: [{ name: "apiKey", label: "Private API key", secret: true }],
     configFor: (a) => ({ accountId: a.id }),
+    // Chosen under Conversion metric, and kept when a new key connects the account again.
+    keepConfig: ["conversionMetricId"],
+    emptyHelp:
+      "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
+  },
+  {
+    id: "hubspot",
+    name: "HubSpot",
+    connector: as(hubspot),
+    pasteHelp:
+      "In the brand's HubSpot portal, go to Development, then Keys, then Service keys, and create a key with the scopes crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read. A private app's access token with the same scopes works too. Paste it here. It starts with pat-.",
+    fields: [{ name: "accessToken", label: "Service key or private app token", secret: true }],
+    configFor: (a) => ({ portalId: a.id }),
+    // Contacts and deals are counted on the brand's reporting days (ADR 0022).
+    brandZone: true,
+    emptyHelp:
+      "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
   },
 ];
 
@@ -119,5 +343,11 @@ export function providerSetup(id: string): ProviderSetup | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-/** The platforms the worker syncs: the same six. */
+/** The platforms the worker syncs: every one listed here. */
 export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) => p.id));
+
+/**
+ * Platforms whose data is custom (ADR 0015): each number column is a `custom.` metric the query
+ * API reads, which dashboards can't pick yet.
+ */
+export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["csv", "sheets"]);

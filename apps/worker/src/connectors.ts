@@ -1,13 +1,19 @@
-// Connectors the worker runs, by provider id. A provider is listed once the warehouse has a mapping
-// for its streams, so a sync lands rows that reports read. Sheets and CSV land raw data only, and
-// wait on a warehouse table for custom data before they're listed here.
+// Connectors the worker runs, by provider id. Every stream of each has a warehouse mapping.
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
+import { connector as choozle } from "@backcast/connector-choozle";
+import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
+import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
+import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
+import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as youtube } from "@backcast/connector-youtube";
 
 /**
  * Widens one connector for the registry. Each argument is still checked against the SDK's type, so
@@ -26,8 +32,16 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(shopify),
     register(googleAds),
     register(metaAds),
+    register(tiktokAds),
+    register(linkedinAds),
+    register(choozle),
     register(ga4),
     register(gsc),
+    register(hubspot),
     register(klaviyo),
+    register(merchantCenter),
+    register(youtube),
+    register(sheets),
+    register(csv),
   ].map((c) => [c.id, c]),
 );

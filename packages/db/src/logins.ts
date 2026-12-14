@@ -1,7 +1,7 @@
 // Logins and their links to connections (ADR 0010), through the RLS-scoped transaction. Run each
 // inside withWorkspace. The worker reads a connection's logins in priority order and records how
 // each login and link fared; adding and linking logins is what the UI will call.
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { connectionLogins, logins } from "./schema/connections.ts";
 import {
@@ -66,8 +66,8 @@ export async function holdLogin(tx: ScopedTx, loginId: string): Promise<boolean>
 
 /**
  * Links a login to a connection of its provider, tried after the connection's other logins.
- * Linking it again changes nothing. A login of another provider or workspace links nothing.
- * Returns whether a link was made.
+ * Linking it again changes nothing. A login of another provider or workspace, or a removed
+ * connection, links nothing. Returns whether a link was made.
  */
 export async function linkLogin(
   tx: ScopedTx,
@@ -90,6 +90,8 @@ export async function linkLogin(
     from logins l
     join connections c
       on c.workspace_id = l.workspace_id and c.provider = l.provider and c.id = ${connectionId}
+      -- A removed connection, waiting for its purge, is never served again.
+      and c.removed_at is null
     where l.workspace_id = ${workspaceId} and l.id = ${loginId}
     on conflict (workspace_id, connection_id, login_id) do nothing`);
   return (result.rowCount ?? 0) > 0;
@@ -101,6 +103,8 @@ export interface LinkedLogin {
   failures: number;
   /** ISO instant the link may be tried again, or null. */
   notBefore: string | null;
+  /** The base error class of the link's last failure, such as "AccessDeniedError", or null. */
+  lastError: string | null;
 }
 
 export interface LoginSummary {
@@ -124,6 +128,38 @@ export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSumm
   return row ?? null;
 }
 
+/**
+ * The workspace's logins for one provider, without their credentials: working ones first, then the
+ * most recently changed. The saved logins a person can connect another account with.
+ */
+export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedLogin[]> {
+  const rows = await tx
+    .select({
+      id: logins.id,
+      provider: logins.provider,
+      label: logins.label,
+      status: logins.status,
+      updatedAt: logins.updatedAt,
+      connections: sql<number>`(
+        select count(*)::int from ${connectionLogins}
+        where ${connectionLogins.workspaceId} = ${logins.workspaceId}
+          and ${connectionLogins.loginId} = ${logins.id}
+      )`,
+    })
+    .from(logins)
+    .where(eq(logins.provider, provider))
+    // Working ones first: marking a login dead stamps updated_at too.
+    .orderBy(sql`${logins.status} = 'ok' desc`, desc(logins.updatedAt), asc(logins.id));
+  return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
+}
+
+export interface SavedLogin extends LoginSummary {
+  /** ISO instant it was added or last signed in again. */
+  updatedAt: string;
+  /** How many connections it serves, in any brand of the workspace. */
+  connections: number;
+}
+
 /** The logins linked to a connection, in the order a sync tries them. */
 export async function linkedLogins(
   tx: ScopedTx,
@@ -136,6 +172,7 @@ export async function linkedLogins(
       status: logins.status,
       failures: connectionLogins.failures,
       notBefore: connectionLogins.notBefore,
+      lastError: connectionLogins.lastError,
     })
     .from(connectionLogins)
     .innerJoin(

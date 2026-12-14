@@ -15,13 +15,38 @@ connection's config is the `adAccountId`.
 
 ## Streams
 
-| Stream                    | Grain | Key                        | Notes                                                                                                                                        |
-| ------------------------- | ----- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `campaign_insights_daily` | day   | `campaignId`               | Impressions, clicks (all) and spend, with the campaign's name and objective.                                                                 |
-| `campaign_actions_daily`  | day   | `campaignId`, `actionType` | Every action type's count and value, under each ad set's attribution setting. The warehouse decides which types count as purchases or leads. |
+| Stream                    | Grain | Key                                           | Notes                                                                                                                                        |
+| ------------------------- | ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_insights_daily` | day   | `campaignId`                                  | Impressions, clicks (all) and spend, with the campaign's name and objective.                                                                 |
+| `campaign_actions_daily`  | day   | `campaignId`, `actionType`                    | Every action type's count and value, under each ad set's attribution setting. The warehouse decides which types count as purchases or leads. |
+| `ad_set_insights_daily`   | day   | `campaignId`, `adSetId`                       | Re-cut of the campaign insights by ad set, with its name.                                                                                    |
+| `ad_insights_daily`       | day   | `campaignId`, `adSetId`, `adId`               | Re-cut by ad, with its name, and its status, format and landing page from the `ads` edge (`?ids=`, 50 ads a call).                           |
+| `device_insights_daily`   | day   | `campaignId`, `device`                        | Re-cut by `impression_device`, summed into MOBILE, TABLET, DESKTOP and OTHER.                                                                |
+| `ad_actions_daily`        | day   | `campaignId`, `adSetId`, `adId`, `actionType` | Re-cut of the campaign actions by ad.                                                                                                        |
+| `device_actions_daily`    | day   | `campaignId`, `device`, `actionType`          | Re-cut of the campaign actions by device.                                                                                                    |
+| `reach_weekly`            | week  | `campaignId`                                  | Reach and impressions per Monday-to-Sunday week, per campaign and (`campaignId` empty) for the account. Once a day, the last 14 days.        |
+| `reach_monthly`           | month | `campaignId`                                  | The same per calendar month. Once a day, the last 62 days.                                                                                   |
 
-Both re-read the last 28 days once a day, and the last 3 days on the runs in between, because Meta
-keeps attributing conversions to past days.
+The campaign streams re-read the last 28 days once a day, and the last 3 days on the runs in
+between, because Meta keeps attributing conversions to past days. The detail streams (ADR 0035)
+run every 6 hours (`everyHours`), each time over the whole 28 days: four Insights reports a day
+each, plus the creatives calls: one per 50 ads that delivered, so an account with 2,000 live
+ads makes about 40 a pass. The device streams confirm an empty answer with an async report job:
+since August 2026 Meta may answer the `impression_device` breakdown with nothing on a
+synchronous read for an account that hasn't opted in, and an empty window would delete its rows.
+
+Every level carries the video counts: `videoViews` is the `video_view` action (3-second plays),
+then 2-second continuous plays, ThruPlays and the four quartiles, each from the `video_view` entry
+of its field. A row with no video field and no `video_view` action served no video, and its
+counts are left out (null in the warehouse), never 0. A landing page is kept without its query
+string or fragment, with a lowercase host. Creatives are looked up by id (`?ids=`); Meta refuses
+the whole call when one id is gone, so a refused batch is halved until the bad id is alone, and
+that ad has no format or landing page. Only a throttle or an outage fails the read.
+
+The reach streams ask Insights for `reach,impressions` at `level=campaign` and `level=account`
+with `time_increment=7` (weeks, from a Monday, as the SDK starts each window on one) or
+`time_increment=monthly`. The last period in a window holds reach to date. A record that doesn't
+start on its period's first day fails the read rather than store a number that isn't that period's.
 
 ## Rate limits
 

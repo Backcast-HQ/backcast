@@ -1,21 +1,40 @@
-// Named tasks that must see every workspace, run as backcast_system (BYPASSRLS, ADR 0001). Each is a
-// method here, never a general query, so what crosses the tenant boundary is easy to review.
+// Named tasks that must see every workspace, run as backcast_system, which each table's system_all
+// policy lets see every row (ADR 0001). Each is a method here, never a general query, so what
+// crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
-import { and, eq, gte, isNull, lt, max, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
+import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import type { Logger } from "@backcast/core";
+import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
+import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
+import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
+import { releaseStore, type ReleaseStore } from "./releases.ts";
+import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
+import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
+import { syncRuns } from "./schema/sync-runs.ts";
+import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
+import { parseShareToken, type ShareView } from "./share-links.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
+import {
+  dropExpiredPartition,
+  expiredPartitions,
+  type ExpiredPartition,
+  type RetentionCutoffs,
+} from "./retention.ts";
 
 export interface DueSync {
   workspaceId: string;
+  /** The workspace's address, for asking a host about it. */
+  workspaceSlug: string;
   connectionId: string;
 }
 
@@ -27,6 +46,8 @@ export interface DueSyncOptions {
   /** At most this many connections per workspace per pass, so one agency can't crowd out others. */
   perWorkspace: number;
   limit: number;
+  /** Workspaces to leave out, such as those a host made read only. Their turns go to others. */
+  skipWorkspaces?: readonly string[];
 }
 
 export interface FxRateRow {
@@ -56,6 +77,14 @@ export interface InvitationView {
   state: "open" | "expired" | "accepted" | "revoked";
 }
 
+/** What an open share link may show: one view of one brand in one workspace (ADR 0020). */
+export interface SharedLinkScope {
+  workspaceId: string;
+  linkId: string;
+  brandId: string;
+  view: ShareView;
+}
+
 export type AcceptOutcome =
   | { ok: true; workspaceSlug: string }
   | { ok: false; reason: "invalid" | "expired" | "accepted" | "revoked" | "wrong_email" };
@@ -69,6 +98,12 @@ export interface SystemDatabase {
    * known, is revoked, or its secret doesn't match. Never says which.
    */
   authenticateApiKey(token: string): Promise<ApiKeyIdentity | null>;
+  /**
+   * The workspace, brand and view an open share link shows, or null when the token isn't a link,
+   * isn't known, its secret doesn't match, or it's revoked, expired or for an archived brand.
+   * Never says which.
+   */
+  shareLinkByToken(token: string, now?: Date): Promise<SharedLinkScope | null>;
   /**
    * Connections due a sync, fairest first: each workspace's most overdue connection, then each
    * one's second, and so on. Never due: disabled connections, ones waiting for a person to
@@ -107,6 +142,11 @@ export interface SystemDatabase {
   /** Deletes query log rows made before this time, in every workspace. Returns how many. */
   sweepQueryLogs(before: Date): Promise<number>;
   /**
+   * Deletes sync runs that ended before this time, and runs that never finished and started before
+   * it, in every workspace. Returns how many.
+   */
+  sweepSyncRuns(before: Date): Promise<number>;
+  /**
    * Every workspace's id, for the rare task that must look in each one, such as a Shopify store
    * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
    */
@@ -119,16 +159,63 @@ export interface SystemDatabase {
     from: Date,
     to: Date,
   ): Promise<{ workspaceId: string; id: string; receivedAt: Date }[]>;
+  /**
+   * Connections removed before `before` and not yet purged, oldest first: the sweep sends each
+   * one's purge again, in case a send was lost or its retries ran out.
+   */
+  pendingConnectionPurges(
+    before: Date,
+  ): Promise<{ workspaceId: string; connectionId: string; removedAt: Date }[]>;
+  /**
+   * Connections with connection alert work left, in every workspace: ones whose every login needs
+   * signing in again and no episode is open (no sync will find them), then ones with an open
+   * episode (to close when it heals, or to email if its "down" email was lost) or a recovered one
+   * whose "recovered" email hasn't gone, longest unchecked first. The sweep checks each in its
+   * workspace.
+   */
+  pendingConnectionAlerts(limit: number): Promise<{ workspaceId: string; connectionId: string }[]>;
+  /** Monthly warehouse partitions entirely before their schema's cutoff (ADR 0025). */
+  expiredPartitions(cutoffs: RetentionCutoffs): Promise<ExpiredPartition[]>;
+  /**
+   * Detaches and drops one partition past `cutoff` through drop_expired_partition, which checks
+   * it again and refuses anything else.
+   */
+  dropExpiredPartition(partition: string, cutoff: string): ReturnType<typeof dropExpiredPartition>;
+  /** Attempt counts for the sign-in limits, shared by every web process (rate-limits.ts). */
+  rateLimits: RateLimitStore;
+  /** What the daily update check found, for the whole install (releases.ts). */
+  releases: ReleaseStore;
+  /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
+  operateAs: OperateAsStore;
+  /** Scheduled deletions and their purge, across workspaces (ADR 0039). */
+  workspaceDeletions: WorkspaceDeletionStore;
   close(): Promise<void>;
 }
+
+/** Compared against when no link is found: the hash of no secret anyone can present. */
+const NO_HASH = "0".repeat(64);
 
 /** Rows per insert: five parameters each, well under Postgres's 65535 parameter limit. */
 const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
 const SWEEP_BATCH = 10_000;
 
-export function systemDatabase(url: string, options: { max?: number } = {}): SystemDatabase {
-  const pool = new pg.Pool({ connectionString: url, max: options.max ?? 2 });
+export function systemDatabase(
+  url: string,
+  options: { max?: number; log?: Logger; connectionTimeoutMillis?: number } = {},
+): SystemDatabase {
+  const pool = guardedPool(
+    {
+      connectionString: url,
+      max: options.max ?? 2,
+      // Unset, a query waits for a free connection for as long as it takes.
+      ...(options.connectionTimeoutMillis
+        ? { connectionTimeoutMillis: options.connectionTimeoutMillis }
+        : {}),
+    },
+    "system",
+    options.log,
+  );
   const db = drizzle(pool);
   return {
     async authenticateApiKey(token) {
@@ -145,6 +232,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           lastUsedAt: apiKeys.lastUsedAt,
         })
         .from(apiKeys)
+        .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
         .leftJoin(
           brands,
           and(eq(brands.workspaceId, apiKeys.workspaceId), eq(brands.id, apiKeys.brandId)),
@@ -154,6 +242,8 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
             eq(apiKeys.keyId, parsed.keyId),
             isNull(apiKeys.revokedAt),
             isNull(brands.archivedAt),
+            // A workspace scheduled for deletion answers no key (ADR 0039).
+            isNull(workspaces.deleteAfter),
           ),
         );
       if (!row || !secretMatches(parsed.secret, row.secretHash)) return null;
@@ -170,6 +260,43 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         keyId: row.keyId,
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
+      };
+    },
+    async shareLinkByToken(token, now = new Date()) {
+      const parsed = parseShareToken(token);
+      if (!parsed) return null;
+      const [row] = await db
+        .select({
+          workspaceId: shareLinks.workspaceId,
+          linkId: shareLinks.linkId,
+          brandId: shareLinks.brandId,
+          viewKind: shareLinks.viewKind,
+          viewId: shareLinks.viewId,
+          controls: shareLinks.controls,
+          secretHash: shareLinks.secretHash,
+          expiresAt: shareLinks.expiresAt,
+          revokedAt: shareLinks.revokedAt,
+          archivedAt: brands.archivedAt,
+          deleteAfter: workspaces.deleteAfter,
+        })
+        .from(shareLinks)
+        .innerJoin(
+          brands,
+          and(eq(brands.workspaceId, shareLinks.workspaceId), eq(brands.id, shareLinks.brandId)),
+        )
+        .innerJoin(workspaces, eq(workspaces.id, shareLinks.workspaceId))
+        .where(eq(shareLinks.linkId, parsed.linkId));
+      // The secret is compared even for an unknown link, so the time taken says nothing either.
+      const matches = secretMatches(parsed.secret, row?.secretHash ?? NO_HASH);
+      if (!row || !matches) return null;
+      // A workspace scheduled for deletion shows nothing (ADR 0039).
+      if (row.revokedAt || row.archivedAt || row.deleteAfter) return null;
+      if (row.expiresAt && row.expiresAt <= now) return null;
+      return {
+        workspaceId: row.workspaceId,
+        linkId: row.linkId,
+        brandId: row.brandId,
+        view: { kind: row.viewKind, id: row.viewId, controls: row.controls },
       };
     },
     async invitationsSince(since, userId) {
@@ -192,6 +319,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           expiresAt: invitations.expiresAt,
           acceptedAt: invitations.acceptedAt,
           revokedAt: invitations.revokedAt,
+          deleteAfter: workspaces.deleteAfter,
         })
         .from(invitations)
         .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
@@ -199,7 +327,7 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
       if (!row) return null;
       const state = row.acceptedAt
         ? "accepted"
-        : row.revokedAt
+        : row.revokedAt || row.deleteAfter
           ? "revoked"
           : row.expiresAt <= now
             ? "expired"
@@ -225,14 +353,17 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
             acceptedAt: invitations.acceptedAt,
             revokedAt: invitations.revokedAt,
             slug: workspaces.slug,
+            deleteAfter: workspaces.deleteAfter,
           })
           .from(invitations)
           .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
           .where(eq(invitations.tokenHash, hashInvitationToken(token)))
-          .for("update", { of: invitations });
+          // The workspace too, so a purge can't start between this check and the join.
+          .for("update", { of: [invitations, workspaces] });
         if (!row) return { ok: false, reason: "invalid" } as const;
         if (row.acceptedAt) return { ok: false, reason: "accepted" } as const;
-        if (row.revokedAt) return { ok: false, reason: "revoked" } as const;
+        // A workspace scheduled for deletion takes no one new (ADR 0039).
+        if (row.revokedAt || row.deleteAfter) return { ok: false, reason: "revoked" } as const;
         if (row.expiresAt <= now) return { ok: false, reason: "expired" } as const;
         if (row.email !== user.email.trim().toLowerCase()) {
           return { ok: false, reason: "wrong_email" } as const;
@@ -254,7 +385,19 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         opts.providers.map((p) => sql`${p}`),
         sql`, `,
       );
-      const result = await db.execute<{ workspace_id: string; connection_id: string }>(sql`
+      const skip = opts.skipWorkspaces ?? [];
+      const skipped =
+        skip.length === 0
+          ? sql``
+          : sql`and c.workspace_id not in (${sql.join(
+              skip.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})`;
+      const result = await db.execute<{
+        workspace_id: string;
+        slug: string;
+        connection_id: string;
+      }>(sql`
         with candidates as (
           select c.workspace_id, c.id as connection_id, s.last_ok
           from connections c
@@ -269,6 +412,12 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           ) s on true
           where c.enabled
             and c.provider in (${providers})
+            -- A workspace scheduled for deletion is locked: nothing syncs (ADR 0039).
+            and not exists (
+              select 1 from workspaces wd
+              where wd.id = c.workspace_id and wd.delete_after is not null
+            )
+            ${skipped}
             -- A login that can serve it now (ADR 0010): alive, and its link not backing off. With
             -- none, the connection waits for a person (every login needs reconnecting, or it has
             -- none) or for a link's backoff to end.
@@ -302,13 +451,15 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
           ) as turn
           from candidates
         )
-        select workspace_id, connection_id from ranked
-        where turn <= ${opts.perWorkspace}
-        order by turn, last_ok nulls first, workspace_id
+        select r.workspace_id, w.slug, r.connection_id from ranked r
+        join workspaces w on w.id = r.workspace_id
+        where r.turn <= ${opts.perWorkspace}
+        order by r.turn, r.last_ok nulls first, r.workspace_id
         limit ${opts.limit}
       `);
       return result.rows.map((r) => ({
         workspaceId: r.workspace_id,
+        workspaceSlug: r.slug,
         connectionId: r.connection_id,
       }));
     },
@@ -352,6 +503,67 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         .orderBy(shopifyRedactions.receivedAt)
         .limit(5000);
     },
+    async pendingConnectionPurges(before) {
+      const rows = await db
+        .select({
+          workspaceId: connections.workspaceId,
+          connectionId: connections.id,
+          removedAt: connections.removedAt,
+        })
+        .from(connections)
+        .where(lt(connections.removedAt, before))
+        .orderBy(connections.removedAt)
+        .limit(5000);
+      return rows.flatMap((r) => (r.removedAt ? [{ ...r, removedAt: r.removedAt }] : []));
+    },
+    async pendingConnectionAlerts(limit) {
+      // Connections whose every login needs signing in again, with no open episode: no sync runs
+      // to find them (the dispatcher skips them), as when a login another connection shares dies.
+      const unwatched = await db.execute<{ workspace_id: string; connection_id: string }>(sql`
+        select c.workspace_id, c.id as connection_id
+        from connections c
+        where c.enabled
+          and exists (
+            select 1 from connection_logins cl
+            where cl.workspace_id = c.workspace_id and cl.connection_id = c.id)
+          and not exists (
+            select 1 from connection_logins cl
+            join logins l on l.workspace_id = cl.workspace_id and l.id = cl.login_id
+            where cl.workspace_id = c.workspace_id and cl.connection_id = c.id
+              and l.status = 'ok')
+          and not exists (
+            select 1 from connection_alerts a
+            where a.workspace_id = c.workspace_id and a.connection_id = c.id
+              and a.closed_at is null)
+        order by c.workspace_id, c.id
+        limit ${limit}`);
+      const found = unwatched.rows.map((r) => ({
+        workspaceId: r.workspace_id,
+        connectionId: r.connection_id,
+      }));
+      // Then episodes with work left, the longest unchecked first, so connections down for months
+      // never crowd out newer ones.
+      const rows = await db
+        .select({
+          workspaceId: connectionAlerts.workspaceId,
+          connectionId: connectionAlerts.connectionId,
+        })
+        .from(connectionAlerts)
+        .where(
+          or(
+            isNull(connectionAlerts.closedAt),
+            and(
+              eq(connectionAlerts.closedAs, "recovered"),
+              isNotNull(connectionAlerts.downSentAt),
+              isNull(connectionAlerts.recoveredSentAt),
+            ),
+          ),
+        )
+        .groupBy(connectionAlerts.workspaceId, connectionAlerts.connectionId)
+        .orderBy(min(connectionAlerts.checkedAt))
+        .limit(Math.max(0, limit - found.length));
+      return [...found, ...rows];
+    },
     async workspaceIds() {
       const rows = await db.select({ id: workspaces.id }).from(workspaces);
       return rows.map((r) => r.id);
@@ -372,6 +584,30 @@ export function systemDatabase(url: string, options: { max?: number } = {}): Sys
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
     },
+    async sweepSyncRuns(before) {
+      let total = 0;
+      for (;;) {
+        const old = db
+          .select({ id: syncRuns.id })
+          .from(syncRuns)
+          .where(
+            or(
+              lt(syncRuns.finishedAt, before),
+              and(isNull(syncRuns.finishedAt), lt(syncRuns.startedAt, before)),
+            ),
+          )
+          .limit(SWEEP_BATCH);
+        const done = await db.delete(syncRuns).where(inArray(syncRuns.id, old));
+        total += done.rowCount ?? 0;
+        if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
+      }
+    },
+    expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
+    dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),
+    rateLimits: rateLimitStore(db),
+    releases: releaseStore(db),
+    operateAs: operateAsStore(db),
+    workspaceDeletions: workspaceDeletionStore(db),
     close: () => pool.end(),
   };
 }

@@ -1,12 +1,17 @@
 export * from "./catalog.ts";
 export { aggregate, type DailyValues } from "./aggregate.ts";
 export { catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
+export { fieldValues, type Campaign, type FieldRules, type FieldSet } from "./fields.ts";
 export {
+  campaignTotals,
+  type CampaignTotal,
   GRANULARITIES,
   MAX_QUERY_DAYS,
   periods,
   QueryError,
   queryMetrics,
+  retentionWarning,
+  storedPeriod,
   type Granularity,
   type MetricQuery,
   type MetricResult,
@@ -14,8 +19,13 @@ export {
   type QueryWarning,
 } from "./query.ts";
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
+export {
+  customMetricSources,
+  type CustomMetricSource,
+  type CustomMetricSources,
+} from "./custom.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
-export { queryTargets, type TargetReader } from "./targets.ts";
+export { queryTargets, trimDecimal, type TargetReader } from "./targets.ts";
 export {
   conversionBreakdown,
   CONVERSION_PROVIDERS,

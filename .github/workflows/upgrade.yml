@@ -1,0 +1,97 @@
+name: Upgrade
+
+# Upgrades a self-hosted install of the previous release to this change, the way
+# docs/get-started/upgrading says: the newest v* tag's Compose stack and published image, with the
+# demo workspace loaded, then this checkout's image and Compose file. Checks migrate, health, the
+# worker, and that the demo's orders still read through the API (.github/scripts/upgrade-test.sh).
+#
+# Runs on pull requests that touch migrations or the Docker setup, and on the Version Packages PR.
+# Other pull requests get a skipped run.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    name: Upgrade from the previous release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Whether this change needs it
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run=false
+          if [ "$EVENT" != pull_request ] || [ "$HEAD_REF" = changeset-release/main ]; then
+            run=true
+          elif git diff --name-only "$BASE_SHA...$HEAD_SHA" |
+            grep -qE '^(packages/db/migrations/|docker/|Dockerfile$|\.github/workflows/upgrade\.yml$|\.github/scripts/upgrade-test\.sh$)'; then
+            run=true
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          [ "$run" = true ] || echo "::notice title=Upgrade test::Skipped: no migration or Docker change."
+      - name: Previous release
+        id: previous
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          tag=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          if [ -z "$tag" ] || ! docker manifest inspect "ghcr.io/backcast-hq/backcast:${tag#v}" > /dev/null 2>&1; then
+            echo "::notice title=Upgrade test::Skipped: no published image for a previous release${tag:+ ($tag)}."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          else
+            echo "Upgrading from $tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      # The old stack loads its demo (a couple of minutes) while this change's image builds.
+      - name: Start the previous release with the demo workspace
+        if: steps.previous.outputs.tag != ''
+        env:
+          TAG: ${{ steps.previous.outputs.tag }}
+          UPGRADE_WORK: ${{ runner.temp }}/upgrade
+        run: .github/scripts/upgrade-test.sh start "$TAG" &> "$RUNNER_TEMP/start.log" & echo $! > "$RUNNER_TEMP/start.pid"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.previous.outputs.tag != ''
+      - name: Build this change's image
+        if: steps.previous.outputs.tag != ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: backcast:upgrade
+          # The CI workflow's Docker job writes this cache.
+          cache-from: type=gha
+      - name: Wait for the previous release
+        if: steps.previous.outputs.tag != ''
+        run: |
+          # The start step's process isn't this shell's child, so its log says how it ended: its
+          # last line names the orders it read, or it failed.
+          pid=$(cat "$RUNNER_TEMP/start.pid")
+          while kill -0 "$pid" 2> /dev/null; do sleep 2; done
+          grep -v ' Container \| Network \| Volume ' "$RUNNER_TEMP/start.log" || true
+          grep -q 'answers orders = ' "$RUNNER_TEMP/start.log"
+      - name: Upgrade to this change and check it
+        if: steps.previous.outputs.tag != ''
+        env:
+          UPGRADE_WORK: ${{ runner.temp }}/upgrade
+        run: .github/scripts/upgrade-test.sh upgrade backcast:upgrade
+      - name: Logs on failure
+        if: failure() && steps.previous.outputs.tag != ''
+        env:
+          UPGRADE_WORK: ${{ runner.temp }}/upgrade
+        run: .github/scripts/upgrade-test.sh logs || true

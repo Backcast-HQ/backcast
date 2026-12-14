@@ -7,7 +7,13 @@ import {
 } from "@backcast/connectors-sdk/testing";
 import type { TableRow } from "@backcast/connector-csv";
 import { describe, expect, it } from "vitest";
-import { connector, localeDefaults, parseSpreadsheetId } from "../src/index.ts";
+import {
+  connector,
+  localeDefaults,
+  parseSpreadsheetId,
+  previewSheet,
+  tabRange,
+} from "../src/index.ts";
 import recordings from "./fixtures/recordings.json" with { type: "json" };
 
 type Recording = Parameters<typeof recordedHttp>[0][number];
@@ -183,5 +189,54 @@ describe("localeDefaults", () => {
     ["not a locale!", { decimalSeparator: ".", dateOrder: "mdy" }],
   ])("reads %s", (locale, out) => {
     expect(localeDefaults(locale)).toEqual(out);
+  });
+});
+
+describe("previewSheet", () => {
+  const values = (range: string) =>
+    `https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/${encodeURIComponent(range)}` +
+    "?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+  const reader = (exchanges: Recording[]) => {
+    const { credentials: c, signal } = context();
+    return { credentials: c, signal, http: recordedHttp(exchanges) };
+  };
+  const top = [
+    ["Date", "Campaign", "Spend"],
+    [46357, "Spring Radio", 1250.5],
+  ];
+
+  it("reads the first tab's top rows by default, with the tabs and the locale's habits", async () => {
+    const exchanges = [
+      ...(recordings as Recording[]),
+      { url: values("'Media ''Plan'''!1:51"), body: { values: top } },
+    ];
+    expect(await previewSheet(reader(exchanges), ID)).toEqual({
+      spreadsheetId: ID,
+      title: "Offline media tracker",
+      tabs: ["Media 'Plan'", "Notes"],
+      tab: "Media 'Plan'",
+      values: top,
+      defaults: { decimalSeparator: ",", dateOrder: "dmy" },
+    });
+  });
+
+  it("reads the tab asked for, as many rows as asked", async () => {
+    const exchanges = [...(recordings as Recording[]), { url: values("'Notes'!1:4"), body: {} }];
+    const preview = await previewSheet(reader(exchanges), ID, { tab: "Notes", rows: 3 });
+    expect(preview.tab).toBe("Notes");
+    // An empty tab has no values at all.
+    expect(preview.values).toEqual([]);
+  });
+
+  it("refuses a tab the spreadsheet doesn't have", async () => {
+    await expect(
+      previewSheet(reader(recordings as Recording[]), ID, { tab: "Gone" }),
+    ).rejects.toBeInstanceOf(PermanentError);
+  });
+});
+
+describe("tabRange", () => {
+  it("quotes a tab name and doubles its quotes", () => {
+    expect(tabRange("Media 'Plan'")).toBe("'Media ''Plan'''");
   });
 });

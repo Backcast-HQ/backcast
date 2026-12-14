@@ -33,6 +33,6 @@ console.log(
 if (total > LIMIT) {
   console.log(
     `::warning title=Large PR::${total} changed lines, over the ~${LIMIT} guideline. ` +
-      `Say why in the description, or split it by behaviour into dependent PRs (keep tests with their code).`,
+      `Say why in the description, or split it by behavior into dependent PRs (keep tests with their code).`,
   );
 }

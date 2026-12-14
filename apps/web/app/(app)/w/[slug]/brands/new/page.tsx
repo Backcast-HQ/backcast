@@ -14,6 +14,7 @@ import {
 } from "../../../../../../lib/tenancy-forms.ts";
 import { requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { addBrandAction } from "../../../../create-actions.ts";
+import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Add a brand" };
 
@@ -28,7 +29,7 @@ export default async function NewBrandPage({ params }: PageProps<"/w/[slug]/bran
         {header}
         <Alert tone="info" className="max-w-xl">
           Only the workspace&apos;s owners and admins can add brands.{" "}
-          <Link href={`/w/${ctx.workspace.slug}`} className="font-semibold underline">
+          <Link href={workspacePath(ctx.workspace.slug)} className="font-semibold underline">
             Back to brands
           </Link>
         </Alert>

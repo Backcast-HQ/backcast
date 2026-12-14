@@ -1,5 +1,69 @@
 # @backcast/connector-klaviyo
 
+## 0.14.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- a5d3994: Klaviyo connects through one app for every account: add a Klaviyo OAuth app under Apps once, and each brand's Klaviyo account installs it when someone signs in with Klaviyo (with PKCE). Its tokens refresh hourly; a private API key still works. Migration 0054 adds the `klaviyo` platform app kind. Signing in again through the same app to the same account updates that login.
+
+### Patch Changes
+
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [74b724a]
+  - @backcast/connectors-sdk@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- 6e6ed69: A Klaviyo connection's conversion metric can now be chosen. Owners and admins use **Conversion metric** on the connection to pick from the account's own metrics. Until now, an account without a "Placed Order" metric couldn't sync at all. Changing the metric reads the connection's history again. When such an account's sync is refused, its card links to the choice.
+
+  Upgrade: none.
+
+- @backcast/connectors-sdk@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.10.0
+
+## 0.9.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.8.0
+
+## 0.7.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.7.0
+
+## 0.6.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.6.0
+
 ## 0.5.0
 
 ### Patch Changes

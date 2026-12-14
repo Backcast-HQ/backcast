@@ -1,4 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -78,6 +79,59 @@ export async function makeDemoAdmin(request: APIRequestContext): Promise<void> {
 }
 
 /**
+ * A report in the demo brand last saved by the signed-in e2e user, for the demo's privacy check:
+ * a member of the demo sees "Demo member" where the reports list names who saved it. Returns its
+ * name; `removeDemoAuthoredReport` takes it out.
+ */
+export async function addDemoAuthoredReport(
+  request: APIRequestContext,
+  project: string,
+): Promise<string> {
+  const session = (await (await request.get("/api/auth/get-session")).json()) as {
+    user?: { id?: string };
+  } | null;
+  const userId = session?.user?.id;
+  if (!userId) throw new Error("the e2e user isn't signed in");
+  await removeDemoAuthoredReport(project);
+  await inDemo((c) =>
+    c
+      .query(
+        `insert into reports (workspace_id, id, brand_id, name, definition, created_by, updated_by)
+         values ($1, gen_random_uuid(), $2, $3, '{}'::jsonb, $4, $4)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, demoAuthoredReport(project), userId],
+      )
+      .then(() => undefined),
+  );
+  return demoAuthoredReport(project);
+}
+
+const demoAuthoredReport = (project: string) => `E2E demo privacy (${project})`;
+
+/** Takes someone out of the demo workspace, by email, if they're in it. */
+export async function removeDemoMember(email: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from memberships where workspace_id = $1
+           and user_id in (select id from users where lower(email) = lower($2))`,
+        [DEMO_WORKSPACE_ID, email],
+      )
+      .then(() => undefined),
+  );
+}
+
+export async function removeDemoAuthoredReport(project: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from reports where workspace_id = $1 and name = $2", [
+        DEMO_WORKSPACE_ID,
+        demoAuthoredReport(project),
+      ])
+      .then(() => undefined),
+  );
+}
+
+/**
  * The prefix of every API key a Playwright project makes in the demo workspace, one per project so
  * the phone and desktop runs never clear each other's keys.
  */
@@ -93,6 +147,49 @@ export async function deleteFixtureApiKeys(project: string): Promise<void> {
         DEMO_WORKSPACE_ID,
         fixtureKeyPrefix(project),
       ])
+      .then(() => undefined),
+  );
+}
+
+/** Removes the demo workspace's AI settings, so a spec starts with the assistant not set up. */
+export async function clearDemoAiSettings(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from ai_settings where workspace_id = $1", [DEMO_WORKSPACE_ID])
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Runs `fn` while holding a lock the other Playwright project's AI specs wait on: the demo
+ * workspace has one set of AI settings, so the phone and desktop runs take turns with it.
+ */
+export async function withAiSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: databaseUrl() });
+  await client.connect();
+  try {
+    await client.query("select pg_advisory_lock(hashtext('e2e:ai_settings'))");
+    return await fn();
+  } finally {
+    // Ending the session releases the lock.
+    await client.end();
+  }
+}
+
+/** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
+/** Removes the demo brand's Google Ads lead actions (ADR 0032), so a spec starts from none. */
+export async function clearDemoLeadActions(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from brand_lead_actions where brand_id = $1", [DEMO_BRAND_ID])
+      .then(() => undefined),
+  );
+}
+
+export async function clearDemoPurchaseActions(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from brand_purchase_actions where brand_id = $1", [DEMO_BRAND_ID])
       .then(() => undefined),
   );
 }
@@ -113,7 +210,7 @@ export async function resetFixtureConnections(): Promise<void> {
       );
     }
     // One working login for both, so the page shows them as able to sync. It has no credentials:
-    // CSV isn't a platform the worker runs, so nothing ever reads them.
+    // no worker runs against the e2e database, so nothing ever reads them.
     const login = async (id: string, provider: string, identity: string) =>
       c.query(
         `insert into logins (workspace_id, id, provider, label, identity_key, status)
@@ -164,6 +261,21 @@ export const HEALTH_FIXTURES = {
     name: "E2E health fixture (desktop)",
   },
 } as const;
+
+/**
+ * Deletes the sync and backfill jobs waiting for one fixture connection. No worker runs against
+ * the e2e database, so a queued job would otherwise wait for ever.
+ */
+export async function clearWaitingSyncs(connectionId: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        "delete from pgboss.job where name = 'sync.connection' and singleton_key = $1 and state = 'created'",
+        [connectionId],
+      )
+      .then(() => undefined),
+  );
+}
 
 /** Adds one project's Health fixture if it isn't there, leaving it alone if it is. */
 export async function ensureHealthFixture(project: "phone" | "desktop"): Promise<void> {
@@ -224,6 +336,63 @@ export async function resetHealthFixture(project: "phone" | "desktop"): Promise<
 }
 
 /**
+ * A connection that's down, one per project, for the alerts spec: its only login needs signing in
+ * again. Out of reports, so it moves no number. Added for one test and removed after it, since it
+ * puts a banner on the demo brand's pages.
+ */
+export const ALERT_FIXTURES = {
+  phone: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70001",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70101",
+    name: "E2E alerts (phone)",
+  },
+  desktop: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70002",
+    loginId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2ea1e70102",
+    name: "E2E alerts (desktop)",
+  },
+} as const;
+
+export async function addAlertFixture(project: "phone" | "desktop"): Promise<void> {
+  const { id, loginId, name } = ALERT_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+       values ($1, $2, $3, 'csv', $4, $5, true, false)
+       on conflict (id) do update set enabled = true`,
+      [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, `e2e-alerts-${project}.csv`, name],
+    );
+    await c.query(
+      `insert into logins (workspace_id, id, provider, label, identity_key, status)
+       values ($1, $2, 'csv', 'E2E alerts login', $3, 'reauth_required')
+       on conflict (workspace_id, provider, identity_key) do update set status = 'reauth_required'`,
+      [DEMO_WORKSPACE_ID, loginId, `e2e-alerts-${project}`],
+    );
+    await c.query(
+      `insert into connection_logins (workspace_id, connection_id, login_id, provider, priority)
+       values ($1, $2, $3, 'csv', 0)
+       on conflict (workspace_id, connection_id, login_id) do nothing`,
+      [DEMO_WORKSPACE_ID, id, loginId],
+    );
+  });
+}
+
+export async function removeAlertFixture(project: "phone" | "desktop"): Promise<void> {
+  const { id, loginId } = ALERT_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query("delete from connections where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      id,
+    ]);
+    await c.query("delete from logins where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      loginId,
+    ]);
+  });
+}
+
+/**
  * The prefix of every platform app one spec file adds to the demo workspace in one Playwright
  * project, so spec files running at once never clear each other's apps.
  */
@@ -244,22 +413,6 @@ export async function deleteFixtureApps(spec: string, project: string): Promise<
 }
 
 /**
- * A Google Ads developer token added before Google retired them, as an old install would have it.
- * Its sealed value is a stand-in: nothing opens it.
- */
-export async function addRetiredToken(label: string): Promise<void> {
-  await inDemo((c) =>
-    c
-      .query(
-        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
-         values ($1, gen_random_uuid(), 'google-ads', $2, null, 'tv1.1.e2e-not-real')`,
-        [DEMO_WORKSPACE_ID, label],
-      )
-      .then(() => undefined),
-  );
-}
-
-/**
  * A connection for one project's spec to remove, with a row of synced data, out of reports so it
  * never moves a number another spec reads. Made again on each run.
  */
@@ -275,7 +428,7 @@ export async function addRemoveFixture(project: "phone" | "desktop"): Promise<vo
       `insert into connections
          (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
        values ($1, $2, $3, 'csv', $4, 'E2E removable file', false, false)
-       on conflict (id) do nothing`,
+       on conflict (id) do update set removed_at = null`,
       [DEMO_WORKSPACE_ID, id, DEMO_BRAND_ID, account],
     );
     await c.query(
@@ -286,6 +439,29 @@ export async function addRemoveFixture(project: "phone" | "desktop"): Promise<vo
       [DEMO_WORKSPACE_ID, id],
     );
   });
+}
+
+/**
+ * Whether the removable connection is still in use (not removed), and whether a purge job was
+ * queued for it. No worker runs in e2e, so the job's own work is tested in the worker's tests.
+ */
+export async function removeFixtureState(
+  project: "phone" | "desktop",
+): Promise<{ live: boolean; purgeQueued: boolean }> {
+  let state = { live: true, purgeQueued: false };
+  await inDemo(async (c) => {
+    const found = await c.query<{ live: boolean; queued: boolean }>(
+      `select exists (select 1 from connections where id = $1 and removed_at is null) as live,
+              exists (select 1 from pgboss.job
+                      where name = 'connection.purge' and singleton_key = $1::text) as queued`,
+      [REMOVE_FIXTURES[project].id],
+    );
+    state = {
+      live: found.rows[0]?.live ?? true,
+      purgeQueued: found.rows[0]?.queued ?? false,
+    };
+  });
+  return state;
 }
 
 /** How many rows the removable connection still has: itself plus its synced data. */
@@ -300,4 +476,279 @@ export async function removeFixtureRows(project: "phone" | "desktop"): Promise<n
     rows = Number(found.rows[0]?.n ?? 0);
   });
   return rows;
+}
+
+/**
+ * What the sheet spec uses in one project: the refresh token it pastes (the fake Google in
+ * lib/e2e-google.ts makes the login's identity from it) and the spreadsheet it links.
+ */
+export function sheetFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "");
+  return {
+    refreshToken: `sheets-${name}`,
+    identity: `e2e-sheets-${name}`,
+    spreadsheetId: `1E2eSheet${name}0000000000000000`,
+  };
+}
+
+/** Deletes the sheet connection and login one project's spec made, with their data. */
+export async function deleteFixtureSheets(project: string): Promise<void> {
+  const { identity, spreadsheetId } = sheetFixture(project);
+  await inDemo(async (c) => {
+    await c.query(
+      "delete from connections where workspace_id = $1 and provider = 'sheets' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, spreadsheetId],
+    );
+    await c.query(
+      "delete from logins where workspace_id = $1 and provider = 'sheets' and identity_key = $2",
+      [DEMO_WORKSPACE_ID, identity],
+    );
+  });
+}
+
+/** The file link one project's CSV spec connects, on the fake file host in lib/e2e-google.ts. */
+export function csvFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "");
+  return {
+    folder: `https://files.e2e.example/${name}/`,
+    link: `https://files.e2e.example/${name}/kosten.csv`,
+    authorization: `Bearer e2e-csv-${name}`,
+  };
+}
+
+/** Deletes the CSV connection one project's spec made, its login, and their data. */
+export async function deleteFixtureFiles(project: string): Promise<void> {
+  const { folder } = csvFixture(project);
+  await inDemo(async (c) => {
+    const mine = await c.query<{ id: string }>(
+      "select id from connections where workspace_id = $1 and provider = 'csv' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, folder],
+    );
+    const ids = mine.rows.map((r) => r.id);
+    await c.query(
+      `delete from logins where workspace_id = $1 and provider = 'csv'
+         and id in (select login_id from connection_logins where connection_id = any($2))`,
+      [DEMO_WORKSPACE_ID, ids],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      ids,
+    ]);
+  });
+}
+
+/**
+ * Removes the demo brand's connections to the fake Meta ad accounts (e2e/fake-meta.mjs) that the
+ * account-picker spec connected, by account. The logins stay: both projects share them.
+ */
+export async function deleteFakeMetaConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'meta-ads'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+export async function deleteFakeTikTokConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'tiktok-ads'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+export async function deleteFakeLinkedInConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'linkedin-ads'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+/** Removes the Choozle connections a run made to the fake API's accounts. */
+export async function deleteFakeChoozleConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'choozle'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Removes the demo brand's connections to the fake Merchant Center accounts (e2e/fake-merchant.mjs)
+ * that the Merchant Center spec connected, by account. The login stays: both projects share it.
+ */
+export async function deleteFakeMerchantConnections(accounts: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'merchant-center'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, accounts],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Removes the demo brand's connections to the fake YouTube channels (e2e/fake-youtube.mjs) that the
+ * YouTube spec connected, by channel. The logins stay.
+ */
+export async function deleteFakeYoutubeConnections(channels: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connections
+         where workspace_id = $1 and brand_id = $2 and provider = 'youtube'
+           and external_account_id = any($3)`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, channels],
+      )
+      .then(() => undefined),
+  );
+}
+
+/**
+ * Removes the demo brand's connection to a fake HubSpot portal (e2e/fake-hubspot.mjs) and returns
+ * the zone it was saved with, if there was one. The login stays, as the Meta spec's do.
+ */
+export async function deleteFakeHubSpotConnection(portalId: string): Promise<string | null> {
+  let zone: string | null = null;
+  await inDemo(async (c) => {
+    const found = await c.query<{ account_time_zone: string | null }>(
+      `delete from connections
+       where workspace_id = $1 and brand_id = $2 and provider = 'hubspot'
+         and external_account_id = $3
+       returning account_time_zone`,
+      [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, portalId],
+    );
+    zone = found.rows[0]?.account_time_zone ?? null;
+  });
+  return zone;
+}
+
+/**
+ * Two CSV files per project that share a custom metric (ADR 0015), so their cards say what each
+ * feeds and what it's summed with. Paused and never synced, so they hold nothing back; in reports,
+ * but custom metrics feed no dashboard number. Made again on each run.
+ */
+export const FEEDS_FIXTURES = {
+  phone: {
+    a: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0121", name: "E2E phone offline.csv" },
+    b: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0122", name: "E2E phone agency.csv" },
+    metric: "e2e_phone_spend",
+    only: "e2e_phone_calls",
+  },
+  desktop: {
+    a: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0123", name: "E2E desktop offline.csv" },
+    b: { id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0124", name: "E2E desktop agency.csv" },
+    metric: "e2e_desktop_spend",
+    only: "e2e_desktop_calls",
+  },
+} as const;
+
+export async function addFeedsFixture(project: "phone" | "desktop"): Promise<void> {
+  await removeFeedsFixture(project);
+  const { a, b, metric, only } = FEEDS_FIXTURES[project];
+  await inDemo(async (c) => {
+    for (const conn of [a, b]) {
+      await c.query(
+        `insert into connections
+           (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports)
+         values ($1, $2, $3, 'csv', $4, $5, false, true)`,
+        [
+          DEMO_WORKSPACE_ID,
+          conn.id,
+          DEMO_BRAND_ID,
+          `https://files.e2e.example/feeds/${conn.id}.csv`,
+          conn.name,
+        ],
+      );
+    }
+    await c.query(
+      "select ensure_month_partitions('wh.custom_daily'::regclass, '2026-11-01', '2026-11-30')",
+    );
+    const rows: [string, string, string][] = [
+      [a.id, metric, "Spend ($)"],
+      [b.id, metric, "spend"],
+      [a.id, only, "Calls"],
+    ];
+    for (const [id, key, label] of rows) {
+      await c.query(
+        `insert into wh.custom_daily
+           (workspace_id, connection_id, date, dims_key, metric, label, source_tz, value, run_id)
+         values ($1, $2, '2026-11-20', '', $3, $4, 'UTC', 10, gen_random_uuid())`,
+        [DEMO_WORKSPACE_ID, id, key, label],
+      );
+    }
+  });
+}
+
+export async function removeFeedsFixture(project: "phone" | "desktop"): Promise<void> {
+  const { a, b } = FEEDS_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      "delete from wh.custom_daily where workspace_id = $1 and connection_id = any($2)",
+      [DEMO_WORKSPACE_ID, [a.id, b.id]],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      [a.id, b.id],
+    ]);
+  });
+}
+
+/**
+ * A brand-level share link as an earlier version made it (ADR 0020's `brand_report` or
+ * `brand_overview`), written straight to the table: the app no longer offers them, but links already
+ * sent keep opening until they're revoked. Returns its path, `/r/<token>`. Its sealed copy is a
+ * placeholder, since opening a link never reads it.
+ */
+export async function seedBrandLink(
+  kind: "brand_report" | "brand_overview",
+  controls: Record<string, unknown>,
+  label: string,
+): Promise<string> {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const linkId = [...randomBytes(16)].map((b) => alphabet[b % 36]).join("");
+  const secret = randomBytes(32).toString("base64url");
+  await inDemo((c) =>
+    c
+      .query(
+        // Made by the e2e user, a member of the demo workspace, so it's theirs to see and revoke.
+        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
+        [
+          DEMO_WORKSPACE_ID,
+          linkId,
+          DEMO_BRAND_ID,
+          kind,
+          JSON.stringify(controls),
+          label,
+          createHash("sha256").update(secret).digest("hex"),
+          "e2e-owner@example.com",
+        ],
+      )
+      .then(() => undefined),
+  );
+  return `/r/${linkId}_${secret}`;
 }

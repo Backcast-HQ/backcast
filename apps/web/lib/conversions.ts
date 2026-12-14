@@ -9,8 +9,8 @@ export function formatCount(value: string | number, locale?: string): string {
 
 const CATEGORY_WORDS: Readonly<Record<string, string>> = {
   DEFAULT: "Other",
-  UNKNOWN: "Uncategorised",
-  UNSPECIFIED: "Uncategorised",
+  UNKNOWN: "Uncategorized",
+  UNSPECIFIED: "Uncategorized",
   PHONE_CALL_LEAD: "Phone call lead",
   SUBSCRIBE_PAID: "Paid subscription",
 };
@@ -24,7 +24,7 @@ export function categoryLabel(category: string): string {
 }
 
 /** A category the platform left unset, worth flagging: nothing can count it by type. */
-export const isUncategorised = (category: string) => categoryLabel(category) === "Uncategorised";
+export const isUncategorised = (category: string) => categoryLabel(category) === "Uncategorized";
 
 // Meta's source prefixes on one standard event: the pixel, the app, offline uploads, on-Meta
 // checkouts, and `omni_`, Meta's deduplicated total across all of them.
@@ -162,4 +162,105 @@ export function reconciliation(
         text: `${reports} These actions account for only ${n(total)}: ${n(-gap)} are unaccounted for.`,
         flagged: true,
       };
+}
+
+/** A chosen purchase action, as the form and the database name it. */
+export interface ChosenAction {
+  connectionId: string;
+  actionId: string;
+}
+
+/** One checkbox's value: the connection, then the action, which may hold any character. */
+export const actionKey = (a: ChosenAction) => `${a.connectionId}:${a.actionId}`;
+
+function fromKey(key: string): ChosenAction | null {
+  const at = key.indexOf(":");
+  if (at < 1 || at === key.length - 1) return null;
+  return { connectionId: key.slice(0, at), actionId: key.slice(at + 1) };
+}
+
+/**
+ * The brand's new purchase actions from the form: what was ticked, plus what was saved and not
+ * on the page (an action with no conversions in the month shown keeps its place). Null when a
+ * value isn't one the page could have sent.
+ */
+export function nextPurchaseActions(
+  ticked: readonly string[],
+  shown: readonly string[],
+  saved: readonly ChosenAction[],
+): ChosenAction[] | null {
+  const onPage = new Set(shown);
+  const out = new Map<string, ChosenAction>();
+  for (const a of saved) if (!onPage.has(actionKey(a))) out.set(actionKey(a), a);
+  for (const key of ticked) {
+    const a = fromKey(key);
+    if (!a) return null;
+    out.set(key, a);
+  }
+  return [...out.values()];
+}
+
+export interface DoubleCount {
+  /** For people: what overlaps and what to do. */
+  text: string;
+  /** Certain (two views of one Meta event) or possible (it depends on a rule Backcast can't see). */
+  certain: boolean;
+}
+
+/**
+ * Chosen purchase actions that count the same purchases twice, per account:
+ *
+ * - Meta: two types of one standard event (the pixel's purchases and Meta's deduplicated total
+ *   are the same purchases), certainly; a custom conversion beside any other chosen type, possibly,
+ *   since it's a slice of one pixel event and only Meta's rule says which.
+ * - Google: two Purchase actions, possibly, since one is often the same purchases imported from
+ *   Google Analytics or tracked by a second tag.
+ */
+export function doubleCounts(
+  sources: readonly ConversionSource[],
+  chosen: readonly ChosenAction[],
+): DoubleCount[] {
+  const picked = new Set(chosen.map(actionKey));
+  const out: DoubleCount[] = [];
+  const list = (names: string[]) =>
+    names.length > 2
+      ? `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`
+      : names.join(" and ");
+  for (const source of sources) {
+    const lines = source.actions.filter((l) =>
+      picked.has(actionKey({ connectionId: source.connectionId, actionId: l.actionId })),
+    );
+    if (source.provider === "meta-ads") {
+      const byEvent = new Map<string, string[]>();
+      const custom: string[] = [];
+      for (const l of lines) {
+        const a = metaAction(l.actionId);
+        if (a.event === null) custom.push(actionLabel(source, l));
+        else byEvent.set(a.event, [...(byEvent.get(a.event) ?? []), actionLabel(source, l)]);
+      }
+      for (const [event, names] of byEvent) {
+        if (names.length < 2) continue;
+        out.push({
+          certain: true,
+          text: `${list(names)} are the same ${event.replaceAll("_", " ")} conversions, seen by different sources, so together they count each one more than once. Keep one: the "all sources" type counts each once.`,
+        });
+      }
+      if (custom.length > 0 && lines.length > 1) {
+        const many = custom.length > 1;
+        out.push({
+          certain: false,
+          text: `${list(custom)} ${many ? "are slices" : "is a slice"} of one pixel event. If ${many ? "they're" : "it's"} built on another chosen type, those purchases count twice. The custom conversion's rule in Meta's Events Manager says which event it's built on.`,
+        });
+      }
+    } else if (source.provider === "google-ads") {
+      const purchases = lines.filter((l) => l.category === "PURCHASE");
+      if (purchases.length > 1) {
+        out.push({
+          certain: false,
+          text: `${list(purchases.map((l) => actionLabel(source, l)))} are all Purchase actions on one Google Ads account. If one is the same purchases imported from Google Analytics or tracked by a second tag, they count twice. Keep the one the account uses as primary.`,
+        });
+      }
+    }
+  }
+  return out;
 }

@@ -8,6 +8,8 @@
   or efforts and are internal or client-visible. 0011 holds those tables' columns.
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0014](0014-custom-dimensions.md): custom dimensions have no stored `overridden`
+  flag; a brand's field overrides the template of its key, and reset deletes it.
 - Date: 2026-12-07
 
 ## Context
@@ -64,7 +66,8 @@ Manual values (a metric no connector supplies) are stored at daily or monthly gr
 - A client has one reporting time zone and one reporting currency. Dashboards, targets and pacing
   use them. Warehouse facts keep their source zone and currency (ADR 0002).
 - Each connection records its account's time zone and currency, so a non-USD or out-of-zone
-  account is visible in the UI and in query warnings.
+  account is visible in the UI and, for currency, in query warnings. A platform's day counts as
+  the brand's day of the same date, said on the connection, not in query warnings (ADR 0028).
 - "Today" is always computed in the client's reporting zone. There is no global agency zone.
 
 ## Consequences

@@ -185,6 +185,19 @@ describe.runIf(adminUrl)("systemDatabase.dueSyncs", () => {
     expect(await due(1, 1)).toHaveLength(1);
   });
 
+  it("names each workspace's slug, and leaves out workspaces it's told to skip", async () => {
+    const found = await due(2);
+    expect(found.find((d) => d.workspaceId === A)?.workspaceSlug).toBe(`w${A.slice(0, 8)}`);
+    const skipping = await system.dueSyncs({
+      providers: ["google-ads"],
+      everyMinutes: 60,
+      perWorkspace: 2,
+      limit: 100,
+      skipWorkspaces: [A],
+    });
+    expect(skipping.map((d) => d.workspaceId)).toEqual([B, B]);
+  });
+
   it("finds nothing for providers the worker can't run", async () => {
     expect(
       await system.dueSyncs({ providers: [], everyMinutes: 60, perWorkspace: 5, limit: 5 }),

@@ -1,16 +1,17 @@
 "use client";
 
-import { Alert, Button } from "@backcast/ui";
+import { Alert, Button, Select } from "@backcast/ui";
 import { useActionState, useEffect, useRef } from "react";
 import { changeEfforts } from "../app/(app)/w/[slug]/b/[brandId]/efforts/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /** The id of the bulk form; each row's tick box joins it through its `form` attribute. */
 export const BULK_FORM = "effort-bulk";
 
 /**
  * What to do with the ticked efforts: assign them to an engagement (or to none), or archive or
- * restore them. A server action, so it works without JavaScript; with it, the result shows in place.
+ * restore them. A server action, so it works without JavaScript; with it, success is a toast.
  */
 export function EffortBulkBar({
   slug,
@@ -28,6 +29,8 @@ export function EffortBulkBar({
   assignTo?: string;
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(changeEfforts, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     // A refused change: tick what was ticked again (React's form reset cleared it).
@@ -49,6 +52,7 @@ export function EffortBulkBar({
   };
   return (
     <form
+      ref={form}
       id={BULK_FORM}
       action={action}
       aria-label="Change the ticked efforts"
@@ -61,13 +65,7 @@ export function EffortBulkBar({
           <label htmlFor="bulk-engagement" className="text-xs text-text-2">
             Assign the ticked efforts to
           </label>
-          <select
-            id="bulk-engagement"
-            ref={select}
-            name="engagement"
-            defaultValue={assignTo}
-            className="h-10 w-full min-w-0 rounded-md border border-border-strong bg-surface px-3 text-sm text-text"
-          >
+          <Select id="bulk-engagement" ref={select} name="engagement" defaultValue={assignTo}>
             <option value="">Pick an engagement</option>
             {engagements.map((e) => (
               <option key={e.id} value={e.id}>
@@ -75,7 +73,7 @@ export function EffortBulkBar({
               </option>
             ))}
             <option value="none">No engagement</option>
-          </select>
+          </Select>
         </div>
         <Button type="submit" name="intent" value="assign" disabled={pending}>
           Assign
@@ -97,9 +95,6 @@ export function EffortBulkBar({
         <Button size="sm" variant="ghost" onClick={() => tickAll(false)}>
           Clear ticks
         </Button>
-        <p aria-live="polite" className="px-2 text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {engagements.length === 0 ? (
         <p className="text-xs text-muted">

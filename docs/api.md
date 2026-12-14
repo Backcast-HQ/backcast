@@ -42,13 +42,23 @@ one brand only ever returns shared targets.
 | `revenue_basis` | no       | `net` (default): net sales, after discounts with returns netted. `gross`: Shopify's gross sales, before discounts and returns. For whole-store revenue and every rate built on it. Rejected with `revenue_scope: attributed`, since an ad platform's value has no basis to choose |
 | `compare`       | no       | `previous_period` or `previous_year`                                                                                                                                                                                                                                              |
 | `targets`       | no       | `true` to also return the targets set for these metrics (see below)                                                                                                                                                                                                               |
+| `group_by`      | no       | A custom dimension's key (ADR 0014): each period gets a row per value, with `dimensions: { <key>: value }`. Null is "(not set)", and comes last                                                                                                                                   |
+| `filter`        | no       | `{ "dimension": <key>, "values": [...] }`: count only campaigns whose dimension has one of the values (`null` for none)                                                                                                                                                           |
+
+Custom dimensions read campaigns, so `group_by` and `filter` split only metrics read per
+campaign: spend, impressions, clicks and their rates. Others answer null with a
+`not_by_dimension` warning. Rates are a ratio of sums within each group. A group with no rows on
+a day its source reported is 0 that day. With `compare`, both `rows` and `compare_rows` list
+every group either side has, so `compare_rows[i]` still matches `rows[i]`; a group one side
+doesn't have is null there. An unknown or turned-off key is a 400.
 
 ## The response
 
 - **`rows`:** one row per period. Values are decimal strings, never JSON numbers. A value is
   null where there's no data, or where a rate's denominator is zero.
-- **`compare_rows`:** present when `compare` is set. `compare_rows[i]` compares with `rows[i]`
-  and covers as many days.
+- **`compare_rows`:** present when `compare` is set. `compare_rows[i]` compares with `rows[i]`.
+  A range of whole calendar months compares with whole months (ADR 0009, amended); any other
+  range with as many days.
 - **`targets`:** present when `targets` is set. The targets for the asked metrics on the
   brand's active engagements and efforts (an effort in an archived engagement isn't active) that
   run during the asked days, set on the same revenue scope and basis as the query or on none. Each carries its
@@ -57,7 +67,15 @@ one brand only ever returns shared targets.
   force). Values are decimal strings.
 - **`meta`:** the `currency`, the `time_zone`, `complete_through`, `compare_range`, and
   `warnings` and `compare_warnings` for things like a metric that isn't bound yet, a missing
-  exchange rate or a time-zone mismatch.
+  exchange rate, a time-zone mismatch, or attributed purchases added up across ad platforms that
+  each credit themselves (`attribution_overlap`, ADR 0016), or a custom metric summed over rows
+  from more than one connection (`custom_metric_mixed_sources`, naming the metric and the
+  connections: custom metrics have no unit yet, so their currencies or units may differ), or a
+  count a platform rounds (`rounded_count`, naming the platforms: YouTube's subscriber count,
+  ADR 0022).
+- **`meta.custom_metrics`:** present when `metrics` names `custom.` keys (ADR 0015): each one, in
+  the request's order, with the connections in reports that have loaded rows for it on any day
+  (`id`, `name`, and the column's `header` there). An empty list means no sheet has that column.
 - **`complete_through`** is the last day reported. It's never later than yesterday in the
   brand's zone, nor later than the oldest day that the syncs feeding the answer have made
   complete. A connection that's out of reports or disabled doesn't hold the brand back, and
