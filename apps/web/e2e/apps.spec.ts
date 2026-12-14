@@ -67,6 +67,15 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       clientId: `e2e-linkedin-${p}-${theme}`,
       secret,
     });
+    // A Microsoft app takes its developer token too, sealed with the secret.
+    const developerToken = `e2e-only-token-${p}-${theme}`;
+    await addPlatformApp(page, "Microsoft app", {
+      label: label(p, `microsoft ${theme}`),
+      clientId: `e2e-microsoft-${p}-${theme}`,
+      secret,
+      developerToken,
+    });
+    expect(await page.content()).not.toContain(developerToken);
     // Any number of Google clients, at the workspace level.
     await addPlatformApp(page, "Google client", {
       label: label(p, `google ${theme}`),
@@ -155,7 +164,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
         .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube$/),
     ).toBeVisible();
     const ways = page.getByRole("region", { name: "How each connector connects" });
-    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(14);
+    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(15);
     const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
     await expect(meta).toHaveCount(2);
     await expect(meta.first()).toContainText("One Meta app for every brand");

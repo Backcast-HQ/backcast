@@ -199,8 +199,14 @@ export const APPS_PAGE = "/w/demo/settings/apps";
 export async function addPlatformApp(
   page: Page,
   noun:
-    "Google client" | "Shopify app" | "Meta app" | "TikTok app" | "LinkedIn app" | "Klaviyo app",
-  app: { label: string; clientId: string; secret: string },
+    | "Google client"
+    | "Shopify app"
+    | "Meta app"
+    | "TikTok app"
+    | "LinkedIn app"
+    | "Klaviyo app"
+    | "Microsoft app",
+  app: { label: string; clientId: string; secret: string; developerToken?: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
   // The form opens in a dialog from its platform's card.
@@ -210,8 +216,13 @@ export async function addPlatformApp(
   const appId = noun === "Meta app" || noun === "TikTok app";
   const secretLabel =
     noun === "Meta app" ? "App secret" : noun === "TikTok app" ? "Secret" : "Client secret";
-  await form.getByLabel(appId ? "App ID" : "Client ID").fill(app.clientId);
+  const clientIdLabel =
+    noun === "Microsoft app" ? "Application (client) ID" : appId ? "App ID" : "Client ID";
+  await form.getByLabel(clientIdLabel).fill(app.clientId);
   await form.getByLabel(secretLabel, { exact: true }).fill(app.secret);
+  if (app.developerToken !== undefined) {
+    await form.getByLabel("Developer token").fill(app.developerToken);
+  }
   await form.getByRole("button", { name: `Add ${noun}` }).click();
   // Added: the dialog closes and says so.
   await expect(page.getByRole("dialog")).toHaveCount(0);

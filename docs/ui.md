@@ -667,7 +667,7 @@ sentences and syncs are queued jobs.
 ## Apps
 
 `/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps; two columns
+apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps, Microsoft apps; two columns
 from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or
@@ -679,6 +679,9 @@ server actions check the role on every call and validate with `lib/platform-app-
 - A Shopify app's card shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
 - Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
+- A Microsoft app's dialogs also take its Microsoft Advertising developer token, sealed with the
+  client secret as one value (`lib/platform-app-forms.ts`). Editing replaces both together or
+  neither.
 - Each card names the connectors its apps serve, and the page ends with **How each connector
   connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
   pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where

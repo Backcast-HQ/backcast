@@ -1,7 +1,12 @@
 "use server";
 
 import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
-import { addPlatformApp, removePlatformApp, updatePlatformApp } from "@backcast/db";
+import {
+  addPlatformApp,
+  listPlatformApps,
+  removePlatformApp,
+  updatePlatformApp,
+} from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { getVault } from "../../../../../../lib/db.ts";
@@ -11,6 +16,7 @@ import {
   EditAppForm,
   NewAppForm,
   RemoveAppForm,
+  sealedSecret,
   type AppField,
 } from "../../../../../../lib/platform-app-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
@@ -47,7 +53,7 @@ export const addApp = workspaceAction(
       if (field === "slug" || field === "kind" || field === undefined) notFound();
       return { error: issue?.message ?? "Check the form.", field: field as AppField, ...typed() };
     }
-    const { slug, kind, label, clientId, secret } = parsed.data;
+    const { slug, kind, label, clientId, secret, developerToken } = parsed.data;
     const ctx = await requireWorkspace(slug);
     const result = await inWorkspace(ctx, async (tx, role) => {
       if (!canManageApps(role)) return "forbidden" as const;
@@ -55,7 +61,7 @@ export const addApp = workspaceAction(
         kind,
         label,
         clientId,
-        secret,
+        secret: sealedSecret({ kind, secret, developerToken }),
         createdBy: ctx.user.id,
       });
     });
@@ -89,7 +95,7 @@ export const editApp = workspaceAction(
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const field = issue?.path[0];
-      if (field !== "label" && field !== "secret") notFound();
+      if (field !== "label" && field !== "secret" && field !== "developerToken") notFound();
       const label = form.get("label");
       return {
         error: issue?.message ?? "Check the form.",
@@ -97,14 +103,33 @@ export const editApp = workspaceAction(
         ...(typeof label === "string" ? { label } : {}),
       };
     }
-    const { slug, appId, label, secret } = parsed.data;
+    const { slug, appId, label, secret, developerToken } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const outcome = await inWorkspace(ctx, async (tx, role) =>
-      canManageApps(role)
-        ? updatePlatformApp(tx, getVault(), appId, { label, secret })
-        : ("forbidden" as const),
-    );
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageApps(role)) return "forbidden" as const;
+      const kind = (await listPlatformApps(tx)).find((a) => a.id === appId)?.kind;
+      if (kind === undefined) return false;
+      const token = APP_KINDS[kind].token;
+      // Microsoft's client secret and developer token are sealed as one: both, or neither.
+      if (token && (secret === undefined) !== (developerToken === undefined)) {
+        return secret === undefined ? ("secret" as const) : ("developerToken" as const);
+      }
+      return updatePlatformApp(tx, getVault(), appId, {
+        label,
+        secret:
+          secret === undefined
+            ? undefined
+            : sealedSecret({ kind, secret, developerToken: developerToken ?? "" }),
+      });
+    });
     if (outcome === "forbidden") return { error: "Only owners and admins can change apps." };
+    if (outcome === "secret" || outcome === "developerToken") {
+      return {
+        error: "Enter a new client secret and developer token together, or leave both blank.",
+        field: outcome,
+        label,
+      };
+    }
     if (!outcome) notFound();
     revalidatePath(`/w/${slug}/settings/apps`);
     return { saved: label };

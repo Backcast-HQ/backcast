@@ -10,6 +10,7 @@ import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
+import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
@@ -166,6 +167,40 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Ad account ID",
       help: "The number shown beside the account's name in Campaign Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "microsoft-ads",
+    name: "Microsoft Advertising",
+    connector: as(microsoftAds),
+    pasteHelp:
+      "Use your Microsoft app's client ID and secret, your Microsoft Advertising developer token, and a refresh token granted to the app with the msads.manage and offline_access scopes.",
+    fields: [
+      { name: "clientId", label: "Application (client) ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "developerToken",
+        label: "Developer token",
+        secret: true,
+        help: "From the Microsoft Advertising Developer Portal, under Account.",
+      },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. Microsoft replaces it on every refresh, so Backcast keeps the newest.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ accountId: a.id, ...(a.parentId ? { customerId: a.parentId } : {}) }),
+    emptyHelp:
+      "Microsoft lists the accounts the signed-in user can open in Microsoft Advertising, directly or through a manager account. Under Settings → Account access, invite them to the account (Viewer is enough), or type the account ID.",
+    zoneHelp:
+      "In Microsoft Advertising, open Settings → Account settings and change the account's time zone.",
+    typedId: {
+      label: "Account ID",
+      help: "The account's ID, digits only: the aid= value in Microsoft Advertising's address bar, not the account number.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },

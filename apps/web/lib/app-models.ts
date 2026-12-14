@@ -140,6 +140,25 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "microsoft-ads",
+    name: "Microsoft Advertising",
+    models: [
+      {
+        kind: "agency-app",
+        app: "microsoft",
+        title: "One Microsoft app for every brand",
+        guidance:
+          "Register an app with the Microsoft identity platform and add it under Apps once, with your agency's Microsoft Advertising developer token, then sign in as a user who can open each brand's accounts, best through your manager account.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret and your developer token with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
     provider: "shopify",
     name: "Shopify",
     models: [

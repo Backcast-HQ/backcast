@@ -1,6 +1,12 @@
 // The Apps forms' rules: every app has a client ID, and Google Ads developer tokens are gone.
 import { describe, expect, it } from "vitest";
-import { APP_KINDS, KIND_ORDER, NewAppForm } from "../lib/platform-app-forms.ts";
+import {
+  APP_KINDS,
+  KIND_ORDER,
+  NewAppForm,
+  readMicrosoftAppSecret,
+  sealedSecret,
+} from "../lib/platform-app-forms.ts";
 
 const form = { slug: "demo", label: "Agency client", secret: "e2e-only-secret" };
 
@@ -32,5 +38,35 @@ describe("adding an app", () => {
     expect(APP_KINDS.google.helpLink?.href).toBe(
       "https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
     );
+  });
+});
+
+describe("Microsoft apps", () => {
+  const microsoft = {
+    ...form,
+    kind: "microsoft",
+    clientId: "00000000-0000-4000-8000-00000000c11e",
+  };
+
+  it("need a developer token beside the client secret", () => {
+    const missing = NewAppForm.safeParse(microsoft);
+    expect(missing.error?.issues[0]).toMatchObject({
+      path: ["developerToken"],
+      message: "Enter the developer token.",
+    });
+    expect(KIND_ORDER).toContain("microsoft");
+    // Other kinds ignore it.
+    expect(NewAppForm.safeParse({ ...form, kind: "meta", clientId: "1" }).success).toBe(true);
+  });
+
+  it("seal the client secret and developer token as one, and open them again", () => {
+    const parsed = NewAppForm.parse({ ...microsoft, developerToken: " token-not-real " });
+    const sealed = sealedSecret(parsed);
+    expect(readMicrosoftAppSecret(sealed)).toEqual({
+      clientSecret: "e2e-only-secret",
+      developerToken: "token-not-real",
+    });
+    expect(readMicrosoftAppSecret("just-a-secret")).toBeNull();
+    expect(sealedSecret({ kind: "meta", secret: "s", developerToken: "" })).toBe("s");
   });
 });

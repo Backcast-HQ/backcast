@@ -1,0 +1,97 @@
+---
+title: Microsoft Advertising
+description: Search and Shopping campaigns from Microsoft Advertising (Bing), per day, by ad group, keyword and search term, and how to set up the Microsoft app people sign in through.
+---
+
+The Microsoft Advertising connector reads each account's campaigns from the Microsoft Advertising
+API (v13, REST), per day, through its Reporting service. It only reads: it never changes a
+campaign, a budget, a bid or a keyword.
+
+## What it loads
+
+| Stream                       | What it holds                                                                                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_performance_daily` | Each campaign's impressions, clicks, spend, conversions and revenue, with its name, status and type (Search, Shopping, Performance Max).                  |
+| `conversion_goal_daily`      | Each campaign's conversions and revenue per conversion goal, with the goal's name, type and category.                                                     |
+| `ad_group_daily`             | Each ad group's impressions, clicks, spend, conversions and revenue, with its name, status and type.                                                      |
+| `keyword_daily`              | Each keyword's impressions, clicks, spend, conversions and revenue, with its text, match type and status.                                                 |
+| `search_term_daily`          | What people searched, with the match type that served the ad, per ad group: the top 200 terms by spend and by impressions, the rest as one `(other)` row. |
+
+- **Conversions.** A campaign's **conversions** and **revenue** are Microsoft's own: the goals
+  counted in conversions, as Microsoft Advertising's **Conv.** column shows them. **All
+  conversions** and **all revenue** count every goal, including goals excluded from bidding.
+  Each goal's own rows count it whether or not it's excluded, so never add them to the campaign
+  totals.
+- **Goal categories.** Each goal keeps its category from Microsoft Advertising (Purchase, Add to
+  cart, Submit lead form and so on), named as Backcast names Google's conversion actions. A goal
+  whose category Backcast can't read is **Other**.
+- **Kept per source.** Microsoft Advertising's numbers land in the same warehouse tables as the
+  other ad platforms', marked as Microsoft's, and are never combined with another platform's
+  into one metric or total by Backcast. Reading them through metrics and reports comes with the
+  per-source metrics planned in ADR 0042; until then they're in the warehouse and in raw.
+- **View-through conversions** are kept as Microsoft sent them, fractional, in raw only.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+  Search terms go back 13 months.
+- **How often.** Campaign totals and conversion goals about once an hour. Ad groups and keywords
+  every 6 hours. Search terms once a day, a week at a time.
+- **What each read covers.** The last 30 days, Microsoft's default conversion window, so
+  conversions it credits to past days land on the right day.
+- **Time zone and currency.** The account's own. Microsoft names time zones its own way
+  (`CentralTimeUSCanada`); Backcast records the matching IANA zone (`America/Chicago`) on the
+  connection. Amounts are exact, in the account's currency.
+- **Reports.** Each read asks Microsoft to build a report, waits for it (usually seconds, at most
+  15 minutes) and downloads it. When Microsoft says too many reports are being built at once, or
+  too many calls were made in a minute, the read waits and tries again.
+
+## Before you start
+
+You need:
+
+- **A Microsoft Advertising user who can open the accounts**, directly or through a manager
+  account. Any role that can view reports is enough. Backcast lists every account the user can
+  reach.
+- **A developer token** from your agency's Microsoft Advertising account. A universal token, the
+  default, works with any user's sign-in. Request it in the
+  [Developer Portal](https://ads.microsoft.com/cc/Settings/DevSettings) as a Super Admin.
+- **A Microsoft app**, registered with the Microsoft identity platform and added under **Apps**
+  with that developer token. One app serves every brand.
+
+## Set up a Microsoft app
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations**
+   and select **New registration**.
+2. For **Supported account types**, choose **Accounts in any organizational directory and
+   personal Microsoft accounts**: Microsoft Advertising users sign in with either.
+3. Under **Redirect URI**, choose **Web** and enter
+   `https://<your-host>/api/connect/callback/microsoft`, copied from the Microsoft card on Apps.
+4. After it's created, copy the **Application (client) ID**. Under **Certificates & secrets**, add
+   a **client secret** and copy its value.
+5. In Backcast, open **Apps**, select **Add a Microsoft app**, and enter the client ID, the client
+   secret and your developer token.
+
+The sign-in asks for `https://ads.microsoft.com/msads.manage`, Microsoft Advertising's only
+permission, and `offline_access` for a refresh token
+([Microsoft Advertising OAuth](https://learn.microsoft.com/en-us/advertising/guides/authentication-oauth-consent)).
+Microsoft has no read-only permission; Backcast only reads.
+
+## Connect an account
+
+On the brand's **Connections**, choose **Microsoft Advertising** and **Sign in with Microsoft**.
+Pick the account from the list, or type its **account ID**: the `aid=` value in Microsoft
+Advertising's address bar, not the account number shown beside its name.
+
+You can also paste a login: the app's client ID and secret, the developer token, and a refresh
+token granted to the app. Microsoft replaces the refresh token each time it's used, so Backcast
+keeps the newest one.
+
+## When it stops working
+
+- **"Sign in again"**: Microsoft refused the login's refresh token. It expires after 90 days
+  unused, or when the user's password changes. Sign in again as the same user.
+- **The account isn't listed**: the signed-in user can't open it. Invite them to the account in
+  Microsoft Advertising, or sign in as someone who can.
+- **A new client secret**: edit the app under **Apps**, enter the new secret and the developer
+  token together, and sign in again. Each login keeps its own copy of both.

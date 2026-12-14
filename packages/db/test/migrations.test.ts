@@ -618,6 +618,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  // Before 0069's and 0037's tests, whose downs and ups put back their own lists of kinds.
+  it("0077 takes Microsoft apps, and its down removes them", async () => {
+    const ws = "00000000-0000-4000-8000-000000000077";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0077')", [ws]);
+    const add = (kind: string, clientId: string) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    const kinds = async () =>
+      (
+        await c.query<{ kind: string }>(
+          "select kind from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows.map((r) => r.kind);
+    await add("microsoft", "00000000-0000-4000-8000-00000000c11e");
+    await add("klaviyo", "klaviyo-client-77");
+    const migration = loadMigrations().find((m) => m.id === "0077_microsoft_apps");
+    if (!migration) throw new Error("0077_microsoft_apps is missing");
+    await c.query(migration.down);
+    // The apps go; every other kind stays allowed.
+    expect(await kinds()).toEqual(["klaviyo"]);
+    await expect(add("microsoft", "other-client")).rejects.toThrow(/platform_apps_kind_check/);
+    await add("hubspot", "hubspot-client-77");
+    await c.query(migration.up);
+    await add("microsoft", "other-client");
+    expect(await kinds()).toEqual(["hubspot", "klaviyo", "microsoft"]);
+    await expect(add("google-ads", "x")).rejects.toThrow(/platform_apps_kind_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+  });
+
   it("0075 adds deletion to workspaces and the tombstone table, and its down drops both", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

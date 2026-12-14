@@ -33,6 +33,9 @@ const ENV = {
   LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
+  MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
+  MICROSOFT_CLIENT_SECRET: "microsoft-secret-not-real",
+  MICROSOFT_DEVELOPER_TOKEN: "developer-token-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -57,10 +60,12 @@ const appFor = (provider: string): SignInApp => {
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
+    microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
     clientSecret: creds[1],
+    ...(spec.family === "microsoft" ? { developerToken: ENV.MICROSOFT_DEVELOPER_TOKEN } : {}),
     ...spec,
     appId: null,
   };
@@ -115,6 +120,28 @@ describe("oauth apps", () => {
       state: "st",
       redirect_uri: "https://t.example/cb",
     });
+  });
+
+  it("asks Microsoft for its Ads scope and a refresh token, through the common tenant", () => {
+    const url = authorizeUrl(
+      "microsoft-ads",
+      appFor("microsoft-ads"),
+      "https://t.example/cb",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe(
+      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.MICROSOFT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      response_mode: "query",
+      scope: "https://ads.microsoft.com/msads.manage offline_access",
+      prompt: "select_account",
+    });
+    expect(OAUTH_PROVIDERS["microsoft-ads"]?.fullAccessReason).toMatch(/no read-only permission/);
   });
 
   it("asks LinkedIn for its read-only ad scopes and the member's profile", () => {
@@ -332,6 +359,55 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("TikTok sent no access token");
+  });
+
+  it("trades Microsoft's code for a refresh token, with the app's developer token", async () => {
+    const { http, sent } = replies({
+      body: {
+        token_type: "Bearer",
+        access_token: "microsoft-access-not-real",
+        expires_in: 3599,
+        refresh_token: "microsoft-refresh-not-real",
+      },
+    });
+    const app = appFor("microsoft-ads");
+    expect(
+      await exchangeCode(http, "microsoft-ads", app, "c-1", "https://t.example/cb", {}),
+    ).toEqual({
+      credentials: {
+        clientId: ENV.MICROSOFT_CLIENT_ID,
+        clientSecret: ENV.MICROSOFT_CLIENT_SECRET,
+        developerToken: ENV.MICROSOFT_DEVELOPER_TOKEN,
+        refreshToken: "microsoft-refresh-not-real",
+      },
+      expiresAt: null,
+    });
+    expect(sent[0]?.url).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("scope")).toBe("https://ads.microsoft.com/msads.manage offline_access");
+    // Without offline_access granted, there's no refresh token: not a login worth saving.
+    const short = replies({ body: { access_token: "a", expires_in: 3599 } });
+    const error = await exchangeCode(
+      short.http,
+      "microsoft-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Microsoft sent no refresh token");
+    const { developerToken: _, ...noToken } = app;
+    const missing = await exchangeCode(
+      replies().http,
+      "microsoft-ads",
+      noToken,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(missing).toBeInstanceOf(TokenExchangeError);
   });
 
   it("trades LinkedIn's code for a refresh token, and refuses a grant without one", async () => {
