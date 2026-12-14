@@ -1,7 +1,9 @@
+import * as branding from "@backcast/branding";
 import type { MasterKeyring } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
   askHostTemplates,
+  brandTheme,
   definePlugin,
   hostServiceOwners,
   PluginConflictError,
@@ -9,6 +11,9 @@ import {
   startHostKeyring,
   startPlugins,
   tellOperateAs,
+  THEME_TOKENS,
+  themeCss,
+  tileColors,
   type CoreServices,
   type OperateAsEvent,
   type HostServices,
@@ -254,5 +259,23 @@ describe("startPlugins", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(got.sort()).toEqual(["a:skipped", "b:detached"]);
     expect(failed).toEqual(["@example/throws: boom"]);
+  });
+});
+
+describe("brand theme re-exports", () => {
+  it("are branding's own functions and token list, not copies", () => {
+    expect(brandTheme).toBe(branding.brandTheme);
+    expect(themeCss).toBe(branding.themeCss);
+    expect(tileColors).toBe(branding.tileColors);
+    expect(THEME_TOKENS).toBe(branding.THEME_TOKENS);
+  });
+
+  it("derive a brand's colors from its accent", () => {
+    const theme = brandTheme("#6b2d5c");
+    if (!theme) throw new Error("expected a theme for a plum accent");
+    expect(Object.keys(theme.light).sort()).toEqual([...THEME_TOKENS].sort());
+    expect(themeCss(theme)).toContain(`--action:${theme.light.action};`);
+    expect(tileColors(theme).light.background).toBe(theme.light.action);
+    expect(brandTheme("#1f4a3f")).toBeNull();
   });
 });

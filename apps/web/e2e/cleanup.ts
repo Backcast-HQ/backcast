@@ -362,3 +362,55 @@ export async function e2eLastActive(): Promise<Date | null> {
   });
   return at;
 }
+
+/** The people the sign-up source spec signs up as, one per project, case and run. */
+export function signupSourceFixture(project: string, tag: string) {
+  return { email: `e2e-source-${tag}-${project}-${VERIFY_RUN}@example.com`, name: "Sol Source" };
+}
+
+/**
+ * An invitation into the demo workspace for the sign-up source spec, after the first account an
+ * invitation is the only way to sign up with a password. Returns its token, or null when there's
+ * no DATABASE_SYSTEM_URL to write with.
+ */
+export async function addSignupSourceInvitation(
+  project: string,
+  tag: string,
+): Promise<string | null> {
+  await removeSignupSourceFixture(project, tag);
+  const { email } = signupSourceFixture(project, tag);
+  const token = randomBytes(32).toString("base64url");
+  const done = await asSystem((client) =>
+    client.query(
+      `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+       values ($1, gen_random_uuid(), $2, 'member', $3, now() + interval '1 day')`,
+      [DEMO_WORKSPACE_ID, email, createHash("sha256").update(token).digest("hex")],
+    ),
+  );
+  return done ? token : null;
+}
+
+/** Removes the sign-up source spec's account and invitation. */
+export async function removeSignupSourceFixture(project: string, tag: string): Promise<void> {
+  const { email } = signupSourceFixture(project, tag);
+  await asSystem(async (client) => {
+    await client.query("delete from invitations where workspace_id = $1 and email = $2", [
+      DEMO_WORKSPACE_ID,
+      email,
+    ]);
+    await client.query("delete from users where email = $1", [email]);
+  });
+}
+
+/** The sign-up source stored for an address: undefined when there's no such account. */
+export async function storedSignupSource(email: string): Promise<unknown> {
+  let source: unknown = undefined;
+  await asSystem(async (client) => {
+    const { rows } = await client.query<{ source: unknown }>(
+      "select signup_source as source from users where email = $1",
+      [email],
+    );
+    source = rows.length > 0 ? rows[0]?.source : undefined;
+  });
+  return source;
+}

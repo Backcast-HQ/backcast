@@ -15,11 +15,13 @@ import {
   connect,
   DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
+  finishSyncRun,
   jobs,
   jobQueue,
   ping,
   queueBackfill,
   RETENTION_LOCK_KEY,
+  startSyncRun,
   systemDatabase,
   templateReportServices,
   Vault,
@@ -141,13 +143,20 @@ const db = connect(url, { max: 10, log });
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+const SUPPORT_WEB_ONLY =
+  "support actions are offered in the web app's process only, not the worker's";
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
 startPlugins(
   plugins,
   (plugin) => ({
     reports: templateReportServices(db.tenant, plugin.name),
-    // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
-    sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+    // Sessions as a member (ADR 0030), started and ended here as in the web app.
+    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
+    // Support actions send what the web app sends, through its auth server and limits.
+    support: {
+      resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+      resendInvitation: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+    },
     // Deleting a workspace for the host (ADR 0039), as backcast_system.
     workspaces: workspaceDeletionServices(() => system),
   }),
@@ -296,6 +305,11 @@ if (connectors.size === 0) {
     system,
     providers: [...connectors.keys()],
     log,
+    // Each run, for a host's syncJobs: started and finished inside its workspace, as the app.
+    runs: {
+      start: (run) => startSyncRun(db.tenant, run),
+      finish: (run) => finishSyncRun(db.tenant, run),
+    },
     // A host's read-only workspaces get no scheduled syncs (plugin-api: workspaceAccess).
     readOnly: workspaceAccess
       ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
