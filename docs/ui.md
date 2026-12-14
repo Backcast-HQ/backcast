@@ -767,11 +767,11 @@ server actions check the role on every call and validate with `lib/platform-app-
 - Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
 - Screens: `docs/screenshots/apps-table-*` (closed) and `apps-table-open-*` (HubSpot and Meta
   open).
-- Each row names the connectors its apps serve, and the page ends with **How each connector
-  connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
-  pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
-  there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
-  connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
+- Each row names the connectors its apps serve, and its panel ends with "Ways to connect,
+  recommended first, in the docs:" and a link per connector to its docs page's **Ways to connect**
+  section (`connectorDocsUrl` in `lib/app-models.ts`). The page itself no longer lists the ways in.
+  `lib/app-models.ts` is still the one place that knows how each connector gets access;
+  `test/app-models.test.ts` checks that every docs page lists the same ways, in the same order.
 - The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
   access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
 - Removing opens a confirmation dialog, and focus goes back to the platform's row button. Logins made through the app keep their

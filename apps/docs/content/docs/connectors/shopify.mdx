@@ -78,6 +78,15 @@ truth for sales. It only reads: it never changes an order, a product or a settin
   Backcast waits it out and retries, up to five times, before the sync fails and is tried again at
   the next one. A big store's first load can take several hours.
 
+## Ways to connect
+
+Shopify connects four ways, the recommended one first:
+
+1. **One public Shopify app for every store** (recommended): Make an app with Public distribution in your Dev Dashboard and add it under Apps once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.
+2. **A custom distribution app per store**: For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Apps, and sign in through it.
+3. **An app in the store's own organization**: For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Apps and sign in.
+4. **A token from an older custom app**: A store with an app made in its admin before 2026 can paste that app's Admin API access token.
+
 ## Before you start
 
 You need:

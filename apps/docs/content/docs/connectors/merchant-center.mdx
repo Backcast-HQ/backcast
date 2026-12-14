@@ -45,6 +45,13 @@ Free listings feed these metrics:
 - **Rate limits.** Backcast makes at most 60 calls a minute per connection. The Merchant API's
   quotas are per minute, so when Google asks Backcast to slow down, the read waits and retries.
 
+## Ways to connect
+
+Google Merchant Center connects two ways, the recommended one first:
+
+1. **One Google client for every brand** (recommended): Add a Google client under Apps once, then sign in as a Google user who can open the accounts, or an advanced account above them. One client serves every Google connector.
+2. **A pasted refresh token**: Paste a Google client's ID and secret with a refresh token granted to it, if you'd rather not add the client to Backcast.
+
 ## Before you start
 
 You need:
