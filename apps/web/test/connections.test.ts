@@ -7,6 +7,7 @@ import {
   connectionState,
   DOWN_REASONS,
   downConnections,
+  firstSyncNote,
   formatInstant,
   healthFilter,
   healthHref,
@@ -273,5 +274,32 @@ describe("downConnections", () => {
     expect(getsConnectionAlerts("owner")).toBe(true);
     expect(getsConnectionAlerts("admin")).toBe(true);
     expect(getsConnectionAlerts("member")).toBe(false);
+  });
+});
+
+describe("firstSyncNote", () => {
+  const runs = new Set(["meta-ads"]);
+  const fresh = { ...live, provider: "meta-ads", streams: [] };
+  it("says the first sync starts on its own until the connection has synced", () => {
+    expect(firstSyncNote(fresh, runs)).toBe(
+      "Its first sync starts on its own within a few minutes.",
+    );
+    expect(firstSyncNote({ ...fresh, streams: [stream({ lastSuccessAt: null })] }, runs)).toBe(
+      "Its first sync starts on its own within a few minutes.",
+    );
+    expect(firstSyncNote({ ...fresh, streams: [stream()] }, runs)).toBeNull();
+  });
+
+  it("says nothing when the worker wouldn't sync it", () => {
+    expect(firstSyncNote({ ...fresh, enabled: false }, runs)).toBeNull();
+    expect(firstSyncNote({ ...fresh, logins: { linked: 1, ok: 0, ready: 0 } }, runs)).toBeNull();
+    expect(firstSyncNote({ ...fresh, logins: { linked: 0, ok: 0, ready: 0 } }, runs)).toBeNull();
+    expect(firstSyncNote(fresh, new Set())).toBeNull();
+    expect(
+      firstSyncNote(
+        { ...fresh, streams: [stream({ lastSuccessAt: null, status: "failing" })] },
+        runs,
+      ),
+    ).toBeNull();
   });
 });

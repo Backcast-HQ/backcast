@@ -128,6 +128,19 @@ export function connectionState(
 }
 
 /**
+ * What a connection that has never synced is waiting for, in a sentence, while the worker would
+ * sync it: the first sync is the worker's to start, so nobody needs to press Sync now. Null once
+ * it has synced, or when something else stops it (`syncBlocked`, `loginNote` say what).
+ */
+export function firstSyncNote(
+  c: Pick<BrandConnection, "provider" | "enabled" | "logins" | "streams">,
+  runs: ReadonlySet<string>,
+): string | null {
+  if (connectionKind(c) !== "new" || syncBlocked(c, runs) !== null) return null;
+  return "Its first sync starts on its own within a few minutes.";
+}
+
+/**
  * Why a connection without a working login can't sync, in a sentence; null when it has one. With
  * no login at all it isn't a fault, so the words say what stays rather than what's wrong, and
  * only claim data in reports when some was loaded and the connection is used in reports.
