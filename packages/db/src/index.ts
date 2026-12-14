@@ -9,6 +9,7 @@ export {
 export * from "./schema/index.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,
   canKeepKey,
