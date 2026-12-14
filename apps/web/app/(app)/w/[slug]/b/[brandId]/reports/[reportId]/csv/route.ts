@@ -27,6 +27,8 @@ export async function GET(
   const search = request.nextUrl.searchParams;
   const moduleId = search.get("module") ?? "";
   const ctx = await requireWorkspace(slug);
+  // A workspace scheduled for deletion is locked (ADR 0039).
+  if (ctx.workspace.deleteAfter) notFound();
   const now = appNow();
   const file = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);

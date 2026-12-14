@@ -143,6 +143,7 @@ export function checkOperateAsRequest(
 }
 
 const NOT_A_MEMBER = "That person isn't a member of that workspace.";
+const SCHEDULED_FOR_DELETION = "That workspace is scheduled for deletion.";
 
 /**
  * Starts a session in the workspace `tx` is scoped to, for the plugin named `startedBy`. Refuses a
@@ -156,11 +157,13 @@ export async function startOperateAs(
 ): Promise<StartedOperateAs> {
   const req = checkOperateAsRequest(request);
   const [member] = await tx
-    .select({ slug: workspaces.slug })
+    .select({ slug: workspaces.slug, deleteAfter: workspaces.deleteAfter })
     .from(memberships)
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
     .where(and(eq(memberships.workspaceId, req.workspaceId), eq(memberships.userId, req.userId)));
   if (!member) throw new OperateAsRefusedError(NOT_A_MEMBER);
+  // A workspace scheduled for deletion is locked (ADR 0039): no one starts a session in it.
+  if (member.deleteAfter) throw new OperateAsRefusedError(SCHEDULED_FOR_DELETION);
   const linkToken = newOperateAsToken();
   const [row] = await tx
     .insert(operateAsSessions)

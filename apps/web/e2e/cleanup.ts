@@ -216,6 +216,22 @@ function systemUrl(): string | undefined {
  * apps/web/.env.local when the app under test is on this machine (a server elsewhere has a
  * database .env.local doesn't describe). False, without running `fn`, when there's no URL.
  */
+/**
+ * Makes one session look an hour old, so deleting a workspace asks to sign in again (ADR 0039).
+ * `cookie` is the session cookie's value (the token, a dot, its signature): only that session, so
+ * a spec running beside it keeps its own. False when there's no system URL.
+ */
+export async function ageSession(cookie: string): Promise<boolean> {
+  const token = decodeURIComponent(cookie).split(".")[0] ?? "";
+  return asSystem(async (client) => {
+    const { rowCount } = await client.query(
+      `update sessions set created_at = created_at - interval '1 hour' where token = $1`,
+      [token],
+    );
+    if (rowCount !== 1) throw new Error("no session has that cookie's token");
+  });
+}
+
 async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<boolean> {
   const url = systemUrl();
   if (!url) return false;

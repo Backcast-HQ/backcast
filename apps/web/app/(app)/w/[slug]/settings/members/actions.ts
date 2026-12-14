@@ -216,28 +216,33 @@ export const removeFromWorkspace = workspaceAction(
     _form: FormData,
   ): Promise<MemberActionState> {
     const ctx = await requireWorkspace(slug);
-    const outcome = await inWorkspace(ctx, async (tx, actorRole) => {
-      const targetRole = await memberRole(tx, userId);
-      // Where people are hidden, someone who isn't there gets the same answer as someone who is,
-      // so the action can't be used to find out who's in the demo.
-      if (!targetRole) {
-        return hidesPeople(ctx.workspace.id, actorRole)
-          ? ("forbidden" as const)
-          : ("gone" as const);
-      }
-      const allowed = canRemove(
-        { id: ctx.user.id, role: actorRole },
-        { id: userId, role: targetRole },
-      );
-      if (!allowed) return "forbidden" as const;
-      try {
-        await removeMember(tx, userId);
-        return "done" as const;
-      } catch (error) {
-        if (error instanceof LastOwnerError) return "last_owner" as const;
-        throw error;
-      }
-    });
+    const outcome = await inWorkspace(
+      ctx,
+      async (tx, actorRole) => {
+        const targetRole = await memberRole(tx, userId);
+        // Where people are hidden, someone who isn't there gets the same answer as someone who is,
+        // so the action can't be used to find out who's in the demo.
+        if (!targetRole) {
+          return hidesPeople(ctx.workspace.id, actorRole)
+            ? ("forbidden" as const)
+            : ("gone" as const);
+        }
+        const allowed = canRemove(
+          { id: ctx.user.id, role: actorRole },
+          { id: userId, role: targetRole },
+        );
+        if (!allowed) return "forbidden" as const;
+        try {
+          await removeMember(tx, userId);
+          return "done" as const;
+        } catch (error) {
+          if (error instanceof LastOwnerError) return "last_owner" as const;
+          throw error;
+        }
+        // Leaving a workspace scheduled for deletion is allowed (the wrapper lets only that by).
+      },
+      { whileLocked: true },
+    );
     if (outcome === "forbidden") return { error: "You can't remove this person." };
     if (outcome === "last_owner") {
       return { error: "A workspace needs an owner. Make someone else an owner first." };
@@ -247,5 +252,9 @@ export const removeFromWorkspace = workspaceAction(
     return {};
   },
   // Leaving (removing yourself) works in a read-only workspace: nobody is stuck in one.
-  { allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id },
+  {
+    allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id,
+    // And in one scheduled for deletion (ADR 0039).
+    allowLocked: (ctx, _slug, userId) => userId === ctx.user.id,
+  },
 );

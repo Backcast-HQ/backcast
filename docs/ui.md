@@ -846,12 +846,35 @@ playwright show-trace <file>`.
 ## Settings
 
 **Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
-Members, Apps, API keys, AI and Notifications (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+Members, Apps, API keys, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
 `components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
 report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
 its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page
 keeps its address from when it had its own menu item, and its own checks on who may see and
 change what. `e2e/settings.spec.ts` covers it: `docs/screenshots/settings-*`.
+
+## Deleting a workspace
+
+`/w/<slug>/settings/workspace`, the **Workspace** tab of Settings, owners only (anyone else gets a
+404, and no tab). It shows the workspace's name and address, and a **Danger zone** (a `section`
+named by its heading, with a danger border) whose **Delete workspace…** opens a `Modal`
+(`components/delete-workspace.tsx`). The dialog says what goes, with the number of brands and
+people, and that anyone in no other workspace loses their account. An owner who signed in over 15
+minutes ago (`signedInRecently` in `lib/workspace-deletion.ts`, from the Better Auth session's
+`createdAt`) sees **Sign in again** instead, which signs that session out and returns to this page
+after sign-in; the same check runs again in the action. Otherwise they type the workspace's address,
+and **Delete workspace** stays off until it matches (`confirmsSlug`, any case). The action
+(`scheduleDeletionAction`) schedules the deletion 7 days out (ADR 0039), ends any running session
+as a member, and returns to the page.
+
+While a deletion is scheduled (`MemberWorkspace.deleteAfter`) the workspace's layout shows
+`components/deletion-scheduled.tsx` in place of every page: when it goes and whether an owner or
+the host asked, with **Cancel deletion** for owners and **Leave…** for everyone else. Every
+`workspaceAction` refuses with the same words unless it passes `allowLocked` (canceling, leaving);
+`readOnly` refuses the connect routes; the assistant and a report's CSV answer as if the workspace
+weren't there; and no session as a member starts. `e2e/workspace-deletion.create.spec.ts` covers
+it: `docs/screenshots/workspace-danger-zone-*`, `workspace-delete-dialog-*`,
+`workspace-delete-sign-in-again-*` and `workspace-deletion-scheduled-*`.
 
 ## Members
 
