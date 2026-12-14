@@ -41,6 +41,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
 | [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
 | [0036](0036-ahrefs-beside-semrush.md)                   | Ahrefs beside Semrush on the SEO tables                           | Proposed |
+| [0037](0037-assistant-write-tools-as-drafts.md)         | The assistant's write tools return drafts                         | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 | [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
 
