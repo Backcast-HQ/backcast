@@ -1,5 +1,58 @@
 # @backcast/web
 
+## 0.14.0
+
+### Minor Changes
+
+- 7c30bcb: Each new account remembers where its sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign` on the sign-up page's URL, kept in `users.signup_source` (migration 0073), or null when it had none. Sign-ups through Google and Microsoft keep them too, carried across the provider's round trip in a short-lived cookie. The app shows it nowhere; a host plugin reads it with `signupSource(tx, userId)` from `@backcast/db`, as `backcast_system`, a stable contract like `lastActive`.
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- 409e25e: The worker records each run of a connection's sync job in a new `sync_runs` table (migration 0074): when it started, and whether it succeeded or failed and when. A host plugin reads each workspace's sync backlog and sync minutes with `syncJobs(tx, { workspaceId?, since })` from `@backcast/db`, as `backcast_system`, without reading pg-boss's tables. It's a stable contract like `lastActive`, and it includes the jobs still queued. Runs are kept 35 days after they end, and the daily sweep deletes them after that.
+- 7b87162: A workspace can be scheduled for deletion (ADR 0039). While scheduled it's locked: its API keys, share links and invitations stop working and nothing syncs. When its time comes, the worker shreds its data keys and stored credentials, deletes its warehouse rows a connection, table and month at a time, then the workspace, its jobs and the accounts of people left in no workspace, keeping only a tombstone with no client data. Owners are emailed when deletion is scheduled and when it's done. Migration 0075 adds the schedule to workspaces and the `workspace_deletions` tombstone.
+- 290c3f5: Owners can delete a workspace from Settings > Workspace (ADR 0039). They must have signed in within the last 15 minutes and type the workspace's address to confirm. The workspace is locked at once and deleted after 7 days. Until then every page shows when it goes, owners can cancel, and other members can leave. While it's locked, changes, the assistant, report exports, connecting accounts and sessions as a member are refused.
+
+### Patch Changes
+
+- 1a0c15f: The docs site can be built with a host's own sections added from `apps/docs/content/overlay/`. They join the sidebar before Roadmap, pages can carry an `editions` badge, and the build fails when an overlay page would take a core page's URL.
+- 406d3f1: A plugin can start a session as a member (`sessions.operateAs`) from the worker as well as the web app. The link's host comes from the install's settings (`BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`), built by `@backcast/core/hosts`, and both processes start a session through one `beginOperateAs`, with the same checks: https except on localhost, the host's `onOperateAs` before the link is returned, and the TTL.
+- 73372ad: `@backcast/plugin-api` re-exports a brand's theme derivation from `@backcast/branding`: `brandTheme`, `themeCss`, `tileColors` and `THEME_TOKENS`, with their types. A plugin that draws a brand's colors gets exactly what the brand's pages show, without importing another core package.
+- 4d76e34: Docs: how an owner deletes a workspace, what happens during the 7 days before it goes, and how long it stays in self-hosted backups.
+- b62c06b: A host plugin can delete a workspace for its own processes, with no signed-in session, through `core.workspaces.deleteWorkspace` and cancel one with `core.workspaces.cancelWorkspaceDeletion` (ADR 0039). Both are offered in the web app and the worker.
+- Updated dependencies [406d3f1]
+- Updated dependencies [73372ad]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+  - @backcast/plugin-api@0.14.0
+  - @backcast/auth@0.14.0
+  - @backcast/ai@0.14.0
+  - @backcast/reporting@0.14.0
+  - @backcast/semantic@0.14.0
+  - @backcast/demo@0.14.0
+  - @backcast/goals@0.14.0
+  - @backcast/plugins@0.14.0
+  - @backcast/connector-ga4@0.14.0
+  - @backcast/connector-gsc@0.14.0
+  - @backcast/connector-hubspot@0.14.0
+  - @backcast/connector-klaviyo@0.14.0
+  - @backcast/connector-merchant-center@0.14.0
+  - @backcast/connector-youtube@0.14.0
+  - @backcast/branding@0.14.0
+  - @backcast/connectors-sdk@0.14.0
+  - @backcast/connector-choozle@0.14.0
+  - @backcast/connector-csv@0.14.0
+  - @backcast/connector-google-ads@0.14.0
+  - @backcast/connector-linkedin-ads@0.14.0
+  - @backcast/connector-meta-ads@0.14.0
+  - @backcast/connector-sheets@0.14.0
+  - @backcast/connector-shopify@0.14.0
+  - @backcast/connector-tiktok-ads@0.14.0
+  - @backcast/ui@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

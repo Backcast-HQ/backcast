@@ -1,5 +1,47 @@
 # @backcast/worker
 
+## 0.14.0
+
+### Minor Changes
+
+- 406d3f1: A plugin can start a session as a member (`sessions.operateAs`) from the worker as well as the web app. The link's host comes from the install's settings (`BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`), built by `@backcast/core/hosts`, and both processes start a session through one `beginOperateAs`, with the same checks: https except on localhost, the host's `onOperateAs` before the link is returned, and the TTL.
+- 409e25e: The worker records each run of a connection's sync job in a new `sync_runs` table (migration 0074): when it started, and whether it succeeded or failed and when. A host plugin reads each workspace's sync backlog and sync minutes with `syncJobs(tx, { workspaceId?, since })` from `@backcast/db`, as `backcast_system`, without reading pg-boss's tables. It's a stable contract like `lastActive`, and it includes the jobs still queued. Runs are kept 35 days after they end, and the daily sweep deletes them after that.
+- 7b87162: A workspace can be scheduled for deletion (ADR 0039). While scheduled it's locked: its API keys, share links and invitations stop working and nothing syncs. When its time comes, the worker shreds its data keys and stored credentials, deletes its warehouse rows a connection, table and month at a time, then the workspace, its jobs and the accounts of people left in no workspace, keeping only a tombstone with no client data. Owners are emailed when deletion is scheduled and when it's done. Migration 0075 adds the schedule to workspaces and the `workspace_deletions` tombstone.
+
+### Patch Changes
+
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- Updated dependencies [406d3f1]
+- Updated dependencies [73372ad]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+  - @backcast/plugin-api@0.14.0
+  - @backcast/warehouse@0.14.0
+  - @backcast/demo@0.14.0
+  - @backcast/goals@0.14.0
+  - @backcast/plugins@0.14.0
+  - @backcast/connector-ga4@0.14.0
+  - @backcast/connector-gsc@0.14.0
+  - @backcast/connector-hubspot@0.14.0
+  - @backcast/connector-klaviyo@0.14.0
+  - @backcast/connector-merchant-center@0.14.0
+  - @backcast/connector-youtube@0.14.0
+  - @backcast/connectors-sdk@0.14.0
+  - @backcast/connector-choozle@0.14.0
+  - @backcast/connector-csv@0.14.0
+  - @backcast/connector-google-ads@0.14.0
+  - @backcast/connector-linkedin-ads@0.14.0
+  - @backcast/connector-meta-ads@0.14.0
+  - @backcast/connector-sheets@0.14.0
+  - @backcast/connector-shopify@0.14.0
+  - @backcast/connector-tiktok-ads@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes
