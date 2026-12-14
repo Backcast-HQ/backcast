@@ -43,6 +43,26 @@ Backcast checks the credentials with the platform, lists the accounts they reach
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
 paste them again to retry. Syncing starts on the worker's next round.
 
+## Connect several Google products at once
+
+With a Google client set up, **Add a connection** offers **Google, several products** first, and
+each Google product's own page links to it as **Connect several with one sign-in**, with that
+product ticked.
+
+1. Tick the products to connect for the brand: Google Analytics 4, Search Console, Google Ads,
+   YouTube, Merchant Center and Google Sheets. A product the workspace already has a working login
+   for is marked **Signed in**; tick it to sign in again or as someone else. Google Tag Manager
+   isn't listed, since it has no reporting data.
+2. Select **Sign in with Google**. Google asks once, for every ticked product's permission, and
+   adds them to what that Google account already gave your client.
+3. Each product Google allowed is listed: choose it to pick its accounts for the brand, as you
+   would after signing in to it alone.
+
+Google's screen can show a box for each permission. A product whose box you untick is skipped,
+with **Sign in again for** it to ask once more. Google Sheets connects a tab at a time, so it links
+to its own page. YouTube signs in as one channel: if the channel belongs to a Brand Account,
+connect YouTube on its own, or the other products would read as that Brand Account too.
+
 ## Use a saved login
 
 Logins belong to the workspace, not to one brand. When the workspace already has a login for the

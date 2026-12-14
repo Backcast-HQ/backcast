@@ -22,4 +22,20 @@ export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
     "That sign-in worked, but the Google Cloud project that owns this Google client has only Test access to the Google Ads API, which can't read real accounts. Give the project Explorer, Basic or Standard access, then sign in again: https://developers.google.com/google-ads/api/docs/api-policy/access-levels",
   forbidden: "Only owners and admins can add connections.",
   read_only: "This workspace is read only, so nothing was added.",
+  none: "Tick at least one Google product to sign in for.",
 };
+
+/**
+ * Why a product chosen in "Connect Google" got no login, by the reason the callback gave (fixed
+ * words, never Google's): its scope wasn't granted, or its login reached nothing or failed.
+ */
+export function skippedProduct(name: string, reason: string): string {
+  if (reason === "scope") {
+    return `Google didn't allow Backcast to read ${name}: its box was unticked on Google's screen. Sign in again with it ticked to add it.`;
+  }
+  if (reason === "noaccounts") {
+    return `This Google account reaches no ${name} accounts Backcast can connect.`;
+  }
+  if (reason === "testaccess") return OAUTH_OUTCOMES.testaccess ?? "";
+  return `Signing in for ${name} didn't work. Try again, or connect it from its own page.`;
+}

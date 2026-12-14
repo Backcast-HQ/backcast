@@ -161,3 +161,10 @@ which EJ asked for.
    A sign-in that didn't grant the product's scope adds no login and says so
    (`?oauth=scope`). Signing in again or pasting replaces the recorded scopes, as it replaces the
    credentials.
+2. **One Google sign-in for several products.** "Connect Google" (`connections/new/google`) asks
+   once for the union of the chosen products' scopes. A login still serves one provider's
+   connections (the composite keys above), so the callback saves one login per chosen product
+   Google granted, each holding the same grant's credentials and its granted scopes, keyed by the
+   same Google identity, and goes on to pick each product's accounts. A product whose
+   scope wasn't granted, or whose login fails, is skipped with a reason. Nothing about how syncs
+   pick, fail over or mark logins changes.

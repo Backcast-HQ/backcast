@@ -83,6 +83,30 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   },
 };
 
+/** The Google products Backcast has connectors for, in the order "Connect Google" lists them. */
+export const GOOGLE_PRODUCTS: readonly string[] = [
+  "ga4",
+  "gsc",
+  "google-ads",
+  "youtube",
+  "merchant-center",
+  "sheets",
+];
+
+/**
+ * The products named, as Google products, once each in the chooser's order; empty when any isn't
+ * one, so a tampered request starts nothing.
+ */
+export function googleProducts(named: readonly string[]): string[] {
+  if (named.some((p) => !GOOGLE_PRODUCTS.includes(p))) return [];
+  return GOOGLE_PRODUCTS.filter((p) => named.includes(p));
+}
+
+/** Every scope the products need, for one Google sign-in: openid first, each scope once. */
+export function googleScopes(products: readonly string[]): string[] {
+  return [...new Set(["openid", ...products.flatMap((p) => OAUTH_PROVIDERS[p]?.scopes ?? [])])];
+}
+
 /** The operator's Google OAuth client, from the environment, or null when it isn't set. */
 export function googleClient(
   env: Record<string, string | undefined> = process.env,
@@ -106,6 +130,11 @@ export const oauthState = z.object({
   shop: z.string().optional(),
   /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
+  /**
+   * Several Google products chosen for one sign-in ("Connect Google"), `provider` being the first.
+   * Absent for a sign-in to one product.
+   */
+  products: z.array(z.string()).min(1).max(12).optional(),
 });
 export type OAuthState = z.infer<typeof oauthState>;
 

@@ -620,6 +620,20 @@ whose scope was unticked on Google's screen adds nothing (`?oauth=scope`), and t
 the login (`granted_scopes`, migration 0080). Failures come back as a fixed word in `?oauth=`,
 never platform text. Screens: `docs/screenshots/oauth-google-scope-unticked-*`.
 
+**Connect Google** (`connections/new/google`, linked first in the platform list as **Google,
+several products** and from each Google product's page with that product ticked) is a GET form of
+checkboxes, one per Google product (`GOOGLE_PRODUCTS` in `lib/oauth.ts`), marking those the
+workspace has a working login for, with the Google client picker. `GET
+/api/connect/start/google?product=…` signs one state naming the products (`products`) and asks
+Google for the union of their scopes (`googleScopes`); none ticked, or one that isn't Google's,
+comes back with `?oauth=none`. The callback trades the code once and calls `addLogin` per product
+Google granted (one login per provider, ADR 0010), then goes to `connections/new/google/accounts`
+with each `login` and each skipped product as `skip=<product>:<reason>`. That page links each
+signed-in product to its own picker (`connections/new/<login id>`), and says why each skipped one
+was skipped (`skippedProduct` in `lib/oauth-copy.ts`), with **Sign in again for** it.
+`e2e/connect-google.spec.ts` stands in for Google's consent screen by answering the start route's
+redirect itself, granting YouTube and Sheets but not GA4: `docs/screenshots/connect-google-*`.
+
 **Google Sheets** (`source: "table"` in `lib/connectors.ts`) signs in or pastes like GA4, with the
 `spreadsheets.readonly` scope, but its login lists no accounts: `addLogin` skips discovery, and
 `connections/new/<login id>` shows the sheet wizard (`components/sheet-wizard.tsx`) instead of the
