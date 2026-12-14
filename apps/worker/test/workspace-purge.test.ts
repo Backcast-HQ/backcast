@@ -96,6 +96,8 @@ describe("sweepWorkspaceDeletions", () => {
           due: async () => due,
           start: async () => false,
           finish: async () => null,
+          schedule: async () => ({ status: "missing" }),
+          cancel: async () => false,
         },
       },
       log: { ...quiet, error: (_msg, fields) => errors.push(fields) },

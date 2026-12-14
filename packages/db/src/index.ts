@@ -129,6 +129,7 @@ export {
   scheduleWorkspaceDeletion,
   shredWorkspaceSecrets,
   workspaceDeletion,
+  workspaceDeletionServices,
   type DeleteWorkspaceOptions,
   type DeleteWorkspaceResult,
   type DeletionNotice,

@@ -662,6 +662,57 @@ const ms = jobs
 const minutes = ms / 60_000;
 ```
 
+## Deleting a workspace for a host
+
+An owner deletes a workspace from **Settings > Workspace** (see
+[Workspaces and brands](/docs/how-to/workspaces-and-brands)). A host can delete one too, with no
+signed-in session, for its own processes: an account that was closed, a trial that lapsed. Never
+wire it to a customer's request; the owner's own button is for that. Your plugin gets
+`core.workspaces` in its `start`, in the web app and the worker (absent from a core older than this
+feature, so check for it):
+
+```ts
+start: (core) => {
+  const workspaces = core.workspaces;
+  if (!workspaces) return; // a core older than workspace deletion
+  accounts.onClosed(async ({ workspaceId }) => {
+    const result = await workspaces.deleteWorkspace(workspaceId);
+    if (result.status === "scheduled") log.info({ workspaceId, at: result.deleteAfter });
+  });
+},
+```
+
+`workspaces.deleteWorkspace(workspaceId, { after?, immediately? })` resolves to one of:
+
+| `status`    | What it means                                                     |
+| ----------- | ----------------------------------------------------------------- |
+| `scheduled` | The deletion is scheduled for `deleteAfter`, or already was       |
+| `gone`      | The workspace was already deleted                                 |
+| `missing`   | No workspace by that id, and none was ever deleted (check the id) |
+
+- **By default** it schedules the deletion 7 days out, the same as an owner's request. The
+  workspace is locked at once, and the worker emails its owners. The email says the service
+  hosting the workspace asked.
+- **`after`** sets another time. **`immediately: true`** purges it the next time the worker looks
+  (within about five minutes). It also deletes the workspace's encryption keys in the same call, so
+  its stored credentials can't be read from then on, even before the purge runs.
+- **Only earlier:** calling it again never moves a scheduled deletion later, whoever scheduled it.
+  The calls are safe to repeat.
+- **What goes:** everything the workspace owns, the same as an owner's deletion. That includes its
+  warehouse rows, credentials and queued jobs, and the accounts of people who belonged to no other
+  workspace. The core keeps a record of each deleted workspace's id, who asked, and when it was
+  asked for, started and finished, with nothing else of it.
+
+`workspaces.cancelWorkspaceDeletion(workspaceId)` resolves to `true` when it canceled a scheduled
+deletion, whoever asked for it. It resolves to `false` when there was none, or when the purge had
+already started or its time had passed.
+
+Both run as `backcast_system`, each in a transaction of its own, and reject without
+`DATABASE_SYSTEM_URL`. To schedule a deletion inside a transaction of your own, use
+`deleteWorkspace(tx, workspaceId, options)` and `cancelWorkspaceDeletion(tx, workspaceId)` from
+`@backcast/db`. They take the same arguments, and their names and results are a contract, like
+`lastActive`'s.
+
 ## Session check for a host's pages
 
 A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).

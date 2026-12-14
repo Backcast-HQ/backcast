@@ -25,6 +25,7 @@ import {
   systemDatabase,
   templateReportServices,
   Vault,
+  workspaceDeletionServices,
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
@@ -156,6 +157,8 @@ startPlugins(
       resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
       resendInvitation: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
     },
+    // Deleting a workspace for the host (ADR 0039), as backcast_system.
+    workspaces: workspaceDeletionServices(() => system),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );
