@@ -507,17 +507,17 @@ Drizzle database or transaction. Leave out `workspaceId` for every workspace.
 
 It returns `{ workspaceId, connectionId, state, startedAt, finishedAt }[]`:
 
-| `state`     | What it is                                     | `startedAt` | `finishedAt`   |
-| ----------- | ---------------------------------------------- | ----------- | -------------- |
-| `queued`    | Waiting in the queue now, new or to be retried | `null`      | `null`         |
-| `running`   | Running now                                    | set         | `null`         |
-| `succeeded` | A run whose job ran to the end                 | set         | set            |
-| `failed`    | A run whose job threw; pg-boss tries it again  | set         | set, or `null` |
+| `state`     | What it is                                               | `startedAt` | `finishedAt`   |
+| ----------- | -------------------------------------------------------- | ----------- | -------------- |
+| `queued`    | Waiting in the queue now, new or to be retried           | `null`      | `null`         |
+| `running`   | Running now                                              | set         | `null`         |
+| `succeeded` | A run whose job ran to the end                           | set         | set            |
+| `failed`    | A run whose job threw; retried until its retries run out | set         | set, or `null` |
 
 - **What's included:** every job queued now, every run still running, and every run that ended at or after `since`. Runs come first, oldest first, then the queued jobs.
 - **Runs:** each run of a connection's sync job is one row: a scheduled sync, **Sync now** or a backfill. A retry is a run of its own.
 - **A run whose worker stopped without finishing it** (a crash, a lost machine) is reported as `failed` with no `finishedAt`, once its job's 30-minute expiry has passed. It's left out when it started before `since`.
-- **Succeeded isn't healthy:** a run succeeds when its job runs to the end, even if some of the connection's streams failed (a login that needs reconnecting, a platform that's down). Those failures show in the connection's health, not here. A run fails when its job throws, and pg-boss then tries it again as a run of its own.
+- **Succeeded isn't healthy:** a run succeeds when its job runs to the end, even if some of the connection's streams failed (a login that needs reconnecting, a platform that's down). Those failures show in the connection's health, not here. A run fails when its job throws, and pg-boss then tries it again, until its retries run out, each try a run of its own.
 - **Minutes:** a run's time is all of its job, including any wait for the warehouse retention job to finish. A run whose worker stopped has no `finishedAt`, so the example below doesn't count it.
 - **A moment's overlap:** runs and queued jobs are read one after the other, so a job that starts between the two reads can be missing from both, or in both, for that moment.
 - **Keeping time:** the core keeps runs for 35 days after they end. The worker's daily sweep deletes them after that.
