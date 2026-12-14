@@ -7,9 +7,7 @@ import {
   signInAgainAction,
   type DeletionState,
 } from "../app/(app)/w/[slug]/settings/workspace/actions.ts";
-import { confirmsSlug } from "../lib/workspace-deletion-copy.ts";
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+import { confirmsSlug, deletionSummary } from "../lib/workspace-deletion-copy.ts";
 
 /**
  * The Danger zone's button and its dialog (ADR 0039): says what goes, asks an owner who signed in
@@ -45,12 +43,7 @@ export function DeleteWorkspace({
       {(close) => (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2 text-sm text-text-2">
-            <p>
-              This deletes {plural(brands, "brand", "brands")} and everything in them: connections,
-              reports, targets, all synced data and stored credentials. The{" "}
-              {plural(members, "person", "people")} in it lose access, and anyone who belongs to no
-              other workspace loses their account, you included.
-            </p>
+            <p>{deletionSummary(brands, members)}</p>
             <p>
               The workspace is locked at once and deleted after 7 days. Until then any owner can
               cancel, and every owner gets an email.
