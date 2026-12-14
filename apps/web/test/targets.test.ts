@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { MetricNames } from "../lib/report-view.ts";
+import { isCumulative } from "../lib/target-progress.ts";
 import {
   describeProgress,
   describeTarget,
+  isBlendTarget,
   newTargetForm,
+  partsText,
+  targetKeyAllowed,
   targetValue,
   targetValueField,
 } from "../lib/targets.ts";
@@ -178,5 +183,99 @@ describe("describeProgress", () => {
         "en-US",
       ),
     ).toBe("Starts Nov 1.");
+  });
+});
+
+describe("targets on a source or a blend (ADR 0042)", () => {
+  const blend: MetricNames = new Map([
+    [
+      "blend.total_ad_spend",
+      {
+        key: "blend.total_ad_spend",
+        label: "Total ad spend",
+        name: "Total ad spend",
+        unit: "currency",
+        direction: "neutral",
+        blend: true,
+      },
+    ],
+  ]);
+
+  it("names the one source, or the team's blend by its label", () => {
+    expect(
+      describeTarget(
+        { metricKey: "spend@meta-ads", rule: "stay_below", period: "month", value: "5000" },
+        "USD",
+        "en-US",
+      ),
+    ).toBe("Stay below $5,000 spend from Meta Ads each month");
+    expect(
+      describeTarget(
+        { metricKey: "blend.total_ad_spend", rule: "stay_below", period: "month", value: "9000" },
+        "USD",
+        "en-US",
+        blend,
+      ),
+    ).toBe("Stay below $9,000 Total ad spend each month");
+    expect(targetValue("roas@meta-ads", "4", "USD", "en-US")).toBe("4.00×");
+    expect(isBlendTarget("blend.total_ad_spend")).toBe(true);
+    expect(isBlendTarget("spend@meta-ads")).toBe(false);
+  });
+
+  it("takes sourced keys and blends with the flag on, and never a bare key then", () => {
+    expect(targetKeyAllowed("spend@meta-ads", true)).toBe(true);
+    expect(targetKeyAllowed("blend.total_ad_spend", true)).toBe(true);
+    expect(targetKeyAllowed(`custom.calls@${ID}`, true)).toBe(true);
+    expect(targetKeyAllowed("spend", true)).toBe(false);
+    // Ad spend over GA4's leads has no one source: only a blend answers it.
+    expect(targetKeyAllowed("cost_per_lead@google-ads", true)).toBe(false);
+    expect(targetKeyAllowed("thruplays@google-ads", true)).toBe(false);
+    // With the flag off, as before: catalog keys only.
+    expect(targetKeyAllowed("spend", false)).toBe(true);
+    expect(targetKeyAllowed("spend@meta-ads", false)).toBe(false);
+    expect(targetKeyAllowed("blend.total_ad_spend", false)).toBe(false);
+  });
+
+  it("says why a bare key on several sources isn't measured", () => {
+    expect(
+      describeProgress(
+        { kind: "unmeasured", reason: "source_required", sources: ["google-ads", "meta-ads"] },
+        { metricKey: "spend" },
+        "USD",
+        "en-US",
+      ),
+    ).toBe(
+      "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: accept a blend on the Fields page to keep the total, or set this target on one source.",
+    );
+  });
+
+  it("lists a blend's parts with their values, an empty part as no data", () => {
+    const view = {
+      kind: "measured",
+      parts: [
+        { key: "spend@google-ads", value: "1200" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    };
+    expect(partsText(view, "USD", "en-US", blend)).toBe(
+      "Spend · Google Ads $1,200, Spend · Meta Ads no data",
+    );
+    expect(partsText({ kind: "measured" }, "USD")).toBeNull();
+  });
+
+  it("paces a sum of amounts, never a ratio", () => {
+    expect(isCumulative("spend@meta-ads")).toBe(true);
+    expect(isCumulative("roas@meta-ads")).toBe(false);
+    expect(
+      isCumulative("blend.x", { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] }),
+    ).toBe(true);
+    expect(
+      isCumulative("blend.x", {
+        kind: "ratio",
+        numerator: ["spend@meta-ads"],
+        denominator: ["clicks@meta-ads"],
+        multiplier: 1,
+      }),
+    ).toBe(false);
   });
 });

@@ -132,11 +132,23 @@ const Pacing = z.discriminatedUnion("measured", [
   z.object({
     measured: z.literal(false),
     reason: z
-      .enum(["efforts", "no_value", "no_span", "no_source", "unanswerable", "data_retention"])
+      .enum([
+        "efforts",
+        "no_value",
+        "no_span",
+        "no_source",
+        "unanswerable",
+        "data_retention",
+        "source_required",
+      ])
       .meta({
         description:
-          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged.",
+          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged. source_required: the target's metric names no source and reads several (sources), which Backcast never adds together on its own; it's measured once the team accepts a blend or sets it on one source.",
       }),
+    sources: z.array(z.string()).optional().meta({
+      description:
+        "With source_required: the providers (or sheets' and files' connection ids) the metric would add together.",
+    }),
     retention_months: z.int().optional().meta({
       description: "With data_retention: how many months the install keeps report data.",
     }),

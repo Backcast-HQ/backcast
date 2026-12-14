@@ -31,6 +31,7 @@ export {
 export {
   bareKeyReads,
   bindingSources,
+  brandBareKeyReads,
   brandSourcedKeys,
   CONNECTION_DIMENSION,
   genericProviders,

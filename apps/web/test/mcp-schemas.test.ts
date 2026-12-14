@@ -122,4 +122,16 @@ describe("toolPacing", () => {
       removed_before: "2024-12-01",
     });
   });
+
+  it("says a target on several sources added together needs a source or a blend (ADR 0042)", () => {
+    expect(
+      pacing(
+        toolPacing({
+          kind: "unmeasured",
+          reason: "source_required",
+          sources: ["google-ads", "meta-ads"],
+        }),
+      ),
+    ).toEqual({ measured: false, reason: "source_required", sources: ["google-ads", "meta-ads"] });
+  });
 });

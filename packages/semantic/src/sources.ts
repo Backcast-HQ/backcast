@@ -375,6 +375,34 @@ export async function querySourcedMetrics(
 }
 
 /**
+ * The sources a bare key reads for a brand now (ADR 0042): `bareKeyReads` over the providers the
+ * brand has in reports, under the revenue scope given (the whole store by default), or for a
+ * custom metric each sheet or file in reports with rows for it, by connection id. More than one is
+ * a total of several sources, which only a team's blend may make: a target on it is unmeasured
+ * with `source_required`.
+ */
+export async function brandBareKeyReads(
+  tx: ScopedTx,
+  brandId: string,
+  key: string,
+  scope: RevenueScope = "whole_store",
+): Promise<string[]> {
+  if (isCustomMetricKey(key)) {
+    const [fed] = await customMetricSources(tx, brandId, [key]);
+    return (fed?.connections ?? []).filter((c) => c.inReports).map((c) => c.id);
+  }
+  const providers = new Set(
+    (
+      await tx
+        .selectDistinct({ provider: connections.provider })
+        .from(connections)
+        .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
+    ).map((r) => r.provider),
+  );
+  return bareKeyReads(key, providers, scope);
+}
+
+/**
  * The sourced keys the brand has for each bare key (ADR 0042), for the `source_required`
  * warning: a catalog metric on each of its sources the brand has a connection of in reports, and
  * a custom metric on each sheet or file in reports with rows for it. Empty for a metric with no

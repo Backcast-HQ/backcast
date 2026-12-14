@@ -2,21 +2,25 @@ import { addDays, type TargetSummary, type TargetVersion } from "@backcast/goals
 import { Badge, Card, CardTitle } from "@backcast/ui";
 import { removeTarget, shareTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import { formatSpan } from "../lib/goals.ts";
+import type { MetricNames } from "../lib/report-view.ts";
 import type { ProgressView } from "../lib/target-progress.ts";
 import {
   describeProgress,
   describeTarget,
+  isBlendTarget,
+  partsText,
   STATUS_LABELS,
   TARGET_CHOICES,
   targetValue,
 } from "../lib/targets.ts";
 import { GoalActionForm } from "./goal-action-form.tsx";
-import { TargetForm } from "./target-form.tsx";
+import { TargetForm, type Option } from "./target-form.tsx";
 import { TargetValueForm } from "./target-value-form.tsx";
 
 /**
  * The targets on an engagement or an effort, with the value in force today and each one's history.
- * An internal target says so wherever it shows. Owners and admins add, change, share and delete.
+ * An internal target says so wherever it shows, and a blend's carries the blend mark and its parts
+ * (ADR 0042). Owners and admins add, change, share and delete.
  */
 export function TargetsCard({
   slug,
@@ -29,6 +33,8 @@ export function TargetsCard({
   today,
   currency,
   locale,
+  names,
+  metrics = TARGET_CHOICES.metrics,
 }: {
   slug: string;
   brandId: string;
@@ -41,6 +47,10 @@ export function TargetsCard({
   today: string;
   currency: string;
   locale?: string | undefined;
+  /** Names of blends and sheets' columns the targets read (`loadTargetNames`). */
+  names?: MetricNames | undefined;
+  /** The metrics a new target can pick (`targetMetricChoices`). */
+  metrics?: Option[];
 }) {
   const fields = { slug, brandId };
   return (
@@ -53,12 +63,14 @@ export function TargetsCard({
           {targets.map((t) => {
             const versions = history.get(t.id) ?? [];
             const titleId = `target-${t.id}-title`;
+            const said = describeTarget(t, currency, locale, names);
             return (
               <li key={t.id} className="flex flex-col gap-2 py-3" aria-labelledby={titleId}>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span id={titleId} className="mr-1 text-sm font-medium">
-                    {describeTarget(t, currency, locale)}
+                    {said}
                   </span>
+                  {isBlendTarget(t.metricKey) ? <Badge>Blend</Badge> : null}
                   {t.visibility === "internal" ? <Badge>Internal</Badge> : <Badge>Shared</Badge>}
                   {t.isPrimary ? <Badge>Primary</Badge> : null}
                   {t.reads === "efforts" ? <Badge>Its efforts only</Badge> : null}
@@ -68,15 +80,16 @@ export function TargetsCard({
                   target={t}
                   currency={currency}
                   locale={locale}
+                  names={names}
                 />
                 <details className="text-[13px]">
                   <summary className="w-fit cursor-pointer py-0.5 text-action">
-                    History<span className="sr-only">: {describeTarget(t, currency, locale)}</span>
+                    History<span className="sr-only">: {said}</span>
                   </summary>
                   <ol className="flex flex-col gap-1 pt-2 text-text-2">
                     {versions.map((v) => (
                       <li key={v.validFrom}>
-                        {targetValue(t.metricKey, v.value, currency, locale)}:{" "}
+                        {targetValue(t.metricKey, v.value, currency, locale, names)}:{" "}
                         {formatSpan(v.validFrom, v.validTo ? addDays(v.validTo, -1) : null, locale)}
                       </li>
                     ))}
@@ -85,7 +98,7 @@ export function TargetsCard({
                 {editable ? (
                   <details className="text-[13px]">
                     <summary className="w-fit cursor-pointer py-0.5 text-action">
-                      Change<span className="sr-only">: {describeTarget(t, currency, locale)}</span>
+                      Change<span className="sr-only">: {said}</span>
                     </summary>
                     <div className="flex flex-col gap-4 pt-3">
                       <TargetValueForm
@@ -155,7 +168,7 @@ export function TargetsCard({
               brandId={brandId}
               owner={owner}
               today={today}
-              choices={TARGET_CHOICES}
+              choices={{ ...TARGET_CHOICES, metrics }}
             />
           </div>
         </details>
@@ -164,29 +177,36 @@ export function TargetsCard({
   );
 }
 
-/** A target's status as a badge (icon and word), the numbers behind it, and a bar for paced ones. */
+/**
+ * A target's status as a badge (icon and word), the numbers behind it, a blend's parts, and a bar
+ * for paced ones.
+ */
 function ProgressLine({
   view,
   target,
   currency,
   locale,
+  names,
 }: {
   view: ProgressView | undefined;
   target: TargetSummary;
   currency: string;
   locale?: string | undefined;
+  names?: MetricNames | undefined;
 }) {
   if (!view) return null;
-  const text = describeProgress(view, target, currency, locale);
+  const text = describeProgress(view, target, currency, locale, names);
   if (view.kind === "unmeasured") return <p className="text-[13px] text-muted">{text}</p>;
   const status = STATUS_LABELS[view.progress.status];
   const share = view.progress.share;
+  const parts = partsText(view, currency, locale, names);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex flex-wrap items-center gap-2 text-[13px] text-text-2">
         <Badge tone={status.tone}>{status.label}</Badge>
         <span>{text}</span>
       </p>
+      {parts ? <p className="text-[13px] text-text-2">Parts: {parts}</p> : null}
       {share !== null ? (
         <div aria-hidden="true" className="relative h-1.5 w-full max-w-sm rounded-full bg-sunken">
           <div

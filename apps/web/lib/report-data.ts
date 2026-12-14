@@ -13,7 +13,8 @@ import {
 import { runQuery } from "@backcast/semantic";
 import { overviewTiles, todayIn, type OverviewMetric } from "./overview.ts";
 import { monthLastYear, monthSpan, previousMonth, type ReportView } from "./report.ts";
-import { loadTargetProgress, type ProgressView } from "./target-progress.ts";
+import type { MetricNames } from "./report-view.ts";
+import { loadTargetNames, loadTargetProgress, type ProgressView } from "./target-progress.ts";
 
 export interface ReportData {
   brand: BrandSummary;
@@ -37,12 +38,16 @@ export interface ReportData {
     targets: TargetSummary[];
   }[];
   progress: Map<string, ProgressView>;
+  /** Names of the blends and sheets' columns the targets read (ADR 0042). */
+  names: MetricNames;
 }
 
 export interface RunningTargets {
   /** The engagements that ran during the days, each with its targets, in the engagements' order. */
   engagements: { engagement: EngagementSummary; targets: TargetSummary[] }[];
   progress: Map<string, ProgressView>;
+  /** Names of the blends and sheets' columns the targets read (ADR 0042). */
+  names: MetricNames;
 }
 
 const overlaps = (e: EngagementSummary, span: { from: string; to: string }) =>
@@ -87,7 +92,7 @@ export async function loadReport(
       )
     : null;
 
-  const { engagements, progress } = await loadRunningTargets(tx, brandId, span, {
+  const { engagements, progress, names } = await loadRunningTargets(tx, brandId, span, {
     reader,
     today,
     now,
@@ -107,6 +112,7 @@ export async function loadReport(
     series,
     engagements,
     progress,
+    names,
   };
 }
 
@@ -147,5 +153,10 @@ export async function loadRunningTargets(
       targets: targets.filter((t) => t.engagementId === engagement.id),
     }))
     .filter((e) => e.targets.length > 0);
-  return { engagements, progress };
+  const names = await loadTargetNames(
+    tx,
+    brandId,
+    targets.map((t) => t.metricKey),
+  );
+  return { engagements, progress, names };
 }

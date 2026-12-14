@@ -528,3 +528,34 @@ Step 6 (reports, the Overview and the starters) settled these:
 26. **The Overview's offer card.** Above the Dashboard, the open ready-made blend offers, each part
     with its value over the Dashboard's days, with the Fields page's Accept and Decline. Accepting
     one puts it on an unedited Dashboard (item 25).
+
+Step 7 (targets) settled these:
+
+27. **A target names its source or a blend.** `targets.metric_key` holds a sourced key, a sheet's
+    or file's column on its connection, or a `blend.` key; migration 0083 widens its check, and
+    its down drops the targets the old check can't hold. With the flag on, a new target picks from
+    what the report builder offers without the bare keys, so it always names its source or a blend;
+    a blend must be the brand's own and not archived. A target on a source or a blend takes no
+    revenue scope, since the source says whose revenue it is; a basis stays, for Shopify.
+28. **A bare target until the switch.** With the flag on, a target still on a bare key that reads
+    more than one source for the brand (`brandBareKeyReads`: what the bare key reads over the
+    brand's sources in reports, under the target's revenue scope, or a custom metric's sheets and
+    files) is unmeasured with `source_required`, naming the sources it added. It keeps its values
+    and history. One that reads a single source is measured as before: its number is the same, and
+    rewriting its key to that source is the migration's (step 9). Until then a sourced tile shows
+    only targets set on its own key.
+29. **Matching is by key.** Keys are lowercase by their grammar, so `queryTargets` and a tile's
+    target match a sourced or blend key exactly: a tile on `spend@meta-ads` gets the targets set
+    on `spend@meta-ads`, never those on bare `spend` or on another source. Who may read which
+    targets (ADR 0011, 0012) is unchanged for every reader, the API and MCP included.
+30. **A blend target with its parts.** A blend's target is measured on the blend and paced when the
+    blend is a sum of parts that each add up over days, never when it's a ratio. Its progress
+    lists each part's value over the same days on the engagement page, the report's targets module
+    and the monthly report. A part with no source is an empty part, not a reason the target has no
+    source. MCP's `target_pacing` gains the `source_required` reason with its `sources`; parts in
+    MCP answers are step 8's.
+31. **Efforts aren't measured yet.** Targets on efforts, and engagement targets that read only the
+    engagement's efforts, stay unmeasured (`efforts`), as before: the semantic layer doesn't read
+    effort links yet. So an effort whose links span platforms has no blend to read; it may still be
+    given a target on one source or a blend. Reading an effort's links, and settled answer 4's
+    effort blend, wait for that change and for the migration.

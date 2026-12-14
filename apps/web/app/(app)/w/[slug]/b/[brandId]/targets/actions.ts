@@ -1,7 +1,15 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { createTarget, deleteTarget, setTargetValue, setTargetVisibility } from "@backcast/goals";
+import { BLEND_KEY_PREFIX, isBlendKey } from "@backcast/core";
+import { listBlends } from "@backcast/db";
+import {
+  createTarget,
+  deleteTarget,
+  GoalRuleError,
+  setTargetValue,
+  setTargetVisibility,
+} from "@backcast/goals";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
 import { firstProblem, newTargetForm, targetValueField } from "../../../../../../../lib/targets.ts";
@@ -9,7 +17,10 @@ import { firstProblem, newTargetForm, targetValueField } from "../../../../../..
 const target = { slug: z.string().min(1), brandId: z.uuid(), targetId: z.uuid() };
 const UNCLEAR = "That request wasn't understood. Reload the page.";
 
-/** Adds a target to an engagement or an effort. The metric must be in the catalog. */
+/**
+ * Adds a target to an engagement or an effort. The metric must be in the catalog, or with sourced
+ * metrics on (ADR 0042) a metric with its source or one of the brand's blends.
+ */
 export const addTarget = workspaceAction(
   asError,
   async function addTarget(_: GoalFormState, form: FormData): Promise<GoalFormState> {
@@ -20,6 +31,13 @@ export const addTarget = workspaceAction(
     if (!parsed.success) return { error: firstProblem(parsed.error), values };
     const f = parsed.data;
     const result = await changeGoals(f, async (tx, ctx) => {
+      // A blend must be the brand's own and not archived: archived blends leave the pickers.
+      if (isBlendKey(f.metricKey)) {
+        const own = await listBlends(tx, f.brandId);
+        if (!own.some((b) => `${BLEND_KEY_PREFIX}${b.key}` === f.metricKey)) {
+          throw new GoalRuleError("pick a metric from the list");
+        }
+      }
       await createTarget(tx, {
         workspaceId: ctx.workspace.id,
         brandId: f.brandId,

@@ -496,6 +496,19 @@ the server because client components can't import `@backcast/db` or `@backcast/s
 action checks the metric against the catalog again. The card takes an engagement or an effort as
 its owner, though only the engagement page uses it so far.
 
+**Targets by source** (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. The metric list is
+`targetMetricChoices` (`lib/target-progress.ts`): the report builder's options without the bare
+keys, in `<optgroup>`s by source, then **Blends**, so a new target always names its source or a
+blend (`targetKeyAllowed` in `lib/targets.ts`, checked again on the server, with a blend checked to
+be the brand's own and not archived). A sourced target reads "Stay below $5,000 spend from Meta
+Ads each month"; a blend's is named by its label (`loadTargetNames`) and carries the **Blend**
+badge, and its progress adds "Parts: …", each part's value over the same days. A target still on a
+bare key that reads several sources for the brand shows `source_required` in words instead of a
+status: which sources it added, and that a blend or one source measures it. The report targets
+module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
+`e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
+`e2e_<project>_…`) and takes them out after: `docs/screenshots/targets-sources-*`.
+
 ## Connections
 
 `/w/<slug>/b/<brand id>/connections`, linked from the brand's menu, lists the brand's connections:

@@ -16,7 +16,11 @@ import { EmptyState } from "../../../../../../../../components/empty-state.tsx";
 import { EngagementForm } from "../../../../../../../../components/engagement-form.tsx";
 import { EngagementStatusButton } from "../../../../../../../../components/engagement-status-button.tsx";
 import { TargetsCard } from "../../../../../../../../components/targets-card.tsx";
-import { loadTargetProgress } from "../../../../../../../../lib/target-progress.ts";
+import {
+  loadTargetNames,
+  loadTargetProgress,
+  targetMetricChoices,
+} from "../../../../../../../../lib/target-progress.ts";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import {
   campaignCount,
@@ -69,7 +73,13 @@ export default async function EngagementPage({
       today,
       now: appNow(),
     });
-    return { brand, role, engagement, efforts, today, targets, history, progress };
+    const names = await loadTargetNames(
+      tx,
+      brandId,
+      targets.map((t) => t.metricKey),
+    );
+    const metrics = await targetMetricChoices(tx, brandId);
+    return { brand, role, engagement, efforts, today, targets, history, progress, names, metrics };
   });
   if (!data) notFound();
   const { brand, engagement } = data;
@@ -125,6 +135,8 @@ export default async function EngagementPage({
         editable={editable && !archived}
         today={data.today}
         currency={brand.reportingCurrency}
+        names={data.names}
+        metrics={data.metrics}
         locale={locale}
       />
       <Card className="flex flex-col gap-3">
