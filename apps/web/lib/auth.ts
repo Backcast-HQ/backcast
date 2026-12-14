@@ -82,44 +82,73 @@ const install = rateLimiter({
   windowMs: 60 * 60_000,
 });
 
+/** What sending a verification email came to: sent, held back by a limit, or failed. */
+export type VerificationDelivery = "sent" | "limited" | "failed";
+
 /**
- * Mails a verification link, without waiting for it: a sign-up that sends mail then takes as long
- * as one for a taken address that doesn't, so the time it takes can't tell anyone which it was,
- * and the sign-up lock isn't held through an SMTP round trip. Past the hourly limit for the
- * address it sends nothing, and a failed send is logged: either way the form says to check email,
- * and signing in again sends another. The limits are checked off the request too: they're a
- * database round trip that only a sign-up that mails would wait for. A limit that can't be checked
- * sends nothing, and is logged.
+ * Mails a verification link, within the hourly limits: per address, and for the whole install.
+ * Past either it sends nothing. A failed send, or a limit that can't be checked, is logged and
+ * answers "failed". Sign-up and sign-in send through here, and so does a host's staff resending
+ * one (lib/support-services.ts), so every verification email counts against the same limits.
  */
-function sendVerification({ to, url }: { to: string; url: string }): Promise<void> {
-  void (async () => {
-    try {
-      // The address is checked first, so one address over its limit never reaches the install's
-      // count, and counted only once the install allows a send. Counting it can still refuse when
-      // sends to one address race: then nothing goes.
-      if ((await perAddress.wait(to)) > 0) {
-        log.warn("verification email skipped: hourly limit for the address");
-        return;
-      }
-      if ((await install.hit("install")) > 0) {
-        log.warn("verification email skipped: hourly limit for the install");
-        return;
-      }
-      if ((await perAddress.hit(to)) > 0) {
-        log.warn("verification email skipped: hourly limit for the address");
-        return;
-      }
-      // Loaded when first needed: the sender is server-only.
-      const { sendEmail } = await import("./email.ts");
-      await sendEmail(verificationEmail({ to, link: url, hours: VERIFICATION_LINK_HOURS }));
-    } catch (error) {
-      // The error's class only: the SMTP URL carries a password, and the link is a credential.
-      log.warn("verification email failed", {
-        error: error instanceof Error ? error.name : "unknown",
-      });
+export async function deliverVerification({
+  to,
+  url,
+}: {
+  to: string;
+  url: string;
+}): Promise<VerificationDelivery> {
+  try {
+    // The address is checked first, so one address over its limit never reaches the install's
+    // count, and counted only once the install allows a send. Counting it can still refuse when
+    // sends to one address race: then nothing goes.
+    if ((await perAddress.wait(to)) > 0) {
+      log.warn("verification email skipped: hourly limit for the address");
+      return "limited";
     }
-  })();
+    if ((await install.hit("install")) > 0) {
+      log.warn("verification email skipped: hourly limit for the install");
+      return "limited";
+    }
+    if ((await perAddress.hit(to)) > 0) {
+      log.warn("verification email skipped: hourly limit for the address");
+      return "limited";
+    }
+    // Loaded when first needed: the sender is server-only.
+    const { sendEmail } = await import("./email.ts");
+    await sendEmail(verificationEmail({ to, link: url, hours: VERIFICATION_LINK_HOURS }));
+    return "sent";
+  } catch (error) {
+    // The error's class only: the SMTP URL carries a password, and the link is a credential.
+    log.warn("verification email failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    return "failed";
+  }
+}
+
+/**
+ * Mails a verification link at sign-up or sign-in, without waiting for it: a sign-up that sends
+ * mail then takes as long as one for a taken address that doesn't, so the time it takes can't tell
+ * anyone which it was, and the sign-up lock isn't held through an SMTP round trip. The limits are
+ * checked off the request too. Either way the form says to check email, and signing in again
+ * sends another.
+ */
+function sendVerification(message: { to: string; url: string }): Promise<void> {
+  void deliverVerification(message);
   return Promise.resolve();
+}
+
+/**
+ * A fresh verification link for an account that hasn't confirmed its address, landing on the
+ * sign-in page as sign-in's own does. Null when verification is off, or there's no such account
+ * waiting. Sends nothing.
+ */
+export function verificationLinkFor(
+  userId: string,
+  callbackURL: string,
+): Promise<{ email: string; name: string; url: string } | null> {
+  return created().verificationLink(userId, callbackURL);
 }
 
 /**

@@ -48,6 +48,13 @@ export async function register(): Promise<void> {
       reports: templateReportServices(getDb().tenant, plugin.name),
       // Sessions as a member (ADR 0030): only a plugin can start one.
       sessions: operateAsServices(plugin.name),
+      // Support actions for a host's staff, loaded on first use: they need the auth server.
+      support: {
+        resendVerification: async (userId) =>
+          (await import("./lib/support-services.ts")).resendVerification(userId),
+        resendInvitation: async (workspaceId, invitationId) =>
+          (await import("./lib/support-services.ts")).resendInvitation(workspaceId, invitationId),
+      },
     }),
     (plugin, error) => {
       Sentry?.captureException(error);

@@ -28,6 +28,7 @@ import { getSystemDb } from "../../../../../../lib/db.ts";
 import { hidesPeople } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
+import { INVITATION_EMAIL_CAP } from "../../../../../../lib/invitation-emails.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import {
   sharedUrl,
@@ -36,21 +37,6 @@ import {
 } from "../../../../../../lib/workspace-hosts.ts";
 
 const log = createLogger({ fields: { service: "web", task: "invite" } });
-
-/**
- * Invitation emails allowed in an hour: per workspace, per person across workspaces, and for the
- * whole install. Past any of them, invitations still work, with the link to send yourself, so no
- * one can use Backcast to send mail in bulk from the install's address.
- */
-const EMAIL_CAP = {
-  workspace: 20,
-  person: 30,
-  // An install with many workspaces (a hosted one) raises it with BACKCAST_INVITE_EMAILS_PER_HOUR.
-  get install() {
-    const set = Number(process.env.BACKCAST_INVITE_EMAILS_PER_HOUR);
-    return Number.isInteger(set) && set > 0 ? set : 100;
-  },
-};
 
 export interface InviteState {
   /** The invitation link, shown once. Lives only in this response; never stored or logged. */
@@ -105,9 +91,9 @@ export const inviteMember = workspaceAction(
           const workspace = await invitationsSince(tx, hourAgo);
           const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
           limited =
-            workspace >= EMAIL_CAP.workspace ||
-            install.byUser >= EMAIL_CAP.person ||
-            install.all >= EMAIL_CAP.install;
+            workspace >= INVITATION_EMAIL_CAP.workspace ||
+            install.byUser >= INVITATION_EMAIL_CAP.person ||
+            install.all >= INVITATION_EMAIL_CAP.install;
         }
         const made = await createInvitation(tx, {
           workspaceId: ctx.workspace.id,

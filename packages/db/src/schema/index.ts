@@ -21,6 +21,7 @@ import { shopifyRedactions } from "./shopify-redactions.ts";
 import { pseudonymErasures } from "./pseudonym-erasures.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
+import { syncRuns } from "./sync-runs.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
 import { workspaceDeletions } from "./workspace-deletions.ts";
@@ -97,6 +98,7 @@ export * from "./shopify-redactions.ts";
 export * from "./pseudonym-erasures.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
+export * from "./sync-runs.ts";
 export * from "./rate-limits.ts";
 export * from "./release-check.ts";
 export * from "./workspace-deletions.ts";
@@ -186,6 +188,7 @@ export const allTables = {
   targets,
   targetVersions,
   queryLogs,
+  syncRuns,
   rateLimits,
   releaseCheck,
   invitations,
