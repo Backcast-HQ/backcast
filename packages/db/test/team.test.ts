@@ -286,11 +286,11 @@ describe.runIf(adminUrl)("team", () => {
     );
     expect(await inA((tx) => reissueInvitation(tx, joined.id))).toBeNull();
     expect(await system.invitationByToken(joined.token)).toMatchObject({ state: "open" });
-    const made2 = { id: again?.id ?? "" };
 
     // A revoked invitation isn't open: nothing to resend.
-    await inA((tx) => revokeInvitation(tx, made2.id));
-    expect(await inA((tx) => openInvitation(tx, made2.id))).toBeNull();
-    expect(await inA((tx) => reissueInvitation(tx, made2.id))).toBeNull();
+    const latest = again?.id ?? "";
+    await inA((tx) => revokeInvitation(tx, latest));
+    expect(await inA((tx) => openInvitation(tx, latest))).toBeNull();
+    expect(await inA((tx) => reissueInvitation(tx, latest))).toBeNull();
   });
 });

@@ -87,14 +87,14 @@ export interface OperateAsServices {
 
 /**
  * What a support action did. "sent": the email went. "limited": an hourly email limit was reached,
- * so nothing was sent or changed. "failed": sending failed. "not_needed": there was nothing to
+ * so nothing was sent or changed. "failed": sending failed, or anything unexpected did (the
+ * database, a setting); the call never rejects in the web app, and logs only the error's class.
+ * "not_needed": there was nothing to
  * send: no account by that id waiting to confirm its address, or no open invitation by that id in
  * that workspace. "off": the install doesn't send that email (email isn't set up, or, for
  * verification, sign-up doesn't confirm addresses).
  */
 export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
-// "failed" also covers anything unexpected (the database, a setting): the call never rejects in
-// the web app, and logs only the error's class.
 
 /**
  * What resending an invitation did, and the invitation to name next time: a resend replaces the
@@ -121,11 +121,11 @@ export interface SupportServices {
   resendVerification(userId: string): Promise<SupportOutcome>;
   /**
    * Mails an open invitation again, as inviting would: it's replaced by a new invitation (a new
-   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid for the full invitation
-   * period, and the earlier link stops working, even if this send then fails. Works for an
-   * expired invitation that wasn't revoked; "not_needed" once the address has joined. Each
-   * resend counts toward the invitation email limits for the workspace and the install; when one
-   * is reached, the invitation is left as it was.
+   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid
+   * for the full invitation period, and the earlier link stops working, even if this send then
+   * fails. Works for an expired invitation that wasn't revoked; "not_needed" once the address has
+   * joined. Each resend counts toward the invitation email limits for the workspace and the
+   * install; when one is reached, the invitation is left as it was.
    */
   resendInvitation(workspaceId: string, invitationId: string): Promise<InvitationResend>;
 }
