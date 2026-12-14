@@ -16,7 +16,9 @@ import {
   DELETION_WINDOW_DAYS,
   envMasterKeyring,
   memberships,
+  operateAsSessions,
   scheduleWorkspaceDeletion,
+  startOperateAs,
   systemDatabase,
   users,
   Vault,
@@ -132,7 +134,21 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
   });
 
   it("schedules for a host with the same window, and only ever moves it earlier", async () => {
+    const session = await inWs(A, (tx) =>
+      startOperateAs(tx, "host", {
+        workspaceId: A,
+        userId: owner,
+        staff: { name: "Sam", email: "sam@example.com" },
+        reason: "Support ticket",
+      }),
+    );
     const first = await deleteWorkspace(host, A);
+    // The session it had running ends, for the operate-as sweep to tell the host.
+    const [ended] = await host
+      .select({ reason: operateAsSessions.endReason })
+      .from(operateAsSessions)
+      .where(eq(operateAsSessions.id, session.sessionId));
+    expect(ended?.reason).toBe("ended");
     expect(first.status).toBe("scheduled");
     const scheduled = await inWs(A, (tx) => workspaceDeletion(tx, A));
     expect(scheduled?.origin).toBe("host");
@@ -199,19 +215,24 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
     ).rejects.toThrow();
   });
 
-  it("claims each request's announcement once", async () => {
-    const notices = await system.workspaceDeletions.unannounced(10);
-    const notice = notices.find((n) => n.workspaceId === A);
-    expect(notice?.owners).toEqual([{ name: null, email: `${owner}@example.com` }]);
-    expect(notices.some((n) => n.workspaceId === B)).toBe(false);
-    expect(
-      await system.workspaceDeletions.markAnnounced(A, notice?.requestedAt ?? new Date()),
-    ).toBe(true);
-    expect(
-      await system.workspaceDeletions.markAnnounced(A, notice?.requestedAt ?? new Date()),
-    ).toBe(false);
-    expect((await system.workspaceDeletions.unannounced(10)).some((n) => n.workspaceId === A)).toBe(
-      false,
+  it("announces each request once, again when moved earlier, and never one deleted at once", async () => {
+    const unannounced = async () =>
+      (await system.workspaceDeletions.unannounced(10)).map((n) => n.workspaceId);
+    // A was deleted at once above: its owners hear only when it's gone.
+    expect(await unannounced()).not.toContain(A);
+    await deleteWorkspace(host, B);
+    const notice = (await system.workspaceDeletions.unannounced(10)).find(
+      (n) => n.workspaceId === B,
     );
+    expect(notice?.origin).toBe("host");
+    const requestedAt = notice?.requestedAt ?? new Date();
+    expect(await system.workspaceDeletions.markAnnounced(B, requestedAt)).toBe(true);
+    expect(await system.workspaceDeletions.markAnnounced(B, requestedAt)).toBe(false);
+    expect(await unannounced()).not.toContain(B);
+    await deleteWorkspace(host, B, { after: new Date(Date.now() + 30 * DAY) });
+    expect(await unannounced()).not.toContain(B);
+    await deleteWorkspace(host, B, { after: new Date(Date.now() + DAY) });
+    expect(await unannounced()).toContain(B);
+    expect(await cancelWorkspaceDeletion(host, B)).toBe(true);
   });
 });

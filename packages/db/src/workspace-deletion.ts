@@ -15,6 +15,7 @@ import { aiSettings } from "./schema/ai.ts";
 import { connections, loginCredentials } from "./schema/connections.ts";
 import { workspaceKeys } from "./schema/keys.ts";
 import { platformApps } from "./schema/platform-apps.ts";
+import { operateAsSessions } from "./schema/operate-as.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
 import { workspaceDeletions } from "./schema/workspace-deletions.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
@@ -187,6 +188,9 @@ export async function deleteWorkspace(
       deletionRequestedAt: sql`coalesce(${workspaces.deletionRequestedAt}, now())`,
       deletionOrigin: sql`coalesce(${workspaces.deletionOrigin}, 'host')`,
       deleteAfter: sql`least(coalesce(${workspaces.deleteAfter}, ${target}), ${target})`,
+      // Moved earlier: the owners are told again, of the new date.
+      deletionAnnouncedAt: sql`case when ${target} < ${workspaces.deleteAfter} then null
+        else ${workspaces.deletionAnnouncedAt} end`,
     })
     .where(eq(workspaces.id, workspaceId))
     .returning({ ...scheduledColumns });
@@ -198,6 +202,12 @@ export async function deleteWorkspace(
       .where(eq(workspaceDeletions.workspaceId, workspaceId));
     return { status: tomb ? "gone" : "missing" };
   }
+  // A locked workspace has no sessions as a member (ADR 0039): running ones end, and the worker's
+  // operate-as sweep tells the host that started each.
+  await tx
+    .update(operateAsSessions)
+    .set({ endedAt: sql`now()`, endReason: "ended" })
+    .where(and(eq(operateAsSessions.workspaceId, workspaceId), isNull(operateAsSessions.endedAt)));
   if (options.immediately) await shredKeys(tx, workspaceId, scheduled);
   return { status: "scheduled", deleteAfter: scheduled.deleteAfter };
 }
@@ -308,7 +318,12 @@ export function workspaceDeletionStore(db: Database): WorkspaceDeletionStore {
         })
         .from(workspaces)
         .where(
-          and(isNotNull(workspaces.deletionRequestedAt), isNull(workspaces.deletionAnnouncedAt)),
+          and(
+            isNotNull(workspaces.deletionRequestedAt),
+            isNull(workspaces.deletionAnnouncedAt),
+            // One deleted at once has nothing to warn of: its owners hear when it's done.
+            isNull(workspaces.deletionStartedAt),
+          ),
         )
         .orderBy(asc(workspaces.deletionRequestedAt))
         .limit(limit);
