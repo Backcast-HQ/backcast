@@ -628,9 +628,15 @@ workspace has a working login for, with the Google client picker. `GET
 Google for the union of their scopes (`googleScopes`); none ticked, or one that isn't Google's,
 comes back with `?oauth=none`. The callback trades the code once and calls `addLogin` per product
 Google granted (one login per provider, ADR 0010), then goes to `connections/new/google/accounts`
-with each `login` and each skipped product as `skip=<product>:<reason>`. That page links each
-signed-in product to its own picker (`connections/new/<login id>`), and says why each skipped one
-was skipped (`skippedProduct` in `lib/oauth-copy.ts`), with **Sign in again for** it.
+with each `login` and each skipped product as `skip=<product>:<reason>`. That page lists each
+login's accounts fresh (`loginDiscovery`, `pickableAccounts` in `lib/pickable-accounts.ts`, which
+the single picker uses too) as one form of groups, a product each
+(`components/google-accounts-picker.tsx`), each box `<login>:<account>`, with one search box from
+six accounts. `connectGoogleAccountsAction` connects each login's ticked accounts with
+`connectAccounts`: back to Connections when all connect, otherwise it lists each outcome by
+product and keeps the failed ones ticked. Skipped products (`skippedProduct` in
+`lib/oauth-copy.ts`, with **Sign in again for** it), Sheets (a tab at a time, from its wizard) and
+products that list nothing or fail are notices with a link onward.
 `e2e/connect-google.spec.ts` stands in for Google's consent screen by answering the start route's
 redirect itself, granting YouTube and Sheets but not GA4: `docs/screenshots/connect-google-*`.
 

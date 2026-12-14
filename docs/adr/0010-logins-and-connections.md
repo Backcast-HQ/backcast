@@ -168,3 +168,6 @@ which EJ asked for.
    same Google identity, and goes on to pick each product's accounts. A product whose
    scope wasn't granted, or whose login fails, is skipped with a reason. Nothing about how syncs
    pick, fail over or mark logins changes.
+3. **Every product's accounts picked at once.** After a "Connect Google" sign-in, one page lists
+   each product's accounts from its own login, and one submission connects each ticked account
+   with that product's login, as its own picker would: one product failing stops none.

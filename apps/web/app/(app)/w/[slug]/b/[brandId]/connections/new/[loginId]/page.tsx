@@ -11,7 +11,6 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import {
   AccountPicker,
   TypedAccountForm,
-  type PickableAccount,
 } from "../../../../../../../../../components/account-picker.tsx";
 import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
@@ -19,7 +18,7 @@ import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/c
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
-import { otherDaysZone } from "../../../../../../../../../lib/days-zone.ts";
+import { pickableAccounts } from "../../../../../../../../../lib/pickable-accounts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -91,20 +90,12 @@ export default async function PickAccountPage({
   const connected = new Set(
     connections.filter((c) => c.provider === setup.id).map((c) => c.externalAccountId),
   );
-  const brandZone = brand.reportingTimeZone;
-  const pickable: PickableAccount[] = (discovered?.accounts ?? []).map((a) => {
-    // A connection made in the brand's zone (HubSpot) is on the brand's days whatever the account.
-    const other = setup.brandZone ? null : otherDaysZone(setup.connector, a.timeZone, brandZone);
-    return {
-      id: a.id,
-      name: a.name,
-      detail: [a.id, a.timeZone?.replaceAll("_", " "), a.currency].filter(Boolean).join(" · "),
-      zoneNote: other
-        ? `Counts its days in ${other.replaceAll("_", " ")}, not the brand's ${brandZone.replaceAll("_", " ")}.`
-        : null,
-      connected: connected.has(a.id),
-    };
-  });
+  const pickable = pickableAccounts(
+    setup,
+    discovered?.accounts ?? [],
+    brand.reportingTimeZone,
+    connected,
+  );
   const offZone = pickable.some((a) => a.zoneNote !== null);
   const leftOut = discovered?.rejected.length ?? 0;
   const again = (

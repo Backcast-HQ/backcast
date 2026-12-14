@@ -3,7 +3,7 @@
 import { asError, workspaceAction } from "../../../../../../../../lib/workspace-action.ts";
 import { addedConnectionsPath } from "../../../../../../../../lib/added-connections.ts";
 import { parseSpreadsheetId } from "@backcast/connector-sheets";
-import { getBrand } from "@backcast/db";
+import { getBrand, getLogin } from "@backcast/db";
 import { refresh } from "next/cache";
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
@@ -24,6 +24,8 @@ import {
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
 import { connectCsv, readCsv } from "../../../../../../../../lib/csv-source.ts";
+import { GOOGLE_PRODUCTS } from "../../../../../../../../lib/oauth.ts";
+import { picksByLogin } from "../../../../../../../../lib/pickable-accounts.ts";
 import { connectSheet, readSheet } from "../../../../../../../../lib/sheet-source.ts";
 import { PASTED_SHOPIFY_APP } from "../../../../../../../../lib/shopify-webhooks.ts";
 import { postedMapping, type SourceRead } from "../../../../../../../../lib/table-mapping.ts";
@@ -284,5 +286,74 @@ export const connectAccountsAction = workspaceAction(
       ),
       accountIds: failed.map((o) => o.accountId),
     };
+  },
+);
+
+/**
+ * "Connect Google"'s last step: the accounts ticked for every product, each `<login>:<account>`.
+ * Each login's accounts are connected as its own picker would (`connectAccounts`), one product's
+ * failure stopping none. All connected: back to the brand's connections. Otherwise the page says
+ * how each went, by product, and keeps the failed ones ticked.
+ */
+export const connectGoogleAccountsAction = workspaceAction(
+  asError,
+  async function connectGoogleAccountsAction(
+    _prev: PickFormState,
+    form: FormData,
+  ): Promise<PickFormState> {
+    const parsed = target.omit({ provider: true }).safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "Those products can't be connected." };
+    const { slug, brandId } = parsed.data;
+    const picks = picksByLogin(form.getAll("pick"));
+    if (picks.size === 0) return { error: "Tick at least one account to connect." };
+    if (picks.size > GOOGLE_PRODUCTS.length) return { error: "Those products can't be connected." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    const deps = connectDeps(ctx);
+    const results: NonNullable<PickFormState["results"]> = [];
+    const kept: string[] = [];
+    const added: string[] = [];
+    try {
+      for (const [loginId, ids] of picks) {
+        const login = await deps.write((tx) => getLogin(tx, loginId));
+        const setup = login ? providerSetup(login.provider) : undefined;
+        if (!login || !setup || !GOOGLE_PRODUCTS.includes(setup.id)) {
+          return { error: "That Google login wasn't found. Sign in again." };
+        }
+        let outcomes: ConnectOutcome[];
+        try {
+          outcomes = await connectAccounts(deps, setup, brandId, loginId, ids);
+        } catch (error) {
+          if (error instanceof ForbiddenError) throw error;
+          unstable_rethrow(error);
+          logFailure("connect accounts", setup.id, error);
+          outcomes = ids.map((id) => ({ accountId: id, name: id, error }));
+        }
+        for (const o of outcomes) {
+          if ("error" in o) {
+            if (o.error instanceof ForbiddenError) throw o.error;
+            logFailure("connect account", setup.id, o.error);
+            kept.push(`${loginId}:${o.accountId}`);
+          } else added.push(o.connectionId);
+          results.push({
+            accountId: `${loginId}:${o.accountId}`,
+            name: `${setup.name}: ${o.name}`,
+            ok: !("error" in o),
+            ...("error" in o ? { message: failureMessage(o.error, setup.name) } : {}),
+          });
+        }
+      }
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      throw error;
+    }
+    // Back to the list, which shows the new connections wherever they sort.
+    if (kept.length === 0) {
+      redirect(addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), added));
+    }
+    // Some connected: the page lists them as connected now.
+    if (kept.length < results.length) refresh();
+    return { results, accountIds: kept };
   },
 );

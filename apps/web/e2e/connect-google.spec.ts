@@ -109,20 +109,20 @@ test("one sign-in for several products, each product's accounts picked at once",
   await expect(
     page.getByRole("link", { name: "Sign in again for Google Analytics 4" }),
   ).toBeVisible();
-  // The products signed in, each going on to its own picker.
-  await expect(page.getByRole("link", { name: /^Google Sheets/ })).toBeVisible();
+  // Sheets connects a tab at a time, from its own page.
+  await expect(page.getByRole("link", { name: "Connect a Google Sheets tab" })).toBeVisible();
+  // YouTube lists the one channel, ticked.
+  const channel = page.getByRole("checkbox", { name: new RegExp(CHANNELS[project] ?? "") });
+  await expect(channel).toBeChecked();
   const url = page.url();
   for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(url);
-    await expect(page.getByRole("link", { name: /^YouTube/ })).toBeVisible();
+    await expect(channel).toBeChecked();
     await expectAccessible(page);
-    await screenshot(page, info, `connect-google-signed-in-${theme}`);
+    await screenshot(page, info, `connect-google-accounts-${theme}`);
   }
-  // YouTube's picker lists the one channel the sign-in reaches, ticked.
-  await page.getByRole("link", { name: /^YouTube/ }).click();
-  const channel = page.getByRole("checkbox", { name: new RegExp(CHANNELS[project] ?? "") });
-  await expect(channel).toBeChecked();
+
   await page.getByRole("button", { name: "Connect 1 account" }).click();
   await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
   await expect(page.getByText(CHANNELS[project] ?? "").first()).toBeVisible();
