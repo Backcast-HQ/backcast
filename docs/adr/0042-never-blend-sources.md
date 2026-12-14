@@ -500,3 +500,31 @@ Step 6 (reports, the Overview and the starters) settled these:
     Step 9 removes the group when it refuses bare keys.
 21. **Deleting.** `deleteBlend` refuses a blend that a report's draft, or any version of it saved or
     published, reads, and names those reports. Step 7 adds targets to the check.
+22. **Starters from the brand's sources.** A starter is written with catalog metrics, and each
+    becomes what its bare key read for the brand (`bareKeyReads`, whole store, every part of a
+    rate): one source is rewritten to that source; several, each a source the metric has, become a
+    key each; a total no one source answers (whole-store ROAS, cost per order, cost per lead, cost
+    per new customer) is left out, as the brand is offered it as a blend. A metric the brand has no
+    source for keeps its "No source yet" tile only where one source alone could answer it (revenue
+    from Shopify, leads from GA4); one several platforms answer (spend) waits for the brand's own
+    sources. A module left with nothing is dropped.
+23. **A module per source.** Key numbers and tables (other than by platform) keep their one-source
+    metrics together and move a metric with several sources into a module per source, titled with
+    its name ("Google Ads", "Top campaigns · Google Ads", ids `<module>-<source>`): the per-source
+    tiles, and a campaigns table per source, whose totals row is that source's subtotal. A chart
+    over time, and anything by platform, keeps every key in one module (more modules only when they
+    don't fit). Shares of a total across sources (the Dashboard's spend donut) are bars, a bar per
+    source, until the team accepts a blend.
+24. **An accepted ready-made blend stands for the total it replaces.** Each template names the
+    metric it stands for (`standsFor`: `spend`, whole-store `roas`, `cost_per_order`), and a starter
+    reads the brand's blend in that metric's place once the team has accepted it. Total ad spend
+    on the Dashboard's donut by platform draws its parts.
+25. **An unedited Dashboard follows the brand.** With the flag on, opening a Dashboard nobody edited
+    (its draft and published version are each a starter, as written or for the sources and blends
+    its own keys name) resets it to the starter for the brand's sources and blends now, published
+    and saved by the person who opened it, as the first save is. So a source gained or a blend
+    accepted shows on the Overview, and a Dashboard made before the flag becomes sourced. An edited
+    Dashboard stays the team's: step 9 migrates it, and until then the builder adds a blend to it.
+26. **The Overview's offer card.** Above the Dashboard, the open ready-made blend offers, each part
+    with its value over the Dashboard's days, with the Fields page's Accept and Decline. Accepting
+    one puts it on an unedited Dashboard (item 25).

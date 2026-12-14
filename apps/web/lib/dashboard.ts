@@ -22,16 +22,26 @@ import {
   resolveControls,
   type BrandType,
   type ReadDefinition,
+  type StarterSources,
 } from "@backcast/reporting";
 import { todayIn } from "./overview.ts";
+import { sourcedMetricsEnabled } from "@backcast/core";
+import { brandStarterSources, sourcesNamed } from "./starter-sources.ts";
 import { shownReport, type ShownReport } from "./report-shown.ts";
 import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
 
 export const DASHBOARD_NAME = "Dashboard";
 
-/** The Dashboard's starter for a brand: its type, and the fields it has. */
-export function dashboardStarter(brandType: BrandType, dimensions: readonly string[]) {
-  return dashboardDefinition({ brandType, dimensions });
+/**
+ * The Dashboard's starter for a brand: its type, the fields it has, and with sourced metrics on,
+ * its sources and blends (ADR 0042).
+ */
+export function dashboardStarter(
+  brandType: BrandType,
+  dimensions: readonly string[],
+  sources?: StarterSources,
+) {
+  return dashboardDefinition({ brandType, dimensions, sources });
 }
 
 export type LoadedDashboard =
@@ -93,12 +103,26 @@ export async function loadDashboard(
   const brand = await getBrand(tx, opts.brandId);
   if (!brand) return null;
   const fields = await listBrandFields(tx, brand.id);
+  const sources = sourcedMetricsEnabled() ? await brandStarterSources(tx, brand.id) : undefined;
   const starter = () =>
     dashboardStarter(
       brand.businessType,
       fields.map((f) => f.key),
+      sources,
     );
   let shown = await findDashboard(tx, brand.id);
+  if (shown && sources && opts.make) {
+    // A Dashboard nobody edited follows the brand's sources and blends (ADR 0042): a source added,
+    // or a ready-made blend accepted, since it was made shows here as the starter would have it.
+    const refreshed = await refreshDashboard(tx, {
+      brandId: brand.id,
+      brandType: brand.businessType,
+      dimensions: fields.map((f) => f.key),
+      starter: starter(),
+      userId: opts.userId,
+    });
+    if (refreshed) shown = await shownReport(tx, brand.id, shown.id);
+  }
   if (!shown && opts.make) {
     const made = await ensureDashboard(tx, {
       brandId: brand.id,
@@ -152,13 +176,51 @@ function canonical(value: unknown): string {
 }
 
 /**
- * Whether `stored` is the Dashboard starter for `brandType` exactly, as this build would save it. A
- * Dashboard made from an older starter compares as edited, so a change of type asks about it: the
- * safe side, as nothing is reset without the person's say.
+ * Whether `stored` is the Dashboard starter for `brandType` exactly, as this build would save it:
+ * as written, or for the sources and blends it reads (ADR 0042), read back from it. A Dashboard
+ * made from an older starter compares as edited, so a change of type asks about it: the safe side,
+ * as nothing is reset without the person's say.
  */
 function isStarter(stored: unknown, brandType: BrandType, dimensions: readonly string[]): boolean {
-  const starter = checkDefinition(dashboardStarter(brandType, dimensions));
-  return starter.ok && canonical(stored) === canonical(starter.definition);
+  const same = (sources: StarterSources | undefined) => {
+    const starter = checkDefinition(dashboardStarter(brandType, dimensions, sources));
+    return starter.ok && canonical(stored) === canonical(starter.definition);
+  };
+  return same(undefined) || (sourcedMetricsEnabled() && same(sourcesNamed(stored)));
+}
+
+/**
+ * Puts `starter` (the Dashboard starter for the brand's sources and blends now) into a Dashboard
+ * nobody edited, and publishes it, when it differs: its draft and its published version are the
+ * starter for the sources they read. True when it changed. An edited Dashboard is the team's, and
+ * stays as it is.
+ */
+async function refreshDashboard(
+  tx: ScopedTx,
+  opts: {
+    brandId: string;
+    brandType: BrandType;
+    dimensions: readonly string[];
+    starter: unknown;
+    userId: string;
+  },
+): Promise<boolean> {
+  const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
+  if (!found) return false;
+  const [draft, published] = await Promise.all([
+    getReport(tx, opts.brandId, found.id),
+    getPublishedReport(tx, opts.brandId, found.id),
+  ]);
+  if (!draft || canonical(draft.definition) === canonical(opts.starter)) return false;
+  const untouched =
+    isStarter(draft.definition, opts.brandType, opts.dimensions) &&
+    (published === null || isStarter(published.definition, opts.brandType, opts.dimensions));
+  if (!untouched) return false;
+  return resetDashboard(tx, {
+    brandId: opts.brandId,
+    userId: opts.userId,
+    loadedAt: draft.updatedAt,
+  });
 }
 
 /**
@@ -209,6 +271,7 @@ export async function resetDashboard(
     listBrandFields(tx, opts.brandId),
   ]);
   if (!brand || !found) return false;
+  const sources = sourcedMetricsEnabled() ? await brandStarterSources(tx, brand.id) : undefined;
   // The save changes nothing when it conflicts (a conditional update), so the transaction goes on.
   const saved = await saveReport(tx, {
     brandId: brand.id,
@@ -217,6 +280,7 @@ export async function resetDashboard(
     definition: dashboardStarter(
       brand.businessType,
       fields.map((f) => f.key),
+      sources,
     ),
     loadedAt: opts.loadedAt ?? found.updatedAt,
     userId: opts.userId,

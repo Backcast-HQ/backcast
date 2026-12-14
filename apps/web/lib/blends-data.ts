@@ -289,3 +289,20 @@ export async function loadBlends(
   for (const t of templates) out.templates.push(await view(t, false));
   return out;
 }
+
+/**
+ * The brand's open ready-made blend offers on their own, each part with its value over the days:
+ * what the Overview's card shows (ADR 0042, Migration: "a card offering the ready-made blends").
+ */
+export async function loadOffers(
+  tx: ScopedTx,
+  brandId: string,
+  days: { from: string; to: string },
+  opts: { now: Date; formatTime: (at: Date) => string },
+): Promise<OfferView[]> {
+  const connections = new Map<string, string>();
+  for (const custom of await customMetricSources(tx, brandId)) {
+    for (const c of custom.connections) connections.set(c.id, c.name);
+  }
+  return openOffers(tx, brandId, days, (key) => fallbackLabel(key, connections), opts);
+}
