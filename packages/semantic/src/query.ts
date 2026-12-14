@@ -72,6 +72,11 @@ export interface MetricQuery {
   revenueScope?: RevenueScope;
   /** What whole-store revenue counts, and every rate built on it. Default: net sales. */
   revenueBasis?: RevenueBasis;
+  /**
+   * Only these of the brand's connections in reports: one source's (ADR 0042). Absent: all of
+   * them. Empty: none, so every value is no data.
+   */
+  connectionIds?: readonly string[];
   /** The current time, for tests. Default: now. */
   now?: Date;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
@@ -165,6 +170,8 @@ export interface PeriodRow {
   dimensions?: Record<string, string | null>;
   /** Exact decimal strings; null where there is no data or a rate's denominator is zero. */
   values: Record<string, string | null>;
+  /** With blends (ADR 0042): each blend's parts in this row, by blend key then part key. */
+  parts?: Record<string, Record<string, string | null>>;
 }
 
 export interface MetricResult {
@@ -185,6 +192,19 @@ export interface MetricResult {
   currency: string;
   timeZone: string;
   warnings: QueryWarning[];
+  /**
+   * The values that are null because an amount in them had no FX rate (`missing_fx_rate`), not
+   * for want of data, by `cellKey`. A blend is null where any part is (ADR 0042).
+   */
+  unconverted?: ReadonlySet<string>;
+}
+
+/** One value of a result: its period, its group and its metric. */
+export function cellKey(
+  row: { from: string; to: string; dimensions?: Record<string, string | null> | undefined },
+  metric: string,
+): string {
+  return JSON.stringify([row.from, row.to, row.dimensions ?? null, metric]);
 }
 
 /** A query that can't be answered as asked: `not_found` when its brand isn't there. */
@@ -198,8 +218,10 @@ export class QueryError extends Error {
   }
 }
 
+/** Marks a value with an amount that had no FX rate. */
+const NO_FX = "no_fx";
 /** A day's summed value, or a marker that some amount on it had no FX rate. */
-type DayValue = Decimal | "no_fx";
+type DayValue = Decimal | typeof NO_FX;
 
 export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<MetricResult> {
   const scope = query.revenueScope ?? "whole_store";
@@ -217,7 +239,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
-    .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
+    .where(
+      and(
+        eq(connections.brandId, query.brandId),
+        eq(connections.inReports, true),
+        query.connectionIds ? inArray(connections.id, [...query.connectionIds]) : undefined,
+      ),
+    );
   const ids = accounts.map((r) => r.id);
   // Only an attributed query reads them, and only actions on connections in reports count: with
   // none of those, attributed values have no source rather than reading 0.
@@ -704,24 +732,28 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
 
   const groupKeys = [...dailyByGroup.keys()].sort(compareGroups);
+  const unconverted = new Set<string>();
   const rows = asked.flatMap((period, index) =>
-    groupKeys.map((group) => ({
-      ...period,
-      ...(split?.groupBy ? { dimensions: { [split.groupBy]: groupValue(group) } } : {}),
-      values: Object.fromEntries(
-        query.metrics.map((key) => [
+    groupKeys.map((group) => {
+      const row: PeriodRow = {
+        ...period,
+        ...(split?.groupBy ? { dimensions: { [split.groupBy]: groupValue(group) } } : {}),
+        values: {},
+      };
+      for (const key of query.metrics) {
+        const value = valueFor(
           key,
-          valueFor(
-            key,
-            period,
-            dailyByGroup.get(group) ?? new Map(),
-            unbound,
-            (input) => counted.get(group)?.get(input)?.get(index) ?? 0,
-            byPeriod.values.get(group)?.get(period.from),
-          ),
-        ]),
-      ),
-    })),
+          period,
+          dailyByGroup.get(group) ?? new Map(),
+          unbound,
+          (input) => counted.get(group)?.get(input)?.get(index) ?? 0,
+          byPeriod.values.get(group)?.get(period.from),
+        );
+        if (value === NO_FX) unconverted.add(cellKey(row, key));
+        row.values[key] = value === NO_FX ? null : value;
+      }
+      return row;
+    }),
   );
   for (const metric of query.metrics) {
     const m = metricOf(metric);
@@ -733,7 +765,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       warnings.push({ code: "not_by_period", metric, input: m.key });
     }
   }
-  return { ...empty, rows, periods: asked, warnings };
+  return { ...empty, rows, periods: asked, warnings, unconverted };
 }
 
 /**
@@ -1079,14 +1111,14 @@ function valueFor(
   countOf: (input: string) => number,
   /** The period inputs' values from the one stored row this row covers, if it covers one. */
   stored: Readonly<Record<string, string>> | undefined,
-): string | null {
+): string | null | typeof NO_FX {
   const metric = metricOf(key);
   if (!isRate(metric) && metric.byPeriod) {
     // Distinct people: the one stored value for exactly this period, never a sum of others.
     if (unbound.has(metric.key)) return null;
     const grain = storedPeriod(period);
     const value = grain ? daily.get(metric.key)?.get(`${grain}:${period.from}`) : undefined;
-    return value === undefined || value === "no_fx" ? null : value.toFixed();
+    return value === undefined ? null : value === NO_FX ? NO_FX : value.toFixed();
   }
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
@@ -1110,7 +1142,7 @@ function valueFor(
       if (latest.size === 0) continue;
       let total = new D(0);
       for (const { value } of latest.values()) {
-        if (value === "no_fx") return null;
+        if (value === NO_FX) return NO_FX;
         total = total.plus(value);
       }
       byDay.set(period.to, { ...byDay.get(period.to), [input]: total.toFixed() });
@@ -1123,7 +1155,7 @@ function valueFor(
     for (const [day, value] of daily.get(input) ?? []) {
       if (day < period.from || day > period.to) continue;
       // A partly converted sum is never returned (ADR 0009).
-      if (value === "no_fx") return null;
+      if (value === NO_FX) return NO_FX;
       if (distinct) {
         if (first === null || day < first) first = day;
         continue;
@@ -1186,6 +1218,9 @@ function checkQuery(query: MetricQuery): void {
     throw new QueryError("revenue basis applies to whole-store revenue only");
   }
   if (!UUID.test(query.brandId)) throw new QueryError(`${query.brandId} is not a brand id`);
+  for (const id of query.connectionIds ?? []) {
+    if (!UUID.test(id)) throw new QueryError(`${id} is not a connection id`);
+  }
   for (const p of query.periods ?? []) {
     if (!isDay(p.from) || !isDay(p.to) || p.from > p.to || p.from < query.from || p.to > query.to) {
       throw new QueryError(`period ${p.from}..${p.to} is not inside ${query.from}..${query.to}`);
