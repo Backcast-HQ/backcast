@@ -13,8 +13,9 @@ import {
   type BlendDefinition,
   type BlendPartRef,
 } from "@backcast/core";
-import { listBlends, type BlendRecord, type ScopedTx } from "@backcast/db";
+import { brands, listBlends, type BlendRecord, type ScopedTx } from "@backcast/db";
 import Decimal from "decimal.js";
+import { eq } from "drizzle-orm";
 import { AD_PROVIDERS } from "./bindings.ts";
 import { isCustomMetricKey, isRate, metricDefinition, type MetricUnit } from "./catalog.ts";
 import {
@@ -137,6 +138,14 @@ export async function queryBlendedMetrics(
   const all = new Map(
     (await listBlends(tx, query.brandId, { archived: true })).map((b) => [b.key, b]),
   );
+  if (keys.some((k) => !all.has(ownKey(k)))) {
+    // No such brand here is not_found, as for any other query.
+    const [brand] = await tx
+      .select({ id: brands.id })
+      .from(brands)
+      .where(eq(brands.id, query.brandId));
+    if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
+  }
   const blends = keys.map((metric) => {
     const blend = all.get(ownKey(metric));
     if (!blend) throw new QueryError(`${metric} isn't one of the brand's blends`);

@@ -336,7 +336,9 @@ describe.runIf(adminUrl)("blends, queried", () => {
     } finally {
       await inA((tx) => setBlendArchived(tx, id, userA, false));
     }
-    await expect(blended({ metrics: ["blend.nothing"] })).rejects.toBeInstanceOf(QueryError);
+    await expect(blended({ metrics: ["blend.nothing"] })).rejects.toMatchObject({
+      reason: "invalid",
+    });
   });
 
   it("reads only its own workspace's blends and data", async () => {
@@ -355,7 +357,7 @@ describe.runIf(adminUrl)("blends, queried", () => {
           now,
         }),
       ),
-    ).rejects.toBeInstanceOf(QueryError);
+    ).rejects.toMatchObject({ reason: "not_found" });
   });
 
   it("answers through runQuery with parts, meta.blends and meta.sources, behind the flag", async () => {
