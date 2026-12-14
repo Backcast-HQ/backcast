@@ -9,6 +9,7 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { QueryError, runQuery } from "@backcast/semantic";
+import { providerSetup } from "./connectors.ts";
 import type { ToolReader } from "./mcp/tools.ts";
 
 export interface QueryApiDeps {
@@ -207,7 +208,12 @@ export async function queryAs(
     const result: QueryResponse = await deps.db.tenant.withWorkspace(reader.workspaceId, (tx) =>
       // The reader decides which targets the answer may carry: for a key, never more than it was
       // made for, and never internal ones for a key scoped to one brand, whatever its row says.
-      runQuery(tx, q, { ...(now ? { now } : {}), reader: reader.targets }),
+      runQuery(tx, q, {
+        ...(now ? { now } : {}),
+        reader: reader.targets,
+        // Each source by its connector's name in meta.sources (ADR 0042).
+        sourceName: (provider) => providerSetup(provider)?.name,
+      }),
     );
     return { outcome: { ok: true, result }, logged: { ...logged, rowCount: result.rows.length } };
   } catch (error) {

@@ -1,0 +1,423 @@
+// Blends (ADR 0042, migration 0079), through the RLS-scoped transaction. Run each inside
+// withMember; the caller decides who may change them (owners and admins, as with fields). Every
+// helper that stores a definition takes the semantic layer's check of its parts against the
+// catalog (`checkBlend`), so an invalid blend can't be stored. Nothing here adds sources: a blend
+// is only ever one a person built or accepted.
+import {
+  BlendChangeDetail,
+  BlendDefinition,
+  BlendEdit,
+  BlendInput,
+  blendSources,
+  diffBlend,
+  type BlendOfferOrigin,
+  type BlendOfferStatus,
+} from "@backcast/core";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import type { ScopedTx } from "./tenant.ts";
+
+/** A change the rules don't allow, in words a person can act on. */
+export class BlendError extends Error {
+  override readonly name = "BlendError";
+}
+
+export interface BlendRecord extends BlendEdit {
+  id: string;
+  /** Null for a workspace template. */
+  brandId: string | null;
+  key: string;
+  templateKey: string | null;
+  archivedAt: Date | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedBy: string | null;
+  updatedAt: Date;
+}
+
+export interface BlendChangeRecord {
+  id: string;
+  detail: BlendChangeDetail;
+  changedBy: string | null;
+  changedAt: Date;
+}
+
+export interface BlendOfferRecord {
+  id: string;
+  brandId: string;
+  templateKey: string | null;
+  origin: BlendOfferOrigin;
+  blend: BlendInput;
+  status: BlendOfferStatus;
+  offeredAt: Date;
+  decidedBy: string | null;
+  decidedAt: Date | null;
+  blendId: string | null;
+}
+
+function problem(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
+  const issue = error.issues[0];
+  return `${issue?.path.map(String).join(".") || "Blend"}: ${issue?.message ?? "invalid"}`;
+}
+
+/**
+ * Checks a definition's parts against the metric catalog: the semantic layer's `checkBlend`.
+ * Returns why it can't be stored, or null. `template`: for a workspace template, which no brand's
+ * connection can be part of.
+ */
+export type BlendCheck = (
+  definition: BlendDefinition,
+  opts: { template: boolean },
+) => string | null;
+
+function validInput(input: BlendInput, check: BlendCheck, template: boolean): BlendInput {
+  const parsed = BlendInput.safeParse(input);
+  if (!parsed.success) throw new BlendError(problem(parsed.error));
+  checked(parsed.data.definition, check, template);
+  return parsed.data;
+}
+
+function checked(definition: BlendDefinition, check: BlendCheck, template: boolean): void {
+  const refused = check(definition, { template });
+  if (refused) throw new BlendError(refused);
+}
+
+function toRecord(row: typeof blends.$inferSelect): BlendRecord {
+  return {
+    id: row.id,
+    brandId: row.brandId,
+    key: row.key,
+    label: row.label,
+    direction: row.direction,
+    definition: BlendDefinition.parse(row.definition),
+    templateKey: row.templateKey,
+    archivedAt: row.archivedAt,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedBy: row.updatedBy,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function toOffer(row: typeof blendOffers.$inferSelect): BlendOfferRecord {
+  return {
+    id: row.id,
+    brandId: row.brandId,
+    templateKey: row.templateKey,
+    origin: row.origin,
+    blend: BlendInput.parse(row.blend),
+    status: row.status,
+    offeredAt: row.offeredAt,
+    decidedBy: row.decidedBy,
+    decidedAt: row.decidedAt,
+    blendId: row.blendId,
+  };
+}
+
+async function log(
+  tx: ScopedTx,
+  workspaceId: string,
+  blendId: string,
+  userId: string | null,
+  detail: BlendChangeDetail,
+): Promise<void> {
+  await tx.insert(blendChanges).values({
+    workspaceId,
+    id: randomUUID(),
+    blendId,
+    action: detail.action,
+    detail,
+    changedBy: userId,
+    // Each entry its own time, so a change log keeps its order inside one transaction too.
+    changedAt: sql`clock_timestamp()`,
+  });
+}
+
+/**
+ * A brand's blends by key, or the workspace's templates (`brandId` null). Archived ones only with
+ * `archived`.
+ */
+export async function listBlends(
+  tx: ScopedTx,
+  brandId: string | null,
+  opts: { archived?: boolean } = {},
+): Promise<BlendRecord[]> {
+  const rows = await tx
+    .select()
+    .from(blends)
+    .where(
+      and(
+        brandId === null ? isNull(blends.brandId) : eq(blends.brandId, brandId),
+        opts.archived ? undefined : isNull(blends.archivedAt),
+      ),
+    )
+    .orderBy(asc(blends.key));
+  return rows.map(toRecord);
+}
+
+/** One blend, archived or not. Null when there's no such blend in this workspace. */
+export async function getBlend(tx: ScopedTx, id: string): Promise<BlendRecord | null> {
+  const [row] = await tx.select().from(blends).where(eq(blends.id, id));
+  return row ? toRecord(row) : null;
+}
+
+/** A blend's change log, newest first. */
+export async function listBlendChanges(
+  tx: ScopedTx,
+  blendId: string,
+): Promise<BlendChangeRecord[]> {
+  const rows = await tx
+    .select()
+    .from(blendChanges)
+    .where(eq(blendChanges.blendId, blendId))
+    .orderBy(desc(blendChanges.changedAt));
+  return rows.map((r) => ({
+    id: r.id,
+    detail: BlendChangeDetail.parse(r.detail),
+    changedBy: r.changedBy,
+    changedAt: r.changedAt,
+  }));
+}
+
+export interface NewBlend {
+  workspaceId: string;
+  /** Null for a workspace template. */
+  brandId: string | null;
+  /** The member making it. */
+  userId: string;
+  blend: BlendInput;
+  /** The ready-made blend it comes from, if any. */
+  templateKey?: string | null;
+}
+
+/** Makes a blend and logs it. A key the brand (or the workspace's templates) already has is refused. */
+export async function createBlend(
+  tx: ScopedTx,
+  input: NewBlend,
+  check: BlendCheck,
+): Promise<string> {
+  const blend = validInput(input.blend, check, input.brandId === null);
+  const id = randomUUID();
+  const rows = await tx
+    .insert(blends)
+    .values({
+      workspaceId: input.workspaceId,
+      id,
+      brandId: input.brandId,
+      key: blend.key,
+      label: blend.label,
+      direction: blend.direction,
+      definition: blend.definition,
+      templateKey: input.templateKey ?? null,
+      createdBy: input.userId,
+      updatedBy: input.userId,
+    })
+    .onConflictDoNothing({ target: [blends.workspaceId, blends.brandId, blends.key] })
+    .returning({ id: blends.id });
+  if (rows.length === 0) throw new BlendError(`There's already a blend called ${blend.key}`);
+  const made = { label: blend.label, direction: blend.direction, definition: blend.definition };
+  await log(tx, input.workspaceId, id, input.userId, { action: "created", blend: made });
+  return id;
+}
+
+/**
+ * Changes a blend's label, direction and definition, and logs what changed. Its key stays. The
+ * new definition applies to every date. False when there's no such blend; an edit that changes
+ * nothing is not logged.
+ */
+export async function updateBlend(
+  tx: ScopedTx,
+  id: string,
+  userId: string,
+  edit: BlendEdit,
+  check: BlendCheck,
+): Promise<boolean> {
+  const [row] = await tx.select().from(blends).where(eq(blends.id, id)).for("update");
+  if (!row) return false;
+  const parsed = BlendEdit.safeParse(edit);
+  if (!parsed.success) throw new BlendError(problem(parsed.error));
+  checked(parsed.data.definition, check, row.brandId === null);
+  const before = toRecord(row);
+  const changes = diffBlend(before, parsed.data);
+  if (!changes) return true;
+  await tx
+    .update(blends)
+    .set({ ...parsed.data, updatedBy: userId, updatedAt: sql`now()` })
+    .where(eq(blends.id, id));
+  await log(tx, row.workspaceId, id, userId, { action: "edited", changes });
+  return true;
+}
+
+/**
+ * Archives a blend, or brings it back. Archived blends leave the pickers, and whatever reads them
+ * keeps working. False when there's no such blend; no change is not logged.
+ */
+export async function setBlendArchived(
+  tx: ScopedTx,
+  id: string,
+  userId: string,
+  archived: boolean,
+): Promise<boolean> {
+  const [row] = await tx.select().from(blends).where(eq(blends.id, id)).for("update");
+  if (!row) return false;
+  if ((row.archivedAt !== null) === archived) return true;
+  await tx
+    .update(blends)
+    .set({
+      archivedAt: archived ? sql`now()` : null,
+      updatedBy: userId,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(blends.id, id));
+  await log(tx, row.workspaceId, id, userId, { action: archived ? "archived" : "restored" });
+  return true;
+}
+
+/**
+ * Deletes a blend and its change log. ADR 0042 keeps a blend a report, target or published report
+ * version reads from being deleted (only archived); nothing reads blends until steps 6 and 7, which
+ * add that check here. An accepted offer that made it stays accepted.
+ */
+export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
+  const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
+  return rows.length > 0;
+}
+
+export interface NewBlendOffer {
+  workspaceId: string;
+  brandId: string;
+  /** The template in code it comes from; null for one built from an old metric's parts. */
+  templateKey: string | null;
+  origin: BlendOfferOrigin;
+  /** The blend it would make, with the parts the brand has now. */
+  blend: BlendInput;
+}
+
+/**
+ * Offers a ready-made blend to a brand. A new offer is open. An open one takes the parts the brand
+ * has now. A declined one stays declined unless the brand gained a source the offer reads, which
+ * opens it again. An accepted one stays as it is. Returns the offer's status after.
+ */
+export async function offerBlend(
+  tx: ScopedTx,
+  offer: NewBlendOffer,
+  check: BlendCheck,
+): Promise<BlendOfferStatus> {
+  const blend = validInput(offer.blend, check, false);
+  const inserted = await tx
+    .insert(blendOffers)
+    .values({
+      workspaceId: offer.workspaceId,
+      id: randomUUID(),
+      brandId: offer.brandId,
+      templateKey: offer.templateKey,
+      origin: offer.origin,
+      key: blend.key,
+      blend,
+    })
+    .onConflictDoNothing({
+      target: [blendOffers.workspaceId, blendOffers.brandId, blendOffers.key],
+    })
+    .returning({ id: blendOffers.id });
+  if (inserted.length > 0) return "open";
+
+  const [row] = await tx
+    .select()
+    .from(blendOffers)
+    .where(and(eq(blendOffers.brandId, offer.brandId), eq(blendOffers.key, blend.key)))
+    .for("update");
+  if (!row) throw new BlendError(`No offer of ${blend.key} for this brand`);
+  const existing = toOffer(row);
+  if (existing.status === "accepted") return "accepted";
+  if (existing.status === "declined") {
+    const declined = new Set(blendSources(existing.blend.definition));
+    const gained = blendSources(blend.definition).some((s) => !declined.has(s));
+    if (!gained) return "declined";
+  }
+  await tx
+    .update(blendOffers)
+    .set({
+      templateKey: offer.templateKey,
+      origin: offer.origin,
+      blend,
+      status: "open",
+      offeredAt: sql`now()`,
+      decidedBy: null,
+      decidedAt: null,
+    })
+    .where(eq(blendOffers.id, row.id));
+  return "open";
+}
+
+/** A brand's offers by key, or only those of one status. */
+export async function listBlendOffers(
+  tx: ScopedTx,
+  brandId: string,
+  status?: BlendOfferStatus,
+): Promise<BlendOfferRecord[]> {
+  const rows = await tx
+    .select()
+    .from(blendOffers)
+    .where(
+      and(eq(blendOffers.brandId, brandId), status ? eq(blendOffers.status, status) : undefined),
+    )
+    .orderBy(asc(blendOffers.key));
+  return rows.map(toOffer);
+}
+
+async function openOffer(tx: ScopedTx, id: string) {
+  const [row] = await tx
+    .select()
+    .from(blendOffers)
+    .where(and(eq(blendOffers.id, id), eq(blendOffers.status, "open")))
+    .for("update");
+  return row;
+}
+
+/**
+ * Accepts an open offer: the brand gets an ordinary blend, made by the member who accepted and
+ * marked as from its template. Returns the blend's id, or null when there's no open offer of
+ * that id. Throws BlendError when the brand already has a blend of the offer's key.
+ */
+export async function acceptBlendOffer(
+  tx: ScopedTx,
+  id: string,
+  userId: string,
+  check: BlendCheck,
+): Promise<string | null> {
+  const row = await openOffer(tx, id);
+  if (!row) return null;
+  const offer = toOffer(row);
+  const blendId = await createBlend(
+    tx,
+    {
+      workspaceId: row.workspaceId,
+      brandId: offer.brandId,
+      userId,
+      blend: offer.blend,
+      templateKey: offer.templateKey,
+    },
+    check,
+  );
+  await tx
+    .update(blendOffers)
+    .set({ status: "accepted", decidedBy: userId, decidedAt: sql`now()`, blendId })
+    .where(eq(blendOffers.id, id));
+  return blendId;
+}
+
+/** Declines an open offer, and records who and when. False when there's no open offer of that id. */
+export async function declineBlendOffer(
+  tx: ScopedTx,
+  id: string,
+  userId: string,
+): Promise<boolean> {
+  const row = await openOffer(tx, id);
+  if (!row) return false;
+  await tx
+    .update(blendOffers)
+    .set({ status: "declined", decidedBy: userId, decidedAt: sql`now()` })
+    .where(eq(blendOffers.id, id));
+  return true;
+}

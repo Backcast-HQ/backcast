@@ -36,9 +36,11 @@ describe("OpenAPI document", () => {
     expect(Object.keys(schemas).sort()).toEqual([
       "ApiError",
       "CustomMetricSources",
+      "QueryBlend",
       "QueryRequest",
       "QueryResponse",
       "QueryRow",
+      "QuerySource",
       "QueryWarning",
     ]);
     expect(schemas.QueryRequest?.required).toEqual([
@@ -57,6 +59,7 @@ describe("OpenAPI document", () => {
     for (const id of [
       "QueryResponse",
       "QueryRow",
+      "QuerySource",
       "QueryWarning",
       "CustomMetricSources",
       "ApiError",

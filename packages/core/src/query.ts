@@ -2,7 +2,11 @@
 // contract; the OpenAPI spec, docs, SDKs and MCP tools are generated from them. Once /v1 is
 // published they only get additive changes.
 import { z } from "zod";
+import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { FieldKey } from "./fields.ts";
+import { BlendMetricKey, MetricKey } from "./metric-key.ts";
+
+export { MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();
@@ -94,8 +98,18 @@ export const BUILT_IN_DIMENSIONS = [
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
 export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
+/**
+ * Breakdowns of sourced metric keys only (ADR 0042): `connection` is the account, store, property
+ * or sheet a sourced metric's rows came from, by its connection id. With bare keys the name is
+ * read as a custom dimension's key, as it always was.
+ */
+export const SOURCE_DIMENSIONS = ["connection"] as const;
 /** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
-export const DimensionKey = z.union([z.enum(BUILT_IN_DIMENSIONS), FieldKey]);
+export const DimensionKey = z.union([
+  z.enum(BUILT_IN_DIMENSIONS),
+  z.enum(SOURCE_DIMENSIONS),
+  FieldKey,
+]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
 /** The longest value a filter takes: a page or landing page can be up to 500 characters (ADR 0033). */
@@ -109,26 +123,18 @@ export const QueryFilter = z
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;
 
-/** A metric's key, by shape: a catalog key, or `custom.` and a sheet column's key (ADR 0015). */
-export const MetricKey = z
-  .string()
-  .regex(
-    /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)$/u,
-    "a metric key",
-  );
-
 export const QueryRequest = z
   .object({
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(MetricKey)
+      .array(z.union([MetricKey, BlendMetricKey]))
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
+          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -155,7 +161,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
     }),
     filter: z
       .union([
@@ -206,6 +212,11 @@ export const QueryRow = z.object({
   values: z.record(z.string(), DecimalString.nullable()).meta({
     description:
       "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero.",
+  }),
+  /** With blend keys (ADR 0042): each blend's parts, by blend key then part key. */
+  parts: z.record(z.string(), z.record(z.string(), DecimalString.nullable())).optional().meta({
+    description:
+      "Present when `metrics` names blends: each blend's parts in this row, by blend key then part key, in the brand's currency. A part with no data is null, and the blend adds the parts that have data.",
   }),
 });
 export type QueryRow = z.infer<typeof QueryRow>;
@@ -295,6 +306,16 @@ export const QueryWarning = z.discriminatedUnion("code", [
     removed_before: Day,
   }),
   /**
+   * A bare metric key (no `@<source>`) adds up every source the brand has for it. Backcast is
+   * moving to metrics that each read one source (ADR 0042), and will refuse bare keys: `sources`
+   * are the sourced keys the brand has for this one.
+   */
+  z.object({
+    code: z.literal("source_required"),
+    metric: z.string(),
+    sources: z.array(z.string()),
+  }),
+  /**
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */
@@ -320,6 +341,37 @@ export const CustomMetricSources = z.object({
   ),
 });
 export type CustomMetricSources = z.infer<typeof CustomMetricSources>;
+
+/** A source a response read (ADR 0042): a platform, or for a sheet or file its connection. */
+export const QuerySource = z.object({
+  /** What follows `@` in a sourced key: a provider such as `meta-ads`, or a connection's id. */
+  key: z.string(),
+  /** The platform's name, or the sheet's or file's connection's. */
+  name: z.string(),
+  /** The brand's connections in reports of this source that the answer read, by name. */
+  connections: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type QuerySource = z.infer<typeof QuerySource>;
+
+/**
+ * A blend a response read (ADR 0042): what it is, and when it was made and last changed. Who made
+ * it is on the Fields page: the API names no person (see the demo's privacy rule).
+ */
+export const QueryBlend = z.object({
+  /** As asked for: `blend.` and the blend's own key. */
+  key: BlendMetricKey,
+  id: Id,
+  label: z.string(),
+  direction: BlendDirection,
+  definition: BlendDefinition,
+  /** The ready-made blend it was accepted from, if any. */
+  template_key: z.string().nullable(),
+  /** Archived blends still answer; they're only left out of pickers. */
+  archived_at: z.iso.datetime({ offset: true }).nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+});
+export type QueryBlend = z.infer<typeof QueryBlend>;
 
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
@@ -373,6 +425,16 @@ export const QueryResponse = z.object({
     custom_metrics: z.array(CustomMetricSources).optional().meta({
       description:
         "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
+    }),
+    /** With blend keys (ADR 0042): each blend asked for. */
+    blends: z.array(QueryBlend).optional().meta({
+      description:
+        "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
+    }),
+    /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
+    sources: z.array(QuerySource).optional().meta({
+      description:
+        "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
     }),
   }),
 });
