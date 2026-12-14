@@ -39,9 +39,12 @@ export {
   QueryFilter,
   QueryRequest,
   QueryResponse,
+  QueryBlend,
   QueryRow,
+  QuerySource,
   QueryTarget,
   QueryWarning,
+  SOURCE_DIMENSIONS,
   type BuiltInDimension,
   type ColumnDimension,
 } from "./query.ts";
@@ -85,3 +88,34 @@ export {
   type RetentionSettings,
 } from "./retention.ts";
 export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
+export { BLEND_KEY_PREFIX, BlendMetricKey, isBlendKey } from "./metric-key.ts";
+export { SOURCED_METRICS_SETTING, sourcedMetricsEnabled } from "./flags.ts";
+export {
+  Blend,
+  BLEND_CHANGE_ACTIONS,
+  BLEND_DIRECTIONS,
+  BLEND_KINDS,
+  BLEND_OFFER_ORIGINS,
+  BLEND_OFFER_STATUSES,
+  BLEND_SIDES,
+  BlendChange,
+  BlendChangeDetail,
+  BlendDefinition,
+  BlendDirection,
+  BlendEdit,
+  BlendEditDetail,
+  BlendInput,
+  BlendKey,
+  BlendOffer,
+  BlendPart,
+  BlendPartRef,
+  blendParts,
+  blendSources,
+  BlendTemplateKey,
+  diffBlend,
+  MAX_BLEND_PARTS,
+  type BlendChangeAction,
+  type BlendKind,
+  type BlendOfferOrigin,
+  type BlendOfferStatus,
+} from "./blends.ts";

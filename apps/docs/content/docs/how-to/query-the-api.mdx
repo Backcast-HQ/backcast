@@ -237,6 +237,86 @@ time. Only `social_video_views`, `social_watch_minutes` and `social_average_view
 by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
 metric answers `null`.
 
+## Metrics by source (preview)
+
+Backcast is moving to metrics that each read one source, and never add two sources together on
+their own. An install can try this early by setting `BACKCAST_SOURCED_METRICS=on` (see
+[Self-hosting](../get-started/self-hosting.mdx)). It's off by default, and while it's off a
+sourced key is a `400`.
+
+With it on, a metric can be asked for with its source after `@`:
+
+- **A platform**, by its connector's key: `spend@meta-ads`, `sessions@ga4`, `revenue@shopify`.
+  Every account, property or store of that platform in reports is added up, and no other
+  platform's rows are read. A rate reads both its parts from that platform, so `roas@meta-ads` is
+  Meta's chosen purchases over Meta's spend. `revenue@shopify` is the whole store's revenue, and
+  `revenue@meta-ads` is what Meta attributes, so `revenue_scope` is ignored.
+- **A sheet or CSV file**, by its connection's id: `custom.offline_leads@<connection id>`. The same
+  header in two sheets is two metrics, one per connection.
+
+A request names a source for every metric or for none. A metric whose parts never share a source,
+such as `cost_per_lead` (ad spend over GA4's leads), can't be asked for by source; it's a `400`
+naming why. So is a platform that never reports the metric, such as `thruplays@google-ads`
+(ThruPlays are Meta's). A source the brand has no connection of in reports answers `null` with an
+`unbound_metric` warning, never 0. Every source's rows stop at the same complete day, so they line
+up, and warnings name the sourced key.
+
+With sourced keys:
+
+- **`meta.sources`** lists each source the answer read, in the request's order: its `key` (what
+  follows `@`), its `name` (the platform's, or the sheet's or file's), and the brand's
+  `connections` in reports of it, each with `id` and `name`. A source the brand has no connection
+  of lists none.
+- **`group_by: "connection"`** splits each source by the account, store, property or sheet its rows
+  came from. Each row's `dimensions.connection` is the connection's id, which `meta.sources`
+  names. Every connection of each source has a row, `null` where it has no data.
+- **`filter`** on `connection` reads only those connections, by id.
+
+With the setting on and bare keys, the answer is the same as before, plus a `source_required`
+warning on each metric. Its `sources` are the sourced keys the brand has for it, such as
+`["spend@google-ads", "spend@meta-ads"]`, or none for a metric only a blend can answer. Bare keys
+will be refused once metrics by source are the default.
+
+### Blends
+
+Backcast never adds two sources together on its own. A **blend** is the one way to do it: a total
+your team builds and names, such as total ad spend across Google Ads and Meta Ads. Ask for one by
+its key with `blend.` in front, such as `blend.total_ad_spend`, beside sourced keys. Blends are
+behind the same setting.
+
+A blend is one of two kinds:
+
+- **A sum** adds its parts, which all count in the same unit (amounts with amounts, counts with
+  counts).
+- **A ratio** divides the sum of its numerator's parts by the sum of its denominator's, times a
+  multiplier (100 for a percentage). It's a ratio of sums over each row's days, never an average of
+  daily or per-source ratios.
+
+A blend always comes with its parts:
+
+- Each row's **`parts`** holds every blend's parts, by blend key then part key, such as
+  `{ "blend.total_ad_spend": { "spend@google-ads": "120.50", "spend@meta-ads": "80" } }`.
+- **`meta.blends`** describes each blend asked for: its `label`, `direction`, `definition` (its
+  kind and parts), the template it came from, whether it's archived, and when it was made and
+  last changed. Like the rest of the API, it names no person.
+- **`meta.sources`** lists the sources its parts read.
+
+How a row's value is worked out:
+
+- Every part is converted to the brand's currency on each row's own day before anything is added.
+  If an amount in a part has no exchange rate, the blend is `null` with a `missing_fx_rate`
+  warning, never a partly converted total.
+- A part with no data is `null` among the parts, and the blend adds the parts that have data. It's
+  `null` only when no part has data (for a ratio, on either side), or the denominator is zero.
+- `group_by: "platform"` or `"connection"` splits a blend into its parts' rows. With any other
+  breakdown, a part that can't split by it makes the blend `null`, with a `not_by_dimension`
+  warning naming the blend and the part.
+- A blend that adds more than one ad platform's own conversions, leads or attributed sales warns
+  `attribution_overlap`: each platform credits itself, so one sale can be counted twice.
+
+An archived blend still answers; archiving only hides it from pickers. A key that isn't one of the
+brand's blends is a `400`.
+
 ## Read the answer
 
 A `200` answer is JSON:
@@ -249,7 +329,8 @@ A `200` answer is JSON:
 - **`meta`**: `currency` (the brand's reporting currency, which every amount is converted to),
   `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
   `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
-  names custom metrics.
+  names custom metrics, `sources` with sourced keys, and `blends` with blends (see
+  [Metrics by source](#metrics-by-source-preview)).
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data,
 or where a rate's denominator is zero. Rows stop at the last complete day,
@@ -273,6 +354,7 @@ every source feeding the answer has synced through. A day still filling in is ne
 | `sync_behind`                 | `connection_id`, `stream`, `complete_through` | That connection's `stream` has synced only through `complete_through`, so the rows stop there. Check the connection on the brand's **Connections** page (see [Manage connections](./connections.mdx)), or ask again after it syncs.                    |
 | `data_retention`              | `months`, `removed_before`                    | The install keeps `months` of data, and days before `removed_before` were removed, so they have no rows. They aren't missing; nothing brings them back.                                                                                                |
 | `custom_metric_mixed_sources` | `metric`, `connections`                       | A custom metric adds up more than one connection, which may count in different currencies or units. Check they match, or rename one sheet's column so they're separate metrics.                                                                        |
+| `source_required`             | `metric`, `sources`                           | Only with [metrics by source](#metrics-by-source-preview) on: a bare key adds up every source the brand has. Ask for one of `sources` instead; with none, only a blend can answer it.                                                                  |
 
 ### Errors
 
