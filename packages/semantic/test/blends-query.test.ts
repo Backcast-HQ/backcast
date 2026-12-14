@@ -20,13 +20,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  checkBlend,
-  QueryError,
-  queryBlendedMetrics,
-  runQuery,
-  type MetricQuery,
-} from "../src/index.ts";
+import { checkBlend, queryBlendedMetrics, runQuery, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
