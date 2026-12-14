@@ -12,7 +12,9 @@
   retention settings). Adds a source and metrics to the metric catalog
   ([0004](0004-core-data-model.md)). Amends AGENTS.md's "one Docker image", "twelve on backfill"
   and "Warehouse schemas" lines, which the maintainer rewords separately.
-- Date: 2026-12-13
+- Follows: [0042](0042-never-blend-sources.md). A channel is a source, a team-made split of one,
+  or a team-made blend. Backcast builds no channel field and folds no channels on its own.
+- Date: 2026-12-13; revised 2026-12-14 for ADR 0042
 - Plan: [Marketing mix modeling in Backcast: investigation and plan](https://claude.ai/artifact/V7SwqT5wC3mwZQK9qwQy8w)
 
 ## Context
@@ -35,11 +37,13 @@ Paths are on main at 4c4dc277.
   `wh.shopify_orders`), with net or gross sales a per-query choice (`revenue_basis`,
   `packages/core/src/query.ts`) and new-customer revenue since ADR 0034.
 - **A read path.** `queryMetrics` and `POST /v1/query` answer by week, convert currency at read,
-  and take up to `MAX_QUERY_DAYS = 1096` days (`packages/core/src/query.ts:18`). A custom dimension
-  (ADR 0014) can group spend by rules over `platform` and `campaign_type`
-  (`CAMPAIGN_KEYS`, `packages/semantic/src/fields.ts:34-39`), so a channel grouping such as "Google
-  and VIDEO is YouTube" needs no schema change. Efforts' `channel` is too coarse for this: it puts
-  all of Google under `paid_search` (`packages/goals/src/discover.ts:44-51`).
+  and take up to `MAX_QUERY_DAYS = 1096` days (`packages/core/src/query.ts:18`). Under ADR 0042
+  spend is read per source (`spend@google-ads`). A team's custom dimension (ADR 0014) can split
+  one source's campaigns by rules over `campaign_type` (`CAMPAIGN_KEYS`,
+  `packages/semantic/src/fields.ts:34-39`), such as Google's VIDEO campaigns as YouTube, and a
+  team's blend can add sources, so channels need no schema change. Efforts' `channel` is too
+  coarse for this: it puts all of Google under `paid_search`
+  (`packages/goals/src/discover.ts:44-51`).
 - **An approximate-value precedent.** #282 (ADR 0035) marked Google's impression share as
   approximate with an `approximate_bound` warning (`packages/core/src/query.ts:258-263`) and the
   `approximate` flag on a catalog rate, and #285 shows such values with "≈" in the app, so people
@@ -108,10 +112,10 @@ MMM is off until three separate choices turn it on, and its numbers never replac
 - **Install.** `BACKCAST_MMM_URL` set on both web and worker, like the retention settings (ADR
   0025): each reads its own. The settings page shows the sidecar's health and versions. The
   install switch is the feature flag AGENTS.md asks for.
-- **Brand.** Turning a brand on is where an owner or admin picks the KPI and checks the channel
-  grouping, and sees the data check before any fit ("9 months of spend: a model needs at least 52
-  weeks"). Turning it off hides the brand's modeled data everywhere; runs, results and the
-  published pointer stay, so turning it back on restores what was published.
+- **Brand.** Turning a brand on is where an owner or admin picks the KPI and the channels, and
+  sees the data check before any fit ("9 months of spend: a model needs at least 52 weeks").
+  Turning it off hides the brand's modeled data everywhere; runs, results and the published
+  pointer stay, so turning it back on restores what was published.
 - **Publish.** A person chooses a finished run that passed its checks (Honesty rules, below) and
   publishes it. It's the same rule as AI output: a draft until a person accepts it. Publishing
   another run replaces the published one in a single update of the pointer, and unpublishing
@@ -135,12 +139,22 @@ MMM is off until three separate choices turn it on, and its numbers never replac
   amounts arrive converted to the brand's currency with the catalog's rules.
 - **Weekly by default**, on the query API's Monday weeks, complete weeks only. Daily grain is a
   model setting, off in version 1.
-- **Spend** is `spend` grouped by the model's channel field, a custom dimension. Turning a brand
-  on creates a brand field `mmm_channel` unless the brand or its workspace already has one. Its
-  default rules: Google Ads with `campaign_type` SEARCH is "Google Search", PERFORMANCE_MAX is
-  "Google PMax", VIDEO is "YouTube"; Meta Ads, TikTok Ads and LinkedIn Ads each their own; the
-  fallback is "Other". People edit it on the Fields page like any field. A channel under 3% of the
-  window's spend (a model setting) and "(not set)" fold into "Other".
+- **Channels come from sources, or from what the team built.** Backcast never builds a channel
+  field and never folds channels together (ADR 0042). By default each ad source the brand has is
+  one channel, its spend read as `spend@<source>`: Google Ads, Meta Ads, TikTok Ads and so on. When
+  turning the brand on, an owner or admin can instead choose:
+  - **a field the team made** (a custom dimension, ADR 0014) to split a source's campaigns, such
+    as Google's SEARCH, PERFORMANCE_MAX and VIDEO campaigns. Each channel is then one source and
+    one value of that field. A field value that covers campaigns of two sources makes two
+    channels, one per source, never one. Campaigns with no value are their source's "(not set)"
+    channel, labeled with the source.
+  - **a blend the team made** (ADR 0042), a sum of spend over several sources, to model them as
+    one channel, such as Meta and TikTok as "Paid social". The model page shows the blend's parts
+    and who made it.
+- **Small channels are flagged, never folded.** A channel under 3% of the window's spend (a model
+  setting) is flagged in the data check before any fit. A person decides: keep it, leave it out,
+  or blend it with another in the Fields area. Nothing folds into "Other". Spend left out is
+  listed on the run page, so a reader sees what the model didn't read.
 - **The KPI** is one of `net_sales` (`revenue`, net basis, the default), `gross_sales`, `orders`
   or `new_customer_revenue`.
 - **Controls** in version 1: the brand's holidays, trend and seasonality. Version 2 adds the
@@ -229,7 +243,7 @@ week's days on promotion and the mean depth over those days.
 | Column                           | Type            | Notes                                                        |
 | -------------------------------- | --------------- | ------------------------------------------------------------ |
 | `workspace_id`, `id`, `brand_id` | `uuid`          |                                                              |
-| `channel`                        | `text`          | A value of the brand's channel field                         |
+| `channel`                        | `text`          | A channel's key: a source, a source and field value, a blend |
 | `starts_on`, `ends_on`           | `date`          | The test's period                                            |
 | `kpi`                            | `text`          | The model KPIs above; only tests on the model's KPI are used |
 | `spend`                          | `numeric(20,6)` | The channel's spend over the period without the change       |
@@ -258,8 +272,8 @@ edit, and used from version 2.
 | `enabled_by`, `enabled_at`       | The latest change of `enabled`                                                         |
 | `kpi`                            | `net_sales` (default), `gross_sales`, `orders` or `new_customer_revenue`               |
 | `grain`                          | `week` (default) or `day`                                                              |
-| `channel_field`                  | A custom dimension key, default `mmm_channel`                                          |
-| `min_channel_share`              | `numeric(4,3)`, default 0.03: below it a channel folds into "Other"                    |
+| `channels`                       | `jsonb`: a team field to split sources by, and team blends; empty: one per ad source   |
+| `min_channel_share`              | `numeric(4,3)`, default 0.03: below it a channel is flagged for a person, never folded |
 | `holiday_country`                | `char(2)`, null for none                                                               |
 | `controls`                       | `jsonb`: holidays, trend, seasonality, promotions, custom metric keys                  |
 | `priors`                         | `jsonb`: per-channel overrides of the engine defaults; empty by default                |
@@ -294,8 +308,8 @@ edit, and used from version 2.
 | Column                                                  | Notes                                                                                |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `workspace_id`, `run_id`                                |                                                                                      |
-| `part`                                                  | `channel`, `media` (all channels together) or `baseline`                             |
-| `channel`                                               | The channel's value at fit time; empty for `media` and `baseline`                    |
+| `part`                                                  | `channel`, `media` (the model's total, shown with its channels) or `baseline`        |
+| `channel`                                               | The channel's key and label at fit time; empty for `media` and `baseline`            |
 | `period`                                                | `week`, `last_52_weeks` or `window`                                                  |
 | `period_from`, `period_to`                              | The period's first and last day                                                      |
 | `spend`                                                 | `numeric(20,6)`: the input's spend for the part and period; null for `baseline`      |
@@ -370,8 +384,9 @@ assistant get one definition, but nothing measured reads them and they read noth
   week, the last 52 weeks, or the whole window), as ADR 0002 does for reach; anything else is null
   with `not_by_period`, whose `periods` gains `last_52_weeks` and `window`.
 - **Dimensions.** Without a `group_by`, a query reads the `media` and `baseline` parts. With
-  `group_by` on the model's channel field it reads the `channel` rows by their stored value, so a
-  later rule edit doesn't relabel a published run, and `modeled_baseline` is null with
+  `group_by: "mmm.channel"`, a built-in breakdown only the Modeled source has, it reads the
+  `channel` rows by their stored key and label, so a later field or blend edit doesn't relabel a
+  published run, and `modeled_baseline` is null with
   `not_by_dimension`. Any other dimension is null with `not_by_dimension`.
 - **Intervals.** `QueryRow` gains an optional `intervals` (`packages/core/src/query.ts:194-208`):
   for each metric with one, `{ low, high }` as exact decimal strings at 90%. Additive, so `/v1`
@@ -471,7 +486,8 @@ choice in the app.
    connector. Independent of MMM, so it ships first and starts the clock on history.
 3. **Version 1: contributions with intervals,** behind the install switch. All the tables (so the
    schema is the same everywhere), `ref.holidays` and its job, the sidecar, the fit job, the brand
-   switch, the default `mmm_channel` field, publishing, and one model page: each channel's
+   switch, the channel choice (sources by default, the team's fields and blends by choice),
+   publishing, and one model page: each channel's
    contribution and ROI with intervals, modeled against actual revenue, and the diagnostics in
    plain words. Weekly, national, geometric adstock and logistic saturation, net sales, holidays,
    trend and seasonality.
@@ -485,6 +501,9 @@ choice in the app.
 
 ## Consequences
 
+- Every channel is a source, a team's split of one source, or a team's blend (ADR 0042), so a
+  model never rests on a grouping Backcast made. Version 1 builds after ADR 0042's sourced keys
+  and blends (its steps 1 to 3).
 - A brand can see what each channel drove, with an honest interval, from data Backcast already
   holds, on its own server, without sending its data anywhere.
 - An install that never sets `BACKCAST_MMM_URL` is unchanged: same image, same pages, same
