@@ -1,6 +1,6 @@
 // Query API keys (migration 0012): only a hash is stored, a presented key finds its workspace and
 // brand scope, revoked or wrong keys find nothing, and each workspace sees only its own keys. The
-// MCP switch and key (migration 0081): one live MCP key, and turning MCP on and off stays in its
+// MCP switch and key (migration 0082): one live MCP key, and turning MCP on and off stays in its
 // workspace.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";

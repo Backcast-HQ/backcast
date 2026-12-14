@@ -22,7 +22,7 @@ async function deleteKeys(project: string) {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteKeys(info.project.name);
-  // A workspace made after migration 0081 has MCP off; these specs use the demo's with any key.
+  // A workspace made after migration 0082 has MCP off; these specs use the demo's with any key.
   // Never turned off here: e2e/mcp-settings.create.spec.ts does that in a workspace of its own.
   await inDemo((c) =>
     c

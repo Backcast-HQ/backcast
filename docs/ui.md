@@ -872,7 +872,7 @@ one (`activeHref` in `lib/nav.ts`).
 badge. Off, it says `/mcp` turns away every key, and owners and admins get **Turn on**. On, a
 definition list gives the server URL (`mcpServerUrl` in `lib/mcp-setup.ts`: `BACKCAST_BASE_URL` +
 `/mcp`) and, for the MCP key, its id prefix, what it reads, targets, made and last used; then
-**Make a new key** and **Turn off…**. A workspace that was on before the tab existed (migration 0081) and has no MCP key says any API key works, and offers **Make an MCP key**. Members see the
+**Make a new key** and **Turn off…**. A workspace that was on before the tab existed (migration 0082) and has no MCP key says any API key works, and offers **Make an MCP key**. Members see the
 card read-only. The actions check the role on every call and go through `workspaceAction`.
 
 - **Turn on** opens a `Modal` with the API key dialog's scope fields (`ScopeFields` in

@@ -66,7 +66,7 @@ export interface ApiKeyIdentity {
   brandId: string | null;
   /** Which targets its queries may return (ADR 0011). */
   targetVisibility: TargetVisibility;
-  /** Whether its workspace has MCP on (migration 0081): /mcp turns every key away while it's off. */
+  /** Whether its workspace has MCP on (migration 0082): /mcp turns every key away while it's off. */
   mcpEnabled: boolean;
 }
 

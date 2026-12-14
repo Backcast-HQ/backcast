@@ -95,7 +95,7 @@ A maintainer accepted this ADR on December 9, 2026.
 ## Amended at build
 
 1. **A workspace MCP switch.** `/mcp` answers a workspace's API keys only while
-   `workspaces.mcp_enabled` is true (migration 0081). With it off, every key of the workspace gets
+   `workspaces.mcp_enabled` is true (migration 0082). With it off, every key of the workspace gets
    403 `forbidden` at `/mcp`, after the key check, though the same keys keep working with
    `/v1/query`. Owners and admins turn it on and off on **Settings > MCP**. It's off for every new
    workspace. The migration turns it on for each existing workspace with a live (unrevoked) API key,

@@ -11,7 +11,7 @@ import {
 import { TARGET_VISIBILITIES } from "./goals.ts";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0012_api_keys/up.sql (and 0081's purpose). The drift test fails if the two disagree.
+// Mirrors migrations/0012_api_keys/up.sql (and 0082's purpose). The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -40,7 +40,7 @@ export const apiKeys = pgTable(
     targetVisibility: text("target_visibility", { enum: TARGET_VISIBILITIES })
       .notNull()
       .default("shared"),
-    /** `mcp`: the workspace's MCP key, made and revoked on the MCP tab (migration 0081). */
+    /** `mcp`: the workspace's MCP key, made and revoked on the MCP tab (migration 0082). */
     purpose: text("purpose", { enum: API_KEY_PURPOSES }).notNull().default("api"),
   },
   (t) => [
