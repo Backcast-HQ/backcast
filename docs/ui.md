@@ -866,8 +866,31 @@ every call, and validate their input with the Zod schemas in `lib/api-key-forms.
 - Revoking opens a confirmation inside the key's card (a `<details>`, so it works without
   JavaScript) before the key stops.
 
+A key made on the MCP tab is marked **MCP** in the list, and its card links the MCP tab instead
+of offering **Revoke…**.
+
 With two menu items where one's path is under the other's, the menu lights only the more specific
 one (`activeHref` in `lib/nav.ts`).
+
+## MCP
+
+`/w/<slug>/settings/mcp`, the **MCP** tab of Settings: one card, **MCP server**, with an On or Off
+badge. Off, it says `/mcp` turns away every key, and owners and admins get **Turn on**. On, a
+definition list gives the server URL (`mcpServerUrl` in `lib/mcp-setup.ts`: `BACKCAST_BASE_URL` +
+`/mcp`) and, for the MCP key, its id prefix, what it reads, targets, made and last used; then
+**Make a new key** and **Turn off…**. A workspace that was on before the tab existed (migration 0082) and has no MCP key says any API key works, and offers **Make an MCP key**. Members see the
+card read-only. The actions check the role on every call and go through `workspaceAction`.
+
+- **Turn on** opens a `Modal` with the API key dialog's scope fields (`ScopeFields` in
+  `components/api-key-form.tsx`). **Make a new key** opens one that confirms. Either then shows the
+  key once, as "Copy your MCP key now", locked as the API key dialog is: a warning that it won't be
+  shown again, the key and the server URL, and a section per client (Claude Code, Cursor, Claude
+  Desktop) with its setup filled in (`mcpClientSetups`), each with its own **Copy** and a polite
+  status line, then the docs link and **Done**. Closing puts focus on the card's heading.
+- **Turn off…** confirms inside the card (a `<details>`, so it works without JavaScript).
+
+`e2e/mcp-settings.create.spec.ts` covers it in a workspace of its own:
+`docs/screenshots/mcp-off-*`, `mcp-key-dialog-*` and `mcp-on-*`.
 
 ## Browser checks
 
@@ -940,7 +963,7 @@ playwright show-trace <file>`.
 ## Settings
 
 **Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
-Members, Apps, API keys, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+Members, Apps, API keys, MCP, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
 `components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
 report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
 its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page

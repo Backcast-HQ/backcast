@@ -16,6 +16,7 @@ const B = `${W}b/[brandId]/`;
 const NEVER_FILES = [
   `${W}settings/members/actions.ts`,
   `${W}settings/api-keys/actions.ts`,
+  `${W}settings/mcp/actions.ts`,
   `${W}settings/apps/actions.ts`,
   `${W}settings/ai/actions.ts`,
   `${W}settings/notifications/actions.ts`,

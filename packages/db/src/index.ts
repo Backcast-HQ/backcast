@@ -198,9 +198,14 @@ export {
   createApiKey,
   hashSecret,
   listApiKeys,
+  MCP_KEY_NAME,
+  mcpState,
   parseApiKey,
   revokeApiKey,
+  turnOffMcp,
+  turnOnMcp,
   type ApiKeySummary,
+  type McpState,
   type NewApiKey,
 } from "./api-keys.ts";
 export {

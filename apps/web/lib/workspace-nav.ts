@@ -54,6 +54,7 @@ export function settingsNav(slug: string, role?: MembershipRole): NavItem[] {
     { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
     { href: workspacePath(slug, `/settings/apps`), label: "Apps", icon: "connect" },
     { href: workspacePath(slug, `/settings/api-keys`), label: "API keys", icon: "code" },
+    { href: workspacePath(slug, `/settings/mcp`), label: "MCP", icon: "spark" },
     { href: workspacePath(slug, `/settings/ai`), label: "AI", icon: "spark" },
     { href: workspacePath(slug, `/settings/notifications`), label: "Notifications", icon: "bell" },
     // Owners only: the workspace itself, and deleting it (ADR 0039).

@@ -1,4 +1,5 @@
-// The API keys settings page: making, revoking and listing keys. Everything here runs inside
+// The API keys and MCP settings pages: making, revoking and listing keys, and turning MCP on and
+// off with its own key. Everything here runs inside
 // inWorkspace (withMember), so RLS keeps it to the workspace; the role is checked again on every
 // call. A new key's token is returned once, to the action that made it, and is never logged or
 // stored.
@@ -7,7 +8,10 @@ import {
   getBrand,
   listApiKeys,
   listBrands,
+  mcpState,
   revokeApiKey,
+  turnOffMcp,
+  turnOnMcp,
   type ApiKeySummary,
   type BrandSummary,
   type MembershipRole,
@@ -22,6 +26,8 @@ export type MakeKeyResult =
 export interface ApiKeyRow {
   keyId: string;
   name: string;
+  /** The workspace's MCP key, managed on the MCP tab. */
+  mcp: boolean;
   /** "All brands", the brand's name, or "An archived brand". */
   scope: string;
   /** Whether its queries also return internal targets. */
@@ -42,6 +48,7 @@ export function describeKeys(keys: ApiKeySummary[], brands: BrandSummary[]): Api
   return keys.map((k) => ({
     keyId: k.keyId,
     name: k.name,
+    mcp: k.purpose === "mcp",
     scope: k.brandId === null ? "All brands" : (names.get(k.brandId) ?? "An archived brand"),
     internal: k.targetVisibility === "internal",
     stopped: k.brandId !== null && !names.has(k.brandId),
@@ -72,20 +79,8 @@ export async function makeApiKey(
   if (!canManageApiKeys(who.role)) {
     return { ok: false, error: "Only owners and admins can make API keys." };
   }
-  let brandId: string | null = null;
-  if (input.scope !== ALL_BRANDS) {
-    if (input.visibility === "internal") {
-      return {
-        ok: false,
-        field: "visibility",
-        error: "A key for one brand only sees shared targets.",
-      };
-    }
-    // RLS hides other workspaces' brands, and archived ones can't be queried.
-    const brand = await getBrand(tx, input.scope);
-    if (!brand) return { ok: false, field: "scope", error: "That brand isn't in this workspace." };
-    brandId = brand.id;
-  }
+  const brandId = await scopeBrand(tx, input);
+  if (typeof brandId === "object" && brandId !== null) return brandId;
   const { keyId, token } = await createApiKey(tx, who.workspaceId, {
     name: input.name,
     brandId,
@@ -93,6 +88,28 @@ export async function makeApiKey(
     targetVisibility: input.visibility,
   });
   return { ok: true, name: input.name, keyId, token };
+}
+
+/**
+ * The brand a key is scoped to (null: all brands), or why it can't be. A key for one brand only
+ * ever sees targets shared with the brand (ADR 0011), so internal on one is refused, not narrowed.
+ */
+async function scopeBrand(
+  tx: ScopedTx,
+  input: Omit<NewKeyInput, "name">,
+): Promise<string | null | { ok: false; field: KeyField; error: string }> {
+  if (input.scope === ALL_BRANDS) return null;
+  if (input.visibility === "internal") {
+    return {
+      ok: false,
+      field: "visibility",
+      error: "A key for one brand only sees shared targets.",
+    };
+  }
+  // RLS hides other workspaces' brands, and archived ones can't be queried.
+  const brand = await getBrand(tx, input.scope);
+  if (!brand) return { ok: false, field: "scope", error: "That brand isn't in this workspace." };
+  return brand.id;
 }
 
 /** Revokes a key for an owner or admin. "missing" when it isn't a live key of this workspace. */
@@ -112,4 +129,77 @@ export function formatKeyTime(at: Date, locale?: string): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(at);
+}
+
+/** What the MCP tab reads: the switch, the live MCP key, and the brands a new one can read. */
+export async function loadMcp(
+  tx: ScopedTx,
+  workspaceId: string,
+): Promise<{ enabled: boolean; key: ApiKeyRow | null; brands: BrandSummary[] }> {
+  const brands = await listBrands(tx);
+  const state = await mcpState(tx, workspaceId);
+  return {
+    enabled: state.enabled,
+    key: state.key ? (describeKeys([state.key], brands)[0] ?? null) : null,
+    brands,
+  };
+}
+
+export type McpKeyResult =
+  { ok: true; keyId: string; token: string } | { ok: false; field?: KeyField; error: string };
+
+/**
+ * Turns MCP on for an owner or admin and makes its key, scoped as asked. With MCP on already, it
+ * replaces the MCP key there is.
+ */
+export async function turnOnMcpFor(
+  tx: ScopedTx,
+  who: { workspaceId: string; userId: string; role: MembershipRole },
+  input: Omit<NewKeyInput, "name">,
+): Promise<McpKeyResult> {
+  if (!canManageApiKeys(who.role)) {
+    return { ok: false, error: "Only owners and admins can turn MCP on." };
+  }
+  const brandId = await scopeBrand(tx, input);
+  if (typeof brandId === "object" && brandId !== null) return brandId;
+  const made = await turnOnMcp(tx, who.workspaceId, {
+    brandId,
+    createdBy: who.userId,
+    targetVisibility: input.visibility,
+  });
+  return { ok: true, ...made };
+}
+
+/** Replaces the MCP key with a new one that reads the same, for an owner or admin. */
+export async function regenerateMcpKeyFor(
+  tx: ScopedTx,
+  who: { workspaceId: string; userId: string; role: MembershipRole },
+): Promise<McpKeyResult> {
+  if (!canManageApiKeys(who.role)) {
+    return { ok: false, error: "Only owners and admins can make a new MCP key." };
+  }
+  const { enabled, key } = await mcpState(tx, who.workspaceId);
+  if (!enabled || !key) return { ok: false, error: "MCP has no key to replace. Turn it on first." };
+  if (key.brandId !== null && !(await getBrand(tx, key.brandId))) {
+    return {
+      ok: false,
+      error: "The MCP key's brand is archived. Turn MCP off, then on, to pick what it reads.",
+    };
+  }
+  const made = await turnOnMcp(tx, who.workspaceId, {
+    brandId: key.brandId,
+    createdBy: who.userId,
+    targetVisibility: key.targetVisibility,
+  });
+  return { ok: true, ...made };
+}
+
+/** Turns MCP off and revokes its key, for an owner or admin. */
+export async function turnOffMcpFor(
+  tx: ScopedTx,
+  who: { workspaceId: string; role: MembershipRole },
+): Promise<"off" | "forbidden"> {
+  if (!canManageApiKeys(who.role)) return "forbidden";
+  await turnOffMcp(tx, who.workspaceId);
+  return "off";
 }

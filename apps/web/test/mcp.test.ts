@@ -1,7 +1,8 @@
 // /mcp end to end against a real database, driven by the official MCP client: the key check, the
 // tool list generated from the core schemas, every tool's answer, and isolation (a key for one
 // workspace never sees another's, a brand-scoped key never sees another brand, and an internal
-// target never reaches a key that reads shared ones). Text in the data stays marked as data.
+// target never reaches a key that reads shared ones). Text in the data stays marked as data. A
+// workspace with MCP off turns every key away.
 import { randomUUID } from "node:crypto";
 import {
   ListBrandsOutput,
@@ -29,6 +30,8 @@ import {
   syncState,
   systemDatabase,
   targets,
+  turnOffMcp,
+  turnOnMcp,
   targetVersions,
   workspaces,
   type Connection,
@@ -128,7 +131,7 @@ describe.runIf(adminUrl)("/mcp", () => {
       "select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-03-01', '2026-03-31')",
     );
     await conn.tenant.withWorkspace(A, async (tx) => {
-      await tx.insert(workspaces).values({ id: A, name: "a", slug: "a" });
+      await tx.insert(workspaces).values({ id: A, name: "a", slug: "a", mcpEnabled: true });
       for (const [id, name] of [
         [brand, HOSTILE],
         [other, "Other"],
@@ -239,7 +242,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         .values({ workspaceId: A, targetId: onEffort, validFrom: "2026-03-01", value: "40" });
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
-      await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
+      await tx.insert(workspaces).values({ id: B, name: "b", slug: "b", mcpEnabled: true });
       await tx.insert(brands).values({
         workspaceId: B,
         id: brandB,
@@ -279,6 +282,32 @@ describe.runIf(adminUrl)("/mcp", () => {
         expect(res.headers.get("www-authenticate")).toBe('Bearer realm="backcast"');
         expect(ApiError.parse(await res.json()).error.code).toBe("unauthorized");
       }
+    });
+
+    it("turns away every key of a workspace with MCP off, 403, though the key still works", async () => {
+      const C = randomUUID();
+      const other = await conn.tenant.withWorkspace(C, async (tx) => {
+        // Off for a new workspace.
+        await tx.insert(workspaces).values({ id: C, name: "c", slug: "c" });
+        return (await createApiKey(tx, C, { name: "Looker", brandId: null })).token;
+      });
+      expect((await post(other)).status).toBe(403);
+      const { token: mcp } = await conn.tenant.withWorkspace(C, (tx) =>
+        turnOnMcp(tx, C, { brandId: null }),
+      );
+      for (const key of [mcp, other]) expect((await post(key)).status).toBe(200);
+      await conn.tenant.withWorkspace(C, (tx) => turnOffMcp(tx, C));
+      // The MCP key is revoked; the other is refused by the switch, with words saying so.
+      expect((await post(mcp)).status).toBe(401);
+      const res = await post(other);
+      expect(res.status).toBe(403);
+      expect(ApiError.parse(await res.json()).error).toMatchObject({
+        code: "forbidden",
+        message: expect.stringContaining("Settings > MCP"),
+      });
+      expect(await system.authenticateApiKey(other)).toMatchObject({ workspaceId: C });
+      // Other workspaces keep answering.
+      expect((await post(keys.b)).status).toBe(200);
     });
 
     it("refuses a body larger than the query API would take, before any tool runs", async () => {

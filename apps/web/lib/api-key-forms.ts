@@ -30,3 +30,9 @@ export const RevokeKeyForm = z.object({
 
 export type NewKeyInput = Omit<z.infer<typeof NewKeyForm>, "slug">;
 export type KeyField = "name" | "scope" | "visibility";
+
+/** Turning MCP on: what its key reads, as for any key. Its name is always "MCP". */
+export const McpOnForm = NewKeyForm.omit({ name: true });
+
+/** Making a new MCP key, or turning MCP off: only the workspace. */
+export const McpForm = z.object({ slug: z.string().min(1).max(200) });

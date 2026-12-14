@@ -24,6 +24,7 @@ describe("the Settings tabs", () => {
       ["Members", "/w/acme/settings/members"],
       ["Apps", "/w/acme/settings/apps"],
       ["API keys", "/w/acme/settings/api-keys"],
+      ["MCP", "/w/acme/settings/mcp"],
       ["AI", "/w/acme/settings/ai"],
       ["Notifications", "/w/acme/settings/notifications"],
     ]);
