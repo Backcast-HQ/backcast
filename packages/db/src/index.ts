@@ -346,6 +346,25 @@ export {
   type FieldInput,
 } from "./custom-dimensions.ts";
 export {
+  acceptBlendOffer,
+  BlendError,
+  createBlend,
+  declineBlendOffer,
+  deleteBlend,
+  getBlend,
+  listBlendChanges,
+  listBlendOffers,
+  listBlends,
+  offerBlend,
+  setBlendArchived,
+  updateBlend,
+  type BlendChangeRecord,
+  type BlendOfferRecord,
+  type BlendRecord,
+  type NewBlend,
+  type NewBlendOffer,
+} from "./blends.ts";
+export {
   COALESCE_MINUTES,
   createReport,
   deleteReport,

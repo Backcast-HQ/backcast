@@ -1323,6 +1323,126 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0079 adds blends, their change log and offers behind RLS, gone with their brand, and its down drops them", async () => {
+    const tables = ["public.blend_changes", "public.blend_offers", "public.blends"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0079");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0079_blends");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000791";
+    const brand = "00000000-0000-4000-8000-000000000792";
+    const user = "00000000-0000-4000-8000-000000000793";
+    const blend = "00000000-0000-4000-8000-000000000794";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0079')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'blend-0079@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    const definition = JSON.stringify({ kind: "sum", parts: ["spend@meta-ads"] });
+    await c.query(
+      `insert into blends (workspace_id, id, brand_id, key, label, direction, definition, created_by)
+       values ($1, $2, $3, 'total', 'Total', 'neutral', $4, $5)`,
+      [ws, blend, brand, definition, user],
+    );
+    // One per key per brand, and the key, label and direction keep their grammar.
+    for (const [key, label, direction] of [
+      ["total", "Total", "up"],
+      ["Total", "Total", "up"],
+      ["other", " Total", "up"],
+      ["other", "Total", "sideways"],
+    ]) {
+      await expect(
+        c.query(
+          `insert into blends (workspace_id, id, brand_id, key, label, direction, definition)
+           values ($1, gen_random_uuid(), $2, $3, $4, $5, $6)`,
+          [ws, brand, key, label, direction, definition],
+        ),
+      ).rejects.toThrow();
+    }
+    // A change's detail names its own action.
+    await c.query(
+      `insert into blend_changes (workspace_id, id, blend_id, action, detail, changed_by)
+       values ($1, gen_random_uuid(), $2, 'archived', '{"action":"archived"}', $3)`,
+      [ws, blend, user],
+    );
+    await expect(
+      c.query(
+        `insert into blend_changes (workspace_id, id, blend_id, action, detail)
+         values ($1, gen_random_uuid(), $2, 'restored', '{"action":"archived"}')`,
+        [ws, blend],
+      ),
+    ).rejects.toThrow();
+    // An offer is open with no decision, decided with a time, and only an accepted one has a blend.
+    const offer = JSON.stringify({
+      key: "total",
+      label: "Total",
+      direction: "neutral",
+      definition,
+    });
+    await c.query(
+      `insert into blend_offers (workspace_id, id, brand_id, origin, key, blend)
+       values ($1, gen_random_uuid(), $2, 'setup', 'total', $3)`,
+      [ws, brand, offer],
+    );
+    await expect(
+      c.query("update blend_offers set status = 'declined' where workspace_id = $1", [ws]),
+    ).rejects.toThrow(/blend_offers_decided/);
+    await expect(
+      c.query("update blend_offers set blend_id = $2 where workspace_id = $1", [ws, blend]),
+    ).rejects.toThrow(/blend_offers_blend/);
+    await expect(
+      c.query(
+        `insert into blend_offers (workspace_id, id, brand_id, origin, key, blend)
+         values ($1, gen_random_uuid(), $2, 'setup', 'other', $3)`,
+        [ws, brand, offer],
+      ),
+    ).rejects.toThrow();
+    await c.query(
+      `update blend_offers set status = 'accepted', decided_at = now(), decided_by = $2,
+         blend_id = $3 where workspace_id = $1`,
+      [ws, user, blend],
+    );
+    // A member leaving keeps what they made, unattributed; deleting the blend keeps the offer.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: made } = await c.query(
+      `select b.created_by, ch.changed_by, o.decided_by
+       from blends b, blend_changes ch, blend_offers o where b.workspace_id = $1`,
+      [ws],
+    );
+    expect(made).toEqual([{ created_by: null, changed_by: null, decided_by: null }]);
+    await c.query("delete from blends where id = $1", [blend]);
+    const { rows: offers } = await c.query<{ status: string; blend_id: string | null }>(
+      "select status, blend_id from blend_offers where workspace_id = $1",
+      [ws],
+    );
+    expect(offers).toEqual([{ status: "accepted", blend_id: null }]);
+    expect((await c.query("select 1 from blend_changes")).rows).toEqual([]);
+    // Everything goes with the brand.
+    await c.query(
+      `insert into blends (workspace_id, id, brand_id, key, label, direction, definition)
+       values ($1, $2, $3, 'total', 'Total', 'neutral', $4)`,
+      [ws, blend, brand, definition],
+    );
+    await c.query("delete from brands where id = $1", [brand]);
+    for (const t of tables) expect((await c.query(`select 1 from ${t}`)).rows, t).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0073 adds each person's sign-up source, null for everyone already here, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

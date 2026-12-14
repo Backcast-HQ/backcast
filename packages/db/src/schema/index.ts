@@ -11,6 +11,7 @@ import {
 import { connectionAlertEmails, connectionAlerts } from "./connection-alerts.ts";
 import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
 import { customDimensions } from "./fields.ts";
+import { blendChanges, blendOffers, blends } from "./blends.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
 import { brandLeadActions } from "./lead-actions.ts";
@@ -86,6 +87,7 @@ export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
+export * from "./blends.ts";
 export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
@@ -198,6 +200,9 @@ export const allTables = {
   brandPurchaseActions,
   brandLeadActions,
   customDimensions,
+  blends,
+  blendChanges,
+  blendOffers,
   connectionAlerts,
   connectionAlertEmails,
   reports,
