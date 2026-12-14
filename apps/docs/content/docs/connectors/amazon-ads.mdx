@@ -1,0 +1,120 @@
+---
+title: Amazon Ads
+description: Sponsored Products spend, clicks and attributed sales from Amazon Ads, per day, and how to get the Login with Amazon client and refresh token it connects with.
+---
+
+The Amazon Ads connector reads each advertiser profile's Sponsored Products campaigns from the
+Amazon Ads API's reports (Reporting v3), per day. It only reads: it never changes a campaign, a bid
+or a budget. It covers the ads, not marketplace sales: orders Amazon doesn't attribute to an ad
+aren't read.
+
+## What it loads
+
+| Stream                     | What it holds                                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`    | Each campaign's impressions, clicks and spend, with its 7-day attributed purchases and sales, name and status. |
+| `campaign_actions_daily`   | Each campaign's purchases per day, with their sales, as one conversion action.                                 |
+| `ad_group_report_daily`    | The same counts per ad group, with its name and status.                                                        |
+| `keyword_report_daily`     | The same counts per keyword, with its text, match type (broad, phrase, exact) and status.                      |
+| `search_term_report_daily` | The same counts per search term shoppers typed, with the match type of what matched it.                        |
+
+- **Kept per source.** Backcast doesn't combine Amazon's numbers with other platforms' on its own.
+  Amazon's campaigns, purchases, ad groups, keywords and search terms are stored, each as Amazon
+  reports it, but most metrics don't read them yet: purchases aren't part of **Ad conversions**,
+  can't be chosen as the brand's purchases, and keyword and search term splits don't show Amazon.
+  Reading each platform's metrics on their own, and blending them only where a team chooses to, is
+  coming next. Spend, impressions and clicks land in the same campaign table as every ad
+  platform's, so the metrics that read that table (such as **Spend**) list Amazon Ads as a source.
+- **Purchases.** Amazon credits a purchase to an ad when the shopper bought within a set number of
+  days of clicking it. Backcast reads **7 days** for Sponsored Products: the window Amazon's console
+  shows sellers for these ads, and the shorter one, which claims less of what the shopper would have
+  bought anyway. Vendors see 14 days in Amazon's console, so their numbers there run higher. The
+  14-day counts are stored too.
+- **Keywords and search terms.** Keywords are the brand's own keywords only; product and automatic
+  targets aren't keywords and aren't split out yet. Amazon's search term report holds only searches
+  that got a click, so a range's search terms add up to fewer impressions than its campaigns.
+- **Ratios** (CTR, CPC, ACoS, ROAS) are never stored: they're worked out from the counts.
+
+## History and syncing
+
+- **History.** A new connection loads the last 90 days. Amazon keeps Sponsored Products reports
+  for 95 days and refuses anything older, so no connection can go further back.
+- **How often.** Campaigns and purchases every 3 hours, ad groups and keywords every 12, search
+  terms once a day. Amazon makes each report in the background, which takes minutes, so syncing
+  more often would only queue more of them.
+- **What each read covers.** The last 30 days, so purchases Amazon credits to past days, and clicks
+  it later removes as invalid, land on the right day.
+- **Time zone and currency.** The profile's own (each marketplace has one). Each of its days counts
+  as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Slow reports.** If a report isn't ready after about ten minutes, the sync stops waiting and the
+  next one picks up the same report.
+
+## Before you start
+
+You need:
+
+- **An Amazon user with access to the advertising account**, in Amazon Ads' **User management**
+  (any role that can view reports).
+- **A Login with Amazon client approved for the Amazon Ads API**, and a refresh token granted to it.
+  Getting API access takes an application to Amazon; one client serves every brand.
+
+## Get a client and refresh token
+
+Amazon's developer pages change often. These steps match them at the time of writing.
+
+1. In the [Amazon Developer Console](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html),
+   create a **Login with Amazon security profile**. Its **Client ID** and **Client secret** are
+   under **Web Settings**, where you also add an **Allowed Return URL**.
+2. [Apply for Amazon Ads API access](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/apply-for-access)
+   with that security profile, and wait for Amazon to approve it.
+3. Grant a refresh token: open Amazon's authorization page for the region the advertiser is in
+   (`www.amazon.com` for North America, `eu.account.amazon.com` for Europe, `apac.account.amazon.com`
+   for the Far East) with your client ID, your return URL, `response_type=code` and the scopes
+   `advertising::campaign_management profile:user_id`, signed in as the Amazon user. Trade the
+   `code` it sends back at that region's Login with Amazon token URL for a **refresh token**.
+
+`advertising::campaign_management` is the only scope the Ads API has: Amazon offers no read-only
+one. Backcast only ever asks for reports and profiles. `profile:user_id` lets Backcast recognize the
+same Amazon user when they connect again.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Amazon Ads**.
+2. Choose one way in:
+   - **Use a saved login**: an Amazon login the workspace already has.
+   - Or paste credentials into the form's fields: the **Client ID**, **Client secret** and
+     **Refresh token**, and the **Region** the token was granted in (`NA`, `EU` or `FE`; blank is
+     North America). Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every advertiser profile the Amazon user can open, one per
+   marketplace, such as **Demo Seller (US)** and **Demo Seller (CA)**. Tick the brand's and select
+   **Connect**. A profile that isn't listed can be typed with **Type an account ID instead**: its
+   profile ID, a long number.
+
+Each profile becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Amazon                                                         | What to do                                                                              |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The refresh token was revoked, or the user removed the client's access.       | Grant a new refresh token and connect again.                                            |
+| **Failing**, "The login no longer has access to this account." | The user lost access to the advertising account.                              | Invite them again in Amazon Ads' **User management**, or connect through another login. |
+| "The platform didn't answer after several tries."              | Amazon's rate limit, a slow report or an outage didn't clear.                 | Nothing: Backcast retries, and picks up the report Amazon was still making.             |
+| "The platform refused the request."                            | The client isn't approved for the Ads API, or the token's client was changed. | Check the security profile's API access, then grant a new refresh token.                |
+| The login lists no profiles                                    | The Amazon user has no advertising account, or only an agency's.              | Invite them to the advertiser's account, or type the profile ID.                        |
+
+## Limits
+
+- Sponsored Products only. Sponsored Brands and Sponsored Display aren't read yet.
+- 90 days of history, as Amazon keeps no more.
+- Product and automatic targets aren't split out as keywords.
+- Amazon's 14-day purchases and units sold are stored but not yet reported.
+- Campaigns don't become efforts yet.
+
+## Privacy
+
+Backcast stores, per campaign and day, the campaign's ID, name and status, and its counts, spend,
+purchases and sales; the same per ad group and keyword, with their names and keyword text; and per
+search term, the term shoppers typed, which Amazon reports only once it has a click. It reads no
+customer, order or product data. The client secret and refresh token are stored encrypted with the
+workspace's key and only ever sent to Amazon.

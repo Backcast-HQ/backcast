@@ -80,6 +80,13 @@ import {
   tiktokReachMonthly,
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
+import {
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignReport,
+  amazonKeywords,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -218,6 +225,20 @@ export {
   tiktokReachMonthly,
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
+export {
+  amazonActionCategory,
+  amazonActionName,
+  amazonAdGroupReportDaily,
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignActionsDaily,
+  amazonCampaignReport,
+  amazonCampaignReportDaily,
+  amazonKeywordDaily,
+  amazonKeywords,
+  amazonSearchTermDaily,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -282,6 +303,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCreativeActions),
   entry(linkedinReachWeekly),
   entry(linkedinReachMonthly),
+  entry(amazonCampaignReport),
+  entry(amazonCampaignActions),
+  entry(amazonAdGroups),
+  entry(amazonKeywords),
+  entry(amazonSearchTerms),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),

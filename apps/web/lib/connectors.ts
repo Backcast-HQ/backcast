@@ -1,5 +1,6 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
@@ -166,6 +167,35 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Ad account ID",
       help: "The number shown beside the account's name in Campaign Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "amazon-ads",
+    name: "Amazon Ads",
+    connector: as(amazonAds),
+    pasteHelp:
+      "Use a Login with Amazon client approved for the Amazon Ads API, and a refresh token granted to it with the advertising::campaign_management and profile:user_id scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      { name: "refreshToken", label: "Refresh token", secret: true },
+      {
+        name: "region",
+        label: "Region",
+        secret: false,
+        optional: true,
+        help: "Where the refresh token was granted: NA (North America, the default), EU (Europe) or FE (Far East).",
+        normalize: (v) => v.toUpperCase(),
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ profileId: a.id }),
+    emptyHelp:
+      "Amazon lists the advertiser profiles the signed-in Amazon user can open, one per marketplace, in every region. Invite the user to the advertising account (a View and edit or Analyst role is enough), or type the profile ID.",
+    typedId: {
+      label: "Profile ID",
+      help: "The advertiser profile's ID, a long number, one per marketplace. Your Amazon Ads partner or the profiles API shows it.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },

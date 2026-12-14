@@ -140,6 +140,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "amazon-ads",
+    name: "Amazon Ads",
+    models: [
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.",
+      },
+    ],
+  },
+  {
     provider: "shopify",
     name: "Shopify",
     models: [

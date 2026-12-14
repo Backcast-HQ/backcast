@@ -26,6 +26,7 @@ describe("provider setups", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual([
+      "amazon-ads",
       "choozle",
       "csv",
       "ga4",
@@ -54,6 +55,7 @@ describe("provider setups", () => {
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
       ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
       ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
+      ["amazon-ads", " 1000000000000001 ", { profileId: "1000000000000001" }],
       ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
       [
         "youtube",
@@ -104,6 +106,7 @@ describe("provider setups", () => {
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "Amazon Ads",
       "Choozle",
       "CSV file",
       "Google Ads",
