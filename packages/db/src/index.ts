@@ -17,6 +17,11 @@ export {
   type SyncJobState,
 } from "./sync-runs.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export {
+  connectionCountsByProvider,
+  listHiddenConnectors,
+  setConnectorHidden,
+} from "./hidden-connectors.ts";
 export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,

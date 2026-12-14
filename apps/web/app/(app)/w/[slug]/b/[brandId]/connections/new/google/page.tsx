@@ -1,4 +1,4 @@
-import { getBrand, listLogins } from "@backcast/db";
+import { getBrand, listHiddenConnectors, listLogins } from "@backcast/db";
 import { Alert, Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -46,12 +46,15 @@ export default async function ConnectGooglePage({
     for (const p of GOOGLE_PRODUCTS) {
       signedIn[p] = (await listLogins(tx, p)).find((l) => l.status === "ok")?.label;
     }
-    return { brand, signedIn, choices: await signInChoices(tx, "ga4") };
+    // The products the workspace hid on its Apps page aren't offered.
+    const hidden = new Set(await listHiddenConnectors(tx));
+    return { brand, signedIn, hidden, choices: await signInChoices(tx, "ga4") };
   });
   if (!found) notFound();
-  const { brand, signedIn, choices } = found;
+  const { brand, signedIn, hidden, choices } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const products = GOOGLE_PRODUCTS.flatMap((id) => {
+    if (hidden.has(id)) return [];
     const setup = providerSetup(id);
     return setup ? [{ id, name: setup.name }] : [];
   });

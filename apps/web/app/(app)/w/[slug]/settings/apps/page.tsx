@@ -1,7 +1,14 @@
-import { listPlatformApps, type PlatformApp, type PlatformAppKind } from "@backcast/db";
+import {
+  connectionCountsByProvider,
+  listHiddenConnectors,
+  listPlatformApps,
+  type PlatformApp,
+  type PlatformAppKind,
+} from "@backcast/db";
 import type { Metadata } from "next";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { AppsTable } from "../../../../../../components/apps-table.tsx";
+import { ConnectorVisibility } from "../../../../../../components/connector-visibility.tsx";
 import {
   AddAppButton,
   AppHelp,
@@ -9,7 +16,12 @@ import {
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
 import { connectorDocsUrl } from "../../../../../../lib/app-models.ts";
-import { appsRows, appsRowStatus, type AppsRow } from "../../../../../../lib/app-rows.ts";
+import {
+  appsRowDetail,
+  appsRows,
+  appsRowStatus,
+  type AppsRow,
+} from "../../../../../../lib/app-rows.ts";
 import { redirectUri } from "../../../../../../lib/oauth-server.ts";
 import { googleClient } from "../../../../../../lib/oauth.ts";
 import { APP_KINDS, canManageApps } from "../../../../../../lib/platform-app-forms.ts";
@@ -23,13 +35,18 @@ export const metadata: Metadata = { title: "Apps" };
  * through, as a table of platforms that each open to their apps. Any number of each, so one app
  * can serve every brand, or each brand its own. Platforms with no app say so. Owners and
  * admins add and remove them; secrets are never shown again. Google Ads signs in through a Google
- * client: Google retired developer tokens, and 0069 dropped the ones added before.
+ * client: Google retired developer tokens, and 0069 dropped the ones added before. Each panel also
+ * has a switch per connector that shows or hides it on the workspace's "Add a connection" screens
+ * (0081); hiding one leaves its connections as they are.
  */
 export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings/apps">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
-  const { apps, role } = await inWorkspace(ctx, async (tx, role) => ({
+  // One query at a time: they share the transaction's connection.
+  const { apps, hidden, counts, role } = await inWorkspace(ctx, async (tx, role) => ({
     apps: await listPlatformApps(tx),
+    hidden: new Set(await listHiddenConnectors(tx)),
+    counts: await connectionCountsByProvider(tx),
     role,
   }));
   const editable = canManageApps(role);
@@ -51,7 +68,9 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
         </a>
       </p>
       {editable ? null : (
-        <p className="text-sm text-text-2">Only owners and admins can add or change apps.</p>
+        <p className="text-sm text-text-2">
+          Only owners and admins can add or change apps, or show and hide connectors.
+        </p>
       )}
       <AppsTable
         rows={appsRows().map((row) => {
@@ -59,20 +78,36 @@ export default async function AppsPage({ params }: PageProps<"/w/[slug]/settings
           return {
             id: row.id,
             name: row.name,
-            detail: `For ${row.connectors.map((c) => c.name).join(", ")}`,
+            detail: appsRowDetail(row, hidden),
             status: appsRowStatus(row, ofKind.length, serverGoogle),
-            panel: row.app ? (
-              <PlatformPanel
-                row={row}
-                kind={row.app}
-                apps={ofKind}
-                slug={ctx.workspace.slug}
-                workspaceId={workspaceId}
-                editable={editable}
-                serverGoogle={serverGoogle}
-              />
-            ) : (
-              <NoAppPanel row={row} />
+            panel: (
+              <div className="flex flex-col gap-4">
+                {row.app ? (
+                  <PlatformPanel
+                    row={row}
+                    kind={row.app}
+                    apps={ofKind}
+                    slug={ctx.workspace.slug}
+                    workspaceId={workspaceId}
+                    editable={editable}
+                    serverGoogle={serverGoogle}
+                  />
+                ) : (
+                  <NoAppPanel row={row} />
+                )}
+                <div className="border-t border-sunken pt-4">
+                  <ConnectorVisibility
+                    slug={ctx.workspace.slug}
+                    editable={editable}
+                    items={row.connectors.map((c) => ({
+                      provider: c.provider,
+                      name: c.name,
+                      shown: !hidden.has(c.provider),
+                      connections: counts[c.provider] ?? 0,
+                    }))}
+                  />
+                </div>
+              </div>
             ),
           };
         })}

@@ -2,6 +2,7 @@
 // of app is called. No database here, so the browser's form can share them.
 import type { MembershipRole, PlatformAppKind } from "@backcast/db";
 import { z } from "zod";
+import { APP_MODELS } from "./app-models.ts";
 
 /** Owners and admins add and remove apps; members see the list. Checked again on the server. */
 export function canManageApps(role: MembershipRole): boolean {
@@ -136,3 +137,10 @@ export const RemoveAppForm = z.object({
 });
 
 export type AppField = "label" | "clientId" | "secret";
+
+/** Shows or hides one connector on the workspace's "Add a connection" screens. */
+export const ConnectorVisibilityForm = z.object({
+  slug: z.string().min(1).max(200),
+  provider: z.string().refine((p) => APP_MODELS.some((c) => c.provider === p)),
+  shown: z.enum(["on", "off"]),
+});

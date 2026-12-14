@@ -14,6 +14,7 @@ import { customDimensions } from "./fields.ts";
 import { blendChanges, blendOffers, blends } from "./blends.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
+import { hiddenConnectors } from "./hidden-connectors.ts";
 import { brandLeadActions } from "./lead-actions.ts";
 import { brandPurchaseActions } from "./purchase-actions.ts";
 import { operateAsSessions } from "./operate-as.ts";
@@ -92,6 +93,7 @@ export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
+export * from "./hidden-connectors.ts";
 export * from "./purchase-actions.ts";
 export * from "./lead-actions.ts";
 export * from "./operate-as.ts";
@@ -195,6 +197,7 @@ export const allTables = {
   releaseCheck,
   invitations,
   platformApps,
+  hiddenConnectors,
   shopifyRedactions,
   pseudonymErasures,
   brandPurchaseActions,

@@ -1555,6 +1555,39 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0081 adds hidden connectors behind RLS, gone with their workspace, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0081");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.hidden_connectors");
+    expect(await migrateUp(c)).toContain("0081_hidden_connectors");
+    expect(await publicTables(c)).toContain("public.hidden_connectors");
+    const ws = "00000000-0000-4000-8000-000000000081";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0081')", [ws]);
+    await c.query("insert into hidden_connectors (workspace_id, provider) values ($1, 'hubspot')", [
+      ws,
+    ]);
+    // Once per connector, and only an id.
+    await expect(
+      c.query("insert into hidden_connectors (workspace_id, provider) values ($1, 'hubspot')", [
+        ws,
+      ]),
+    ).rejects.toThrow(/hidden_connectors_pkey/);
+    await expect(
+      c.query("insert into hidden_connectors (workspace_id, provider) values ($1, 'Hub Spot')", [
+        ws,
+      ]),
+    ).rejects.toThrow(/hidden_connectors_provider_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    const { rows } = await c.query("select 1 from hidden_connectors");
+    expect(rows).toEqual([]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.hidden_connectors");
+    await migrateUp(c);
+  });
+
   it("0073 adds each person's sign-up source, null for everyone already here, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_MODELS } from "../lib/app-models.ts";
-import { appsRows, appsRowStatus } from "../lib/app-rows.ts";
-import { KIND_ORDER } from "../lib/platform-app-forms.ts";
+import { appsRowDetail, appsRows, appsRowStatus, visibilityNote } from "../lib/app-rows.ts";
+import { ConnectorVisibilityForm, KIND_ORDER } from "../lib/platform-app-forms.ts";
 
 describe("Apps rows", () => {
   it("list every platform once, by name, each kind of app as one row", () => {
@@ -64,5 +64,37 @@ describe("Apps rows", () => {
       label: "Not needed",
       tone: "neutral",
     });
+  });
+
+  it("name each hidden connector as hidden on its row", () => {
+    const google = appsRows().find((r) => r.id === "google");
+    if (!google) throw new Error("google");
+    expect(appsRowDetail(google, new Set())).toBe(
+      "For Google Ads, Google Analytics 4, Google Merchant Center, Google Search Console, Google Sheets, YouTube",
+    );
+    expect(appsRowDetail(google, new Set(["youtube", "hubspot"]))).toBe(
+      "For Google Ads, Google Analytics 4, Google Merchant Center, Google Search Console, Google Sheets, YouTube (hidden)",
+    );
+  });
+
+  it("say plainly that hiding a connector leaves its connections alone", () => {
+    expect(visibilityNote(true, 0)).toBe("Offered when adding a connection.");
+    expect(visibilityNote(true, 2)).toBe(
+      "Offered when adding a connection. Hiding it leaves its 2 connections syncing and showing everywhere.",
+    );
+    expect(visibilityNote(false, 0)).toBe("Hidden from Add a connection.");
+    expect(visibilityNote(false, 1)).toBe(
+      "Hidden from Add a connection. Its 1 connection keeps syncing and showing everywhere.",
+    );
+    expect(visibilityNote(false, 3)).toBe(
+      "Hidden from Add a connection. Its 3 connections keep syncing and showing everywhere.",
+    );
+  });
+
+  it("take a visibility change only for a connector Backcast has", () => {
+    const form = { slug: "demo", provider: "hubspot", shown: "off" };
+    expect(ConnectorVisibilityForm.safeParse(form).success).toBe(true);
+    expect(ConnectorVisibilityForm.safeParse({ ...form, provider: "nope" }).success).toBe(false);
+    expect(ConnectorVisibilityForm.safeParse({ ...form, shown: "maybe" }).success).toBe(false);
   });
 });

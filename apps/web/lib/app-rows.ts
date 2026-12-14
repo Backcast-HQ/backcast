@@ -56,3 +56,25 @@ export function appsRowStatus(
   }
   return { label: "No app yet", tone: "neutral" };
 }
+
+/** The row's line under its name: the connectors it covers, each hidden one said to be. */
+export function appsRowDetail(row: AppsRow, hidden: ReadonlySet<string>): string {
+  const names = row.connectors.map((c) => (hidden.has(c.provider) ? `${c.name} (hidden)` : c.name));
+  return `For ${names.join(", ")}`;
+}
+
+/**
+ * What a connector's switch says under it: whether "Add a connection" offers it and, when it's
+ * hidden, that the connections already made with it carry on.
+ */
+export function visibilityNote(shown: boolean, connections: number): string {
+  const its = connections === 1 ? "its 1 connection" : `its ${connections} connections`;
+  if (shown) {
+    return connections === 0
+      ? "Offered when adding a connection."
+      : `Offered when adding a connection. Hiding it leaves ${its} syncing and showing everywhere.`;
+  }
+  if (connections === 0) return "Hidden from Add a connection.";
+  const keep = connections === 1 ? "keeps" : "keep";
+  return `Hidden from Add a connection. ${its.charAt(0).toUpperCase()}${its.slice(1)} ${keep} syncing and showing everywhere.`;
+}
