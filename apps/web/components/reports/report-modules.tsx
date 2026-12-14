@@ -500,27 +500,29 @@ function Kpis({
         const m = metricInfo(key, module.directions);
         const target = module.targets ? targetFor(response.targets, key) : null;
         const path = trend ? sparkPaths(trend.map((r) => r.values[key] ?? null)) : null;
+        // The trend line and target go inside the tile, as a scorecard's do: beside it they
+        // read as part of the next tile.
         return (
-          <div key={key} className="flex min-w-0 flex-col gap-1">
-            <KpiTile
-              label={m.label}
-              unit={m.unit}
-              direction={m.direction}
-              value={values[key] ?? null}
-              previous={before ? (before[key] ?? null) : undefined}
-              unavailable={unbound.has(key)}
-              removed={mainTo ? removedFor(removed, mainTo) : undefined}
-              previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
-              noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
-              currency={ctx.currency}
-              locale={ctx.locale}
-              approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
-              selected={false}
-              fitToTile
-            />
+          <KpiTile
+            key={key}
+            label={m.label}
+            unit={m.unit}
+            direction={m.direction}
+            value={values[key] ?? null}
+            previous={before ? (before[key] ?? null) : undefined}
+            unavailable={unbound.has(key)}
+            removed={mainTo ? removedFor(removed, mainTo) : undefined}
+            previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
+            noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
+            currency={ctx.currency}
+            locale={ctx.locale}
+            approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
+            selected={false}
+            fitToTile
+          >
             {path ? <Spark path={path} /> : null}
             {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
-          </div>
+          </KpiTile>
         );
       })}
     </div>

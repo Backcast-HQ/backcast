@@ -26,6 +26,46 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+for (const theme of ["light", "dark"] as const) {
+  test(`each key number's trend line is inside its own tile, at every width, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(OVERVIEW);
+    await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible();
+    const sparks = page.locator('main svg[viewBox="0 0 100 24"]');
+    await expect(sparks.first()).toBeVisible();
+    const own = page.viewportSize() ?? { width: 1280, height: 900 };
+    for (const width of [own.width, 320, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      // For each trend line, the nearest box with a border round it: its tile, holding it and no
+      // other, never the card of all the tiles.
+      const placed = await sparks.evaluateAll((svgs) =>
+        svgs.map((svg) => {
+          let tile = svg.parentElement;
+          while (tile && parseFloat(getComputedStyle(tile).borderTopWidth) === 0) {
+            tile = tile.parentElement;
+          }
+          if (!tile) return { inside: false, alone: false };
+          const s = svg.getBoundingClientRect();
+          const t = tile.getBoundingClientRect();
+          return {
+            inside:
+              s.left >= t.left && s.right <= t.right && s.top >= t.top && s.bottom <= t.bottom,
+            alone: tile.querySelectorAll('svg[viewBox="0 0 100 24"]').length === 1,
+          };
+        }),
+      );
+      expect(placed.length, `at ${width} px`).toBeGreaterThan(0);
+      expect(placed, `at ${width} px`).toEqual(placed.map(() => ({ inside: true, alone: true })));
+    }
+    await page.setViewportSize(own);
+    await page.getByRole("heading", { name: "Key numbers" }).scrollIntoViewIfNeeded();
+    await expectAccessible(page);
+    await screenshot(page, info, `overview-key-numbers-${theme}`, { fullPage: false });
+  });
+}
+
 test("the Dashboard's numbers come from the catalog, for last month by default", async ({
   page,
 }) => {
