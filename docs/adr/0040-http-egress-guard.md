@@ -1,6 +1,6 @@
 # 0040. A connector's `ctx.http` refuses private addresses
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Issue: #71
 - Amends: [0027](0027-http-request-connector.md): the HTTP request connector sends every request
   through `ctx.http` and uses this ADR's setting, not one of its own.
@@ -111,7 +111,10 @@ the global `fetch` today: the worker's sync (`sync.ts`), its Shopify grant check
 `http` for tests. A test at each place checks that the default refuses `169.254.169.254` and a
 name that resolves to `127.0.0.1`. The one exception is the browser checks under `next dev`
 (`BACKCAST_E2E_FAKE_GOOGLE=on`, never in production): there `connectHttp` still falls back to the
-global `fetch`, because the other platforms' stand-ins (`e2e/fake-*.mjs`) patch it.
+global `fetch`, because the other platforms' stand-ins (`e2e/fake-*.mjs`) patch it. So that this
+can never happen in production, the web app and the worker refuse to start when
+`BACKCAST_E2E_FAKE_GOOGLE=on` (or any later e2e flag that bypasses the guard) is set with
+`NODE_ENV=production`, rather than only ignoring the flag.
 
 `ctx.http`'s type stays a plain function. A branded type that only `guardedHttp` could make was
 considered: it would stop a call site from passing the global `fetch` at compile time, but every
@@ -126,8 +129,10 @@ and the CSV package's `csvTransport` go.
 One setting, off by default, on the web app and the worker: **`BACKCAST_EGRESS_ALLOW`**, a
 comma-separated list of IP addresses and CIDR ranges, IPv4 or IPv6, such as
 `192.168.1.20,10.0.5.0/24,fd12:3456::/64`. Connectors may reach those addresses as well as public
-ones. Metadata addresses stay refused even when listed. An entry that isn't an address or range
-stops every connector request with an error naming the entry, so a typo isn't silently ignored.
+ones. Loopback addresses (`127.0.0.1`, `::1`) may be listed, for a file server on the same host as
+an all-in-one image; the docs say that listing one opens whatever else listens on the machine.
+Metadata addresses stay refused even when listed. An entry that isn't an address or range stops the
+web app and the worker at startup, naming the entry, so a typo isn't silently ignored.
 
 A list rather than an on/off switch, because a self-hoster reading a file from `nas.lan` needs that
 one server, and turning on all private addresses would also open Postgres, Caddy's admin port and
@@ -139,9 +144,10 @@ files is as safe, or unsafe, for the HTTP request connector. The self-hosting do
 that `BACKCAST_CSV_ALLOW_PRIVATE` carries today: anyone who can add a connection in any workspace
 can make the server read a listed address.
 
-`BACKCAST_CSV_ALLOW_PRIVATE=on` keeps working until the next minor release after this ships, read
-as "every address except metadata addresses", and the worker and web log a warning at startup
-naming `BACKCAST_EGRESS_ALLOW`. The upgrade notes say so.
+`BACKCAST_CSV_ALLOW_PRIVATE=on` keeps working as a deprecated alias for one minor release after this
+ships, read as "every address except metadata addresses", and the worker and web log a warning at
+startup naming `BACKCAST_EGRESS_ALLOW`. The changeset's `Upgrade:` paragraph, and so the upgrade
+notes, say so, and its `Security:` line names the metadata gap this closes for CSV links.
 
 ### The CSV connector
 
@@ -180,8 +186,9 @@ Requests the web app makes outside connector code, such as the OAuth code exchan
   through any redirect or DNS answer.
 - The "everything through `ctx.http`" rule has no exceptions again, and ADR 0027 needs no guard of
   its own.
-- The SDK gains two dependencies, `undici` and `ipaddr.js`, in its Node-only subpath. The SDK's
-  license is Apache-2.0; the moved code is AGPL-3.0 in the CSV and AI packages today.
+- The SDK gains two dependencies, `undici` and `ipaddr.js`, in its Node-only subpath. The moved
+  code (from the CSV and AI packages, AGPL-3.0) is relicensed Apache-2.0 with the SDK. Its git
+  history shows only EJ, the copyright holder, wrote it, and EJ approved the relicense.
 - A self-hoster who used `BACKCAST_CSV_ALLOW_PRIVATE=on` should move to `BACKCAST_EGRESS_ALLOW`
   before the alias goes. Their CSV connections keep working meanwhile.
 - A connector that one day needs a private address by design (a connector for a tool self-hosters
@@ -198,13 +205,9 @@ CSV page, self-hosting settings, upgrade notes) and `docker/compose.yml` and `.e
 
 ## Open questions
 
-- **The old CSV setting.** Keep `BACKCAST_CSV_ALLOW_PRIVATE=on` as a deprecated alias for one minor
-  release (proposed), or drop it now and say so in the upgrade notes? An alias keeps a self-hoster's
-  NAS working through the upgrade; dropping it is simpler and stops a wide-open setting at once.
-- **Relicensing the moved code.** `isPublicAddress`, the guarded lookup and `isMetadataAddress` are
-  AGPL-3.0 in the CSV and AI packages and would be Apache-2.0 in the SDK. That's EJ's call as the
-  copyright holder. The alternative is an AGPL `packages/egress` the worker and web import, with the
-  SDK only documenting that `ctx.http` is guarded.
-- **Loopback in the allowlist.** Should `BACKCAST_EGRESS_ALLOW` accept loopback (`127.0.0.1`,
-  `::1`)? Proposed yes, for a file server on the same host as an all-in-one image, with the docs
-  saying that it also opens whatever else listens on the machine.
+None. EJ settled them on acceptance:
+
+- **The old CSV setting** stays as a deprecated alias for one minor release.
+- **The relicense** of the moved code to Apache-2.0 is approved.
+- **Loopback** may be listed in `BACKCAST_EGRESS_ALLOW`.
+- **The changeset** keeps its `Security:` line.
