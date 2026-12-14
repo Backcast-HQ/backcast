@@ -196,25 +196,20 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   });
 }
 
-for (const theme of ["light", "dark"] satisfies Theme[]) {
-  test(`says how each connector connects, the recommended way first, in ${theme} mode`, async ({
-    page,
-  }, info) => {
-    await useTheme(page, theme);
-    await page.goto(APPS_PAGE);
-    const ways = page.getByRole("region", { name: "How each connector connects" });
-    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(14);
-    const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
-    await expect(meta).toHaveCount(2);
-    await expect(meta.first()).toContainText("One Meta app for every brand");
-    await expect(meta.first()).toContainText("Recommended");
-    await expect(meta.nth(1)).not.toContainText("Recommended");
-    // A single way in isn't called recommended.
-    await expect(
-      ways.getByRole("list", { name: "Ways to connect Choozle" }).getByText("Recommended"),
-    ).toHaveCount(0);
-    await expectAccessible(page);
-    await ways.scrollIntoViewIfNeeded();
-    await screenshot(page, info, `apps-ways-in-${theme}`);
-  });
-}
+test("links each platform's connectors to how they connect, in the docs", async ({ page }) => {
+  await page.goto(APPS_PAGE);
+  // The ways in live in the docs now, not on the page.
+  await expect(page.getByRole("heading", { name: "How each connector connects" })).toHaveCount(0);
+  const google = await openAppsRow(page, "Google");
+  await expect(google.getByRole("link", { name: "Google Search Console" })).toHaveAttribute(
+    "href",
+    "https://docs.backcasthq.com/connectors/search-console#ways-to-connect",
+  );
+  await expect(google.getByRole("link", { name: "YouTube" })).toBeVisible();
+  const csv = await openAppsRow(page, "CSV file");
+  await expect(csv.getByRole("link", { name: "CSV file" })).toHaveAttribute(
+    "href",
+    "https://docs.backcasthq.com/connectors/csv#ways-to-connect",
+  );
+  await expectAccessible(page);
+});

@@ -54,6 +54,13 @@ The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo
   load takes a while. When the day's allowance runs out, the connection shows **Waiting for quota**
   and resumes after Klaviyo's reset.
 
+## Ways to connect
+
+Klaviyo connects two ways, the recommended one first:
+
+1. **One Klaviyo app for every account** (recommended): Create an OAuth app in your agency's Klaviyo account and add it under Apps once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.
+2. **A private API key per account**: Make a read-only private API key in each brand's Klaviyo account and paste it. A key reaches one account.
+
 ## Before you start
 
 You need:

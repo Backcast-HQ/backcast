@@ -31,6 +31,13 @@ writes to the sheet.
 - **Rate limits.** Google allows 60 reads a minute per user. Backcast reads one sheet at a time per
   connection and waits and retries when Google says to slow down.
 
+## Ways to connect
+
+Google Sheets connects two ways, the recommended one first:
+
+1. **One Google client for every brand** (recommended): Add a Google client under Apps once, then sign in as a Google user who can open the sheets. One client serves every Google connector.
+2. **A pasted refresh token**: Paste a Google client's ID and secret with a refresh token granted to it, if you'd rather not add the client to Backcast.
+
 ## Before you start
 
 You need:

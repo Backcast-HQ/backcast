@@ -1,7 +1,8 @@
 // How each connector gets access, in one place: the ways in it supports, the recommended one
-// first, and a sentence of guidance for each. The Apps page reads this; the table in the docs'
-// how-to/add-platform-apps.mdx mirrors it, so change both together. No database or connector code
-// here, so the browser can share it.
+// first, and a sentence of guidance for each. The Apps page groups connectors by it and links to
+// each one's docs page, whose "Ways to connect" section mirrors it (test/app-models.test.ts checks
+// the titles), as does the table in how-to/add-platform-apps.mdx: change them together. No
+// database or connector code here, so the browser can share it.
 import type { PlatformAppKind } from "@backcast/db";
 
 /**
@@ -248,11 +249,29 @@ export function connectorsUsing(kind: PlatformAppKind): string[] {
   return APP_MODELS.filter((c) => c.models.some((m) => m.app === kind)).map((c) => c.name);
 }
 
-/** What the kind of a way in is called, as a short tag beside it. */
-export const MODEL_KIND_LABELS: Readonly<Record<AppModelKind, string>> = {
-  "agency-app": "App for every brand",
-  "brand-app": "App per brand",
-  token: "Pasted token",
-  key: "Pasted key",
-  link: "Link",
+/** Each connector's page on the docs site, under `content/docs`, without `.mdx`. */
+export const DOCS_PAGES: Readonly<Record<string, string>> = {
+  choozle: "connectors/choozle",
+  csv: "connectors/csv",
+  ga4: "connectors/ga4",
+  "google-ads": "connectors/google-ads",
+  gsc: "connectors/search-console",
+  hubspot: "connectors/hubspot",
+  klaviyo: "connectors/klaviyo",
+  "linkedin-ads": "connectors/linkedin-ads",
+  "merchant-center": "connectors/merchant-center",
+  "meta-ads": "connectors/meta-ads",
+  sheets: "connectors/google-sheets",
+  shopify: "connectors/shopify",
+  "tiktok-ads": "connectors/tiktok-ads",
+  youtube: "connectors/youtube",
 };
+
+/** Where the docs site is published. */
+export const DOCS_SITE = "https://docs.backcasthq.com";
+
+/** A connector's docs page, at the section on its ways in. */
+export function connectorDocsUrl(provider: string): string {
+  const page = DOCS_PAGES[provider];
+  return page ? `${DOCS_SITE}/${page}#ways-to-connect` : `${DOCS_SITE}/connectors`;
+}
