@@ -1,3 +1,4 @@
+import { aiConversations, aiMessages, aiSettings, aiUsage } from "./ai.ts";
 import { apiKeys } from "./api-keys.ts";
 import { accounts, sessions, verifications } from "./auth.ts";
 import {
@@ -7,53 +8,121 @@ import {
   logins,
   syncState,
 } from "./connections.ts";
+import { connectionAlertEmails, connectionAlerts } from "./connection-alerts.ts";
 import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
+import { customDimensions } from "./fields.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
+import { brandLeadActions } from "./lead-actions.ts";
+import { brandPurchaseActions } from "./purchase-actions.ts";
+import { operateAsSessions } from "./operate-as.ts";
+import { shareLinks } from "./share-links.ts";
 import { shopifyRedactions } from "./shopify-redactions.ts";
+import { pseudonymErasures } from "./pseudonym-erasures.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
+import { syncRuns } from "./sync-runs.ts";
+import { rateLimits } from "./rate-limits.ts";
+import { releaseCheck } from "./release-check.ts";
+import { workspaceDeletions } from "./workspace-deletions.ts";
 import { rawRecords } from "./raw.ts";
+import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
   adCampaignDaily,
   adCampaigns,
   adConversionActionDaily,
   adConversionActions,
+  customDaily,
   fxRates,
+  merchantPerformanceDaily,
+  merchantProductDaily,
+  merchantProducts,
   shopifyOrders,
   shopifySales,
   emailCampaignDaily,
   emailCampaigns,
   emailFlowDaily,
   emailFlows,
+  crmContactDaily,
+  crmDeals,
+  crmPipelines,
   searchDeviceDaily,
   searchQueryDaily,
+  webCampaignDaily,
+  webDeviceDaily,
+  webEventDaily,
+  webGeoDaily,
+  webItemDaily,
   webKeyEventDaily,
+  webLandingPageDaily,
+  webPageDaily,
   webSessionsDaily,
+  adGroups,
+  ads,
+  adKeywords,
+  adGroupDaily,
+  adDaily,
+  adDeviceDaily,
+  adKeywordDaily,
+  adSearchTermDaily,
+  adDetailActionDaily,
+  adDeviceActionDaily,
+  adSearchShareDaily,
+  webUsersDaily,
+  webUsersMonthly,
+  webUsersWeekly,
+  adReach,
+  socialAccounts,
+  socialPosts,
+  socialAccountDaily,
+  socialPostDaily,
+  socialAccountSnapshot,
+  socialTrafficDaily,
 } from "./wh.ts";
-import { brands, memberships, users, workspaces } from "./tenancy.ts";
+import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
+export * from "./ai.ts";
 export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
+export * from "./fields.ts";
+export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
+export * from "./purchase-actions.ts";
+export * from "./lead-actions.ts";
+export * from "./operate-as.ts";
+export * from "./share-links.ts";
 export * from "./shopify-redactions.ts";
+export * from "./pseudonym-erasures.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
+export * from "./sync-runs.ts";
+export * from "./rate-limits.ts";
+export * from "./release-check.ts";
+export * from "./workspace-deletions.ts";
 export * from "./raw.ts";
+export * from "./reports.ts";
 export * from "./wh.ts";
 export * from "./tenancy.ts";
 
 /** Every Drizzle table the migrations create, for the drift test. */
 export const allTables = {
+  aiSettings,
+  aiConversations,
+  aiMessages,
+  aiUsage,
   workspaces,
+  workspaceDeletions,
   users,
   memberships,
   brands,
+  brandLogos,
   workspaceKeys,
   apiKeys,
+  shareLinks,
+  operateAsSessions,
   sessions,
   accounts,
   verifications,
@@ -68,9 +137,37 @@ export const allTables = {
   adCampaignDaily,
   adConversionActions,
   adConversionActionDaily,
+  adGroups,
+  ads,
+  adKeywords,
+  adGroupDaily,
+  adDaily,
+  adDeviceDaily,
+  adKeywordDaily,
+  adSearchTermDaily,
+  adDetailActionDaily,
+  adDeviceActionDaily,
+  adSearchShareDaily,
+  adReach,
+  socialAccounts,
+  socialPosts,
+  socialAccountDaily,
+  socialPostDaily,
+  socialAccountSnapshot,
+  socialTrafficDaily,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,
+  webGeoDaily,
+  webCampaignDaily,
+  webDeviceDaily,
+  webLandingPageDaily,
+  webPageDaily,
+  webEventDaily,
+  webItemDaily,
+  webUsersDaily,
+  webUsersWeekly,
+  webUsersMonthly,
   webSessionsDaily,
   searchDeviceDaily,
   searchQueryDaily,
@@ -78,13 +175,32 @@ export const allTables = {
   emailFlows,
   emailCampaignDaily,
   emailFlowDaily,
+  customDaily,
+  merchantProducts,
+  merchantPerformanceDaily,
+  merchantProductDaily,
+  crmContactDaily,
+  crmDeals,
+  crmPipelines,
   engagements,
   efforts,
   effortLinks,
   targets,
   targetVersions,
   queryLogs,
+  syncRuns,
+  rateLimits,
+  releaseCheck,
   invitations,
   platformApps,
   shopifyRedactions,
+  pseudonymErasures,
+  brandPurchaseActions,
+  brandLeadActions,
+  customDimensions,
+  connectionAlerts,
+  connectionAlertEmails,
+  reports,
+  reportTemplates,
+  reportVersions,
 };

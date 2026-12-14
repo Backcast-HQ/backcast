@@ -1,8 +1,42 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { signIn, signUp, type AuthField, type AuthFormState } from "./actions.ts";
+
+/**
+ * After a sign-up that must confirm its address: what happens next, in place of the form. Focus
+ * moves to its heading, so a screen reader hears it and the keyboard starts from here.
+ */
+function CheckEmail({ email }: { email: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <section
+      role="status"
+      aria-labelledby="check-email"
+      className="flex flex-col gap-2 rounded-[10px] border border-border bg-sunken px-4 py-4"
+      data-testid="check-email"
+    >
+      <h2
+        id="check-email"
+        ref={heading}
+        tabIndex={-1}
+        className="font-display text-lg font-bold outline-none"
+      >
+        Check your email
+      </h2>
+      <p className="text-sm">
+        We sent a link to <strong className="break-all">{email}</strong>. Follow it to confirm the
+        address and finish creating your account.
+      </p>
+      <p className="text-sm text-muted">
+        No email after a few minutes? Check spam, or sign in with your email and password and
+        we&apos;ll send another link.
+      </p>
+    </section>
+  );
+}
 
 /**
  * The sign-in and sign-up form. A server action does the work, so it submits without JavaScript
@@ -31,6 +65,7 @@ export function AuthForm({
       "aria-describedby": describedBy.length > 0 ? describedBy.join(" ") : undefined,
     };
   };
+  if (state.checkEmail) return <CheckEmail email={state.checkEmail} />;
   return (
     <form action={action} className="flex flex-col gap-4">
       {state.error ? (

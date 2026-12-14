@@ -1,1 +1,537 @@
-export {};
+// The only surface plugins reach the core through (ADR 0003). A plugin is a plain object: the core
+// reads it, and nothing in the core imports a concrete plugin. The list comes from
+// `@backcast/plugins`, which is empty in the core and which a host replaces with its own package.
+import type { AuthConfig } from "@backcast/auth";
+import type {
+  BusinessType,
+  DeleteWorkspaceOptions,
+  DeleteWorkspaceResult,
+  MasterKeyring,
+  MembershipRole,
+  OperateAsRequest,
+  OperateAsStaff,
+  ProposalOutcome,
+  RateLimiter,
+  RateLimitSpec,
+  TemplateReport,
+  TemplateReportServices,
+} from "@backcast/db";
+
+export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
+export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
+
+/**
+ * Deleting a workspace for a host (ADR 0039), with no signed-in session: for the host's own
+ * processes (a closed account, a lapsed trial), never wired to a customer's request. The same as
+ * `deleteWorkspace` and `cancelWorkspaceDeletion` from `@backcast/db`, run as backcast_system in a
+ * transaction of their own.
+ */
+export interface WorkspaceDeletionServices {
+  /**
+   * Schedules the workspace's deletion: by default 7 days out, as an owner's request is, with the
+   * workspace locked and its owners emailed; `after` sets another time; `immediately` purges as
+   * soon as the worker next looks and makes its stored credentials unreadable at once. Only ever
+   * moves a scheduled deletion earlier. "gone" for a workspace already deleted, "missing" for an
+   * id that never was one. Rejects without DATABASE_SYSTEM_URL.
+   */
+  deleteWorkspace(
+    workspaceId: string,
+    options?: DeleteWorkspaceOptions,
+  ): Promise<DeleteWorkspaceResult>;
+  /** Cancels a scheduled deletion before its purge starts. True when it canceled one. */
+  cancelWorkspaceDeletion(workspaceId: string): Promise<boolean>;
+}
+
+/**
+ * A brand's theme, derived from its accent color (ADR 0029), so a plugin renders the same colors
+ * the core does without importing a core package. `brandTheme(accent)` gives the light and dark
+ * tokens, or null for no theme (anything not six-digit hex, and Spruce, Contour's own);
+ * `themeCss` turns a theme into custom properties; `tileColors` gives a brand's letter tile;
+ * `THEME_TOKENS` lists the tokens a theme sets.
+ */
+export { brandTheme, themeCss, tileColors, THEME_TOKENS } from "@backcast/branding";
+export type { BrandTheme, ThemeToken, ThemeTokens, Tile } from "@backcast/branding";
+
+/**
+ * A session as a member, started or ended (ADR 0030): what the core tells the host's
+ * `onOperateAs`. `endedAt` is null at the start.
+ */
+export interface OperateAsEvent {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsStaff;
+  reason: string;
+  write: boolean;
+  startedAt: Date;
+  expiresAt: Date;
+  endedAt: Date | null;
+}
+
+/** A session the core started: the one-use link to hand to the staff member. */
+export interface OperateAsLink {
+  sessionId: string;
+  /**
+   * The sign-in link, on the workspace's host. It works once, within two minutes
+   * (`linkExpiresAt`). Treat it as a password: never log it, and hand it only to the staff member.
+   */
+  url: string;
+  linkExpiresAt: Date;
+  /** When the session ends, whether or not the link is opened. It's never renewed. */
+  expiresAt: Date;
+}
+
+/** The session a web request runs in, as `sessions.current` gives it. */
+export interface OperateAsCurrent {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsStaff;
+  write: boolean;
+  expiresAt: Date;
+}
+
+/**
+ * Sessions as a member (ADR 0030), for a host's support staff, or an admin helping a colleague.
+ * Bound to the plugin they're given to.
+ */
+export interface OperateAsServices {
+  /**
+   * Starts a session as `userId` in `workspaceId` and returns its one-use link. Read only unless
+   * `write` is true; even then members and roles, API keys, connection credentials, share links,
+   * billing, deleting anything and the person's own settings are refused. `ttlMinutes` is 1 to
+   * 30, default 30. Rejects with an error a person can read when the request fails its checks or
+   * the user isn't a member of the workspace. With `onOperateAs` set, it's told of the start
+   * before the link is returned; if it fails, the session is ended and this rejects. Works in the
+   * web app and the worker alike: the link's host comes from the install's settings, not a request.
+   */
+  operateAs(request: OperateAsRequest): Promise<OperateAsLink>;
+  /**
+   * Ends a session this plugin started, opened or not. True when it ended one; false when it had
+   * already ended or isn't this plugin's.
+   */
+  endOperateAs(sessionId: string): Promise<boolean>;
+  /**
+   * The session the web request being handled runs in, or null: outside a session, outside a
+   * request, and in the worker. Any session, not only this plugin's. For the host's own pages and
+   * routes served by the web app: a session must never reach billing or the host's own settings,
+   * so refuse them when this isn't null. The core already hides the host's links in a session.
+   */
+  current(): Promise<OperateAsCurrent | null>;
+}
+
+/**
+ * What a support action did. "sent": the email went. "limited": an hourly email limit was reached,
+ * so nothing was sent or changed. "failed": sending failed, or anything unexpected did (the
+ * database, a setting); the call never rejects in the web app, and logs only the error's class.
+ * "not_needed": there was nothing to
+ * send: no account by that id waiting to confirm its address, or no open invitation by that id in
+ * that workspace. "off": the install doesn't send that email (email isn't set up, or, for
+ * verification, sign-up doesn't confirm addresses).
+ */
+export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
+
+/**
+ * What resending an invitation did, and the invitation to name next time: a resend replaces the
+ * invitation with a new one, so once it's replaced (always on "sent"; on "failed" when sending
+ * failed after) `invitationId` is the new id; otherwise it's the id given. Null with "not_needed":
+ * no open invitation by that id.
+ */
+export interface InvitationResend {
+  outcome: SupportOutcome;
+  invitationId: string | null;
+}
+
+/**
+ * Support actions for a host's staff: emails the app itself sends, sent again on request. They run
+ * with no signed-in session and are offered only to plugins: nothing in a customer's request
+ * reaches them. Each sends exactly the email the app would, within the same hourly limits.
+ */
+export interface SupportServices {
+  /**
+   * Mails a fresh link to confirm the address of an account that hasn't yet, as signing in would.
+   * Counts toward the verification limits per address and for the install. Earlier links keep
+   * working until they expire.
+   */
+  resendVerification(userId: string): Promise<SupportOutcome>;
+  /**
+   * Mails an open invitation again, as inviting would: it's replaced by a new invitation (a new
+   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid
+   * for the full invitation period, and the earlier link stops working, even if this send then
+   * fails. Works for an expired invitation that wasn't revoked; "not_needed" once the address has
+   * joined. Each resend counts toward the invitation email limits for the workspace and the
+   * install; when one is reached, the invitation is left as it was.
+   */
+  resendInvitation(workspaceId: string, invitationId: string): Promise<InvitationResend>;
+}
+
+/** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
+export type SlugVerdict = { ok: true } | { ok: false; reason: string };
+
+/** The workspace a host service is asked about. */
+export interface HostWorkspace {
+  id: string;
+  slug: string;
+}
+
+/** The icons a host's link can show, one of a fixed set the core draws in its own style. */
+export const HOST_LINK_ICONS = [
+  "account",
+  "billing",
+  "plan",
+  "help",
+  "support",
+  "docs",
+  "settings",
+  "chart",
+  "mail",
+  "external",
+] as const;
+
+/** One of `HOST_LINK_ICONS`. */
+export type HostLinkIcon = (typeof HOST_LINK_ICONS)[number];
+
+/**
+ * A link a host adds to a page: a path on the current host (`/billing`) or an absolute http or
+ * https URL. Any other link (`javascript:`, `//elsewhere`) is dropped, not shown.
+ */
+export interface HostLink {
+  label: string;
+  href: string;
+  /**
+   * The icon shown before the label, in `workspaceLinks` only; elsewhere (a refused brand's
+   * action, a read-only workspace's action) it's ignored. A name not in `HOST_LINK_ICONS` is
+   * ignored too, and the link shows with the menu's usual icon.
+   */
+  icon?: HostLinkIcon;
+}
+
+/** A host's answer on adding a brand: allowed, or refused with a reason and, if any, a way on. */
+export type BrandAllowance = { ok: true } | { ok: false; reason: string; action?: HostLink };
+
+/**
+ * What a host lets members do in a workspace: everything, or read only, with a message saying why
+ * and, if any, a way on.
+ */
+export type WorkspaceAccess =
+  { mode: "full" } | { mode: "read_only"; message: string; action?: HostLink };
+
+/** The brand a report template is asked for: a host can offer templates that suit its type. */
+export interface HostTemplateBrand {
+  id: string;
+  businessType: BusinessType;
+}
+
+/**
+ * A report template a host offers beside the workspace's own (ADR 0019, "Amendment: host
+ * templates"). The core checks each one as it checks a saved template, and leaves out any that
+ * fail: see `reportTemplates`.
+ */
+export interface HostTemplate {
+  /** The host's id: 1 to 64 of a-z, 0-9, - and _. Unique in one answer. */
+  id: string;
+  /** A whole number from 1 to 2147483647; a new version replaces the last. */
+  version: number;
+  /** The section it's listed under in the pickers, such as an agency's library name. */
+  library: string;
+  /** A whole report, or a page (a definition with exactly one tab) to add as a tab. */
+  kind: "report" | "tab";
+  name: string;
+  /** What it's for, shown under its name. */
+  purpose?: string;
+  /** A report definition (packages/reporting), as JSON. */
+  definition: unknown;
+  /** Whether a report made from it keeps to it. Only a `report` may be locked. */
+  locked: boolean;
+}
+
+/**
+ * Services a host supplies in place of the core's defaults. Every one is optional: with none set,
+ * the core behaves as a self-hosted install. Each may be set by one plugin only.
+ */
+export interface HostServices {
+  /**
+   * The keyring that wraps workspace data keys (ADR 0006), in place of the one read from
+   * BACKCAST_MASTER_KEY. The web app calls it when the vault is first needed, and again after it
+   * fails; the worker calls it at startup. It must settle within KEYRING_TIMEOUT_MS, or the
+   * attempt fails and a keyring it makes later is dropped: bound your own client's startup, or
+   * close what a late attempt opened.
+   */
+  masterKeyring?: () => MasterKeyring | Promise<MasterKeyring>;
+  /**
+   * Who may create an account, in place of "the first person, then only invited addresses". With
+   * a custom allowSignUp, set allowSocialSignUp too, or Google and Microsoft sign-up make no
+   * accounts (see AuthConfig).
+   */
+  auth?: {
+    allowSignUp?: AuthConfig["allowSignUp"];
+    allowSocialSignUp?: AuthConfig["allowSocialSignUp"];
+  };
+  /**
+   * Which workspace addresses (slugs) may be taken, on top of the core's own rules: the core has
+   * already checked the slug's shape and, with workspace subdomains, kept the shared host's label.
+   * Called when someone makes a workspace; slugs can't be changed after. The demo workspace
+   * (`demo`, loaded with BACKCAST_DEMO) isn't checked. A thrown error refuses the
+   * slug and fails the request, so a policy that can't decide never lets one through.
+   */
+  slugPolicy?: (slug: string) => SlugVerdict | Promise<SlugVerdict>;
+  /**
+   * Whether the workspace may add a brand, given how many active (not archived) brands it has.
+   * Asked before a brand is added, inside the transaction that adds it, which holds a lock on the
+   * workspace: a second add in the same workspace waits for the answer, so two adds at once can't
+   * both pass a limit. Answer quickly. A refusal's reason is shown on the form, with its action as
+   * a link. A thrown error refuses the brand and fails the request.
+   */
+  brandAllowance?: (
+    workspace: HostWorkspace,
+    activeBrands: number,
+  ) => BrandAllowance | Promise<BrandAllowance>;
+  /**
+   * Links the host adds to the workspace's menu, below the core's settings pages, for a member
+   * with this role. Asked on each page view. A link that isn't a path or an http(s) URL is
+   * dropped; a thrown error is logged and shows no links.
+   */
+  workspaceLinks?: (
+    workspace: HostWorkspace,
+    role: MembershipRole,
+  ) => readonly HostLink[] | Promise<readonly HostLink[]>;
+  /**
+   * Whether members may change anything in the workspace. Read only: pages and the read API work,
+   * every change (server actions, API writes, a sync someone starts) is refused with the message,
+   * the workspace's pages show it as a banner, and the worker queues no scheduled syncs for it.
+   * Members can still leave. The web app asks once per request; the worker on each dispatch.
+   * A thrown error is logged and counts as full access, so an outage never locks anyone out.
+   */
+  workspaceAccess?: (workspace: HostWorkspace) => WorkspaceAccess | Promise<WorkspaceAccess>;
+  /**
+   * Report templates the host offers for a brand, listed after the workspace's own under each
+   * one's `library`. Asked when New report or Add tab is shown, and again when a report is made
+   * from one, so the definition copied is the host's current one. Each is checked as a saved
+   * template is; one that fails (a locked page among them: only a report may be locked) and a
+   * second with the same id are left out and logged. A locked report is offered, marked locked,
+   * and reports made from it keep to it. It fails open: a thrown error, or no answer within
+   * REPORT_TEMPLATES_TIMEOUT_MS, is logged and the pickers show the core's choices alone.
+   */
+  reportTemplates?: (
+    workspace: HostWorkspace,
+    brand: HostTemplateBrand,
+  ) => readonly HostTemplate[] | Promise<readonly HostTemplate[]>;
+  /**
+   * Where the sign-in limits count attempts (sign-in and sign-up per address, failed sign-ins per
+   * account, verification emails), in place of the core's table in Postgres. Called once per
+   * limit, on its first attempt, with the limit's scope, allowance and window; keep each scope's
+   * counts apart. Keys arrive already hashed with the install's secret. Every web process must
+   * share the counts, or each gets its own allowance. A thrown error or rejection refuses the
+   * sign-in or sign-up, and sends no verification email. The host's limiter is wholly responsible
+   * for enforcing these limits: the core doesn't count as well, so one that allows every attempt
+   * turns the sign-in limits off.
+   */
+  rateLimiter?: (spec: RateLimitSpec) => RateLimiter;
+  /**
+   * Told when a session as a member starts and when it ends (ADR 0030), so the host can show the
+   * workspace's owners an activity entry. At the start (`endedAt` null) it's asked after the core
+   * records the session and before `sessions.operateAs` returns the link: a throw, a rejection or
+   * no answer within OPERATE_AS_HOOK_TIMEOUT_MS ends the session, and `operateAs` rejects. At the
+   * end it's told once, when the session is ended or found expired (by the worker, within about a
+   * minute); a failure then is logged and not retried. The core keeps its own record either way.
+   */
+  onOperateAs?: (event: OperateAsEvent) => void | Promise<void>;
+}
+
+export type HostServiceName = keyof HostServices;
+
+/**
+ * What the core offers a plugin when it starts (ADR 0019, "Amendment: host templates", seam 3).
+ * Everything in it is bound to that plugin: it reaches only what the plugin made.
+ */
+export interface CoreServices {
+  /**
+   * The reports made from the plugin's report templates (`reportTemplates`), in one workspace at a
+   * time. `listFromTemplate` lists them; `proposeDraft` offers a template's new version to one.
+   * A proposal answers "detached" for a report that isn't from that template (or was detached),
+   * "skipped" for a version no newer than the report's (so a run can be retried), "proposed" or
+   * "published". `publish: true` is for a locked report only, and never makes a first publish.
+   * A definition that fails the report builder's checks is refused with an error.
+   */
+  reports: TemplateReportServices;
+  /**
+   * Sessions as a member, which only a plugin can start (ADR 0030). Absent from a core older than
+   * this release, so check for it before use.
+   */
+  sessions?: OperateAsServices;
+  /**
+   * Support actions for a host's staff: resend a verification or an invitation email. Offered in
+   * the web app's process; in the worker each rejects. Absent from a core older than this
+   * release, so check for it before use.
+   */
+  support?: SupportServices;
+  /**
+   * Deleting a workspace (ADR 0039), in the web app and the worker. Absent from a core older than
+   * this release, so check for it before use.
+   */
+  workspaces?: WorkspaceDeletionServices;
+}
+
+export interface BackcastPlugin {
+  /**
+   * A unique name, shown in errors: a package name works well. Reports made from the plugin's
+   * templates record it, so don't change it once they exist.
+   */
+  name: string;
+  services?: HostServices;
+  /**
+   * Called once when the web app or the worker starts, with the core's services for this plugin.
+   * It isn't awaited: start any long-running work (a rollout queue, a schedule) from here. A throw
+   * or a rejection is logged, and the core carries on without it.
+   */
+  start?: (core: CoreServices) => void | Promise<void>;
+}
+
+/** Declares a plugin. It returns its argument; the point is the type check. */
+export function definePlugin(plugin: BackcastPlugin): BackcastPlugin {
+  return plugin;
+}
+
+/** How long a host's keyring may take to come up before the attempt fails. */
+export const KEYRING_TIMEOUT_MS = 30_000;
+
+/**
+ * Makes the host's keyring, failing if it takes longer than `timeoutMs`: a key service that never
+ * answers would otherwise hold every credential operation, or the worker's startup, forever.
+ */
+export function startHostKeyring(
+  make: NonNullable<HostServices["masterKeyring"]>,
+  timeoutMs = KEYRING_TIMEOUT_MS,
+): Promise<MasterKeyring> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's master keyring took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  return Promise.race([Promise.resolve().then(make), timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for the host's onOperateAs before ending the session it started. */
+export const OPERATE_AS_HOOK_TIMEOUT_MS = 10_000;
+
+/**
+ * Tells the host's onOperateAs of a session, failing if it takes longer than `timeoutMs`.
+ */
+export function tellOperateAs(
+  hook: NonNullable<HostServices["onOperateAs"]>,
+  event: OperateAsEvent,
+  timeoutMs = OPERATE_AS_HOOK_TIMEOUT_MS,
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's onOperateAs took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const told = Promise.resolve().then(() => hook({ ...event, staff: { ...event.staff } }));
+  return Promise.race([told.then(() => undefined), timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for a host's report templates before listing without them. */
+export const REPORT_TEMPLATES_TIMEOUT_MS = 2_000;
+
+/**
+ * Asks the host for its report templates, failing if it takes longer than `timeoutMs`: the pickers
+ * wait on the answer, so a slow host would otherwise hold New report and the builder.
+ */
+export function askHostTemplates(
+  service: NonNullable<HostServices["reportTemplates"]>,
+  workspace: HostWorkspace,
+  brand: HostTemplateBrand,
+  timeoutMs = REPORT_TEMPLATES_TIMEOUT_MS,
+): Promise<readonly unknown[]> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's report templates took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const answer = Promise.resolve()
+    .then(() => service(workspace, brand))
+    .then((list): readonly unknown[] => {
+      if (!Array.isArray(list)) throw new Error("the host's report templates aren't a list");
+      return list as readonly unknown[];
+    });
+  return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Two plugins set the same host service, or two share a name. Thrown at startup. */
+export class PluginConflictError extends Error {
+  override readonly name = "PluginConflictError";
+}
+
+/**
+ * Which plugin set each host service, by the plugin's name: what the core records where it must
+ * remember a service's owner (a report made from a host template keeps the plugin's name). Run
+ * resolveHostServices first; it refuses two owners for one service.
+ */
+export function hostServiceOwners(
+  plugins: readonly BackcastPlugin[],
+): Partial<Record<HostServiceName, string>> {
+  const owners: Partial<Record<HostServiceName, string>> = {};
+  for (const plugin of plugins) {
+    for (const [key, value] of Object.entries(plugin.services ?? {})) {
+      if (value !== undefined) owners[key as HostServiceName] ??= plugin.name;
+    }
+  }
+  return owners;
+}
+
+/**
+ * The host services the plugins set, each from the one plugin that set it. Throws
+ * PluginConflictError when two plugins set the same service, rather than picking one silently.
+ */
+export function resolveHostServices(plugins: readonly BackcastPlugin[]): HostServices {
+  const names = new Set<string>();
+  const owners = new Map<HostServiceName, string>();
+  const resolved: Record<string, unknown> = {};
+  for (const plugin of plugins) {
+    if (names.has(plugin.name)) {
+      throw new PluginConflictError(
+        `Two plugins are named "${plugin.name}". Plugin names must be unique.`,
+      );
+    }
+    names.add(plugin.name);
+    for (const [key, value] of Object.entries(plugin.services ?? {})) {
+      if (value === undefined) continue;
+      const service = key as HostServiceName;
+      const owner = owners.get(service);
+      if (owner !== undefined) {
+        throw new PluginConflictError(
+          `Plugins "${owner}" and "${plugin.name}" both set the host service "${service}". ` +
+            "Only one plugin may set each host service: remove it from one of them.",
+        );
+      }
+      owners.set(service, plugin.name);
+      resolved[service] = value;
+    }
+  }
+  return resolved as HostServices;
+}
+
+/**
+ * Calls each plugin's `start` with its own CoreServices (`core(plugin)`), without waiting for it.
+ * A plugin that throws or rejects is reported to `onError`, and the others still start.
+ */
+export function startPlugins(
+  plugins: readonly BackcastPlugin[],
+  core: (plugin: BackcastPlugin) => CoreServices,
+  onError: (plugin: BackcastPlugin, error: unknown) => void,
+): void {
+  for (const plugin of plugins) {
+    const start = plugin.start;
+    if (!start) continue;
+    void Promise.resolve()
+      .then(() => start(core(plugin)))
+      .catch((error: unknown) => onError(plugin, error));
+  }
+}

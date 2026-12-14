@@ -80,10 +80,10 @@ describe.runIf(adminUrl)("members", () => {
 
   it("lists only the workspaces a user belongs to", async () => {
     expect(await workspacesForUser(conn.tenant, owner)).toEqual([
-      { id: A, name: "Alpha", slug: "alpha", role: "owner" },
+      { id: A, name: "Alpha", slug: "alpha", role: "owner", deleteAfter: null },
     ]);
     expect(await workspacesForUser(conn.tenant, other)).toEqual([
-      { id: B, name: "Bravo", slug: "bravo", role: "member" },
+      { id: B, name: "Bravo", slug: "bravo", role: "member", deleteAfter: null },
     ]);
     expect(await workspacesForUser(conn.tenant, stranger)).toEqual([]);
   });
@@ -132,6 +132,9 @@ describe.runIf(adminUrl)("members", () => {
       reportingCurrency: "USD",
       reportingTimeZone: "America/New_York",
       businessType: "online_store",
+      accentColor: null,
+      logoBackground: null,
+      logo: null,
     });
     // B's brand id, asked for inside A: RLS hides it.
     expect(await withMember(conn.tenant, owner, A, (tx) => getBrand(tx, brandB))).toBeNull();
@@ -162,10 +165,31 @@ describe.runIf(adminUrl)("members", () => {
     );
   });
 
+  it("sets and clears a brand's theme, only in its own workspace", async () => {
+    const saved = await withMember(conn.tenant, owner, A, (tx) =>
+      updateBrand(tx, brandA1, { accentColor: "#3b3f8f", logoBackground: "#16302a" }),
+    );
+    expect(saved).toMatchObject({ accentColor: "#3b3f8f", logoBackground: "#16302a" });
+    const listed = await withMember(conn.tenant, owner, A, (tx) => listBrands(tx));
+    expect(listed.find((b) => b.id === brandA1)?.accentColor).toBe("#3b3f8f");
+    // Another workspace's brand, from inside A: nothing changes.
+    expect(
+      await withMember(conn.tenant, owner, A, (tx) =>
+        updateBrand(tx, brandB, { accentColor: "#5e2f6e" }),
+      ),
+    ).toBeNull();
+    const theirs = await withMember(conn.tenant, other, B, (tx) => getBrand(tx, brandB));
+    expect(theirs?.accentColor).toBeNull();
+    const cleared = await withMember(conn.tenant, owner, A, (tx) =>
+      updateBrand(tx, brandA1, { accentColor: null, logoBackground: null }),
+    );
+    expect(cleared).toMatchObject({ accentColor: null, logoBackground: null });
+  });
+
   it("refuses a kind of business the column doesn't know", async () => {
     await expect(
       withMember(conn.tenant, owner, A, (tx) =>
-        // @ts-expect-error: the database's check is the last line of defence.
+        // @ts-expect-error: the database's check is the last line of defense.
         updateBrand(tx, brandA1, { businessType: "marketplace" }),
       ),
     ).rejects.toThrow();
@@ -206,7 +230,7 @@ describe.runIf(adminUrl)("members", () => {
       await addMember(tx, B, stranger, "owner");
     });
     expect(await workspacesForUser(conn.tenant, stranger)).toEqual([
-      { id: B, name: "Bravo", slug: "bravo", role: "member" },
+      { id: B, name: "Bravo", slug: "bravo", role: "member", deleteAfter: null },
     ]);
   });
 

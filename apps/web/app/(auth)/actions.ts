@@ -3,10 +3,17 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getAuth, serializeSignUp, signInProviders } from "../../lib/auth.ts";
-import { authErrorMessage, safeNext } from "../../lib/auth-messages.ts";
+import {
+  emailVerificationRequired,
+  getAuth,
+  serializeSignUp,
+  signInProviders,
+} from "../../lib/auth.ts";
+import { authErrorMessage, confirmedUrl, safeNext } from "../../lib/auth-messages.ts";
 import { clientAddress, trustedProxyHops } from "../../lib/client-address.ts";
-import { Throttle } from "../../lib/throttle.ts";
+import { endCurrentOperateAs } from "../../lib/operate-as.ts";
+import { rateLimiter } from "../../lib/rate-limits.ts";
+import { sessionCookiePrefix, sharedUrl, workspaceDomain } from "../../lib/workspace-hosts.ts";
 
 export type AuthField = "name" | "email" | "password";
 
@@ -17,6 +24,12 @@ export interface AuthFormState {
   /** Echoed back so a failed attempt doesn't clear what was typed (never the password). */
   email?: string;
   name?: string;
+  /**
+   * Sign-up made the account and mailed a confirmation link to this address
+   * (BACKCAST_EMAIL_VERIFICATION). Also said when the address already has an account, so the
+   * form can't be used to find out who has one.
+   */
+  checkEmail?: string;
 }
 
 const Email = z.string().trim().toLowerCase().pipe(z.email());
@@ -32,10 +45,19 @@ const SignUp = z.object({
 // sign-up routes are disabled in @backcast/auth. These forms are the only way in, and they count
 // attempts themselves. Every attempt counts against the client's address, when a trusted proxy gives one
 // (BACKCAST_TRUSTED_PROXY_HOPS). Only failed sign-ins count against an account, and per address
-// where there is one, so someone guessing can't spend the owner's attempts and lock them out.
+// where there is one, so someone guessing can't spend the owner's attempts and lock them out. Every
+// web process shares the counts (lib/rate-limits.ts).
 const WINDOW_MS = 15 * 60_000;
-const perClient = new Throttle({ limit: 50, windowMs: WINDOW_MS });
-const failedSignIns = new Throttle({ limit: 10, windowMs: WINDOW_MS });
+const perClient = rateLimiter({ scope: "auth:client", limit: 50, windowMs: WINDOW_MS });
+const failedSignIns = rateLimiter({ scope: "auth:failed", limit: 10, windowMs: WINDOW_MS });
+
+/** Said when the attempt limits can't be counted: the attempt is refused, never let through. */
+const LIMITS_UNAVAILABLE = "Sign-in is unavailable for a moment. Try again shortly.";
+
+/** Logs a limit that couldn't be counted, by the error's class only. */
+function limitFailed(error: unknown): void {
+  console.warn("sign-in limit not counted:", error instanceof Error ? error.name : "unknown");
+}
 
 async function requestClient(): Promise<string | null> {
   return clientAddress((await headers()).get("x-forwarded-for"), trustedProxyHops());
@@ -58,16 +80,36 @@ export async function signIn(_prev: AuthFormState, form: FormData): Promise<Auth
   if (!parsed.success) return { error: "Enter your email and password.", email };
   const client = await requestClient();
   const account = client ? `${parsed.data.email} ${client}` : parsed.data.email;
-  const wait = tooMany(Math.max(failedSignIns.wait(account), client ? perClient.hit(client) : 0));
-  if (wait) return { error: wait, email };
+  let counts: [number, number];
   try {
-    await getAuth().api.signInEmail({ body: parsed.data, headers: await headers() });
+    counts = await Promise.all([failedSignIns.wait(account), client ? perClient.hit(client) : 0]);
   } catch (error) {
-    failedSignIns.hit(account);
+    limitFailed(error);
+    return { error: LIMITS_UNAVAILABLE, email };
+  }
+  const wait = tooMany(Math.max(...counts));
+  if (wait) return { error: wait, email };
+  const next = safeNext(form.get("next"));
+  try {
+    // With verification on, an unconfirmed account's sign-in mails a fresh link, which lands back
+    // here on its way to `next`. Unused otherwise: this action does its own redirect.
+    const body = emailVerificationRequired()
+      ? { ...parsed.data, callbackURL: confirmedUrl(next) }
+      : parsed.data;
+    await getAuth().api.signInEmail({ body, headers: await headers() });
+  } catch (error) {
+    // A failure that can't be counted fails closed: the answer says nothing about the password.
+    try {
+      await failedSignIns.hit(account);
+    } catch (limitError) {
+      limitFailed(limitError);
+      return { error: LIMITS_UNAVAILABLE, email };
+    }
     return { error: authErrorMessage(error, "sign-in"), email };
   }
-  failedSignIns.reset(account);
-  redirect(safeNext(form.get("next")));
+  // Signed in already: a reset that fails only leaves fewer attempts until the window ends.
+  await failedSignIns.reset(account).catch(limitFailed);
+  redirect(next);
 }
 
 /** An invitation page's path, and the token in it. */
@@ -89,39 +131,66 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
     return { error: SIGN_UP_ERRORS[field], field, email, name };
   }
   const client = await requestClient();
-  const wait = tooMany(client ? perClient.hit(client) : 0);
+  let fromClient: number;
+  try {
+    fromClient = client ? await perClient.hit(client) : 0;
+  } catch (error) {
+    limitFailed(error);
+    return { error: LIMITS_UNAVAILABLE, email, name };
+  }
+  const wait = tooMany(fromClient);
   if (wait) return { error: wait, email, name };
+  const next = safeNext(form.get("next"));
+  const verify = emailVerificationRequired();
   try {
     const requestHeaders = await headers();
-    // Signs the new account in, too. One sign-up at a time, so two can't both be the first. After
-    // the first, only an invitation's link lets someone in: its token rides along in `next`.
-    const invitationToken = INVITE_PATH.exec(safeNext(form.get("next")))?.[1];
+    // Signs the new account in, too, unless the address must be confirmed first. One sign-up at a
+    // time, so two can't both be the first. After the first, only an invitation's link lets
+    // someone in: its token rides along in `next`.
+    const invitationToken = INVITE_PATH.exec(next)?.[1];
+    // The emailed link lands on sign-in, which says the address is confirmed, goes on to `next`
+    // once they sign in, and says why when the link has expired.
+    const body = verify ? { ...parsed.data, callbackURL: confirmedUrl(next) } : parsed.data;
     await serializeSignUp(
-      () => getAuth().api.signUpEmail({ body: parsed.data, headers: requestHeaders }),
+      () => getAuth().api.signUpEmail({ body, headers: requestHeaders }),
       invitationToken ? { invitationToken } : {},
     );
   } catch (error) {
     return { error: authErrorMessage(error, "sign-up"), email, name };
   }
+  if (verify) return { checkEmail: parsed.data.email };
   // Back to the invitation that brought them, if one did.
-  redirect(safeNext(form.get("next")));
+  redirect(next);
 }
 
 // Better Auth's session cookies, plain and with the __Secure- prefix it uses over HTTPS.
-const SESSION_COOKIES = ["session_token", "session_data", "dont_remember"].flatMap((name) => [
-  `better-auth.${name}`,
-  `__Secure-better-auth.${name}`,
-]);
+const sessionCookies = (prefix: string) =>
+  ["session_token", "session_data", "dont_remember"].flatMap((name) => [
+    `${prefix}.${name}`,
+    `__Secure-${prefix}.${name}`,
+  ]);
 
 export async function signOut(): Promise<void> {
+  // In a session as a member (ADR 0030), signing out ends that session, and only that: the
+  // browser's own sign-in, if any, is left alone.
+  if (await endCurrentOperateAs()) redirect("/operate-as/ended");
   try {
     await getAuth().api.signOut({ headers: await headers() });
   } catch {
     // A broken or expired session is when people press this most: clear the cookies anyway.
     const jar = await cookies();
-    for (const name of SESSION_COOKIES) if (jar.has(name)) jar.delete(name);
+    // With workspace subdomains the session cookie is on the parent domain, so it's deleted there.
+    const domain = workspaceDomain()?.domain;
+    for (const name of sessionCookies(sessionCookiePrefix())) {
+      if (!jar.has(name)) continue;
+      // A __Secure- cookie can only be replaced by one marked Secure, expired ones included.
+      const secure = name.startsWith("__Secure-");
+      if (domain) jar.delete({ name, domain, path: "/", secure });
+      else if (secure) jar.delete({ name, path: "/", secure });
+      else jar.delete(name);
+    }
   }
-  redirect("/sign-in");
+  redirect(sharedUrl("/sign-in"));
 }
 
 /**

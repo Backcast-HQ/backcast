@@ -8,9 +8,11 @@ on:
 permissions:
   contents: read
 
+# A PR's newer push cancels its older run. On main every commit runs to the end, so each
+# merged commit, and each release tag, shows its own result instead of a canceled run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -49,10 +51,32 @@ jobs:
       - run: pnpm test
       - run: pnpm api-sunset
 
-  e2e:
-    name: Browser checks (Playwright)
+  # The browser checks run in parallel parts, each with its own app and database: phone and desktop
+  # split in three shards, and one part for the create and update specs (which change the whole
+  # install, so they run apart) and the email verification pass. "Browser checks (Playwright)"
+  # below passes only when every part did.
+  e2e-part:
+    name: Browser checks (Playwright) ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 1/3
+            id: shard-1
+            args: --project=phone --project=desktop --shard=1/3
+          - name: 2/3
+            id: shard-2
+            args: --project=phone --project=desktop --shard=2/3
+          - name: 3/3
+            id: shard-3
+            args: --project=phone --project=desktop --shard=3/3
+          - name: create, updates and email verification
+            id: last
+            args: --project=create-phone --project=create-desktop --project=updates-phone --project=updates-desktop
+            split: "on"
+            verify: true
     services:
       postgres:
         image: postgres:16
@@ -103,6 +127,12 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
@@ -114,12 +144,110 @@ jobs:
       - name: Load the demo workspace
         run: pnpm --filter @backcast/demo load
       - name: Browser checks
+        run: pnpm --filter @backcast/web e2e ${{ matrix.args }}
+        env:
+          E2E_SPLIT: ${{ matrix.split }}
+      # Email verification changes sign-up for the whole app, so it gets an app of its own.
+      - name: Browser checks with email verification on
+        if: matrix.verify
         run: pnpm --filter @backcast/web e2e
+        env:
+          E2E_EMAIL_VERIFICATION: "on"
       - name: Upload traces and screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.id }}
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # One result for the PR and the merge scripts: fails when any part failed, was canceled or skipped.
+  e2e:
+    name: Browser checks (Playwright)
+    needs: e2e-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-part.result }}
+        run: |
+          echo "Browser check parts: $RESULT"
+          test "$RESULT" = success
+
+  e2e-subdomains:
+    name: Browser checks, workspace subdomains (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: backcast
+          POSTGRES_PASSWORD: backcast
+          POSTGRES_DB: backcast_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U backcast"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Test-only values for a database that lives as long as this job. Never real secrets. The app
+    # runs with BACKCAST_WORKSPACE_DOMAIN (set in playwright.subdomains.config.ts), on an empty
+    # database, so the spec signs up its first account.
+    env:
+      DATABASE_ADMIN_URL: postgres://backcast:backcast@localhost:5432/backcast_e2e
+      BACKCAST_APP_DB_PASSWORD: e2e-only-app-password
+      BACKCAST_SYSTEM_DB_PASSWORD: e2e-only-system-password
+      DATABASE_URL: postgres://backcast_app:e2e-only-app-password@localhost:5432/backcast_e2e
+      DATABASE_SYSTEM_URL: postgres://backcast_system:e2e-only-system-password@localhost:5432/backcast_e2e
+      BACKCAST_AUTH_SECRET: e2e-only-auth-secret-not-a-real-one-0123456789
+      BACKCAST_GOOGLE_CLIENT_ID: e2e-only-google-client
+      BACKCAST_GOOGLE_CLIENT_SECRET: e2e-only-google-secret
+      BACKCAST_GOOGLE_SIGN_IN: "on"
+      E2E_CHANNEL: chromium
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @backcast/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Playwright installs Chromium's libraries with apt, which refreshes every source the runner
+      # image lists. Backcast needs only Ubuntu's own, so drop the image's extra ones: when one of
+      # them breaks (a 403, or a lapsed signature), it fails the whole install.
+      - name: Use only Ubuntu's apt sources
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu*' -print -delete
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+      - name: Migrate
+        run: pnpm --filter @backcast/db migrate up
+      - name: Browser checks
+        run: pnpm --filter @backcast/web e2e:subdomains
+      - name: Upload traces and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results-subdomains
           path: apps/web/test-results/
           retention-days: 7
           if-no-files-found: ignore
@@ -151,16 +279,29 @@ jobs:
             echo "BACKCAST_MASTER_KEY=$(openssl rand -base64 32)"
             echo "BACKCAST_AUTH_SECRET=$(openssl rand -hex 32)"
           } > .env
-          docker compose -f compose.yml up -d --no-build --wait --wait-timeout 180
+          # Hosted runners sometimes have something on ports 80 and 443 already, so Caddy is
+          # published on high ports here. The stack itself is unchanged.
+          cat > "$RUNNER_TEMP/ports.yml" <<'YAML'
+          services:
+            caddy:
+              ports: !override
+                - "8080:80"
+                - "8443:443"
+          YAML
+          sudo ss -ltnp '( sport = :80 or sport = :443 )' || true
+          docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" up -d --no-build --wait --wait-timeout 180
       - name: Health through Caddy, worker connected
         working-directory: docker
         run: |
-          curl -fsSk https://localhost/api/health
-          docker compose -f compose.yml logs worker | grep -q "job runner started"
+          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health | grep -q '"version":"dev"'
+          # The map outlines ship in the image and are served signed out.
+          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/geo/us-states.json | grep -q '"California"'
+          [ "$(docker run --rm backcast:ci --version)" = dev ]
+          docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs worker | grep -q "job runner started"
       - name: Logs on failure
         if: failure()
         working-directory: docker
-        run: docker compose -f compose.yml logs
+        run: docker compose -f compose.yml -f "$RUNNER_TEMP/ports.yml" logs
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -169,9 +310,10 @@ jobs:
           push: false
           tags: backcast:quickstart-ci
           cache-from: type=gha
-      - name: Quick start is healthy and loads the demo within two minutes, and survives a restart
+      - name: Quick start is healthy, loads the demo within five minutes, and survives a restart
         run: |
           docker run -d --name quickstart -p 3100:3000 -v quickstart:/data backcast:quickstart-ci
+          booted=$SECONDS
           healthy() {
             for _ in $(seq 1 60); do
               [ "$(docker inspect -f '{{.State.Health.Status}}' quickstart)" = healthy ] && return 0
@@ -179,18 +321,45 @@ jobs:
             done
             return 1
           }
+          # Waits for a line in the container's log, up to $2 seconds counted from $3, reading the
+          # log since $4 if given. A stopped container or any failed demo load attempt (even one a
+          # retry would fix) fails at once; a timeout shows how far the load got.
+          wait_log() {
+            local logs
+            while :; do
+              logs=$(docker logs ${4:+--since "$4"} quickstart 2>&1)
+              if grep -qF "$1" <<< "$logs"; then
+                echo "\"$1\" after $((SECONDS - $3))s"
+                return 0
+              fi
+              # The worker logs its service field between msg and the job's own fields.
+              if grep -qE '"msg":"job failed".*"job":"demo\.load"|"msg":"could not queue the demo load"' <<< "$logs"; then
+                echo "::error::The demo load failed before \"$1\"."
+                return 1
+              fi
+              if [ "$(docker inspect -f '{{.State.Running}}' quickstart)" != true ]; then
+                echo "::error::The quick start stopped before \"$1\"."
+                return 1
+              fi
+              if [ $((SECONDS - $3)) -ge "$2" ]; then
+                echo "::error::No \"$1\" within $2s. How far the demo load got:"
+                grep -E '"msg":"(demo|loading the demo)' <<< "$logs" || echo "(nothing)"
+                return 1
+              fi
+              sleep 2
+            done
+          }
           healthy
           curl -fsS http://localhost:3100/api/health
-          docker logs quickstart 2>&1 | grep -q "job runner started"
-          # The demo workspace loads on first boot: up to two more minutes once the app is healthy.
-          for _ in $(seq 1 60); do
-            docker logs quickstart 2>&1 | grep -q "demo workspace loaded" && break
-            sleep 2
-          done
-          docker logs quickstart 2>&1 | grep -q "demo workspace loaded"
+          grep -q "job runner started" <<< "$(docker logs quickstart 2>&1)"
+          # The demo workspace loads on first boot. Five minutes is this runner's budget, to catch a
+          # load that has grown slow; the job itself is kept alive by a heartbeat and only expires
+          # after an hour (DEMO_QUEUE_OPTIONS in apps/worker/src/demo.ts), so slower machines finish.
+          wait_log "demo workspace loaded" 300 "$booted"
           # The first person can sign up through the form (as a browser without JavaScript does);
-          # the next is turned away. Better Auth's own HTTP routes for it are closed.
-          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com)" = created ]
+          # the next is turned away. Better Auth's own HTTP routes for it are closed. The first
+          # person has no workspace yet, so home offers the demo: the web app sees BACKCAST_DEMO too.
+          [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 owner@example.com --demo)" = "created demo" ]
           [ "$(node .github/scripts/form-sign-up.mjs http://localhost:3100 second@example.com)" = refused ]
           post() {
             curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
@@ -199,15 +368,12 @@ jobs:
           }
           [ "$(post sign-up/email)" = 404 ]
           [ "$(post sign-in/email)" = 404 ]
+          restarted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           docker restart quickstart
           healthy
-          docker logs quickstart 2>&1 | grep -q "up: nothing to do"
+          grep -q "up: nothing to do" <<< "$(docker logs --since "$restarted" quickstart 2>&1)"
           # Loaded once: a restart doesn't load it again.
-          for _ in $(seq 1 30); do
-            docker logs quickstart 2>&1 | grep -q "demo workspace already loaded" && break
-            sleep 1
-          done
-          docker logs quickstart 2>&1 | grep -q "demo workspace already loaded"
+          wait_log "demo workspace already loaded" 30 "$SECONDS" "$restarted"
       - name: Quick start logs on failure
         if: failure()
         run: docker logs quickstart || true
@@ -228,8 +394,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The Roadmap and Docs screenshots workflows' PRs only regenerate docs files and need no
+      # changeset. Each is known by its branch in this repository and a bot author, never by its
+      # title, which anyone can copy.
       - name: Changeset
-        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        if: >-
+          !startsWith(github.event.pull_request.title, 'chore: version packages') &&
+          !((github.event.pull_request.head.ref == 'bot/roadmap' ||
+             github.event.pull_request.head.ref == 'bot/docs-screenshots') &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.event.pull_request.user.type == 'Bot')
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: pnpm changeset status --since="origin/$BASE_REF"
@@ -242,3 +416,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/check-pr-size.mjs "$BASE_SHA" "$HEAD_SHA"
+      - name: Upgrade notes (warns, never fails)
+        if: "!startsWith(github.event.pull_request.title, 'chore: version packages')"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/upgrade-notes.mjs check "$BASE_SHA" "$HEAD_SHA"
+      - name: Releases the next push to main would make (dry run)
+        run: node scripts/release.mjs --dry-run

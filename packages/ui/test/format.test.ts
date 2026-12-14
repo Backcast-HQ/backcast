@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatChange, formatValue, relativeChange } from "../src/format.ts";
+import { formatChange, formatDuration, formatValue, relativeChange } from "../src/format.ts";
 
 const en = { currency: "USD", locale: "en-US" };
 
@@ -30,6 +30,25 @@ describe("formatValue", () => {
     expect(formatValue("1.5", { ...en, unit: "percent", compact: true })).toBe("1.50%");
   });
 
+  it("shows a count as a whole number, a fractional one too, in full or short form", () => {
+    // A platform's modeled conversions can come in fractional.
+    const count = { ...en, unit: "count" as const };
+    expect(formatValue("29.65", count)).toBe("30");
+    expect(formatValue("53.56", count)).toBe("54");
+    expect(formatValue("0.4", count)).toBe("0");
+    expect(formatValue("29.65", { ...count, compact: true })).toBe("30");
+    expect(formatValue("999.4", { ...count, compact: true })).toBe("999");
+    expect(formatValue("1500", { ...count, compact: true })).toBe("1.5K");
+  });
+
+  it("writes a set number of decimals in any unit, long or short", () => {
+    expect(formatValue("1234.5", { ...en, unit: "currency", decimals: 2 })).toBe("$1,234.50");
+    expect(formatValue("6349", { ...en, unit: "count", decimals: 1 })).toBe("6,349.0");
+    expect(formatValue("6349", { ...en, unit: "count", compact: true, decimals: 2 })).toBe("6.35K");
+    expect(formatValue("2.718", { ...en, unit: "ratio", decimals: 1 })).toBe("2.7×");
+    expect(formatValue("2.5", { ...en, unit: "percent", decimals: 0 })).toBe("3%");
+  });
+
   it("gives null for no data, never zero", () => {
     expect(formatValue(null, { ...en, unit: "count" })).toBeNull();
     expect(formatValue("not a number", { ...en, unit: "count" })).toBeNull();
@@ -51,10 +70,29 @@ describe("relativeChange", () => {
   });
 });
 
+describe("formatValue approximate", () => {
+  it("puts ≈ before an estimated value, and nothing before no data", () => {
+    expect(formatValue("42.13", { ...en, unit: "percent", approximate: true })).toBe("≈42.13%");
+    expect(formatValue(null, { ...en, unit: "percent", approximate: true })).toBeNull();
+    expect(formatValue("42.13", { ...en, unit: "percent" })).toBe("42.13%");
+  });
+});
+
 describe("formatChange", () => {
   it("shows the size of a change, one decimal below 10%", () => {
     expect(formatChange(0.0123, "en-US")).toBe("1.2%");
     expect(formatChange(-0.0123, "en-US")).toBe("1.2%");
     expect(formatChange(0.256, "en-US")).toBe("26%");
+  });
+});
+
+describe("formatDuration", () => {
+  it("shows minutes and seconds, or seconds alone under a minute", () => {
+    expect(formatValue("65.4", { unit: "seconds", currency: "USD", locale: "en-US" })).toBe(
+      "1m 05s",
+    );
+    expect(formatDuration(42, "en-US")).toBe("42s");
+    expect(formatDuration(3725, "en-US")).toBe("62m 05s");
+    expect(formatDuration(0, "en-US")).toBe("0s");
   });
 });

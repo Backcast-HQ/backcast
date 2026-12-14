@@ -2,24 +2,56 @@
 // ADR 0008), which runs maintenance and schedules, the daily FX rates, the demo load when asked
 // for, and connector syncs through the fair dispatcher once any connector is registered.
 import * as Sentry from "@sentry/node";
-import { createLogger, errorReportingOptions } from "@backcast/core";
 import {
+  createLogger,
+  errorReportingOptions,
+  retentionOn,
+  retentionSettings,
+  retentionWarnings,
+  type RetentionSettings,
+} from "@backcast/core";
+import {
+  advisoryLock,
   connect,
+  DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
+  finishSyncRun,
+  jobs,
   jobQueue,
   ping,
+  queueBackfill,
+  RETENTION_LOCK_KEY,
+  startSyncRun,
   systemDatabase,
+  templateReportServices,
   Vault,
+  workspaceDeletionServices,
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
+import { canSendEmail, sendEmail } from "@backcast/core/email";
+import { updateCheckEnabled } from "@backcast/core/updates";
+import {
+  resolveHostServices,
+  startHostKeyring,
+  startPlugins,
+  type HostServices,
+} from "@backcast/plugin-api";
+import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
+import { startConnectionPurges } from "./connection-purge.ts";
+import { startWorkspacePurges } from "./workspace-purge.ts";
+import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
-import { demoEnabled, startDemo } from "./demo.ts";
-import { startSyncs } from "./dispatch.ts";
+import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
+import { runBackfill } from "./backfill-job.ts";
+import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
+import { startOperateAsSweep, workerOperateAs } from "./operate-as.ts";
 import { startQueryLogSweep } from "./query-logs.ts";
+import { startUpdateCheck, stopUpdateCheck } from "./update-check.ts";
+import { RETENTION_LOCK_WAIT_MS, startRetention, SYNC_RETENTION_WAIT_MS } from "./retention.ts";
 import { ShopifyUnansweredError, startShopRedactions } from "./shop-redact.ts";
 import { DEFAULT_TIMEOUT_MS, syncConnection } from "./sync.ts";
 
@@ -39,12 +71,34 @@ if (!url) {
 const systemUrl = process.env.DATABASE_SYSTEM_URL;
 let demo = false;
 let fx = false;
+let updateCheck = false;
+let retention: RetentionSettings = { rawMonths: null, whMonths: null };
 let vault: Vault;
+let workspaceAccess: HostServices["workspaceAccess"];
+let onOperateAs: HostServices["onOperateAs"];
 try {
-  // Fail at boot, not at the first sync, if the master key is missing or malformed.
-  vault = new Vault(envMasterKeyring());
+  // Two plugins setting the same host service stops the worker here, as it stops the web app.
+  const services = resolveHostServices(plugins);
+  workspaceAccess = services.workspaceAccess;
+  onOperateAs = services.onOperateAs;
+  // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
+  // supply the keyring instead (the masterKeyring host service).
+  vault = new Vault(
+    services.masterKeyring ? await startHostKeyring(services.masterKeyring) : envMasterKeyring(),
+  );
   demo = demoEnabled(process.env.BACKCAST_DEMO);
   fx = fxEnabled(process.env.BACKCAST_FX);
+  updateCheck = updateCheckEnabled(process.env.BACKCAST_UPDATE_CHECK);
+  // A retention setting under 13 months, or not a number, stops the worker (ADR 0025).
+  retention = retentionSettings(process.env);
+  for (const warning of retentionWarnings(retention)) log.warn(warning);
+  // Loads clip to the settings whenever they're set, so the job that drops must run too: it needs
+  // backcast_system, the only role that may drop a month.
+  if (retentionOn(retention) && !systemUrl) {
+    throw new Error(
+      "BACKCAST_RAW_RETENTION_MONTHS or BACKCAST_WH_RETENTION_MONTHS is set, but DATABASE_SYSTEM_URL is not: data retention needs it",
+    );
+  }
   await ping(url);
 } catch (error) {
   log.error("startup failed", { error });
@@ -84,8 +138,57 @@ try {
 log.info("job runner started");
 
 // Jobs reach tenant data through this pool, always inside withWorkspace.
-const db = connect(url, { max: 10 });
-const system: SystemDatabase | undefined = systemUrl ? systemDatabase(systemUrl) : undefined;
+// Pools and locks log through the worker's logger, so a dropped connection says it's the worker's.
+const db = connect(url, { max: 10, log });
+const system: SystemDatabase | undefined = systemUrl
+  ? systemDatabase(systemUrl, { log })
+  : undefined;
+const SUPPORT_WEB_ONLY =
+  "support actions are offered in the web app's process only, not the worker's";
+// Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
+startPlugins(
+  plugins,
+  (plugin) => ({
+    reports: templateReportServices(db.tenant, plugin.name),
+    // Sessions as a member (ADR 0030), started and ended here as in the web app.
+    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
+    // Support actions send what the web app sends, through its auth server and limits.
+    support: {
+      resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+      resendInvitation: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+    },
+    // Deleting a workspace for the host (ADR 0039), as backcast_system.
+    workspaces: workspaceDeletionServices(() => system),
+  }),
+  (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
+);
+// With retention on, warehouse writes (syncs, the demo load) hold the retention lock shared, each
+// on a connection of its own, so the daily job never drops a month one is writing (ADR 0025).
+const writeLock = retentionOn(retention)
+  ? advisoryLock(url, RETENTION_LOCK_KEY, {
+      shared: true,
+      connections: PER_WORKER + 1,
+      timeoutMs: SYNC_RETENTION_WAIT_MS,
+      log,
+    })
+  : undefined;
+const writing = <T>(fn: () => Promise<T>): Promise<T> => (writeLock ? writeLock.run(fn) : fn());
+const retentionLock =
+  systemUrl && retentionOn(retention)
+    ? advisoryLock(systemUrl, RETENTION_LOCK_KEY, { timeoutMs: RETENTION_LOCK_WAIT_MS, log })
+    : undefined;
+try {
+  if (system && retentionLock) {
+    await startRetention({ boss, settings: retention, system, lock: retentionLock, log });
+    log.info("data retention is on", { ...retention });
+  } else {
+    // Off: take away a schedule an earlier start may have left.
+    await boss.unschedule(jobs.warehouseRetention.name);
+  }
+} catch (error) {
+  log.error("could not start the data retention job", { error });
+  Sentry.captureException(error);
+}
 if (!fx) {
   log.info("fx rates are off (BACKCAST_FX=off)");
 } else if (!system) {
@@ -98,6 +201,30 @@ if (!fx) {
     Sentry.captureException(error);
   }
 }
+if (!updateCheck) {
+  log.info("update check is off (BACKCAST_UPDATE_CHECK=off)");
+  try {
+    await stopUpdateCheck(boss);
+  } catch (error) {
+    log.warn("could not take away the update check's schedule", { error });
+  }
+} else if (!system) {
+  log.warn("update check is off: DATABASE_SYSTEM_URL is not set");
+} else {
+  // Asks GitHub's public releases API daily, sending nothing about this install.
+  try {
+    await startUpdateCheck({
+      boss,
+      system,
+      log,
+      running: process.env.BACKCAST_VERSION,
+      canSend: canSendEmail,
+      mail: sendEmail,
+    });
+  } catch (error) {
+    log.warn("could not start the update check", { error });
+  }
+}
 if (system) {
   try {
     await startQueryLogSweep({ boss, system, log });
@@ -108,6 +235,15 @@ if (system) {
 } else {
   log.warn("query logs aren't swept: DATABASE_SYSTEM_URL is not set");
 }
+// Sessions as a member (ADR 0030): end the ones that ran out, and tell the host.
+if (system) {
+  try {
+    await startOperateAsSweep({ boss, system, hook: onOperateAs, log });
+  } catch (error) {
+    log.error("could not start the operate-as sweep", { error });
+    Sentry.captureException(error);
+  }
+}
 // Run with or without the system role; only their sweep needs it.
 try {
   await startShopRedactions({ boss, db, vault, system, log });
@@ -115,60 +251,156 @@ try {
   log.error("could not start Shopify shop/redact jobs", { error });
   Sentry.captureException(error);
 }
+try {
+  await startConnectionPurges({ boss, db, system, log });
+} catch (error) {
+  log.error("could not start the removed connection purge jobs", { error });
+  Sentry.captureException(error);
+}
+// Deleting workspaces (ADR 0039): their emails, and the purge once their time has come.
+if (system) {
+  try {
+    await startWorkspacePurges({ boss, db, system, log, canSend: canSendEmail, mail: sendEmail });
+  } catch (error) {
+    log.error("could not start the workspace purge jobs", { error });
+    Sentry.captureException(error);
+  }
+} else {
+  log.warn("workspaces aren't deleted: DATABASE_SYSTEM_URL is not set");
+}
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");
 } else if (!system) {
   // Development without the system role: the worker still runs the demo and its other jobs.
   log.warn("DATABASE_SYSTEM_URL is not set; syncs are off");
 } else {
+  // Owners and admins hear when a connection goes down and when it recovers. A failure here never
+  // fails a sync.
+  let checkConnection:
+    ((ids: { workspaceId: string; connectionId: string }) => Promise<number>) | null = null;
+  try {
+    checkConnection = await startConnectionAlerts({
+      boss,
+      db,
+      system,
+      log,
+      canSend: canSendEmail,
+      mail: sendEmail,
+      platform: (provider) => connectors.get(provider)?.name ?? provider,
+    });
+  } catch (error) {
+    log.error("could not start connection alerts", { error });
+    Sentry.captureException(error);
+  }
+  const checkAlerts = async (ids: { workspaceId: string; connectionId: string }) => {
+    try {
+      await checkConnection?.(ids);
+    } catch (error) {
+      log.error("connection alert check failed", { ...ids, error });
+      Sentry.captureException(error);
+    }
+  };
   await startSyncs({
     boss,
     system,
     providers: [...connectors.keys()],
     log,
-    sync: async ({ signal: jobSignal, ...req }) => {
-      const deps = { db, vault, connectors, log };
-      // One deadline for the whole job, inside its pg-boss expiry; pg-boss aborts the job's
-      // signal itself when the job expires or the worker stops.
-      const signal = AbortSignal.any([jobSignal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
-      // Recent days first, then a chunk of history until the backfill is done.
-      const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
-      if (incremental.skipped !== undefined) {
-        log.info("sync skipped", { ...req, reason: incremental.skipped });
-        return;
-      }
-      // A failing connection isn't read twice, nor its failures counted twice.
-      let history = false;
-      if (incremental.streams.every((s) => s.status === "ok")) {
-        const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
-        history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
-      }
-      // Past the job's deadline its singleton is gone: another sync of this connection may start.
-      if (signal.aborted) return;
-      // New campaigns and flows become efforts. A failure here never fails the sync.
-      try {
-        // Yesterday in UTC is complete everywhere a brand reports from but the far west of the
-        // Pacific, where it's the day before; a day early only delays an end date by one.
-        const through = addDays(new Date().toISOString().slice(0, 10), -1);
-        // A backfill that landed rows may have brought older campaigns: read the whole history.
-        const found = await discoverAfterSync(db, req, {
-          through,
-          ...(history ? {} : { since: addDays(through, -RECENT_DAYS) }),
-        });
-        if ("created" in found && found.created + found.refreshed > 0) {
-          log.info("efforts discovered", { ...req, ...found });
+    // Each run, for a host's syncJobs: started and finished inside its workspace, as the app.
+    runs: {
+      start: (run) => startSyncRun(db.tenant, run),
+      finish: (run) => finishSyncRun(db.tenant, run),
+    },
+    // A host's read-only workspaces get no scheduled syncs (plugin-api: workspaceAccess).
+    readOnly: workspaceAccess
+      ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
+      : undefined,
+    // Held shared for the whole run, when retention is on, so the daily job waits for it. One
+    // deadline for the whole job, the wait for that lock included, inside its pg-boss expiry;
+    // pg-boss aborts the job's signal itself when the job expires or the worker stops.
+    sync: (job) => {
+      const signal = AbortSignal.any([job.signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
+      return writing(async () => {
+        const { signal: _jobSignal, from, to, ...req } = job;
+        const deps = { db, vault, connectors, log };
+        let history = false;
+        if (from !== undefined && to !== undefined) {
+          // A range a person asked for, in pieces; what time cut off is queued again.
+          const done = await runBackfill({ from, to }, signal, (range) =>
+            syncConnection(deps, { ...req, mode: "backfill", range, signal }),
+          );
+          log.info("backfill finished", { ...req, from, to, ...done });
+          if (done.left) {
+            try {
+              const queued = await queueBackfill(boss, { ...req, ...done.left });
+              // One sync or backfill waits per connection; when a sync already holds that place,
+              // the rest isn't queued, and is said here so it can be asked for again.
+              if (!queued) {
+                log.warn("rest of a backfill not queued: a sync is waiting", {
+                  ...req,
+                  ...done.left,
+                });
+              }
+            } catch (error) {
+              log.warn("could not queue the rest of a backfill", { ...req, ...done.left, error });
+            }
+          }
+          history = done.rows > 0;
+        } else {
+          // Recent days first, then a chunk of history until the backfill is done.
+          const incremental = await syncConnection(deps, { ...req, mode: "incremental", signal });
+          if (incremental.skipped !== undefined) {
+            log.info("sync skipped", { ...req, reason: incremental.skipped });
+            await checkAlerts(req);
+            return;
+          }
+          // A failing connection isn't read twice, nor its failures counted twice.
+          if (incremental.streams.every((s) => s.status === "ok")) {
+            const backfill = await syncConnection(deps, { ...req, mode: "backfill", signal });
+            history = backfill.skipped === undefined && backfill.streams.some((s) => s.rows > 0);
+          }
         }
-      } catch (error) {
-        log.error("effort discovery failed", { ...req, error });
-        Sentry.captureException(error);
-      }
+        await checkAlerts(req);
+        // Past the job's deadline its singleton is gone: another sync of this connection may start.
+        if (signal.aborted) return;
+        // New campaigns and flows become efforts. A failure here never fails the sync.
+        try {
+          // Yesterday in UTC is complete everywhere a brand reports from but the far west of the
+          // Pacific, where it's the day before; a day early only delays an end date by one.
+          const through = addDays(new Date().toISOString().slice(0, 10), -1);
+          // A backfill that landed rows may have brought older campaigns: read the whole history.
+          const found = await discoverAfterSync(db, req, {
+            through,
+            ...(history ? {} : { since: addDays(through, -RECENT_DAYS) }),
+          });
+          if ("created" in found && found.created + found.refreshed > 0) {
+            log.info("efforts discovered", { ...req, ...found });
+          }
+        } catch (error) {
+          log.error("effort discovery failed", { ...req, error });
+          Sentry.captureException(error);
+        }
+      });
     },
   });
   log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
 }
-if (demo) {
+// A retry of the demo load waits here, up to the job's expiry, for a load still running.
+const demoLock = demo
+  ? advisoryLock(url, DEMO_LOAD_LOCK_KEY, {
+      timeoutMs: DEMO_QUEUE_OPTIONS.expireInSeconds * 1000,
+      log,
+    })
+  : undefined;
+if (demoLock) {
   try {
-    await startDemo({ boss, db, log, isLoaded: demoLoaded, load: loadDemo });
+    await startDemo({
+      boss,
+      db,
+      log,
+      lock: demoLock,
+      isLoaded: demoLoaded,
+      load: (conn, opts) => writing(() => loadDemo(conn, opts)),
+    });
   } catch (error) {
     log.error("could not queue the demo load", { error });
     Sentry.captureException(error);
@@ -178,7 +410,7 @@ if (demo) {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     log.info(`${signal}, stopping`);
-    // Let running jobs finish for up to 25 seconds; Docker sends SIGKILL after 30 by default.
+    // Let running jobs finish for up to 25 seconds; docker/compose.yml waits 30 before SIGKILL.
     void (async () => {
       let code = 0;
       try {
@@ -188,7 +420,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
         log.error("job runner did not stop cleanly", { error });
         Sentry.captureException(error);
       }
-      for (const pool of [db, system]) {
+      for (const pool of [db, system, writeLock, retentionLock]) {
         try {
           await pool?.close();
         } catch (error) {
@@ -197,6 +429,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
           Sentry.captureException(error);
         }
       }
+      // A demo retry still waiting for the lock holds its connection until the wait ends, which
+      // closing doesn't cut short. Exiting does: Postgres ends the session, and the wait with it.
+      await Promise.race([
+        demoLock?.close().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000).unref()),
+      ]);
       if (code !== 0) await Sentry.flush(2000);
       process.exit(code);
     })();

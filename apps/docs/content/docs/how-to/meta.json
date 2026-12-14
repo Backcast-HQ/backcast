@@ -5,14 +5,23 @@
     "workspaces-and-brands",
     "members",
     "connections",
+    "time-zones",
     "add-platform-apps",
     "efforts",
     "engagements",
+    "fields",
     "targets",
     "reports",
+    "share-links",
+    "conversions",
+    "paid-engagement",
+    "ad-detail-metrics",
     "query-the-api",
+    "connect-mcp-clients",
+    "set-up-ai",
     "back-up-and-restore",
     "rotate-the-master-key",
+    "workspace-subdomains",
     "report-errors"
   ]
 }

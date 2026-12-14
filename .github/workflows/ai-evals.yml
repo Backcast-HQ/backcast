@@ -1,0 +1,45 @@
+name: AI evals
+
+# The assistant against a real model (ADR 0024). Never on pull requests: PR CI uses a fake model.
+# Runs by hand or nightly, and skips cleanly unless the AI_EVAL_KEY secret is set (with the
+# AI_EVAL_PROVIDER and AI_EVAL_MODEL repository variables).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-evals
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    name: AI evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AI_EVAL_KEY: ${{ secrets.AI_EVAL_KEY }}
+      AI_EVAL_PROVIDER: ${{ vars.AI_EVAL_PROVIDER }}
+      AI_EVAL_MODEL: ${{ vars.AI_EVAL_MODEL }}
+    steps:
+      - name: Skip without a key
+        if: env.AI_EVAL_KEY == ''
+        run: echo "No AI_EVAL_KEY secret, so there's nothing to run."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.AI_EVAL_KEY != ''
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: env.AI_EVAL_KEY != ''
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.AI_EVAL_KEY != ''
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: env.AI_EVAL_KEY != ''
+      - run: pnpm --filter @backcast/ai eval
+        if: env.AI_EVAL_KEY != ''

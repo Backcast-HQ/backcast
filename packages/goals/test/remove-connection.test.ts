@@ -1,8 +1,10 @@
-// Removing a brand's connection (removeConnection in @backcast/db, then settleRemovedEfforts): its
-// data, sync state and login links go with it; logins go only when asked and no other connection
-// uses them; efforts discovered only from it go unless a person has worked on them, and the ones
-// left get their dates from the campaigns they still hold. Only the brand's own connection, and
-// only inside its workspace.
+// Removing a brand's connection (removeConnection in @backcast/db, then settleRemovedEfforts): it's
+// marked removed and leaves every page and switch at once, with its login links; logins go only when
+// asked and no other connection uses them; efforts discovered only from it go unless a person has
+// worked on them, and the ones left get their dates from the campaigns they still hold. Its data and
+// sync state stay until the purge (purgeSteps, purgeStep, finishConnectionPurge, as the worker's
+// connection.purge job runs them) deletes them and then the connection. Only the brand's own
+// connection, and only inside its workspace.
 import { randomUUID } from "node:crypto";
 import {
   adCampaigns,
@@ -11,10 +13,19 @@ import {
   connectionLogins,
   connections,
   effortLinks,
+  ConnectionRemovingError,
   efforts,
+  finishConnectionPurge,
+  linkLogin,
+  listBrandConnections,
+  listWorkspaceConnections,
   logins,
+  purgeStep,
+  purgeSteps,
   rawRecords,
   removeConnection,
+  saveConnection,
+  setConnectionSwitches,
   syncState,
   targets,
   workspaces,
@@ -105,6 +116,14 @@ async function remove(tx: ScopedTx, brandId: string, connectionId: string, remov
     efforts: await settleRemovedEfforts(tx, brandId, removed.efforts),
     logins: removed.logins,
   };
+}
+
+/** What the connection.purge job does, each step in its own transaction there. */
+async function purge(tx: ScopedTx, connectionId: string) {
+  for (const step of await purgeSteps(tx, connectionId)) await purgeStep(tx, connectionId, step);
+  const done = await finishConnectionPurge(tx, connectionId);
+  if (!done) return null;
+  return settleRemovedEfforts(tx, done.brandId, done.efforts);
 }
 
 describe.runIf(adminUrl)("removing a connection", () => {
@@ -244,16 +263,29 @@ describe.runIf(adminUrl)("removing a connection", () => {
     expect(inB.map((r) => r.id)).toEqual([ids.inB]);
   });
 
-  it("deletes the connection, everything it synced, and the logins only it used", async () => {
+  it("takes the connection off at once, with its links and the logins only it used", async () => {
     expect(await inA((tx) => remove(tx, ids.brandA, ids.gone, true))).toEqual({
       efforts: 1,
       logins: 1,
     });
     await inA(async (tx) => {
       const of = (rows: { connectionId: string }[]) => rows.map((r) => r.connectionId).sort();
-      expect(of(await tx.select().from(rawRecords))).toEqual([ids.kept]);
-      expect(of(await tx.select().from(adCampaigns))).toEqual([ids.kept]);
-      expect(of(await tx.select().from(syncState))).toEqual([ids.kept]);
+      const [marked] = await tx
+        .select({
+          enabled: connections.enabled,
+          inReports: connections.inReports,
+          removedAt: connections.removedAt,
+        })
+        .from(connections)
+        .where(eq(connections.id, ids.gone));
+      expect(marked).toMatchObject({ enabled: false, inReports: false });
+      expect(marked?.removedAt).toBeInstanceOf(Date);
+      // Gone from the page, though its data waits for the purge.
+      const listed = await listBrandConnections(tx, ids.brandA);
+      expect(listed.map((c) => c.id)).toEqual([ids.kept]);
+      const health = await listWorkspaceConnections(tx);
+      expect(health.map((c) => c.id)).not.toContain(ids.gone);
+      expect(of(await tx.select().from(rawRecords))).toEqual([ids.gone, ids.kept].sort());
       expect(of(await tx.select().from(connectionLogins))).toEqual(
         [ids.kept, ids.otherBrand].sort(),
       );
@@ -297,6 +329,70 @@ describe.runIf(adminUrl)("removing a connection", () => {
         .where(eq(efforts.id, ids.renamed)),
     );
     expect(renamed).toEqual({ startsOn: null, endsOn: null });
+  });
+
+  it("never turns a removed connection back on, reconnects it, or links a login to it", async () => {
+    await inA(async (tx) => {
+      expect(await setConnectionSwitches(tx, ids.brandA, ids.gone, { inReports: true })).toBe(
+        false,
+      );
+      expect(await linkLogin(tx, A, ids.gone, ids.login)).toBe(false);
+    });
+    await expect(
+      inA((tx) =>
+        saveConnection(tx, A, {
+          brandId: ids.brandA,
+          provider: "meta-ads",
+          externalAccountId: `act_${ids.gone.slice(0, 8)}`,
+          name: "Ads account",
+          config: {},
+          accountTimeZone: null,
+          accountCurrency: null,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ConnectionRemovingError);
+  });
+
+  it("purges its data, then the connection, settling what a late discovery linked", async () => {
+    // A discovery still running at the removal links a campaign to a new effort afterwards.
+    const late = randomUUID();
+    await inA(async (tx) => {
+      await tx.insert(efforts).values(effort(late));
+      await tx.insert(effortLinks).values(link(ids.gone, "late", late));
+    });
+    // Not from another workspace: RLS hides it there.
+    expect(await conn.tenant.withWorkspace(B, (tx) => purge(tx, ids.gone))).toBeNull();
+    expect(await inA((tx) => purge(tx, ids.gone))).toBe(1);
+    await inA(async (tx) => {
+      const of = (rows: { connectionId: string }[]) => rows.map((r) => r.connectionId).sort();
+      expect(of(await tx.select().from(rawRecords))).toEqual([ids.kept]);
+      expect(of(await tx.select().from(adCampaigns))).toEqual([ids.kept]);
+      expect(of(await tx.select().from(syncState))).toEqual([ids.kept]);
+      expect(of(await tx.select().from(effortLinks))).toEqual([ids.kept, ids.kept]);
+      const left = await tx.select({ id: connections.id }).from(connections);
+      expect(left.map((r) => r.id).sort()).toEqual([ids.kept, ids.otherBrand].sort());
+      expect(await tx.select().from(efforts).where(eq(efforts.id, late))).toEqual([]);
+    });
+    // Run again, it finds nothing to do.
+    expect(await inA((tx) => purge(tx, ids.gone))).toBeNull();
+  });
+
+  it("never purges a connection that wasn't removed", async () => {
+    await inA(async (tx) => {
+      expect(await purgeSteps(tx, ids.kept)).toEqual([]);
+      const month = { table: "raw.records", from: "2026-12-01", to: "2027-01-01" };
+      expect(await purgeStep(tx, ids.kept, month)).toBe(0);
+      expect(await purgeStep(tx, ids.kept, { table: "wh.ad_campaigns" })).toBe(0);
+      expect(await finishConnectionPurge(tx, ids.kept)).toBeNull();
+      const of = (rows: { connectionId: string }[]) => rows.map((r) => r.connectionId);
+      expect(of(await tx.select().from(rawRecords))).toEqual([ids.kept]);
+      expect(of(await tx.select().from(adCampaigns))).toEqual([ids.kept]);
+      const left = await tx
+        .select({ id: connections.id })
+        .from(connections)
+        .where(eq(connections.id, ids.kept));
+      expect(left).toHaveLength(1);
+    });
   });
 
   it("keeps every login unless asked", async () => {

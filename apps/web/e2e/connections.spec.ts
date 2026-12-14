@@ -4,15 +4,16 @@ import {
   FIXTURE_CONNECTIONS,
   REMOVE_FIXTURES,
   removeFixtureRows,
+  removeFixtureState,
   makeDemoAdmin,
   resetFixtureConnections,
   SYNC_FIXTURE,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, followMenuLink, screenshot, useTheme } from "./support.ts";
 
 // The demo brand's connections: the six accounts the demo loaded, with streams synced but no login
-// (the demo never calls a platform), so each says it needs one, plus two fixture connections the
-// switch test changes.
+// (the demo never calls a platform), so each says "Loaded" and never that it needs one, plus two
+// fixture connections the switch test changes.
 const BRAND = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 const OVERVIEW = `/w/demo/b/${BRAND}`;
 const CONNECTIONS = `${OVERVIEW}/connections`;
@@ -26,9 +27,9 @@ test.afterAll(async () => {
   await resetFixtureConnections();
 });
 
-test("the Overview links to the brand's connections", async ({ page }) => {
+test("the brand's menu opens its connections", async ({ page }) => {
   await page.goto(OVERVIEW);
-  await page.getByRole("link", { name: "Connections" }).click();
+  await followMenuLink(page, "Connections");
   await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Connections" })).toBeVisible();
 });
@@ -45,6 +46,17 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("the demo's connections, with no login, never count as down", async ({ page }) => {
+  // The banner may list other specs' down fixtures, but never one of the demo's six.
+  for (const path of [OVERVIEW, CONNECTIONS]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.locator('a[href*="#connection-8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de1"]'),
+    ).toHaveCount(0);
+  }
+});
+
 test("each connection shows its account, zone, currency and streams", async ({ page }) => {
   await page.goto(CONNECTIONS);
   const ads = page
@@ -53,12 +65,31 @@ test("each connection shows its account, zone, currency and streams", async ({ p
     .filter({ hasText: "555-000-1234" });
   await expect(ads).toContainText("Google Ads");
   await expect(ads).toContainText("America/New York · USD");
-  await expect(ads).toContainText("Needs a login");
+  // No login at all isn't a fault: the demo's connections never ask for one.
+  await expect(ads).toContainText("Loaded");
+  await expect(ads).toContainText("No login is linked, so it doesn't sync.");
+  await expect(ads).not.toContainText("Needs a login");
   await expect(ads).toContainText(/Last synced \w+ \d+/);
   await expect(ads.getByRole("switch", { name: "Load new data" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
+});
+
+test("a connection whose days are in another zone says so once (ADR 0028)", async ({ page }) => {
+  await page.goto(CONNECTIONS);
+  const list = page.getByRole("list", { name: "Connections" }).locator("> li");
+  const note = "Each one counts as the brand's day of the same date.";
+  // Search Console counts its days in Pacific time, whatever the site.
+  const search = list.filter({ hasText: "sc-domain:fernhill.example" });
+  await expect(search).toContainText("America/Los Angeles · USD");
+  await expect(search).toContainText(
+    `The platform counts its days in America/Los Angeles. ${note}`,
+  );
+  await expect(list.filter({ hasText: "555-000-1234" })).not.toContainText(note);
+  // The Overview doesn't repeat it.
+  await page.goto(OVERVIEW);
+  await expect(page.getByText(/days may be a few hours off|counts its days in/)).toHaveCount(0);
 });
 
 test("an admin turns loading and reporting off and on again", async ({ page }, info) => {
@@ -88,14 +119,13 @@ test("an admin queues a sync of a connection the worker would sync", async ({ pa
   const card = cards.filter({ hasText: SYNC_FIXTURE.name });
   await card.getByRole("button", { name: `Sync now: ${SYNC_FIXTURE.name}` }).click();
   // Queued, or already queued by the other project's run: never a failure.
-  await expect(card.getByRole("status")).toHaveText(/^(Sync queued|A sync is already queued)/);
-  // CSV isn't a platform the worker runs, and the demo's own connections have no login, so
-  // neither offers a sync.
-  for (const text of [FIXTURE_CONNECTIONS.phone.account, "555-000-1234"]) {
-    await expect(
-      cards.filter({ hasText: text }).getByRole("button", { name: /^Sync now/ }),
-    ).toHaveCount(0);
-  }
+  await expect(card.locator(`#sync-${SYNC_FIXTURE.id}`)).toHaveText(
+    /^(Sync queued|A sync is already queued)/,
+  );
+  // The demo's own connections have no login, so they offer no sync.
+  await expect(
+    cards.filter({ hasText: "555-000-1234" }).getByRole("button", { name: /^Sync now/ }),
+  ).toHaveCount(0);
 });
 
 test("an admin removes a connection and its data, after confirming", async ({ page }, info) => {
@@ -114,13 +144,14 @@ test("an admin removes a connection and its data, after confirming", async ({ pa
     card.getByRole("checkbox", { name: /Also delete its logins that no other connection uses/ }),
   ).toBeChecked();
   await expectAccessible(page);
-  // Cancelling closes it again with nothing removed.
+  // Canceling closes it again with nothing removed.
   await card.getByText("Cancel").click();
   await expect(confirm).toBeHidden();
   await open.click();
   await confirm.click();
+  // Gone from the page at once; its data goes in a background job.
   await expect(card).toHaveCount(0);
-  expect(await removeFixtureRows(project)).toBe(0);
+  expect(await removeFixtureState(project)).toEqual({ live: false, purgeQueued: true });
   await expect(cards.filter({ hasText: "555-000-1234" })).toHaveCount(1);
 });
 

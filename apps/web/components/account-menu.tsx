@@ -1,8 +1,12 @@
 import { Icon } from "@backcast/ui";
 import { signOut } from "../app/(auth)/actions.ts";
 import type { SignedInUser } from "../lib/session.ts";
+import { WalkthroughButton } from "./walkthrough.tsx";
 
-/** Who is signed in, and the way out. A form, so signing out works without JavaScript. */
+/**
+ * Who is signed in, the way back into the walkthrough (in a workspace), and the way out. Signing
+ * out is a form, so it works without JavaScript.
+ */
 export function AccountMenu({ user }: { user: SignedInUser }) {
   return (
     <div className="flex flex-col gap-1 border-t border-border pt-3">
@@ -10,6 +14,7 @@ export function AccountMenu({ user }: { user: SignedInUser }) {
         {user.name ? <span className="truncate text-[13px] font-semibold">{user.name}</span> : null}
         <span className="truncate text-xs text-muted">{user.email}</span>
       </div>
+      <WalkthroughButton />
       <form action={signOut}>
         <button
           type="submit"

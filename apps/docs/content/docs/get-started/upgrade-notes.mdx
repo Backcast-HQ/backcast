@@ -1,0 +1,242 @@
+---
+title: Upgrade notes
+description: What each Backcast version asks of a self-hosted install when you upgrade to it, newest first.
+---
+
+Read the notes for every version between the one you run and the one you're moving to, then follow
+[Upgrading](./upgrading.mdx). Each version's full list of changes is in its
+[GitHub release](https://github.com/Backcast-HQ/backcast/releases).
+
+A version whose section starts **Security release** fixes security issues: upgrade to it, or a
+later version, as soon as you can. Its GitHub release says so at the top too.
+
+A new setting that's off unless you set it needs no action. To use one in Compose, update your
+checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
+
+## 0.14.0
+
+**No action needed.**
+
+## 0.13.0
+
+**No action needed.** Run the upgrade as usual. Two optional steps are below: turning the new
+update check off on an install without internet access, and adding Shopify scopes.
+
+- **Migrations 0045 and 0054 to 0072** apply on start. They add tables and columns for the
+  walkthrough, brand Dashboards and themes, the update check, sessions as a member, members' last
+  activity, region and country, lead actions, GA4's wider data, Shopify products, order
+  attribution and customer keys, ad platform detail and reach, and organic social. 0045 lets a
+  share link open a saved report, and 0054 adds Klaviyo apps. 0069 deletes Google Ads developer
+  tokens (below). None changes a role. The only new grants on tables that existed before are in
+  0070, which lets the app role clear a customer's pseudonym (`customer_key` on Shopify orders
+  and sales, `payload` on raw rows) when Shopify asks for an erasure. Two take longer than most
+  on a large warehouse: 0065 fills new LinkedIn and TikTok columns on `wh.ad_campaign_daily`
+  (landing page clicks, and 2-second, 6-second and complete video views) from raw data already
+  held, and 0070 builds an index on `raw.records`, during which raw writes wait.
+- **New setting `BACKCAST_UPDATE_CHECK`** (default `on`). Once a day the worker asks GitHub's
+  public releases API for Backcast's newest release, sending nothing about the install. Owners and
+  admins then see a notice when a newer version is out, and owners get an email about a security
+  release. Update your checkout to the release so `docker/compose.yml` passes the setting on, and
+  set it to `off` on a server without internet access. See
+  [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade).
+- **A first-login walkthrough.** The first time someone opens a workspace, a short dialog explains
+  how Backcast works. Everyone with an account before the upgrade is marked as having seen it, so
+  it doesn't interrupt them; **How Backcast works** in the account menu opens it.
+- **The workspace menu is Brands, Health and Settings.** Members, Apps, API keys, AI and
+  Notifications are tabs under **Settings**, at the same addresses as before.
+- **Saved reports are always on.** `BACKCAST_REPORT_BUILDER` is gone: every brand has
+  **Reports** in its menu, and the setting can be removed from `docker/.env`. The brand menu's
+  **Report** page is gone too; its links open the brand's **Reports**, where the monthly report is
+  the **Monthly report** starter. A brand's Overview shows its **Dashboard**, a report made from a
+  starter the first time anyone opens the brand. See [Reports](../how-to/reports.mdx).
+- **Share links come from reports.** A saved report is shared from its own page. The Overview no
+  longer has **Share** and the brand's **Sharing** tab is gone; links made from either before keep
+  working until revoked, under **Older brand links** on the brand's **Reports** page. See
+  [Share links](../how-to/share-links.mdx).
+- **The assistant opens from a button on every brand page** instead of a page of its own.
+- **Anyone signed in can open the demo workspace**, as a member, when `BACKCAST_DEMO=on`, not only
+  people with no workspace. Its members see only themselves and "Demo member" in place of others'
+  names.
+- **Google Ads developer tokens stored under Apps are deleted.** Migration 0069 deletes them, and
+  Backcast never sends one to Google again, even from a login saved with one (a login's copy is
+  never read, and goes the next time its credentials are saved). Google retired developer tokens
+  on September 9, 2026: its servers ignore them, and a later Google Ads API version will start
+  refusing requests that send one. Google Ads access belongs to the Google Cloud project that owns
+  your Google client, at that project's
+  [access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels):
+  **Test** reaches only test accounts, and real accounts need **Explorer**, **Basic** or
+  **Standard**. Signing in or connecting through a project with only Test access now says so. See
+  [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
+- **More data from the platforms you already connect,** read on the next syncs with no setting:
+  ad groups, ads, keywords, search terms, devices and reach from the ad platforms; GA4's ecommerce
+  funnel, items, users, pages and events; Shopify products, new and returning customers, sales
+  channels and discount codes. New streams load a year of history on their first run, and GA4's
+  sessions and geography streams load theirs again, so the first syncs after the upgrade make more
+  calls than usual.
+- **Shopify: two optional scopes.** Add `read_products` to a Shopify app for each product's type,
+  and `read_customers` for a pseudonymous customer key (distinct customers and cohorts). Orders
+  loaded before the upgrade get the new fields when they're read again: the last 60 days on the
+  next sync, older ones with a backfill. See [Shopify](../connectors/shopify.mdx).
+- **New connector: YouTube.** It connects through your Google clients, once their Cloud project
+  has the YouTube Data API v3 and the YouTube Analytics API enabled. See
+  [YouTube](../connectors/youtube.mdx).
+- **Klaviyo can connect through one app for every account,** added under **Settings**, then
+  **Apps**, beside pasted private API keys. See [Klaviyo](../connectors/klaviyo.mdx).
+- **The query API no longer returns the `time_zone_mismatch` warning.** A platform's day counts as
+  the brand's day of the same date (ADR 0028); the connections list says when an account's zone
+  differs from the brand's. See [Time zones](../how-to/time-zones.mdx).
+
+## 0.12.0
+
+**No action needed.**
+
+## 0.11.0
+
+**No action needed.** Run the upgrade as usual.
+
+- **Migrations 0038, 0040, 0043, 0044, 0046, 0047 and 0048** apply on start:
+  - 0038 adds paid ad engagement, and fills it for TikTok Ads history already synced, from data
+    Backcast already holds, with no new reads from TikTok.
+  - 0040 adds the AI provider settings (with the workspace's sealed key), each person's
+    conversations, and usage.
+  - 0043 adds a function that only the system role may run, which drops old warehouse months.
+  - 0044 publishes every existing saved report as its version 1.
+  - 0046 stores saved report templates, and 0047 lets a report keep to a host's template.
+  - 0048 adds shared sign-in limits.
+
+  None of them changes a role, or grants on anything that existed before.
+
+- **New: the AI assistant.** Each brand has an **Assistant** page in its menu, and owners and admins
+  set up a provider under **Workspace > AI**. Nothing reaches a model until they do. See
+  [Set up the AI assistant](../how-to/set-up-ai.mdx).
+- **AI base URLs may reach your own network** by default, so a workspace can use Ollama or LM
+  Studio. On a deployment that serves outside teams, set `BACKCAST_AI_PRIVATE_URLS=off`. See
+  [Models on your own network](../how-to/set-up-ai.mdx#models-on-your-own-network).
+- **Share links are on for every workspace**, and `BACKCAST_SHARE_LINKS` is ignored, so you can
+  remove it from your `.env`. Any member can make a link. Owners and admins see, copy and revoke
+  every link to a brand; members see only their own. See [Share links](../how-to/share-links.mdx).
+- **Whole-month ranges compare with whole calendar months:** October against September, not the 31
+  days before, and February against the whole of February a year earlier. Saved comparisons and API
+  queries over whole months show the new figures.
+- **Sign-in limits are counted in Postgres**, so they hold across several `web` replicas. With one
+  replica there's nothing to do. See
+  [Run more than one web replica](./self-hosting.mdx#run-more-than-one-web-replica).
+- **Optional warehouse retention:** set `BACKCAST_RAW_RETENTION_MONTHS` and
+  `BACKCAST_WH_RETENTION_MONTHS` to 13 or more, and the worker drops older months once a day. The
+  worker also needs `DATABASE_SYSTEM_URL`, which Compose sets. Preview what would go with
+  `docker compose run --rm worker retention --dry-run`. Under 25 months of report data there's no
+  year-over-year comparison. Leave both unset and Backcast keeps everything, as before. See
+  [Keep data for a limited time](./self-hosting.mdx#keep-data-for-a-limited-time).
+- **Shopify stores signed in through an app under Apps move to expiring tokens on their next
+  sync**, unless the connection is paused. Pasted tokens stay as they are. Shopify refuses public
+  apps' non-expiring tokens from 1 April 2027, so reconnect any store Backcast asks you to before
+  then. See [Shopify](../connectors/shopify.mdx).
+- **New connectors need no server settings.** LinkedIn Ads connects through LinkedIn apps added
+  under **Apps**, and Choozle through an API profile's email and secret key, pasted on the connect
+  page.
+- **Still a preview, off by default:** `BACKCAST_REPORT_BUILDER=on` shows saved reports and the
+  builder. The web app reads it, but `docker/compose.yml` doesn't pass it on yet.
+
+## 0.10.0
+
+**No action needed.** Run the upgrade as usual.
+
+- **Migrations 0035, 0036, 0037 and 0041** apply on start: tables for saved reports and share
+  links, TikTok and LinkedIn as kinds of workspace app, and Merchant Center facts. None changes a
+  role, or a permission beyond its own new tables.
+- **A new endpoint, `/mcp`, is on.** It's an MCP server for AI assistants: read-only, and it
+  accepts your existing API keys, each within its own scope. If your own proxy lets only some
+  paths through to Backcast, add `/mcp` to use it. See
+  [Connect Claude and other MCP clients](../how-to/connect-mcp-clients.mdx).
+- **The all-in-one image** now offers **Open the demo workspace** again. Upgrading recreates the
+  container, which is all the fix needs; the demo already loaded stays.
+- **The worker gets 30 seconds to stop** in `docker/compose.yml` (`stop_grace_period`), so it
+  can finish running jobs. Update your checkout to the release to get it.
+- **New connectors need no server settings.** Google Merchant Center connects through your Google
+  clients, once their Cloud project is set up for the Merchant API (see
+  [Merchant Center](../connectors/merchant-center.mdx)); TikTok Ads through TikTok apps added
+  under **Apps**.
+- **Previews, off by default:** `BACKCAST_REPORT_BUILDER=on` shows saved reports, and
+  `BACKCAST_SHARE_LINKS=on` lets the team make share links. Both are read by the web app, and
+  `docker/compose.yml` doesn't pass them on yet; leave them off unless you're trying the previews.
+- **`/api/health` also returns the running `version`**, and `backcast --version` prints it.
+  Published images report their release; an image built from a checkout reports `dev`.
+
+## 0.9.0
+
+**No action needed** for an install with one Backcast database on its Postgres server. Run the
+upgrade as usual.
+
+- **Database role permission changed (migration 0034).** `backcast_system`, the role used for
+  sign-in and for the few tasks that look across workspaces, no longer has the `BYPASSRLS`
+  attribute. Every table with Row Level Security gets a `system_all` policy instead, which lets
+  that role, and only that role, see and write every row. The migration adds the policies first
+  and removes the attribute after, in one transaction. The migrating role (`backcast_owner` in
+  Compose) does this itself; where it may not change the attribute, it logs a notice and carries
+  on, since the policies are what count.
+- **Action needed if one Postgres server holds several Backcast databases.** Roles are shared
+  across the server, so upgrading one database to 0.9.0 takes `BYPASSRLS` away for all of them.
+  Upgrade every database on the server to 0.9.0 together; one left on 0.8.0 can't sign anyone in.
+  See [Several databases on one Postgres server](./upgrading.mdx#several-databases-on-one-postgres-server).
+- **The migrating role joins `backcast_system`.** When the role that runs `migrate up` is neither
+  a superuser nor `BYPASSRLS`, as on managed Postgres, `migrate up` makes it a member of
+  `backcast_system`, so migrations that update existing rows can see them. Where it may not, it
+  logs a notice naming the grant to make. In Compose the migrating role is a superuser, so nothing
+  changes.
+- **Managed Postgres works.** `migrate up` now runs as the admin user Amazon RDS, Cloud SQL, Azure
+  Database for PostgreSQL, Neon and Supabase give you. See
+  [Use managed Postgres](./self-hosting.mdx#use-managed-postgres).
+- **New optional setting `BACKCAST_CSV_ALLOW_PRIVATE`** (default `off`), on web and worker. Since
+  0.8.0, CSV links naming a local host (such as `nas.lan` or an IP address on your network) have
+  been refused. From 0.9.0 the check also applies to the address each name resolves to, on every
+  sync, so a CSV connection whose public-looking host name resolves to a private address stops
+  syncing unless you set this to `on`. Read
+  [the warning](./self-hosting.mdx#read-csv-files-from-your-own-network) before you do.
+
+## 0.8.0
+
+**No action needed.** No migrations.
+
+- **New optional setting `BACKCAST_WORKSPACE_DOMAIN`** (default off): serve each workspace on its
+  own subdomain. See [Workspace subdomains](../how-to/workspace-subdomains.mdx).
+- **New optional setting `BACKCAST_EMAIL_VERIFICATION`** (default `off`), with
+  `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` (default `200`): password sign-ups confirm their email
+  address first. It needs email set up; with it on and no email, the web app refuses to start. See
+  [Confirm addresses at sign-up](./self-hosting.mdx#confirm-addresses-at-sign-up).
+
+## 0.7.0
+
+**No action needed.** Migration 0032 adds the table for custom metrics from connected sheets.
+
+## 0.6.0
+
+**No action needed.** Migrations 0024 to 0031 and 0033 add tables and columns; none changes a
+role.
+
+- **Google OAuth clients are added per workspace** under **Apps**, like Meta and Shopify apps. The
+  server's `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` keep working for sign-in
+  and are still offered for connecting.
+- **Google Ads developer tokens aren't used.** Google retired them; any already added stay stored,
+  unused.
+- **Connection alerts** email owners and admins when a connection goes down, using the email
+  settings from 0.5.0 on the worker. Without email, the worker logs each alert.
+
+## 0.5.0
+
+**Action needed if you set platform apps in the environment.**
+
+- `BACKCAST_META_APP_ID`, `BACKCAST_META_APP_SECRET`, `BACKCAST_SHOPIFY_CLIENT_ID`,
+  `BACKCAST_SHOPIFY_CLIENT_SECRET` and `BACKCAST_GOOGLE_ADS_DEVELOPER_TOKEN` are no longer read.
+  Add those apps under **Apps** in each workspace that uses them. Logins already made keep working.
+- Shopify's privacy webhooks moved from `/api/shopify/webhooks` to the address each Shopify app's
+  card shows, `/api/shopify/webhooks/<workspace>/<app>`. Update each app's compliance webhooks
+  URL in Shopify. Add each Shopify app to one workspace only.
+- **New optional settings:** email (`BACKCAST_SMTP_URL`, `BACKCAST_EMAIL_FROM`,
+  `BACKCAST_INVITE_EMAILS_PER_HOUR`) and team sign-in with Google or Microsoft
+  (`BACKCAST_GOOGLE_SIGN_IN`, `BACKCAST_MICROSOFT_CLIENT_ID`, `BACKCAST_MICROSOFT_CLIENT_SECRET`,
+  `BACKCAST_MICROSOFT_TENANT_ID`). See [Self-hosting](./self-hosting.mdx).
+
+## Older versions
+
+For versions before 0.5.0, read the [GitHub releases](https://github.com/Backcast-HQ/backcast/releases).
+Upgrading from them straight to the newest version works the same way.

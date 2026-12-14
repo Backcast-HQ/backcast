@@ -33,9 +33,35 @@ export function shopifyWebhookValid(
 }
 
 const shopPayload = z.object({ shop_domain: z.string().regex(SHOP_DOMAIN) });
+/** The customer a customers/ request is about, by Shopify's numeric id. */
+const customerPayload = z.object({
+  customer: z.object({
+    id: z.union([
+      z.int().positive().max(Number.MAX_SAFE_INTEGER),
+      z.string().regex(/^[1-9][0-9]{0,19}$/),
+    ]),
+  }),
+});
+
+/** A data request's own id, to match the log line to the store's request. */
+const dataRequestPayload = z.object({
+  data_request: z.object({
+    id: z.union([
+      z.int().positive().max(Number.MAX_SAFE_INTEGER),
+      z.string().regex(/^[1-9][0-9]{0,19}$/),
+    ]),
+  }),
+});
 
 export type PrivacyRequest =
-  | { topic: "customers/data_request" | "customers/redact"; shop: string }
+  | {
+      topic: "customers/data_request" | "customers/redact";
+      shop: string;
+      /** The customer's GID, as the connector pseudonymizes it; null when the body has none. */
+      customer: string | null;
+      /** A data request's id, when the body has one. */
+      request: string | null;
+    }
   | { topic: "shop/redact"; shop: string };
 
 /** The request a verified webhook makes, or null for a topic or body Backcast doesn't handle. */
@@ -49,7 +75,15 @@ export function parsePrivacyRequest(topic: string | null, body: string): Privacy
   }
   const parsed = shopPayload.safeParse(json);
   if (!parsed.success) return null;
-  return { topic: topic as PrivacyTopic, shop: parsed.data.shop_domain };
+  const shop = parsed.data.shop_domain;
+  if (topic === "shop/redact") return { topic, shop };
+  const customer = customerPayload.safeParse(json);
+  return {
+    topic: topic as "customers/data_request" | "customers/redact",
+    shop,
+    customer: customer.success ? `gid://shopify/Customer/${customer.data.customer.id}` : null,
+    request: dataRequestPayload.safeParse(json).data?.data_request.id.toString() ?? null,
+  };
 }
 
 /** How old a webhook may be: Shopify retries a failed delivery for up to 48 hours. */

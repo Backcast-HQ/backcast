@@ -2,7 +2,7 @@
 // app got from it to be erased. Three steps for each workspace: read the store's logins (in a
 // transaction), judge them (outside one: it asks Shopify), then erase (in a transaction). RLS keeps
 // each transaction to its workspace.
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { connectionLogins, connections, loginCredentials, logins } from "./schema/connections.ts";
 import { shopifyRedactions, type ShopRedactionOutcome } from "./schema/shopify-redactions.ts";
@@ -52,7 +52,12 @@ export interface ShopRedaction {
 export interface ShopLogin {
   id: string;
   createdAt: Date;
-  credentials: { shop?: unknown; clientId?: unknown } | null;
+  credentials: {
+    shop?: unknown;
+    clientId?: unknown;
+    clientSecret?: unknown;
+    refreshToken?: unknown;
+  } | null;
   /** The sealed credentials as read: erasing checks they haven't changed since. */
   sealed: string;
 }
@@ -106,6 +111,11 @@ export async function shopifyLoginsFor(
   return found;
 }
 
+/** A Dev Dashboard app's client ID and secret, pasted: its own secret, and no refresh token. */
+function pastedApp(c: NonNullable<ShopLogin["credentials"]>): boolean {
+  return c.clientSecret !== undefined && c.refreshToken === undefined;
+}
+
 /**
  * Step two, outside any transaction: which logins are this app's to erase. Only one that records
  * `app.clientId` (or no app, as sign-in saved before apps were recorded), was made before the
@@ -123,7 +133,7 @@ export async function judgeShopifyLogins(
      * Asks Shopify whether a login's token still works. Only "revoked" is erased: a live token
      * means the store is installed (again), so the login is its consent, whatever the request says.
      */
-    grant: (credentials: unknown) => Promise<"revoked" | "live" | "unknown">;
+    grant: (credentials: unknown, loginId: string) => Promise<"revoked" | "live" | "unknown">;
   },
 ): Promise<{ ours: ShopLogin[]; unreadable: number; unclear: number }> {
   const ours: ShopLogin[] = [];
@@ -132,12 +142,16 @@ export async function judgeShopifyLogins(
   for (const login of found) {
     if (login.credentials === null) {
       unreadable += 1;
-    } else if (login.credentials.clientId === PASTED_SHOPIFY_APP) {
-      // The store's own custom app: kept, and not reported.
+    } else if (
+      login.credentials.clientId === PASTED_SHOPIFY_APP ||
+      (pastedApp(login.credentials) && login.credentials.clientId !== app.clientId)
+    ) {
+      // The store's own custom app, or another app's pasted client ID and secret: kept, and not
+      // reported. The same app's paste is judged below, like a sign-in through it.
     } else if (
       (login.credentials.clientId === app.clientId || login.credentials.clientId === undefined) &&
       login.createdAt <= app.uninstalledBy &&
-      (await app.grant(login.credentials)) === "revoked"
+      (await app.grant(login.credentials, login.id)) === "revoked"
     ) {
       ours.push(login);
     } else {
@@ -202,8 +216,12 @@ export async function eraseShopifyLogins(
     .where(
       and(
         ofStore,
-        inArray(connections.id, servedByOurs),
-        notInArray(connections.id, servedByOthers),
+        or(
+          and(inArray(connections.id, servedByOurs), notInArray(connections.id, servedByOthers)),
+          // A removed connection to the store whose purge hasn't finished: a person already chose
+          // to delete it, and its data may hold the store's customers. It goes now, all at once.
+          isNotNull(connections.removedAt),
+        ),
       ),
     )
     .returning({ id: connections.id });
@@ -227,6 +245,8 @@ export async function eraseShopifyLogins(
     .where(
       and(
         ofStore,
+        // A removed connection has no logins either, but its purge is already deleting it.
+        isNull(connections.removedAt),
         notInArray(
           connections.id,
           tx.select({ id: connectionLogins.connectionId }).from(connectionLogins),

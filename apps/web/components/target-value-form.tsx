@@ -1,9 +1,10 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { changeTargetValue } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
+import { useDone } from "../lib/use-done.ts";
 
 /** A target's new value from a day on. A refused send keeps what was typed. */
 export function TargetValueForm({
@@ -18,9 +19,11 @@ export function TargetValueForm({
   today: string;
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(changeTargetValue, {});
+  const form = useRef<HTMLFormElement>(null);
+  useDone(state, form);
   const id = (name: string) => `target-${targetId}-${name}`;
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form ref={form} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="targetId" value={targetId} />
@@ -48,9 +51,6 @@ export function TargetValueForm({
         <Button type="submit" variant="secondary" disabled={pending} className="w-fit">
           Change value
         </Button>
-        <p aria-live="polite" className="text-sm text-text-2">
-          {state.done && !state.error ? state.done : null}
-        </p>
       </div>
       {state.error ? (
         <Alert tone="danger" role="alert">

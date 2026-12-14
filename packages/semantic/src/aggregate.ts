@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { getMetric, isRate, type MetricDefinition } from "./catalog.ts";
+import { baseInput, getMetric, isRate, partKey, type MetricDefinition } from "./catalog.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
@@ -35,7 +35,8 @@ function latest(key: string, days: readonly DailyValues[]): Decimal | null {
 /**
  * A metric's value over a period, as an exact decimal string, or null when there is no data or a
  * rate's denominator is zero. Rates are a ratio of sums: the numerator and denominator are each
- * summed over the period first, then divided.
+ * summed over the period first, then divided. A distinct input (customers) can't be summed from
+ * daily counts: the caller passes the period's own count on one day, as queryMetrics does.
  */
 export function aggregate(
   metricOrKey: MetricDefinition | string,
@@ -48,14 +49,14 @@ export function aggregate(
     const value = metric.aggregation === "last" ? latest(metric.key, days) : sum(metric.key, days);
     return value?.toString() ?? null;
   }
-  const numerator = aggregateInput(metric.numerator, days);
-  const denominator = aggregateInput(metric.denominator, days);
+  const numerator = aggregateInput(partKey(metric, "numerator"), days);
+  const denominator = aggregateInput(partKey(metric, "denominator"), days);
   if (numerator === null || denominator === null || denominator.isZero()) return null;
   return numerator.div(denominator).times(metric.multiplier).toString();
 }
 
 function aggregateInput(key: string, days: readonly DailyValues[]): Decimal | null {
-  const metric = getMetric(key);
+  const metric = getMetric(baseInput(key));
   if (!metric || isRate(metric)) throw new Error(`Rate parts must be inputs: ${key}`);
   return metric.aggregation === "last" ? latest(key, days) : sum(key, days);
 }

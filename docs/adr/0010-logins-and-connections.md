@@ -3,6 +3,8 @@
 - Status: Accepted
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended 2026-12-10: a connection with no login at all never shows "Needs a login" and never
+  counts as down (see the note under Decision).
 - Date: 2026-12-07
 
 ## Context
@@ -79,7 +81,11 @@ Credentials are sealed with the context `login:<id>:credentials` (ADR 0006's rul
 - Reauth lives on the login, not the stream: a sync no longer writes `reauth_required` to
   `sync_state`, and the dispatcher (`dueSyncs` in `packages/db/src/system.ts`) reads login status
   and link `not_before` instead. A connection is skipped only when every one of its logins is
-  `reauth_required`, or it has none; it shows "needs a login" in the UI. A connection whose links
+  `reauth_required`, or it has none; when every linked login is `reauth_required` it shows
+  "needs a login" in the UI. _Amended 2026-12-10:_ a connection with no login at all (the demo's,
+  a CSV upload, or any source that needs no credentials) never shows "Needs a login" and never
+  counts as down. It shows "Loaded" once it has data, or its streams' state, matching
+  `docs/ui.md`. A connection whose links
   are only backing off stays due, so its links get retried. Reconnecting a login therefore fixes
   every connection it serves at once, with nothing per stream to clear.
 - **The token-refresh lock moves to the login** (`credentials:<workspace>:<login>`). Two

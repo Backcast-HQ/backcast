@@ -39,6 +39,12 @@ export interface ReportData {
   progress: Map<string, ProgressView>;
 }
 
+export interface RunningTargets {
+  /** The engagements that ran during the days, each with its targets, in the engagements' order. */
+  engagements: { engagement: EngagementSummary; targets: TargetSummary[] }[];
+  progress: Map<string, ProgressView>;
+}
+
 const overlaps = (e: EngagementSummary, span: { from: string; to: string }) =>
   (e.startsOn === null || e.startsOn <= span.to) && (e.endsOn === null || e.endsOn >= span.from);
 
@@ -81,10 +87,46 @@ export async function loadReport(
       )
     : null;
 
-  // Every engagement that ran in the month, archived since or not: a past report doesn't change.
-  const running = (await listEngagements(tx, brandId)).filter((e) => overlaps(e, span));
+  const { engagements, progress } = await loadRunningTargets(tx, brandId, span, {
+    reader,
+    today,
+    now,
+  });
+  return {
+    brand,
+    today,
+    span,
+    tiles,
+    month,
+    previous,
+    lastYear,
+    previousComplete: previous.meta.complete_through >= previousSpan.to,
+    lastYearComplete: lastYear.meta.complete_through >= lastYearSpan.to,
+    unbound,
+    charted,
+    series,
+    engagements,
+    progress,
+  };
+}
+
+/**
+ * The targets of the engagements that ran during some days, as the reader may see them, with their
+ * progress as of the last day: the monthly report's Targets card and a report's targets module.
+ * Engagements archived since still count: a past period doesn't change.
+ */
+export async function loadRunningTargets(
+  tx: ScopedTx,
+  brandId: string,
+  span: { from: string; to: string },
+  opts: { reader: "internal" | "shared"; today: string; now: Date; engagementId?: string },
+): Promise<RunningTargets> {
+  const { reader, today, now } = opts;
+  const running = (await listEngagements(tx, brandId)).filter(
+    (e) => overlaps(e, span) && (opts.engagementId === undefined || e.id === opts.engagementId),
+  );
   const byId = new Map(running.map((e) => [e.id, e]));
-  // Only targets that had a value by the month's end: one set later never applied to it.
+  // Only targets that had a value by the last day: one set later never applied to it.
   const targets = (await listTargets(tx, brandId, { reader, day: span.to })).filter(
     (t) => t.engagementId !== null && byId.has(t.engagementId) && t.value !== null,
   );
@@ -105,20 +147,5 @@ export async function loadReport(
       targets: targets.filter((t) => t.engagementId === engagement.id),
     }))
     .filter((e) => e.targets.length > 0);
-  return {
-    brand,
-    today,
-    span,
-    tiles,
-    month,
-    previous,
-    lastYear,
-    previousComplete: previous.meta.complete_through >= previousSpan.to,
-    lastYearComplete: lastYear.meta.complete_through >= lastYearSpan.to,
-    unbound,
-    charted,
-    series,
-    engagements,
-    progress,
-  };
+  return { engagements, progress };
 }

@@ -1,6 +1,22 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX, makeMemberBrand, makeMemberWorkspace, seedKeyEvents } from "./cleanup.ts";
-import { lastMailTo, expectAccessible, openMenu, screenshot, useTheme } from "./support.ts";
+import {
+  addDemoAuthoredReport,
+  DEMO_BRAND_ID,
+  removeDemoAuthoredReport,
+  removeDemoMember,
+} from "./fixtures.ts";
+import {
+  clickUntilShown,
+  closeFirstWalkthrough,
+  expectAccessible,
+  followMenuLink,
+  lastMailTo,
+  openMenu,
+  screenshot,
+  toast,
+  useTheme,
+} from "./support.ts";
 
 // Runs after the other specs (its own projects), since it gives the e2e user more workspaces than
 // the demo; the setup step removes them again on the next run.
@@ -31,22 +47,23 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
   await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
   await expect(page.getByText("No brands yet")).toBeVisible();
   await page.getByRole("link", { name: "Add a brand" }).click();
-  await page.getByLabel("Brand name").fill("Harbour Tea");
+  await page.getByLabel("Brand name").fill("Harbor Tea");
   await page.getByLabel("Reporting time zone").selectOption("Europe/London");
   await page.getByLabel("Reporting currency").selectOption("GBP");
   await page.getByRole("button", { name: "Add brand" }).click();
 
   // Its Overview, in the zone and currency chosen, with no data yet.
   await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbour Tea");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Harbor Tea");
   await expect(page.getByText("GBP · Europe/London")).toBeVisible();
   await page.goto(`/w/${slug}`);
-  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbour Tea");
+  await expect(page.getByRole("list", { name: "Brands" })).toContainText("Harbor Tea");
 });
 
-const tiles = (page: Page) => page.getByRole("region", { name: "Totals" });
+// The Overview is the brand's Dashboard: its numbers, chart, campaigns and targets.
+const tiles = (page: Page) => page.getByRole("main");
 
-test("a brand's kind of business picks its Overview tiles, and its settings change it", async ({
+test("a brand's kind of business picks its Dashboard's numbers, and its settings change it", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "kind");
@@ -64,7 +81,7 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(tiles(page)).not.toContainText("Revenue");
 
   // Its settings have leads, and don't assume a store: that's one button away.
-  await page.getByRole("link", { name: "Settings" }).click();
+  await followMenuLink(page, "Settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
@@ -75,29 +92,40 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByRole("button", { name: "Add online sales" })).toHaveCount(0);
   await page.getByLabel("Brand name").fill("BLKDG");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Saved.");
+  await expect(toast(page)).toHaveText("Brand name saved.");
 
+  // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
+  await expect(page.getByRole("status").filter({ hasText: "The Dashboard is now" })).toContainText(
+    "the starter for online sales and leads",
+  );
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
-  const leads = tiles(page)
-    .locator("> *")
-    .filter({ hasText: /^Leads/ })
-    .first();
-  await expect(leads).toContainText("No source yet");
 
   // Choosing which key events count gives leads a source, though this brand has no data yet.
+  // They're chosen under Lead events on the Fields page, which Settings links to.
   await page.goto(`${overview}/settings`);
+  await page.getByRole("link", { name: "Fields", exact: true }).last().click();
+  await expect(page.getByRole("heading", { name: "Lead events" })).toBeVisible();
   await expect(page.getByText("No key events from Google Analytics yet")).toBeVisible();
-  await page.getByLabel("Other event names").fill("form-submit");
-  await page.getByRole("button", { name: "Save leads" }).click();
+  const eventName = page.getByLabel("Add an event name");
+  await eventName.fill("form-submit");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator("#lead-error")).toContainText(`"form-submit" isn't a GA4 event name`);
-  await page.getByLabel("Other event names").fill("form_submit_quote, call_click");
+  await expect(eventName).toHaveAttribute("aria-invalid", "true");
+  await eventName.fill("form_submit_quote");
+  await eventName.press("Enter");
+  await eventName.fill("call_click");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const chips = page.getByRole("list", { name: "Other events" });
+  await expect(chips.getByRole("listitem")).toHaveText(["form_submit_quote", "call_click"]);
+  await chips.getByRole("button", { name: "Remove call_click" }).click();
+  await eventName.fill("call_click");
+  await eventName.press("Enter");
   await page.getByRole("button", { name: "Save leads" }).click();
-  await expect(page.getByRole("status")).toContainText("Leads now count these events");
-  await page.goto(overview);
-  await expect(leads).not.toContainText("No source yet");
+  await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
+  await screenshot(page, test.info(), "lead-events");
 
   // Removing leads leaves a store, and the leads section becomes a button again.
   await page.goto(`${overview}/settings`);
@@ -106,12 +134,64 @@ test("a brand's kind of business picks its Overview tiles, and its settings chan
   await expect(page.getByRole("heading", { name: "Leads" })).toHaveCount(0);
   // The events chosen are kept: adding leads back brings them back.
   await page.getByRole("button", { name: "Add leads" }).click();
-  await expect(page.getByLabel("Other event names")).toHaveValue(/call_click/);
+  await expect(page.getByText("Leads count 2 Google Analytics key events.")).toBeVisible();
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
-  await page.goto(overview);
-  await expect(tiles(page)).not.toContainText("Leads");
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a change of type asks before resetting an edited Dashboard, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    const slug = freshSlug(info, `dash-${theme}`);
+    await createWorkspace(page, "Dashboard Type", slug);
+    await page.goto(`/w/${slug}/brands/new`);
+    await page.getByLabel("Brand name").fill("Harbor Tea");
+    await page.getByRole("radio", { name: /Online store/ }).check();
+    await page.getByRole("button", { name: "Add brand" }).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+    const overview = page.url();
+
+    // Someone edits the Dashboard: its targets go.
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    // On the canvas, a module's Remove shows once it's selected.
+    await page.getByRole("button", { name: "Edit Targets", exact: true }).click();
+    await page.getByRole("button", { name: "Remove Targets from the page" }).click();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+
+    // Adding leads asks, and says what a reset replaces and that nothing is lost.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Add leads" }).click();
+    const choice = page.getByRole("region", {
+      name: "Reset the Dashboard for online sales and leads?",
+    });
+    await expect(choice).toContainText("stays in its History");
+    await expectAccessible(page);
+    await screenshot(page, info, `dashboard-type-choice-${theme}`, { fullPage: false });
+    await choice.getByRole("link", { name: "Keep my Dashboard" }).click();
+    await expect(choice).toBeHidden();
+    await page.goto(overview);
+    await page.getByRole("link", { name: "Edit the Dashboard" }).click();
+    // The canvas is drawn (its modules each have Edit), and the targets aren't among them.
+    await expect(page.getByRole("button", { name: /^Edit / }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
+
+    // Removing them asks again; a reset brings the starter back, targets and all.
+    await page.goto(`${overview}/settings`);
+    await page.getByRole("button", { name: "Remove leads" }).click();
+    await page
+      .getByRole("region", { name: "Reset the Dashboard for an online store?" })
+      .getByRole("button", { name: "Reset to the starter" })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "The Dashboard is now" }),
+    ).toContainText("the starter for an online store");
+    await page.goto(overview);
+    await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
+  });
+}
 
 test("a member reads a brand's settings but can't change them", async ({ page }, info) => {
   const made = await makeMemberBrand(`kind-member-${info.project.name}-${Date.now().toString(36)}`);
@@ -150,7 +230,7 @@ test("the workspace switcher leads on to creating another", async ({ page }, inf
   // The switcher is in the sidebar from 1024 px, and in the menu on a phone.
   await page.goto("/w/demo");
   const nav = info.project.name === "create-phone" ? await openMenu(page) : page;
-  await nav.getByRole("link", { name: /^Demo Workspace/ }).click();
+  await nav.getByRole("link", { name: /^Workspace Demo / }).click();
   await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 });
 
@@ -180,17 +260,17 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `brand-new-${theme}`);
 
-    await page.getByLabel("Brand name").fill("Harbour Tea");
+    await page.getByLabel("Brand name").fill("Harbor Tea");
     await page.getByRole("button", { name: "Add brand" }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
-    await page.getByRole("link", { name: "Settings" }).click();
+    await followMenuLink(page, "Settings");
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `brand-settings-${theme}`);
   });
 }
 
-test("a lead generation brand's settings offer the key events its analytics reported", async ({
+test("a lead generation brand's Fields page offers the key events its analytics reported", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "events");
@@ -203,18 +283,96 @@ test("a lead generation brand's settings offer the key events its analytics repo
   const brandId = page.url().split("/").at(-1) ?? "";
   test.skip(!(await seedKeyEvents(brandId, ["sign_up", "purchase"])), "needs DATABASE_SYSTEM_URL");
 
-  await page.goto(`/w/${slug}/b/${brandId}/settings`);
+  await page.goto(`/w/${slug}/b/${brandId}/fields`);
   const events = page.getByRole("group", { name: /Key events from Google Analytics/ });
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeVisible();
   await expect(events.getByRole("checkbox", { name: "purchase" })).toBeVisible();
 
-  // A failed save keeps what was ticked and typed; nothing is saved.
-  await events.getByRole("checkbox", { name: "sign_up" }).check();
-  await page.getByLabel("Other event names").fill("not-a-name");
+  // A reported name typed in ticks its box rather than adding a chip; a bad one is refused there.
+  await page.getByLabel("Add an event name").fill("sign_up");
+  await page.getByLabel("Add an event name").press("Enter");
+  await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
+  await expect(page.getByRole("list", { name: "Other events" })).toHaveCount(0);
+  await page.getByLabel("Add an event name").fill("not-a-name");
+  await page.getByLabel("Add an event name").press("Enter");
+  await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
+  await expect(page.getByLabel("Add an event name")).toHaveValue("not-a-name");
+  // Saving with it still typed refuses it there too, rather than dropping it.
   await page.getByRole("button", { name: "Save leads" }).click();
   await expect(page.locator("#lead-error")).toContainText(`"not-a-name" isn't a GA4 event name`);
+
+  // A good name typed but not added is saved with the rest.
+  await page.getByLabel("Add an event name").fill("quote_call");
+  await page.getByRole("button", { name: "Save leads" }).click();
+  await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
+  await page.reload();
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeChecked();
-  await expect(page.getByLabel("Other event names")).toHaveValue("not-a-name");
+  await expect(events.getByRole("checkbox", { name: "purchase" })).not.toBeChecked();
+  await expect(page.getByRole("list", { name: "Other events" })).toContainText("quote_call");
+});
+
+async function createBrand(page: Page, slug: string, name: string): Promise<string> {
+  await page.goto(`/w/${slug}/brands/new`);
+  await page.getByLabel("Brand name").fill(name);
+  await page.getByRole("button", { name: "Add brand" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
+  return page.url().split("/").at(-1) ?? "";
+}
+
+test("fields copy from one brand to another, and one becomes the workspace's", async ({
+  page,
+}, info) => {
+  const slug = freshSlug(info, "copy");
+  await createWorkspace(page, "Copy Test", slug);
+  const first = await createBrand(page, slug, "First Brand");
+  const second = await createBrand(page, slug, "Second Brand");
+
+  // The first brand gets a field of its own.
+  await page.goto(`/w/${slug}/b/${first}/fields`);
+  const dialog = page.getByRole("dialog", { name: "New field" });
+  await clickUntilShown(page.getByRole("button", { name: "New field" }), dialog);
+  await dialog.getByLabel("Name").fill("Channel");
+  await dialog.getByLabel("Rule 1, condition 1: value").fill("search");
+  await dialog.getByLabel("Then the value is: text").fill("Search");
+  await dialog.getByRole("button", { name: "Save field" }).click();
+  await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
+
+  // The second copies it.
+  await page.goto(`/w/${slug}/b/${second}/fields`);
+  const copy = page.getByRole("dialog", { name: "Copy fields from a brand" });
+  const copyFrom = page.getByRole("button", { name: "Copy from a brand" });
+  await clickUntilShown(copyFrom, copy);
+  await expect(copy.getByLabel("Brand", { exact: true })).toHaveValue(first);
+  await screenshot(page, info, "fields-copy");
+  await copy.getByRole("button", { name: "Copy fields" }).click();
+  await expect(toast(page)).toHaveText("Copied 1 field.");
+  await expect(copy).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Channel" })).toBeVisible();
+  // Copying again keeps what's there unless asked to replace it.
+  await clickUntilShown(copyFrom, copy);
+  await copy.getByRole("button", { name: "Copy fields" }).click();
+  await expect(toast(page)).toHaveText("Copied 0 fields. Kept 1 field this brand already had.");
+
+  // The first makes its field the workspace's: it inherits it now, and the second's own copy
+  // overrides it, with a way back to the workspace's.
+  await page.goto(`/w/${slug}/b/${first}/fields`);
+  const mine = page.getByRole("region", { name: "Channel" });
+  // The first click asks to confirm, with the same button name, so it waits for "Not now".
+  await clickUntilShown(
+    mine.getByRole("button", { name: "Use for every brand" }),
+    mine.getByRole("button", { name: "Not now" }),
+  );
+  await mine.getByRole("button", { name: "Use for every brand" }).click();
+  await expect(mine.getByText("Workspace field")).toBeVisible();
+  await page.goto(`/w/${slug}/b/${second}/fields`);
+  const theirs = page.getByRole("region", { name: "Channel" });
+  await expect(theirs.getByText("Changed for this brand")).toBeVisible();
+  await clickUntilShown(
+    theirs.getByRole("button", { name: "Reset to the workspace's" }),
+    theirs.getByRole("button", { name: "Keep it" }),
+  );
+  await theirs.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(theirs.getByText("Workspace field")).toBeVisible();
 });
 
 test("an owner invites someone, who opens the link, makes an account and joins", async ({
@@ -232,22 +390,36 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(people.getByText("Leave…")).toHaveCount(0);
 
   const invitee = `${slug}@example.com`;
-  await page.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
-  await page.getByLabel("Role", { exact: true }).selectOption("admin");
-  await page.getByRole("button", { name: "Send invitation" }).click();
+  // The button needs JavaScript; a click before hydration does nothing, so it tries again.
+  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByLabel("Email", { exact: true }).fill(invitee.toUpperCase());
+  await dialog.getByLabel("Role", { exact: true }).selectOption("admin");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  const sent = page.getByRole("dialog", { name: `Invitation emailed to ${invitee}` });
+  await expect(sent).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: `Invitation emailed to ${invitee}` }),
-  ).toBeVisible();
-  const link = await page.getByTestId("invite-link").textContent();
+    sent.getByRole("heading", { name: `Invitation emailed to ${invitee}` }),
+  ).toBeFocused();
+  const link = await sent.getByTestId("invite-link").textContent();
   expect(link).toMatch(new RegExp(`/invite/[A-Za-z0-9_-]{43}$`));
   // The email that arrived carries the same link, and names the workspace.
   const mail = await lastMailTo(invitee);
   expect(mail).toContain("Subject: ");
   expect(mail).toContain("Team Test");
   expect(mail).toContain(link ?? "missing");
-  await expect(page.getByRole("list", { name: "Invitations" })).toContainText(invitee);
   await expectAccessible(page);
   await screenshot(page, info, "members-invited");
+  // Done puts the link away and lands on the invitation, marked New.
+  await sent.getByRole("button", { name: "Done" }).click();
+  const invitations = page.getByRole("list", { name: "Invitations" });
+  await expect(invitations.getByText(invitee, { exact: true })).toBeFocused();
+  await expect(invitations.getByRole("listitem").filter({ hasText: invitee })).toContainText("New");
+  await expectAccessible(page);
+  await screenshot(page, info, "members-waiting");
 
   // The invited person, signed out, in a browser of their own.
   const theirs = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -267,11 +439,60 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(them).toHaveURL(new RegExp(`${path}$`));
   await them.getByRole("button", { name: "Join Team Test" }).click();
   await expect(them).toHaveURL(new RegExp(`/w/${slug}$`));
+  // Their first visit opens the walkthrough (e2e/walkthrough.spec.ts): close it.
+  const tour = them.getByRole("dialog", { name: "How Backcast works" });
+  await expect(tour).toBeVisible();
+  await closeFirstWalkthrough(them, () => tour.getByRole("button", { name: "Close" }).click());
 
   // The link works once.
   await them.goto(path);
   await expect(them.getByText("This invitation has already been used.")).toBeVisible();
-  await theirs.close();
+
+  // With a workspace of their own, they're still offered the demo, on the workspace list the
+  // workspace card leads to, in light and dark.
+  const offer = them.getByRole("button", { name: "Open the demo workspace" });
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(them, theme);
+    await them.goto("/?all");
+    await expect(offer).toBeVisible();
+    await expectAccessible(them);
+    await screenshot(them, info, `workspaces-demo-offer-${theme}`);
+  }
+  // It adds them to the demo as a member, and isn't offered again.
+  const report = await addDemoAuthoredReport(page.request, info.project.name);
+  const admin = (await (await page.request.get("/api/auth/get-session")).json()) as {
+    user: { name: string | null; email: string };
+  };
+  try {
+    await clickUntilShown(offer, them.getByRole("heading", { level: 1, name: "Brands" }));
+    await expect(them).toHaveURL(/\/w\/demo$/);
+    await them.goto("/?all");
+    await expect(
+      them
+        .getByRole("list", { name: "Workspaces" })
+        .getByRole("listitem")
+        .filter({ hasText: "Demo" }),
+    ).toContainText("Member");
+    await expect(offer).toHaveCount(0);
+
+    // Anyone on the install can join the demo, so its members never see who else did: only
+    // their own row on Members, and "Demo member" where a page names who saved something.
+    await them.goto("/w/demo/settings/members");
+    const demoPeople = them.getByRole("list", { name: "Members" }).getByRole("listitem");
+    await expect(demoPeople).toHaveCount(1);
+    await expect(demoPeople).toContainText("(you)");
+    await expect(them.getByRole("heading", { name: "People (1)" })).toBeVisible();
+    await them.goto(`/w/demo/b/${DEMO_BRAND_ID}/reports`);
+    await expect(them.getByRole("link", { name: report })).toContainText("by Demo member");
+    for (const who of [admin.user.email, admin.user.name].filter((w): w is string => !!w)) {
+      await expect(them.locator("main")).not.toContainText(who);
+    }
+  } finally {
+    await theirs.close();
+    // Out of the demo again, so the demo's people stay the same run to run.
+    await removeDemoAuthoredReport(info.project.name);
+    await removeDemoMember(invitee);
+  }
 
   // The owner sees them as an admin, and can take them out again.
   await page.goto(`/w/${slug}/settings/members`);

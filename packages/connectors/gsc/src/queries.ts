@@ -55,7 +55,7 @@ export function weightedPosition(rows: readonly { position: string; impressions:
  * a day) and nobody reads its long tail, but its totals must still add up, so the tail is folded
  * into one `(other)` row per day rather than dropped. A query is kept on the days it ranks and
  * folded on the days it doesn't, so per-query impressions are complete only for the head. Site
- * totals come from the device stream, which Search Console doesn't cap or anonymise.
+ * totals come from the device stream, which Search Console doesn't cap or anonymize.
  */
 export const DEFAULT_QUERY_ROWS_PER_DAY = 500;
 

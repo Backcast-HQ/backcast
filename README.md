@@ -7,8 +7,6 @@ the agencies that serve them. Backcast pulls data from the store, the site and e
 channel into your own Postgres, measures each brand against its targets, and builds the monthly
 report.
 
-![A brand's monthly report](docs/screenshots/report-print-desktop.png)
-
 **Public beta.** Expect changes before 1.0: the `/v1` API only gets additive changes from here,
 but the app and its settings will keep moving.
 
@@ -81,6 +79,12 @@ reconnecting. To rotate it, see the comments in `docker/.env.example`.
 Backcast sends nothing to us. To report server errors to your own Sentry or a compatible service such
 as GlitchTip, set `SENTRY_DSN`; events are scrubbed of credentials and personal data before they
 leave.
+
+**Upgrading:** read the notes for each version you're moving past, back up, then run the new
+release: [Upgrading](https://docs.backcasthq.com/get-started/upgrading).
+
+**Uninstalling:** remove Backcast, its data and the access it was given:
+[Uninstalling](https://docs.backcasthq.com/get-started/uninstalling).
 
 ## Layout
 

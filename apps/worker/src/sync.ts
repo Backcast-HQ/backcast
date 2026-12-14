@@ -3,13 +3,17 @@
 import {
   AccessDeniedError,
   addDays,
+  ContractViolationError,
   dayIn,
   freshCredentials,
+  initialStreamState,
   nextState,
   ReauthRequiredError,
   PermanentError,
   QuotaExhaustedError,
+  RateLimitedError,
   runSync,
+  TransientError,
   type ConnectorContext,
   type ConnectorDefinition,
   type CredentialStore,
@@ -31,10 +35,13 @@ import {
   recordLinkOk,
   syncState,
   type Connection,
+  type LinkedLogin,
+  type SyncError,
   type Vault,
 } from "@backcast/db";
 import { mappings, rawDestination } from "@backcast/warehouse";
-import { and, eq } from "drizzle-orm";
+import { planRange } from "./backfill.ts";
+import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 export interface SyncDeps {
@@ -52,6 +59,11 @@ export interface SyncRequest {
   workspaceId: string;
   connectionId: string;
   mode: "incremental" | "backfill";
+  /**
+   * With mode "backfill": read only these days, as each stream allows (`planRange`), instead of
+   * carrying on the connection's own backfill. Read through the same guard; it moves no cursor.
+   */
+  range?: DateWindow;
   /** Aborts the platform calls: the job's own signal. Defaults to DEFAULT_TIMEOUT_MS. */
   signal?: AbortSignal;
 }
@@ -74,6 +86,84 @@ function failsTheLogin(error: unknown): boolean {
     error instanceof AccessDeniedError ||
     (error instanceof QuotaExhaustedError && error.scope === "login")
   );
+}
+
+/**
+ * Why a stream failed when no login was left to serve it, from what each login tried this run
+ * failed with, and the linked logins the run didn't try (`untried`: dead, or their link backing
+ * off after `lastError`). Every login refused by the platform for this account, now or when its
+ * link last failed: the account's access is what needs fixing, not a sign-in (`access_denied`).
+ * A login only waiting out its own quota says nothing either way. Anything else, a login needing
+ * reauth above all, or nothing refused at all: `no_login`.
+ */
+export function noLoginLeftCode(
+  errors: readonly unknown[],
+  untried: readonly Pick<LinkedLogin, "status" | "lastError">[] = [],
+): SyncError {
+  const waiting = (e: unknown) => e instanceof QuotaExhaustedError && e.scope === "login";
+  const failed = errors.filter((e) => !waiting(e));
+  const skipped = untried.filter((l) => l.status !== "ok" || l.lastError !== "QuotaExhaustedError");
+  const refused =
+    failed.every((e) => e instanceof AccessDeniedError) &&
+    skipped.every((l) => l.status === "ok" && l.lastError === "AccessDeniedError");
+  return refused && failed.length + skipped.length > 0 ? "access_denied" : "no_login";
+}
+
+/** When a spent login quota refills: the platform's word, or an hour when it doesn't say. */
+function loginQuotaRefill(error: QuotaExhaustedError, now: string): Date {
+  return error.resetsAt !== undefined && !Number.isNaN(Date.parse(error.resetsAt))
+    ? new Date(error.resetsAt)
+    : new Date(Date.parse(now) + LOGIN_QUOTA_WAIT_MS);
+}
+
+/**
+ * When no login was left to serve a connection, whether its streams only wait: a login tried this
+ * run spent its own quota (Meta's error 17), or one skipped is still waiting out its own, and no
+ * linked login needs signing in again. Then the earliest instant one of those quotas refills, when
+ * a login can serve it again; otherwise null, and the streams fail with `noLoginLeftCode`.
+ */
+export function loginQuotaWait(
+  errors: readonly unknown[],
+  now: string,
+  untried: readonly Pick<LinkedLogin, "status" | "lastError" | "notBefore">[] = [],
+): string | null {
+  const signIn =
+    errors.some((e) => e instanceof ReauthRequiredError || e instanceof MissingCredentialsError) ||
+    untried.some((l) => l.status !== "ok");
+  if (signIn) return null;
+  const refills: number[] = [];
+  for (const e of errors) {
+    if (e instanceof QuotaExhaustedError && e.scope === "login") {
+      refills.push(loginQuotaRefill(e, now).getTime());
+    }
+  }
+  // A login skipped because it's still waiting out its quota from an earlier run counts too: it
+  // may refill before any spent this run.
+  for (const l of untried) {
+    if (l.lastError === "QuotaExhaustedError" && l.notBefore !== null) {
+      refills.push(Date.parse(l.notBefore));
+    }
+  }
+  return refills.length === 0 ? null : new Date(Math.min(...refills)).toISOString();
+}
+
+/**
+ * Why a stream failed, as the fixed code sync_state keeps (migration 0031): never the message,
+ * which can quote the platform's response. Null for a spent quota, which the stream's status
+ * already says and which isn't a failure.
+ */
+export function syncErrorCode(error: unknown): SyncError | null {
+  if (error instanceof QuotaExhaustedError) return null;
+  if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
+    return "no_login";
+  }
+  if (error instanceof AccessDeniedError) return "access_denied";
+  if (error instanceof RateLimitedError || error instanceof TransientError) {
+    return "platform_unavailable";
+  }
+  if (error instanceof ContractViolationError) return "bad_data";
+  if (error instanceof PermanentError) return "platform_refused";
+  return "unknown";
 }
 
 export interface StreamOutcome {
@@ -138,6 +228,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   );
   if (links.length === 0) return { skipped: "the connection has no login" };
   if (usable.length === 0) return { skipped: "no login can serve the connection now" };
+  // The linked logins this run won't try: what they last failed with still says what to fix.
+  const untried = links.filter((l) => !usable.includes(l));
 
   const stateRows = await db.tenant.withWorkspace(workspaceId, (tx) =>
     tx
@@ -155,8 +247,23 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     state: StreamState,
     outcome: Omit<StreamOutcome, "stream" | "status">,
     completeThrough?: string,
+    // Null clears it (a clean run); undefined leaves it (a run that only waited).
+    lastError?: SyncError | null,
   ) => {
-    await saveState(db, workspaceId, connectionId, stream, state, completeThrough);
+    const saved = await saveState(db, {
+      workspaceId,
+      connectionId,
+      config: connection.config,
+      stream,
+      state,
+      ...(completeThrough === undefined ? {} : { completeThrough }),
+      lastError: { code: lastError, at: new Date(now()) },
+    });
+    // Remapped while the run read it: the next run starts over under the new config.
+    if (!saved)
+      log.warn("the connection changed or was removed during the run; its state isn't kept", {
+        stream,
+      });
     streams.push({ stream, status: state.status, ...outcome });
     if (outcome.warning) log.warn(outcome.warning, { stream });
     if (outcome.error)
@@ -164,16 +271,14 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   };
 
   // Failures before any stream is read apply to every stream.
-  const failAll = async (error: string) => {
+  const failAll = async (code: SyncError, error: string) => {
     for (const s of connector.streams) {
       await record(
         s.name,
         nextState(states.get(s.name) ?? null, { ok: false, status: "failing" }),
-        {
-          rows: 0,
-          whRows: 0,
-          error,
-        },
+        { rows: 0, whRows: 0, error },
+        undefined,
+        code,
       );
     }
     return { runId, streams };
@@ -183,6 +288,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   // Never quote the config's values in the error: only where it failed.
   if (!config.success) {
     return failAll(
+      "config",
       `config fails the connector's schema at ${config.error.issues[0]?.path.join(".") || "(root)"}`,
     );
   }
@@ -190,10 +296,14 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     connection.accountTimeZone === null &&
     connector.streams.some((s) => s.timeZone === "account")
   ) {
-    return failAll("the connection has no account time zone yet");
+    return failAll("no_time_zone", "the connection has no account time zone yet");
   }
   const accountTimeZone = connection.accountTimeZone ?? "UTC";
   const store = credentialStore(db, deps.vault, workspaceId) satisfies CredentialStore;
+  // The workspace's pseudonymizer (ADR 0034): the connector gets the function, never its key.
+  const pseudonymize = await db.tenant.withWorkspace(workspaceId, (tx) =>
+    deps.vault.pseudonymizer(tx),
+  );
   const ctx: ConnectorContext<unknown, unknown> = {
     connectionId,
     // Set, with the credentials, by nextLogin before anything is read.
@@ -205,10 +315,15 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     log: (message: string, fields?: Record<string, unknown>) => log.info(message, fields),
     signal: req.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     reportUsage: (usage) => log.debug("platform usage", { ...usage }),
+    pseudonymize,
   };
 
   // Records a failure where it belongs: on the login when it's dead, on the link otherwise.
+  // What each login that couldn't serve the connection failed with this run, so the stream's
+  // code says what to fix when none is left (`noLoginLeftCode`).
+  const loginErrors: unknown[] = [];
   const loginFailed = async (loginId: string, error: unknown) => {
+    loginErrors.push(error);
     log.warn("login can't serve the connection", { loginId, error: describe(error) });
     if (error instanceof ReauthRequiredError || error instanceof MissingCredentialsError) {
       await inWorkspace((tx) => markLoginReauth(tx, workspaceId, loginId));
@@ -216,9 +331,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     }
     const quota = error instanceof QuotaExhaustedError;
     const notBefore = (failures: number) =>
-      quota && error.resetsAt !== undefined && !Number.isNaN(Date.parse(error.resetsAt))
-        ? new Date(error.resetsAt)
-        : new Date(Date.parse(now()) + (quota ? LOGIN_QUOTA_WAIT_MS : linkBackoffMs(failures)));
+      quota
+        ? loginQuotaRefill(error, now())
+        : new Date(Date.parse(now()) + linkBackoffMs(failures));
     // The base class's name, never the message or a connector's own subclass name.
     const errorClass =
       error instanceof AccessDeniedError
@@ -266,7 +381,20 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   const noLoginLeft = () =>
     `no login could serve the connection${lastLoginError === undefined ? "" : `: ${describe(lastLoginError)}`}`;
 
-  if (!(await nextLogin())) return failAll(noLoginLeft());
+  if (!(await nextLogin())) {
+    // Every login is waiting out its own quota: the streams wait with them, rather than fail.
+    const wait = loginQuotaWait(loginErrors, now(), untried);
+    if (wait === null) return failAll(noLoginLeftCode(loginErrors, untried), noLoginLeft());
+    for (const s of connector.streams) {
+      const state = nextState(states.get(s.name) ?? null, {
+        ok: false,
+        status: "quota_exhausted",
+        notBefore: wait,
+      });
+      await record(s.name, state, { rows: 0, whRows: 0, waitingUntil: wait });
+    }
+    return { runId, streams };
+  }
   const servedBy = new Set<string>();
   let loginsLeft = true;
 
@@ -294,11 +422,13 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       continue;
     }
     if (!loginsLeft) {
-      await record(stream.name, nextState(previous, { ok: false, status: "failing" }), {
-        rows: 0,
-        whRows: 0,
-        error: noLoginLeft(),
-      });
+      await record(
+        stream.name,
+        nextState(previous, { ok: false, status: "failing" }),
+        { rows: 0, whRows: 0, error: noLoginLeft() },
+        undefined,
+        noLoginLeftCode(loginErrors, untried),
+      );
       continue;
     }
 
@@ -319,12 +449,25 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     };
     // One day for every read of this stream, and for what the reads make complete.
     const today = dayIn(now(), zoneOf(stream));
+    // A range a person asked for: this stream's part of it, within its limits, or nothing.
+    const plan = req.range ? planRange(stream, today, req.range) : null;
+    if (req.range && plan === null) continue;
+    // runSync's own backfill, pointed at the plan: it starts the day after the window and stops
+    // at its first day, through the same chunking, retries and restatement guard as every run.
+    const planned = plan
+      ? {
+          connector: { ...connector, streams: [{ ...stream, backfillDays: plan.backfillDays }] },
+          state: { ...(previous ?? initialStreamState()), backfilledFrom: plan.before },
+        }
+      : { connector, state: previous };
+    // Set when the raw table refused the rows, so the error is worded as bad data.
+    let refused = false;
     const run = async (): Promise<SyncResult> => {
       try {
-        return await runSync(connector, stream.name, ctx, destination, {
+        return await runSync(planned.connector, stream.name, ctx, destination, {
           today,
           mode: req.mode,
-          state: previous,
+          state: planned.state,
           now,
           ...(deps.sleep ? { sleep: deps.sleep } : {}),
         });
@@ -332,6 +475,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         // The raw write refused the rows: recorded like any contract violation. Anything else is
         // the job's to retry.
         if (!(error instanceof PermanentError)) throw error;
+        refused = true;
         return { state: nextState(previous, { ok: false, status: "failing" }), windows: [], error };
       }
     };
@@ -378,6 +522,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       }
       ({ result, loginError } = await attempt());
     }
+    // Every login is waiting out its own quota: this stream and the rest wait with them.
+    const loginWait = loginsLeft ? null : loginQuotaWait(loginErrors, now(), untried);
     if (result.error === undefined && !servedBy.has(ctx.loginId)) {
       servedBy.add(ctx.loginId);
       const loginId = ctx.loginId;
@@ -386,8 +532,14 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       );
     }
     // Reauth and a login's quota live on the login and its link, never the stream (ADR 0010):
-    // with no login left, the stream is failing, and the other streams don't wait on a quota.
-    if (loginError !== undefined || result.state.status === "reauth_required") {
+    // with no login left, the stream is failing, unless every login is only waiting out its own
+    // quota, when it waits for the first to refill.
+    if (loginError !== undefined && loginWait !== null) {
+      result = {
+        ...result,
+        state: nextState(previous, { ok: false, status: "quota_exhausted", notBefore: loginWait }),
+      };
+    } else if (loginError !== undefined || result.state.status === "reauth_required") {
       result = { ...result, state: nextState(previous, { ok: false, status: "failing" }) };
     }
     if (result.state.status === "quota_exhausted") quotaUntil = result.state.notBefore;
@@ -396,13 +548,35 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     const rows = [...landed.values()].reduce((n, w) => n + (w.held ? 0 : w.rows), 0);
     const held = result.windows.find((w) => w.held)?.held;
     const failed = result.error !== undefined || held !== undefined;
-    let state = result.state;
+    // A requested range only reads: the stream's own state (its cursor, how far its backfill has
+    // reached, its last clean sync) moves only to record a failure or a wait.
+    let state = plan ? rangeState(previous, result.state) : result.state;
     let error =
       result.error === undefined
         ? held
         : loginError !== undefined
-          ? noLoginLeft()
+          ? loginWait !== null
+            ? undefined
+            : noLoginLeft()
           : describe(result.error);
+    let code: SyncError | null | undefined =
+      result.error === undefined
+        ? held === undefined
+          ? null
+          : "held"
+        : loginError !== undefined
+          ? loginWait !== null
+            ? undefined
+            : noLoginLeftCode(loginErrors, untried)
+          : refused
+            ? "bad_data"
+            : syncErrorCode(result.error);
+    if (plan !== null && result.error !== undefined && ctx.signal.aborted) {
+      // A requested range cut off by its deadline hasn't failed: the job queues the rest again.
+      // The stream keeps its state and its last error.
+      state = previous ?? initialStreamState();
+      code = undefined;
+    }
     let warning: string | undefined;
 
     // Whatever landed in raw is mapped, even when a later window failed.
@@ -446,14 +620,16 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         // Keep the previous state, so the same windows are read and mapped again next run.
         state = nextState(previous, { ok: false, status: "failing" });
         error = message;
+        code = "warehouse";
       }
     }
+    const clean = error === undefined && state.status === "ok";
     await record(
       stream.name,
       state,
       { rows, whRows, ...(error ? { error } : {}), ...(warning ? { warning } : {}) },
       // Only a clean run whose rows all reached wh makes days complete.
-      error === undefined && warning === undefined && state.status === "ok"
+      clean && warning === undefined
         ? madeComplete(
             stream,
             today,
@@ -461,6 +637,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
             [...landed.values()].filter((w) => !w.held).map((w) => w.window),
           )
         : undefined,
+      // A clean run clears the last error; a spent quota (no code) leaves it.
+      clean ? null : (code ?? undefined),
     );
   }
   return { runId, streams };
@@ -493,6 +671,23 @@ export function madeComplete(
   return next > through ? through : undefined;
 }
 
+/**
+ * A stream's state after reading a requested range: as it was when the read went through, since
+ * a range doesn't move its cursor, backfill or last clean sync; a failure or a spent quota is
+ * recorded on it as any run's would be.
+ */
+export function rangeState(previous: StreamState | null, after: StreamState): StreamState {
+  if (after.status === "ok") return previous ?? initialStreamState();
+  if (after.status === "quota_exhausted") {
+    return nextState(previous, {
+      ok: false,
+      status: "quota_exhausted",
+      ...(after.notBefore === null ? {} : { notBefore: after.notBefore }),
+    });
+  }
+  return nextState(previous, { ok: false, status: "failing" });
+}
+
 function describe(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
@@ -509,15 +704,27 @@ function toStreamState(row: typeof syncState.$inferSelect): StreamState {
   };
 }
 
+/**
+ * Saves a stream's state, unless the connection's config is no longer the one the run read: a
+ * remapped source (a sheet's columns) has its state reset by the save, and this run's state
+ * describes the old mapping. The connection row is held while saving, so a remap waits or wins.
+ */
 async function saveState(
   db: Connection,
-  workspaceId: string,
-  connectionId: string,
-  stream: string,
-  state: StreamState,
-  completeThrough?: string,
-): Promise<void> {
+  s: {
+    workspaceId: string;
+    connectionId: string;
+    config: unknown;
+    stream: string;
+    state: StreamState;
+    completeThrough?: string;
+    // A code sets the last error, null clears it, and an undefined code leaves it as it was.
+    lastError?: { code: SyncError | null | undefined; at: Date };
+  },
+): Promise<boolean> {
+  const { workspaceId, connectionId, stream, state, completeThrough, lastError } = s;
   const at = (iso: string | null) => (iso === null ? null : new Date(iso));
+  const code = lastError?.code;
   const values = {
     cursor: state.cursor,
     backfilledFrom: state.backfilledFrom,
@@ -526,9 +733,24 @@ async function saveState(
     consecutiveFailures: state.consecutiveFailures,
     notBefore: at(state.notBefore),
     lastFullAt: at(state.lastFullAt),
+    ...(code === undefined
+      ? {}
+      : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
   };
-  await db.tenant.withWorkspace(workspaceId, (tx) =>
-    tx
+  return db.tenant.withWorkspace(workspaceId, async (tx) => {
+    const [same] = await tx
+      .select({ id: connections.id })
+      .from(connections)
+      .where(
+        and(
+          eq(connections.workspaceId, workspaceId),
+          eq(connections.id, connectionId),
+          sql`${connections.config} = ${JSON.stringify(s.config)}::jsonb`,
+        ),
+      )
+      .for("share");
+    if (!same) return false;
+    await tx
       .insert(syncState)
       .values({
         workspaceId,
@@ -545,6 +767,7 @@ async function saveState(
           ...(completeThrough === undefined ? {} : { completeThrough }),
           updatedAt: new Date(),
         },
-      }),
-  );
+      });
+    return true;
+  });
 }

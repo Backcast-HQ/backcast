@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "repository": "Backcast-HQ/backcast",
+  "page": "https://docs.backcasthq.com/roadmap",
+  "stages": [
+    {
+      "id": "now",
+      "title": "Now"
+    },
+    {
+      "id": "next",
+      "title": "Next"
+    },
+    {
+      "id": "later",
+      "title": "Later"
+    }
+  ],
+  "areas": [
+    {
+      "id": "connectors",
+      "title": "Connectors"
+    },
+    {
+      "id": "reports",
+      "title": "Reports"
+    },
+    {
+      "id": "ai",
+      "title": "AI"
+    },
+    {
+      "id": "data",
+      "title": "Data"
+    },
+    {
+      "id": "api",
+      "title": "API"
+    },
+    {
+      "id": "ui",
+      "title": "App"
+    },
+    {
+      "id": "self-hosting",
+      "title": "Self-hosting"
+    },
+    {
+      "id": "other",
+      "title": "Other"
+    }
+  ],
+  "items": [],
+  "shipped": {
+    "releases": [
+      {
+        "tag": "v0.9.0",
+        "name": "v0.9.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0",
+        "highlights": [
+          "Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one.",
+          "Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role.",
+          "An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only."
+        ]
+      },
+      {
+        "tag": "v0.8.0",
+        "name": "v0.8.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0",
+        "highlights": [
+          "Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.",
+          "Optional email verification for password sign-up.",
+          "A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins.",
+          "With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address.",
+          "An optional mode serves each workspace on its own subdomain."
+        ]
+      },
+      {
+        "tag": "v0.7.0",
+        "name": "v0.7.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.7.0",
+        "highlights": [
+          "Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.",
+          "A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).",
+          "Adding a connection offers the workspace's saved logins for that platform first, under Use a saved login, so connecting another brand's account doesn't mean signing in or pasting credentials again."
+        ]
+      }
+    ],
+    "issues": []
+  }
+}

@@ -1,15 +1,20 @@
 import {
+  type AnyPgColumn,
   boolean,
   char,
+  customType,
+  integer,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -23,6 +28,19 @@ export const workspaces = pgTable("workspaces", {
   defaultCurrency: char("default_currency", { length: 3 }).notNull().default("USD"),
   defaultTimeZone: text("default_time_zone").notNull().default("UTC"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Deletion (ADR 0039, migration 0075): when it was asked; null when none is scheduled. */
+  deletionRequestedAt: timestamp("deletion_requested_at", { withTimezone: true }),
+  deletionOrigin: text("deletion_origin", { enum: ["owner", "host"] }),
+  /** The owner who asked; null for a host, or once their account is gone. */
+  deletionRequestedBy: uuid("deletion_requested_by").references((): AnyPgColumn => users.id, {
+    onDelete: "set null",
+  }),
+  /** When the purge may start. The workspace is locked until then. */
+  deleteAfter: timestamp("delete_after", { withTimezone: true }),
+  /** When the owners were emailed that deletion is scheduled. */
+  deletionAnnouncedAt: timestamp("deletion_announced_at", { withTimezone: true }),
+  /** When the purge started: from then on it can't be canceled. */
+  deletionStartedAt: timestamp("deletion_started_at", { withTimezone: true }),
 });
 
 export const users = pgTable("users", {
@@ -33,6 +51,13 @@ export const users = pgTable("users", {
   image: text("image"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When they closed the first-login walkthrough (migration 0055). Null: it opens by itself. */
+  walkthroughSeenAt: timestamp("walkthrough_seen_at", { withTimezone: true }),
+  /**
+   * The first-touch UTM parameters on their sign-up page's URL (migration 0073), or null. Shown
+   * nowhere; a host reads it with signupSource.
+   */
+  signupSource: jsonb("signup_source").$type<SignupSource>(),
 });
 
 export const MEMBERSHIP_ROLES = ["owner", "admin", "member"] as const;
@@ -48,6 +73,10 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role", { enum: MEMBERSHIP_ROLES }).notNull(),
+    /** Whether an owner or admin gets connection alert emails (migration 0030). Their own choice. */
+    connectionAlerts: boolean("connection_alerts").notNull().default(true),
+    /** When they last used the workspace, to the hour (migration 0060). Null: not yet. */
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -70,8 +99,36 @@ export const brands = pgTable(
     businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
     /** GA4 key event names that count as its leads; none chosen means leads has no source. */
     leadEvents: text("lead_events").array().notNull().default([]),
+    /** The seed of its theme, six-digit lowercase hex; null is Contour's own (ADR 0029). */
+    accentColor: text("accent_color"),
+    /** The color behind its logo in both modes, six-digit lowercase hex; null is white. */
+    logoBackground: text("logo_background"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** Postgres bytea, as a Node Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
+});
+
+export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export type LogoType = (typeof LOGO_TYPES)[number];
+
+/** A brand's logo (migration 0057, ADR 0029): one per brand, deleted with it. */
+export const brandLogos = pgTable(
+  "brand_logos",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
+    contentType: text("content_type", { enum: LOGO_TYPES }).notNull(),
+    bytes: bytea("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.brandId] })],
 );

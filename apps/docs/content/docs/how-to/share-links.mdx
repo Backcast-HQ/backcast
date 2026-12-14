@@ -1,0 +1,65 @@
+---
+title: Share links
+description: Send a read-only saved report to anyone, with no sign-in, showing shared targets only.
+---
+
+A share link opens a read-only view of one brand for anyone you send it to, without an account. It
+shows **shared** targets only, never internal ones, whatever the person opening it does.
+
+## Share a report
+
+Open a saved report from the brand's **Reports** page and select **Share**. The link shows the
+report as last published, with all its pages, so publish it first: a report that has only a draft
+asks you to open **Edit** and select **Publish**. When you publish a new version, the same link
+shows it; your draft never does.
+
+In **Share this report**, give it a **Label (optional)**, such as "Board pack", so you can tell
+your links apart, and a last day under **Works through (optional)** if it should stop working. A
+link works through the end of that day in the brand's time zone. Leave it empty and the link
+works until you revoke it.
+
+Select **Make link**, then **Copy link**, then **Done**. The link is shown in full only in this
+dialog, but you can copy it again later from **Share links** on the report's page. Anyone in the workspace, owner, admin or
+member, can make links.
+
+## What someone with the link can change
+
+Only what the report lets them: its pages, and the controls the report makes interactive, such as
+its dates. Nothing they change alters the link, and they can never see another brand, internal
+targets or anything you haven't shared.
+
+## What the person you send it to sees
+
+The link opens a page with the brand's name, the report, and **Powered by Backcast**:
+no menu, no other brands, nothing from your workspace beyond the view. It says **Read-only**, and
+**Print or save as PDF** prints it in the light theme, without the page's controls.
+
+A link that's been revoked, has passed its last day, is for a brand that's been archived, or was
+copied only in part, opens a page that says it doesn't work, the same page whichever it is.
+
+The page is never cached or indexed by search engines, and never passes its address on to a site
+it links to. Each address can open 60 shared pages a minute; past that, the page says to try again
+in a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` (see
+[Self-hosting](../get-started/self-hosting.mdx)) so each reader's address is known; without it, each
+link can be opened 60 times a minute, by everyone together.
+
+## Copy or revoke a link
+
+A saved report's links are listed under **Share links** at the foot of its page, each marked
+**Live**, **Expired** or **Revoked**, with what it **Shows**, when and by whom it was **Made**,
+when it stops (**Works through**), and how often it's been **Opened**. Each time a reader changes a
+page or a control counts as an opening, and so does a chat app showing a preview of the link.
+Select **Copy link** to copy a live link again. Deleting a report stops all its links at once.
+
+To stop a link, select **Revoke…**, then **Revoke link**. It stops working at once and can't be
+turned back on; make a new one if you need to.
+
+Owners and admins see, copy and revoke every link to a brand. Members see, copy and revoke the
+links they made.
+
+## Older brand links
+
+Before links were made from each report, a brand's monthly report page and its Overview had their
+own **Share**. Links made that way keep working until you revoke them, and new ones can't be made.
+They are listed under **Older brand links** on the brand's **Reports** page, to copy or
+revoke. The brand's old **Sharing** page now opens **Reports**.

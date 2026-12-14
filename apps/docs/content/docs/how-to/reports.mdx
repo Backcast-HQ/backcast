@@ -1,37 +1,345 @@
 ---
-title: Monthly reports
-description: A brand's report for a month, with its results, how its targets did, and a chart, ready to print or save as a PDF.
+title: Reports
+description: A brand's saved reports, built from starters and templates, with charts, tables and targets, ready to share or print.
 ---
 
-Each brand has a **Report** tab: its report for one complete month. It opens on last month.
+A brand's **Reports** page, in its menu, lists the reports saved for it. A report for one
+complete month, with its numbers against the month before and a year before, is the **Monthly
+report** starter (see [Build a report](#build-a-report)). For what each metric counts and how it's
+calculated, see the [metric reference](../metrics/index.mdx).
 
-## What's in a report
+## The Dashboard
 
-- **Results**: the brand's headline metrics for the month, each against the month before and the
-  same month a year before, in words ("up 12%", "down 3.5%"). The metrics follow the brand's kind
-  of business, as on its Overview: sales for an online store, leads for lead generation.
-- **Targets**: every engagement that ran during the month, archived since or not, with the targets
-  it had by the month's end and how each did that month, judged on the value in force then: **Met** or **Missed** for a monthly target, and so far for a quarter or a whole run. See
-  [Set targets](./targets.mdx) for how they're judged.
-- **A chart** of the first metric by day.
+A brand's Overview shows its **Dashboard**, a saved report made the first time anyone opens the
+brand. It starts from the Dashboard starter for the brand's kind of business:
 
-A report counts only finished days that have synced. If a source hasn't synced through the end of
-the month yet, the report says so at the top. Changes compare whole months only: while this month or
-the one it's set against hasn't synced through its end, the change shows "–", so a gap never reads
-as a fall.
+- the headline numbers, with their trend and targets;
+- the headline metric (revenue, or leads) over time, beside spend by platform;
+- the top campaigns by spend, beside the targets running in the dates shown.
 
-## Choose the month and the targets
+It reads last month against the month before, and readers can change the dates and comparison.
 
-Pick a **Month** and select **Show**. Only finished months are offered, back a year.
+<Screenshot
+  name="overview"
+  alt="A demo brand's Overview: date and comparison pickers, then key numbers for last month, starting with revenue and orders, each with its change, a trend line and its target where one is set."
+/>
 
-A report shows **shared** targets only, since it's meant for the people you report to. Tick
-**Include internal targets** for a version for your team: internal targets then show too, each
-marked **Internal**. Untick it again before you send a report outside your team.
+Choose **Edit** on the Overview to change it in the builder like any report. Changes save to its
+draft, and the Overview shows them once you publish. The Dashboard is listed first on the
+**Reports** page, with a **Dashboard** badge. It can't be deleted: it goes only with its brand.
+**Reset to the starter**, in the builder, puts the starter for the brand's kind of business, as it
+is now, into the draft; the draft it replaces stays in **History**. **Duplicate** makes an ordinary
+report from it, and you can share it with a link like any report.
 
-The month and that choice are in the page's link, so you can share or bookmark a report.
+When a brand's kind of business changes in its **Settings** (adding or removing online sales or
+leads), a Dashboard nobody has edited follows: it becomes the new starter, published, and the
+Overview shows it. If the Dashboard was edited, Settings asks first. **Keep my Dashboard** leaves it
+as it is. **Reset to the starter** replaces its modules, tabs and controls with the new starter's
+and publishes it; what it showed before stays in its **History**, where you can restore it.
 
-## Print it or save it as a PDF
+Links to the old **Report** page, `/b/<brand>/report`, open the brand's **Reports** page.
 
-Select **Print or save as PDF**, then choose a printer or **Save as PDF** in your browser's print
-dialog. The menu, tabs and buttons are left out of the printout, and it prints in the light theme
-even if you use the dark one.
+## Saved reports
+
+<Screenshot
+  name="report"
+  alt="A saved Monthly report: its name and buttons to edit, share, duplicate and print it, the dates it reads, and key numbers for the month with targets under the ones that have them."
+/>
+
+A brand's **Reports** page lists the reports saved for it, most recently saved first. A saved
+report has one or more tabs of modules:
+
+- **Key numbers**: up to eight metrics, each with its change against the comparison, an optional
+  trend line, and the target in force when the report shows targets.
+- **Scorecards**: one metric on its own tile, with no card around it: its name (or the title you
+  give it), the number, its change, the days it covers, and optionally its trend line and target.
+  Set each one's width to lay out a block of headline numbers, such as three thirds in a row or
+  two sixths beside a chart.
+- **Charts**: metrics over time as a line, area or bar chart, one chart per metric so different
+  units never share an axis, with the compared period drawn behind as a dashed line and a
+  legend naming both periods' days; or metrics by
+  platform, campaign or one of your fields, as bars, largest first, or one metric as a donut or a
+  pie of each value's share of the whole (**Draw as**). Bars take up to four metrics in one unit,
+  side by side or **Stacked** into one bar per value (for metrics that add up), and can stand as
+  **Upright columns**; the editor refuses metrics in two units, since bars share one axis. A pie
+  writes each slice's share on it. A donut or pie has up to six slices, the smallest summed as Other past
+  that, and a legend with each value, its change and its share; it's for a metric that adds up, like spend or
+  orders, so a rate (CTR, ROAS) still draws as bars. Values at zero or below, or with no data, have
+  no slice, and a line under the legend counts them. A **map** (**Draw as**: **Map**, by country or by
+  state or region) shades one metric on the world by country or on US states, palest at zero
+  and darkest at the most, a place with no data in gray, with the five largest places listed under it with their numbers
+  and changes. A map by state or region reads the United States only, as its outline has no
+  other country's regions. Sessions, page views and other GA4 metrics come from where GA4 placed
+  each visit; orders and sales from each order's shipping address, else its billing address
+  (Shopify's **Address** access; see [Shopify](../connectors/shopify.mdx)). A place that isn't
+  known can't be drawn, so a line under the map says how much had none, and **Show as a table**
+  lists every place. A rate made from metrics that have a place, such as average order value, can be
+  mapped too, since a map shows each place on its own; one that divides by ad spend, such as
+  ROAS, can't, as ad platforms don't report by place. A small country with no outline at the
+  map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (**Chart**: **Funnel (steps)**) takes two to four
+  metrics as steps, in the order added, and shows each step's total for the days with its share of
+  the step before, like clicks as a share of impressions. A share is only shown between two counts,
+  so there's none from spend to clicks. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
+  time on one chart, some as bars and some as lines (**Drawn as lines**; the last metric when you
+  tick none), like spend as bars with ROAS as a line. Metrics in one unit share an axis, a second
+  unit gets the right axis, and a chart has two axes at most, so the builder won't save a combo of
+  three units. Lines are compared with the earlier days as a dashed gray line; bars aren't. Every chart
+  has its numbers under **Show as a table**.
+- **Tables**: rows by platform, campaign, a field or period, a column per metric with its change,
+  and a totals row worked out from the whole, so a rate's total is the rate of the totals. With rows
+  by platform, campaign or a field, **Columns** can be a column per day, week or month instead: a
+  pivot of one metric, with each row's total in the last column and each period's total in the
+  totals row. A pivot isn't compared with another period, as its columns already set the days side
+  by side; a period with no data for a row is blank, not zero. A column per day goes up to 92 days, about a quarter; for longer, pick weeks or months.
+  A table can also **sort** by its first column or any metric, either way; **shade** each metric's
+  cells by value, deeper toward the column's largest (the totals row isn't shaded); put the
+  **change in its own column** after each metric, as a percent or as the difference in the
+  metric's unit (a percentage's difference is in points); and, under **Column names and
+  numbers**, rename any column and write a metric's numbers short (1.5K) or with a set number of
+  decimals. The CSV uses your column names and keeps every number exact.
+- **Targets**: the engagements that ran in the report's days, with each target's progress. Under
+  **Engagement**, keep **Every engagement that ran** or pick one. Key numbers and scorecards show a
+  metric's target too when you tick **Its target, when the brand has one**, under **Under each
+  number** (with **A trend line** beside it). Which targets show depends on who's reading: see
+  [Controls](#controls).
+- **Text**: a heading and paragraphs, shown as written. A text module with only a heading and a
+  subtitle starts a section, such as "Paid search" over "Google Ads". **Section heading**, among
+  the kinds the builder can add, starts one for you.
+- **Column**: a column of its own, so modules stack inside its width beside the rest of the page,
+  such as key numbers over a chart next to a tall table. To put a module in it, pick the column
+  under **In a column** in that module's settings, or drag the module onto it. A module in a
+  column takes its width as a share of the column's. With a column, or a module in one, selected,
+  a new module goes in that column. **A rule along its left edge** sets the
+  column apart. A column shows nothing of its own: an empty one isn't on the report, and removing
+  one puts what it held back on the page, where the column was. Duplicating a column copies
+  what it holds too, when the tab has room for them all; when it hasn't, a note says so. A column can't go in another column.
+
+Besides platform, campaign and your fields, a chart or table can split by, and a filter can filter
+by, a source's own values:
+
+- **Google Analytics**: **GA4 channel**, **GA4 source**, **GA4 medium**, **GA4 campaign**,
+  **Device**, **New or returning**, **Landing page**, **Page**, **Event**, **Item**, **Item
+  brand** and **Item category**.
+- **Search Console**: **Search query** and **Search device**.
+- **Places**, from GA4 and Shopify: **Country** and **State or region**.
+- **Shopify**: **Product**, **Product variant**, **Vendor**, **Product type**, **SKU**,
+  **Customer type**, **Sales channel**, **Discount code**, **Landing page**, **Referring site**,
+  **Visit source**, the five **UTM** tags and **Customer cohort**.
+- **Ad platforms**: **Ad group**, **Ad**, **Ad format**, **Landing page**, **Device**,
+  **Keyword**, **Match type**, **Search term** and **Campaign group**.
+- **YouTube**: **Traffic source** and **Content type**.
+
+Each splits only its source's metrics, so sessions by channel or search clicks by query, but not
+spend by channel: a metric whose source lacks the breakdown shows no data, with a note saying so.
+A filter picker lists at most 500 values, the biggest first. See
+[Query the API](./query-the-api.mdx#ask-for-what-you-need) for which metrics split by each.
+
+Google's search impression share and the shares lost to budget and rank are Google's own
+estimates, so reports show them with "≈"; hover the value for why (see
+[Video, conversion and search share metrics](./ad-detail-metrics.mdx#search-impression-share)).
+
+### Controls
+
+Above the tabs are the report's controls: its dates, what it compares with, and filters by
+platform, campaign, a source's own values or any of your fields. Whoever builds a report decides
+each control's starting value and whether readers can change it:
+
+- A control readers can change is a picker. Change any of them and select **Apply**. What you
+  picked is in the page's link, so you can share or bookmark that view.
+- A fixed control shows as a plain line, such as "Campaign: All". A link can't change it.
+
+Under the controls, a line says which days the report covers and what they're compared with, such
+as "Nov 1 – 30, 2026 compared with Oct 1 – 31, 2026", then the currency and time zone. The
+compared days are the ones the tab's modules were compared with. When some of the report's days
+aren't complete yet, only the complete ones are compared, so the compared days can be fewer; each
+module's card says when its days aren't complete. With **No
+comparison**, or when the tab's modules were compared with different days, it names the days only.
+A module with its own dates or comparison says so on its card.
+
+A filter you pick only ever reads this brand's data, and lists only values the report's fixed
+filters allow. A saved report shows shared targets only until someone in your workspace selects
+**Include internal targets** beside the dates line; **Show shared targets only** goes back.
+Internal targets then show with an **Internal** badge. A share link never shows them.
+
+A module that can't be shown any more, for example because a later version stopped
+understanding one of its settings, says what's wrong, and the rest of the report still shows.
+
+### Build a report
+
+<Screenshot
+  name="report-builder"
+  alt="The report builder: the report's name with Save, Publish and History, then its tabs with buttons to rename, move and duplicate them. On a wider screen, the page's modules drawn on the brand's data beside the Add to the page panel."
+/>
+
+On the **Reports** page, select **New report**, then select what it starts with. Each choice is a card
+with a small drawing of its first page: its modules as blocks at their widths and heights, each
+marked with its kind (key numbers, a chart, a table, targets or text), and how many tabs it has.
+One click makes the report and opens it in the builder. Type a name first if you like; left empty,
+the report takes the name of what you picked ("Untitled report" for **Blank**, "Report" for **All
+starters**). Any member of the workspace can make, change and delete a brand's reports.
+
+**Start with** offers:
+
+- **Blank**: one empty tab.
+- **All starters**: a tab for each starter that suits the brand's type, set to last month compared
+  with the month before.
+- One starter: **Monthly report**, **Summary**, **Site traffic**, **Paid media**, **Organic
+  search**, **Email**, **Store sales** or **Leads**, listed with those that suit the brand first.
+  **Monthly report** is the brand's headline numbers for last month against the month before and
+  against the same month a year before, its targets, and the first number by day.
+- Under **Your templates**: a page or a report someone in your workspace saved with **Save as a
+  template**, with what it's for.
+- Under a library's name: templates a plugin your workspace runs adds, such as an agency's own
+  library. One marked **Locked** makes a report that keeps to it (see below).
+
+Starters are written for the brand's type (set in its settings): an online store's Summary leads
+with revenue and orders, a lead generation brand's with leads and cost per lead, and a brand that's
+both shows both. Paid media adds spend by channel when the brand has a field called `channel`. A
+starter the brand has no connection for yet says which it needs; you can still pick it, and its
+numbers show no data until one is added. A report made from a starter is yours to change: later
+releases that change a starter don't change reports already made from it.
+
+- **Report name**: shown at the top of the report and in the list.
+- **Controls**: the dates the report starts on and what it compares with, and for each, whether
+  readers can change it. Clear **Readers can change the dates** or **Readers can change the
+  comparison** to fix it at the value you picked. Add a filter by platform, campaign, a source's
+  own values or one of your fields with **Add a filter by…** and **Add**, up to five; readers pick
+  its values, and it starts at every value.
+- **Tabs**: the tabs sit in a strip above the page, as readers see them, with **Add tab** at its
+  end. The open tab's actions are under it: **Rename**, move it earlier or later, **Duplicate** (a
+  copy with the same modules, right after it and named "… copy"), or **Remove tab** with its
+  modules. A report keeps at least one tab and has at most 12. **Add tab** shows the same cards as
+  **New report**, one page each: **Blank**, each starter's tab, and the pages under **Your
+  templates** and any library. One click adds the tab. Leave its name empty to use the card's ("New tab" for **Blank**).
+- **Modules**: the builder is the page itself. Each module on the open tab is drawn as the report
+  draws it, on the brand's real data with the controls at their starting values, at its real width
+  and height. About half a second after each change the page redraws, so you see a chart, a table
+  or a key number change as you edit it. A preview only reads: nothing is saved or published by it.
+  Shared targets show, as readers see them.
+
+  Select a module (click it, or its **Edit** button) to open its settings in the panel beside the
+  page; on a screen narrower than 1024 px the panel slides up from the bottom of the screen. Every change applies at once.
+  A change that would leave the module incomplete, such as taking away its last metric, waits in
+  the panel with what's missing, and the page keeps the module as it was until you fix it.
+  **Done** closes the settings. With no module selected, the panel shows the module library: a
+  tile for each kind of module you can add, with a small drawing of it and what it shows, then
+  **Section heading**, then the report's controls. A new module goes after the
+  selected one, or at the end. On a screen 640 px wide or more you can also drag a tile onto the
+  page: a mark shows where it will land, between two modules or inside a column, and a strip under
+  the page puts it last. A module of numbers starts with the brand's headline metrics (spend
+  and revenue for an online store, spend and leads for lead generation), so it draws straight
+  away; change them from there. A section heading starts as "New section", and text as a line to
+  replace.
+
+  Pick metrics from the catalog or your custom metrics from sheets and CSV files, in the order they
+  should show. Each module can be full width, two thirds, half, a third, a quarter or a sixth of a
+  wide screen; on a tablet a quarter is half the row and a sixth a third, and on a phone every
+  module is full width. Its **Height on a wide screen**, one to four rows, lets shorter modules sit
+  beside a tall one, such as two key numbers stacked next to a chart two rows tall. A tall chart
+  over time grows to fill its rows; other modules keep their size, with space below. A
+  **Subtitle** is an optional muted line under the title, such as where the numbers come from.
+  Under **The report's controls**, a module can keep its own dates or comparison, or ignore a
+  filter. The selected module has buttons to move it earlier or later, **Duplicate** it, or
+  **Remove** it; on a wide screen you can also drag a module to a new place, and a bar shows where
+  it will land. On a screen 1024 px wide or more, the selected module has a handle on its right
+  edge and one on its bottom edge: drag the right one to set its width, which snaps to full, two
+  thirds, half, a third, a quarter or a sixth, and the bottom one to set its height, one to four
+  rows. From the keyboard, focus a handle and use the arrow keys, or Home and End for the
+  narrowest and widest. The panel's **Width on a wide screen** and **Height on a wide screen** do
+  the same on any screen. A tab holds up to 40 modules.
+
+Your changes save to the report's draft as you go, about a second after each edit, and **Save**
+saves them at once. A report that can't be saved yet, such as one with no name or a module with
+no metric, waits until you fix it, and **Save** lists what's missing. Readers don't see the draft
+until it's published: **Publish** makes the saved draft the next version, numbered 1, 2, 3 and so
+on, and that's what the report's page shows from then on, with its version number. A report that
+has never been published shows its draft to your team only, marked **Draft, not published**.
+
+- **Discard draft** puts the draft back to the published version, as readers see it.
+- **History** lists the report's saves and publishes, newest first, with who made them and when.
+  Saves one person makes within a few minutes of each other are kept as one entry, and only the
+  latest 200 saves are kept; every publish is kept for good. **Restore** copies an entry into the
+  draft; publish it to show readers.
+
+Before a discard or a restore, changes not saved yet are saved, so the draft they replace stays
+in History and you can go back to it. Changes that can't be saved as they are, such as a module
+with no metric, can't be kept: the dialog warns you first.
+
+If someone else saved the report after you opened it, your changes aren't saved over theirs:
+saving stops, and your changes stay on the page so you can copy anything you need before you
+select **Reload the report**. **Delete…** removes the report for everyone.
+
+### Duplicate a report
+
+On a report's page, **Duplicate…** asks for a name (the report's, with "copy" after it) and makes a
+new report from this one's draft, including changes not published yet: the same tabs, modules and controls, and the same template if it
+came from one. A copy of a locked report keeps to the same template until someone detaches it. The
+copy opens in the builder and isn't published until you publish it; the original doesn't change.
+
+### A report from a locked template
+
+A report made from a locked template says so in the builder, above its tabs. You can change its name and the
+starting dates and comparison readers see; tabs, modules, filters and whether readers can change
+the controls come from the template. **Discard draft** keeps your starting values. Owners and
+admins can **Detach** it: the report keeps everything it has, every part of it can be changed, and
+it no longer follows the template. Detaching can't be undone; to follow the template again, make a
+new report from it.
+
+A report made from a template that isn't locked is yours to change. Owners and admins can **Detach**
+it too, so it stops getting the template's new versions.
+
+When the template gets a new version, a report made from it that isn't locked says **Template
+updated** in the builder, above its tabs. Nothing in the report changes until someone chooses.
+**Review changes** lists what the new version would change: tabs, modules and controls, and the
+starting values apart. **Use it** puts the new version in the draft, keeping the report's own
+starting values unless you choose the template's; publish it to show readers. **Keep mine** leaves
+the draft as it is. Either way the report won't ask about that version again. History lists a
+version still waiting as **Template version N, waiting for review**, and one used or passed over as
+**Template update**.
+
+History names who made each entry. A template's own updates say **Template update**, and an entry
+saved by someone who has since left the workspace says **by a removed member**.
+
+### Save a template
+
+**Save as a template** in the builder keeps this page, or the whole report, for anyone in your
+workspace to start from. Give it a name and say what it's for: both show under **Your templates**
+when someone makes a report or adds a tab, for any brand in the workspace. Making something from a
+template copies it, so changing or deleting the template later never changes a report.
+
+A page added to a report uses that report's date range and comparison, except in modules that keep
+their own fixed dates or comparison. A filter on the page joins the report's filter on the same
+field; if the report has none, the page's modules show every value. A module that would filter by
+more than five fields leaves out the report's extra filters.
+
+Your templates are listed on the Reports page. Owners and admins can **Edit** a template's name and
+what it's for, or **Delete…** it.
+
+### Print it or save it as a PDF
+
+On a report, select **Print or save as PDF**, then choose a printer or **Save as PDF** in your
+browser's print dialog. The menu and buttons are left out, and it prints in the light theme even
+if you use the dark one.
+
+It prints the page that's open. To print a report of several pages whole, select **All pages**
+after its last tab first: every page shows one after another under its name, and each prints on a
+new sheet. **All pages** works on a share link too, with what the link already shows.
+
+### Download a module as CSV
+
+Key numbers, charts and tables have a **CSV** link. The file holds the numbers the module shows,
+for the tab, dates, comparison and filters on screen: a row per platform, campaign, value or
+period, a column per metric, and the compared values when there's a comparison. Numbers are exact
+decimals, with no currency symbols. Text that a spreadsheet would read as a formula, such as a
+campaign name starting with `=`, is written with a leading apostrophe so it stays text.
+
+## Map outlines
+
+Report maps draw on outlines Backcast serves itself, never from another site: US states from the
+U.S. Census Bureau's cartographic boundaries, by way of
+[us-atlas](https://github.com/topojson/us-atlas), and countries from
+[Natural Earth](https://www.naturalearthdata.com/) (1:110m), by way of
+[world-atlas](https://github.com/topojson/world-atlas). Both are public domain; us-atlas,
+world-atlas and topojson-client, which converts them, are ISC-licensed, copyright Michael Bostock.
+Antarctica isn't drawn, and Northern Cyprus and Somaliland are drawn but never shaded, as no data
+source reports them by a code of their own.

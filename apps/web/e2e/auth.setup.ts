@@ -1,12 +1,20 @@
 import { expect, test as setup } from "@playwright/test";
-import { removeCreatedWorkspaces } from "./cleanup.ts";
-import { E2E_USER, expectAccessible, screenshot, STORAGE_STATE } from "./support.ts";
+import { removeCreatedWorkspaces, setReleaseCheck } from "./cleanup.ts";
+import {
+  closeFirstWalkthrough,
+  E2E_USER,
+  expectAccessible,
+  screenshot,
+  STORAGE_STATE,
+} from "./support.ts";
 
 // Signs the e2e user in once and saves the session for the other specs. On a fresh database the
 // user doesn't exist yet and is the first account, so it signs up; after that it signs in.
 setup("sign in the e2e user", async ({ page }) => {
   // The other specs expect the demo workspace alone: drop any an earlier create spec made.
   await removeCreatedWorkspaces();
+  // A row an update notice run left when it was stopped would show the notice everywhere.
+  await setReleaseCheck(null);
   await page.goto("/sign-in");
   await page.getByLabel("Email").fill(E2E_USER.email);
   await page.getByLabel("Password").fill(E2E_USER.password);
@@ -34,9 +42,16 @@ setup("sign in the e2e user", async ({ page }) => {
     await openDemo.click();
     await expect(inDemo).toBeVisible();
   }
+  // A new account's first visit opens the walkthrough (e2e/walkthrough.spec.ts covers it): close
+  // it, which the server notes, so it never covers another spec's page.
+  if ((await page.locator('dialog[data-walkthrough="first"]').count()) > 0) {
+    const tour = page.getByRole("dialog", { name: "How Backcast works" });
+    await expect(tour).toBeVisible();
+    await closeFirstWalkthrough(page, () => tour.getByRole("button", { name: "Skip" }).click());
+  }
   await page.context().storageState({ path: STORAGE_STATE });
   // Open a brand once, so a cold `next dev` has compiled the Overview before a spec's timeouts
   // start counting.
   await page.getByRole("list", { name: "Brands" }).getByRole("link").first().click();
-  await expect(page.getByRole("region", { name: "Totals" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible({ timeout: 60_000 });
 });

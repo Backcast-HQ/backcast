@@ -1,0 +1,163 @@
+---
+title: Google Analytics 4
+description: Sessions, channels, page views, key events and revenue from a GA4 property, and how to set up the Google access Backcast reads through.
+---
+
+The Google Analytics 4 connector reads a GA4 property's traffic from Google's Analytics Data API,
+per day and channel. It reads the property's own reports; it never changes the property's settings
+or tagging. Universal Analytics properties are gone and can't be read.
+
+## What it loads
+
+| Stream                                         | What it holds                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions_by_channel_daily`                    | Per day, by default channel group, source and medium: sessions, engaged sessions, page views, key events, total revenue, engagement time, new users, events, add-to-carts, checkouts, purchases, purchase revenue and event value. |
+| `key_events_daily`                             | The same key events, by channel group and event name. Never added to the totals.                                                                                                                                                   |
+| `geo_daily`                                    | The same sessions and measures, by country, state or region, and channel group. Read only for a map or a split by place, never added to the totals.                                                                                |
+| `campaign_daily`                               | The same sessions and measures, by the session's campaign (its UTM campaign, or the Google Ads campaign when auto-tagged) with its ID, source, medium and channel group.                                                           |
+| `device_daily`                                 | The same sessions and measures, by device category (desktop, mobile, tablet), new or returning, and channel group.                                                                                                                 |
+| `landing_page_daily`                           | The same sessions and measures, by the page each session began on and channel group. The 2,000 landing pages with the most sessions each day; the rest are one "(other)" row.                                                      |
+| `page_daily`                                   | Page views, events, key events and engagement time, by page and channel group. The 2,000 most viewed pages each day; the rest are one "(other)" row.                                                                               |
+| `events_daily`                                 | Every event by name and channel group: how many, how many were key events, and the sum of their `value` parameter.                                                                                                                 |
+| `items_daily`                                  | Per day, by product (item ID, name, brand and category): items viewed, added to cart, checked out and purchased, and item revenue. The 2,000 most viewed items each day; the rest are one "(other)" row.                           |
+| `users_daily`, `users_weekly`, `users_monthly` | GA4's users, total users and returning users for each whole day, ISO week (Monday to Sunday) and month, by channel group and for the whole property.                                                                               |
+
+Each stream from `key_events_daily` to `events_daily` splits the same sessions another way, and is
+read only when a report splits by what it holds, never added to the totals. Items are their own
+counts: GA4 can't split them by channel. Users are distinct people, so a week's users are fewer
+than its days' added up: Backcast stores GA4's own count for each day, week and month and never
+adds them up. The whole property's users are stored on their own, since one person can arrive
+through two channels. A page's or landing page's daily "(other)" row
+counts toward the totals but toward no page, so a list of pages adds up to a little less than the
+site.
+
+- **Metrics.** **Sessions**, **Page views**, **Organic sessions**, **Engaged sessions**, **Site
+  engagement rate** (engaged sessions over sessions, apart from social **Engagement rate**), **Key
+  events** (every key event, GA4's own total) and **Site revenue (GA4)** (GA4's total revenue,
+  never added into Shopify's **Revenue**), and **Leads** once you pick which key events count as
+  leads in the brand's settings.
+- **Funnel and engagement.** **New users**, **Events**, **Add to carts**, **Checkouts**, **Site
+  purchases (GA4)**, **Purchase revenue (GA4)** and **Event value (GA4)**, with **Bounce rate**
+  (sessions that weren't engaged, over sessions), **Average engagement time per session**, **Views
+  per session**, **Events per session**, **Add-to-cart rate**, **Checkout rate**, **Site conversion
+  rate (GA4)** (purchases over sessions), **Cart-to-purchase rate**, **Average purchase value
+  (GA4)**, **Revenue per session (GA4)** and **New user share of sessions**. Every rate is worked
+  out from the totals of the range, never averaged by day. GA4's purchases and revenue are never
+  added into Shopify's **Orders** or **Revenue**. Average engagement time is per session, not
+  GA4's per active user, so it's right over any range.
+- **Items and users.** **Items viewed**, **Items added to cart**, **Items checked out**, **Items
+  purchased**, **Item revenue (GA4)** and **Item view-to-purchase rate**, by item name, brand and
+  category. **Users**, **Total users** and **Returning users** for a whole day, Monday-to-Sunday
+  week or calendar month, by channel group: any other span, such as the last 30 days, shows no
+  value, because the same person on two days is one user.
+- **Breakdowns.** Every metric splits by channel group, source and medium, except **Leads**, which
+  splits by channel group only. Session metrics also split by GA4 campaign (with source, medium
+  and channel group), by device and new or returning, and by landing page; page views, events, key
+  events and engagement time by page; and events, key events and event value by event name.
+
+## History and syncing
+
+- **History.** A new connection loads the last year of every stream, newest first, a few months per
+  sync. A property connected before the funnel columns (new users, events, add-to-carts, checkouts,
+  purchases, purchase revenue and event value) were added loads its last year again once, so they
+  have history too.
+- **How often.** About once an hour.
+- **What each sync reads again.** GA4 keeps processing a day for a few days after it ends, so every
+  sync reads the last 7 days again. Users are read again for each day, week and month that overlaps
+  those 7 days, so the current week and month hold users so far until they end.
+- **Time zone and currency.** The property's own, as set in GA4's **Admin → Property details**. Each
+  of its days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and amounts
+  are converted to the brand's currency when Backcast reports. If someone changes the property's
+  time zone, syncing stops until you connect the property again (see
+  [Troubleshooting](#troubleshooting)), so days are never shifted.
+- **Quota.** A sync makes about 26 small report requests per property (12 of them for users, 4
+  each for the day, week and month), a few hundred of the property's 200,000 daily tokens. Each
+  report's cost is written to Backcast's sync log. GA4's quotas belong to the property, so other
+  tools reading it share them. When an hourly or daily quota runs out, the connection shows
+  **Waiting for quota** and resumes at the next hour, or after midnight Pacific time for a daily
+  one.
+- **Sampling and thresholding.** GA4 sometimes samples a big report, or withholds small rows to
+  protect privacy (thresholding). Backcast reads a sampled range again one day at a time, which
+  usually avoids it; anything still sampled or thresholded is loaded as GA4 sent it.
+
+## Before you start
+
+You need:
+
+- **A Google account with at least the Viewer role** on the GA4 property, or on its account. Use a
+  role that can see revenue: with **No Revenue Metrics**, revenue may be missing or zero.
+- **A Google client** whose Cloud project has the **Google Analytics Data API** and the **Google
+  Analytics Admin API** enabled, added to the workspace under **Apps**. See
+  [Set up a Google client](./google-client.mdx). The same client serves the other Google
+  connectors.
+
+## Set up the Google client
+
+Follow [Set up a Google client](./google-client.mdx). For GA4:
+
+1. In **APIs & Services → Library**, enable both the **Google Analytics Data API** (reports) and
+   the **Google Analytics Admin API** (the list of properties). Without the Admin API, Backcast
+   can't list properties, though you can still type a property ID.
+2. On the consent screen's **Data access**, add `https://www.googleapis.com/auth/analytics.readonly`
+   and `openid`.
+
+GA4 needs no further approval from Google beyond the consent screen.
+
+## Add the app in Backcast
+
+Add the Google client under **Apps → Google → Add a Google client**, as
+[Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
+serves every brand.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Google Analytics
+   4**.
+2. Choose one way in:
+   - **Use a saved login**: a login the workspace already made for this connector.
+   - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
+     read-only access to Google Analytics.
+   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+     with the `openid` and `analytics.readonly` scopes. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every GA4 property the Google account can view, by name and
+   property ID. Tick the brand's properties and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed
+   can be typed with **Type an account ID instead**: its property ID, such as `123456789`, from **Admin →
+   Property details** in GA4.
+
+Each property becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on GA4                                                                                                                         | What to do                                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed), or the login lacks the Analytics scope. | Sign in with Google again as the same account.                                                                    |
+| **Failing**, "The login no longer has access to this account." | The Google account lost its role on the property, or the property was deleted.                                                             | Give it the Viewer role again in GA4's **Admin → Property access management**.                                    |
+| "The platform refused the request."                            | The Analytics Data API isn't enabled in the client's project, or the property's time zone changed in GA4.                                  | Enable the API. After a time zone change, connect the property to the brand again: Backcast records the new zone. |
+| **Waiting for quota**                                          | The property's hourly or daily GA4 quota ran out. Other tools reading the same property share it.                                          | Nothing: syncing resumes after the reset.                                                                         |
+| The login lists no properties                                  | The Google Analytics Admin API is off in the client's project, or the Google account has no GA4 roles.                                     | Enable the Admin API, or type the property ID.                                                                    |
+
+## Limits
+
+- **GA4 only.** Universal Analytics properties are gone and can't be read.
+- **Users only for whole periods.** **Users**, **Total users** and **Returning users** have a value
+  only for a whole day, Monday-to-Sunday week or calendar month. GA4 estimates distinct users, so
+  returning users can come back above users on a day: Backcast caps them at users.
+- **Items have no channel.** GA4 can't split item counts by channel group, source or medium.
+- **2,000 a day.** Landing pages, pages and items keep their top 2,000 a day; the rest are one
+  "(other)" row.
+- **Revenue needs access.** For a Google account whose role has **No Revenue Metrics**, revenue
+  may be missing or zero. Connect through a role that can see revenue.
+- **No city.** Places stop at country and state or region.
+- **Estimates.** Sampled or thresholded reports, and GA4's users, are GA4's own estimates.
+
+## Privacy
+
+Backcast stores daily totals by channel group, source, medium, campaign, device category, new or
+returning, landing page and page, event name, and country and region (never city). GA4 reports no
+individual visitors, and Backcast reads no user or client IDs. Pages and landing pages are read
+without their query string or anything after `#`, which can carry an email address or a token:
+Backcast drops them before storing a path, and the warehouse refuses a path that has one. A
+part of the path that carries a token or a customer's id, such as a password reset link, an order
+status page or a checkout, is stored as `:id`, so those pages still group together. The
+refresh token and the client's secret are stored encrypted with the workspace's key and only ever
+sent to Google.

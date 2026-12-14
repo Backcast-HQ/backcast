@@ -1,8 +1,8 @@
 {
   "name": "@backcast/reporting",
-  "version": "0.5.0",
+  "version": "0.14.0",
   "private": true,
-  "description": "Report building blocks shared by dashboards and exports",
+  "description": "Report definitions, how their modules compile to semantic queries, and starter templates",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
@@ -10,5 +10,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/core": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

@@ -1,9 +1,17 @@
 // Sign-up and sign-in against a real database, connected as backcast_system the way the web app is.
 import { randomBytes } from "node:crypto";
+import { APIError } from "better-auth/api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { APP_ROLE, ensureRoles, hashInvitationToken, migrateUp, SYSTEM_ROLE } from "@backcast/db";
-import { createAuth, microsoftEmailVerified, socialSignUpAllowed } from "../src/index.ts";
+import { dropDatabase } from "@backcast/db/testing";
+import {
+  createAuth,
+  DISABLED_PATHS,
+  microsoftEmailVerified,
+  socialSignUpAllowed,
+} from "../src/index.ts";
+import { SIGNUP_SOURCE_COOKIE, signupSourceCookieValue } from "@backcast/core/signup-source";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -52,17 +60,31 @@ describe.runIf(adminUrl)("auth", () => {
   afterAll(async () => {
     await created?.close();
     await admin?.end();
-    const root = new pg.Client({ connectionString: adminUrl });
-    await root.connect();
-    await root.query(`drop database if exists ${name} with (force)`);
-    await root.end();
+    await dropDatabase(name);
   });
 
-  const signUp = (email: string, password = PASSWORD, invitationToken?: string) =>
+  const signUp = (
+    email: string,
+    password = PASSWORD,
+    invitationToken?: string,
+    headers?: Headers,
+  ) =>
     created.serializeSignUp(
-      () => created.auth.api.signUpEmail({ body: { email, password, name: "Owner" } }),
+      () =>
+        created.auth.api.signUpEmail({
+          body: { email, password, name: "Owner" },
+          ...(headers ? { headers } : {}),
+        }),
       invitationToken ? { invitationToken } : {},
     );
+
+  const storedSource = async (email: string) => {
+    const { rows } = await admin.query<{ source: unknown }>(
+      "select signup_source as source from users where email = $1",
+      [email],
+    );
+    return rows[0]?.source;
+  };
 
   it("lets the first person sign up, with the password hashed in accounts", async () => {
     const result = await signUp("Owner@Example.com");
@@ -80,6 +102,23 @@ describe.runIf(adminUrl)("auth", () => {
 
   it("turns everyone after the first away", async () => {
     await expect(signUp("second@example.com")).rejects.toMatchObject({ status: "FORBIDDEN" });
+    // Without email verification, the refusal is exactly what it was before verification existed:
+    // a 403 with this body, and no SIGN_UP_NOT_ALLOWED code.
+    const refusal = await signUp("second@example.com").catch((e: unknown) => e);
+    const before = new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
+    expect(refusal).toBeInstanceOf(APIError);
+    expect((refusal as APIError).statusCode).toBe(403);
+    expect((refusal as APIError).body).toEqual(before.body);
+    expect(JSON.stringify((refusal as APIError).body)).not.toContain("SIGN_UP_NOT_ALLOWED");
+    // And over HTTP, through the handler, the same status and body.
+    const response = await created.serializeSignUp(() =>
+      created.auth.api.signUpEmail({
+        body: { email: "second@example.com", password: PASSWORD, name: "Owner" },
+        asResponse: true,
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(before.body);
     const { rows } = await admin.query("select 1 from users where email = 'second@example.com'");
     expect(rows).toHaveLength(0);
   });
@@ -120,6 +159,50 @@ describe.runIf(adminUrl)("auth", () => {
     await expect(signUp("expired@example.com", PASSWORD, "token-expired")).rejects.toMatchObject({
       status: "FORBIDDEN",
     });
+  });
+
+  it("keeps a password sign-up's source from its cookie, and null without one", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a051";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Src', 'src')", [ws]);
+    for (const [email, token] of [
+      ["sourced@example.com", "token-sourced"],
+      ["unsourced@example.com", "token-unsourced"],
+    ] as const) {
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), $2, 'member', $3, now() + interval '7 days')`,
+        [ws, email, hashInvitationToken(token)],
+      );
+    }
+    const cookie = `other=1; ${SIGNUP_SOURCE_COOKIE}=${signupSourceCookieValue({
+      utm_source: "news",
+      utm_campaign: "spring",
+    })}`;
+    const response = await created.serializeSignUp(
+      () =>
+        created.auth.api.signUpEmail({
+          body: { email: "sourced@example.com", password: PASSWORD, name: "Sourced" },
+          headers: new Headers({ cookie }),
+          returnHeaders: true,
+        }),
+      { invitationToken: "token-sourced" },
+    );
+    expect(await storedSource("sourced@example.com")).toEqual({
+      utm_source: "news",
+      utm_campaign: "spring",
+    });
+    // The cookie is spent: the answer clears it.
+    expect(response.headers.getSetCookie().join("\n")).toMatch(
+      new RegExp(`${SIGNUP_SOURCE_COOKIE}=;[^\\n]*Max-Age=0`, "i"),
+    );
+
+    await signUp(
+      "unsourced@example.com",
+      PASSWORD,
+      "token-unsourced",
+      new Headers({ cookie: "other=1" }),
+    );
+    expect(await storedSource("unsourced@example.com")).toBeNull();
   });
 
   it("lets Google or Microsoft make an account only for an invited address they vouch for", async () => {
@@ -174,7 +257,10 @@ describe.runIf(adminUrl)("auth", () => {
         .join(".") + ".";
 
     /** Starts Continue with Google, then comes back from Google as `profile`. */
-    async function signInAs(profile: { sub: string; email: string; email_verified: boolean }) {
+    async function signInAs(
+      profile: { sub: string; email: string; email_verified: boolean },
+      extraCookie?: string,
+    ) {
       const start = await google.auth.handler(
         new Request(`${BASE}/api/auth/sign-in/social`, {
           method: "POST",
@@ -188,10 +274,10 @@ describe.runIf(adminUrl)("auth", () => {
       );
       const { url } = (await start.json()) as { url: string };
       const state = new URL(url).searchParams.get("state") ?? "";
-      const cookie = start.headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
+      const cookie = [
+        ...start.headers.getSetCookie().map((c) => c.split(";")[0]),
+        ...(extraCookie ? [extraCookie] : []),
+      ].join("; ");
       const realFetch = globalThis.fetch;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         const target = input instanceof Request ? input.url : String(input);
@@ -210,7 +296,11 @@ describe.runIf(adminUrl)("auth", () => {
             headers: { cookie },
           }),
         );
-        return { status: back.status, location: back.headers.get("location") ?? "" };
+        return {
+          status: back.status,
+          location: back.headers.get("location") ?? "",
+          setCookies: back.headers.getSetCookie(),
+        };
       } finally {
         vi.restoreAllMocks();
       }
@@ -256,6 +346,8 @@ describe.runIf(adminUrl)("auth", () => {
       );
       const profile = { sub: "g-new", email: "googler@example.com", email_verified: true };
       expect((await signInAs(profile)).location).toBe("/w/home");
+      // No sign-up page cookie came along: nothing recorded.
+      expect(await storedSource("googler@example.com")).toBeNull();
       const { rows } = await admin.query<{ access_token: string | null; id_token: string | null }>(
         `select a.access_token, a.id_token from accounts a join users u on u.id = a.user_id
          where u.email = 'googler@example.com' and a.provider_id = 'google'`,
@@ -270,6 +362,37 @@ describe.runIf(adminUrl)("auth", () => {
          where u.email = 'googler@example.com'`,
       );
       expect(again.rows.map((r) => r.id_token)).toEqual([null]);
+    });
+
+    it("carries the sign-up page's source through Google's round trip", async () => {
+      const ws = "00000000-0000-4000-8000-00000000a0c5";
+      await admin.query("insert into workspaces (id, name, slug) values ($1, 'GS', 'g-source')", [
+        ws,
+      ]);
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), 'g-sourced@example.com', 'member', md5('s') || md5('t'),
+                 now() + interval '1 day')`,
+        [ws],
+      );
+      const profile = { sub: "g-sourced", email: "g-sourced@example.com", email_verified: true };
+      const source = signupSourceCookieValue({ utm_source: "x", utm_medium: "cpc" });
+      const back = await signInAs(profile, `${SIGNUP_SOURCE_COOKIE}=${encodeURIComponent(source)}`);
+      expect(back.location).toBe("/w/home");
+      expect(await storedSource("g-sourced@example.com")).toEqual({
+        utm_source: "x",
+        utm_medium: "cpc",
+      });
+      expect(back.setCookies.join("\n")).toMatch(
+        new RegExp(`${SIGNUP_SOURCE_COOKIE}=;[^\\n]*Max-Age=0`, "i"),
+      );
+      // Signing in again later changes nothing, whatever cookie it brings: the first touch stays.
+      const again = signupSourceCookieValue({ utm_source: "later" });
+      await signInAs(profile, `${SIGNUP_SOURCE_COOKIE}=${again}`);
+      expect(await storedSource("g-sourced@example.com")).toEqual({
+        utm_source: "x",
+        utm_medium: "cpc",
+      });
     });
 
     it("makes no account from Google when the install sets its own sign-up rule", async () => {
@@ -330,6 +453,90 @@ describe.runIf(adminUrl)("auth", () => {
         /^http:\/\/localhost:3000\/sign-in\?error=/,
       );
     });
+  });
+
+  describe("one sign-in across workspace subdomains", () => {
+    // The shared host signs in; each workspace has its own subdomain under the same domain.
+    const SHARED = "http://app.backcast.test:3461";
+    const ACME = "http://acme.backcast.test:3461";
+    let shared: ReturnType<typeof createAuth>;
+    beforeAll(() => {
+      shared = createAuth({
+        systemDatabaseUrl: withRole(dbUrl, SYSTEM_ROLE, SYSTEM_PASSWORD),
+        secret: randomBytes(32).toString("hex"),
+        baseURL: SHARED,
+        cookieDomain: "backcast.test",
+        cookiePrefix: "backcast-shared",
+        trustedOrigins: ["http://*.backcast.test:3461"],
+        allowSocialSignUp: async () => true,
+        socialProviders: { google: { clientId: "test-client", clientSecret: "test-secret" } },
+      });
+    });
+    afterAll(async () => {
+      vi.restoreAllMocks();
+      await shared?.close();
+    });
+
+    const startGoogle = (callbackURL: string) =>
+      shared.auth.handler(
+        new Request(`${SHARED}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: SHARED },
+          body: JSON.stringify({ provider: "google", callbackURL, errorCallbackURL: "/sign-in" }),
+        }),
+      );
+
+    it("returns Google sign-in to the workspace it started from, signed in on every subdomain", async () => {
+      const start = await startGoogle(`${ACME}/b/1`);
+      expect(start.status).toBe(200);
+      const { url } = (await start.json()) as { url: string };
+      const state = new URL(url).searchParams.get("state") ?? "";
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const target = input instanceof Request ? input.url : String(input);
+        if (!target.startsWith("https://oauth2.googleapis.com/token"))
+          return realFetch(input, init);
+        const claims = {
+          iss: "https://accounts.google.com",
+          aud: "test-client",
+          sub: "g-subdomains",
+          email: "subdomains@example.com",
+          email_verified: true,
+        };
+        const token =
+          [{ alg: "none", typ: "JWT" }, claims]
+            .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+            .join(".") + ".";
+        return Response.json({
+          access_token: "google-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          id_token: token,
+        });
+      });
+      try {
+        const back = await shared.auth.handler(
+          new Request(`${SHARED}/api/auth/callback/google?code=c&state=${state}`, {
+            headers: { cookie },
+          }),
+        );
+        expect(back.headers.get("location")).toBe(`${ACME}/b/1`);
+        const session = back.headers
+          .getSetCookie()
+          .find((c) => c.startsWith("backcast-shared.session_token="));
+        // On the parent domain, so the workspace's host gets it too.
+        expect(session).toMatch(/Domain=backcast\.test/i);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    // Better Auth skips its origin checks under test (NODE_ENV=test). The guard on a return
+    // target is the web app's safeNext, tested there and in the subdomain browser checks.
   });
 
   it("signs in with the right password only, and resolves the session from its cookie", async () => {
@@ -421,6 +628,30 @@ describe.runIf(adminUrl)("auth", () => {
 
     const signOut = await post("/sign-out", {}, cookie);
     expect(signOut.status).not.toBe(404);
+  });
+
+  // A contract (docs: develop/plugins): a host's own pages on the shared host call this with the
+  // browser's cookie to learn who is signed in. Keep it enabled, and keep these fields.
+  it("serves GET /api/auth/get-session with the user's id and email, and null signed out", async () => {
+    expect(DISABLED_PATHS).not.toContain("/get-session");
+    const signedIn = await created.auth.api.signInEmail({
+      body: { email: "owner@example.com", password: PASSWORD },
+      asResponse: true,
+    });
+    const cookie = signedIn.headers.get("set-cookie")?.split(";")[0] ?? "";
+    const get = (headers: Record<string, string>) =>
+      created.auth.handler(
+        new Request("http://localhost:3000/api/auth/get-session", { method: "GET", headers }),
+      );
+    const res = await get({ cookie });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { user: Record<string, unknown>; session: unknown };
+    expect(body.user.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.user.email).toBe("owner@example.com");
+    expect(body.session).toBeTruthy();
+    const out = await get({});
+    expect(out.status).toBe(200);
+    expect(await out.json()).toBeNull();
   });
 
   it("trusts a Microsoft email only when Microsoft verified its domain (xms_edov)", () => {

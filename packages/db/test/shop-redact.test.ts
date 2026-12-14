@@ -27,7 +27,7 @@ const B = randomUUID();
 const SHOP = "gone-store.myshopify.com";
 const OTHER = "staying-store.myshopify.com";
 const APP = "our-app-client-id";
-const LIVE = "token-shopify-still-honours";
+const LIVE = "token-shopify-still-honors";
 
 describe.runIf(adminUrl)("redacting a Shopify store", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -43,7 +43,7 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
     customLoginA: randomUUID(), // a pasted custom-app token for SHOP
     otherLoginA: randomUUID(), // our app, OTHER
     oldAppA: randomUUID(), // SHOP, granted to another app: kept and reported
-    liveA: randomUUID(), // our app, SHOP, but Shopify still honours its token: kept and reported
+    liveA: randomUUID(), // our app, SHOP, but Shopify still honors its token: kept and reported
     pendingA: randomUUID(), // our app, SHOP, signed in but never connected
     legacyA: randomUUID(), // SHOP, signed in before apps were recorded: ours once Shopify refuses it
     legacyConnA: randomUUID(), // the connection only it serves
@@ -361,5 +361,41 @@ describe.runIf(adminUrl)("redacting a Shopify store", () => {
       shared: 0,
       changed: 0,
     });
+  });
+
+  it("erases a removed connection to the store whose purge hasn't finished", async () => {
+    const brandId = randomUUID();
+    const [removed, otherStore] = [randomUUID(), randomUUID()];
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(brands).values({
+        workspaceId: A,
+        id: brandId,
+        name: "removed brand",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      for (const [id, shop] of [
+        [removed, SHOP],
+        [otherStore, OTHER],
+      ] as const) {
+        await tx.insert(connections).values({
+          workspaceId: A,
+          id,
+          brandId,
+          provider: "shopify",
+          externalAccountId: shop,
+          name: shop,
+          enabled: false,
+          inReports: false,
+          removedAt: new Date(),
+        });
+      }
+    });
+    expect(await redact(A)).toMatchObject({ connections: 1, loose: 1 });
+    const left = await conn.tenant.withWorkspace(A, (tx) =>
+      tx.select({ id: connections.id }).from(connections).where(eq(connections.brandId, brandId)),
+    );
+    // Another store's removed connection waits for its own purge.
+    expect(left.map((c) => c.id)).toEqual([otherStore]);
   });
 });

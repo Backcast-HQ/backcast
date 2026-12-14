@@ -7,30 +7,217 @@ import {
 } from "../groups.ts";
 import type { WhDailyTable, LoadWhOptions, WhMapping } from "../wh.ts";
 import { loadWh } from "../wh.ts";
-import { ga4KeyEvents, ga4Sessions } from "./ga4.ts";
-import { googleCampaignPerformance, googleConversionActions } from "./google-ads.ts";
+import {
+  ga4Campaigns,
+  ga4Devices,
+  ga4Events,
+  ga4Geo,
+  ga4Items,
+  ga4KeyEvents,
+  ga4LandingPages,
+  ga4Pages,
+  ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
+} from "./ga4.ts";
+import {
+  googleAdGroups,
+  googleAds,
+  googleCampaignPerformance,
+  googleConversionActions,
+  googleDevices,
+  googleAdGroupActions,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
+  googleReachMonthly,
+  googleReachWeekly,
+} from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
-import { metaCampaignActions, metaCampaignInsights } from "./meta-ads.ts";
+import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
+import {
+  youtubeChannelDaily,
+  youtubeChannelSnapshot,
+  youtubeTrafficDaily,
+  youtubeVideoDaily,
+} from "./youtube.ts";
+import {
+  metaAdActions,
+  metaAds,
+  metaAdSets,
+  metaCampaignActions,
+  metaCampaignInsights,
+  metaDeviceActions,
+  metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
+} from "./meta-ads.ts";
+import { sheetsTableDaily } from "./sheets.ts";
+import {
+  choozleAdGroupActions,
+  choozleAdGroups,
+  choozleCampaignActions,
+  choozleCampaignReport,
+} from "./choozle.ts";
+import {
+  linkedinCampaignActions,
+  linkedinCampaignReport,
+  linkedinCreativeActions,
+  linkedinCreativeReport,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
+} from "./linkedin-ads.ts";
+import {
+  tiktokAdActions,
+  tiktokAdGroups,
+  tiktokAds,
+  tiktokCampaignActions,
+  tiktokCampaignReport,
+  tiktokReachMonthly,
+  tiktokReachWeekly,
+} from "./tiktok-ads.ts";
+export { csvTableDaily } from "./csv.ts";
+import { csvTableDaily } from "./csv.ts";
 
-export { ga4KeyEvents, ga4Sessions, keyEventsDaily, sessionsByChannelDaily } from "./ga4.ts";
+export {
+  CUSTOM_METRIC_MAX,
+  customMetricKeys,
+  customMetricSlug,
+  sheetsTableDaily,
+  tableDaily,
+} from "./sheets.ts";
+
+export {
+  campaignDaily,
+  deviceDaily,
+  eventsDaily,
+  ga4Campaigns,
+  ga4Devices,
+  ga4Events,
+  ga4Geo,
+  ga4Items,
+  ga4KeyEvents,
+  ga4LandingPages,
+  ga4Pages,
+  ga4Sessions,
+  ga4UsersDaily,
+  ga4UsersMonthly,
+  ga4UsersWeekly,
+  geoDaily,
+  itemsDaily,
+  keyEventsDaily,
+  landingPageDaily,
+  pageDaily,
+  sessionsByChannelDaily,
+  usersByPeriod,
+} from "./ga4.ts";
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+export { contactsDaily, dealRecord, hubspotContacts, hubspotDeals } from "./hubspot.ts";
 export {
+  adDailyRow,
+  adGroupDailyRow,
   campaignPerformanceDaily,
   conversionActionDaily,
+  adGroupActionDailyRow,
+  deviceDailyRow,
+  googleAdGroupActions,
+  googleAdGroups,
+  googleAds,
   googleCampaignPerformance,
   googleConversionActions,
+  googleDevices,
+  googleKeywords,
+  googleSearchShare,
+  googleSearchTerms,
+  keywordDailyRow,
+  searchShareDailyRow,
+  searchTermDailyRow,
+  googleReachMonthly,
+  googleReachWeekly,
 } from "./google-ads.ts";
 export {
+  merchantPerformance,
+  merchantProductsDaily,
+  merchantPerformanceRow,
+  merchantProductRow,
+} from "./merchant-center.ts";
+export {
+  channelDaily,
+  channelSnapshot,
+  trafficDaily,
+  videoDaily,
+  youtubeChannelDaily,
+  youtubeChannelSnapshot,
+  youtubeTrafficDaily,
+  youtubeVideoDaily,
+} from "./youtube.ts";
+export {
+  adActionsDaily,
+  adInsightsDaily,
+  adSetInsightsDaily,
   campaignActionsDaily,
   campaignInsightsDaily,
+  deviceActionsDaily,
+  deviceInsightsDaily,
   metaActionCategory,
+  metaAdActions,
+  metaAds,
+  metaAdSets,
   metaCampaignActions,
   metaCampaignInsights,
+  metaDeviceActions,
+  metaDevices,
+  metaReachMonthly,
+  metaReachWeekly,
 } from "./meta-ads.ts";
+export {
+  choozleActionCategory,
+  choozleActionName,
+  choozleAdGroupActions,
+  choozleAdGroupActionsDaily,
+  choozleAdGroupReportDaily,
+  choozleAdGroups,
+  choozleCampaignActions,
+  choozleCampaignActionsDaily,
+  choozleCampaignReport,
+  choozleCampaignReportDaily,
+} from "./choozle.ts";
+export {
+  linkedinActionCategory,
+  linkedinActionName,
+  linkedinCampaignActions,
+  linkedinCampaignActionsDaily,
+  linkedinCampaignReport,
+  linkedinCampaignReportDaily,
+  linkedinCreativeActions,
+  linkedinCreativeActionsDaily,
+  linkedinCreativeReport,
+  linkedinCreativeReportDaily,
+  linkedinReachMonthly,
+  linkedinReachWeekly,
+} from "./linkedin-ads.ts";
+export {
+  tiktokActionCategory,
+  tiktokActionName,
+  tiktokAdActions,
+  tiktokAdActionsDaily,
+  tiktokAdGroupReportDaily,
+  tiktokAdGroups,
+  tiktokAdReportDaily,
+  tiktokAds,
+  tiktokCampaignActions,
+  tiktokCampaignActionsDaily,
+  tiktokCampaignReport,
+  tiktokCampaignReportDaily,
+  tiktokReachMonthly,
+  tiktokReachWeekly,
+} from "./tiktok-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -41,6 +228,8 @@ interface WindowEntry {
   provider: string;
   stream: string;
   table: WhDailyTable;
+  /** A period table's period: its streams share the table, one per period. */
+  period?: "week" | "month" | undefined;
   load: WindowLoader;
 }
 
@@ -51,22 +240,77 @@ function entry<Payload, Table extends WhDailyTable>(
     provider: mapping.provider,
     stream: mapping.stream,
     table: mapping.table,
+    period: mapping.period,
     load: (opts) => loadWh({ ...opts, mapping }),
   };
 }
+
+export { reachMapping, reachPeriodRow } from "./reach.ts";
 
 /** The window mappings, checked together: one stream per provider and table. */
 export const windowMappings: readonly WindowEntry[] = [
   entry(googleCampaignPerformance),
   entry(googleConversionActions),
+  entry(googleAdGroups),
+  entry(googleAds),
+  entry(googleDevices),
+  entry(googleKeywords),
+  entry(googleSearchTerms),
+  entry(googleAdGroupActions),
+  entry(googleSearchShare),
+  entry(googleReachWeekly),
+  entry(googleReachMonthly),
   entry(metaCampaignInsights),
   entry(metaCampaignActions),
+  entry(metaAdSets),
+  entry(metaAds),
+  entry(metaDevices),
+  entry(metaAdActions),
+  entry(metaDeviceActions),
+  entry(metaReachWeekly),
+  entry(metaReachMonthly),
+  entry(tiktokCampaignReport),
+  entry(tiktokCampaignActions),
+  entry(tiktokAdGroups),
+  entry(tiktokAds),
+  entry(tiktokAdActions),
+  entry(tiktokReachWeekly),
+  entry(tiktokReachMonthly),
+  entry(linkedinCampaignReport),
+  entry(linkedinCampaignActions),
+  entry(linkedinCreativeReport),
+  entry(linkedinCreativeActions),
+  entry(linkedinReachWeekly),
+  entry(linkedinReachMonthly),
+  entry(choozleCampaignReport),
+  entry(choozleCampaignActions),
+  entry(choozleAdGroups),
+  entry(choozleAdGroupActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
+  entry(ga4Geo),
+  entry(ga4Campaigns),
+  entry(ga4Devices),
+  entry(ga4LandingPages),
+  entry(ga4Pages),
+  entry(ga4Events),
+  entry(ga4Items),
+  entry(ga4UsersDaily),
+  entry(ga4UsersWeekly),
+  entry(ga4UsersMonthly),
   entry(gscDevices),
   entry(gscQueries),
   entry(klaviyoCampaigns),
   entry(klaviyoFlows),
+  entry(merchantPerformance),
+  entry(merchantProductsDaily),
+  entry(youtubeChannelDaily),
+  entry(youtubeVideoDaily),
+  entry(youtubeTrafficDaily),
+  entry(youtubeChannelSnapshot),
+  entry(hubspotContacts),
+  entry(sheetsTableDaily),
+  entry(csvTableDaily),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */
@@ -101,6 +345,7 @@ function groupEntry<Payload, Table extends WhGroupTable>(
 export const groupMappings: readonly GroupEntry[] = [
   groupEntry(shopifySaleLines),
   groupEntry(shopifyOrderRows),
+  groupEntry(hubspotDeals),
 ];
 
 /** The loader for a provider's group-restated stream, if it has one. */
@@ -113,4 +358,5 @@ export const allMappings: readonly {
   provider: string;
   stream: string;
   table: WhDailyTable | WhGroupTable;
+  period?: "week" | "month" | undefined;
 }[] = [...windowMappings, ...groupMappings];

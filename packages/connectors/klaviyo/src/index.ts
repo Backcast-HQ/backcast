@@ -17,6 +17,7 @@ import {
   klaviyoCredentials,
   klaviyoJson,
   klaviyoPages,
+  refreshKlaviyo,
   REVISION,
   type KlaviyoCredentials,
 } from "./api.ts";
@@ -30,7 +31,7 @@ import {
   type Measures,
 } from "./reports.ts";
 
-export { classifyKlaviyoError } from "./api.ts";
+export { classifyKlaviyoError, refreshKlaviyo, TOKEN_URL } from "./api.ts";
 export {
   addDecimal,
   channelOf,
@@ -120,16 +121,48 @@ async function configuredAccount(ctx: Ctx): Promise<AccountInfo & { currency: st
   return { ...a, currency: a.currency };
 }
 
+/** One of the account's metrics, as a person picks the conversion metric from them. */
+export interface KlaviyoMetric {
+  id: string;
+  /** As Klaviyo names it: data, never markup or instructions. */
+  name: string;
+  /** Where it comes from (Shopify, Klaviyo, an API), when Klaviyo says. */
+  source: string | null;
+}
+
+const metricAttributes = z.object({
+  name: z.string().catch(""),
+  integration: z.object({ name: z.string() }).nullish().catch(null),
+});
+
+/**
+ * Every metric the key's account has, by name, for a person to pick the one reports count as a
+ * conversion. Reaches the account through its key alone, as `listAccounts` does.
+ */
+export async function listKlaviyoMetrics(
+  ctx: Pick<ConnectorContext<unknown, KlaviyoCredentials>, "credentials" | "http" | "signal">,
+): Promise<KlaviyoMetric[]> {
+  const metrics = await klaviyoPages(ctx, `${API}/metrics/`, "Klaviyo metrics");
+  return metrics
+    .map((m) => {
+      const a = metricAttributes.parse(m.attributes);
+      return { id: m.id, name: a.name || m.id, source: a.integration?.name ?? null };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name, "en") || x.id.localeCompare(y.id));
+}
+
+/** The metric reports count by default: the account's "Placed Order", if it has one. */
+export function defaultConversionMetric(metrics: readonly KlaviyoMetric[]): KlaviyoMetric | null {
+  return metrics.find((m) => m.name.toLowerCase() === "placed order") ?? null;
+}
+
 /** Reports require a conversion metric even when no conversion statistic is asked for. */
 async function conversionMetric(ctx: Ctx): Promise<string> {
   if (ctx.config.conversionMetricId) return ctx.config.conversionMetricId;
-  const metrics = await klaviyoPages(ctx, `${API}/metrics/`, "Klaviyo metrics");
-  const placedOrder = metrics.find(
-    (m) => String(m.attributes.name).toLowerCase() === "placed order",
-  );
+  const placedOrder = defaultConversionMetric(await listKlaviyoMetrics(ctx));
   if (!placedOrder) {
     throw new PermanentError(
-      'Klaviyo has no "Placed Order" metric; set conversionMetricId in the config',
+      'Klaviyo has no "Placed Order" metric: choose the conversion metric in the connection\'s settings',
     );
   }
   return placedOrder.id;
@@ -281,6 +314,8 @@ export const connector = defineConnector<Config, KlaviyoCredentials>({
   },
   configSchema: config,
   credentialsSchema: klaviyoCredentials,
+  // A private API key never expires; an OAuth app's access token lasts an hour.
+  refresh: (ctx) => refreshKlaviyo(ctx),
   // The reporting endpoints allow one request a second, two a minute and 225 a day per account.
   rateLimit: { concurrency: 1, sharedBy: "account" },
 
@@ -291,7 +326,7 @@ export const connector = defineConnector<Config, KlaviyoCredentials>({
 
   describeAccount: (ctx) => theAccount(ctx),
 
-  // A key reaches exactly one account.
+  // A key, or an app's install, reaches exactly one account.
   listAccounts: async (ctx) => [await theAccount(ctx)],
 
   streams: [

@@ -1,4 +1,5 @@
-// The registry runs every connector whose streams the warehouse can load, and nothing else.
+// The registry runs every connector whose streams the warehouse can load, and the raw-only ones.
+import { createHmac } from "node:crypto";
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import { orderRowOf } from "@backcast/connector-shopify";
@@ -7,7 +8,22 @@ import { connectors } from "../src/connectors.ts";
 describe("the connector registry", () => {
   it("lists each mapped provider under its own id", () => {
     expect([...connectors.keys()].sort()).toEqual(
-      ["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "shopify"].sort(),
+      [
+        "choozle",
+        "csv",
+        "ga4",
+        "google-ads",
+        "gsc",
+        "hubspot",
+        "klaviyo",
+        "linkedin-ads",
+        "merchant-center",
+        "meta-ads",
+        "sheets",
+        "shopify",
+        "tiktok-ads",
+        "youtube",
+      ].sort(),
     );
     for (const [id, connector] of connectors) expect(connector.id).toBe(id);
   });
@@ -43,9 +59,15 @@ describe("the connector registry", () => {
         cancelledAt: null,
         sourceName: "web",
         currencyCode: "USD",
+        customer: { id: "gid://shopify/Customer/1" },
       },
       "America/Denver",
+      (id) => createHmac("sha256", "test").update(id).digest("hex"),
     );
-    expect(mappings.orderRow.parse(row)).toMatchObject({ orderId: "gid://shopify/Order/1" });
+    // The pseudonym the connector lands is one the warehouse takes.
+    expect(mappings.orderRow.parse(row)).toMatchObject({
+      orderId: "gid://shopify/Order/1",
+      customerKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
   });
 });

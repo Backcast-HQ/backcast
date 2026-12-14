@@ -91,7 +91,9 @@ export async function listEngagements(
       startsOn: engagements.startsOn,
       endsOn: engagements.endsOn,
       status: engagements.status,
-      efforts: sql<number>`(select count(*)::int from ${efforts} e where e.workspace_id = ${engagements.workspaceId} and e.engagement_id = ${engagements.id} and e.status = 'active')`,
+      // Qualified by hand: Drizzle writes a column of the only table in the query without its table,
+      // which inside the subquery would name the effort's own column.
+      efforts: sql<number>`(select count(*)::int from ${efforts} e where e.workspace_id = ${engagements}.workspace_id and e.engagement_id = ${engagements}.id and e.status = 'active')`,
     })
     .from(engagements)
     .where(
@@ -176,6 +178,8 @@ export interface EffortFilter {
   /** Efforts running at any time in this range, inclusive. */
   activeFrom?: string;
   activeTo?: string;
+  /** Only these efforts. */
+  ids?: readonly string[];
   limit?: number;
 }
 
@@ -214,6 +218,7 @@ export async function listEfforts(
             ? eq(efforts.engagementId, filter.engagementId)
             : undefined,
         filter.channel ? eq(efforts.channel, filter.channel) : undefined,
+        filter.ids ? inArray(efforts.id, [...filter.ids]) : undefined,
         filter.activeTo
           ? or(isNull(efforts.startsOn), lte(efforts.startsOn, filter.activeTo))
           : undefined,

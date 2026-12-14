@@ -5,18 +5,79 @@ import type { Instrumentation } from "next";
 
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { errorReportingOptions } = await import("@backcast/core");
+  const { errorReportingOptions, retentionSettings, retentionWarnings } =
+    await import("@backcast/core");
   const options = errorReportingOptions();
-  if (!options) return;
-  const Sentry = await import("@sentry/node");
-  Sentry.init(options);
+  const Sentry = options ? await import("@sentry/node") : undefined;
+  if (options) Sentry?.init(options);
+  // Two plugins setting the same host service is a build mistake, and a workspace domain that
+  // can't work a setup one: refuse to start, not to serve.
+  const { hostServices } = await import("./lib/plugins.ts");
+  const { checkServerHostname, workspaceDomain } = await import("./lib/workspace-hosts.ts");
+  const { emailVerificationOn } = await import("./lib/email-verification.ts");
+  try {
+    hostServices();
+    // A workspace domain that can't work (see lib/workspace-hosts.ts) stops startup too.
+    workspaceDomain();
+    checkServerHostname();
+    // So does email verification without email, which would lock out every new account.
+    emailVerificationOn(process.env);
+    // And a data retention setting under 13 months (ADR 0025); one too short for year over year
+    // only warns.
+    for (const warning of retentionWarnings(retentionSettings(process.env))) {
+      console.warn(warning);
+    }
+  } catch (error) {
+    Sentry?.captureException(error);
+    await Sentry?.flush(2000);
+    // Next logs a throw from here but keeps the server up, failing every request: exit instead.
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+    return;
+  }
+  // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a
+  // time. A plugin's failure is logged; the app carries on.
+  const { plugins } = await import("@backcast/plugins");
+  const { startPlugins } = await import("@backcast/plugin-api");
+  const { templateReportServices, workspaceDeletionServices } = await import("@backcast/db");
+  const { getDb, getSystemDb } = await import("./lib/db.ts");
+  const { operateAsServices } = await import("./lib/operate-as-service.ts");
+  startPlugins(
+    plugins,
+    (plugin) => ({
+      reports: templateReportServices(getDb().tenant, plugin.name),
+      // Sessions as a member (ADR 0030): only a plugin can start one.
+      sessions: operateAsServices(plugin.name),
+      // Support actions for a host's staff, loaded on first use: they need the auth server.
+      support: {
+        resendVerification: async (userId) =>
+          (await import("./lib/support-services.ts")).resendVerification(userId),
+        resendInvitation: async (workspaceId, invitationId) =>
+          (await import("./lib/support-services.ts")).resendInvitation(workspaceId, invitationId),
+      },
+      // Deleting a workspace for the host (ADR 0039), as backcast_system.
+      workspaces: workspaceDeletionServices(() =>
+        process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined,
+      ),
+    }),
+    (plugin, error) => {
+      Sentry?.captureException(error);
+      console.error(`The plugin ${plugin.name} failed to start:`, error);
+    },
+  );
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.SENTRY_DSN) return;
   const Sentry = await import("@sentry/node");
+  const { redactText } = await import("@backcast/core");
   Sentry.captureException(error, {
-    // Path and method only: headers can carry cookies and tokens.
-    extra: { method: request.method, path: request.path.split("?")[0], ...context },
+    // Path and method only: headers can carry cookies and tokens. A share link's path is its token,
+    // so it's scrubbed too (and the event again, before it's sent).
+    extra: {
+      method: request.method,
+      path: redactText(request.path.split("?")[0] ?? ""),
+      ...context,
+    },
   });
 };

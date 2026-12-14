@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { fixtureGoals, resetFixtureGoals } from "./goal-fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { appMenu, expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // The demo brand's efforts: its Google and Meta campaigns, Klaviyo campaigns and flows, which the
 // demo load discovered, all unassigned. The change tests work on fixture efforts of their own.
@@ -20,18 +20,22 @@ test.afterAll(async ({ request: _ }, info) => {
   await resetFixtureGoals(info.project.name);
 });
 
-test("the brand's tabs open its efforts", async ({ page }) => {
+test("the brand's menu opens its efforts", async ({ page }) => {
   await page.goto(OVERVIEW);
-  const tabs = page.getByRole("navigation", { name: "Brand" });
-  await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute(
+  const menu = await appMenu(page);
+  await expect(menu.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await tabs.getByRole("link", { name: "Efforts" }).click();
+  await menu.getByRole("link", { name: "Efforts", exact: true }).click();
   // The first visit compiles the route on the dev server; the config's expect timeout covers it.
   await expect(page).toHaveURL(new RegExp(`${EFFORTS}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Efforts" })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: "Efforts" })).toHaveAttribute("aria-current", "page");
+  const after = await appMenu(page);
+  await expect(after.getByRole("link", { name: "Efforts", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -83,7 +87,7 @@ test("an admin restores, assigns, edits and archives efforts", async ({ page }, 
   await page.goto(`${EFFORTS}?engagement=all&channel=other&status=archived`);
   await row(page, a.name).getByRole("checkbox").check();
   await page.getByRole("button", { name: "Restore" }).click();
-  await expect(status).toContainText("Restored 1 effort.");
+  await expect(toast(page)).toHaveText("Restored 1 effort.");
 
   // Assign it to the fixture engagement, once one is picked.
   await page.goto(`${EFFORTS}?engagement=unassigned&channel=other`);
@@ -94,7 +98,7 @@ test("an admin restores, assigns, edits and archives efforts", async ({ page }, 
   await expect(row(page, a.name).getByRole("checkbox")).toBeChecked();
   await page.getByLabel("Assign the ticked efforts to").selectOption(f.engagement.id);
   await page.getByRole("button", { name: "Assign", exact: true }).click();
-  await expect(status).toContainText(`Assigned 1 effort to ${f.engagement.name}.`);
+  await expect(toast(page)).toHaveText(`Assigned 1 effort to ${f.engagement.name}.`);
   await page.goto(`${EFFORTS}?engagement=${f.engagement.id}`);
   await expect(row(page, a.name)).toContainText(f.engagement.name);
 
@@ -108,12 +112,15 @@ test("an admin restores, assigns, edits and archives efforts", async ({ page }, 
   await expect(target.getByRole("alert")).toHaveText("The end date is before the start date.");
   await target.getByLabel("Ends").fill("2026-11-25");
   await target.getByRole("button", { name: "Save" }).click();
+  // Saved: a toast says so, and the edit closes.
+  await expect(toast(page)).toHaveText("Saved.");
+  await expect(row(page, renamed).getByRole("textbox", { name: "Name" })).toBeHidden();
   await expect(row(page, renamed)).toContainText(/Nov 2\s–\s25, 2026/);
 
   // Archive it.
   await row(page, renamed).getByRole("checkbox").check();
   await page.getByRole("button", { name: "Archive" }).click();
-  await expect(status).toContainText("Archived 1 effort.");
+  await expect(toast(page)).toHaveText("Archived 1 effort.");
   await page.goto(`${EFFORTS}?engagement=${f.engagement.id}`);
   await expect(row(page, renamed)).toHaveCount(0);
 });

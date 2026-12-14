@@ -8,10 +8,13 @@ import {
   connect,
   connectionLogins,
   connections,
+  getConnectionSettings,
   getLogin,
   listBrandConnections,
+  listWorkspaceConnections,
   logins,
   saveConnection,
+  setConnectionConfig,
   setConnectionSwitches,
   syncState,
   workspaces,
@@ -118,6 +121,8 @@ describe.runIf(adminUrl)("brand connections", () => {
           stream: "ad_group_performance_daily",
           status: "failing",
           consecutiveFailures: 3,
+          lastError: "access_denied",
+          lastErrorAt: new Date("2026-12-01T07:00:00Z"),
         },
       ]);
     });
@@ -174,6 +179,8 @@ describe.runIf(adminUrl)("brand connections", () => {
         lastSuccessAt: null,
         completeThrough: null,
         consecutiveFailures: 3,
+        lastError: "access_denied",
+        lastErrorAt: "2026-12-01T07:00:00.000Z",
       },
       {
         stream: "campaign_performance_daily",
@@ -181,9 +188,42 @@ describe.runIf(adminUrl)("brand connections", () => {
         lastSuccessAt: "2026-12-01T06:00:00.000Z",
         completeThrough: "2026-11-30",
         consecutiveFailures: 0,
+        lastError: null,
+        lastErrorAt: null,
       },
     ]);
     expect(shop).toMatchObject({ logins: { linked: 0, ok: 0, ready: 0 }, streams: [] });
+  });
+
+  it("lists every connection in the workspace, across its brands, and only its own", async () => {
+    const inA = await conn.tenant.withWorkspace(A, (tx) => listWorkspaceConnections(tx));
+    expect(inA.map((c) => c.id).sort()).toEqual([ids.shop, ids.ads, ids.adsA2].sort());
+    expect(inA.find((c) => c.id === ids.adsA2)).toMatchObject({
+      brandId: ids.brandA2,
+      brandName: "brand",
+      brandTimeZone: "UTC",
+      logins: { linked: 0, ok: 0, ready: 0 },
+    });
+    const ads = inA.find((c) => c.id === ids.ads);
+    expect(ads).toMatchObject({ brandId: ids.brandA, logins: { linked: 2, ok: 1, ready: 1 } });
+    expect(ads?.streams.map((s) => s.lastError)).toEqual(["access_denied", null]);
+    const inB = await conn.tenant.withWorkspace(B, (tx) => listWorkspaceConnections(tx));
+    expect(inB.map((c) => c.id)).toEqual([ids.adsB]);
+  });
+
+  it("leaves an archived brand's connections off the workspace's list", async () => {
+    const archive = (at: Date | null) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(brands).set({ archivedAt: at }).where(eq(brands.id, ids.brandA2)),
+      );
+    await archive(new Date());
+    try {
+      const inA = await conn.tenant.withWorkspace(A, (tx) => listWorkspaceConnections(tx));
+      expect(inA.map((c) => c.id)).not.toContain(ids.adsA2);
+      expect(inA.map((c) => c.id)).toContain(ids.ads);
+    } finally {
+      await archive(null);
+    }
   });
 
   it("changes a connection's switches, one at a time", async () => {
@@ -221,6 +261,53 @@ describe.runIf(adminUrl)("brand connections", () => {
     expect(adsB?.enabled).toBe(true);
   });
 
+  it("reads a connection's settings with its working logins, and changes its config", async () => {
+    const read = () =>
+      conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, ids.ads));
+    expect(await read()).toMatchObject({
+      id: ids.ads,
+      provider: "google-ads",
+      config: {},
+      loginIds: [ids.loginOk],
+    });
+    const cursor = () =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .select({ cursor: syncState.cursor, completeThrough: syncState.completeThrough })
+          .from(syncState)
+          .where(eq(syncState.connectionId, ids.ads)),
+      );
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.update(syncState).set({ cursor: "c1" }).where(eq(syncState.connectionId, ids.ads)),
+    );
+    // The same value again changes nothing: the history isn't read again.
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, {})).toBe(true);
+    });
+    expect((await cursor()).every((s) => s.cursor === "c1")).toBe(true);
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, { conversionMetricId: "M1" })).toBe(
+        true,
+      );
+    });
+    expect((await read())?.config).toEqual({ conversionMetricId: "M1" });
+    expect((await cursor()).every((s) => s.cursor === null)).toBe(true);
+  });
+
+  it("never reads or changes another brand's or workspace's connection settings", async () => {
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      expect(await getConnectionSettings(tx, ids.brandA, ids.adsA2)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandA, ids.adsA2, { x: "1" })).toBe(false);
+      expect(await getConnectionSettings(tx, ids.brandB, ids.adsB)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandB, ids.adsB, { x: "1" })).toBe(false);
+    });
+    await conn.tenant.withWorkspace(B, async (tx) => {
+      expect(await getConnectionSettings(tx, ids.brandA, ids.ads)).toBeNull();
+      expect(await setConnectionConfig(tx, ids.brandA, ids.ads, { x: "1" })).toBe(false);
+      expect((await getConnectionSettings(tx, ids.brandB, ids.adsB))?.config).toEqual({});
+    });
+  });
+
   it("adds a connection, and refreshes it when the same account is added again", async () => {
     const fresh = {
       brandId: ids.brandA,
@@ -239,6 +326,23 @@ describe.runIf(adminUrl)("brand connections", () => {
       saveConnection(tx, A, { ...fresh, name: "Renamed", accountTimeZone: "Europe/Dublin" }),
     );
     expect(again).toBe(id);
+    // A setting a person chose on it survives the account being connected again.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      setConnectionConfig(tx, ids.brandA, id, { conversionMetricId: "M9" }),
+    );
+    const config = async () =>
+      (await conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, id)))
+        ?.config;
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...fresh, keepConfig: ["conversionMetricId"] }),
+    );
+    expect(await config()).toEqual({ accountId: "AbC123", conversionMetricId: "M9" });
+    // Anything not named to keep is replaced, so a key the platform no longer gives goes.
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, fresh));
+    expect(await config()).toEqual({ accountId: "AbC123" });
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...fresh, name: "Renamed", accountTimeZone: "Europe/Dublin" }),
+    );
     const found = await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, ids.brandA));
     // The switch a person set survives; the account's details follow the platform.
     expect(found.find((c) => c.id === id)).toMatchObject({
@@ -246,6 +350,40 @@ describe.runIf(adminUrl)("brand connections", () => {
       accountTimeZone: "Europe/Dublin",
       inReports: false,
     });
+  });
+
+  it("syncs a remapped source again from the start, and leaves an unchanged one alone", async () => {
+    const sheet = {
+      brandId: ids.brandA,
+      provider: "sheets",
+      externalAccountId: "1Sheet!Spend",
+      name: "Plan",
+      config: { range: "'Spend'", measures: ["Spend"] },
+      accountTimeZone: "Europe/London",
+      accountCurrency: null,
+      resyncOnConfigChange: true,
+    };
+    const id = await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, sheet));
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values({
+        workspaceId: A,
+        connectionId: id,
+        stream: "table_daily",
+        backfilledFrom: "2025-01-01",
+        completeThrough: "2026-03-01",
+      }),
+    );
+    const state = () =>
+      conn.tenant.withWorkspace(A, async (tx) => {
+        const [s] = await tx.select().from(syncState).where(eq(syncState.connectionId, id));
+        return s?.backfilledFrom;
+      });
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, { ...sheet, name: "Again" }));
+    expect(await state()).toBe("2025-01-01");
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, { ...sheet, config: { range: "'Spend'", measures: ["Leads"] } }),
+    );
+    expect(await state()).toBeNull();
   });
 
   it("never adds a connection to another workspace or reads its logins", async () => {

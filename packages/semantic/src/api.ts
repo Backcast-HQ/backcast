@@ -4,17 +4,29 @@
  */
 import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
-import { queryMetrics, type QueryWarning } from "./query.ts";
+import { isCustomMetricKey } from "./catalog.ts";
+import { customMetricSources } from "./custom.ts";
+import { queryMetrics, type PeriodRow, type QueryWarning } from "./query.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
 
 /**
  * Shifts the reported periods to the ones they're compared with, row for row, so
- * `compare_rows[i]` is the comparison for `rows[i]` and covers as many days (ADR 0009).
+ * `compare_rows[i]` is the comparison for `rows[i]` (ADR 0009, amended 2026-12-10).
  *
+ * When what's reported is whole calendar months (from the 1st to a month's last day):
+ * - `previous_period`: the same number of whole months just before, so October is compared with
+ *   September and the first quarter with the last quarter of the year before;
+ * - `previous_year`: the same calendar months a year earlier, so February is all of February.
+ * Each row moves back by that many months, to the same day where the month has it and the month's
+ * last day where it doesn't. A row that ends on a month's last day ends on the compared month's
+ * last day, so the rows cover the compared months whole whatever the granularity: April by day
+ * ends with March 30 to 31, and March by day compares March 29 to 31 each with February 28.
+ *
+ * Otherwise:
  * - `previous_period`: every period moved back by the number of days reported, so the compared
- *   days end the day before `from`.
+ *   days end the day before `from` and cover as many days;
  * - `previous_year`: the same dates a year earlier. February 29 becomes February 28.
  */
 export function comparePeriods(
@@ -24,6 +36,13 @@ export function comparePeriods(
   const first = reported[0];
   const last = reported.at(-1);
   if (!first || !last) return [];
+  if (wholeMonths(first.from, last.to)) {
+    const months = compare === "previous_year" ? 12 : monthsCovered(first.from, last.to);
+    return reported.map((p) => ({
+      from: minusMonths(p.from, months),
+      to: p.to === monthEnd(p.to) ? monthEnd(minusMonths(p.to, months)) : minusMonths(p.to, months),
+    }));
+  }
   const days = daysBetween(first.from, last.to) + 1;
   const shift = (day: string) =>
     compare === "previous_year" ? minusYear(day) : addDays(day, -days);
@@ -49,6 +68,8 @@ export async function runQuery(
     ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
     ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
     ...(opts.now ? { now: opts.now } : {}),
+    ...(request.group_by ? { groupBy: request.group_by } : {}),
+    ...(request.filter ? { filter: request.filter } : {}),
   };
   const main = await queryMetrics(tx, { ...base, from: request.from, to: request.to });
   const response: QueryResponse = {
@@ -61,20 +82,53 @@ export async function runQuery(
     },
   };
   if (request.compare) {
-    const shifted = comparePeriods(main.rows, request.compare);
+    const shifted = comparePeriods(main.periods, request.compare);
     const first = shifted[0];
     const last = shifted.at(-1);
     // Nothing in range has finished, so there's nothing to compare it with.
     response.compare_rows = [];
     if (first && last) {
       const range = { from: first.from, to: last.to };
-      const compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
+      let compared = await queryMetrics(tx, { ...base, ...range, periods: shifted });
+      if (request.group_by) {
+        // Both sides answer every group either has, so compare_rows[i] still matches rows[i]. A
+        // side is asked again for the groups it lacked, so they get 0 on days their source
+        // reported, as they would in their own range, not null.
+        const key = request.group_by;
+        const groups = groupsOf([...main.rows, ...compared.rows], key);
+        const lacks = (rows: readonly PeriodRow[]) => groupsOf(rows, key).length < groups.length;
+        if (lacks(main.rows)) {
+          const again = await queryMetrics(tx, {
+            ...base,
+            from: request.from,
+            to: request.to,
+            // The same periods as the first answer, even if a day completed in between.
+            periods: main.periods,
+            groups,
+          });
+          response.rows = again.rows;
+        }
+        if (lacks(compared.rows)) {
+          compared = await queryMetrics(tx, { ...base, ...range, periods: shifted, groups });
+        }
+      }
       response.compare_rows = compared.rows;
       response.meta.compare_range = range;
       response.meta.compare_warnings = dedupe(compared.warnings.map(toWire));
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
+  if (request.metrics.some(isCustomMetricKey)) {
+    // What the answer reads: connections in reports only.
+    response.meta.custom_metrics = (
+      await customMetricSources(tx, request.brand_id, request.metrics)
+    ).map(({ metric, connections }) => ({
+      metric,
+      connections: connections
+        .filter((c) => c.inReports)
+        .map(({ id, name, header }) => ({ id, name, header })),
+    }));
+  }
   if (request.targets) {
     response.targets = await queryTargets(tx, {
       brandId: request.brand_id,
@@ -89,6 +143,14 @@ export async function runQuery(
   return response;
 }
 
+/** The groups the rows hold, in the query's order: by value, "(not set)" last. */
+function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
+  const values = new Set(rows.map((r) => r.dimensions?.[key] ?? null));
+  return [...values].sort((a, b) =>
+    a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
+  );
+}
+
 function dedupe(warnings: WireWarning[]): WireWarning[] {
   const seen = new Set<string>();
   return warnings.filter((w) => {
@@ -101,8 +163,6 @@ function dedupe(warnings: WireWarning[]): WireWarning[] {
 
 function toWire(w: QueryWarning): WireWarning {
   switch (w.code) {
-    case "time_zone_mismatch":
-      return { code: w.code, connection_id: w.connectionId, time_zone: w.timeZone };
     case "sync_behind":
       return {
         code: w.code,
@@ -110,6 +170,8 @@ function toWire(w: QueryWarning): WireWarning {
         stream: w.stream,
         complete_through: w.completeThrough,
       };
+    case "data_retention":
+      return { code: w.code, months: w.months, removed_before: w.removedBefore };
     default:
       return w;
   }
@@ -120,6 +182,26 @@ const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => toDay(toMs(day) + n * DAY_MS);
 const daysBetween = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY_MS);
+/** The last day of the day's month. */
+function monthEnd(day: string): string {
+  const [y, m] = day.split("-").map(Number) as [number, number];
+  return toDay(Date.UTC(y, m, 0));
+}
+/** From the 1st of a month to the last day of a month. */
+function wholeMonths(from: string, to: string): boolean {
+  return from.endsWith("-01") && monthEnd(to) === to && from <= to;
+}
+/** How many calendar months from `from`'s to `to`'s, both counted. */
+function monthsCovered(from: string, to: string): number {
+  const months = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+  return months(to) - months(from) + 1;
+}
+/** The same day `n` months earlier, or that month's last day when it's shorter. */
+function minusMonths(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y, m - 1 - n + 1, 0)).getUTCDate();
+  return toDay(Date.UTC(y, m - 1 - n, Math.min(d, lastDay)));
+}
 function minusYear(day: string): string {
   const shifted = `${String(Number(day.slice(0, 4)) - 1).padStart(4, "0")}${day.slice(4)}`;
   // February 29 in a year without one.

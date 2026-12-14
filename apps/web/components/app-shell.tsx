@@ -10,8 +10,14 @@ export interface AppShellProps {
   nav: readonly NavItem[];
   /** Above the nav: the workspace or brand switcher. */
   context?: ReactNode;
+  /** Below the nav: the brand switcher and the open brand's pages. */
+  sections?: ReactNode;
   /** Below the nav, above the theme toggle: the account menu. */
   account?: ReactNode;
+  /** The very foot of the menu, under the theme toggle: the running version. */
+  footer?: ReactNode;
+  /** Where the logo goes: "/", or the shared host's workspace list with workspace subdomains. */
+  home?: string;
   children: ReactNode;
 }
 
@@ -19,19 +25,29 @@ export interface AppShellProps {
  * The signed-in layout (kit: Dashboard). Phones get a top bar with a menu; from 1024 px the menu
  * becomes a 232 px sidebar.
  */
-export function AppShell({ nav, context, account, children }: AppShellProps) {
+export function AppShell({
+  nav,
+  context,
+  sections,
+  account,
+  footer,
+  home = "/",
+  children,
+}: AppShellProps) {
   const menu = (
     <>
       {context}
       <NavLinks items={nav} label="Main" />
+      {sections}
       <div className="mt-auto flex flex-col gap-1">
         {account}
         <ThemeToggle />
+        {footer}
       </div>
     </>
   );
   return (
-    <div className="lg:flex">
+    <div className="lg:flex lg:min-h-dvh">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-surface px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
@@ -39,16 +55,20 @@ export function AppShell({ nav, context, account, children }: AppShellProps) {
         Skip to content
       </a>
       <header className="sticky top-0 z-30 flex h-14 print:hidden items-center justify-between border-b border-border bg-sidebar pr-1.5 pl-4 lg:hidden">
-        <Link href="/" aria-label="Backcast home">
+        <Link href={home} aria-label="Backcast home">
           <Logo markSize={26} className="text-[22px]" />
         </Link>
         <MobileNav>{menu}</MobileNav>
       </header>
-      <aside className="sticky top-0 hidden h-dvh print:hidden w-[232px] shrink-0 flex-col gap-[22px] border-r border-border bg-sidebar px-3.5 py-5 lg:flex">
-        <Link href="/" aria-label="Backcast home" className="px-1.5">
-          <Logo />
-        </Link>
-        {menu}
+      {/* The column fills the page's whole height, however long, so its background never stops
+          partway down; the menu inside sticks to the viewport and scrolls on its own if taller. */}
+      <aside className="hidden w-[232px] shrink-0 self-stretch border-r border-border bg-sidebar print:hidden lg:block">
+        <div className="sticky top-0 flex h-dvh flex-col gap-[22px] overflow-y-auto px-3.5 py-5">
+          <Link href={home} aria-label="Backcast home" className="px-1.5">
+            <Logo />
+          </Link>
+          {menu}
+        </div>
       </aside>
       <main
         id="main"

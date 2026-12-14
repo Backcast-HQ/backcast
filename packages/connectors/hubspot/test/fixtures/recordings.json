@@ -1,0 +1,339 @@
+[
+  {
+    "request": {
+      "url": "https://api.hubapi.com/account-info/2026-09/details"
+    },
+    "response": {
+      "body": {
+        "portalId": 4000001,
+        "timeZone": "US/Eastern",
+        "companyCurrency": "USD",
+        "uiDomain": "app.hubspot.com",
+        "utcOffset": "-05:00",
+        "dataHostingLocation": "na1"
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/pipelines/deals"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "default",
+            "label": "Sales Pipeline",
+            "displayOrder": 0,
+            "stages": [
+              {
+                "id": "appointmentscheduled",
+                "label": "Appointment scheduled",
+                "displayOrder": 0,
+                "metadata": {
+                  "isClosed": "false",
+                  "probability": "0.2"
+                }
+              },
+              {
+                "id": "closedwon",
+                "label": "Closed won",
+                "displayOrder": 1,
+                "metadata": {
+                  "isClosed": "true",
+                  "probability": "1.0"
+                }
+              },
+              {
+                "id": "closedlost",
+                "label": "Closed lost",
+                "displayOrder": 2,
+                "metadata": {
+                  "isClosed": "true",
+                  "probability": "0.0"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+      "method": "POST",
+      "body": {
+        "limit": 1
+      }
+    },
+    "response": {
+      "body": {
+        "total": 1,
+        "results": [
+          {
+            "id": "599",
+            "properties": {
+              "createdate": "2026-12-01T15:00:00.000Z",
+              "lifecyclestage": "lead",
+              "hs_analytics_source": null,
+              "hs_object_id": "599"
+            },
+            "createdAt": "2026-12-01T15:00:00.000Z",
+            "updatedAt": "2026-12-01T15:00:00.000Z",
+            "archived": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
+      "method": "POST",
+      "body": {
+        "limit": 1
+      }
+    },
+    "response": {
+      "body": {
+        "total": 1,
+        "results": [
+          {
+            "id": "699",
+            "properties": {
+              "hs_object_id": "699"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+      "method": "POST",
+      "body": {
+        "sorts": [
+          {
+            "propertyName": "createdate",
+            "direction": "ASCENDING"
+          }
+        ],
+        "after": "3"
+      }
+    },
+    "response": {
+      "body": {
+        "total": 5,
+        "results": [
+          {
+            "id": "501",
+            "properties": {
+              "createdate": "2026-12-02T16:00:00.000Z",
+              "lifecyclestage": null,
+              "hs_analytics_source": null,
+              "hs_object_id": "501"
+            },
+            "createdAt": "2026-12-02T16:00:00.000Z",
+            "updatedAt": "2026-12-02T16:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "502",
+            "properties": {
+              "createdate": "2026-10-08T12:00:00.000Z",
+              "lifecyclestage": "lead",
+              "hs_analytics_source": "DIRECT_TRAFFIC",
+              "hs_object_id": "502"
+            },
+            "createdAt": "2026-10-08T12:00:00.000Z",
+            "updatedAt": "2026-10-08T12:00:00.000Z",
+            "archived": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+      "method": "POST",
+      "body": {
+        "sorts": [
+          {
+            "propertyName": "createdate",
+            "direction": "ASCENDING"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "total": 5,
+        "results": [
+          {
+            "id": "511",
+            "properties": {
+              "createdate": "2026-12-01T15:00:00.000Z",
+              "lifecyclestage": "lead",
+              "hs_analytics_source": "ORGANIC_SEARCH",
+              "hs_object_id": "511"
+            },
+            "createdAt": "2026-12-01T15:00:00.000Z",
+            "updatedAt": "2026-12-01T15:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "512",
+            "properties": {
+              "createdate": "2026-12-01T20:00:00.000Z",
+              "lifecyclestage": "lead",
+              "hs_analytics_source": "ORGANIC_SEARCH",
+              "hs_object_id": "512"
+            },
+            "createdAt": "2026-12-01T20:00:00.000Z",
+            "updatedAt": "2026-12-01T20:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "513",
+            "properties": {
+              "createdate": "2026-12-02T03:30:00.000Z",
+              "lifecyclestage": "customer",
+              "hs_analytics_source": "PAID_SEARCH",
+              "hs_object_id": "513"
+            },
+            "createdAt": "2026-12-02T03:30:00.000Z",
+            "updatedAt": "2026-12-02T03:30:00.000Z",
+            "archived": false
+          }
+        ],
+        "paging": {
+          "next": {
+            "after": "3",
+            "link": "?after=3"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals/search",
+      "method": "POST",
+      "body": {
+        "sorts": [
+          {
+            "propertyName": "hs_lastmodifieddate",
+            "direction": "ASCENDING"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "total": 3,
+        "results": [
+          {
+            "id": "601",
+            "properties": {
+              "createdate": "2026-11-03T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-01T18:05:00.000Z",
+              "pipeline": "default",
+              "dealstage": "closedwon",
+              "hs_is_closed": "true",
+              "hs_is_closed_won": "true",
+              "closedate": "2026-12-01T18:00:00.000Z",
+              "amount_in_home_currency": "2500.50",
+              "hs_analytics_source": "PAID_SOCIAL",
+              "hs_object_id": "601"
+            },
+            "createdAt": "2026-11-03T14:00:00.000Z",
+            "updatedAt": "2026-12-01T18:05:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "602",
+            "properties": {
+              "createdate": "2026-06-01T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-03T09:00:00.000Z",
+              "pipeline": "default",
+              "dealstage": "appointmentscheduled",
+              "hs_is_closed": "false",
+              "hs_is_closed_won": "false",
+              "closedate": "2027-01-15T05:00:00.000Z",
+              "amount_in_home_currency": null,
+              "hs_analytics_source": null,
+              "hs_object_id": "602"
+            },
+            "createdAt": "2026-06-01T14:00:00.000Z",
+            "updatedAt": "2026-12-03T09:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "603",
+            "properties": {
+              "createdate": "2026-11-20T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-02T12:00:00.000Z",
+              "pipeline": "default",
+              "dealstage": "closedlost",
+              "hs_is_closed": "true",
+              "hs_is_closed_won": "false",
+              "closedate": "2026-12-02T12:00:00.000Z",
+              "amount_in_home_currency": "100",
+              "hs_analytics_source": "ORGANIC_SEARCH",
+              "hs_object_id": "603"
+            },
+            "createdAt": "2026-11-20T14:00:00.000Z",
+            "updatedAt": "2026-12-02T12:00:00.000Z",
+            "archived": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?archived=true&limit=100&after=2"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "605",
+            "properties": {
+              "hs_object_id": "605"
+            },
+            "archived": true,
+            "archivedAt": "2026-08-01T10:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?archived=true&limit=100"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "604",
+            "properties": {
+              "hs_object_id": "604"
+            },
+            "archived": true,
+            "archivedAt": "2026-12-03T10:00:00.000Z"
+          }
+        ],
+        "paging": {
+          "next": {
+            "after": "2"
+          }
+        }
+      }
+    }
+  }
+]

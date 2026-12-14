@@ -1,28 +1,218 @@
+import {
+  SIGNUP_SOURCE_COOKIE,
+  SIGNUP_SOURCE_COOKIE_SECONDS,
+  signupSourceCookieValue,
+  signupSourceFromParams,
+} from "@backcast/core/signup-source";
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { signInUrl } from "./lib/auth-messages.ts";
+import { clientAddress, trustedProxyHops } from "./lib/client-address.ts";
+import { OPERATE_AS_PATH, operateAsCookieName } from "./lib/operate-as-cookie.ts";
 import { PATH_HEADER } from "./lib/path-header.ts";
+import { SLUG_PATTERN } from "./lib/tenancy-names.ts";
+import { Throttle } from "./lib/throttle.ts";
+import {
+  classifyHost,
+  publicUrl,
+  sessionCookiePrefix,
+  workspaceDomain,
+  workspaceOrigin,
+  type WorkspaceDomain,
+} from "./lib/workspace-hosts.ts";
+
+// Pages that answer signed out (an invitation link explains itself before sign-in; a share link's
+// page, /r/<token>, needs no account and never sends its token to sign-in, ADR 0020) and the APIs
+// (Better Auth at /api, the query API at /v1, the MCP server at /mcp: they answer for themselves,
+// with API keys or their own errors). The proxy passes them straight on.
+const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r)(?:\/|$)|api\/|v1\/)/;
+// With workspace subdomains, what only the shared host serves: the open paths above, and the
+// workspace list's own pages. A workspace's host sends them there.
+const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|api|v1|mcp|workspaces)(?:\/|$))/;
+const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
+const SHARED_PAGE = /^\/r(?:\/|$)/;
+
+// A share link's page (ADR 0020) answers anyone, so each address may open so many a minute: enough
+// to read a report and change its month, too few to try tokens. Without a trusted proxy to say who's
+// asking (BACKCAST_TRUSTED_PROXY_HOPS), each link gets that allowance instead, so one busy client
+// can't shut out the readers of other links, and every request together is capped well above it.
+// Counted in this process's memory.
+const perAddress = new Throttle({ limit: 60, windowMs: 60_000 });
+const perLink = new Throttle({ limit: 60, windowMs: 60_000 });
+const unknownAddress = new Throttle({ limit: 6000, windowMs: 60_000 });
+// The brand's logo comes with every view of the page (ADR 0029), so it has an allowance of its own,
+// as large: a reader's views aren't halved, and guessing tokens through it is held to the same rate.
+const logoThrottles = {
+  perAddress: new Throttle({ limit: 60, windowMs: 60_000 }),
+  perLink: new Throttle({ limit: 60, windowMs: 60_000 }),
+  unknownAddress: new Throttle({ limit: 6000, windowMs: 60_000 }),
+};
+const pageThrottles = { perAddress, perLink, unknownAddress };
+
+/**
+ * A share link's page: rate limited, never cached, never indexed, and never naming itself to the
+ * next site, since its URL is the token.
+ */
+function sharedPage(request: NextRequest) {
+  const address = clientAddress(request.headers.get("x-forwarded-for"), trustedProxyHops());
+  // The link's id, never its secret: the first segment's first 16 characters.
+  const link = request.nextUrl.pathname.slice(3, 19);
+  const throttles = /^\/r\/[^/]+\/logo$/.test(request.nextUrl.pathname)
+    ? logoThrottles
+    : pageThrottles;
+  const wait = address
+    ? throttles.perAddress.hit(address)
+    : Math.max(throttles.unknownAddress.hit("all"), throttles.perLink.hit(link));
+  const res =
+    wait > 0
+      ? new NextResponse("Too many requests. Try again in a minute.", {
+          status: 429,
+          headers: { "content-type": "text/plain; charset=utf-8", "retry-after": String(wait) },
+        })
+      : NextResponse.next();
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "no-referrer");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}
+
+/**
+ * The sign-up page: when its URL carries UTM parameters, they're kept in a short-lived cookie, so
+ * the account remembers where its sign-up came from (users.signup_source) whether it's made with a
+ * password or through Google's or Microsoft's round trip. @backcast/auth reads the cookie as the
+ * account is made, and clears it. First touch: a cookie already set is left as it is.
+ */
+function signUpPage(request: NextRequest) {
+  const res = NextResponse.next();
+  // Visits only: the form's own post goes to this URL too, and a cookie set on it would reach
+  // neither this sign-up nor anything but the next one.
+  if (request.method !== "GET" || request.cookies.has(SIGNUP_SOURCE_COOKIE)) return res;
+  const source = signupSourceFromParams(request.nextUrl.searchParams);
+  if (!source) return res;
+  res.cookies.set(SIGNUP_SOURCE_COOKIE, signupSourceCookieValue(source), {
+    path: "/",
+    maxAge: SIGNUP_SOURCE_COOKIE_SECONDS,
+    httpOnly: true,
+    // Lax, so it comes back on the provider's redirect to the callback.
+    sameSite: "lax",
+    // As the session cookie is: Secure when the app's public address is https.
+    secure: (process.env.BACKCAST_BASE_URL ?? request.url).startsWith("https://"),
+  });
+  return res;
+}
 
 /**
  * An optimistic check, so someone signed out who opens a deep link signs in and comes back to it.
  * It only looks for the session cookie; pages and actions check the session itself (requireUser).
  * It also passes the requested path on, so requireUser can send an expired session back to it.
+ *
+ * With workspace subdomains on (BACKCAST_WORKSPACE_DOMAIN, lib/workspace-hosts.ts), it also maps
+ * <slug>.<domain>/<path> onto /w/<slug>/<path>, and sends each request to the host that serves it.
  */
 export function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
-  const path = `${pathname}${search}`;
-  if (getSessionCookie(request)) {
-    const forwarded = new Headers(request.headers);
-    forwarded.set(PATH_HEADER, path);
-    return NextResponse.next({ request: { headers: forwarded } });
+  const config = workspaceDomain();
+  const host = config ? classifyHost(config, request.headers.get("host")) : null;
+  if (host?.kind === "none") return notFound();
+  // A session's link and the page after it ends (ADR 0030) answer on any host this app serves,
+  // signed in or not: the link's own checks say whether it's the right one.
+  if (OPERATE_AS_PATH.test(request.nextUrl.pathname)) return operateAsPage();
+  if (config && host) {
+    if (host.kind === "workspace") return onWorkspaceHost(request, config, host.slug);
+    const moved = toWorkspaceHost(request, config);
+    if (moved) return moved;
   }
-  return NextResponse.redirect(new URL(signInUrl(path), request.url));
+  const { pathname, search } = request.nextUrl;
+  if (SHARED_PAGE.test(pathname)) return sharedPage(request);
+  if (pathname === "/sign-up") return signUpPage(request);
+  if (OPEN.test(pathname)) return NextResponse.next();
+  return signedIn(request, `${pathname}${search}`, null, publicUrl("/", request.url));
+}
+
+/**
+ * Lets a request with a session cookie through, telling the page what was asked for; without one,
+ * off to sign-in on `signInHost`.
+ */
+function signedIn(
+  request: NextRequest,
+  asked: string,
+  rewrite: URL | null,
+  signInHost: string | URL,
+) {
+  const signedInCookie =
+    getSessionCookie(request, { cookiePrefix: sessionCookiePrefix() }) ||
+    request.cookies.has(operateAsCookieName());
+  if (!signedInCookie) {
+    return NextResponse.redirect(new URL(signInUrl(asked), signInHost));
+  }
+  const forwarded = new Headers(request.headers);
+  forwarded.set(PATH_HEADER, asked);
+  const init = { request: { headers: forwarded } };
+  return rewrite ? NextResponse.rewrite(rewrite, init) : NextResponse.next(init);
+}
+
+function onWorkspaceHost(request: NextRequest, config: WorkspaceDomain, slug: string) {
+  const { pathname, search } = request.nextUrl;
+  // Sign-in, invitations, the APIs and the workspace list live on the shared host. 307 keeps a
+  // POST a POST.
+  if (SHARED_ONLY.test(pathname)) {
+    return NextResponse.redirect(new URL(`${pathname}${search}`, config.shared), 307);
+  }
+  const moved = toWorkspaceHost(request, config);
+  if (moved) return moved;
+  const origin = workspaceOrigin(config, slug);
+  // A copy of nextUrl keeps the query, and any basePath or locale Next adds.
+  const rewrite = request.nextUrl.clone();
+  rewrite.pathname = `/w/${slug}${pathname === "/" ? "" : pathname}`;
+  // A server action (a POST) can't follow a redirect to another host: let it through, and the
+  // action's own requireUser sends the page to sign-in.
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const forwarded = new Headers(request.headers);
+    forwarded.set(PATH_HEADER, `${origin}${pathname}${search}`);
+    return NextResponse.rewrite(rewrite, { request: { headers: forwarded } });
+  }
+  // Signed out: sign in on the shared host, then come back here. Which slugs are workspaces isn't
+  // checked, so this answers the same whether this one exists or not; signed in, a workspace the
+  // person isn't in is a 404 either way (requireWorkspace).
+  return signedIn(request, `${origin}${pathname}${search}`, rewrite, config.shared);
+}
+
+/**
+ * A /w/<slug>/... path, on any host: the workspace's own host serves it, without the prefix. People
+ * never see /w/<slug> in this mode, and a link to another workspace goes to its host.
+ */
+function toWorkspaceHost(request: NextRequest, config: WorkspaceDomain) {
+  const { pathname, search } = request.nextUrl;
+  const match = WORKSPACE_PATH.exec(pathname);
+  if (!match) return null;
+  const [, slug = "", rest = "/"] = match;
+  if (!SLUG_PATTERN.test(slug)) return notFound();
+  return NextResponse.redirect(`${workspaceOrigin(config, slug)}${rest}${search}`, 308);
+}
+
+/**
+ * A session's link page: never cached, never indexed, never naming itself to another site. Its
+ * referrer policy is same-origin, not no-referrer, so its form's post still carries its Origin.
+ */
+function operateAsPage() {
+  const res = NextResponse.next();
+  res.headers.set("cache-control", "private, no-store");
+  res.headers.set("referrer-policy", "same-origin");
+  res.headers.set("x-robots-tag", "noindex, nofollow");
+  return res;
+}
+
+/** A plain 404 that says nothing about which workspaces exist. */
+function notFound() {
+  return new NextResponse("Not found", {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
 }
 
 export const config = {
-  // Everything but the signed-out pages (an invitation link explains itself before sign-in), the APIs (Better Auth at /api, the query API at /v1: they
-  // answer for themselves, with API keys or their own errors) and static files, icons included.
-  matcher: [
-    "/((?!(?:sign-in|sign-up|invite)(?:/|$)|api/|v1/|_next/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)",
-  ],
+  // Everything but Next's own files, the icons and the map outlines (public, on every host, and
+  // drawn on share pages too). Without workspace subdomains, the open paths above pass straight
+  // through, as they would unmatched; with them, a workspace's host sends even those to the shared
+  // host.
+  matcher: ["/((?!_next/|geo/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$).*)"],
 };

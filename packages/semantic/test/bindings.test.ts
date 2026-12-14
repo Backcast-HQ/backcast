@@ -10,13 +10,30 @@ describe("bindings", () => {
     }
   });
 
+  it("reads a paired rate's part only on the rows that report its pair", () => {
+    for (const key of [
+      "spend~video_views",
+      "spend~paid_engagements",
+      "impressions~paid_engagements",
+    ]) {
+      const resolved = resolveInput(key, "whole_store");
+      expect(resolved, key).toHaveProperty("bindings");
+      if (!("bindings" in resolved)) continue;
+      expect(resolved.bindings).toHaveLength(1);
+      expect(resolved.bindings[0]?.rows, key).toBeDefined();
+    }
+    // A pair on another table reads nothing, so the part is unbound, never all the rows.
+    expect(resolveInput("sessions~video_views", "whole_store")).toHaveProperty("unbound");
+    expect(resolveInput("spend~reach", "whole_store")).toHaveProperty("unbound");
+  });
+
   it("lists nothing as unbound that is also bound", () => {
     for (const input of Object.keys(UNBOUND)) {
       expect(resolveInput(input, "whole_store")).toHaveProperty("unbound");
     }
   });
 
-  it("keeps conversion inputs unbound until Google counts primary conversions per action", () => {
+  it("binds conversion inputs only to what the brand chose", () => {
     expect(resolveInput("leads", "whole_store")).toHaveProperty("unbound");
     expect(resolveInput("leads", "whole_store", "net", { leadEvents: [] })).toHaveProperty(
       "unbound",
@@ -26,6 +43,19 @@ describe("bindings", () => {
     ).toHaveProperty("bindings");
     expect(resolveInput("orders", "attributed")).toHaveProperty("unbound");
     expect(resolveInput("revenue", "attributed")).toHaveProperty("unbound");
+    const purchaseActions = [{ connectionId: "c", actionId: "omni_purchase" }];
+    expect(resolveInput("orders", "attributed", "net", { purchaseActions: [] })).toHaveProperty(
+      "unbound",
+    );
+    for (const input of ["orders", "revenue"]) {
+      expect(resolveInput(input, "attributed", "net", { purchaseActions })).toHaveProperty(
+        "bindings",
+      );
+    }
+    // The choice is for attributed values only.
+    expect(resolveInput("orders", "whole_store", "net", { purchaseActions })).toEqual(
+      resolveInput("orders", "whole_store"),
+    );
     expect(resolveInput("orders", "whole_store")).toHaveProperty("bindings");
     expect(resolveInput("revenue", "whole_store")).toHaveProperty("bindings");
   });

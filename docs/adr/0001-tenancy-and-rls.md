@@ -3,6 +3,8 @@
 - Status: Accepted
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0018](0018-system-role-policies.md): `backcast_system` sees every workspace
+  through a `system_all` policy on each table, not `BYPASSRLS`.
 - Date: 2026-12-07
 
 ## Context

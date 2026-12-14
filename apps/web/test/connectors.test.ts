@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readCredentials } from "../lib/connect.ts";
-import { PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
+import { readCredentials, typedAccountId } from "../lib/connect.ts";
+import { fileOrigin, PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
 
 describe("provider setups", () => {
   it("take a shop domain the way people copy it", () => {
@@ -25,17 +25,99 @@ describe("provider setups", () => {
   it("cover each connector the worker runs, once", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.sort()).toEqual(["ga4", "google-ads", "gsc", "klaviyo", "meta-ads", "shopify"]);
+    expect(ids.sort()).toEqual([
+      "choozle",
+      "csv",
+      "ga4",
+      "google-ads",
+      "gsc",
+      "hubspot",
+      "klaviyo",
+      "linkedin-ads",
+      "merchant-center",
+      "meta-ads",
+      "sheets",
+      "shopify",
+      "tiktok-ads",
+      "youtube",
+    ]);
+  });
+
+  it("tidy a typed account ID into the form each connector's config takes", () => {
+    const cases: [string, string, Record<string, unknown>][] = [
+      ["google-ads", " 123-456-7890 ", { customerId: "1234567890" }],
+      ["meta-ads", "1234567890", { adAccountId: "act_1234567890" }],
+      ["meta-ads", "act_1234567890", { adAccountId: "act_1234567890" }],
+      ["ga4", "properties/123456789", { propertyId: "123456789" }],
+      ["gsc", " sc-domain:example.com ", { siteUrl: "sc-domain:example.com" }],
+      ["merchant-center", " 123 456 789 ", { accountId: "123456789" }],
+      ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
+      ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
+      ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
+      ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
+      [
+        "youtube",
+        "https://www.youtube.com/channel/UCexampleexampleexample1?view=about",
+        { channelId: "UCexampleexampleexample1" },
+      ],
+    ];
+    for (const [provider, typed, config] of cases) {
+      const setup = providerSetup(provider);
+      if (!setup) throw new Error(`no ${provider} setup`);
+      const id = typedAccountId(setup, typed);
+      const account = { id, name: id, timeZone: null, currency: null };
+      expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual(config);
+    }
+  });
+
+  it("take no typed ID where a login reaches one account, and say why a list can be empty", () => {
+    for (const id of ["shopify", "klaviyo"]) {
+      const setup = providerSetup(id);
+      if (!setup) throw new Error(`no ${id} setup`);
+      expect(() => typedAccountId(setup, "anything")).toThrow("can't be typed in");
+    }
+    for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
+  });
+
+  it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
+    const setup = providerSetup("choozle");
+    if (!setup) throw new Error("no choozle setup");
+    expect(setup.loginLabel?.({ email: " api@example.com ", apiKey: "secret" })).toBe(
+      "Choozle (api@example.com)",
+    );
+    expect(setup.fields.find((f) => f.name === "apiKey")?.secret).toBe(true);
+    expect(() => typedAccountId(setup, "4821")).toThrow("can't be typed in");
+    const account = { id: "4821", name: "Demo", timeZone: null, currency: "USD" };
+    expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({
+      accountId: "4821",
+    });
+  });
+
+  it("keep a CSV login's file host as an origin, however it's pasted", () => {
+    expect(fileOrigin("reports.example.com")).toBe("https://reports.example.com");
+    expect(fileOrigin("https://Reports.example.com/exports/a.csv?x=1")).toBe(
+      "https://reports.example.com",
+    );
+    // An http host stays http, for the connector's schema to refuse.
+    expect(fileOrigin("http://reports.example.com")).toBe("http://reports.example.com");
   });
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "Choozle",
+      "CSV file",
       "Google Ads",
       "Google Analytics 4",
+      "Google Merchant Center",
       "Google Search Console",
+      "Google Sheets",
+      "HubSpot",
       "Klaviyo",
+      "LinkedIn Ads",
       "Meta Ads",
       "Shopify",
+      "TikTok Ads",
+      "YouTube",
     ]);
   });
 });

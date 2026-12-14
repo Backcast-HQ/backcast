@@ -12,6 +12,7 @@ import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx
 import { canManageGoals, effortCount, formatSpan } from "../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Engagements" };
 
@@ -36,7 +37,7 @@ export default async function EngagementsPage({
   if (!data) notFound();
   const { brand, engagements } = data;
   const editable = canManageGoals(data.role);
-  const base = `/w/${ctx.workspace.slug}/b/${brand.id}`;
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const active = engagements.filter((e) => e.status === "active");
   const archived = engagements.filter((e) => e.status === "archived");
   const list = (label: string, items: EngagementSummary[]) => (
