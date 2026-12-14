@@ -39,6 +39,7 @@ import {
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
+import { startWorkspacePurges } from "./workspace-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
@@ -252,6 +253,17 @@ try {
 } catch (error) {
   log.error("could not start the removed connection purge jobs", { error });
   Sentry.captureException(error);
+}
+// Deleting workspaces (ADR 0039): their emails, and the purge once their time has come.
+if (system) {
+  try {
+    await startWorkspacePurges({ boss, db, system, log, canSend: canSendEmail, mail: sendEmail });
+  } catch (error) {
+    log.error("could not start the workspace purge jobs", { error });
+    Sentry.captureException(error);
+  }
+} else {
+  log.warn("workspaces aren't deleted: DATABASE_SYSTEM_URL is not set");
 }
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");

@@ -11,6 +11,7 @@ import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
+import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
@@ -186,6 +187,8 @@ export interface SystemDatabase {
   releases: ReleaseStore;
   /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
   operateAs: OperateAsStore;
+  /** Scheduled deletions and their purge, across workspaces (ADR 0039). */
+  workspaceDeletions: WorkspaceDeletionStore;
   close(): Promise<void>;
 }
 
@@ -229,6 +232,7 @@ export function systemDatabase(
           lastUsedAt: apiKeys.lastUsedAt,
         })
         .from(apiKeys)
+        .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
         .leftJoin(
           brands,
           and(eq(brands.workspaceId, apiKeys.workspaceId), eq(brands.id, apiKeys.brandId)),
@@ -238,6 +242,8 @@ export function systemDatabase(
             eq(apiKeys.keyId, parsed.keyId),
             isNull(apiKeys.revokedAt),
             isNull(brands.archivedAt),
+            // A workspace scheduled for deletion answers no key (ADR 0039).
+            isNull(workspaces.deleteAfter),
           ),
         );
       if (!row || !secretMatches(parsed.secret, row.secretHash)) return null;
@@ -271,17 +277,20 @@ export function systemDatabase(
           expiresAt: shareLinks.expiresAt,
           revokedAt: shareLinks.revokedAt,
           archivedAt: brands.archivedAt,
+          deleteAfter: workspaces.deleteAfter,
         })
         .from(shareLinks)
         .innerJoin(
           brands,
           and(eq(brands.workspaceId, shareLinks.workspaceId), eq(brands.id, shareLinks.brandId)),
         )
+        .innerJoin(workspaces, eq(workspaces.id, shareLinks.workspaceId))
         .where(eq(shareLinks.linkId, parsed.linkId));
       // The secret is compared even for an unknown link, so the time taken says nothing either.
       const matches = secretMatches(parsed.secret, row?.secretHash ?? NO_HASH);
       if (!row || !matches) return null;
-      if (row.revokedAt || row.archivedAt) return null;
+      // A workspace scheduled for deletion shows nothing (ADR 0039).
+      if (row.revokedAt || row.archivedAt || row.deleteAfter) return null;
       if (row.expiresAt && row.expiresAt <= now) return null;
       return {
         workspaceId: row.workspaceId,
@@ -310,6 +319,7 @@ export function systemDatabase(
           expiresAt: invitations.expiresAt,
           acceptedAt: invitations.acceptedAt,
           revokedAt: invitations.revokedAt,
+          deleteAfter: workspaces.deleteAfter,
         })
         .from(invitations)
         .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
@@ -317,7 +327,7 @@ export function systemDatabase(
       if (!row) return null;
       const state = row.acceptedAt
         ? "accepted"
-        : row.revokedAt
+        : row.revokedAt || row.deleteAfter
           ? "revoked"
           : row.expiresAt <= now
             ? "expired"
@@ -343,14 +353,17 @@ export function systemDatabase(
             acceptedAt: invitations.acceptedAt,
             revokedAt: invitations.revokedAt,
             slug: workspaces.slug,
+            deleteAfter: workspaces.deleteAfter,
           })
           .from(invitations)
           .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
           .where(eq(invitations.tokenHash, hashInvitationToken(token)))
-          .for("update", { of: invitations });
+          // The workspace too, so a purge can't start between this check and the join.
+          .for("update", { of: [invitations, workspaces] });
         if (!row) return { ok: false, reason: "invalid" } as const;
         if (row.acceptedAt) return { ok: false, reason: "accepted" } as const;
-        if (row.revokedAt) return { ok: false, reason: "revoked" } as const;
+        // A workspace scheduled for deletion takes no one new (ADR 0039).
+        if (row.revokedAt || row.deleteAfter) return { ok: false, reason: "revoked" } as const;
         if (row.expiresAt <= now) return { ok: false, reason: "expired" } as const;
         if (row.email !== user.email.trim().toLowerCase()) {
           return { ok: false, reason: "wrong_email" } as const;
@@ -399,6 +412,11 @@ export function systemDatabase(
           ) s on true
           where c.enabled
             and c.provider in (${providers})
+            -- A workspace scheduled for deletion is locked: nothing syncs (ADR 0039).
+            and not exists (
+              select 1 from workspaces wd
+              where wd.id = c.workspace_id and wd.delete_after is not null
+            )
             ${skipped}
             -- A login that can serve it now (ADR 0010): alive, and its link not backing off. With
             -- none, the connection waits for a person (every login needs reconnecting, or it has
@@ -589,6 +607,7 @@ export function systemDatabase(
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
     operateAs: operateAsStore(db),
+    workspaceDeletions: workspaceDeletionStore(db),
     close: () => pool.end(),
   };
 }

@@ -618,6 +618,70 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0075 adds deletion to workspaces and the tombstone table, and its down drops both", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0075");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000075";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0075')", [ws]);
+    const columns = async () =>
+      (
+        await c.query<{ name: string }>(
+          "select column_name as name from information_schema.columns where table_name = 'workspaces' and column_name like 'delet%' order by 1",
+        )
+      ).rows.map((r) => r.name);
+    expect(await columns()).toEqual([]);
+    expect(await publicTables(c)).not.toContain("public.workspace_deletions");
+
+    expect(await migrateUp(c)).toContain("0075_workspace_deletion");
+    expect(await columns()).toEqual([
+      "delete_after",
+      "deletion_announced_at",
+      "deletion_origin",
+      "deletion_requested_at",
+      "deletion_requested_by",
+      "deletion_started_at",
+    ]);
+    // Nothing is scheduled for a workspace already here.
+    const { rows } = await c.query("select delete_after from workspaces where id = $1", [ws]);
+    expect(rows).toEqual([{ delete_after: null }]);
+    // A request has its time and origin, or none of them.
+    await expect(
+      c.query("update workspaces set delete_after = now() where id = $1", [ws]),
+    ).rejects.toThrow(/workspaces_deletion/);
+    await expect(
+      c.query(
+        "update workspaces set delete_after = now(), deletion_requested_at = now() where id = $1",
+        [ws],
+      ),
+    ).rejects.toThrow(/workspaces_deletion/);
+    await c.query(
+      "update workspaces set delete_after = now(), deletion_requested_at = now(), deletion_origin = 'host' where id = $1",
+      [ws],
+    );
+    const { rows: policies } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'workspace_deletions'",
+    );
+    expect(policies.map((r) => r.policy)).toEqual(["system_all"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'public.workspace_deletions'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    const { rows: grants } = await c.query<{ grantee: string }>(
+      "select distinct grantee from information_schema.role_table_grants where table_name = 'workspace_deletions' and grantee like 'backcast_%'",
+    );
+    expect(grants.map((g) => g.grantee)).toEqual(["backcast_system"]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await columns()).toEqual([]);
+    expect(await publicTables(c)).not.toContain("public.workspace_deletions");
+    const { rows: kept } = await c.query("select slug from workspaces where id = $1", [ws]);
+    expect(kept).toEqual([{ slug: "w-0075" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0072 adds the social traffic table with row level security, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

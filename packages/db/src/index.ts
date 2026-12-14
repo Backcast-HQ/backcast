@@ -122,6 +122,22 @@ export {
   type PurgeStep,
 } from "./connection-purge.ts";
 export {
+  cancelWorkspaceDeletion,
+  deleteWorkspace,
+  DELETION_WINDOW_DAYS,
+  overdue as deletionOverdue,
+  scheduleWorkspaceDeletion,
+  shredWorkspaceSecrets,
+  workspaceDeletion,
+  type DeleteWorkspaceOptions,
+  type DeleteWorkspaceResult,
+  type DeletionNotice,
+  type DeletionOrigin,
+  type PurgedWorkspace,
+  type ScheduledDeletion,
+  type WorkspaceDeletionStore,
+} from "./workspace-deletion.ts";
+export {
   alertRecipient,
   checkConnectionAlert,
   alertRecipients,
@@ -163,6 +179,8 @@ export {
   createShopRedactQueue,
   sendShopRedaction,
   createConnectionPurgeQueue,
+  createWorkspacePurgeQueue,
+  sendWorkspacePurge,
   sendConnectionPurge,
   createConnectionAlertQueue,
   sendConnectionAlertEmail,
