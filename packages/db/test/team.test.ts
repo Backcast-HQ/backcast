@@ -7,6 +7,8 @@ import {
   connect,
   createInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
   LastOwnerError,
   listInvitations,
@@ -147,6 +149,7 @@ describe.runIf(adminUrl)("team", () => {
   it("counts an invitation being made at the same time, so a cap can't be raced past", async () => {
     const hourAgo = new Date(Date.now() - 3_600_000);
     const before = await inA((tx) => invitationsSince(tx, hourAgo));
+    const byOwner = (await system.invitationsSince(hourAgo, owner)).byUser;
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
     let counted!: () => void;
@@ -220,5 +223,52 @@ describe.runIf(adminUrl)("team", () => {
     expect(await inA((tx) => listInvitations(tx))).toEqual([]);
     // And now they can be taken out again.
     expect(await inA((tx) => removeMember(tx, newcomer))).toBe(true);
+  });
+
+  it("resends an open invitation with a new link, only inside its own workspace", async () => {
+    const made = await inA((tx) =>
+      createInvitation(tx, {
+        workspaceId: A,
+        email: "again@example.com",
+        role: "admin",
+        invitedBy: owner,
+      }),
+    );
+    expect(await inA((tx) => openInvitation(tx, made.id))).toEqual({
+      id: made.id,
+      email: "again@example.com",
+      role: "admin",
+      workspaceName: "Alpha",
+      workspaceSlug: "team-alpha",
+      inviterName: "Olive",
+    });
+    // Another workspace can neither see it nor reissue it.
+    const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
+    expect(await inB((tx) => openInvitation(tx, made.id))).toBeNull();
+    expect(await inB((tx) => reissueInvitation(tx, made.id))).toBeNull();
+    expect(await system.invitationByToken(made.token)).toMatchObject({ state: "open" });
+
+    const now = new Date();
+    const hourAgo = new Date(now.getTime() - 3_600_000);
+    const before = await inA((tx) => invitationsSince(tx, hourAgo));
+    const byOwner = (await system.invitationsSince(hourAgo, owner)).byUser;
+    const fresh = await inA((tx) => reissueInvitation(tx, made.id, now));
+    expect(fresh?.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(fresh?.expiresAt.getTime()).toBe(now.getTime() + 7 * 86_400_000);
+    // The old link stops working; the new one opens the same invitation, and it counts as emailed,
+    // by no member, toward the hourly caps.
+    expect(await system.invitationByToken(made.token)).toBeNull();
+    expect(await system.invitationByToken(fresh?.token ?? "")).toMatchObject({
+      email: "again@example.com",
+      role: "admin",
+      state: "open",
+    });
+    expect(await inA((tx) => invitationsSince(tx, hourAgo))).toBe(before + 1);
+    expect((await system.invitationsSince(hourAgo, owner)).byUser).toBe(byOwner);
+
+    // A revoked invitation isn't open: nothing to resend.
+    await inA((tx) => revokeInvitation(tx, made.id));
+    expect(await inA((tx) => openInvitation(tx, made.id))).toBeNull();
+    expect(await inA((tx) => reissueInvitation(tx, made.id))).toBeNull();
   });
 });

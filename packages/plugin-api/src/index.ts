@@ -85,6 +85,36 @@ export interface OperateAsServices {
   current(): Promise<OperateAsCurrent | null>;
 }
 
+/**
+ * What a support action did. "sent": the email went. "limited": an hourly email limit was reached,
+ * so nothing was sent or changed. "failed": sending failed. "not_needed": there was nothing to
+ * send: no account by that id waiting to confirm its address, or no open invitation by that id in
+ * that workspace. "off": the install doesn't send that email (email isn't set up, or, for
+ * verification, sign-up doesn't confirm addresses).
+ */
+export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
+
+/**
+ * Support actions for a host's staff: emails the app itself sends, sent again on request. They run
+ * with no signed-in session and are offered only to plugins: nothing in a customer's request
+ * reaches them. Each sends exactly the email the app would, within the same hourly limits.
+ */
+export interface SupportServices {
+  /**
+   * Mails a fresh link to confirm the address of an account that hasn't yet, as signing in would.
+   * Counts toward the verification limits per address and for the install. Earlier links keep
+   * working until they expire.
+   */
+  resendVerification(userId: string): Promise<SupportOutcome>;
+  /**
+   * Mails an open invitation again, as inviting would, with a new link valid for the full
+   * invitation period: the earlier link stops working. Works for an expired invitation that
+   * wasn't revoked. Counts toward the invitation email limits for the workspace and the install;
+   * when one is reached, the invitation is left as it was.
+   */
+  resendInvitation(workspaceId: string, invitationId: string): Promise<SupportOutcome>;
+}
+
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -279,6 +309,12 @@ export interface CoreServices {
    * this release, so check for it before use.
    */
   sessions?: OperateAsServices;
+  /**
+   * Support actions for a host's staff: resend a verification or an invitation email. Offered in
+   * the web app's process; in the worker each rejects. Absent from a core older than this
+   * release, so check for it before use.
+   */
+  support?: SupportServices;
 }
 
 export interface BackcastPlugin {

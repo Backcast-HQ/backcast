@@ -482,6 +482,48 @@ workspace exists. The address is the one `BACKCAST_TRUSTED_PROXY_HOPS` lets the 
 none without it. The worker checks every minute for sessions that expired or whose link went
 unused, whether or not a plugin is installed, so the record says when each one ended.
 
+## Support actions
+
+A host's support staff sometimes need to send an email again: a confirmation link that went to
+spam, or an invitation that expired. Your plugin gets `core.support` in its `start` (absent from a
+core older than this feature, so check for it). Nothing in the core calls it, and no page, route or
+API reaches it: only your plugin can, with no one signed in.
+
+```ts
+definePlugin({
+  name: "@example/support",
+  start: (core) => {
+    const support = core.support;
+    if (!support) return; // a core older than support actions
+    staffTools.onResendInvitation(({ workspaceId, invitationId }) =>
+      support.resendInvitation(workspaceId, invitationId),
+    );
+    staffTools.onResendVerification(({ userId }) => support.resendVerification(userId));
+  },
+});
+```
+
+- `support.resendVerification(userId)` mails a fresh link to confirm the address of an account
+  that hasn't yet, the same email signing in sends. Earlier links keep working until they expire.
+- `support.resendInvitation(workspaceId, invitationId)` mails an open invitation again, the same
+  email inviting sends, with a new link that works for seven days. The earlier link stops working.
+  It also works for an invitation that expired without being revoked.
+
+Each sends within the same hourly limits as the app's own email: a verification email five times
+per address and 200 times for the install (`BACKCAST_VERIFICATION_EMAILS_PER_HOUR`), counted by
+your `rateLimiter` if you set one; an invitation email 20 times per workspace and 100 times for the
+install (`BACKCAST_INVITE_EMAILS_PER_HOUR`). Each resolves to one of:
+
+| Answer         | When                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `"sent"`       | The email went                                                                                           |
+| `"limited"`    | An hourly limit was reached: nothing was sent, and the invitation's link is unchanged                    |
+| `"failed"`     | Sending failed. It's logged, without the link                                                            |
+| `"not_needed"` | No account by that id waiting to confirm its address, or no open invitation by that id in that workspace |
+| `"off"`        | The install doesn't send it: email isn't set up, or sign-up doesn't confirm addresses                    |
+
+Both run in the web app's process; in the worker they reject.
+
 ## Session check for a host's pages
 
 A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).

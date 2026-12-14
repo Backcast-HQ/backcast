@@ -4,7 +4,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, eq, gte, isNull, sql } from "drizzle-orm";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
-import { memberships, users, type MembershipRole } from "./schema/tenancy.ts";
+import { memberships, users, workspaces, type MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** How long an invitation link works. */
@@ -222,4 +222,58 @@ export async function revokeInvitation(tx: ScopedTx, id: string, now = new Date(
     )
     .returning({ id: invitations.id });
   return rows.length > 0;
+}
+
+/** An open invitation as a resend needs it: who it's for, and the workspace and inviter it names. */
+export interface InvitationToResend {
+  id: string;
+  email: string;
+  role: InvitationRole;
+  workspaceName: string;
+  workspaceSlug: string;
+  /** The inviter's name; null when they have none or have left the workspace. */
+  inviterName: string | null;
+}
+
+/** An invitation not yet accepted or revoked (expired or not), or null. */
+export async function openInvitation(tx: ScopedTx, id: string): Promise<InvitationToResend | null> {
+  const [row] = await tx
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      role: invitations.role,
+      workspaceName: workspaces.name,
+      workspaceSlug: workspaces.slug,
+      inviterName: users.name,
+    })
+    .from(invitations)
+    .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+    .leftJoin(users, eq(users.id, invitations.invitedBy))
+    .where(
+      and(eq(invitations.id, id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
+    );
+  return row ?? null;
+}
+
+/**
+ * Gives an open invitation a new link, valid for INVITATION_DAYS from `now`, and records it as
+ * emailed then, by no member (a host's staff sent it), so it counts toward the hourly email caps.
+ * The old link stops working. Returns the new token, the only time it exists outside the link, or
+ * null when the invitation isn't open. Take the counts (invitationsSince) in the same transaction.
+ */
+export async function reissueInvitation(
+  tx: ScopedTx,
+  id: string,
+  now = new Date(),
+): Promise<{ token: string; expiresAt: Date } | null> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000);
+  const rows = await tx
+    .update(invitations)
+    .set({ tokenHash: hashInvitationToken(token), expiresAt, emailedAt: now, emailedBy: null })
+    .where(
+      and(eq(invitations.id, id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
+    )
+    .returning({ id: invitations.id });
+  return rows.length > 0 ? { token, expiresAt } : null;
 }

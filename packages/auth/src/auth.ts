@@ -1,5 +1,5 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createEmailVerificationToken } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   advisoryLock,
@@ -384,9 +384,40 @@ export function createAuth(config: AuthConfig) {
     },
   });
 
+  /**
+   * A fresh verification link for an account that hasn't confirmed its address, the same link
+   * signing in would mail, with where it lands after (`callbackURL`, a path on `baseURL`). Null
+   * when verification is off, or the account doesn't exist or has confirmed already. It mails
+   * nothing: the caller sends it, within its own limits.
+   */
+  async function verificationLink(
+    userId: string,
+    callbackURL = "/",
+  ): Promise<{ email: string; name: string; url: string } | null> {
+    if (!verification) return null;
+    const { rows } = await pool.query<{ email: string; name: string | null }>(
+      "select email, name from users where id::text = $1 and not email_verified",
+      [userId],
+    );
+    const user = rows[0];
+    if (!user) return null;
+    // As Better Auth's own sendVerificationEmailFn builds it, so its verify-email route takes it.
+    const token = await createEmailVerificationToken(
+      config.secret,
+      user.email,
+      undefined,
+      verification.expiresIn ?? VERIFICATION_LINK_SECONDS,
+      { userId },
+    );
+    const base = `${config.baseURL.replace(/\/+$/, "")}/api/auth`;
+    const url = `${base}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL)}`;
+    return { email: user.email, name: user.name ?? "", url };
+  }
+
   return {
     auth,
     serializeSignUp,
+    verificationLink,
     close: async () => {
       await Promise.all([pool.end(), signUpLock.close()]);
     },
