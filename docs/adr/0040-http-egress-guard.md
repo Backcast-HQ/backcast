@@ -107,9 +107,11 @@ errors or dates. It takes over what `packages/connectors/csv/src/egress.ts` does
 
 Each place the platform builds a context for connector code passes `guardedHttp()` where it passes
 the global `fetch` today: the worker's sync (`sync.ts`), its Shopify grant check
-(`shop-redact.ts`), and the web app's connect flow (`connectHttp`'s network side, which the e2e
-stand-in falls back to as well). Each keeps its injectable `http` for tests. A test at each place
-checks that the default refuses `169.254.169.254` and a name that resolves to `127.0.0.1`.
+(`shop-redact.ts`), and the web app's connect flow (`connectHttp`). Each keeps its injectable
+`http` for tests. A test at each place checks that the default refuses `169.254.169.254` and a
+name that resolves to `127.0.0.1`. The one exception is the browser checks under `next dev`
+(`BACKCAST_E2E_FAKE_GOOGLE=on`, never in production): there `connectHttp` still falls back to the
+global `fetch`, because the other platforms' stand-ins (`e2e/fake-*.mjs`) patch it.
 
 `ctx.http`'s type stays a plain function. A branded type that only `guardedHttp` could make was
 considered: it would stop a call site from passing the global `fetch` at compile time, but every
