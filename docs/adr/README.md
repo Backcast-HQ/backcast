@@ -44,6 +44,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0037](0037-assistant-write-tools-as-drafts.md)         | The assistant's write tools return drafts                         | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 | [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
+| [0040](0040-http-egress-guard.md)                       | A connector's `ctx.http` refuses private addresses                | Accepted |
 | [0041](0041-live-id-restatement.md)                     | Restate a record stream against its live ids                      | Accepted |
 | [0042](0042-never-blend-sources.md)                     | Backcast never blends sources                                     | Accepted |
 
