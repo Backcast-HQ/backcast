@@ -91,7 +91,23 @@ test("an MCP client reads the demo brand through /mcp, as the API does", async (
       data: query,
     });
     expect(viaApi.status()).toBe(200);
-    expect(viaMcp.structuredContent).toEqual(await viaApi.json());
+    // With metrics by source on (the Playwright config turns it on), bare keys carry a
+    // `source_required` warning listing the brand's sources at that moment, and other specs add and
+    // take out connections of the demo brand while this one runs. So both answers must have it, and
+    // the rest must match exactly.
+    type Answer = { meta: { warnings: { code: string }[] } };
+    const withoutSources = (a: Answer) => ({
+      ...a,
+      meta: { ...a.meta, warnings: a.meta.warnings.filter((w) => w.code !== "source_required") },
+    });
+    const mcpAnswer = viaMcp.structuredContent as Answer;
+    const apiAnswer = (await viaApi.json()) as Answer;
+    for (const a of [mcpAnswer, apiAnswer]) {
+      expect(a.meta.warnings).toContainEqual(
+        expect.objectContaining({ code: "source_required", metric: "spend" }),
+      );
+    }
+    expect(withoutSources(mcpAnswer)).toEqual(withoutSources(apiAnswer));
     // The text form is marked as data.
     const [text] = viaMcp.content as { type: string; text: string }[];
     expect(text?.text).toMatch(/^<backcast-data tool="query_metrics">\{.*\}<\/backcast-data>$/s);
