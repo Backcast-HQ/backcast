@@ -283,10 +283,20 @@ export interface WorkspaceDeletionStore {
    * what the last email needs, or null when there's no started purge of that workspace.
    */
   finish(workspaceId: string): Promise<PurgedWorkspace | null>;
+  /** `deleteWorkspace` in a transaction of its own, for a host's plugin. */
+  schedule(workspaceId: string, options?: DeleteWorkspaceOptions): Promise<DeleteWorkspaceResult>;
+  /** `cancelWorkspaceDeletion` in a transaction of its own, for a host's plugin. */
+  cancel(workspaceId: string): Promise<boolean>;
 }
 
 export function workspaceDeletionStore(db: Database): WorkspaceDeletionStore {
   return {
+    schedule(workspaceId, options) {
+      return db.transaction((tx) => deleteWorkspace(tx, workspaceId, options));
+    },
+    cancel(workspaceId) {
+      return cancelWorkspaceDeletion(db, workspaceId);
+    },
     async due(limit) {
       const rows = await db
         .select({ workspaceId: workspaces.id, deleteAfter: workspaces.deleteAfter })
@@ -443,4 +453,29 @@ function assertUuid(value: string): void {
 /** For tests and the sweep's log: when a deletion counts as overdue. */
 export function overdue(deleteAfter: Date, now: Date = new Date()): boolean {
   return now.getTime() - deleteAfter.getTime() > DAY_MS;
+}
+
+/**
+ * What a plugin's `CoreServices.workspaces` does (packages/plugin-api): the host's deleteWorkspace
+ * and cancelWorkspaceDeletion, each in a transaction of its own as backcast_system. `system` is
+ * asked for on each call, so a missing DATABASE_SYSTEM_URL rejects the call, not the start.
+ */
+export function workspaceDeletionServices(
+  system: () => { workspaceDeletions: WorkspaceDeletionStore } | undefined,
+): {
+  deleteWorkspace(
+    workspaceId: string,
+    options?: DeleteWorkspaceOptions,
+  ): Promise<DeleteWorkspaceResult>;
+  cancelWorkspaceDeletion(workspaceId: string): Promise<boolean>;
+} {
+  const store = () => {
+    const found = system()?.workspaceDeletions;
+    if (!found) throw new Error("deleting a workspace needs DATABASE_SYSTEM_URL");
+    return found;
+  };
+  return {
+    deleteWorkspace: async (workspaceId, options) => store().schedule(workspaceId, options),
+    cancelWorkspaceDeletion: async (workspaceId) => store().cancel(workspaceId),
+  };
 }

@@ -22,6 +22,7 @@ import {
   users,
   Vault,
   workspaceDeletion,
+  workspaceDeletionServices,
   workspaceDeletions,
   workspaceKeys,
   workspaces,
@@ -32,6 +33,36 @@ import {
 import { adminUrl, migratedDatabase } from "./support.ts";
 
 const DAY = 86_400_000;
+
+describe("workspaceDeletionServices", () => {
+  it("rejects each call without the system role, and hands the rest to the store", async () => {
+    const none = workspaceDeletionServices(() => undefined);
+    await expect(none.deleteWorkspace(randomUUID())).rejects.toThrow(/DATABASE_SYSTEM_URL/);
+    await expect(none.cancelWorkspaceDeletion(randomUUID())).rejects.toThrow(/DATABASE_SYSTEM_URL/);
+    const asked: unknown[] = [];
+    const store = {
+      schedule: async (id: string, options?: unknown) => {
+        asked.push(["schedule", id, options]);
+        return { status: "missing" } as const;
+      },
+      cancel: async (id: string) => {
+        asked.push(["cancel", id]);
+        return true;
+      },
+    };
+    const services = workspaceDeletionServices(() => ({
+      workspaceDeletions: store as unknown as SystemDatabase["workspaceDeletions"],
+    }));
+    expect(await services.deleteWorkspace("w1", { immediately: true })).toEqual({
+      status: "missing",
+    });
+    expect(await services.cancelWorkspaceDeletion("w1")).toBe(true);
+    expect(asked).toEqual([
+      ["schedule", "w1", { immediately: true }],
+      ["cancel", "w1"],
+    ]);
+  });
+});
 
 describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -209,6 +240,17 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
     await expect(
       inWs(B, (tx) => tx.delete(workspaceKeys).where(eq(workspaceKeys.workspaceId, B))),
     ).rejects.toThrow();
+  });
+
+  it("schedules and cancels for a plugin through the system role", async () => {
+    const after = new Date(Date.now() + 3 * DAY);
+    expect(await system.workspaceDeletions.schedule(B, { after })).toEqual({
+      status: "scheduled",
+      deleteAfter: after,
+    });
+    expect((await inWs(B, (tx) => workspaceDeletion(tx, B)))?.origin).toBe("host");
+    expect(await system.workspaceDeletions.cancel(B)).toBe(true);
+    expect(await inWs(B, (tx) => workspaceDeletion(tx, B))).toBeNull();
   });
 
   it("claims each request's announcement once", async () => {

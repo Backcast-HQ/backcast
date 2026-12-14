@@ -23,6 +23,7 @@ import {
   systemDatabase,
   templateReportServices,
   Vault,
+  workspaceDeletionServices,
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
@@ -147,6 +148,8 @@ startPlugins(
     reports: templateReportServices(db.tenant, plugin.name),
     // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
     sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+    // Deleting a workspace for the host (ADR 0039), as backcast_system.
+    workspaces: workspaceDeletionServices(() => system),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );
