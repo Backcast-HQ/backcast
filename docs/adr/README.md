@@ -30,7 +30,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0023](0023-paid-ad-engagement.md)                      | Paid ad engagement on the ad facts                                | Accepted |
 | [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
-| [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
+| [0026](0026-email-rates-over-engaged-deliveries.md)     | HubSpot's marketing emails as their own source                    | Proposed |
 | [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
 | [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
 | [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
@@ -44,5 +44,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0037](0037-assistant-write-tools-as-drafts.md)         | The assistant's write tools return drafts                         | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 | [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
+| [0042](0042-never-blend-sources.md)                     | Backcast never blends sources                                     | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
