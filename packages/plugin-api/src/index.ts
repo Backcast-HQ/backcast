@@ -95,6 +95,51 @@ export interface OperateAsServices {
   current(): Promise<OperateAsCurrent | null>;
 }
 
+/**
+ * What a support action did. "sent": the email went. "limited": an hourly email limit was reached,
+ * so nothing was sent or changed. "failed": sending failed, or anything unexpected did (the
+ * database, a setting); the call never rejects in the web app, and logs only the error's class.
+ * "not_needed": there was nothing to
+ * send: no account by that id waiting to confirm its address, or no open invitation by that id in
+ * that workspace. "off": the install doesn't send that email (email isn't set up, or, for
+ * verification, sign-up doesn't confirm addresses).
+ */
+export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
+
+/**
+ * What resending an invitation did, and the invitation to name next time: a resend replaces the
+ * invitation with a new one, so once it's replaced (always on "sent"; on "failed" when sending
+ * failed after) `invitationId` is the new id; otherwise it's the id given. Null with "not_needed":
+ * no open invitation by that id.
+ */
+export interface InvitationResend {
+  outcome: SupportOutcome;
+  invitationId: string | null;
+}
+
+/**
+ * Support actions for a host's staff: emails the app itself sends, sent again on request. They run
+ * with no signed-in session and are offered only to plugins: nothing in a customer's request
+ * reaches them. Each sends exactly the email the app would, within the same hourly limits.
+ */
+export interface SupportServices {
+  /**
+   * Mails a fresh link to confirm the address of an account that hasn't yet, as signing in would.
+   * Counts toward the verification limits per address and for the install. Earlier links keep
+   * working until they expire.
+   */
+  resendVerification(userId: string): Promise<SupportOutcome>;
+  /**
+   * Mails an open invitation again, as inviting would: it's replaced by a new invitation (a new
+   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid
+   * for the full invitation period, and the earlier link stops working, even if this send then
+   * fails. Works for an expired invitation that wasn't revoked; "not_needed" once the address has
+   * joined. Each resend counts toward the invitation email limits for the workspace and the
+   * install; when one is reached, the invitation is left as it was.
+   */
+  resendInvitation(workspaceId: string, invitationId: string): Promise<InvitationResend>;
+}
+
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
 export type SlugVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -289,6 +334,12 @@ export interface CoreServices {
    * this release, so check for it before use.
    */
   sessions?: OperateAsServices;
+  /**
+   * Support actions for a host's staff: resend a verification or an invitation email. Offered in
+   * the web app's process; in the worker each rejects. Absent from a core older than this
+   * release, so check for it before use.
+   */
+  support?: SupportServices;
 }
 
 export interface BackcastPlugin {

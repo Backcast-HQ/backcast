@@ -141,6 +141,8 @@ const db = connect(url, { max: 10, log });
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+const SUPPORT_WEB_ONLY =
+  "support actions are offered in the web app's process only, not the worker's";
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
 startPlugins(
   plugins,
@@ -148,6 +150,11 @@ startPlugins(
     reports: templateReportServices(db.tenant, plugin.name),
     // Sessions as a member (ADR 0030), started and ended here as in the web app.
     sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
+    // Support actions send what the web app sends, through its auth server and limits.
+    support: {
+      resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+      resendInvitation: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+    },
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );
