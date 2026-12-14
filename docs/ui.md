@@ -762,10 +762,16 @@ brand's menu. `/w/<slug>/b/<brand>/assistant` redirects to the brand's Overview 
 `?assistant=new` (or `?assistant=<id>` from `?c=`), which opens the launcher and is then dropped
 from the address. Screens: `docs/screenshots/assistant-*`.
 
-- The launcher: a round spruce button fixed at the bottom right (`right-4 bottom-4`, `lg:right-6
-lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-expanded`, hidden
-  in print. The layout leaves a 4rem spacer at the foot of the page so it never covers the last
-  line.
+- The launcher: a round spruce button fixed at the bottom right, the spark icon, with
+  **Assistant** beside it from 640px; `aria-expanded`, hidden in print. Below 1024px it sits in a
+  bar across the foot of the screen (`bg-sidebar`, a top border, 4rem tall, `z-30`), like the
+  phone's top bar, so the page scrolls behind the bar rather than under a floating button; the
+  report builder's sheet (`z-40`) covers both while it's open. From 1024px it floats in the corner
+  (`lg:right-6 lg:bottom-6`). The layout leaves a 4rem spacer at the foot of the page so it never
+  covers the last line, and while it's there `scroll-padding-bottom` (`app/globals.css`, keyed on
+  `[data-assistant-launcher]`) keeps a control scrolled into view, as moving focus does, above it
+  (WCAG 2.4.11). `e2e/shell.spec.ts` focuses every control on pages of the add-a-connection flow
+  and the brand's long forms and checks none is under it: `docs/screenshots/assistant-launcher-*`.
 - The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
   phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
   tall, floating over the corner above the launcher, so the page stays usable. Escape inside it (unless it's
