@@ -1,12 +1,13 @@
 # 0042. Backcast never blends sources
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Amends: [0009](0009-semantic-layer-and-query-api.md) (every metric reads one source, named in
   its key; `revenue_scope` gives way to the source; `attribution_overlap` only on a blend),
   [0011](0011-engagements-and-efforts.md) (a target reads one source or a blend),
   [0013](0013-leads-are-chosen-key-events.md) (cost per lead is a blend),
   [0014](0014-custom-dimensions.md) (the Fields page gains blends),
-  [0015](0015-custom-data.md) (a sheet's column is its own source),
+  [0015](0015-custom-data.md) (each sheet, file or HTTP request connection is its own source, so
+  the same header in two sheets is two metrics, not one),
   [0016](0016-purchases-are-chosen-conversion-actions.md) (chosen purchases are read per platform),
   [0019](0019-reports-and-the-report-builder.md) (starters, totals and the Dashboard),
   [0021](0021-mcp-server.md) and [0024](0024-ai-assistant.md) (tools name sources),
@@ -14,7 +15,7 @@
   [0023](0023-paid-ad-engagement.md), [0032](0032-breakdowns-and-landed-metrics.md) and
   [0035](0035-ad-platform-detail.md) (inputs bound across platforms are read per platform). Adds
   a source to the metric catalog ([0004](0004-core-data-model.md)). Revises
-  [0026](0026-email-rates-over-engaged-deliveries.md), still Proposed, in place.
+  [0026](0026-email-rates-over-engaged-deliveries.md) in place, accepted with it.
 - Date: 2026-12-14
 
 ## Context
@@ -34,13 +35,17 @@ source, how a team blends sources itself, and how existing reports and targets m
 ### What a source is
 
 A source is a **provider**: the platform a connector reads, such as `meta-ads`, `google-ads`,
-`shopify` or `ga4`. Two ad accounts, stores or properties of one provider are one source, and
-their rows add up as they do today (ADR 0002). Adding two Meta accounts is still Meta's spend.
+`shopify` or `ga4`. Several ad accounts, stores or properties of one provider for one brand are
+one source, and their rows add up as they do today (ADR 0002). Adding two Meta accounts is still
+Meta's spend, and two Shopify stores are still Shopify's sales. Every reader can always break a
+source down by its connections (account, store or property), and amounts convert to the brand's
+currency per row and day, as today.
 
-One exception, flagged for the maintainer: for a **generic connector** (Google Sheets, CSV, and
-the HTTP request connector of ADR 0027), the source is the **connection**. The provider there is
-only how the numbers arrived. Two sheets say nothing about each other's meaning, unit or currency,
-which is why ADR 0015 already warns when it adds them (`custom_metric_mixed_sources`).
+For a **generic connector** (Google Sheets, CSV, and the HTTP request connector of ADR 0027), the
+source is the **connection**. The provider there is only how the numbers arrived: two sheets say
+nothing about each other's meaning, unit or currency, which is why ADR 0015 already warns when it
+adds them (`custom_metric_mixed_sources`). This amends ADR 0015: the same header in two sheets is
+two metrics, one per connection, and adding them is a blend.
 
 These stay one source, though they may look like more:
 
@@ -138,7 +143,7 @@ value by provider, but only when asked. The MCP server's `list_metrics`
 and the assistant (`apps/web/lib/assistant/tools.ts`) return the same summed values. The
 assistant states them as the brand's numbers.
 
-**Proposed ADRs that would add more.** ADR 0026 (Proposed) adds HubSpot's emails to the email
+**Proposed ADRs that would add more.** ADR 0026, as first proposed, added HubSpot's emails to the email
 inputs beside Klaviyo's; this ADR rewrites it. ADR 0038 (Proposed) creates a channel field with
 default rules and folds channels under 3% of spend into "Other". ADR 0036 (Proposed) already
 never adds Semrush and Ahrefs. The Pinterest, Microsoft Ads and Amazon Ads connectors now being
@@ -180,12 +185,15 @@ generic connector the source is the connection: `custom.offline_leads@<connectio
 - **The source replaces the revenue scope.** `revenue@shopify` is whole-store revenue;
   `revenue@meta-ads` is Meta's chosen purchases (ADR 0016). `revenue_scope` is no longer needed
   to say which. `revenue_basis` (net or gross) stays, for Shopify.
-- **A key names a source even when a brand has only one.** `sessions@ga4`, not `sessions`. A bare
-  key that resolved to the brand's only source would silently start meaning a total the day a
-  second source is connected.
+- **Every key names its source, with no bare aliases.** `sessions@ga4`, not `sessions`, even
+  for metrics only one provider has today. A bare key, whether it resolved to the brand's only
+  source or to a source fixed in the catalog, would let a future connector join it silently.
 - **Pairing stays within the source.** A paired rate (ADR 0023) still reads only the rows that
   report its pairing input. Pairing by platform (ADR 0032) becomes trivial: one source, one
   platform.
+- **Connections stay visible.** A sourced metric splits by connection (the account, store or
+  property it came from) everywhere it splits by anything, through a built-in `connection`
+  breakdown beside `platform`.
 - **No data stays per source.** `spend@google-ads` for a brand with no Google Ads connection in
   reports is no data, with an `unbound_metric` warning saying the brand has no such source, never 0.
 
@@ -227,9 +235,13 @@ A blend is the only way two sources' numbers become one.
 - **Key and label.** A blend's key is `blend.<key>`, with the same grammar as a custom dimension's.
   The team names it and gives it a direction (up, down or neutral), as targets and views choose
   theirs.
-- **Who and when.** A blend records who made it and when, and who last changed it and when. Each
-  change is kept with its author, so the history shows what the blend was. Everywhere a blend
-  appears, its label carries a blend mark, and its detail says who made it and when.
+- **Who and when.** A blend records who made it and when, and who last changed it and when.
+  Everywhere a blend appears, its label carries a blend mark, and its detail says who made it and
+  when.
+- **One definition for all dates, with a change log.** A blend applies its current definition to
+  every date, last quarter's included. It isn't versioned by date. Each change is logged with who
+  made it, when, and what changed (parts added or removed, kind, label), and the log is shown
+  beside the blend wherever its detail is.
 - **Always with its parts.** A blend's value always comes with each part's value. In the API each
   row carries `parts`, by blend key then part key. In reports a blend tile opens to its parts,
   and a chart of a blend can stack them. The breakdown by source is always one step away.
@@ -245,6 +257,10 @@ A blend is the only way two sources' numbers become one.
   sums do today. It's now only possible inside a team's blend.
 - **Breakdowns.** A blend splits by a dimension only where every part can. A part that can't
   answers null for it with `not_by_dimension` naming it, as ADR 0035 does for a platform.
+- **An effort across platforms is a blend.** Linking campaigns from several platforms into one
+  effort (ADR 0011) is the team's explicit choice, so it counts as a blend: the effort's metrics
+  add its links' sources, and are always shown with their parts by source, with the blend mark.
+  An effort whose links are all on one platform reads that one source.
 - **Grouping is not blending.** A custom dimension can put Meta and TikTok campaigns in one
   "Paid social" group. A sourced metric grouped by it still reads one source. A team that wants
   the two together in that group builds a blend and groups the blend.
@@ -257,11 +273,17 @@ A blend is the only way two sources' numbers become one.
 
 ### 5. Ready-made blends, offered and never applied
 
-Backcast ships blend templates in code, for the totals agencies report: ad spend, ad
-impressions, ad clicks and paid CTR across the ad platforms; blended ROAS (Shopify revenue over ad
-spend); cost per order, cost per new customer and cost per lead; email deliveries and rates across
-email platforms. Each is offered with the parts the brand has, and **nothing is a blend until a
-person accepts it**. Accepting makes an ordinary blend owned by the brand, made by the person who
+Backcast ships blend templates in code. The first three are the ones that replace today's
+Overview tiles:
+
+- **Total ad spend:** `spend` on every ad platform the brand has.
+- **Whole-store ROAS (MER):** Shopify revenue over total ad spend.
+- **Cost per order:** total ad spend over Shopify orders.
+
+More (ad clicks and CTR, cost per lead, cost per new customer, email across platforms) can follow
+as templates later, each by its own change. Each template is offered with the parts the brand
+has, when a brand is set up and during migration, and is off until the team accepts it:
+**nothing is a blend until a person accepts it**. Accepting makes an ordinary blend owned by the brand, made by the person who
 accepted, marked as from that template. Declining is recorded, so it isn't offered again unless
 the brand gains a source the template reads.
 
@@ -282,9 +304,10 @@ report's history and each target's history as made by Backcast.
   side, one per source, with a notice: "This was Google Ads and Meta Ads spend added together.
   Backcast doesn't add sources on its own. Accept the blend to keep the total." Accepting points
   the module at the blend; declining keeps the per-source view.
-- **Cross-source rates.** `roas`, `cost_per_order`, `cost_per_new_customer` and `cost_per_lead`
-  on a module or tile become the matching ready-made blend offer, even for a brand with one ad
-  platform: Shopify and Meta are two sources.
+- **Cross-source rates.** `roas` and `cost_per_order` on a module or tile become the matching
+  ready-made blend offer, even for a brand with one ad platform: Shopify and Meta are two sources.
+  `cost_per_new_customer` and `cost_per_lead` have no template yet, so they're offered as a blend
+  built from the same parts, which the team accepts or declines the same way.
 - **Published report versions.** Readers only see published versions (ADR 0019). A rewrite to one
   source publishes a new version at once, since its numbers are the same. A blend offer shows the
   parts to readers until the team decides, then publishes on acceptance.
@@ -295,7 +318,8 @@ report's history and each target's history as made by Backcast.
 - **Targets.** A target on a one-source key is rewritten. A target on a key that read several
   sources stays, unmeasured, with the reason `source_required`, until the team accepts the offered
   blend (the target then reads it) or picks one source. Its versions and values are kept. An
-  effort's target reads its links' sources: one source is rewritten, several are offered a blend.
+  effort's target reads its links: one source is rewritten to it, and several are the effort's
+  own blend (Decision 4), shown with its parts.
 - **Purchases and lead actions.** The brand's chosen actions (ADR 0016, 0032) are kept. They now
   define `orders@<platform>`, `revenue@<platform>` and `ad_leads@<platform>` per platform. The
   Conversions page stops warning about overlap and says the same where a team blends them.
@@ -304,21 +328,16 @@ report's history and each target's history as made by Backcast.
 
 ### `/v1`
 
-`/v1/query` is served and documented, but no release or ADR declares it published: ADR 0028 (2026-12-11)
-treated it as unpublished, and the releases are still 0.x. This ADR assumes it lands before
-`/v1` is declared published, so the change is allowed:
+`/v1/query` is served and documented, but it isn't published: the releases are still 0.x, and
+ADR 0028 (2026-12-11) treated it the same way. So the change is allowed, and every key requires a
+source:
 
 - New: sourced keys, `blend.` keys, `meta.sources`, `meta.blends`, `parts` on each row, the
-  `source_required` warning and target reason.
+  `connection` breakdown, the `source_required` warning and target reason.
 - Changed: a bare catalog key is refused with a `source_required` error naming the sourced keys
   the brand has for it. `revenue_scope` is accepted and ignored for one release, then removed.
 - Removed: `custom_metric_mixed_sources`, which a sourced custom key can't raise.
   `attribution_overlap` stays, for blends.
-
-If the maintainer counts `/v1` as published already, there's no additive way to stop a bare
-`spend` answering a total, since that total is the thing being removed. The options then are a
-`/v2`, or keeping bare keys answering only the brand's accepted blend and null with
-`source_required` otherwise. See the open questions.
 
 The MCP tools' schemas change the same way (ADR 0021).
 
@@ -333,10 +352,12 @@ until the last:
 2. **Blends in the database.** A migration for `blends`, their changes, and blend offers, with
    `workspace_id` and RLS, up and down tests, tenant isolation tests. Zod schemas in `packages/core`.
 3. **Blends in the semantic layer and the API.** Sum and ratio blends, parts, currency, no data,
-   overlap. `meta.sources`, `meta.blends`, `parts`, the new warning. OpenAPI and SDKs regenerated.
+   overlap. `meta.sources`, `meta.blends`, `parts`, the `connection` breakdown, the new warning.
+   OpenAPI and SDKs regenerated.
 4. **Blends on the Fields page.** Build, edit, history, archive, templates. Phone and desktop
    screenshots, accessibility checks.
-5. **Ready-made blends and offers.** The templates and the accept and decline flow.
+5. **Ready-made blends and offers.** Total ad spend, whole-store ROAS (MER) and cost per order,
+   offered at brand setup and in migration, and the accept and decline flow.
 6. **Reports, Overview and starters.** Sourced labels, per-source tiles, per-source subtotals,
    blend parts in tiles and charts, exports.
 7. **Targets.** Sourced and blend targets in `packages/goals`, the `source_required` reason.
@@ -362,29 +383,28 @@ metric.
 - Several warnings mostly go away: `attribution_overlap` only fires inside blends,
   `custom_metric_mixed_sources` goes, and ADR 0026 no longer needs `partial_sources`.
 - `revenue_scope` goes: the source already says whole store or a platform.
-- Changing the catalog and its bindings is a shared contract change, so nothing here is built
-  until the maintainer accepts this ADR.
+- Changing the catalog and its bindings is a shared contract change. The maintainer accepted
+  this ADR on 2026-12-14, so the stack can be built.
 - Saved API calls with bare keys break when the flag turns on. Key holders need notice in the
   changelog and the API docs.
 - Proposed ADR 0038 needs to follow this: its default `mmm_channel` field and its "Other" fold
   combine sources on Backcast's own initiative. It would offer them for acceptance instead, or
   model per source.
 
-## Open questions
+## Settled at acceptance
 
-- **Is `/v1` published?** This ADR assumes not, so bare keys can be refused. If it is, choose
-  between a `/v2` and keeping bare keys only for accepted blends.
-- **Generic connectors' source is the connection.** Is that right, or should two sheets with the
-  same header still be one source, as ADR 0015 has it?
-- **Shopify stores.** Two stores of one brand are one source here, as two Meta accounts are.
-  Should stores in different currencies or markets be separate sources?
-- **Efforts across platforms.** A team that merged Meta, Google and email links into one effort
-  (ADR 0011) chose that grouping. Should a target on that effort read a blend the merge offers,
-  or should merging itself count as the team's blend?
-- **Bare keys for one-source metrics.** Requiring `sessions@ga4` keeps keys stable when a second
-  analytics source arrives. Is that worth the extra typing for API callers, or should
-  single-source metrics keep a bare alias fixed in the catalog?
-- **Blend history.** Should a changed blend apply its new parts to all dates (as here), or keep
-  versions by date like targets, so last quarter's report still shows last quarter's parts?
-- **Which ready-made blends ship first**, and should the Overview offer them at brand setup as
-  well as during migration?
+The maintainer accepted this ADR on December 14, 2026, and settled its open questions. The
+answers are written into the Decision and Migration above:
+
+1. `/v1` isn't published (the releases are 0.x), so every key can require a source.
+2. For Sheets, CSV and the HTTP request connector, the source is the connection. This amends
+   ADR 0015.
+3. Several stores or accounts of one platform for one brand are one source, the provider, and
+   every reader can always break it down by connection. Currency converts per row and day.
+4. Linking campaigns from several platforms into one effort is an explicit choice and counts as a
+   blend, shown with its parts by source.
+5. Every key names its source, with no bare aliases, even for single-source metrics.
+6. A blend applies its current definition to all dates, with a visible change log. No date
+   versioning.
+7. The first ready-made blends are total ad spend, whole-store ROAS (MER) and cost per order.
+   They're offered at brand setup and during migration, and are off until the team accepts them.

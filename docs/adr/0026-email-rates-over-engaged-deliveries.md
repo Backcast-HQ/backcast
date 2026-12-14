@@ -1,10 +1,9 @@
 # 0026. HubSpot's marketing emails as their own source
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (HubSpot marketing emails load into
   the email tables as `send_channel` `email`, with conversions that may be unknown).
-- Requires: [0042](0042-never-blend-sources.md) (every metric reads one source). If 0042 isn't
-  accepted, this ADR goes back to its first version (2026-12-13, in git history).
+- Requires: [0042](0042-never-blend-sources.md) (every metric reads one source).
 - Date: 2026-12-13; revised 2026-12-14 for ADR 0042
 - Issue: [#104](https://github.com/Backcast-HQ/backcast/issues/104)
 
@@ -104,8 +103,8 @@ Nothing new beyond ADR 0042's sourced keys. No new warning: there's no mixed fig
   `partial_sources` warning.
 - It builds after ADR 0042's first step (sources on bindings). Before that, HubSpot's rows would
   land in the email metrics with no source and be added to Klaviyo's.
-- Changing the email tables changes the warehouse schemas, a shared contract, so a maintainer must
-  accept this ADR before anything is built.
+- Changing the email tables changes the warehouse schemas, a shared contract. The maintainer
+  accepted this ADR with ADR 0042 on 2026-12-14.
 - Building it needs one migration, with a number from the maintainer: the three nullable
   conversion columns on both tables and the check, with up and down tests. Then the HubSpot email
   stream with contract tests against a stripped recording, binding and semantic tests for a brand
