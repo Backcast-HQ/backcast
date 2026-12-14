@@ -1323,6 +1323,45 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0080 adds the scopes a login's sign-in granted, null for logins already here, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0080");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000801";
+    const existing = "00000000-0000-4000-8000-000000000802";
+    const later = "00000000-0000-4000-8000-000000000803";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0080')", [ws]);
+    await c.query(
+      "insert into logins (workspace_id, id, provider, label, identity_key) values ($1, $2, 'ga4', 'l', 'k1')",
+      [ws, existing],
+    );
+    expect(await migrateUp(c)).toContain("0080_login_granted_scopes");
+    await c.query(
+      `insert into logins (workspace_id, id, provider, label, identity_key, granted_scopes)
+       values ($1, $2, 'gsc', 'l', 'k2', array['openid'])`,
+      [ws, later],
+    );
+    const { rows } = await c.query<{ id: string; scopes: string[] | null }>(
+      "select id, granted_scopes as scopes from logins where workspace_id = $1 order by id",
+      [ws],
+    );
+    expect(rows).toEqual([
+      { id: existing, scopes: null },
+      { id: later, scopes: ["openid"] },
+    ]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'logins' and column_name = 'granted_scopes'",
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query("select id from logins where workspace_id = $1", [ws]);
+    expect(kept).toHaveLength(2);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0079 adds blends, their change log and offers behind RLS, gone with their brand, and its down drops them", async () => {
     const tables = ["public.blend_changes", "public.blend_offers", "public.blends"];
     const before = loadMigrations()

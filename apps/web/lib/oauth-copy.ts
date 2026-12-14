@@ -12,6 +12,8 @@ export function signInNote(provider: string): string {
 /** What a sign-in that came back says, in fixed words: never anything the platform sent. */
 export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
   denied: "Sign-in was canceled, so nothing was added.",
+  scope:
+    "Google signed you in, but without permission to read this product: its box was unticked on Google's screen, so nothing was added. Sign in again and leave it ticked.",
   failed: "Signing in didn't work, so nothing was added. Try again, or paste credentials below.",
   shop: "Enter the shop's myshopify.com domain to sign in.",
   noaccounts:

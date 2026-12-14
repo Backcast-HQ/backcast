@@ -150,3 +150,14 @@ Shopify fits without special cases: a shop token is a login that reaches one acc
 
 None left. EJ decided login order and scope; the cap and revoking follow the reasoning above,
 which EJ asked for.
+
+## Amended at build
+
+1. **Google scopes granted, recorded on the login.** A Google sign-in asks with
+   `include_granted_scopes=true` (incremental authorization), so a product added later extends the
+   same Google grant instead of starting a new consent. Google's consent screen lets people untick
+   scopes, so the callback reads back the `scope` the token response lists and keeps it on the
+   login as `logins.granted_scopes` (migration 0080; null for a paste or a login made before it).
+   A sign-in that didn't grant the product's scope adds no login and says so
+   (`?oauth=scope`). Signing in again or pasting replaces the recorded scopes, as it replaces the
+   credentials.

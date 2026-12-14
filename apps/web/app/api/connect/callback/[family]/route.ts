@@ -12,6 +12,7 @@ import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
   claimedNonce,
   exchangeCode,
+  missingScopes,
   OAUTH_PROVIDERS,
   pkceVerifier,
   shopifyCallbackValid,
@@ -96,8 +97,9 @@ export async function GET(
 
   let loginId: string;
   try {
+    const deps = connectDeps(ctx);
     const granted = await exchangeCode(
-      (r) => fetch(r),
+      deps.http,
       state.provider,
       app,
       code,
@@ -107,13 +109,19 @@ export async function GET(
         ...(family === "klaviyo" ? { codeVerifier: pkceVerifier(state.nonce, stateSecret()) } : {}),
       },
     );
+    // Google's consent screen lets people untick a scope: say so rather than save a login that
+    // can't read the product.
+    if (missingScopes(state.provider, granted.scopes).length > 0) return back("scope");
     loginId = await addLogin(
-      connectDeps(ctx),
+      deps,
       setup,
       granted.credentials,
       family === "shopify"
         ? { grantedTo: app.clientId, expiresAt: granted.expiresAt }
-        : { expiresAt: granted.expiresAt },
+        : {
+            expiresAt: granted.expiresAt,
+            ...(granted.scopes ? { grantedScopes: granted.scopes } : {}),
+          },
     );
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");

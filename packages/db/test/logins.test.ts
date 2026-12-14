@@ -185,6 +185,7 @@ describe.runIf(adminUrl)("logins and connection links", () => {
     expect(inAList[1]?.connections).toBe(2);
     expect(Object.keys(inAList[0] ?? {}).sort()).toEqual([
       "connections",
+      "grantedScopes",
       "id",
       "label",
       "provider",

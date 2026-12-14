@@ -70,6 +70,39 @@ function fakeKlaviyo(request: Request, url: URL): Response | null {
   return json({ errors: [{ code: "not_found" }] }, 404);
 }
 
+const GRANT = "e2e-grant.";
+
+/**
+ * The code a spec sends back from its stand-in for Google's consent screen: the fake token
+ * endpoint trades it for this refresh token, saying these scopes were granted.
+ */
+export function e2eGrantCode(refreshToken: string, scope: string): string {
+  return GRANT + Buffer.from(JSON.stringify({ refreshToken, scope })).toString("base64url");
+}
+
+function readGrantCode(code: string): { refreshToken: string; scope: string } | null {
+  if (!code.startsWith(GRANT)) return null;
+  try {
+    const grant: unknown = JSON.parse(
+      Buffer.from(code.slice(GRANT.length), "base64url").toString("utf8"),
+    );
+    if (
+      grant &&
+      typeof grant === "object" &&
+      "refreshToken" in grant &&
+      "scope" in grant &&
+      typeof grant.refreshToken === "string" &&
+      typeof grant.scope === "string" &&
+      grant.refreshToken
+    ) {
+      return { refreshToken: grant.refreshToken, scope: grant.scope };
+    }
+  } catch {
+    // not one of ours
+  }
+  return null;
+}
+
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const klaviyo = fakeKlaviyo(request, url);
@@ -80,8 +113,22 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
       : new Response("Not found", { status: 404 });
   }
   if (url.origin === "https://oauth2.googleapis.com" && url.pathname === "/token") {
+    const form = new URLSearchParams(await request.clone().text());
+    const code = form.get("code") ?? "";
+    if (form.get("grant_type") === "authorization_code") {
+      // A sign-in's code, as a spec makes it: the refresh token to grant and the scopes the
+      // person left ticked (e2eGrantCode). Any other code is refused, as Google refuses a bad one.
+      const grant = readGrantCode(code);
+      if (!grant) return json({ error: "invalid_grant" }, 400);
+      return json({
+        access_token: `e2e-${grant.refreshToken}`,
+        refresh_token: grant.refreshToken,
+        scope: grant.scope,
+        expires_in: 3599,
+      });
+    }
     // The access token carries the refresh token, so each spec's login is its own Google user.
-    const refresh = new URLSearchParams(await request.clone().text()).get("refresh_token") ?? "";
+    const refresh = form.get("refresh_token") ?? "";
     return json({ access_token: `e2e-${refresh}`, expires_in: 3599 });
   }
   if (url.origin === "https://openidconnect.googleapis.com") {
