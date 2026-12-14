@@ -569,10 +569,11 @@ contract: their names, arguments and results stay as they are, and a later relea
 result in ways that don't break a caller. Each takes `tx`, anything that can select: a Drizzle
 database or a transaction.
 
-| Helper                        | Returns                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------ |
-| `lastActive(tx, workspaceId)` | `{ userId, lastActiveAt }[]`: each member and when they last used it           |
-| `signupSource(tx, userId)`    | `{ utm_source?, utm_medium?, utm_campaign? }`, or `null`: where they came from |
+| Helper                                  | Returns                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `lastActive(tx, workspaceId)`           | `{ userId, lastActiveAt }[]`: each member and when they last used it                    |
+| `signupSource(tx, userId)`              | `{ utm_source?, utm_medium?, utm_campaign? }`, or `null`: where they came from          |
+| `syncJobs(tx, { workspaceId?, since })` | Each sync job queued, running or run: see [Sync jobs for a host](#sync-jobs-for-a-host) |
 
 Connected as `backcast_system`, a helper sees every workspace, so the `workspaceId` you pass is what
 keeps another workspace's rows out. Nothing else in the database is a contract: tables and columns
@@ -607,6 +608,58 @@ import { signupSource } from "@backcast/db";
 const db = drizzle(systemPool); // a pg.Pool connected as backcast_system
 const source = await signupSource(db, userId);
 // { utm_source: "newsletter", utm_campaign: "spring" }, or null
+```
+
+## Sync jobs for a host
+
+A host that bills or limits by sync work can read each workspace's sync backlog and sync minutes
+with `syncJobs(tx, { workspaceId?, since })` from `@backcast/db`, connected as `backcast_system`.
+You don't need to read pg-boss's own tables, whose layout the core doesn't promise. `tx` is a
+Drizzle database or transaction. Leave out `workspaceId` for every workspace.
+
+It returns `{ workspaceId, connectionId, state, startedAt, finishedAt }[]`:
+
+| `state`     | What it is                                               | `startedAt` | `finishedAt`   |
+| ----------- | -------------------------------------------------------- | ----------- | -------------- |
+| `queued`    | Waiting in the queue now, new or to be retried           | `null`      | `null`         |
+| `running`   | Running now                                              | set         | `null`         |
+| `succeeded` | A run whose job ran to the end                           | set         | set            |
+| `failed`    | A run whose job threw; retried until its retries run out | set         | set, or `null` |
+
+- **What's included:** every job queued now, every run still running, and every run that ended at or after `since`. Runs come first, oldest first, then the queued jobs.
+- **Runs:** each run of a connection's sync job is one row: a scheduled sync, **Sync now** or a backfill. A retry is a run of its own.
+- **A run whose worker stopped without finishing it** (a crash, a lost machine) is reported as `failed` with no `finishedAt`, once its job's 30-minute expiry has passed. It's left out when it started before `since`.
+- **Succeeded isn't healthy:** a run succeeds when its job runs to the end, even if some of the connection's streams failed (a login that needs reconnecting, a platform that's down). Those failures show in the connection's health, not here. A run fails when its job throws, and pg-boss then tries it again, until its retries run out, each try a run of its own.
+- **Minutes:** a run's time is all of its job, including any wait for the warehouse retention job to finish. A run whose worker stopped has no `finishedAt`, so the example below doesn't count it.
+- **A moment's overlap:** runs and queued jobs are read one after the other, so a job that starts between the two reads can be missing from both, or in both, for that moment.
+- **Keeping time:** the core keeps runs for 35 days after they end. The worker's daily sweep deletes them after that.
+
+The function's name, arguments and result are a contract, like `lastActive`'s: a later release only adds to the result, in ways that don't break a caller. Inside a workspace as `backcast_app`, it returns only that workspace's runs and queued jobs.
+
+```ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { syncJobs } from "@backcast/db";
+
+const db = drizzle(systemPool); // a pg.Pool connected as backcast_system
+const dayStart = new Date("2026-12-01T00:00:00Z");
+const dayEnd = new Date("2026-12-02T00:00:00Z");
+const jobs = await syncJobs(db, { workspaceId, since: dayStart });
+
+const backlog = jobs.filter((j) => j.state === "queued").length;
+// Minutes of runs inside the day, clipped to it.
+const ms = jobs
+  .filter((j) => j.startedAt && j.finishedAt && j.startedAt < dayEnd)
+  .reduce(
+    (sum, j) =>
+      sum +
+      Math.max(
+        0,
+        Math.min(j.finishedAt!.getTime(), dayEnd.getTime()) -
+          Math.max(j.startedAt!.getTime(), dayStart.getTime()),
+      ),
+    0,
+  );
+const minutes = ms / 60_000;
 ```
 
 ## Session check for a host's pages

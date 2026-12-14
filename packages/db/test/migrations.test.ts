@@ -1217,6 +1217,48 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0074 adds sync runs behind RLS, gone with their workspace, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0074");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.sync_runs");
+    expect(await migrateUp(c)).toContain("0074_sync_runs");
+    expect(await publicTables(c)).toContain("public.sync_runs");
+    const ws = "00000000-0000-4000-8000-000000000074";
+    const connection = "00000000-0000-4000-8000-000000000075";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0074')", [ws]);
+    await c.query("insert into sync_runs (workspace_id, connection_id) values ($1, $2)", [
+      ws,
+      connection,
+    ]);
+    const { rows } = await c.query<{ state: string; finished_at: Date | null }>(
+      "select state, finished_at from sync_runs where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ state: "running", finished_at: null }]);
+    // A finished run has its finish time, a running one none, and a run never ends before it starts.
+    await expect(
+      c.query("update sync_runs set state = 'succeeded' where workspace_id = $1", [ws]),
+    ).rejects.toThrow(/sync_runs_finished/);
+    await expect(
+      c.query(
+        "update sync_runs set state = 'failed', finished_at = started_at - interval '1 second' where workspace_id = $1",
+        [ws],
+      ),
+    ).rejects.toThrow(/sync_runs_order/);
+    await expect(
+      c.query("update sync_runs set state = 'queued' where workspace_id = $1", [ws]),
+    ).rejects.toThrow();
+    await c.query("delete from workspaces where id = $1", [ws]);
+    const { rows: gone } = await c.query("select 1 from sync_runs");
+    expect(gone).toEqual([]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.sync_runs");
+    await migrateUp(c);
+  });
+
   it("0073 adds each person's sign-up source, null for everyone already here, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

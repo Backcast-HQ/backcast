@@ -15,11 +15,13 @@ import {
   connect,
   DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
+  finishSyncRun,
   jobs,
   jobQueue,
   ping,
   queueBackfill,
   RETENTION_LOCK_KEY,
+  startSyncRun,
   systemDatabase,
   templateReportServices,
   Vault,
@@ -288,6 +290,11 @@ if (connectors.size === 0) {
     system,
     providers: [...connectors.keys()],
     log,
+    // Each run, for a host's syncJobs: started and finished inside its workspace, as the app.
+    runs: {
+      start: (run) => startSyncRun(db.tenant, run),
+      finish: (run) => finishSyncRun(db.tenant, run),
+    },
     // A host's read-only workspaces get no scheduled syncs (plugin-api: workspaceAccess).
     readOnly: workspaceAccess
       ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"

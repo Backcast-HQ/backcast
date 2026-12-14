@@ -8,6 +8,14 @@ export {
 } from "./migrate.ts";
 export * from "./schema/index.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
+export {
+  finishSyncRun,
+  startSyncRun,
+  SYNC_RUN_KEEP_DAYS,
+  syncJobs,
+  type SyncJob,
+  type SyncJobState,
+} from "./sync-runs.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
 export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
