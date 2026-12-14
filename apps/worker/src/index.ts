@@ -93,7 +93,8 @@ try {
   // A retention setting under 13 months, or not a number, stops the worker (ADR 0025).
   retention = retentionSettings(process.env);
   for (const warning of retentionWarnings(retention)) log.warn(warning);
-  // So does a BACKCAST_EGRESS_ALLOW entry that isn't an address or range (ADR 0040).
+  // So does a BACKCAST_EGRESS_ALLOW entry that isn't an address or range, or an e2e flag that
+  // bypasses the connectors' address guard on in production (ADR 0040).
   for (const warning of egressWarnings(process.env)) log.warn(warning);
   // Loads clip to the settings whenever they're set, so the job that drops must run too: it needs
   // backcast_system, the only role that may drop a month.

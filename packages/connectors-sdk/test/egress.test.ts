@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import {
   egressPolicy,
   egressWarnings,
+  GUARD_BYPASS_FLAGS,
   guardedDispatcher,
   guardedHttp,
   guardedLookup,
@@ -215,6 +216,17 @@ describe("egressWarnings", () => {
       expect.stringContaining("BACKCAST_EGRESS_ALLOW"),
     ]);
     expect(() => egressWarnings({ BACKCAST_EGRESS_ALLOW: "nas.lan" })).toThrow(/nas\.lan/);
+  });
+
+  it("stops production when an e2e flag that bypasses the guard is on", () => {
+    expect(GUARD_BYPASS_FLAGS).toContain("BACKCAST_E2E_FAKE_GOOGLE");
+    for (const flag of GUARD_BYPASS_FLAGS) {
+      expect(() => egressWarnings({ [flag]: "on", NODE_ENV: "production" })).toThrow(flag);
+      // Outside production the flag is the browser checks' to use, and off is fine anywhere.
+      expect(egressWarnings({ [flag]: "on", NODE_ENV: "development" })).toEqual([]);
+      expect(egressWarnings({ [flag]: "on" })).toEqual([]);
+      expect(egressWarnings({ [flag]: "off", NODE_ENV: "production" })).toEqual([]);
+    }
   });
 });
 

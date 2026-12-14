@@ -229,12 +229,26 @@ export function egressPolicy(env: Record<string, string | undefined> = process.e
 }
 
 /**
+ * Settings for browser checks that send some connector requests past the guard, to stand-ins.
+ * Each is ignored outside `next dev`, and refused outright in production (`egressWarnings`).
+ */
+export const GUARD_BYPASS_FLAGS = ["BACKCAST_E2E_FAKE_GOOGLE"] as const;
+
+/**
  * What a self-hoster should hear about the egress settings at startup. Throws, as `egressPolicy`
  * does, on an entry that isn't an address or range, so a typo stops startup rather than every
- * sync.
+ * sync, and on an e2e flag that bypasses the guard (`GUARD_BYPASS_FLAGS`) turned on in production.
  */
 export function egressWarnings(env: Record<string, string | undefined> = process.env): string[] {
   egressPolicy(env);
+  if (env.NODE_ENV === "production") {
+    const on = GUARD_BYPASS_FLAGS.filter((flag) => env[flag] === "on");
+    if (on.length > 0) {
+      throw new Error(
+        `${on.join(", ")} is for browser checks only and must not be on in production: unset it`,
+      );
+    }
+  }
   return env.BACKCAST_CSV_ALLOW_PRIVATE === "on"
     ? [
         "BACKCAST_CSV_ALLOW_PRIVATE is deprecated and lets connectors reach every private address. List the addresses they need in BACKCAST_EGRESS_ALLOW instead.",

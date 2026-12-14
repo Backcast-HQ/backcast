@@ -18,6 +18,7 @@ Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your 
 those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
 `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
 with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
-isn't an address or range stops the web app and the worker at startup.
+isn't an address or range stops the web app and the worker at startup, as does
+`BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
 
 Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
