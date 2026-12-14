@@ -1,0 +1,438 @@
+// Blends (ADR 0042, step 2): a team's named sums and ratios of sourced inputs, their change log,
+// and the ready-made blends Backcast offers, off until a person accepts. One workspace never sees
+// or changes another's.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { BlendEdit, BlendInput } from "@backcast/core";
+import {
+  acceptBlendOffer,
+  BlendError,
+  blendChanges,
+  blendOffers,
+  blends,
+  brands,
+  connect,
+  createBlend,
+  declineBlendOffer,
+  deleteBlend,
+  getBlend,
+  listBlendChanges,
+  listBlendOffers,
+  listBlends,
+  memberships,
+  offerBlend,
+  setBlendArchived,
+  updateBlend,
+  users,
+  workspaces,
+  type Connection,
+  type ScopedTx,
+} from "../src/index.ts";
+import { adminUrl, migratedDatabase } from "./support.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const userA = randomUUID();
+const userA2 = randomUUID();
+const userB = randomUUID();
+const brandA = randomUUID();
+const brandA2 = randomUUID();
+const brandB = randomUUID();
+
+const totalSpend: BlendInput = {
+  key: "total_ad_spend",
+  label: "Total ad spend",
+  direction: "neutral",
+  definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
+};
+const mer: BlendInput = {
+  key: "mer",
+  label: "Whole-store ROAS",
+  direction: "up",
+  definition: {
+    kind: "ratio",
+    numerator: ["revenue@shopify"],
+    denominator: ["spend@google-ads", "spend@meta-ads"],
+    multiplier: 1,
+  },
+};
+const edit = ({ label, direction, definition }: BlendInput): BlendEdit => ({
+  label,
+  direction,
+  definition,
+});
+
+describe.runIf(adminUrl)("blends", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
+  const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
+  const refused = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => (e instanceof BlendError ? e.message : Promise.reject(e)),
+    );
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_blends");
+    conn = connect(db.appUrl, { max: 4 });
+    for (const [user, email] of [
+      [userA, "a@example.com"],
+      [userA2, "a2@example.com"],
+      [userB, "b@example.com"],
+    ] as const) {
+      await conn.tenant.withUser(user, (tx) => tx.insert(users).values({ id: user, email }));
+    }
+    for (const [ws, slug, ids, members] of [
+      [A, "alpha", [brandA, brandA2], [userA, userA2]],
+      [B, "bravo", [brandB], [userB]],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: slug, slug });
+        for (const id of ids) {
+          await tx.insert(brands).values({
+            workspaceId: ws,
+            id,
+            name: `${slug} ${id.slice(0, 4)}`,
+            reportingTimeZone: "UTC",
+            reportingCurrency: "USD",
+          });
+        }
+        for (const userId of members) {
+          await tx.insert(memberships).values({ workspaceId: ws, userId, role: "admin" });
+        }
+      });
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("makes a brand's blend, lists it with who made it, and logs its making", async () => {
+    const id = await inA((tx) =>
+      createBlend(tx, { workspaceId: A, brandId: brandA, userId: userA, blend: totalSpend }),
+    );
+    const listed = await inA((tx) => listBlends(tx, brandA));
+    expect(listed).toMatchObject([
+      {
+        id,
+        brandId: brandA,
+        ...totalSpend,
+        templateKey: null,
+        archivedAt: null,
+        createdBy: userA,
+        updatedBy: userA,
+      },
+    ]);
+    expect(await inA((tx) => listBlends(tx, brandA2))).toEqual([]);
+    expect(await inA((tx) => listBlends(tx, null))).toEqual([]);
+    expect(await inA((tx) => listBlendChanges(tx, id))).toMatchObject([
+      { changedBy: userA, detail: { action: "created", blend: edit(totalSpend) } },
+    ]);
+  });
+
+  it("refuses a key the brand has, a bad key, a bare part and an empty ratio side", async () => {
+    const make = (blend: unknown) =>
+      refused(
+        inA((tx) =>
+          createBlend(tx, {
+            workspaceId: A,
+            brandId: brandA,
+            userId: userA,
+            blend: blend as BlendInput,
+          }),
+        ),
+      );
+    expect(await make(totalSpend)).toMatch(/already a blend called total_ad_spend/);
+    expect(await make({ ...totalSpend, key: "Total!" })).toMatch(/^key:/);
+    expect(
+      await make({ ...totalSpend, key: "bare", definition: { kind: "sum", parts: ["spend"] } }),
+    ).toMatch(/^definition\.parts\.0: a metric with its source/);
+    expect(await make({ ...mer, definition: { ...mer.definition, denominator: [] } })).toMatch(
+      /^definition\.denominator: needs at least one part/,
+    );
+    // The same key on another brand, and as a workspace template, is fine.
+    await inA(async (tx) => {
+      await createBlend(tx, { workspaceId: A, brandId: brandA2, userId: userA, blend: totalSpend });
+      await createBlend(tx, { workspaceId: A, brandId: null, userId: userA, blend: totalSpend });
+    });
+    expect((await inA((tx) => listBlends(tx, null))).map((b) => b.key)).toEqual(["total_ad_spend"]);
+  });
+
+  it("edits a blend for all dates and logs only what changed", async () => {
+    const id = await inA((tx) =>
+      createBlend(tx, { workspaceId: A, brandId: brandA, userId: userA, blend: mer }),
+    );
+    const changed: BlendEdit = {
+      ...edit(mer),
+      label: "MER",
+      definition: {
+        kind: "ratio",
+        numerator: ["revenue@shopify"],
+        denominator: ["spend@meta-ads", "spend@tiktok-ads"],
+        multiplier: 1,
+      },
+    };
+    expect(await inA((tx) => updateBlend(tx, id, userA2, changed))).toBe(true);
+    // Saving it unchanged logs nothing.
+    expect(await inA((tx) => updateBlend(tx, id, userA, changed))).toBe(true);
+    expect(await inA((tx) => getBlend(tx, id))).toMatchObject({
+      key: "mer",
+      ...changed,
+      createdBy: userA,
+      updatedBy: userA2,
+    });
+    const log = await inA((tx) => listBlendChanges(tx, id));
+    expect(log.map((c) => c.detail.action)).toEqual(["edited", "created"]);
+    expect(log[0]).toMatchObject({
+      changedBy: userA2,
+      detail: {
+        action: "edited",
+        changes: {
+          label: { from: "Whole-store ROAS", to: "MER" },
+          added: [{ side: "denominator", key: "spend@tiktok-ads" }],
+          removed: [{ side: "denominator", key: "spend@google-ads" }],
+        },
+      },
+    });
+    expect(
+      await refused(inA((tx) => updateBlend(tx, id, userA, { ...changed, label: "" }))),
+    ).toMatch(/^label:/);
+    expect(await inA((tx) => updateBlend(tx, randomUUID(), userA, changed))).toBe(false);
+  });
+
+  it("archives a blend out of the list, brings it back, and logs both", async () => {
+    const [blend] = await inA((tx) => listBlends(tx, brandA2));
+    const id = blend?.id ?? "";
+    expect(await inA((tx) => setBlendArchived(tx, id, userA, true))).toBe(true);
+    expect(await inA((tx) => setBlendArchived(tx, id, userA, true))).toBe(true);
+    expect(await inA((tx) => listBlends(tx, brandA2))).toEqual([]);
+    expect(
+      (await inA((tx) => listBlends(tx, brandA2, { archived: true }))).map((b) => b.archivedAt),
+    ).toEqual([expect.any(Date)]);
+    expect(await inA((tx) => setBlendArchived(tx, id, userA2, false))).toBe(true);
+    expect((await inA((tx) => listBlends(tx, brandA2))).map((b) => b.id)).toEqual([id]);
+    expect(
+      (await inA((tx) => listBlendChanges(tx, id))).map((c) => [c.detail.action, c.changedBy]),
+    ).toEqual([
+      ["restored", userA2],
+      ["archived", userA],
+      ["created", userA],
+    ]);
+  });
+
+  it("deletes a blend with its change log", async () => {
+    const id = await inA((tx) =>
+      createBlend(tx, {
+        workspaceId: A,
+        brandId: brandA2,
+        userId: userA,
+        blend: { ...totalSpend, key: "gone" },
+      }),
+    );
+    expect(await inA((tx) => deleteBlend(tx, id))).toBe(true);
+    expect(await inA((tx) => getBlend(tx, id))).toBeNull();
+    expect(await inA((tx) => listBlendChanges(tx, id))).toEqual([]);
+    expect(await inA((tx) => deleteBlend(tx, id))).toBe(false);
+  });
+
+  it("offers a ready-made blend, off until a person accepts it", async () => {
+    const offered = { ...totalSpend, key: "offered_spend" };
+    const offer = {
+      workspaceId: A,
+      brandId: brandA,
+      templateKey: "total-ad-spend",
+      origin: "setup" as const,
+      blend: offered,
+    };
+    expect(await inA((tx) => offerBlend(tx, offer))).toBe("open");
+    // An offer is not a blend.
+    expect((await inA((tx) => listBlends(tx, brandA))).map((b) => b.key)).not.toContain(
+      "offered_spend",
+    );
+    // Offered again with the parts the brand has now, it stays one open offer with those parts.
+    const threeParts = {
+      ...offered,
+      definition: {
+        kind: "sum" as const,
+        parts: ["spend@google-ads", "spend@meta-ads", "spend@tiktok-ads"],
+      },
+    };
+    expect(await inA((tx) => offerBlend(tx, { ...offer, blend: threeParts }))).toBe("open");
+    const [open] = await inA((tx) => listBlendOffers(tx, brandA, "open"));
+    expect(open).toMatchObject({
+      brandId: brandA,
+      templateKey: "total-ad-spend",
+      origin: "setup",
+      blend: threeParts,
+      status: "open",
+      decidedBy: null,
+      decidedAt: null,
+      blendId: null,
+    });
+
+    const blendId = await inA((tx) => acceptBlendOffer(tx, open?.id ?? "", userA2));
+    expect(blendId).toEqual(expect.any(String));
+    expect(await inA((tx) => getBlend(tx, blendId ?? ""))).toMatchObject({
+      brandId: brandA,
+      ...threeParts,
+      templateKey: "total-ad-spend",
+      createdBy: userA2,
+    });
+    expect(await inA((tx) => listBlendOffers(tx, brandA))).toMatchObject([
+      { status: "accepted", decidedBy: userA2, decidedAt: expect.any(Date), blendId },
+    ]);
+    // Accepted is final: no second blend, and offering again changes nothing.
+    expect(await inA((tx) => acceptBlendOffer(tx, open?.id ?? "", userA))).toBeNull();
+    expect(await inA((tx) => offerBlend(tx, offer))).toBe("accepted");
+
+    // Deleting the blend later leaves the offer accepted, pointing at nothing.
+    await inA((tx) => deleteBlend(tx, blendId ?? ""));
+    expect(await inA((tx) => listBlendOffers(tx, brandA))).toMatchObject([
+      { status: "accepted", blendId: null },
+    ]);
+  });
+
+  it("keeps a decline until the brand gains a source the offer reads", async () => {
+    const offer = {
+      workspaceId: A,
+      brandId: brandA2,
+      templateKey: "whole-store-roas",
+      origin: "migration" as const,
+      blend: mer,
+    };
+    expect(await inA((tx) => offerBlend(tx, offer))).toBe("open");
+    const [open] = await inA((tx) => listBlendOffers(tx, brandA2));
+    expect(await inA((tx) => declineBlendOffer(tx, open?.id ?? "", userA))).toBe(true);
+    expect(await inA((tx) => declineBlendOffer(tx, open?.id ?? "", userA))).toBe(false);
+    expect(await inA((tx) => acceptBlendOffer(tx, open?.id ?? "", userA))).toBeNull();
+    expect(await inA((tx) => listBlendOffers(tx, brandA2, "declined"))).toMatchObject([
+      { decidedBy: userA, decidedAt: expect.any(Date) },
+    ]);
+
+    // Fewer sources, or the same ones: still declined.
+    const metaOnly = {
+      ...mer,
+      definition: { ...mer.definition, denominator: ["spend@meta-ads"] },
+    };
+    expect(await inA((tx) => offerBlend(tx, { ...offer, blend: metaOnly }))).toBe("declined");
+    expect(await inA((tx) => offerBlend(tx, offer))).toBe("declined");
+
+    // A new source opens it again, with the new parts.
+    const withTikTok = {
+      ...mer,
+      definition: {
+        ...mer.definition,
+        denominator: ["spend@google-ads", "spend@meta-ads", "spend@tiktok-ads"],
+      },
+    };
+    expect(await inA((tx) => offerBlend(tx, { ...offer, blend: withTikTok }))).toBe("open");
+    expect(await inA((tx) => listBlendOffers(tx, brandA2))).toMatchObject([
+      { status: "open", blend: withTikTok, decidedBy: null, decidedAt: null },
+    ]);
+  });
+
+  it("refuses accepting an offer whose key the brand already has, and keeps it open", async () => {
+    await inA((tx) =>
+      offerBlend(tx, {
+        workspaceId: A,
+        brandId: brandA,
+        templateKey: null,
+        origin: "migration",
+        blend: { ...totalSpend, label: "Spend, added up" },
+      }),
+    );
+    const offer = (await inA((tx) => listBlendOffers(tx, brandA, "open"))).find(
+      (o) => o.blend.key === "total_ad_spend",
+    );
+    expect(await refused(inA((tx) => acceptBlendOffer(tx, offer?.id ?? "", userA)))).toMatch(
+      /already a blend called total_ad_spend/,
+    );
+    expect(
+      (await inA((tx) => listBlendOffers(tx, brandA, "open"))).map((o) => o.blend.key),
+    ).toContain("total_ad_spend");
+  });
+
+  it("keeps each workspace's blends, change logs and offers to itself", async () => {
+    await inB(async (tx) => {
+      await createBlend(tx, { workspaceId: B, brandId: brandB, userId: userB, blend: totalSpend });
+      await offerBlend(tx, {
+        workspaceId: B,
+        brandId: brandB,
+        templateKey: "total-ad-spend",
+        origin: "setup",
+        blend: mer,
+      });
+    });
+    const aBlends = await inA((tx) => tx.select({ id: blends.id }).from(blends));
+    const aOffers = await inA((tx) => tx.select({ id: blendOffers.id }).from(blendOffers));
+    expect(aBlends.length).toBeGreaterThan(0);
+    expect(aOffers.length).toBeGreaterThan(0);
+
+    const seenFromB = await inB(async (tx) => ({
+      blends: [...new Set((await tx.select().from(blends)).map((r) => r.workspaceId))],
+      changes: [...new Set((await tx.select().from(blendChanges)).map((r) => r.workspaceId))],
+      offers: [...new Set((await tx.select().from(blendOffers)).map((r) => r.workspaceId))],
+      brandA: await listBlends(tx, brandA, { archived: true }),
+      templates: await listBlends(tx, null),
+      offersA: await listBlendOffers(tx, brandA2),
+    }));
+    expect(seenFromB).toEqual({
+      blends: [B],
+      changes: [B],
+      offers: [B],
+      brandA: [],
+      templates: [],
+      offersA: [],
+    });
+
+    await inB(async (tx) => {
+      for (const { id } of aBlends) {
+        expect(await getBlend(tx, id)).toBeNull();
+        expect(await listBlendChanges(tx, id)).toEqual([]);
+        expect(await updateBlend(tx, id, userB, edit(mer))).toBe(false);
+        expect(await setBlendArchived(tx, id, userB, true)).toBe(false);
+        expect(await deleteBlend(tx, id)).toBe(false);
+      }
+      for (const { id } of aOffers) {
+        expect(await acceptBlendOffer(tx, id, userB)).toBeNull();
+        expect(await declineBlendOffer(tx, id, userB)).toBe(false);
+      }
+    });
+
+    // Writing into A from B's scope is refused by RLS.
+    const sneaky = await inB((tx) =>
+      createBlend(tx, {
+        workspaceId: A,
+        brandId: brandA,
+        userId: userA,
+        blend: { ...totalSpend, key: "sneaky" },
+      }),
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(sneaky).not.toBeNull();
+    const sneakyOffer = await inB((tx) =>
+      offerBlend(tx, {
+        workspaceId: A,
+        brandId: brandA,
+        templateKey: null,
+        origin: "setup",
+        blend: { ...totalSpend, key: "sneaky" },
+      }),
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(sneakyOffer).not.toBeNull();
+    expect(await inA((tx) => tx.select({ id: blends.id }).from(blends))).toHaveLength(
+      aBlends.length,
+    );
+    expect(await inA((tx) => tx.select({ id: blendOffers.id }).from(blendOffers))).toHaveLength(
+      aOffers.length,
+    );
+  });
+});
