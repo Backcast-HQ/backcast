@@ -427,6 +427,15 @@ options by source, then sheets, then blends, then the bare keys under "Every sou
 (until the switch)", which go at step 9. `e2e/report-sources.spec.ts` makes a blend and a report
 per project and takes them out after: `docs/screenshots/report-sources-*`.
 
+With the flag on, the starters and the Dashboard read the brand's sources: `starterContext`
+(`lib/starter-sources.ts`) gives `StarterContext.sources`, and `sourceTab` (`@backcast/reporting`)
+rewrites each starter module from it, a module per source where a metric has several (ADR 0042,
+Amended at build 22 to 24). `loadDashboard` resets an unedited Dashboard to the starter for the
+brand's sources and blends when it's opened (`refreshDashboard`). The Overview puts the open offers
+above the Dashboard with the Fields page's `BlendOffers` card (`headingLevel` 2, a link to Fields).
+`e2e/overview.spec.ts` offers and accepts total ad spend on the demo brand, per project:
+`docs/screenshots/overview-offers-*`.
+
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
 hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Each added name is

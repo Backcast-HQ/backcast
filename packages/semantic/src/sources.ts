@@ -129,6 +129,36 @@ export function metricSources(key: string): string[] | undefined {
   return [...first].filter((p) => !generic.includes(p) && rest.every((s) => s.has(p))).sort();
 }
 
+/**
+ * The sources a bare catalog key reads for a brand that has `providers` in reports, under a revenue
+ * scope (the bare key's default, the whole store, unless given): each provider any of its bindings
+ * reads, every part's for a rate. Empty when a part reads none of them, so the key has no value
+ * there. More than one is a total Backcast made of several sources (ADR 0042), which a starter
+ * or the migration turns into a key per source, or a blend.
+ */
+export function bareKeyReads(
+  key: string,
+  providers: ReadonlySet<string>,
+  scope: RevenueScope = "whole_store",
+): string[] {
+  const metric = getMetric(key);
+  if (!metric) return [];
+  const generic = genericProviders();
+  const parts = isRate(metric)
+    ? [
+        ...new Set([
+          ...inputsOf(metric).map(baseInput),
+          ...(metric.pairedOn ? [metric.pairedOn] : []),
+        ]),
+      ]
+    : [metric.key];
+  const each = parts.map((part) =>
+    [...scopedSources(part, scope)].filter((p) => providers.has(p) && !generic.includes(p)),
+  );
+  if (each.some((read) => read.length === 0)) return [];
+  return [...new Set(each.flat())].sort();
+}
+
 /** Why a sourced key can't be asked for, or null when it can. */
 export function sourcedKeyProblem(key: string): string | null {
   const parsed = parseSourcedKey(key);

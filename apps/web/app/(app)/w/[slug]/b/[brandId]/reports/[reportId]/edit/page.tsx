@@ -19,6 +19,7 @@ import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
 import { reportMetricOptions } from "../../../../../../../../../lib/report-metrics.ts";
 import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
+import { starterContext } from "../../../../../../../../../lib/starter-sources.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
@@ -42,17 +43,18 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, metrics, engagements, templates, waiting] = await Promise.all([
+    const [fields, metrics, starters, engagements, templates, waiting] = await Promise.all([
       listBrandFields(tx, brandId),
       reportMetricOptions(tx, brandId),
+      starterContext(tx, brand),
       listEngagements(tx, brandId),
       listReportTemplates(tx),
       waitingTemplateProposal(tx, brandId, reportId),
     ]);
-    return { brand, report, fields, metrics, engagements, templates, role, waiting };
+    return { brand, report, fields, metrics, starters, engagements, templates, role, waiting };
   });
   if (!data) notFound();
-  const { brand, report, fields, metrics, engagements, templates, role, waiting } = data;
+  const { brand, report, fields, metrics, starters, engagements, templates, role, waiting } = data;
   // A proposal this release can't read isn't offered: History still has it.
   const proposed = waiting ? checkDefinition(waiting.definition) : null;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
@@ -113,10 +115,7 @@ export default async function EditReportPage({
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
           ]}
           engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}
-          starters={starterTabs({
-            brandType: brand.businessType,
-            dimensions: fields.map((f) => f.key),
-          })}
+          starters={starterTabs(starters)}
           templates={templateChoices(templates, host)
             .filter((t) => t.kind === "tab")
             .map(({ key, name, description, source, definition }) => ({
