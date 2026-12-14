@@ -588,7 +588,14 @@ scroll under reduced motion), focuses its name, says what was connected in the t
 the parameter, so a reload or Back forgets it. Each new card has a **New** badge and a spruce
 outline (`.connection-added` in `app/globals.css`) that fades after a few seconds, or goes at once
 under reduced motion. Screens: `docs/screenshots/connections-added-*`. Some failed: the page lists
-each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
+each outcome, keeps the failed ones ticked, and links to Connections with `?added=` for the ones
+that connected (`addedHref`). An account the brand already has is badged **Connected**: when this
+login already serves it (`loginBrandConnections` in `@backcast/db`) its checkbox is disabled and
+drawn ticked, and it isn't counted, ticked by **Tick all** or sent; when only other logins (or
+none) do, it can still be ticked, to add this login to it. **Connect accounts** is disabled while
+nothing is ticked, once the page runs in the browser (without JavaScript the action's own check
+answers), with the reason beside it and named by its `aria-describedby`. Screens:
+`docs/screenshots/connect-pick-partial-*`. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
 provider's `emptyHelp`. A provider with two ways to paste (`choice` on its fields) keeps the older

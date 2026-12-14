@@ -212,6 +212,8 @@ export interface PickFormState {
   results?: { accountId: string; name: string; ok: boolean; message?: string }[];
   /** The accounts to keep ticked: the ones that failed. */
   accountIds?: string[];
+  /** The Connections page, marking the ones that did connect as new, when some did. */
+  addedHref?: string;
   /** What was typed in the account ID field, to fill it in again. */
   typed?: string;
 }
@@ -262,15 +264,14 @@ export const connectAccountsAction = workspaceAction(
       return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
     }
     const failed = outcomes.filter((o): o is Failed => "error" in o);
-    if (failed.length === 0) {
-      // Back to the list, which shows the new connections wherever they sort.
-      const ids = outcomes.flatMap((o) => ("connectionId" in o ? [o.connectionId] : []));
-      redirect(addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), ids));
-    }
+    const connected = outcomes.flatMap((o) => ("connectionId" in o ? [o.connectionId] : []));
+    const list = addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), connected);
+    // Back to the list, which shows the new connections wherever they sort.
+    if (failed.length === 0) redirect(list);
     if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
     for (const o of failed) logFailure("connect account", setup.id, o.error);
     // Some connected: the page lists them as connected now.
-    if (failed.length < outcomes.length) refresh();
+    if (connected.length > 0) refresh();
     if (typed !== undefined)
       return { error: failureMessage(failed[0]?.error, setup.name), ...keep };
     return {
@@ -285,6 +286,8 @@ export const connectAccountsAction = workspaceAction(
           : { accountId: o.accountId, name: o.name, ok: true },
       ),
       accountIds: failed.map((o) => o.accountId),
+      // A way to them, marked New there as after a full success.
+      ...(connected.length > 0 ? { addedHref: list } : {}),
     };
   },
 );

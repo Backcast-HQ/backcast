@@ -12,6 +12,7 @@ import {
   connections,
   holdLogin,
   listLogins,
+  loginBrandConnections,
   markLoginReauth,
   loginCredentials,
   logins,
@@ -205,6 +206,40 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       ]);
     } finally {
       await inA((tx) => tx.update(logins).set({ status: "ok" }).where(eq(logins.id, ids.loginA2)));
+    }
+  });
+
+  it("lists the brand's connections a login serves, in its own workspace only", async () => {
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA, ids.loginA))).toEqual([
+      ids.googleA,
+    ]);
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA2, ids.loginA))).toEqual([
+      ids.googleA2,
+    ]);
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA2, ids.loginA2))).toEqual([]);
+    // Another workspace sees none of A's, even with A's ids.
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => loginBrandConnections(tx, ids.brandA, ids.loginA)),
+    ).toEqual([]);
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => loginBrandConnections(tx, ids.brandB, ids.loginB)),
+    ).toEqual([ids.googleB]);
+    // A removed connection isn't served any more.
+    await inA((tx) =>
+      tx
+        .update(connections)
+        .set({ removedAt: new Date(), enabled: false, inReports: false })
+        .where(eq(connections.id, ids.googleA)),
+    );
+    try {
+      expect(await inA((tx) => loginBrandConnections(tx, ids.brandA, ids.loginA))).toEqual([]);
+    } finally {
+      await inA((tx) =>
+        tx
+          .update(connections)
+          .set({ removedAt: null, enabled: true, inReports: true })
+          .where(eq(connections.id, ids.googleA)),
+      );
     }
   });
 
