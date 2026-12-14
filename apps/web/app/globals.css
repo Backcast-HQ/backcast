@@ -27,3 +27,18 @@
     animation-timing-function: step-end;
   }
 }
+
+/*
+ * Brand pages carry the assistant's launcher at the foot of the screen (components/
+ * assistant-launcher.tsx). Scrolling something into view, as moving focus with the keyboard does,
+ * stops short of it, so a focused control is never left under it: below 1024px above the bar that
+ * holds it, from 1024px above the floating button.
+ */
+html:has([data-assistant-launcher]) {
+  scroll-padding-bottom: 5rem;
+}
+@media (width >= 64rem) {
+  html:has([data-assistant-launcher]) {
+    scroll-padding-bottom: 6rem;
+  }
+}
