@@ -408,3 +408,42 @@ answers are written into the Decision and Migration above:
    versioning.
 7. The first ready-made blends are total ad spend, whole-store ROAS (MER) and cost per order.
    They're offered at brand setup and during migration, and are off until the team accepts them.
+
+## Amended at build
+
+Steps 1 to 4 of the stack shipped as #363, #365, #366, #367, #368 and #369. These readings and
+gaps came up while building them:
+
+1. **How a binding names its source.** Bindings don't all carry a `providers` list, because setting
+   one narrows what the binding reads and changes how paired rates and re-cuts behave. A binding
+   without one takes its sources from the providers whose warehouse mappings write its table, and
+   a test fails if a binding resolves to no source. Columns only some platforms fill (video,
+   view-through and similar) list their sources in `REPORTED_BY` in `bindings.ts`, so a key such
+   as `thruplays@google-ads` is refused with the sources the metric does have. A connector that
+   starts filling such a column must be added there.
+2. **Generic sources.** Any provider that writes `wh.custom_daily` is treated as generic, so its
+   source is the connection, as settled answer 2 says. A future HTTP request connector is covered
+   without a change.
+3. **Workspace templates.** A blend with no brand (`brand_id` null) is a workspace template, which
+   a brand copies. Migration 0079 holds blends, their change log and offers.
+4. **No people in query answers.** The API, the MCP server and the assistant never name a person,
+   so `meta.blends` carries when a blend was made and changed but not by whom, and the change log
+   isn't in query answers. Both show on the Fields page.
+5. **The `connection` breakdown** applies to sourced keys only. It isn't a built-in dimension yet,
+   so it doesn't reach the report picker, and a brand's custom dimension named `connection` can't
+   be used with sourced keys until the name is reserved.
+6. **`source_required` warns first.** While the flag is on, a bare key still answers with a
+   `source_required` warning listing the brand's sourced keys for it. Step 9 makes it a refusal.
+7. **Nulls in a blend.** A part with no rows is null among the parts and the blend adds the rest.
+   A part with no exchange rate makes the whole blend null. A part that can't split by the
+   query's dimension or period makes the blend null there, with a warning naming the blend and the
+   part. `attribution_overlap` is decided from the blend's definition: it's raised when one sum
+   adds more than one platform's own claims, whether or not the parts have data.
+8. **Archive before delete.** The Fields page offers Archive and Restore but not Delete until steps
+   6 and 7 can tell whether a report or target reads a blend. Archived blends still answer
+   queries.
+9. **No live value in the editor.** A blend's value comes only from the semantic layer for a
+   stored blend, so it shows on the blend's card once saved, never worked out in the browser.
+10. **Templates from the Fields page.** A brand can save a blend as a template and start from one,
+    but templates can't yet be edited, archived or removed, since there's no workspace-level
+    Fields page to hold them.
