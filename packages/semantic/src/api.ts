@@ -3,13 +3,16 @@
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
 import {
+  isBlendKey,
   sourcedMetricsEnabled,
+  type QueryBlend,
   type QueryRequest,
   type QueryResponse,
   type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
+import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 import { isCustomMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import {
@@ -90,7 +93,8 @@ export async function runQuery(
 ): Promise<QueryResponse> {
   // Sourced keys (ADR 0042), behind their flag: all of a request's keys or none, so a bare key's
   // cross-source total never sits beside them.
-  const sourced = request.metrics.filter(isSourcedKey);
+  // A blend (ADR 0042) reads sourced keys, so it counts as one.
+  const sourced = request.metrics.filter((k) => isSourcedKey(k) || isBlendKey(k));
   const flagOn = opts.sourcedMetrics ?? sourcedMetricsEnabled();
   if (sourced.length > 0) {
     if (!flagOn) {
@@ -100,15 +104,19 @@ export async function runQuery(
     }
     if (sourced.length < request.metrics.length) {
       throw new QueryError(
-        "ask for every metric with its source (<metric>@<source>), or none with one",
+        "ask for every metric with its source (<metric>@<source>) or as a blend, or none so",
       );
     }
   }
   const queryMetrics: (
     tx: ScopedTx,
     q: MetricQuery,
-  ) => Promise<MetricResult & { sources?: SourceRead[] }> =
-    sourced.length > 0 ? querySourcedMetrics : queryBareMetrics;
+  ) => Promise<MetricResult & { sources?: SourceRead[]; blends?: BlendedResult["blends"] }> =
+    request.metrics.some(isBlendKey)
+      ? queryBlendedMetrics
+      : sourced.length > 0
+        ? querySourcedMetrics
+        : queryBareMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -166,6 +174,7 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
+  if (main.blends) response.meta.blends = main.blends.map(wireBlend);
   if (main.sources) {
     response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
   } else if (flagOn) {
@@ -218,6 +227,21 @@ function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
   return [...values].sort((a, b) =>
     a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
   );
+}
+
+/** A blend as `meta.blends` describes it. */
+function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
+  return {
+    key: blend.metric,
+    id: blend.id,
+    label: blend.label,
+    direction: blend.direction,
+    definition: blend.definition,
+    template_key: blend.templateKey,
+    archived_at: blend.archivedAt?.toISOString() ?? null,
+    created_at: blend.createdAt.toISOString(),
+    updated_at: blend.updatedAt.toISOString(),
+  };
 }
 
 /** A source as `meta.sources` gives it: a platform by its connector's name, a sheet by its own. */

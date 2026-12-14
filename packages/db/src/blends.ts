@@ -1,7 +1,8 @@
 // Blends (ADR 0042, migration 0079), through the RLS-scoped transaction. Run each inside
-// withMember; the caller decides who may change them (owners and admins, as with fields) and
-// checks each part against the catalog in the semantic layer first. Nothing here adds sources:
-// a blend is only ever one a person built or accepted.
+// withMember; the caller decides who may change them (owners and admins, as with fields). Every
+// helper that stores a definition takes the semantic layer's check of its parts against the
+// catalog (`checkBlend`), so an invalid blend can't be stored. Nothing here adds sources: a blend
+// is only ever one a person built or accepted.
 import {
   BlendChangeDetail,
   BlendDefinition,
@@ -60,10 +61,26 @@ function problem(error: { issues: readonly { path: PropertyKey[]; message: strin
   return `${issue?.path.map(String).join(".") || "Blend"}: ${issue?.message ?? "invalid"}`;
 }
 
-function validInput(input: BlendInput): BlendInput {
+/**
+ * Checks a definition's parts against the metric catalog: the semantic layer's `checkBlend`.
+ * Returns why it can't be stored, or null. `template`: for a workspace template, which no brand's
+ * connection can be part of.
+ */
+export type BlendCheck = (
+  definition: BlendDefinition,
+  opts: { template: boolean },
+) => string | null;
+
+function validInput(input: BlendInput, check: BlendCheck, template: boolean): BlendInput {
   const parsed = BlendInput.safeParse(input);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
+  checked(parsed.data.definition, check, template);
   return parsed.data;
+}
+
+function checked(definition: BlendDefinition, check: BlendCheck, template: boolean): void {
+  const refused = check(definition, { template });
+  if (refused) throw new BlendError(refused);
 }
 
 function toRecord(row: typeof blends.$inferSelect): BlendRecord {
@@ -175,8 +192,12 @@ export interface NewBlend {
 }
 
 /** Makes a blend and logs it. A key the brand (or the workspace's templates) already has is refused. */
-export async function createBlend(tx: ScopedTx, input: NewBlend): Promise<string> {
-  const blend = validInput(input.blend);
+export async function createBlend(
+  tx: ScopedTx,
+  input: NewBlend,
+  check: BlendCheck,
+): Promise<string> {
+  const blend = validInput(input.blend, check, input.brandId === null);
   const id = randomUUID();
   const rows = await tx
     .insert(blends)
@@ -210,11 +231,13 @@ export async function updateBlend(
   id: string,
   userId: string,
   edit: BlendEdit,
+  check: BlendCheck,
 ): Promise<boolean> {
   const [row] = await tx.select().from(blends).where(eq(blends.id, id)).for("update");
   if (!row) return false;
   const parsed = BlendEdit.safeParse(edit);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
+  checked(parsed.data.definition, check, row.brandId === null);
   const before = toRecord(row);
   const changes = diffBlend(before, parsed.data);
   if (!changes) return true;
@@ -276,8 +299,12 @@ export interface NewBlendOffer {
  * has now. A declined one stays declined unless the brand gained a source the offer reads, which
  * opens it again. An accepted one stays as it is. Returns the offer's status after.
  */
-export async function offerBlend(tx: ScopedTx, offer: NewBlendOffer): Promise<BlendOfferStatus> {
-  const blend = validInput(offer.blend);
+export async function offerBlend(
+  tx: ScopedTx,
+  offer: NewBlendOffer,
+  check: BlendCheck,
+): Promise<BlendOfferStatus> {
+  const blend = validInput(offer.blend, check, false);
   const inserted = await tx
     .insert(blendOffers)
     .values({
@@ -357,17 +384,22 @@ export async function acceptBlendOffer(
   tx: ScopedTx,
   id: string,
   userId: string,
+  check: BlendCheck,
 ): Promise<string | null> {
   const row = await openOffer(tx, id);
   if (!row) return null;
   const offer = toOffer(row);
-  const blendId = await createBlend(tx, {
-    workspaceId: row.workspaceId,
-    brandId: offer.brandId,
-    userId,
-    blend: offer.blend,
-    templateKey: offer.templateKey,
-  });
+  const blendId = await createBlend(
+    tx,
+    {
+      workspaceId: row.workspaceId,
+      brandId: offer.brandId,
+      userId,
+      blend: offer.blend,
+      templateKey: offer.templateKey,
+    },
+    check,
+  );
   await tx
     .update(blendOffers)
     .set({ status: "accepted", decidedBy: userId, decidedAt: sql`now()`, blendId })

@@ -359,6 +359,7 @@ export {
   setBlendArchived,
   updateBlend,
   type BlendChangeRecord,
+  type BlendCheck,
   type BlendOfferRecord,
   type BlendRecord,
   type NewBlend,

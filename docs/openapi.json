@@ -95,10 +95,15 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                },
+                { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" }
+              ]
             },
-            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
+            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
             "uniqueItems": true
           },
           "from": {
@@ -509,6 +514,11 @@
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/CustomMetricSources" }
               },
+              "blends": {
+                "description": "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/QueryBlend" }
+              },
               "sources": {
                 "description": "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
                 "type": "array",
@@ -546,6 +556,18 @@
               "anyOf": [{ "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }, { "type": "null" }]
             },
             "description": "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero."
+          },
+          "parts": {
+            "description": "Present when `metrics` names blends: each blend's parts in this row, by blend key then part key, in the brand's currency. A part with no data is null, and the blend adds the parts that have data.",
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": {
+                "anyOf": [{ "type": "string", "pattern": "^-?\\d+(\\.\\d+)?$" }, { "type": "null" }]
+              }
+            }
           }
         },
         "required": ["from", "to", "values"]
@@ -737,6 +759,97 @@
           }
         },
         "required": ["key", "name", "connections"]
+      },
+      "QueryBlend": {
+        "type": "object",
+        "properties": {
+          "key": { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "label": { "type": "string" },
+          "direction": { "type": "string", "enum": ["up", "down", "neutral"] },
+          "definition": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "sum" },
+                  "parts": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                    }
+                  }
+                },
+                "required": ["kind", "parts"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "ratio" },
+                  "numerator": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                    }
+                  },
+                  "denominator": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                    }
+                  },
+                  "multiplier": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000 }
+                },
+                "required": ["kind", "numerator", "denominator", "multiplier"]
+              }
+            ]
+          },
+          "template_key": { "type": ["string", "null"] },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "label",
+          "direction",
+          "definition",
+          "template_key",
+          "archived_at",
+          "created_at",
+          "updated_at"
+        ]
       },
       "ApiError": {
         "type": "object",
