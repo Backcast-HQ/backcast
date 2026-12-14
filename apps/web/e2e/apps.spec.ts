@@ -4,6 +4,7 @@ import {
   addPlatformApp,
   APPS_PAGE,
   expectAccessible,
+  openAppsRow,
   openMenu,
   screenshot,
   toast,
@@ -36,6 +37,59 @@ test("the workspace's Settings links to its apps", async ({ page }, info) => {
     .click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`lists every platform as a row that opens, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
+    await expect(rows).toHaveCount(9);
+    const names = ["Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn", "Meta"];
+    for (const [i, name] of names.entries()) {
+      await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
+    }
+    // Every row starts closed; its button says what it covers and where it stands.
+    const hubspot = page.getByRole("button", { name: "HubSpot", exact: true });
+    await expect(hubspot).toHaveAttribute("aria-expanded", "false");
+    await expect(hubspot).toHaveAccessibleDescription("For HubSpot Not needed");
+    await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Google", exact: true }),
+    ).toHaveAccessibleDescription(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube /);
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-table-${theme}`);
+
+    // From the keyboard, and more than one open at once.
+    await hubspot.focus();
+    await page.keyboard.press("Enter");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toContainText(
+      "No app needed: HubSpot connects with a service key per portal",
+    );
+    const meta = await openAppsRow(page, "Meta");
+    await expect(meta.getByRole("button", { name: "Add a Meta app" })).toBeVisible();
+    await expect(meta).toContainText("Redirect URL to allow");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "true");
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-table-open-${theme}`);
+    await hubspot.focus();
+    await page.keyboard.press("Space");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
+test("opens the row a link names", async ({ page }) => {
+  await page.goto(`${APPS_PAGE}#klaviyo`);
+  await expect(page.getByRole("button", { name: "Klaviyo", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    page.getByRole("region", { name: "Klaviyo", exact: true }).getByRole("button", {
+      name: "Add a Klaviyo app",
+    }),
+  ).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -108,9 +162,9 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await page.getByRole("button", { name: `Remove ${renamed}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
   await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
-  // A toast says so, with focus on the card rather than lost.
+  // A toast says so, with focus on the platform's row rather than lost.
   await expect(toast(page)).toHaveText(`Removed “${renamed}”.`);
-  await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Meta", exact: true })).toBeFocused();
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -121,7 +175,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await page.goto(APPS_PAGE);
     // No developer tokens listed: 0069 dropped them.
     await expect(page.getByRole("list", { name: "Retired developer tokens" })).toHaveCount(0);
-    const google = page.getByRole("region", { name: "Google", exact: true });
+    const google = await openAppsRow(page, "Google");
     await google.getByRole("button", { name: "Add a Google client" }).click();
     const form = page.getByRole("dialog").getByRole("form", { name: "Add a Google client" });
     await expect(form.getByText(/needs Explorer, Basic or Standard access/)).toBeVisible();
@@ -148,12 +202,6 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   }, info) => {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
-    // Each platform card names the connectors its apps serve.
-    await expect(
-      page
-        .getByRole("region", { name: "Google", exact: true })
-        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube$/),
-    ).toBeVisible();
     const ways = page.getByRole("region", { name: "How each connector connects" });
     await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(14);
     const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");

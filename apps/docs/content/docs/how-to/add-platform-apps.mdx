@@ -45,17 +45,29 @@ connects**, which lists every connector's ways in, the recommended one first:
 | CSV file            | The file's link                                                            |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
-one to choose for an agency. Each platform card on the Apps page also says which connectors its
+one to choose for an agency. Each platform's row on the Apps page also says which connectors its
 apps serve.
 
 ## Open the Apps page
 
-Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It has
-a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **LinkedIn** and **Klaviyo**.
+Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It's
+a table with a row for each platform, by name: **Choozle**, **CSV file**, **Google**, **HubSpot**,
+**Klaviyo**, **LinkedIn**, **Meta**, **Shopify** and **TikTok**. Each row says which connectors it
+covers and where it stands:
+
+- **N apps set up**: the workspace has that many apps for the platform.
+- **Server's client** (Google only): the workspace has no Google client of its own, but the
+  server's own one is offered (see [The server's own Google client](#the-servers-own-google-client)).
+- **No app yet**: people can paste credentials, but can't sign in until an app is added.
+- **Not needed**: the platform has no app. People paste a key or a link.
+
+Select a row to open it: it shows the platform's apps, where to find an app's ID and secret, and
+the button to add one. Open as many rows as you like. A link to the page ending in the platform,
+such as `/settings/apps#meta`, opens that row.
 
 - **Owners and admins** add, edit and remove apps. Members see the list, and the page says
   "Only owners and admins can add or change apps."
-- **Each card shows the redirect URL to allow** in the app's settings on the platform. It's always
+- **Each row shows the redirect URL to allow** in the app's settings on the platform. It's always
   your Backcast address followed by `/api/connect/callback/` and the platform:
 
   | Platform | Redirect URL to allow                               |
@@ -70,11 +82,11 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
   [workspace subdomains](./workspace-subdomains.mdx) it's still the shared host. Copy
-  the URL from the card rather than typing it: the platform must get it exactly, scheme and all.
+  the URL from the row rather than typing it: the platform must get it exactly, scheme and all.
 
 ## Add an app
 
-1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
+1. Open the platform's row and select **Add a Google client**, **Add a Meta app**, **Add a Shopify
    app**, **Add a TikTok app**, **Add a LinkedIn app** or **Add a Klaviyo app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
@@ -82,12 +94,12 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
    - **Client ID** or **App ID**: the app's public ID, from the platform.
    - **Client secret**, **App secret** or **Secret**: the app's secret, from the platform.
 
-   The dialog says where on the platform to find the ID and secret. A card shows the same help
+   The dialog says where on the platform to find the ID and secret. A row shows the same help
    until its first app is added.
 
 3. Select the button that names the kind of app, such as **Add Google client** or **Add Meta app**.
 
-The app then shows on its card, with its public ID. Its secret is stored encrypted with the
+The app then shows in its row, with its public ID, and the row's status counts it. Its secret is stored encrypted with the
 workspace's key and never shown again. A **Shopify** app also shows its **Privacy webhooks URL**,
 to set in the app on Shopify's side: see [Shopify](#shopify).
 
@@ -124,7 +136,7 @@ pick the right one.
 Whoever runs a self-hosted Backcast can also set one Google client for the whole server, with
 `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
-then offered it for the Google connectors, after its own clients, and the **Google** card says
+then offered it for the Google connectors, after its own clients, and the **Google** row says
 "This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn and Klaviyo apps
 are only ever added per workspace.
 

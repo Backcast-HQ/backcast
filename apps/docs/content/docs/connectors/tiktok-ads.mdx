@@ -83,7 +83,7 @@ TikTok's developer portal changes often. These steps match it at the time of wri
    - **App description**: say plainly what it does, such as "Read-only reporting of our clients'
      campaign performance into our analytics platform". TikTok reviews it, and a vague description
      slows approval.
-   - **Advertiser redirect URL**: exactly the URL the **TikTok** card on Backcast's Apps page shows:
+   - **Advertiser redirect URL**: exactly the URL the **TikTok** row on Backcast's Apps page shows:
 
      ```
      https://<your-host>/api/connect/callback/tiktok
@@ -134,7 +134,7 @@ Each advertiser becomes its own connection, and its first sync starts within a f
 | "The platform didn't answer after several tries."              | TikTok's rate limit (code 40100) or an outage didn't clear.                                  | Nothing: Backcast retries, waiting longer each time.                                                                        |
 | "The platform refused the request."                            | The app lacks the **Reporting** permission, or the advertiser was closed.                    | Check the app's permissions under **My Apps**. Permissions are fixed when an app is made, so a missing one means a new app. |
 | The login lists no advertisers                                 | The TikTok user wasn't given any ad account.                                                 | In Business Center, assign them to the ad account (Analyst is enough), or type the advertiser ID.                           |
-| Sign-in fails                                                  | The app isn't approved yet, or its advertiser redirect URL doesn't match Backcast's exactly. | Wait for approval; copy the redirect URL from the **TikTok** card again.                                                    |
+| Sign-in fails                                                  | The app isn't approved yet, or its advertiser redirect URL doesn't match Backcast's exactly. | Wait for approval; copy the redirect URL from the **TikTok** row again.                                                     |
 
 ## Limits
 

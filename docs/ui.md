@@ -698,9 +698,18 @@ sentences and syncs are queued jobs.
 
 ## Apps
 
-`/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps; two columns
-from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
+`/w/<slug>/settings/apps`, the **Apps** tab of Settings, is a table of platforms
+(`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
+app (Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo), covering every connector that signs in
+through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
+is an initials tile, the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
+up" in success, "Server's client" for Google when only this server's own client is there, "No app
+yet", or "Not needed"), with a chevron. The name is an `<h2>` holding a button with
+`aria-expanded` and `aria-controls`, described by the connectors and the status; its `::after`
+covers the row, so a click anywhere opens it. Its panel is a `region` named by it: the platform's
+apps and **Add a …**, or for a platform with no app, how it connects instead. Any number of rows
+are open at once; all start closed, and `#<row id>` in the address opens one. The workspace's own
+platform apps are listed in their panel, each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
@@ -708,17 +717,19 @@ server actions check the role on every call and validate with `lib/platform-app-
 
 - Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's and LinkedIn's client ID). Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
-- A Shopify app's card shows its compliance webhooks URL,
-  `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
+- A Shopify app's row shows its compliance webhooks URL,
+  `/api/shopify/webhooks/<workspace>/<app>`, and each panel shows the redirect URL to allow.
 - Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
-- Each card names the connectors its apps serve, and the page ends with **How each connector
+- Screens: `docs/screenshots/apps-table-*` (closed) and `apps-table-open-*` (HubSpot and Meta
+  open).
+- Each row names the connectors its apps serve, and the page ends with **How each connector
   connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
   pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
   there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
   connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
 - The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
   access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
-- Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
+- Removing opens a confirmation dialog, and focus goes back to the platform's row button. Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
 ## Assistant
