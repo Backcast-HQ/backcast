@@ -152,10 +152,14 @@ ran out, so no other login would help.
 
 ## Rules
 
-- All network calls go through `ctx.http`, so tests can replay recordings. One exception, accepted
-  by a maintainer: the CSV connector fetches a customer's link through its own address-checked
-  fetch, because a framework's `fetch` wrapper can drop the check. Issue #71 tracks moving that
-  check into `ctx.http` so the exception can go.
+- All network calls go through `ctx.http`, so tests can replay recordings. Never call `fetch`
+  yourself. In the worker and the web app, `ctx.http` reaches public addresses only (ADR 0040): it
+  refuses private, loopback, link-local and cloud metadata addresses, checked on the address each
+  connection actually goes to, on every redirect, and for an address written in the URL. So a
+  connector that fetches a URL a person typed needs no guard of its own. A refused address throws
+  `PermanentError`, with a `PrivateAddressError` in its `cause`; use `privateAddressIn` from
+  `@backcast/connectors-sdk/egress` to put it in your own words. Self-hosters open addresses on
+  their own network with `BACKCAST_EGRESS_ALLOW`, never a connector.
 - `rateLimit.concurrency` and `requestsPerMinute` declare the platform's budget per connection.
   The worker doesn't pace requests by them yet, so a connector keeps its own requests within them
   and throws `RateLimitedError` on a 429. `rateLimit.sharedBy` says who

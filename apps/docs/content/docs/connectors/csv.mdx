@@ -48,8 +48,10 @@ Don't put a token in the link itself: everyone who can see the connection sees i
 ### Files on your own network
 
 Backcast checks the address it actually connects to every time it reads a file, including up to
-five redirects, and refuses private, loopback and link-local addresses, so a link can't reach a
-server's internal services. To read files from your own network on a server you host yourself, see
+five redirects, and refuses private, loopback, link-local and cloud metadata addresses, so a link
+can't reach a server's internal services. It's the same check every connector's requests go
+through. To read files from your own network on a server you host yourself, list the server's
+address in `BACKCAST_EGRESS_ALLOW`: see
 [Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
 
 ## Connect a brand

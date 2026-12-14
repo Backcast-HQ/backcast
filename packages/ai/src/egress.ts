@@ -1,20 +1,22 @@
 // Where the assistant's provider calls may go (ADR 0024). The base URL is typed by an owner or
-// admin, and the server fetches it, so it's guarded like a CSV link: on the URL as written, and
-// inside the connection's own DNS lookup on the address actually connected to (the CSV source's
-// guarded dispatcher), on the first request and on every redirect.
+// admin, and the server fetches it, so it's guarded like a connector's request: on the URL as
+// written, and inside the connection's own DNS lookup on the address actually connected to (the
+// connector SDK's guarded dispatcher, ADR 0040), on the first request and on every redirect.
 //
-// Unlike a CSV link, private and loopback addresses are allowed by default, because local models
-// (Ollama, LM Studio) are a core promise. BACKCAST_AI_PRIVATE_URLS=off refuses them, which a hosted
-// deployment must set. Cloud metadata addresses are refused always.
+// Unlike a connector's request, private and loopback addresses are allowed by default, because
+// local models (Ollama, LM Studio) are a core promise. BACKCAST_AI_PRIVATE_URLS=off refuses them,
+// which a hosted deployment must set. Cloud metadata addresses are refused always.
 import { isIP } from "node:net";
 import {
   guardedDispatcher,
+  isMetadataAddress,
   isPublicAddress,
   privateAddressIn,
   type AddressPolicy,
-} from "@backcast/connector-csv";
-import ipaddr from "ipaddr.js";
+} from "@backcast/connectors-sdk/egress";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
+
+export { isMetadataAddress };
 
 /** Whether base URLs may reach private and loopback addresses: yes unless set to `off`. */
 export function privateUrlsAllowed(env: Record<string, string | undefined> = process.env): boolean {
@@ -24,65 +26,6 @@ export function privateUrlsAllowed(env: Record<string, string | undefined> = pro
 /** A provider call refused because of where it would go. The message is safe to show. */
 export class RefusedUrlError extends Error {
   override readonly name = "RefusedUrlError";
-}
-
-/** Cloud metadata services' IPv6 addresses: AWS's and Google Cloud's. */
-const METADATA_V6 = ["fd00:ec2::254", "fd20:ce::254"].map((a) =>
-  ipaddr.parse(a).toNormalizedString(),
-);
-
-/** Whether an IPv4 address, as four bytes, is a metadata service's. */
-function metadataV4(a: number, b: number, c: number, d: number): boolean {
-  const is = (w: number, x: number, y: number, z: number) =>
-    a === w && b === x && c === y && d === z;
-  // 169.254.0.0/16 holds AWS's, Google's and Azure's; then Alibaba Cloud's, Oracle Cloud's older
-  // one, and Azure's WireServer, which is in public address space.
-  return (
-    (a === 169 && b === 254) || is(100, 100, 100, 200) || is(192, 0, 0, 192) || is(168, 63, 129, 16)
-  );
-}
-
-/**
- * Whether an address is a cloud metadata service's: IPv4 link-local (169.254.0.0/16), Alibaba
- * Cloud's 100.100.100.200, AWS's and Google Cloud's IPv6 ones (fd00:ec2::254, fd20:ce::254), and
- * IPv6 forms that carry one of those IPv4 addresses (mapped, compatible, NAT64, 6to4). Oracle
- * Cloud's 192.0.0.192 and Azure's WireServer 168.63.129.16 too.
- */
-export function isMetadataAddress(address: string): boolean {
-  let parsed: ipaddr.IPv4 | ipaddr.IPv6;
-  try {
-    parsed = ipaddr.parse(address.replace(/^\[|\]$/g, ""));
-  } catch {
-    return false;
-  }
-  if (parsed.kind() === "ipv4") {
-    const [a = 0, b = 0, c = 0, d = 0] = parsed.toByteArray();
-    return metadataV4(a, b, c, d);
-  }
-  const v6 = parsed as ipaddr.IPv6;
-  if (METADATA_V6.includes(v6.toNormalizedString())) return true;
-  const b = v6.toByteArray();
-  const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
-  const v4 = (at: number) => metadataV4(b[at] ?? 0, b[at + 1] ?? 0, b[at + 2] ?? 0, b[at + 3] ?? 0);
-  // ::a.b.c.d, ::ffff:a.b.c.d, ::ffff:0:a.b.c.d
-  if (zero(0, 8) && v4(12)) return true;
-  // 64:ff9b::a.b.c.d (NAT64), and a /96 inside 64:ff9b:1::/48 (local-use NAT64)
-  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && v4(12)) return true;
-  // The other prefix lengths 64:ff9b:1::/48 may be carved into, each placing the address as
-  // RFC 6052 says: /48 in bytes 6-7 and 9-10, /56 in 7 and 9-11, /64 in 9-12.
-  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b[4] === 0 && b[5] === 1) {
-    const at = (i: number) => b[i] ?? 0;
-    for (const [w, x, y, z] of [
-      [6, 7, 9, 10],
-      [7, 9, 10, 11],
-      [9, 10, 11, 12],
-    ] as const) {
-      if (metadataV4(at(w), at(x), at(y), at(z))) return true;
-    }
-  }
-  // 2002:a.b.c.d::/48 (6to4)
-  if (b[0] === 0x20 && b[1] === 0x02 && v4(2)) return true;
-  return false;
 }
 
 /** Which addresses a provider call may connect to. */

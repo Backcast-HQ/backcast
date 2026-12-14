@@ -3,7 +3,7 @@
 // Only with BACKCAST_E2E_FAKE_GOOGLE=on and outside production, as lib/clock.ts pins time; every
 // other request goes to the network. Spreadsheet ids starting "1E2eSheet" are answered; any other
 // id is a 404. On the file host, any path ending ".csv" is the same file.
-import { replayHttp } from "@backcast/connector-csv";
+import { guardedHttp } from "@backcast/connectors-sdk/egress";
 
 type Http = (request: Request) => Promise<Response>;
 
@@ -105,12 +105,21 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
   return json({ values: range.startsWith("'Spend'") ? e2eSheetValues() : [] });
 }
 
-/** The connect flow's HTTP: the fake in e2e runs, the network otherwise. */
-export function connectHttp(env: Record<string, string | undefined> = process.env): Http {
-  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") {
-    return (request) => fetch(request);
-  }
-  // Marked as a replay so the CSV connector reads the fake file host through it rather than its
-  // guarded fetch, which would look the fake host up in DNS. Never in production (above).
-  return replayHttp(async (request) => (await fakeGoogle(request)) ?? fetch(request));
+/** What connectors reach the network through (ADR 0040): never the global fetch, which Next wraps. */
+const network = guardedHttp();
+
+/**
+ * The connect flow's HTTP, which connectors get as `ctx.http`: the guarded network, which only
+ * reaches public addresses. In e2e runs, the fake here first, then the global fetch, which the
+ * other platforms' stand-ins (e2e/fake-*.mjs, loaded into `next dev`) patch. `send` and `standIns`
+ * are for tests.
+ */
+export function connectHttp(
+  env: Record<string, string | undefined> = process.env,
+  send: Http = network,
+  standIns: Http = (request) => fetch(request),
+): Http {
+  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") return send;
+  // Never in production (above).
+  return async (request) => (await fakeGoogle(request)) ?? standIns(request);
 }
