@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { CREATED_PREFIX } from "./cleanup.ts";
 import { expectAccessible, screenshot, useTheme, type Theme } from "./support.ts";
@@ -17,7 +18,22 @@ async function createWorkspace(page: Page, info: TestInfo, theme: Theme): Promis
   return slug;
 }
 
-/** tools/list at /mcp with a key: its HTTP status. */
+/** Whether an MCP client lists the tools at /mcp with a key, connecting as a client would. */
+async function mcpWorks(baseURL: string, key: string): Promise<boolean> {
+  const client = new Client({ name: "e2e", version: "1.0.0" });
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/mcp", baseURL), {
+        requestInit: { headers: { authorization: `Bearer ${key}` } },
+      }),
+    );
+    return (await client.listTools()).tools.length > 0;
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
+/** tools/list at /mcp with a key that's turned away: its HTTP status, answered before any MCP. */
 async function mcpStatus(request: APIRequestContext, key: string): Promise<number> {
   const res = await request.post("/mcp", {
     headers: {
@@ -67,7 +83,9 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`an admin turns MCP on, makes a new key and turns it off, in ${theme} mode`, async ({
     page,
     request,
+    baseURL,
   }, info) => {
+    if (!baseURL) throw new Error("the e2e projects set baseURL");
     await useTheme(page, theme);
     const slug = await createWorkspace(page, info, theme);
     const looker = await makeApiKey(page, slug);
@@ -103,8 +121,8 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(page.getByText(first)).toHaveCount(0);
 
     await expect(page.getByText("On", { exact: true })).toBeVisible();
-    expect(await mcpStatus(request, first)).toBe(200);
-    expect(await mcpStatus(request, looker)).toBe(200);
+    expect(await mcpWorks(baseURL, first)).toBe(true);
+    expect(await mcpWorks(baseURL, looker)).toBe(true);
     await page.reload();
     await expect(page.getByText("Last used")).toBeVisible();
     await expect(page.getByText("Never")).toHaveCount(0);
@@ -121,7 +139,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     expect(second).not.toBe(first);
     await page.getByRole("button", { name: "Done" }).click();
     expect(await mcpStatus(request, first)).toBe(401);
-    expect(await mcpStatus(request, second)).toBe(200);
+    expect(await mcpWorks(baseURL, second)).toBe(true);
 
     // Off: the MCP key is revoked, and every other key is turned away too.
     await page.getByText("Turn off…").click();
