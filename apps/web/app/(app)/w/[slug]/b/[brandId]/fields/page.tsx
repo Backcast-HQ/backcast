@@ -20,6 +20,9 @@ import { LeadEventsForm } from "../../../../../../../components/fields/lead-even
 import { hasLeads } from "../../../../../../../lib/business-types.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
 import { addField, copyFields, saveLeadEvents } from "./actions.ts";
+import { sourcedMetricsEnabled } from "@backcast/core";
+import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
+import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -36,6 +39,9 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
+  const locale = pickLocale((await headers()).get("accept-language"));
+  // Blends (ADR 0042) only with metrics by source on.
+  const withBlends = sourcedMetricsEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -52,11 +58,18 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const otherBrands = (await listBrands(tx))
       .filter((b) => b.id !== brandId)
       .map((b) => ({ id: b.id, name: b.name }));
-    return { brand, fields, totals, from, to, leads, otherBrands };
+    const time = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: brand.reportingTimeZone,
+    });
+    const blends = withBlends
+      ? await loadBlends(tx, brandId, { from, to }, { now: appNow(), formatTime: time.format })
+      : null;
+    return { brand, fields, totals, from, to, leads, otherBrands, blends };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to, leads, otherBrands } = found;
-  const locale = pickLocale((await headers()).get("accept-language"));
+  const { brand, fields, totals, from, to, leads, otherBrands, blends } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -122,6 +135,16 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           ))}
         </div>
       )}
+      {blends ? (
+        <BlendsSection
+          data={blends}
+          currency={totals.currency}
+          locale={locale}
+          window={context.window}
+          editable={editable}
+          target={target}
+        />
+      ) : null}
       {leads ? (
         <section
           id="lead-events"
