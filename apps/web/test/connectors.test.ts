@@ -36,6 +36,7 @@ describe("provider setups", () => {
       "linkedin-ads",
       "merchant-center",
       "meta-ads",
+      "pinterest-ads",
       "sheets",
       "shopify",
       "tiktok-ads",
@@ -54,6 +55,7 @@ describe("provider setups", () => {
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
       ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
       ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
+      ["pinterest-ads", " 549 700 000 001 ", { adAccountId: "549700000001" }],
       ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
       [
         "youtube",
@@ -115,6 +117,7 @@ describe("provider setups", () => {
       "Klaviyo",
       "LinkedIn Ads",
       "Meta Ads",
+      "Pinterest Ads",
       "Shopify",
       "TikTok Ads",
       "YouTube",

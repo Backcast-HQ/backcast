@@ -140,6 +140,24 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "pinterest-ads",
+    name: "Pinterest Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "pinterest",
+        title: "One Pinterest app for every brand",
+        guidance:
+          "Add your Pinterest developer app under Apps once, then sign in as a person each brand's ad accounts are shared with through Business Access.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's ID and secret key with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
     provider: "shopify",
     name: "Shopify",
     models: [

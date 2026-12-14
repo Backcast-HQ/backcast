@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn and Klaviyo accounts by signing in, through developer apps your workspace owns.
+description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn, Pinterest and Klaviyo accounts by signing in, through developer apps your workspace owns.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -18,6 +18,7 @@ brand.
 | Shopify                                                                                 | A **Shopify app**                       | Shopify's Dev Dashboard   | **Client ID**, **Client secret** |
 | TikTok Ads                                                                              | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
 | LinkedIn Ads                                                                            | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
+| Pinterest Ads                                                                           | A **Pinterest app**                     | Pinterest Developers      | **App ID**, **App secret key**   |
 | Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app         | Klaviyo's Manage apps     | **Client ID**, **Client secret** |
 
 [HubSpot](../connectors/hubspot.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
@@ -38,6 +39,7 @@ connects**, which lists every connector's ways in, the recommended one first:
 | Meta Ads            | Sign in through one Meta app added under Apps                              | A pasted system user token, or a long-lived user token                                                                                                  |
 | TikTok Ads          | Sign in through one TikTok app added under Apps                            | A pasted access token, with the app's ID and secret                                                                                                     |
 | LinkedIn Ads        | Sign in through one LinkedIn app added under Apps                          | A pasted client ID, secret and refresh token                                                                                                            |
+| Pinterest Ads       | Sign in through one Pinterest app added under Apps                         | A pasted app ID, secret key and refresh token                                                                                                           |
 | Shopify             | One app with Public distribution, after Shopify's App Store review         | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
 | Klaviyo             | Sign in through one Klaviyo app added under Apps; each account installs it | A read-only private API key per account                                                                                                                 |
 | HubSpot             | A service key per portal                                                   | A private app's token                                                                                                                                   |
@@ -51,21 +53,22 @@ apps serve.
 ## Open the Apps page
 
 Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It has
-a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **LinkedIn** and **Klaviyo**.
+a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **LinkedIn**, **Pinterest** and **Klaviyo**.
 
 - **Owners and admins** add, edit and remove apps. Members see the list, and the page says
   "Only owners and admins can add or change apps."
 - **Each card shows the redirect URL to allow** in the app's settings on the platform. It's always
   your Backcast address followed by `/api/connect/callback/` and the platform:
 
-  | Platform | Redirect URL to allow                               |
-  | -------- | --------------------------------------------------- |
-  | Google   | `https://<your-host>/api/connect/callback/google`   |
-  | Meta     | `https://<your-host>/api/connect/callback/meta`     |
-  | Shopify  | `https://<your-host>/api/connect/callback/shopify`  |
-  | TikTok   | `https://<your-host>/api/connect/callback/tiktok`   |
-  | LinkedIn | `https://<your-host>/api/connect/callback/linkedin` |
-  | Klaviyo  | `https://<your-host>/api/connect/callback/klaviyo`  |
+  | Platform  | Redirect URL to allow                                |
+  | --------- | ---------------------------------------------------- |
+  | Google    | `https://<your-host>/api/connect/callback/google`    |
+  | Meta      | `https://<your-host>/api/connect/callback/meta`      |
+  | Shopify   | `https://<your-host>/api/connect/callback/shopify`   |
+  | TikTok    | `https://<your-host>/api/connect/callback/tiktok`    |
+  | LinkedIn  | `https://<your-host>/api/connect/callback/linkedin`  |
+  | Pinterest | `https://<your-host>/api/connect/callback/pinterest` |
+  | Klaviyo   | `https://<your-host>/api/connect/callback/klaviyo`   |
 
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
@@ -75,7 +78,7 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
 ## Add an app
 
 1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
-   app**, **Add a TikTok app**, **Add a LinkedIn app** or **Add a Klaviyo app**.
+   app**, **Add a TikTok app**, **Add a LinkedIn app**, **Add a Pinterest app** or **Add a Klaviyo app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
      manager account it's for, such as "Agency Google client" or "Brand A store app".
@@ -110,12 +113,12 @@ pick the right one.
 - **Edit** renames an app, or replaces its secret after you rotate it on the platform: change
   **Name** or type the new secret, then select **Save**. Leave the secret blank to keep the stored
   one. To use a different client ID or app ID, add it as a new app.
-- **Remove** asks you to confirm with **Remove app**, then stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn and Klaviyo accounts already
+- **Remove** asks you to confirm with **Remove app**, then stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn, Pinterest and Klaviyo accounts already
   connected through it keep syncing with the logins they have. Shopify stores signed in through it
   stop within the hour: their tokens expire hourly and refresh with the app's secret, which Backcast
   keeps only on the app.
 - **Rotating a Shopify app's secret**: update it here with **Edit**, and every store keeps syncing.
-- **Rotating any other app's secret**: each Google, Meta, TikTok, LinkedIn or Klaviyo login keeps
+- **Rotating any other app's secret**: each Google, Meta, TikTok, LinkedIn, Pinterest or Klaviyo login keeps
   its own copy of the secret it signed in with. Update the app here with **Edit**, then sign in
   through it again for each login.
 
@@ -125,7 +128,7 @@ Whoever runs a self-hosted Backcast can also set one Google client for the whole
 `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
 then offered it for the Google connectors, after its own clients, and the **Google** card says
-"This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn and Klaviyo apps
+"This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn, Pinterest and Klaviyo apps
 are only ever added per workspace.
 
 ## Shopify
@@ -167,6 +170,13 @@ TikTok's review.
 Developer Portal: creating the app on a LinkedIn Page, verifying the Page link, requesting the
 **Advertising API**, and allowing the redirect URL. Each login keeps its own copy of the app's
 secret, so if you reset it on LinkedIn, edit the app here and sign in again as the same member.
+
+## Pinterest
+
+[Pinterest Ads](../connectors/pinterest-ads.mdx#set-up-a-pinterest-app) has the steps on Pinterest
+Developers: creating the app, requesting Standard access, and allowing the redirect URL. Each login
+keeps its own copy of the app's secret key, so if you reset it on Pinterest, edit the app here and
+sign in again as the same person.
 
 ## Klaviyo
 

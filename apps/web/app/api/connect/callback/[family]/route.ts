@@ -31,7 +31,15 @@ import { publicUrl, workspaceUrl } from "../../../../../lib/workspace-hosts.ts";
 
 export const dynamic = "force-dynamic";
 
-const FAMILIES = new Set<string>(["google", "meta", "shopify", "tiktok", "linkedin", "klaviyo"]);
+const FAMILIES = new Set<string>([
+  "google",
+  "meta",
+  "shopify",
+  "tiktok",
+  "linkedin",
+  "pinterest",
+  "klaviyo",
+]);
 
 export async function GET(
   request: NextRequest,

@@ -31,6 +31,8 @@ const ENV = {
   TIKTOK_APP_SECRET: "tiktok-secret-not-real",
   LINKEDIN_CLIENT_ID: "linkedin-client",
   LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
+  PINTEREST_APP_ID: "1500001",
+  PINTEREST_APP_SECRET: "pinterest-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
 };
@@ -56,6 +58,7 @@ const appFor = (provider: string): SignInApp => {
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
+    pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
@@ -126,6 +129,23 @@ describe("oauth apps", () => {
       state: "st",
       response_type: "code",
       scope: "r_ads r_ads_reporting r_basicprofile",
+    });
+  });
+
+  it("asks Pinterest for its read-only ad scope and the user's account, comma-separated", () => {
+    const url = authorizeUrl(
+      "pinterest-ads",
+      appFor("pinterest-ads"),
+      "https://t.example/cb",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe("https://www.pinterest.com/oauth/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.PINTEREST_APP_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "ads:read,user_accounts:read",
     });
   });
 
@@ -370,6 +390,64 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("LinkedIn sent no refresh token");
+  });
+
+  it("trades Pinterest's code with the app's Basic header for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "pinterest-access-not-real",
+        refresh_token: "pinterest-refresh-not-real",
+        response_type: "authorization_code",
+        token_type: "bearer",
+        expires_in: 2_592_000,
+        refresh_token_expires_in: 5_184_000,
+        scope: "ads:read,user_accounts:read",
+      },
+    });
+    const app = appFor("pinterest-ads");
+    const granted = await exchangeCode(
+      http,
+      "pinterest-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.PINTEREST_APP_ID,
+        clientSecret: ENV.PINTEREST_APP_SECRET,
+        refreshToken: "pinterest-refresh-not-real",
+        accessToken: "pinterest-access-not-real",
+      },
+      expiresAt: "2027-01-06T12:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://api.pinterest.com/v5/oauth/token");
+    expect(sent[0]?.headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`${ENV.PINTEREST_APP_ID}:${ENV.PINTEREST_APP_SECRET}`).toString("base64")}`,
+    );
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+      continuous_refresh: "true",
+    });
+    // The secret never goes in the body.
+    expect(body.has("client_secret")).toBe(false);
+
+    const short = replies({ body: { access_token: "a", expires_in: 2_592_000 } });
+    const error = await exchangeCode(
+      short.http,
+      "pinterest-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Pinterest sent no refresh token");
   });
 
   it("trades Klaviyo's code with the app's Basic header and the PKCE verifier", async () => {

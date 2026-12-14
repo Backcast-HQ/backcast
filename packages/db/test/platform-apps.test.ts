@@ -190,6 +190,34 @@ describe.runIf(adminUrl)("platform apps", () => {
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 
+  it("keeps a Pinterest app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "pinterest",
+      label: "Agency Pinterest app",
+      clientId: "1500001",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          openPlatformApp(tx, vault, added.id, "pinterest"),
+        )
+      )?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "tiktok")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "pinterest")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "pinterest"))).toEqual(
+      [],
+    );
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps each workspace's apps to itself", async () => {
     const [mine] = await conn.tenant.withWorkspace(A, (tx) => listPlatformApps(tx, "shopify"));
     if (!mine) throw new Error("no app");

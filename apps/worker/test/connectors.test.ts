@@ -19,6 +19,7 @@ describe("the connector registry", () => {
         "linkedin-ads",
         "merchant-center",
         "meta-ads",
+        "pinterest-ads",
         "sheets",
         "shopify",
         "tiktok-ads",
