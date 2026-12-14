@@ -81,8 +81,8 @@ export function OAuthSignIn({
   );
 }
 
-/** A picker when there's a choice to make; with one choice, a hidden field. */
-function Picker({
+/** A picker when there's a choice to make; with one choice, a hidden field. Also "Connect Google"'s. */
+export function Picker({
   id,
   name,
   label,

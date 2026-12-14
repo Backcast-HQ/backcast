@@ -14,6 +14,8 @@ import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./suppor
 // to the workspace, so the buttons and start routes render; nothing here reaches a platform.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const START = `/api/connect/start`;
+/** The refresh token each project's Google sign-ins grant. */
+const grantToken = (project: string) => `grant-oauth-${project.replace(/[^a-z]/gi, "")}`;
 
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
@@ -23,7 +25,7 @@ test.beforeAll(async ({ request }, info) => {
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteFixtureApps("oauth", info.project.name);
-  await deleteGoogleGrant("oauth", info.project.name);
+  await deleteGoogleGrant(grantToken(info.project.name));
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -156,7 +158,7 @@ test("a scope unticked on Google's screen adds nothing and says so; a granted on
   page,
   request,
 }, info) => {
-  const grant = googleGrantFixture("oauth", info.project.name);
+  const grant = googleGrantFixture(grantToken(info.project.name));
   // GA4's box left unticked: Google grants only openid.
   const refused = await request.get(
     `/api/connect/callback/google?code=${grant.code(["openid"])}&state=${await startGoogle(request, "ga4")}`,

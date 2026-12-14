@@ -507,12 +507,11 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
 }
 
 /**
- * A Google sign-in one project's spec finishes through lib/e2e-google.ts's stand-in: its refresh
- * token, the identity Backcast keys its logins by, and the code the spec's stand-in for Google's
+ * A Google sign-in a spec finishes through lib/e2e-google.ts's stand-in, for a refresh token of
+ * its own (one per project): the identity Backcast keys its logins by, and the code the spec's stand-in for Google's
  * consent screen sends back, granting `scopes` (as e2eGrantCode in lib/e2e-google.ts makes it).
  */
-export function googleGrantFixture(spec: string, project: string) {
-  const refreshToken = `grant-${spec}-${project.replace(/[^a-z]/gi, "")}`;
+export function googleGrantFixture(refreshToken: string) {
   return {
     refreshToken,
     identity: `e2e-${refreshToken}`,
@@ -523,8 +522,8 @@ export function googleGrantFixture(spec: string, project: string) {
 }
 
 /** Deletes the logins one Google sign-in fixture made, and the connections they serve. */
-export async function deleteGoogleGrant(spec: string, project: string): Promise<void> {
-  const { identity } = googleGrantFixture(spec, project);
+export async function deleteGoogleGrant(refreshToken: string): Promise<void> {
+  const { identity } = googleGrantFixture(refreshToken);
   await inDemo(async (c) => {
     await c.query(
       `delete from connections where workspace_id = $1 and id in (

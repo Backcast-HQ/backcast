@@ -104,6 +104,18 @@ export default async function NewConnectionPage({
             {saved.length > 0 ? (
               <h2 className="font-display text-base font-semibold">Or add another login</h2>
             ) : null}
+            {family === "google" && offered && canSignIn(offered) ? (
+              <p className="text-sm text-text-2">
+                Connecting other Google products too?{" "}
+                <Link
+                  href={`${base}/new/google?product=${setup.id}`}
+                  className="text-action underline underline-offset-2"
+                >
+                  Connect several with one sign-in
+                </Link>
+                .
+              </p>
+            ) : null}
             {family && offered && canSignIn(offered) ? (
               <OAuthSignIn
                 choices={offered}
@@ -139,6 +151,13 @@ export default async function NewConnectionPage({
         </div>
       ) : (
         <LinkList label="Platforms">
+          {canSignIn(choices.ga4) ? (
+            <LinkListItem
+              href={`${base}/new/google`}
+              name="Google, several products"
+              detail="Pick GA4, Search Console, Ads and more, then sign in once"
+            />
+          ) : null}
           {PROVIDERS.map((p) => (
             <LinkListItem
               key={p.id}

@@ -22,6 +22,9 @@ const METRICS = [
 const CHANNELS = {
   phone: { id: "UCe2eFakeChannelPhone001", title: "E2E Kitchen Videos", handle: "@e2ekitchen" },
   desktop: { id: "UCe2eFakeChannelDesk0001", title: "E2E Garden Videos", handle: "@e2egarden" },
+  // "Connect Google"'s (e2e/connect-google.spec.ts), signed in with other Google products.
+  gphone: { id: "UCe2eFakeChannelGPhone01", title: "E2E Bakery Videos", handle: "@e2ebakery" },
+  gdesktop: { id: "UCe2eFakeChannelGDesk001", title: "E2E Pottery Videos", handle: "@e2epottery" },
 };
 
 /** The channel a fake login's suffix owns; none for any other suffix. */
