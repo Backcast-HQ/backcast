@@ -131,6 +131,12 @@ export interface Binding {
    * channels read on different days both count.
    */
   subject?: PgColumn | SQL;
+  /**
+   * The providers whose rows carry the measure, when only some of those landing in the table do
+   * (ADR 0035's columns some platforms leave null): the metric's sources (ADR 0042). Unlike
+   * `providers`, it changes nothing a query reads.
+   */
+  sources?: readonly string[];
 }
 
 /** The periods a distinct count is stored at. */
@@ -274,6 +280,36 @@ const AD_RECUTS = [
   },
 ] as const;
 
+/**
+ * The ad platforms whose campaign facts fill each column only some platforms report (ADR 0023,
+ * 0035), null on every other platform's rows: those columns' only sources (ADR 0042), so
+ * `thruplays@google-ads` is refused rather than always answering no data. A connector that starts
+ * filling one of these columns is added here.
+ */
+const REPORTED_BY = {
+  videoViews: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  likes: ["linkedin-ads", "tiktok-ads"],
+  comments: ["linkedin-ads", "tiktok-ads"],
+  shares: ["linkedin-ads", "tiktok-ads"],
+  follows: ["linkedin-ads", "tiktok-ads"],
+  engagements: ["google-ads", "linkedin-ads"],
+  allConversions: ["google-ads"],
+  allConversionsValue: ["google-ads"],
+  viewThroughConversions: ["google-ads"],
+  cartRevenue: ["google-ads"],
+  videoViews2s: ["meta-ads", "tiktok-ads"],
+  videoViews6s: ["tiktok-ads"],
+  videoThruplays: ["meta-ads"],
+  videoP25: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP50: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP75: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP100: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+} as const satisfies Record<string, readonly string[]>;
+const reportedBy = (column: string): { sources?: readonly string[] } => {
+  const sources = (REPORTED_BY as Record<string, readonly string[] | undefined>)[column];
+  return sources ? { sources } : {};
+};
+
 type AdMeasure =
   | "impressions"
   | "clicks"
@@ -330,7 +366,12 @@ function adInput(
     ];
   });
   return [
-    { ...totals, columns: { "ad.campaign_group": campaignGroupOf(adCampaignDaily) }, recuts },
+    {
+      ...totals,
+      ...(opts.reportedOnly ? reportedBy(measure) : {}),
+      columns: { "ad.campaign_group": campaignGroupOf(adCampaignDaily) },
+      recuts,
+    },
   ];
 }
 
@@ -877,6 +918,7 @@ const engagement = (
     ...adDay,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 
@@ -900,6 +942,7 @@ const reported = (
     ...adDay,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[] => [
@@ -908,6 +951,7 @@ const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[
     currency: adCampaignDaily.currency,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 /**

@@ -21,6 +21,8 @@ export {
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
 export {
   bindingSources,
+  brandSourcedKeys,
+  CONNECTION_DIMENSION,
   genericProviders,
   isSourcedKey,
   metricSources,
@@ -29,6 +31,8 @@ export {
   SOURCE_SEPARATOR,
   sourcedKeyProblem,
   type SourcedKey,
+  type SourcedResult,
+  type SourceRead,
 } from "./sources.ts";
 export {
   customMetricSources,

@@ -40,8 +40,10 @@ export {
   QueryRequest,
   QueryResponse,
   QueryRow,
+  QuerySource,
   QueryTarget,
   QueryWarning,
+  SOURCE_DIMENSIONS,
   type BuiltInDimension,
   type ColumnDimension,
 } from "./query.ts";

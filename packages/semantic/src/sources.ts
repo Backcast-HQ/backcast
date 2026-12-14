@@ -9,7 +9,7 @@
  */
 import { adReach, connections, customDaily, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { resolveInput, type Binding, type BrandChoices } from "./bindings.ts";
 import {
@@ -21,8 +21,10 @@ import {
   REVENUE_SCOPES,
   type RevenueScope,
 } from "./catalog.ts";
+import { customMetricSources } from "./custom.ts";
 import { isPeriodInput } from "./period.ts";
 import {
+  filtersOf,
   QueryError,
   queryMetrics,
   UUID,
@@ -64,11 +66,13 @@ export const genericProviders = (): string[] => tableProviders(customDaily);
 
 /**
  * The providers a binding reads: the ones it names (ADR 0032), or else every provider whose
- * streams land in its table. Empty only for a table nothing lands in, which the binding test
- * refuses.
+ * streams land in its table, narrowed to those whose rows carry its measure where only some do
+ * (`sources`: ThruPlays are Meta's alone). Empty only for a table nothing lands in, which the
+ * binding test refuses.
  */
 export function bindingSources(b: Binding): string[] {
-  return b.providers ? [...b.providers] : tableProviders(b.table);
+  const read = b.providers ? [...b.providers] : tableProviders(b.table);
+  return b.sources ? read.filter((p) => b.sources?.includes(p)) : read;
 }
 
 // Choices that bind every input a brand's choices bind (ADR 0013, 0016, 0032), so a metric's
@@ -146,52 +150,93 @@ export function sourcedKeyProblem(key: string): string | null {
     : `${metric} has no source yet`;
 }
 
+/** The breakdown of a sourced key by the connection its rows came from (ADR 0042). */
+export const CONNECTION_DIMENSION = "connection";
+
+/** A source an answer read, with the brand's connections in reports of it that it read. */
+export interface SourceRead {
+  /** What follows `@`: a provider, or a sheet's or file's connection id. */
+  key: string;
+  connections: { id: string; name: string }[];
+}
+
+export interface SourcedResult extends MetricResult {
+  /** Each source read, in the order the keys name them. */
+  sources: SourceRead[];
+}
+
 /**
  * Answers sourced keys (ADR 0042): each source is read on its own, on the brand's connections of
  * that provider (or that one connection), so no value ever adds two. Every source's answer stops
  * at the same complete day, the earliest of theirs, so the rows line up. A source the brand has
  * no connection of in reports answers null, with an `unbound_metric` warning saying so, never 0.
- * Warnings name the sourced key.
+ * Warnings name the sourced key. `connection` splits or filters each source by its connections:
+ * grouped by it, every connection of each source read has a row, by id.
  */
-export async function querySourcedMetrics(tx: ScopedTx, query: MetricQuery): Promise<MetricResult> {
+export async function querySourcedMetrics(
+  tx: ScopedTx,
+  query: MetricQuery,
+): Promise<SourcedResult> {
   for (const key of query.metrics) {
     const problem = sourcedKeyProblem(key);
     if (problem) throw new QueryError(problem);
   }
   if (!UUID.test(query.brandId)) throw new QueryError(`${query.brandId} is not a brand id`);
+  const filters = filtersOf(query.filter);
+  const only = filters.find((f) => f.dimension === CONNECTION_DIMENSION);
+  for (const id of only?.values ?? []) {
+    if (id !== null && !UUID.test(id)) throw new QueryError(`${id} is not a connection id`);
+  }
+  const wanted = only && new Set(only.values.flatMap((v) => (v === null ? [] : v.toLowerCase())));
+  const perConnection = query.groupBy === CONNECTION_DIMENSION;
+  const others = filters.filter((f) => f.dimension !== CONNECTION_DIMENSION);
   const accounts = await tx
-    .select({ id: connections.id, provider: connections.provider })
+    .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
-    .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
+    .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)))
+    .orderBy(asc(connections.name), asc(connections.id));
   const generic = genericProviders();
   const store = storeSources();
 
-  // One read per source, with its keys by the metric each asks for.
+  // One read per source (per connection, grouped by it), with its keys by the metric each asks.
   const bySource = new Map<string, Map<string, string>>();
   for (const key of query.metrics) {
     const { metric, source } = parseSourcedKey(key) as SourcedKey;
     bySource.set(source, (bySource.get(source) ?? new Map<string, string>()).set(metric, key));
   }
-  const { revenueBasis, revenueScope: _ignored, ...rest } = query;
-  const reads = [...bySource].map(([source, keys]) => {
+  const { revenueBasis, revenueScope: _ignored, filter: _filter, groupBy, groups, ...rest } = query;
+  const sources: SourceRead[] = [];
+  const reads = [...bySource].flatMap(([source, keys]) => {
     const isConnection = UUID.test(source);
-    const ids = accounts
-      .filter((a) =>
-        isConnection
-          ? a.id.toLowerCase() === source.toLowerCase() && generic.includes(a.provider)
-          : a.provider === source,
-      )
-      .map((a) => a.id);
+    const own = accounts.filter((a) =>
+      isConnection
+        ? a.id.toLowerCase() === source.toLowerCase() && generic.includes(a.provider)
+        : a.provider === source,
+    );
+    const kept = wanted ? own.filter((a) => wanted.has(a.id.toLowerCase())) : own;
+    sources.push({ key: source, connections: kept.map(({ id, name }) => ({ id, name })) });
     // The source decides the revenue scope; a basis is only the store's.
     const scope: RevenueScope = isConnection || store.has(source) ? "whole_store" : "attributed";
-    const sub: MetricQuery = {
-      ...rest,
-      metrics: [...keys.keys()],
-      connectionIds: ids,
-      revenueScope: scope,
-      ...(revenueBasis && scope === "whole_store" ? { revenueBasis } : {}),
-    };
-    return { source, keys, ids, sub };
+    const read = (ids: string[], connection?: string) => ({
+      source,
+      keys,
+      ids,
+      // Missing only when the brand has none of it, not when a filter left none.
+      missing: own.length === 0,
+      connection,
+      sub: {
+        ...rest,
+        metrics: [...keys.keys()],
+        connectionIds: ids,
+        revenueScope: scope,
+        ...(revenueBasis && scope === "whole_store" ? { revenueBasis } : {}),
+        ...(others.length > 0 ? { filter: others } : {}),
+        ...(!perConnection && groupBy !== undefined ? { groupBy } : {}),
+        ...(!perConnection && groups ? { groups } : {}),
+      } satisfies MetricQuery,
+    });
+    const ids = kept.map((a) => a.id);
+    return perConnection && ids.length > 0 ? ids.map((id) => read([id], id)) : [read(ids)];
   });
 
   let results = await Promise.all(reads.map((r) => queryMetrics(tx, r.sub)));
@@ -213,25 +258,36 @@ export async function querySourcedMetrics(tx: ScopedTx, query: MetricQuery): Pro
     );
   }
   const shape = results.find((r) => r.completeThrough === through) ?? (results[0] as MetricResult);
-  const answer = { currency: shape.currency, timeZone: shape.timeZone, completeThrough: through };
+  const answer = {
+    currency: shape.currency,
+    timeZone: shape.timeZone,
+    completeThrough: through,
+    sources,
+  };
   if (through < query.from) return { ...answer, rows: [], periods: [], warnings: merged() };
 
-  // Each period's rows, one per group either source has, every key null where its source has none.
+  // Each period's rows, one per group any source has, every key null where its source has none.
   const byPeriod = new Map(
     shape.periods.map((p) => [`${p.from}|${p.to}`, new Map<string, PeriodRow>()]),
   );
   results.forEach((result, i) => {
     const read = reads[i] as (typeof reads)[number];
+    // Grouped by connection, a source with none has no row of its own.
+    if (perConnection && read.connection === undefined) return;
     for (const row of result.rows) {
       const rows = byPeriod.get(`${row.from}|${row.to}`);
       if (!rows) continue;
-      const id = JSON.stringify(row.dimensions ?? null);
+      const dimensions =
+        read.connection === undefined
+          ? row.dimensions
+          : { [CONNECTION_DIMENSION]: read.connection };
+      const id = JSON.stringify(dimensions ?? null);
       let out = rows.get(id);
       if (!out) {
         out = {
           from: row.from,
           to: row.to,
-          ...(row.dimensions ? { dimensions: row.dimensions } : {}),
+          ...(dimensions ? { dimensions } : {}),
           values: Object.fromEntries(query.metrics.map((k) => [k, null])),
         };
         rows.set(id, out);
@@ -239,8 +295,8 @@ export async function querySourcedMetrics(tx: ScopedTx, query: MetricQuery): Pro
       for (const [metric, key] of read.keys) out.values[key] = row.values[metric] ?? null;
     }
   });
-  const by = query.groupBy;
-  const groupOf = (row: PeriodRow) => (by === undefined ? null : (row.dimensions?.[by] ?? null));
+  const groupOf = (row: PeriodRow) =>
+    groupBy === undefined ? null : (row.dimensions?.[groupBy] ?? null);
   const rows = [...byPeriod.values()].flatMap((rows) =>
     [...rows.values()].sort((a, b) => {
       const [x, y] = [groupOf(a), groupOf(b)];
@@ -262,8 +318,7 @@ export async function querySourcedMetrics(tx: ScopedTx, query: MetricQuery): Pro
     };
     results.forEach((result, i) => {
       const read = reads[i] as (typeof reads)[number];
-      const missing = read.ids.length === 0;
-      if (missing) {
+      if (read.missing) {
         for (const [metric, key] of read.keys) {
           add({
             code: "unbound_metric",
@@ -277,9 +332,44 @@ export async function querySourcedMetrics(tx: ScopedTx, query: MetricQuery): Pro
       }
       for (const w of result.warnings) {
         if (!("metric" in w)) add(w);
-        else if (!missing) add({ ...w, metric: read.keys.get(w.metric) ?? w.metric });
+        else if (!read.missing) add({ ...w, metric: read.keys.get(w.metric) ?? w.metric });
       }
     });
     return out;
   }
+}
+
+/**
+ * The sourced keys the brand has for each bare key (ADR 0042), for the `source_required`
+ * warning: a catalog metric on each of its sources the brand has a connection of in reports, and
+ * a custom metric on each sheet or file in reports with rows for it. Empty for a metric with no
+ * source of its own (cost per lead), which only a blend can answer.
+ */
+export async function brandSourcedKeys(
+  tx: ScopedTx,
+  brandId: string,
+  metrics: readonly string[],
+): Promise<Map<string, string[]>> {
+  const providers = new Set(
+    (
+      await tx
+        .selectDistinct({ provider: connections.provider })
+        .from(connections)
+        .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
+    ).map((r) => r.provider),
+  );
+  const sourced = (metric: string, source: string) => `${metric}${SOURCE_SEPARATOR}${source}`;
+  const custom = new Map(
+    (await customMetricSources(tx, brandId, metrics)).map((s) => [
+      s.metric,
+      s.connections.filter((c) => c.inReports).map((c) => sourced(s.metric, c.id)),
+    ]),
+  );
+  return new Map(
+    metrics.map((m) => [
+      m,
+      custom.get(m) ??
+        (metricSources(m) ?? []).filter((p) => providers.has(p)).map((p) => sourced(m, p)),
+    ]),
+  );
 }

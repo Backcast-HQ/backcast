@@ -268,6 +268,137 @@ describe.runIf(adminUrl)("sourced metric keys, queried", () => {
     ]);
   });
 
+  it("splits each source by connection, every connection of it a row", async () => {
+    const result = await sourced({
+      metrics: ["spend@meta-ads", "spend@google-ads", "spend@tiktok-ads"],
+      groupBy: "connection",
+    });
+    const rows = new Map(result.rows.map((r) => [r.dimensions?.connection, r.values]));
+    expect(rows).toEqual(
+      new Map([
+        [google, { "spend@meta-ads": null, "spend@google-ads": "150", "spend@tiktok-ads": null }],
+        [meta, { "spend@meta-ads": "80", "spend@google-ads": null, "spend@tiktok-ads": null }],
+        [meta2, { "spend@meta-ads": "5", "spend@google-ads": null, "spend@tiktok-ads": null }],
+      ]),
+    );
+    // Sorted by connection id, as any group is by its value.
+    expect(result.rows.map((r) => r.dimensions?.connection)).toEqual([google, meta, meta2].sort());
+    expect(result.sources).toEqual([
+      {
+        key: "meta-ads",
+        connections: [meta, meta2]
+          .map((id) => ({ id, name: `meta-ads ${id.slice(0, 4)}` }))
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+      },
+      {
+        key: "google-ads",
+        connections: [{ id: google, name: `google-ads ${google.slice(0, 4)}` }],
+      },
+      { key: "tiktok-ads", connections: [] },
+    ]);
+    expect(result.warnings).toMatchObject([{ code: "unbound_metric", metric: "spend@tiktok-ads" }]);
+    // A connection with no rows in range is no data in its row, not 0.
+    const day = await sourced({
+      metrics: ["spend@meta-ads"],
+      groupBy: "connection",
+      granularity: "day",
+    });
+    expect(
+      day.rows
+        .filter((r) => r.from === "2026-03-03")
+        .map((r) => [r.dimensions?.connection, r.values["spend@meta-ads"]]),
+    ).toEqual(
+      [
+        [meta, "20"],
+        [meta2, null],
+      ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    );
+  });
+
+  it("filters a source to some of its connections", async () => {
+    const result = await sourced({
+      metrics: ["spend@meta-ads", "spend@google-ads"],
+      filter: { dimension: "connection", values: [meta2] },
+    });
+    expect(result.rows[0]?.values).toEqual({ "spend@meta-ads": "5", "spend@google-ads": null });
+    // Filtered out, not missing: no unbound warning.
+    expect(result.warnings).toEqual([]);
+    expect(result.sources.map((s) => s.connections.map((c) => c.id))).toEqual([[meta2], []]);
+    await expect(
+      sourced({ metrics: ["spend@meta-ads"], filter: { dimension: "connection", values: ["x"] } }),
+    ).rejects.toBeInstanceOf(QueryError);
+  });
+
+  it("never splits or filters by another workspace's connections", async () => {
+    // B's account named from A matches none of A's.
+    const filtered = await sourced({
+      metrics: ["spend@meta-ads"],
+      filter: { dimension: "connection", values: [metaB] },
+    });
+    expect(filtered.rows[0]?.values).toEqual({ "spend@meta-ads": null });
+    expect(filtered.sources).toEqual([{ key: "meta-ads", connections: [] }]);
+    // B grouped by connection sees its own account only.
+    const fromB = await sourced({ metrics: ["spend@meta-ads"], groupBy: "connection" }, B);
+    expect(fromB.rows.map((r) => [r.dimensions, r.values])).toEqual([
+      [{ connection: metaB }, { "spend@meta-ads": "9" }],
+    ]);
+  });
+
+  it("names each source and its connections in meta, and warns on bare keys", async () => {
+    const on = { now, sourcedMetrics: true };
+    const answer = await inA((tx) =>
+      runQuery(
+        tx,
+        request({ metrics: ["spend@google-ads", `custom.calls@${sheet2}`, "spend@tiktok-ads"] }),
+        { ...on, sourceName: (p) => (p === "google-ads" ? "Google Ads" : undefined) },
+      ),
+    );
+    expect(answer.meta.sources).toEqual([
+      {
+        key: "google-ads",
+        name: "Google Ads",
+        connections: [{ id: google, name: `google-ads ${google.slice(0, 4)}` }],
+      },
+      {
+        key: sheet2,
+        name: `sheets ${sheet2.slice(0, 4)}`,
+        connections: [{ id: sheet2, name: `sheets ${sheet2.slice(0, 4)}` }],
+      },
+      // Without a name for it, the provider's key.
+      { key: "tiktok-ads", name: "tiktok-ads", connections: [] },
+    ]);
+    // A sourced custom key lists its one connection.
+    expect(answer.meta.custom_metrics).toEqual([
+      {
+        metric: `custom.calls@${sheet2}`,
+        connections: [{ id: sheet2, name: `sheets ${sheet2.slice(0, 4)}`, header: "Calls" }],
+      },
+    ]);
+    expect(answer.meta.warnings.map((w) => w.code)).not.toContain("source_required");
+
+    // Bare keys, with the flag on: each says which sourced keys the brand has for it.
+    const bare = await inA((tx) =>
+      runQuery(tx, request({ metrics: ["spend", "custom.calls", "cost_per_lead"] }), on),
+    );
+    expect(bare.rows[0]?.values.spend).toBe("235");
+    expect(bare.meta.sources).toBeUndefined();
+    expect(bare.meta.warnings.filter((w) => w.code === "source_required")).toEqual([
+      { code: "source_required", metric: "spend", sources: ["spend@google-ads", "spend@meta-ads"] },
+      {
+        code: "source_required",
+        metric: "custom.calls",
+        sources: [sheet1, sheet2]
+          .sort((a, b) => a.localeCompare(b))
+          .map((id) => `custom.calls@${id}`),
+      },
+      // Only a blend can answer it.
+      { code: "source_required", metric: "cost_per_lead", sources: [] },
+    ]);
+    // Flag off: bare keys answer exactly as before.
+    const off = await inA((tx) => runQuery(tx, request({ metrics: ["spend"] }), { now }));
+    expect(off.meta.warnings).toEqual([]);
+  });
+
   it("answers null for a source the brand has no connection of, never 0", async () => {
     const result = await sourced({ metrics: ["spend@tiktok-ads", "spend@meta-ads"] });
     expect(result.rows[0]?.values).toEqual({ "spend@tiktok-ads": null, "spend@meta-ads": "85" });

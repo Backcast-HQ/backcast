@@ -6,6 +6,7 @@ import {
   sourcedMetricsEnabled,
   type QueryRequest,
   type QueryResponse,
+  type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
@@ -14,10 +15,18 @@ import { customMetricSources } from "./custom.ts";
 import {
   QueryError,
   queryMetrics as queryBareMetrics,
+  type MetricQuery,
+  type MetricResult,
   type PeriodRow,
   type QueryWarning,
 } from "./query.ts";
-import { isSourcedKey, querySourcedMetrics } from "./sources.ts";
+import {
+  brandSourcedKeys,
+  isSourcedKey,
+  parseSourcedKey,
+  querySourcedMetrics,
+  type SourceRead,
+} from "./sources.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -72,13 +81,19 @@ export async function runQuery(
     reader?: TargetReader;
     /** Whether sourced metric keys are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
     sourcedMetrics?: boolean;
+    /**
+     * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
+     * one, or for a provider it doesn't know, the provider's key.
+     */
+    sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
   // Sourced keys (ADR 0042), behind their flag: all of a request's keys or none, so a bare key's
   // cross-source total never sits beside them.
   const sourced = request.metrics.filter(isSourcedKey);
+  const flagOn = opts.sourcedMetrics ?? sourcedMetricsEnabled();
   if (sourced.length > 0) {
-    if (!(opts.sourcedMetrics ?? sourcedMetricsEnabled())) {
+    if (!flagOn) {
       throw new QueryError(
         `sourced metric keys (${sourced[0]}) aren't turned on: ask for bare keys`,
       );
@@ -89,7 +104,11 @@ export async function runQuery(
       );
     }
   }
-  const queryMetrics = sourced.length > 0 ? querySourcedMetrics : queryBareMetrics;
+  const queryMetrics: (
+    tx: ScopedTx,
+    q: MetricQuery,
+  ) => Promise<MetricResult & { sources?: SourceRead[] }> =
+    sourced.length > 0 ? querySourcedMetrics : queryBareMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -147,14 +166,35 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
-  if (request.metrics.some(isCustomMetricKey)) {
+  if (main.sources) {
+    response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
+  } else if (flagOn) {
+    // Bare keys add up every source the brand has: say which sourced keys would read each one.
+    for (const [metric, sources] of await brandSourcedKeys(tx, request.brand_id, request.metrics)) {
+      response.meta.warnings.push({ code: "source_required", metric, sources });
+    }
+  }
+  // A sourced custom key reads its one connection, listed as the bare key's would be.
+  const custom = request.metrics.flatMap((key) => {
+    if (isCustomMetricKey(key)) return [{ key, metric: key, connection: null as string | null }];
+    const parsed = parseSourcedKey(key);
+    return parsed && isCustomMetricKey(parsed.metric)
+      ? [{ key, metric: parsed.metric, connection: parsed.source.toLowerCase() }]
+      : [];
+  });
+  if (custom.length > 0) {
     // What the answer reads: connections in reports only.
-    response.meta.custom_metrics = (
-      await customMetricSources(tx, request.brand_id, request.metrics)
-    ).map(({ metric, connections }) => ({
-      metric,
-      connections: connections
-        .filter((c) => c.inReports)
+    const metrics = [...new Set(custom.map((c) => c.metric))];
+    const fed = new Map(
+      (await customMetricSources(tx, request.brand_id, metrics)).map((s) => [
+        s.metric,
+        s.connections,
+      ]),
+    );
+    response.meta.custom_metrics = custom.map(({ key, metric, connection }) => ({
+      metric: key,
+      connections: (fed.get(metric) ?? [])
+        .filter((c) => c.inReports && (connection === null || c.id === connection))
         .map(({ id, name, header }) => ({ id, name, header })),
     }));
   }
@@ -178,6 +218,19 @@ function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
   return [...values].sort((a, b) =>
     a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
   );
+}
+
+/** A source as `meta.sources` gives it: a platform by its connector's name, a sheet by its own. */
+function wireSource(
+  source: SourceRead,
+  name: ((provider: string) => string | undefined) | undefined,
+): QuerySource {
+  const own = source.connections.find((c) => c.id.toLowerCase() === source.key.toLowerCase());
+  return {
+    key: source.key,
+    name: own?.name ?? name?.(source.key) ?? source.key,
+    connections: source.connections,
+  };
 }
 
 function dedupe(warnings: WireWarning[]): WireWarning[] {

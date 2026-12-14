@@ -52,6 +52,27 @@ describe("sourced metric keys", () => {
     expect(metricSources("cost_per_new_customer")).toEqual([]);
   });
 
+  it("lists only the platforms that fill a column some platforms leave null", () => {
+    expect(metricSources("thruplays")).toEqual(["meta-ads"]);
+    expect(metricSources("cost_per_thruplay")).toEqual(["meta-ads"]);
+    expect(metricSources("video_views_6s")).toEqual(["tiktok-ads"]);
+    expect(metricSources("video_views_2s")).toEqual(["meta-ads", "tiktok-ads"]);
+    expect(metricSources("all_conversions")).toEqual(["google-ads"]);
+    expect(metricSources("cart_revenue")).toEqual(["google-ads"]);
+    expect(metricSources("view_through_conversions")).toEqual(["google-ads"]);
+    expect(metricSources("paid_engagements")).toEqual(["google-ads", "linkedin-ads"]);
+    expect(metricSources("likes")).toEqual(["linkedin-ads", "tiktok-ads"]);
+    expect(metricSources("video_views")).toEqual(AD.filter((p) => p !== "choozle"));
+    expect(metricSources("video_completions")).toEqual(AD.filter((p) => p !== "choozle"));
+    // ThruPlays are Meta's alone: Google's would always be no data, so it's refused.
+    expect(sourcedKeyProblem("thruplays@google-ads")).toMatch(
+      /has no source google-ads: it has meta-ads/,
+    );
+    expect(sourcedKeyProblem("thruplays@meta-ads")).toBeNull();
+    // Every platform's spend, still.
+    expect(metricSources("spend")).toEqual(AD);
+  });
+
   it("says why a sourced key can't be asked for", () => {
     expect(sourcedKeyProblem("spend@meta-ads")).toBeNull();
     expect(sourcedKeyProblem("revenue@shopify")).toBeNull();
