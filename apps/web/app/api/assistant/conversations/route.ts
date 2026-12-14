@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return none(400);
   const { slug, brandId, c } = parsed.data;
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
-  if (!workspace) return none(404);
+  // A workspace scheduled for deletion is locked (ADR 0039).
+  if (!workspace || workspace.deleteAfter) return none(404);
   try {
     const found = await loadConversations(getDb(), workspace.id, user.id, brandId, c ?? null);
     if (!found) return none(404);

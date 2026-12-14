@@ -216,6 +216,20 @@ function systemUrl(): string | undefined {
  * apps/web/.env.local when the app under test is on this machine (a server elsewhere has a
  * database .env.local doesn't describe). False, without running `fn`, when there's no URL.
  */
+/**
+ * Makes every session of the e2e user look an hour old, so deleting a workspace asks them to sign
+ * in again (ADR 0039). False when there's no system URL.
+ */
+export async function ageSessions(): Promise<boolean> {
+  return asSystem((client) =>
+    client.query(
+      `update sessions set created_at = created_at - interval '1 hour'
+        where user_id = (select id from users where email = $1)`,
+      [E2E_USER.email],
+    ),
+  );
+}
+
 async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<boolean> {
   const url = systemUrl();
   if (!url) return false;

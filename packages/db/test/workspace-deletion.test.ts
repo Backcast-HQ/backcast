@@ -17,6 +17,7 @@ import {
   envMasterKeyring,
   memberships,
   scheduleWorkspaceDeletion,
+  startOperateAs,
   systemDatabase,
   users,
   Vault,
@@ -106,11 +107,22 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
     expect(await inWs(B, (tx) => workspaceDeletion(tx, B))).toBeNull();
   });
 
-  it("locks the workspace against its API keys, and no other", async () => {
+  it("locks the workspace against its API keys and sessions as a member, and no other", async () => {
     const keyB = await inWs(B, (tx) => createApiKey(tx, B, { name: "b", brandId: null }));
     expect(await system.authenticateApiKey(keyB.token)).not.toBeNull();
     const keyLocked = await inWs(A, (tx) => createApiKey(tx, A, { name: "a", brandId: null }));
     expect(await system.authenticateApiKey(keyLocked.token)).toBeNull();
+    // Nor does a session as a member start in it.
+    const request = (workspaceId: string) => ({
+      workspaceId,
+      userId: owner,
+      staff: { name: "Sam", email: "sam@example.com" },
+      reason: "Support ticket",
+    });
+    await expect(inWs(A, (tx) => startOperateAs(tx, "host", request(A)))).rejects.toThrow(
+      /scheduled for deletion/,
+    );
+    await expect(inWs(B, (tx) => startOperateAs(tx, "host", request(B)))).resolves.toBeTruthy();
   });
 
   it("cancels for an owner only within their own workspace and only before its time", async () => {

@@ -1,8 +1,9 @@
 import { logoUrl } from "../../../../lib/brand-theme.ts";
-import { getAiSettings, listBrands, walkthroughSeen } from "@backcast/db";
+import { getAiSettings, listBrands, walkthroughSeen, workspaceDeletion } from "@backcast/db";
 import { cookies } from "next/headers";
 import { BrandNav } from "../../../../components/brand-nav.tsx";
 import { SignedInShell } from "../../../../components/signed-in-shell.tsx";
+import { DeletionScheduled } from "../../../../components/deletion-scheduled.tsx";
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
@@ -15,6 +16,7 @@ import { workspaceAccess } from "../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
 import { sharedUrl, workspaceDomain, workspacePath } from "../../../../lib/workspace-hosts.ts";
 import { workspaceNav } from "../../../../lib/workspace-nav.ts";
+import { deletionDate } from "../../../../lib/workspace-deletion-copy.ts";
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/w/[slug]">) {
   const { slug } = await params;
@@ -22,7 +24,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const { workspace, workspaces } = ctx;
   const jar = await cookies();
   const operating = await currentOperateAs();
-  const [links, access, { brands, aiModel }, update, seen] = await Promise.all([
+  const [links, access, { brands, aiModel, deletion }, update, seen] = await Promise.all([
     // The host's links lead to its own pages (billing, for one), which a session as a member
     // never reaches: none in a session, nor a read-only notice's link.
     operating ? [] : workspaceLinks(workspace, workspace.role),
@@ -33,6 +35,8 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     inWorkspace(ctx, async (tx) => ({
       brands: await listBrands(tx),
       aiModel: (await getAiSettings(tx, workspace.id))?.model ?? null,
+      // Scheduled for deletion (ADR 0039): every page shows that instead of itself.
+      deletion: workspace.deleteAfter ? await workspaceDeletion(tx, workspace.id) : null,
     })),
     // Owners and admins hear about a newer release (issue #192); members never do.
     // Not in a session as a member: the install's updates are for its own owners and admins.
@@ -79,7 +83,18 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         />
       ) : null}
       {update ? <UpdateBanner notice={update} cookieDomain={workspaceDomain()?.domain} /> : null}
-      {children}
+      {deletion ? (
+        <DeletionScheduled
+          slug={workspace.slug}
+          name={workspace.name}
+          when={deletionDate(deletion.deleteAfter)}
+          byHost={deletion.origin === "host"}
+          owner={workspace.role === "owner" && !operating}
+          userId={ctx.user.id}
+        />
+      ) : (
+        children
+      )}
     </SignedInShell>
   );
 }

@@ -18,6 +18,8 @@ export interface MemberWorkspace {
   name: string;
   slug: string;
   role: MembershipRole;
+  /** When its scheduled deletion may start (ADR 0039); null when none is scheduled. */
+  deleteAfter: Date | null;
 }
 
 export interface BrandSummary {
@@ -75,7 +77,12 @@ export async function workspacesForUser(
   for (const { workspaceId, role } of rows) {
     const [ws] = await tenant.withWorkspace(workspaceId, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, slug: workspaces.slug })
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          slug: workspaces.slug,
+          deleteAfter: workspaces.deleteAfter,
+        })
         .from(workspaces)
         .where(eq(workspaces.id, workspaceId)),
     );
@@ -193,7 +200,7 @@ export async function createWorkspace(
     }
     throw error;
   }
-  return { id, name: input.name, slug: input.slug, role: "owner" };
+  return { id, name: input.name, slug: input.slug, role: "owner", deleteAfter: null };
 }
 
 export interface NewBrand {

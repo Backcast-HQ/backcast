@@ -261,5 +261,9 @@ export const removeFromWorkspace = workspaceAction(
     return {};
   },
   // Leaving (removing yourself) works in a read-only workspace: nobody is stuck in one.
-  { allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id },
+  {
+    allowReadOnly: (ctx, _slug, userId) => userId === ctx.user.id,
+    // And in one scheduled for deletion (ADR 0039).
+    allowLocked: (ctx, _slug, userId) => userId === ctx.user.id,
+  },
 );

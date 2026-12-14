@@ -11,6 +11,7 @@ import { getDb, getVault } from "../../../lib/db.ts";
 import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { myWorkspaces } from "../../../lib/workspace.ts";
+import { deletionLockMessage } from "../../../lib/workspace-deletion.ts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -55,6 +56,8 @@ export async function POST(request: NextRequest) {
   const { slug, brandId, conversationId, question, page } = parsed.data;
   const workspace = (await myWorkspaces(user.id)).find((w) => w.slug === slug);
   if (!workspace) return refuse(404, "No such brand or conversation.");
+  // A workspace scheduled for deletion is locked (ADR 0039): its assistant with it.
+  if (workspace.deleteAfter) return refuse(423, deletionLockMessage(workspace.deleteAfter));
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own
   // conversation and its usage row.
 

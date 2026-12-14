@@ -5,6 +5,7 @@ import "server-only";
 import { currentOperateAs, operateAsRefusal, type OperateAsUse } from "./operate-as.ts";
 import { hostServices } from "./plugins.ts";
 import { workspaceAccess } from "./workspace-access.ts";
+import { deletionLockMessage } from "./workspace-deletion.ts";
 import { requireWorkspace, type WorkspaceContext } from "./workspace.ts";
 
 /**
@@ -39,6 +40,11 @@ export interface WorkspaceActionOptions<A extends unknown[]> {
    * test/operate-as-actions.test.ts fails if one is.
    */
   operateAs?: OperateAsUse;
+  /**
+   * Runs the action even in a workspace scheduled for deletion (ADR 0039) when this says so:
+   * canceling the deletion, and leaving. Everything else is refused while it's locked.
+   */
+  allowLocked?: (ctx: WorkspaceContext, ...args: A) => boolean;
 }
 
 /**
@@ -60,9 +66,17 @@ export function workspaceAction<A extends unknown[], R>(
       const refusal = operateAsRefusal(operating, options.operateAs);
       if (refusal !== null) return refused(refusal);
     }
+    const slugs = actionSlugs(args);
+    // A workspace scheduled for deletion is locked (ADR 0039), host or no host.
+    for (const slug of slugs) {
+      const ctx = await requireWorkspace(slug);
+      const after = ctx.workspace.deleteAfter;
+      if (after && !(!operating && options.allowLocked?.(ctx, ...args))) {
+        return refused(deletionLockMessage(after));
+      }
+    }
     // With no host service every workspace is full access: nothing to ask.
     if (!hostServices().workspaceAccess) return action(...args);
-    const slugs = actionSlugs(args);
     if (slugs.length === 0 || !args.every(readableArg)) return refused(UNCHECKED);
     for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
