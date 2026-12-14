@@ -6,7 +6,7 @@ import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { FieldKey } from "./fields.ts";
 import { BlendMetricKey, MetricKey } from "./metric-key.ts";
 
-export { MetricKey };
+export { BlendMetricKey, MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();

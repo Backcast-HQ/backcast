@@ -413,6 +413,20 @@ The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends a
 project, keyed `e2e_<project>_…`, and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
+**Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
+sourced keys (`spend@meta-ads`) and blend keys (`blend.<key>`), all of them or none, as one query
+reads them. `metricInfo` (`lib/report-view.ts`) labels a sourced key "Spend · Meta Ads"; a blend's
+label and direction, and a sheet's column's name, come from the module's own answers
+(`metricNames`, from `meta.blends` and `meta.custom_metrics`), which `ModuleView` passes down as
+`ViewContext.metrics`. A blend's tile carries the **Blend** badge (`KpiTile`'s `blend`), and every
+blend shows its parts one step away: a **Parts of …** disclosure (`BlendParts` in
+`report-modules.tsx`) under its tile, and under a chart or table, row by row (`blendRows`), the
+table's total last. The CSV names each source in brackets (`fileLabel`) and puts a column per part
+beside a blend's. The builder's picker (`reportMetricOptions`, `lib/report-metrics.ts`) groups
+options by source, then sheets, then blends, then the bare keys under "Every source added together
+(until the switch)", which go at step 9. `e2e/report-sources.spec.ts` makes a blend and a report
+per project and takes them out after: `docs/screenshots/report-sources-*`.
+
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
 hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Each added name is

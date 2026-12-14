@@ -1,14 +1,17 @@
 // One report module's numbers as CSV (ADR 0019): what the module shows, as exact decimals, for a
 // spreadsheet. Labels come from the data (campaign names, field values), so a cell that a
 // spreadsheet would read as a formula is written as text.
-import type { QueryResponse } from "@backcast/core";
+import type { QueryResponse, QueryRow } from "@backcast/core";
 import type { DataModule, TableModule } from "@backcast/reporting";
-import { breakdownRows, pivotGrid, tableLines } from "./report-view.ts";
+import { blendPartsOf, breakdownRows, pivotGrid, tableLines } from "./report-view.ts";
 
 interface CsvRow {
   label: (string | null)[];
   values: Record<string, string | null | undefined>;
+  /** Each blend's parts, by blend key then part key (ADR 0042). */
+  parts?: QueryRow["parts"];
   previous?: Record<string, string | null | undefined> | undefined;
+  previousParts?: QueryRow["parts"];
 }
 
 /**
@@ -23,7 +26,9 @@ function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
     return tableLines(module, main, (r) => r.from).lines.map((line) => ({
       label: byBreakdown ? [line.label] : [line.from, line.to],
       values: line.values,
+      parts: line.parts,
       previous: line.previous,
+      previousParts: line.previousParts,
     }));
   }
   if (module.type === "chart" && module.breakdown) {
@@ -34,13 +39,16 @@ function shownRows(module: DataModule, main: QueryResponse): CsvRow[] {
     return breakdownRows(main, module.breakdown, module.metrics, limit).rows.map((row) => ({
       label: [row.label],
       values: row.values,
+      parts: row.parts,
       previous: row.previous,
     }));
   }
   return main.rows.map((row, i) => ({
     label: [row.from, row.to],
     values: row.values,
+    parts: row.parts,
     previous: main.compare_rows?.[i]?.values,
+    previousParts: main.compare_rows?.[i]?.parts,
   }));
 }
 
@@ -98,18 +106,28 @@ export function moduleCsv(
         ? module.rows.breakdown
         : undefined;
   const compared = main.compare_rows !== undefined;
+  // A blend's column has one column per part beside it, so the file never holds a total without
+  // what it adds (ADR 0042).
+  const columns = module.metrics.flatMap((m) => [
+    { head: opts.metricLabel(m), blend: m, part: null as string | null },
+    ...blendPartsOf(main, m).map((p) => ({ head: opts.metricLabel(p), blend: m, part: p })),
+  ]);
+  type Cells = Pick<CsvRow, "values" | "parts">;
+  const cell = (row: Cells | undefined, c: (typeof columns)[number]) =>
+    c.part === null ? (row?.values[c.blend] ?? null) : (row?.parts?.[c.blend]?.[c.part] ?? null);
   const head = [
     ...(breakdown ? [opts.dimensionLabel(breakdown)] : ["From", "To"]),
-    ...module.metrics.map(opts.metricLabel),
-    ...(compared ? module.metrics.map((m) => `${opts.metricLabel(m)} (compared)`) : []),
+    ...columns.map((c) => c.head),
+    ...(compared ? columns.map((c) => `${c.head} (compared)`) : []),
   ];
   const lines = [csvLine(head)];
   for (const row of shownRows(module, main)) {
+    const before = row.previous ? { values: row.previous, parts: row.previousParts } : undefined;
     lines.push(
       csvLine([
         ...row.label,
-        ...module.metrics.map((m) => row.values[m] ?? null),
-        ...(compared ? module.metrics.map((m) => row.previous?.[m] ?? null) : []),
+        ...columns.map((c) => cell(row, c)),
+        ...(compared ? columns.map((c) => cell(before, c)) : []),
       ]),
     );
   }
@@ -119,8 +137,8 @@ export function moduleCsv(
     lines.push(
       csvLine([
         ...(breakdown ? ["Total"] : ["Total", ""]),
-        ...module.metrics.map((m) => total.values[m] ?? null),
-        ...(compared ? module.metrics.map((m) => before?.values[m] ?? null) : []),
+        ...columns.map((c) => cell(total, c)),
+        ...(compared ? columns.map((c) => cell(before, c)) : []),
       ]),
     );
   }

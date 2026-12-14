@@ -8,7 +8,6 @@ import {
 import { canDetachReports } from "../../../../../../../../../lib/report-template-roles.ts";
 import { listEngagements } from "@backcast/goals";
 import { checkDefinition } from "@backcast/reporting";
-import { customMetricSources, LISTED_METRICS } from "@backcast/semantic";
 import { Alert } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,6 +16,7 @@ import { PageHeader } from "../../../../../../../../../components/app-shell.tsx"
 import { DeleteReportButton } from "../../../../../../../../../components/reports/report-dialogs.tsx";
 import { ReportBuilder } from "../../../../../../../../../components/reports/report-builder.tsx";
 import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
+import { reportMetricOptions } from "../../../../../../../../../lib/report-metrics.ts";
 import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
@@ -42,17 +42,17 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, custom, engagements, templates, waiting] = await Promise.all([
+    const [fields, metrics, engagements, templates, waiting] = await Promise.all([
       listBrandFields(tx, brandId),
-      customMetricSources(tx, brandId),
+      reportMetricOptions(tx, brandId),
       listEngagements(tx, brandId),
       listReportTemplates(tx),
       waitingTemplateProposal(tx, brandId, reportId),
     ]);
-    return { brand, report, fields, custom, engagements, templates, role, waiting };
+    return { brand, report, fields, metrics, engagements, templates, role, waiting };
   });
   if (!data) notFound();
-  const { brand, report, fields, custom, engagements, templates, role, waiting } = data;
+  const { brand, report, fields, metrics, engagements, templates, role, waiting } = data;
   // A proposal this release can't read isn't offered: History still has it.
   const proposed = waiting ? checkDefinition(waiting.definition) : null;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
@@ -107,19 +107,7 @@ export default async function EditReportPage({
           loadedAt={report.updatedAt.toISOString()}
           viewHref={viewHref}
           brandType={brand.businessType}
-          metrics={[
-            ...LISTED_METRICS.map((m) => ({
-              key: m.key,
-              label: m.label,
-              custom: false,
-              unit: m.unit,
-            })),
-            ...custom.map((c) => ({
-              key: c.metric,
-              label: c.connections[0]?.header ?? c.metric,
-              custom: true,
-            })),
-          ]}
+          metrics={metrics}
           dimensions={[
             ...BUILT_IN_BREAKDOWNS.map((key) => ({ key, label: dimensionLabel(key) })),
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),

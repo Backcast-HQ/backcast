@@ -325,6 +325,27 @@ It prints the page that's open. To print a report of several pages whole, select
 after its last tab first: every page shows one after another under its name, and each prints on a
 new sheet. **All pages** works on a share link too, with what the link already shows.
 
+### Metrics by source (preview)
+
+Metrics by source are a preview: they show only on an install started with
+`BACKCAST_SOURCED_METRICS=on`. Backcast never adds two sources together on its own, so with them
+on, each number in a report says where it's from, and the only total across sources is one your
+team built as a [blend](./fields.mdx#blends-preview).
+
+- **Picking metrics.** The **Metric to add** list in a module's settings groups each metric under
+  the source it reads: **Google Ads**, **Meta Ads**, **Shopify**, each sheet or file by its name,
+  then your **Blends**. The metrics that add every source together are listed last, under **Every
+  source added together (until the switch)**, so reports made before metrics by source can still
+  be edited; they go when metrics by source are switched on for good. A module reads every metric
+  with its source, or none so: it can't mix the two.
+- **Labels.** A metric says its source after its name, such as **Spend · Meta Ads**. A blend is
+  named by its own label and marked **Blend**.
+- **A blend's parts.** A blend never shows without what it adds up. Under a blend's key number,
+  **Parts of …** opens to each part's own value. Under a chart or a table with a blend, **Parts of
+  …** opens to each part row by row, with the table's total last.
+- **Totals.** Each column of a table reads one source, so its totals row is that source's own
+  total. A total across sources is only ever a blend's.
+
 ### Download a module as CSV
 
 Key numbers, charts and tables have a **CSV** link. The file holds the numbers the module shows,
@@ -332,6 +353,10 @@ for the tab, dates, comparison and filters on screen: a row per platform, campai
 period, a column per metric, and the compared values when there's a comparison. Numbers are exact
 decimals, with no currency symbols. Text that a spreadsheet would read as a formula, such as a
 campaign name starting with `=`, is written with a leading apostrophe so it stays text.
+
+With [metrics by source](#metrics-by-source-preview) on, each column names its source in brackets,
+such as **Spend (Meta Ads)**. A blend's column is marked **(blend)** and followed by a column for
+each of its parts, so the file never holds a total without what it adds up.
 
 ## Map outlines
 

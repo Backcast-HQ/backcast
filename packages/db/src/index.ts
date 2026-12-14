@@ -351,6 +351,7 @@ export {
   createBlend,
   declineBlendOffer,
   deleteBlend,
+  reportsReadingBlend,
   getBlend,
   listBlendChanges,
   listBlendOffers,

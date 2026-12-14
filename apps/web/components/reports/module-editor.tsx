@@ -35,6 +35,13 @@ export interface MetricOption {
   custom: boolean;
   /** The catalog's unit; a custom metric's is a count. */
   unit?: ValueUnit | undefined;
+  /**
+   * With sourced metrics (ADR 0042): the source it's listed under ("Meta Ads", a sheet's name), or
+   * "Blends" for a team's blend. The picker lists one group per source, then the blends.
+   */
+  group?: string | undefined;
+  /** A team's blend of sources: its name carries the blend mark. */
+  blend?: boolean | undefined;
 }
 export interface Choice {
   key: string;
@@ -1033,26 +1040,42 @@ export function MetricPicker({
           onChange={(e) => setAdding(e.target.value)}
         >
           <option value="">{full ? "No more metrics fit" : "Pick a metric"}</option>
-          <optgroup label="Catalog">
-            {rest
-              .filter((m) => !m.custom)
-              .map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label}
-                </option>
-              ))}
-          </optgroup>
-          {rest.some((m) => m.custom) ? (
-            <optgroup label="Custom, from sheets and files">
-              {rest
-                .filter((m) => m.custom)
-                .map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))}
-            </optgroup>
-          ) : null}
+          {rest.some((m) => m.group !== undefined) ? (
+            [...new Set(rest.map((m) => m.group ?? ""))].map((group) => (
+              <optgroup key={group} label={group}>
+                {rest
+                  .filter((m) => (m.group ?? "") === group)
+                  .map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.blend ? `${m.label} (blend)` : m.label}
+                    </option>
+                  ))}
+              </optgroup>
+            ))
+          ) : (
+            <>
+              <optgroup label="Catalog">
+                {rest
+                  .filter((m) => !m.custom)
+                  .map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+              </optgroup>
+              {rest.some((m) => m.custom) ? (
+                <optgroup label="Custom, from sheets and files">
+                  {rest
+                    .filter((m) => m.custom)
+                    .map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ) : null}
+            </>
+          )}
         </Select>
         <Button
           variant="secondary"

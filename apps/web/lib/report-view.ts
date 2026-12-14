@@ -3,6 +3,7 @@
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import {
   BUILT_IN_DIMENSIONS,
+  isBlendKey,
   type BuiltInDimension,
   type QueryResponse,
   type QueryRow,
@@ -10,6 +11,7 @@ import {
 import {
   comboLines,
   isDataModule,
+  type DataModule,
   type ColumnModule,
   type Module,
   MAX_DONUT_SLICES,
@@ -18,45 +20,139 @@ import {
   type Direction,
   type TableModule,
 } from "@backcast/reporting";
-import { getMetric, type MetricDirection } from "@backcast/semantic";
+import { blendParts } from "@backcast/core/blends";
+import { getMetric, isSourcedKey, parseSourcedKey, type MetricDirection } from "@backcast/semantic";
 import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
+import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
 import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
 
 export interface MetricInfo {
   key: string;
+  /** What people read: the metric's name, with its source when it names one ("Spend · Meta Ads"). */
   label: string;
   unit: ValueUnit;
   direction: MetricDirection;
+  /** The metric's own name, without its source ("Spend"). */
+  name: string;
+  /** The one source a sourced key reads, by name ("Meta Ads"), ADR 0042. */
+  source?: string | undefined;
+  /** A team's blend of sources (ADR 0042): wherever it's shown, it carries the blend mark. */
+  blend?: boolean | undefined;
 }
+
+/**
+ * Names the query answers give for keys the catalog can't name: a team's blends (`meta.blends`)
+ * and sourced custom metrics, whose source is a sheet or file (`meta.custom_metrics`).
+ */
+export type MetricNames = ReadonlyMap<string, MetricInfo>;
+
+/** The catalog metric a key reads: `spend` for `spend@meta-ads`. */
+const baseKey = (key: string) => parseSourcedKey(key)?.metric ?? key;
 
 /**
  * Whether a metric's value is approximate: the platform estimates what it's out of (ADR 0035).
  * Shown with "≈" and this note.
  */
 export function isApproximate(key: string): boolean {
-  const m = getMetric(key);
+  const m = getMetric(baseKey(key));
   return m !== undefined && m.aggregation === "ratio" && m.approximate === true;
 }
 export const APPROXIMATE_NOTE =
   "Approximate: Google estimates the impressions the ads were eligible for, so this share is an estimate too.";
 
-/** A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A key's own words: `custom.offline_leads` as "Offline leads", `blend.mer` as "Mer". */
+function keyWords(key: string): string {
+  const own = key.replace(/^(custom|blend)\./, "").replaceAll("_", " ");
+  return own.charAt(0).toUpperCase() + own.slice(1);
+}
+
+/**
+ * A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). A
+ * sourced key (ADR 0042) says its source after its name, "Spend · Meta Ads", and a blend is named
+ * by the team's label, from `names`.
+ */
 export function metricInfo(
   key: string,
   directions?: Partial<Record<string, Direction>> | undefined,
+  names?: MetricNames | undefined,
 ): MetricInfo {
-  const m = getMetric(key);
   const own = directions?.[key];
-  if (m) return { key, label: m.label, unit: m.unit, direction: own ?? m.direction };
-  const name = key.startsWith("custom.") ? key.slice("custom.".length).replaceAll("_", " ") : key;
+  const named = names?.get(key);
+  if (named) return { ...named, direction: own ?? named.direction };
+  const sourced = parseSourcedKey(key);
+  if (sourced) {
+    const base = metricInfo(sourced.metric);
+    const source = UUID.test(sourced.source) ? "a sheet or file" : providerName(sourced.source);
+    return {
+      ...base,
+      key,
+      label: `${base.name} · ${source}`,
+      source,
+      direction: own ?? base.direction,
+    };
+  }
+  const m = getMetric(key);
+  if (m) {
+    return { key, label: m.label, name: m.label, unit: m.unit, direction: own ?? m.direction };
+  }
+  const name = keyWords(key);
   return {
     key,
-    label: name.charAt(0).toUpperCase() + name.slice(1),
+    label: name,
+    name,
     unit: "count",
     direction: own ?? "neutral",
+    ...(isBlendKey(key) ? { blend: true } : {}),
   };
+}
+
+/**
+ * The names a module's answers give: each blend asked for by its label and direction, in the unit
+ * its parts make, and each sourced custom metric by its column's header and its sheet's name.
+ */
+export function metricNames(responses: readonly QueryResponse[]): Map<string, MetricInfo> {
+  const out = new Map<string, MetricInfo>();
+  for (const r of responses) {
+    for (const b of r.meta.blends ?? []) {
+      out.set(b.key, {
+        key: b.key,
+        label: b.label,
+        name: b.label,
+        unit: blendUnit(b.definition, (k) => metricInfo(k).unit),
+        direction: b.direction,
+        blend: true,
+      });
+    }
+    for (const c of r.meta.custom_metrics ?? []) {
+      const one = c.connections[0];
+      if (!isSourcedKey(c.metric) || !one) continue;
+      out.set(c.metric, {
+        key: c.metric,
+        label: `${one.header} · ${one.name}`,
+        name: one.header,
+        source: one.name,
+        unit: "count",
+        direction: "neutral",
+      });
+    }
+  }
+  return out;
+}
+
+/** A metric's column name in a file: its source in brackets, "Spend (Meta Ads)" (ADR 0042). */
+export function fileLabel(m: MetricInfo): string {
+  if (m.blend) return `${m.label} (blend)`;
+  return m.source ? `${m.name} (${m.source})` : m.label;
+}
+
+/** A blend's parts by key, in its definition's order, from the answer that read it. */
+export function blendPartsOf(response: QueryResponse, key: string): string[] {
+  const def = response.meta.blends?.find((b) => b.key === key)?.definition;
+  return def ? [...new Set(blendParts(def).map((p) => p.key))] : [];
 }
 
 const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
@@ -296,6 +392,8 @@ export interface BreakdownRow {
   value: string | null;
   label: string;
   values: Record<string, string | null>;
+  /** Each blend's parts in the row, by blend key then part key (ADR 0042). */
+  parts?: QueryRow["parts"];
   previous?: Record<string, string | null> | undefined;
 }
 
@@ -315,6 +413,7 @@ export function breakdownRows(
     value: groupOf(row, dimension),
     label: valueLabel(dimension, groupOf(row, dimension)),
     values: Object.fromEntries(metrics.map((k) => [k, row.values[k] ?? null])),
+    ...(row.parts ? { parts: row.parts } : {}),
     previous: compare
       ? Object.fromEntries(metrics.map((k) => [k, compare[i]?.values[k] ?? null]))
       : undefined,
@@ -333,12 +432,15 @@ export function breakdownRows(
  * The metrics bars by a breakdown draw: those in the first metric's unit, so one value axis holds
  * them all; the rest are `left`. Stacked only when asked and every metric drawn adds up.
  */
-export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "stacked">): {
+export function barParts(
+  module: Pick<ChartModule, "metrics" | "directions" | "stacked">,
+  names?: MetricNames,
+): {
   parts: MetricInfo[];
   left: MetricInfo[];
   stacked: boolean;
 } {
-  const all = module.metrics.map((k) => metricInfo(k, module.directions));
+  const all = module.metrics.map((k) => metricInfo(k, module.directions, names));
   const unit = all[0]?.unit;
   const parts = all.filter((m) => m.unit === unit);
   return {
@@ -353,7 +455,9 @@ export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "s
  * that can't be added across values (a snapshot, weekly reach). A custom metric is a sum.
  */
 export function canShare(key: string): boolean {
-  const m = getMetric(key);
+  // A blend's value is a team's own total: never drawn as shares of something bigger.
+  if (isBlendKey(key)) return false;
+  const m = getMetric(baseKey(key));
   if (!m) return true;
   return m.aggregation === "sum" && m.additive;
 }
@@ -422,7 +526,10 @@ export interface ComboPart extends MetricInfo {
  * has at most two value axes, one per unit (ADR 0019), so a metric in a third unit is left out,
  * named in `left` for the chart to say so. `axes` are the units drawn, left axis first.
  */
-export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "directions">): {
+export function comboParts(
+  module: Pick<ChartModule, "metrics" | "lines" | "directions">,
+  names?: MetricNames,
+): {
   parts: ComboPart[];
   left: MetricInfo[];
   axes: ValueUnit[];
@@ -432,7 +539,7 @@ export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "dire
   const parts: ComboPart[] = [];
   const left: MetricInfo[] = [];
   for (const key of module.metrics) {
-    const m = metricInfo(key, module.directions);
+    const m = metricInfo(key, module.directions, names);
     if (!units.includes(m.unit)) {
       if (units.length === 2) {
         left.push(m);
@@ -466,6 +573,7 @@ export function funnelSteps(
   response: QueryResponse,
   metrics: readonly string[],
   directions?: Partial<Record<string, Direction>> | undefined,
+  names?: MetricNames,
 ): Step[] {
   const row = response.rows[0];
   const before = response.compare_rows?.[0];
@@ -473,10 +581,11 @@ export function funnelSteps(
   // A bar is against the widest step in the same unit: dollars and clicks never share a scale.
   const widest = new Map<string, number>();
   metrics.forEach((key, i) => {
-    const unit = metricInfo(key).unit;
+    const unit = metricInfo(key, undefined, names).unit;
     widest.set(unit, Math.max(widest.get(unit) ?? 0, num(values[i]) ?? 0));
   });
-  const counts = (key: string) => metricInfo(key).unit === "count" && canShare(key);
+  const counts = (key: string) =>
+    metricInfo(key, undefined, names).unit === "count" && canShare(key);
   return metrics.map((key, i) => {
     const amount = values[i] ?? null;
     const n = num(amount);
@@ -493,11 +602,12 @@ export function funnelSteps(
         : null;
     return {
       key,
-      label: metricInfo(key, directions).label,
+      label: metricInfo(key, directions, names).label,
       amount,
       previous: response.compare_rows ? (before?.values[key] ?? null) : undefined,
       rate,
-      width: n !== null && n > 0 ? n / (widest.get(metricInfo(key).unit) ?? n) : 0,
+      width:
+        n !== null && n > 0 ? n / (widest.get(metricInfo(key, undefined, names).unit) ?? n) : 0,
     };
   });
 }
@@ -512,7 +622,10 @@ export interface TableLine {
   from: string;
   to: string;
   values: Record<string, string | null>;
+  /** Each blend's parts in the row, by blend key then part key (ADR 0042). */
+  parts?: QueryRow["parts"];
   previous?: Record<string, string | null> | undefined;
+  previousParts?: QueryRow["parts"];
   /** The compared row's days, when there's one. */
   previousDays?: { from: string; to: string } | undefined;
 }
@@ -537,7 +650,9 @@ export function tableLines(
       from: row.from,
       to: row.to,
       values: row.values,
+      ...(row.parts ? { parts: row.parts } : {}),
       previous: compare?.[i]?.values,
+      ...(compare?.[i]?.parts ? { previousParts: compare[i].parts } : {}),
       previousDays: compare?.[i] ? { from: compare[i].from, to: compare[i].to } : undefined,
     };
   });
@@ -777,4 +892,42 @@ export function inColumns<R extends { kind: string; module?: Module }>(
     }
   }
   return out;
+}
+
+/** One row a module shows, with a blend's parts in it. */
+export interface PartsRow {
+  label: string;
+  parts: Record<string, string | null>;
+}
+
+/**
+ * The rows a module shows with one blend's parts in each, in the module's order (ADR 0042: a
+ * blend is always one step from its parts): a table's lines sorted and cut as on the page, bars by
+ * a breakdown largest first, and anything else as the query answered it, by period. A table's
+ * totals row comes last, as "Total".
+ */
+export function blendRows(
+  module: Exclude<DataModule, { type: "kpis" | "scorecard" }>,
+  response: QueryResponse,
+  key: string,
+  periodLabel: (row: Pick<QueryRow, "from" | "to">) => string,
+  totals?: QueryResponse | undefined,
+): PartsRow[] {
+  const own = (parts: QueryRow["parts"]) => parts?.[key] ?? {};
+  let rows: PartsRow[];
+  if (module.type === "table") {
+    rows = tableLines(module, response, periodLabel).lines.map((l) => ({
+      label: l.label,
+      parts: own(l.parts),
+    }));
+  } else if (module.breakdown) {
+    rows = breakdownRows(response, module.breakdown, module.metrics, module.limit).rows.map(
+      (r) => ({ label: r.label, parts: own(r.parts) }),
+    );
+  } else {
+    rows = response.rows.map((r) => ({ label: periodLabel(r), parts: own(r.parts) }));
+  }
+  const total = totals?.rows[0];
+  if (module.type === "table" && total) rows.push({ label: "Total", parts: own(total.parts) });
+  return rows;
 }

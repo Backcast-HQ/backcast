@@ -477,3 +477,26 @@ Step 5 (ready-made blends and offers) settled these:
     brand's blends and accept or decline its offers, as it may change fields. Saving a blend as a
     workspace template and copying one into a brand stay refused, as copying fields across brands
     is.
+
+Step 6 (reports, the Overview and the starters) settled these:
+
+16. **One query per module.** A report module takes sourced keys and blend keys beside each other,
+    but never with bare keys: one query reads a module's metrics, and the query API takes every key
+    with its source or none so. The report definition refuses a module that mixes them.
+17. **Labels.** A sourced key is labeled "Spend · Meta Ads"; a blend by its own label, with the blend
+    mark (a **Blend** badge on its tile); a sheet's column by its header and the sheet's name. The
+    names come from each module's own answers (`meta.blends`, `meta.custom_metrics`), so a report
+    never reads blends apart from the semantic layer. A CSV writes "Spend (Meta Ads)" and
+    "Total ad spend (blend)", with a column per part after each blend's.
+18. **Parts one step away.** Under a blend's tile, and under a chart or table that shows a blend, a
+    **Parts of …** disclosure lists each part's value, row by row, a table's total last. A chart
+    doesn't stack a blend's parts: the ADR allows it, and the disclosure is already the one step.
+19. **Per-source subtotals.** With sourced keys every column reads one source, so a table's totals
+    row is a subtotal per source, and a total across sources shows only in a blend's column. A
+    table isn't cut into per-source sections.
+20. **Bare keys stay in the picker until the switch.** While the flag is on, bare keys still answer
+    (item 6), so the builder lists them, after every source, the sheets and the blends, under
+    "Every source added together (until the switch)". Reports made before the flag stay editable.
+    Step 9 removes the group when it refuses bare keys.
+21. **Deleting.** `deleteBlend` refuses a blend that a report's draft, or any version of it saved or
+    published, reads, and names those reports. Step 7 adds targets to the check.

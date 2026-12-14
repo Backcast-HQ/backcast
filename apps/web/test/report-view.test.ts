@@ -27,7 +27,61 @@ import {
   tableNumbers,
   valueLabel,
   inColumns,
+  blendPartsOf,
+  blendRows,
+  fileLabel,
+  metricNames,
 } from "../lib/report-view.ts";
+
+const SHEET = "6f1c2a9e-4b7d-4c1e-9a2b-3d4e5f6a7b8c";
+const MER_DEFINITION = {
+  kind: "ratio" as const,
+  numerator: ["revenue@shopify"],
+  denominator: ["spend@google-ads", "spend@meta-ads"],
+  multiplier: 1,
+};
+/** An answer with a blend and a sheet's column, as the query API gives them (ADR 0042). */
+const sourcedAnswer: QueryResponse = {
+  rows: [
+    {
+      from: "2026-11-01",
+      to: "2026-11-30",
+      values: { "blend.mer": "4", [`custom.calls@${SHEET}`]: "12" },
+      parts: {
+        "blend.mer": {
+          "revenue@shopify": "8000",
+          "spend@google-ads": "1500",
+          "spend@meta-ads": "500",
+        },
+      },
+    },
+  ],
+  meta: {
+    currency: "USD",
+    time_zone: "America/New_York",
+    complete_through: "2026-11-30",
+    warnings: [],
+    blends: [
+      {
+        key: "blend.mer",
+        id: SHEET,
+        label: "Whole-store ROAS (MER)",
+        direction: "up",
+        definition: MER_DEFINITION,
+        template_key: "mer",
+        archived_at: null,
+        created_at: "2026-12-01T00:00:00.000Z",
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+    custom_metrics: [
+      {
+        metric: `custom.calls@${SHEET}`,
+        connections: [{ id: SHEET, name: "Call log", header: "Calls" }],
+      },
+    ],
+  },
+};
 
 const meta = { currency: "USD", time_zone: "UTC", complete_through: "2026-11-30", warnings: [] };
 const byPlatform: QueryResponse = {
@@ -120,9 +174,57 @@ describe("labels", () => {
     expect(metricInfo("custom.offline_leads")).toEqual({
       key: "custom.offline_leads",
       label: "Offline leads",
+      name: "Offline leads",
       unit: "count",
       direction: "neutral",
     });
+  });
+
+  it("says a sourced key's source after its name, and a blend's name comes from its answer", () => {
+    expect(metricInfo("spend@meta-ads")).toMatchObject({
+      label: "Spend · Meta Ads",
+      name: "Spend",
+      source: "Meta Ads",
+      unit: "currency",
+    });
+    expect(metricInfo("ctr@google-ads", { "ctr@google-ads": "down" })).toMatchObject({
+      label: "Click-through rate · Google Ads",
+      unit: "percent",
+      direction: "down",
+    });
+    expect(fileLabel(metricInfo("spend@meta-ads"))).toBe("Spend (Meta Ads)");
+    // A blend's answer names it; before one, the key's own words, still marked as a blend.
+    expect(metricInfo("blend.total_ad_spend")).toMatchObject({
+      label: "Total ad spend",
+      blend: true,
+    });
+    const names = metricNames([sourcedAnswer]);
+    expect(metricInfo("blend.mer", undefined, names)).toMatchObject({
+      label: "Whole-store ROAS (MER)",
+      unit: "ratio",
+      direction: "up",
+      blend: true,
+    });
+    expect(metricInfo("blend.mer", { "blend.mer": "neutral" }, names).direction).toBe("neutral");
+    expect(fileLabel(metricInfo("blend.mer", undefined, names))).toBe(
+      "Whole-store ROAS (MER) (blend)",
+    );
+    expect(metricInfo(`custom.calls@${SHEET}`, undefined, names)).toMatchObject({
+      label: "Calls · Call log",
+      source: "Call log",
+      unit: "count",
+    });
+    expect(blendPartsOf(sourcedAnswer, "blend.mer")).toEqual([
+      "revenue@shopify",
+      "spend@google-ads",
+      "spend@meta-ads",
+    ]);
+  });
+
+  it("never shows a blend or a rate as shares, whatever its source", () => {
+    expect(canShare("spend@meta-ads")).toBe(true);
+    expect(canShare("ctr@meta-ads")).toBe(false);
+    expect(canShare("blend.total_ad_spend")).toBe(false);
   });
 
   it("names dimensions and their values for people", () => {
@@ -624,5 +726,65 @@ describe("isApproximate", () => {
     expect(isApproximate("ctr")).toBe(false);
     expect(isApproximate("spend")).toBe(false);
     expect(isApproximate("custom.score")).toBe(false);
+  });
+});
+
+describe("blendRows", () => {
+  const byPlatform = (platform: string, spend: Record<string, string | null>) => ({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    dimensions: { platform },
+    values: {
+      "blend.total_ad_spend": String(Object.values(spend).reduce((a, v) => a + Number(v ?? 0), 0)),
+    },
+    parts: { "blend.total_ad_spend": spend },
+  });
+  const answer: QueryResponse = {
+    rows: [
+      byPlatform("meta-ads", { "spend@google-ads": null, "spend@meta-ads": "500" }),
+      byPlatform("google-ads", { "spend@google-ads": "1500", "spend@meta-ads": null }),
+    ],
+    meta: sourcedAnswer.meta,
+  };
+
+  it("gives each row the module shows its parts, in the module's order, the total last", () => {
+    const table = {
+      type: "table" as const,
+      id: "t",
+      rows: { breakdown: "platform" },
+      metrics: ["blend.total_ad_spend"],
+    };
+    const totals: QueryResponse = {
+      rows: [
+        {
+          from: "2026-11-01",
+          to: "2026-11-30",
+          values: { "blend.total_ad_spend": "2000" },
+          parts: {
+            "blend.total_ad_spend": { "spend@google-ads": "1500", "spend@meta-ads": "500" },
+          },
+        },
+      ],
+      meta: sourcedAnswer.meta,
+    };
+    expect(
+      blendRows(table, answer, "blend.total_ad_spend", (r) => r.from, totals).map((r) => [
+        r.label,
+        r.parts,
+      ]),
+    ).toEqual([
+      ["Google Ads", { "spend@google-ads": "1500", "spend@meta-ads": null }],
+      ["Meta Ads", { "spend@google-ads": null, "spend@meta-ads": "500" }],
+      ["Total", { "spend@google-ads": "1500", "spend@meta-ads": "500" }],
+    ]);
+    const overTime = {
+      type: "chart" as const,
+      id: "c",
+      chart: "line" as const,
+      metrics: ["blend.total_ad_spend"],
+    };
+    expect(
+      blendRows(overTime, answer, "blend.total_ad_spend", () => "Nov").map((r) => r.label),
+    ).toEqual(["Nov", "Nov"]);
   });
 });

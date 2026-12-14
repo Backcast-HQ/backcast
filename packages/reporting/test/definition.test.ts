@@ -89,6 +89,20 @@ const withModule = (m: unknown) => ({
 });
 
 describe("checkDefinition", () => {
+  it("accepts sourced keys and blends (ADR 0042), with their own settings", () => {
+    const table = {
+      id: "t",
+      type: "table",
+      rows: { breakdown: "campaign_name" },
+      metrics: ["blend.total_ad_spend", "spend@meta-ads", "spend@google-ads"],
+      sort: { by: "blend.total_ad_spend", direction: "desc" },
+      directions: { "spend@meta-ads": "down" },
+      number_style: { "blend.total_ad_spend": "compact" },
+      totals: true,
+    };
+    expect(checkDefinition(withModule(table)).ok).toBe(true);
+  });
+
   it("accepts a definition of every module type", () => {
     const result = checkDefinition(valid);
     expect(result).toEqual({ ok: true, definition: valid });
@@ -417,6 +431,21 @@ describe("checkDefinition", () => {
     ["an empty text module", { id: "x", type: "text", body: "  " }, /write a heading or some text/],
     ["an unknown type", { id: "x", type: "pie", metrics: ["spend"] }, /module 1/],
     ["an id with capitals", { id: "Kpis", type: "kpis", metrics: ["spend"] }, /Id: lowercase/],
+    [
+      "a bare key beside sourced ones, which one query can't read (ADR 0042)",
+      { id: "k", type: "kpis", metrics: ["spend@meta-ads", "clicks"] },
+      /pick every metric with its source, or none so/,
+    ],
+    [
+      "a blend beside a bare key",
+      { id: "k", type: "kpis", metrics: ["blend.total_ad_spend", "revenue"] },
+      /pick every metric with its source, or none so/,
+    ],
+    [
+      "a blend key of the wrong shape",
+      { id: "k", type: "kpis", metrics: ["blend.Total"] },
+      /a metric key/,
+    ],
   ])("refuses %s, in words", (_, module, message) => {
     const result = checkDefinition(withModule(module));
     expect(result.ok).toBe(false);
