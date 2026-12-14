@@ -484,7 +484,10 @@ kind `loaded`, which MCP's `sync_status` reports too); before that "Not synced y
 "Paused". A note says it doesn't sync, and that its data stays in reports when it has some and
 is used in reports (`connectionKind`, `connectionState`, `loginNote` and `streamState` in
 `lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
-rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
+rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to. A
+connection that has never synced, and that the worker would sync (`syncBlocked` says nothing),
+says under its name "Its first sync starts on its own within a few minutes." (`firstSyncNote`),
+so a new one doesn't look stuck and nobody needs to press **Sync now**.
 
 **Shopify reconnect.** Until 2027-04-01 (`shopifyReconnectOpen`), a Shopify connection whose only
 working logins are sign-ins with a non-expiring token that the next sync can't swap by itself (the

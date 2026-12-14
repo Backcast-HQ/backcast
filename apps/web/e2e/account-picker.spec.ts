@@ -97,6 +97,11 @@ for (const theme of ["light", "dark"] as const) {
     for (const name of names) {
       const card = list.locator("> li").filter({ hasText: name });
       await expect(card.getByText("New", { exact: true })).toBeVisible();
+      // Not synced yet, and nothing for the person to do: the worker starts it.
+      await expect(card.getByText("Not synced yet", { exact: true })).toBeVisible();
+      await expect(
+        card.getByText("Its first sync starts on its own within a few minutes."),
+      ).toBeVisible();
     }
     await expect(toast(page)).toHaveText(
       `Connected 2 accounts: ${top} and ${next}. They're marked New in the list.`,

@@ -24,6 +24,7 @@ import {
 import {
   canManageConnections,
   connectionState,
+  firstSyncNote,
   downConnections,
   formatInstant,
   lastError,
@@ -187,6 +188,9 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {firstSyncNote(c, WORKER_PROVIDERS) ? (
+                    <p className="text-sm text-text-2">{firstSyncNote(c, WORKER_PROVIDERS)}</p>
+                  ) : null}
                   {reconnect.has(c.id) ? (
                     <ShopifyReconnect
                       href={shopifyReconnectHref(base, c.externalAccountId)}
