@@ -37,6 +37,8 @@ export const workspaces = pgTable("workspaces", {
   deleteAfter: timestamp("delete_after", { withTimezone: true }),
   /** When the owners were emailed that deletion is scheduled. */
   deletionAnnouncedAt: timestamp("deletion_announced_at", { withTimezone: true }),
+  /** When the purge started: from then on it can't be canceled. */
+  deletionStartedAt: timestamp("deletion_started_at", { withTimezone: true }),
 });
 
 export const users = pgTable("users", {

@@ -120,7 +120,7 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
     expect(await inWs(A, (tx) => workspaceDeletion(tx, A))).toBeNull();
     expect(await inWs(A, (tx) => cancelWorkspaceDeletion(tx, A))).toBe(false);
 
-    // Once its time has come, the purge may have started: no cancelling then.
+    // Once its time has come, the purge may have started: no canceling then.
     await deleteWorkspace(host, A, { after: new Date(Date.now() - 1000) });
     expect(await inWs(A, (tx) => cancelWorkspaceDeletion(tx, A))).toBe(false);
     expect(await cancelWorkspaceDeletion(host, A)).toBe(false);
@@ -166,6 +166,13 @@ describe.runIf(adminUrl)("scheduling a workspace's deletion", () => {
     });
     expect(result.status).toBe("scheduled");
     expect(await keysOf(A)).toBe(0);
+    // Started: no cancel wins now, even with its time moved back out.
+    await host
+      .update(workspaces)
+      .set({ deleteAfter: new Date(Date.now() + DAY) })
+      .where(eq(workspaces.id, A));
+    expect(await cancelWorkspaceDeletion(host, A)).toBe(false);
+    await host.update(workspaces).set({ deleteAfter: new Date() }).where(eq(workspaces.id, A));
     expect(await keysOf(B)).toBe(1);
     const [tomb] = await host
       .select()

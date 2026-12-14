@@ -95,6 +95,7 @@ export async function scheduleWorkspaceDeletion(
       deletionRequestedBy: userId,
       deleteAfter: sql`now() + make_interval(days => ${DELETION_WINDOW_DAYS})`,
       deletionAnnouncedAt: null,
+      deletionStartedAt: null,
     })
     .where(and(eq(workspaces.id, workspaceId), isNull(workspaces.deletionRequestedAt)))
     .returning(scheduledColumns);
@@ -104,7 +105,7 @@ export async function scheduleWorkspaceDeletion(
 }
 
 /**
- * Cancels the workspace's scheduled deletion, while its time hasn't come. True when it cancelled
+ * Cancels the workspace's scheduled deletion, while its time hasn't come. True when it canceled
  * one. Works for an owner inside withMember and for a host as backcast_system: once the purge may
  * start it refuses, and the purge locks the row before it starts, so the two never both win.
  */
@@ -126,7 +127,11 @@ export async function cancelWorkspaceDeletion(
       and(
         eq(workspaces.id, workspaceId),
         isNotNull(workspaces.deleteAfter),
-        sql`${workspaces.deleteAfter} > now()`,
+        // The purge sets this under the row lock; a cancel blocked behind it re-reads the row and
+        // sees it, so the two never both win. clock_timestamp: this statement's time, not the
+        // transaction's.
+        isNull(workspaces.deletionStartedAt),
+        sql`${workspaces.deleteAfter} > clock_timestamp()`,
       ),
     )
     .returning({ id: workspaces.id });
@@ -203,6 +208,10 @@ async function shredKeys(tx: Tx, workspaceId: string, scheduled: ScheduledDeleti
     .insert(workspaceDeletions)
     .values({ workspaceId, origin: scheduled.origin, requestedAt: scheduled.requestedAt })
     .onConflictDoNothing();
+  await tx
+    .update(workspaces)
+    .set({ deletionStartedAt: sql`coalesce(${workspaces.deletionStartedAt}, now())` })
+    .where(eq(workspaces.id, workspaceId));
   await tx.delete(workspaceKeys).where(eq(workspaceKeys.workspaceId, workspaceId));
 }
 
@@ -264,7 +273,7 @@ export interface WorkspaceDeletionStore {
   /**
    * Starts the purge, if the workspace's time has come: writes the tombstone and deletes its data
    * keys, in one transaction with the row locked, so a cancel can't slip in. False when it isn't
-   * due (cancelled, moved, or already gone).
+   * due (canceled, moved, or already gone).
    */
   start(workspaceId: string): Promise<boolean>;
   /**
@@ -334,7 +343,8 @@ export function workspaceDeletionStore(db: Database): WorkspaceDeletionStore {
         .where(
           and(
             eq(workspaces.id, workspaceId),
-            eq(workspaces.deletionRequestedAt, requestedAt),
+            // Postgres keeps microseconds; a Date read back keeps milliseconds.
+            sql`date_trunc('milliseconds', ${workspaces.deletionRequestedAt}) = ${requestedAt.toISOString()}::timestamptz`,
             isNull(workspaces.deletionAnnouncedAt),
           ),
         )
@@ -372,6 +382,15 @@ export function workspaceDeletionStore(db: Database): WorkspaceDeletionStore {
             .from(memberships)
             .where(eq(memberships.workspaceId, workspaceId))
         ).map((m) => m.userId);
+        // Locked first, so someone joining another workspace meanwhile (whose new membership
+        // checks their user row) waits for this, and their account then isn't deleted under them.
+        if (members.length > 0) {
+          await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(inArray(users.id, members))
+            .for("update");
+        }
         await tx.delete(workspaces).where(eq(workspaces.id, workspaceId));
         // People left in no workspace: their sign-in sessions and linked accounts cascade.
         const deleted =

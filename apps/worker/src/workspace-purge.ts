@@ -38,7 +38,7 @@ export interface WorkspacePurgeDeps {
 
 export type WorkspacePurgeResult =
   | { outcome: "purged"; connections: number; rows: number; accountsDeleted: number }
-  /** Not due: cancelled, moved later, or already gone. */
+  /** Not due: canceled, moved later, or already gone. */
   | { outcome: "skipped" };
 
 const when = (d: Date) =>

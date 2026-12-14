@@ -641,6 +641,7 @@ describe.runIf(adminUrl)("migrations", () => {
       "deletion_origin",
       "deletion_requested_at",
       "deletion_requested_by",
+      "deletion_started_at",
     ]);
     // Nothing is scheduled for a workspace already here.
     const { rows } = await c.query("select delete_after from workspaces where id = $1", [ws]);

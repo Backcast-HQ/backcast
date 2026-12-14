@@ -13,13 +13,17 @@ alter table workspaces
   add column delete_after timestamptz,
   -- When the worker emailed the owners that it's scheduled, so they hear once per request.
   add column deletion_announced_at timestamptz,
+  -- When the purge started (or a host deleted immediately): from then on it can't be canceled.
+  add column deletion_started_at timestamptz,
   add constraint workspaces_deletion
     check ((deletion_requested_at is null) = (delete_after is null)
       and (deletion_requested_at is null) = (deletion_origin is null)),
   add constraint workspaces_deletion_by
     check (deletion_requested_by is null or deletion_requested_at is not null),
   add constraint workspaces_deletion_announced
-    check (deletion_announced_at is null or deletion_requested_at is not null);
+    check (deletion_announced_at is null or deletion_requested_at is not null),
+  add constraint workspaces_deletion_started
+    check (deletion_started_at is null or deletion_requested_at is not null);
 -- The purge sweep: workspaces whose time has come.
 create index workspaces_delete_after on workspaces (delete_after) where delete_after is not null;
 

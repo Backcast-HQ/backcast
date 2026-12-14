@@ -8,7 +8,10 @@ import {
   brands,
   connect,
   connections,
+  createApiKey,
   createConnectionPurgeQueue,
+  effortLinks,
+  efforts,
   deleteWorkspace,
   envMasterKeyring,
   memberships,
@@ -157,6 +160,8 @@ describe.runIf(adminUrl)("purgeWorkspace", () => {
       campaigns: await count("wh.ad_campaigns"),
       brands: await count("brands"),
       memberships: await count("memberships"),
+      efforts: await count("efforts"),
+      apiKeys: await count("api_keys"),
     };
   };
   const userIds = async () =>
@@ -241,7 +246,27 @@ describe.runIf(adminUrl)("purgeWorkspace", () => {
           await tx
             .insert(adCampaigns)
             .values({ workspaceId: ws, connectionId: id, campaignId: "1", name: "c" });
+          // An effort linked to the campaign: the link's RESTRICT on its effort must not stop
+          // the workspace going.
+          const effortId = randomUUID();
+          await tx.insert(efforts).values({
+            workspaceId: ws,
+            id: effortId,
+            brandId,
+            name: "Campaign",
+            channel: "paid_social",
+            origin: "discovered",
+          });
+          await tx.insert(effortLinks).values({
+            workspaceId: ws,
+            brandId,
+            connectionId: id,
+            objectType: "ad_campaign",
+            externalId: "1",
+            effortId,
+          });
         }
+        await createApiKey(tx, ws, { name: "key", brandId: null });
       });
     }
     // A queued job for each workspace.
@@ -297,9 +322,18 @@ describe.runIf(adminUrl)("purgeWorkspace", () => {
       campaigns: 0,
       brands: 0,
       memberships: 0,
+      efforts: 0,
+      apiKeys: 0,
     });
     expect(await left(B)).toEqual(beforeB);
-    expect(beforeB).toMatchObject({ keys: 1, credentials: 1, raw: 6, campaigns: 2 });
+    expect(beforeB).toMatchObject({
+      keys: 1,
+      credentials: 1,
+      raw: 6,
+      campaigns: 2,
+      efforts: 2,
+      apiKeys: 1,
+    });
     // The account that belonged only to A goes; one also in B stays.
     expect(await userIds()).toEqual([people.both, people.onlyB].sort());
     // A's queued job goes; B's stays.
