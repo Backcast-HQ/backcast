@@ -1,4 +1,10 @@
-import { getBrand, listLogins, SHOP_DOMAIN, type SavedLogin } from "@backcast/db";
+import {
+  getBrand,
+  listHiddenConnectors,
+  listLogins,
+  SHOP_DOMAIN,
+  type SavedLogin,
+} from "@backcast/db";
 import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -10,7 +16,7 @@ import { LinkList, LinkListItem } from "../../../../../../../../components/list.
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
-import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import { GOOGLE_PRODUCTS, OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
 import {
   canSignIn,
   signInChoices,
@@ -26,7 +32,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Add a connection: pick the platform, then paste its credentials. Owners and admins only; anyone
- * else gets a 404, as for a brand they can't see.
+ * else gets a 404, as for a brand they can't see. The picker leaves out the connectors the
+ * workspace hid on its Apps page; a link straight to one (`?provider=`, as reconnecting a store
+ * uses) still opens, so its existing connections can be signed in again.
  */
 /** Enough to tell saved logins apart, as their labels can match. */
 function savedDetail(login: SavedLogin, zone: string, locale: string | undefined): string {
@@ -57,13 +65,18 @@ export default async function NewConnectionPage({
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     // One query at a time: they share the transaction's connection.
+    const hidden = new Set(setup ? [] : await listHiddenConnectors(tx));
+    const offered = setup ? [setup] : PROVIDERS.filter((p) => !hidden.has(p.id));
     const choices: Record<string, SignInOptions> = {};
-    for (const p of setup ? [setup] : PROVIDERS) choices[p.id] = await signInChoices(tx, p.id);
+    for (const p of offered) choices[p.id] = await signInChoices(tx, p.id);
     const saved: SavedLogin[] = setup ? await listLogins(tx, setup.id) : [];
-    return { brand, choices, saved };
+    // "Google, several products" signs in through a Google client, and offers the shown ones.
+    const google = setup ? undefined : await signInChoices(tx, "ga4");
+    const googleProducts = GOOGLE_PRODUCTS.filter((p) => !hidden.has(p)).length;
+    return { brand, choices, saved, platforms: offered, google, googleProducts };
   });
   if (!found) notFound();
-  const { brand, choices, saved } = found;
+  const { brand, choices, saved, platforms, google, googleProducts } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const apps = workspacePath(ctx.workspace.slug, `/settings/apps`);
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
@@ -151,14 +164,14 @@ export default async function NewConnectionPage({
         </div>
       ) : (
         <LinkList label="Platforms">
-          {canSignIn(choices.ga4) ? (
+          {googleProducts > 0 && canSignIn(google) ? (
             <LinkListItem
               href={`${base}/new/google`}
               name="Google, several products"
               detail="Pick GA4, Search Console, Ads and more, then sign in once"
             />
           ) : null}
-          {PROVIDERS.map((p) => (
+          {platforms.map((p) => (
             <LinkListItem
               key={p.id}
               href={`${base}/new?provider=${p.id}`}
@@ -170,6 +183,17 @@ export default async function NewConnectionPage({
           ))}
         </LinkList>
       )}
+      {!setup && platforms.length < PROVIDERS.length ? (
+        <p className="text-sm text-text-2">
+          {PROVIDERS.length - platforms.length === 1
+            ? "1 platform is hidden in this workspace. Show it again under"
+            : `${PROVIDERS.length - platforms.length} platforms are hidden in this workspace. Show them again under`}{" "}
+          <Link href={apps} className="text-action underline underline-offset-2">
+            Apps
+          </Link>
+          .
+        </p>
+      ) : null}
     </>
   );
 }

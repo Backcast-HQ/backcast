@@ -400,6 +400,27 @@ export function fixtureAppPrefix(spec: string, project: string): string {
   return `E2E app (${spec}, ${project})`;
 }
 
+/**
+ * The connector each project's spec hides and shows again. Neither is one another spec picks from
+ * the platform list, so specs running at once never miss it there.
+ */
+export const HIDDEN_FIXTURES = {
+  phone: { provider: "choozle", name: "Choozle", row: "Choozle" },
+  desktop: { provider: "csv", name: "CSV file", row: "CSV file" },
+} as const;
+
+/** Shows the demo workspace's connectors again, as a spec that hid them leaves them. */
+export async function showFixtureConnectors(providers: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from hidden_connectors where workspace_id = $1 and provider = any($2)", [
+        DEMO_WORKSPACE_ID,
+        providers,
+      ])
+      .then(() => undefined),
+  );
+}
+
 /** Deletes the platform apps one spec file added in one project. */
 export async function deleteFixtureApps(spec: string, project: string): Promise<void> {
   await inDemo((c) =>

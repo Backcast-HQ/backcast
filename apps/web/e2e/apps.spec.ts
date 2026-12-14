@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import {
+  DEMO_BRAND_ID,
+  deleteFixtureApps,
+  fixtureAppPrefix,
+  HIDDEN_FIXTURES,
+  makeDemoAdmin,
+  showFixtureConnectors,
+} from "./fixtures.ts";
 import {
   addPlatformApp,
   APPS_PAGE,
@@ -17,11 +24,13 @@ import {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteFixtureApps("apps", info.project.name);
+  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
 });
 
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteFixtureApps("apps", info.project.name);
+  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
 });
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
@@ -213,3 +222,61 @@ test("links each platform's connectors to how they connect, in the docs", async 
   );
   await expectAccessible(page);
 });
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`hides a connector from Add a connection and shows it again, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    const fixture = HIDDEN_FIXTURES[info.project.name === "phone" ? "phone" : "desktop"];
+    const picker = `/w/demo/b/${DEMO_BRAND_ID}/connections/new`;
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+
+    // Hiding one with connections says beforehand that they stay: the demo has a YouTube channel.
+    const google = await openAppsRow(page, "Google");
+    await expect(google.getByRole("switch", { name: "YouTube" })).toHaveAccessibleDescription(
+      "Offered when adding a connection. Hiding it leaves its 1 connection syncing and showing everywhere.",
+    );
+
+    const panel = await openAppsRow(page, fixture.row);
+    const toggle = panel.getByRole("switch", { name: fixture.name });
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(toggle).toHaveAccessibleDescription(/^Hidden from Add a connection\./);
+    await expect(
+      page.getByRole("button", { name: fixture.row, exact: true }),
+    ).toHaveAccessibleDescription(new RegExp(`^For ${fixture.name} \\(hidden\\) `));
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-connector-hidden-${theme}`);
+
+    // Gone from the platform list, which says some are hidden; a link straight to it still opens.
+    await page.goto(picker);
+    const platforms = page.getByRole("list", { name: "Platforms" });
+    await expect(platforms.getByRole("link", { name: /^Klaviyo/ })).toBeVisible();
+    await expect(platforms.getByRole("link", { name: new RegExp(`^${fixture.name}`) })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(/platforms? (is|are) hidden in this workspace/)).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `connect-platforms-hidden-${theme}`);
+    await page.goto(`${picker}?provider=${fixture.provider}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: `Connect ${fixture.name}` }),
+    ).toBeVisible();
+
+    // Shown again, it's back in the list.
+    await page.goto(APPS_PAGE);
+    const again = (await openAppsRow(page, fixture.row)).getByRole("switch", {
+      name: fixture.name,
+    });
+    await again.click();
+    await expect(again).toHaveAttribute("aria-checked", "true");
+    await page.goto(picker);
+    await expect(
+      page
+        .getByRole("list", { name: "Platforms" })
+        .getByRole("link", { name: new RegExp(`^${fixture.name}`) }),
+    ).toBeVisible();
+  });
+}

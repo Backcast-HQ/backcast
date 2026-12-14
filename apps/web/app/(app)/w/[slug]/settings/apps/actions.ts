@@ -1,13 +1,19 @@
 "use server";
 
 import { asError, nothing, workspaceAction } from "../../../../../../lib/workspace-action.ts";
-import { addPlatformApp, removePlatformApp, updatePlatformApp } from "@backcast/db";
+import {
+  addPlatformApp,
+  removePlatformApp,
+  setConnectorHidden,
+  updatePlatformApp,
+} from "@backcast/db";
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { getVault } from "../../../../../../lib/db.ts";
 import {
   APP_KINDS,
   canManageApps,
+  ConnectorVisibilityForm,
   EditAppForm,
   NewAppForm,
   RemoveAppForm,
@@ -123,6 +129,29 @@ export const removeApp = workspaceAction(
       canManageApps(role) ? removePlatformApp(tx, appId) : ("forbidden" as const),
     );
     if (outcome === "forbidden") throw new Error("Only owners and admins can remove apps");
+    revalidatePath(`/w/${slug}/settings/apps`);
+  },
+);
+
+/**
+ * Shows or hides a connector on the workspace's "Add a connection" screens: a plain form post, so
+ * the switch works without JavaScript. Owners and admins only, checked here on every call. Its
+ * connections, if any, are untouched: they keep syncing and showing.
+ */
+export const setConnectorVisibility = workspaceAction(
+  nothing,
+  async function setConnectorVisibility(form: FormData): Promise<void> {
+    const parsed = ConnectorVisibilityForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) notFound();
+    const { slug, provider, shown } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageApps(role)) return "forbidden" as const;
+      await setConnectorHidden(tx, ctx.workspace.id, provider, shown === "off", ctx.user.id);
+      return "ok" as const;
+    });
+    if (outcome === "forbidden")
+      throw new Error("Only owners and admins can show or hide connectors");
     revalidatePath(`/w/${slug}/settings/apps`);
   },
 );

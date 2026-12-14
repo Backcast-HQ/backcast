@@ -790,7 +790,18 @@ server actions check the role on every call and validate with `lib/platform-app-
   `test/app-models.test.ts` checks that every docs page lists the same ways, in the same order.
 - The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
   access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
-- Removing opens a confirmation dialog, and focus goes back to the platform's row button. Logins made through the app keep their
+- Removing opens a confirmation dialog, and focus goes back to the platform's row button.
+- **Show when adding a connection.** Every panel ends with a switch per connector
+  (`components/connector-visibility.tsx`), like a connection's switches: a plain form button with
+  `role="switch"`, `aria-checked`, and the connector's name as its label, posting to
+  `setConnectorVisibility`, which checks the role. Members read **On** or **Off**. Its line
+  (`visibilityNote` in `lib/app-rows.ts`) says plainly what hiding leaves: "Hiding it leaves its 1
+  connection syncing and showing everywhere." before, "Its 1 connection keeps syncing…" after. A
+  hidden connector is in `hidden_connectors` (migration 0081; no row means shown), its row's line
+  names it "(hidden)" (`appsRowDetail`), and the **Add a connection** picker leaves it out and says
+  "N platforms are hidden in this workspace. Show them again under Apps." `?provider=` still opens
+  it, so a store can be reconnected. Screens: `docs/screenshots/apps-connector-hidden-*` and
+  `connect-platforms-hidden-*`. Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
 
 ## Assistant
