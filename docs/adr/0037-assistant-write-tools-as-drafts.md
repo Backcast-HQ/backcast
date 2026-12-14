@@ -1,6 +1,6 @@
 # 0037. The assistant's write tools return drafts
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Extends: [0024](0024-ai-assistant.md) (Drafts and acceptance: how write tools work, as that ADR
   promised) and [0021](0021-mcp-server.md) (new read tools, and draft tools behind a key scope).
 - Date: 2026-12-13
