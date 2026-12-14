@@ -7,13 +7,15 @@ import { otherDaysZone } from "./days-zone.ts";
 
 /**
  * Each listed account with its ID, zone and currency in a line, a note where it counts its days in
- * another zone than the brand's (ADR 0028), and whether the brand already has it.
+ * another zone than the brand's (ADR 0028), and whether the brand already has it (`connected`):
+ * through this very login (`served`), or only through others.
  */
 export function pickableAccounts(
   setup: Pick<ProviderSetup, "connector" | "brandZone">,
   accounts: readonly AccountInfo[],
   brandZone: string,
   connected: ReadonlySet<string>,
+  served: ReadonlySet<string> = new Set(),
 ): PickableAccount[] {
   return accounts.map((a) => {
     // A connection made in the brand's zone (HubSpot) is on the brand's days whatever the account.
@@ -25,7 +27,7 @@ export function pickableAccounts(
       zoneNote: other
         ? `Counts its days in ${other.replaceAll("_", " ")}, not the brand's ${brandZone.replaceAll("_", " ")}.`
         : null,
-      connected: connected.has(a.id),
+      connected: served.has(a.id) ? "login" : connected.has(a.id) ? "other" : null,
     };
   });
 }

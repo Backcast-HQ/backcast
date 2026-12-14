@@ -1,7 +1,8 @@
 "use client";
 
 import { Alert, Badge, Button, Field, Input } from "@backcast/ui";
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import {
   connectAccountsAction,
   type PickFormState,
@@ -15,8 +16,12 @@ export interface PickableAccount {
   detail: string;
   /** Set when the account counts its days in another zone than the brand's (ADR 0028). */
   zoneNote: string | null;
-  /** The brand already has a connection to it: picking it adds this login to that one. */
-  connected: boolean;
+  /**
+   * The brand already has a connection to it. `login`: this login already serves it, so there's
+   * nothing to do and it can't be ticked. `other`: this login doesn't, and ticking it adds this
+   * login to it as another way in.
+   */
+  connected: "login" | "other" | null;
 }
 
 interface Target {
@@ -34,6 +39,16 @@ function Hidden({ target }: { target: Target }) {
 
 const plural = (n: number) => (n === 1 ? "account" : "accounts");
 
+// True once the page runs in the browser: before then (or without JavaScript) the server's check
+// answers an empty submission, so the button isn't disabled on a count that can't change.
+const noop = () => () => {};
+const useLive = () =>
+  useSyncExternalStore(
+    noop,
+    () => true,
+    () => false,
+  );
+
 /**
  * The accounts a login reaches, to tick as many as belong to the brand: each becomes its own
  * connection. Long lists get a search box, which narrows the list without unticking anything
@@ -48,8 +63,10 @@ export function AccountPicker({
     {},
   );
   const [query, setQuery] = useState("");
+  // The ones a tick can do something with.
+  const open = accounts.filter((a) => a.connected !== "login");
   const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(accounts.length === 1 && accounts[0] ? [accounts[0].id] : []),
+    () => new Set(open.length === 1 && open[0] ? [open[0].id] : []),
   );
   // After a submission, only the accounts that failed stay ticked. React resets the form after
   // an action, so the checkboxes are drawn afresh (`round`) to show what's ticked again.
@@ -61,6 +78,7 @@ export function AccountPicker({
     if (state.accountIds) setSelected(new Set(state.accountIds));
   }
   const shown = accounts.filter((a) => matchesAccount(a, query));
+  const shownOpen = shown.filter((a) => a.connected !== "login");
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -68,17 +86,25 @@ export function AccountPicker({
       else next.delete(id);
       return next;
     });
-  const allShownTicked = shown.length > 0 && shown.every((a) => selected.has(a.id));
+  const allShownTicked = shownOpen.length > 0 && shownOpen.every((a) => selected.has(a.id));
   const tickShown = () =>
     setSelected((prev) => {
       const next = new Set(prev);
-      for (const a of shown) {
+      for (const a of shownOpen) {
         if (allShownTicked) next.delete(a.id);
         else next.add(a.id);
       }
       return next;
     });
   const count = selected.size;
+  const live = useLive();
+  // Why the button can't be pressed yet, said beside it rather than after a submit.
+  const hint =
+    count > 0 || !live
+      ? null
+      : open.length === 0
+        ? "Every account here is already connected with this login."
+        : "Tick at least one account to connect.";
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -93,6 +119,16 @@ export function AccountPicker({
             {state.results.filter((r) => r.ok).length} of {state.results.length}{" "}
             {plural(state.results.length)} connected.
           </p>
+          {state.addedHref ? (
+            <p className="text-sm text-text-2">
+              <Link href={state.addedHref} className="text-action underline underline-offset-2">
+                {state.results.filter((r) => r.ok).length === 1
+                  ? "See the new connection"
+                  : "See the new connections"}
+              </Link>{" "}
+              on the Connections page, or try the others again below.
+            </p>
+          ) : null}
           <ul aria-label="What happened" className="flex flex-col gap-2">
             {state.results.map((r) => (
               <li key={r.accountId} className="flex flex-col gap-1 text-sm">
@@ -130,10 +166,10 @@ export function AccountPicker({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p aria-live="polite" className="text-xs text-muted">
-            {count} of {accounts.length} ticked
+            {count} of {open.length} ticked
             {query.trim() ? ` · ${shown.length} shown` : ""}
           </p>
-          {accounts.length > 1 && shown.length > 0 ? (
+          {open.length > 1 && shownOpen.length > 0 ? (
             <Button type="button" variant="ghost" size="sm" onClick={tickShown}>
               {allShownTicked ? "Untick" : "Tick"} {query.trim() ? "these" : "all"}
             </Button>
@@ -147,22 +183,35 @@ export function AccountPicker({
           {accounts.map((a) => (
             // Hidden, not removed, so a ticked account the search hides is still sent.
             <li key={a.id} hidden={!shown.includes(a)}>
-              <label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-canvas">
+              <label
+                className={
+                  a.connected === "login"
+                    ? "flex min-h-14 items-center gap-3 bg-canvas px-4 py-2.5"
+                    : "flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-canvas"
+                }
+              >
                 <input
                   type="checkbox"
                   name="accountId"
                   value={a.id}
-                  checked={selected.has(a.id)}
+                  // Nothing to do: this login already serves it. Shown ticked, as it's in.
+                  disabled={a.connected === "login"}
+                  checked={a.connected === "login" || selected.has(a.id)}
                   onChange={(e) => toggle(a.id, e.target.checked)}
                   className="size-4 shrink-0 accent-(--action)"
                 />
                 <span className="flex min-w-0 flex-1 flex-col gap-px">
-                  <span className="text-sm font-medium break-words">{a.name}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-sm font-medium break-words">{a.name}</span>
+                    {a.connected ? <Badge tone="success">Connected</Badge> : null}
+                  </span>
                   <span className="text-xs wrap-anywhere text-muted">{a.detail}</span>
                   {a.zoneNote ? <span className="text-xs text-text-2">{a.zoneNote}</span> : null}
-                  {a.connected ? (
+                  {a.connected === "login" ? (
+                    <span className="text-xs text-text-2">Already connected with this login.</span>
+                  ) : a.connected === "other" ? (
                     <span className="text-xs text-text-2">
-                      Already connected: this login is added to it.
+                      Already connected. Ticking it adds this login to it as another way in.
                     </span>
                   ) : null}
                 </span>
@@ -176,13 +225,25 @@ export function AccountPicker({
           </p>
         ) : null}
       </fieldset>
-      <Button type="submit" disabled={pending} className="sm:self-start">
-        {pending
-          ? `Connecting ${count} ${plural(count)}…`
-          : count > 0
-            ? `Connect ${count} ${plural(count)}`
-            : "Connect accounts"}
-      </Button>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <Button
+          type="submit"
+          disabled={pending || hint !== null}
+          aria-describedby={hint ? "connect-hint" : undefined}
+          className="sm:self-start"
+        >
+          {pending
+            ? `Connecting ${count} ${plural(count)}…`
+            : count > 0
+              ? `Connect ${count} ${plural(count)}`
+              : "Connect accounts"}
+        </Button>
+        {hint ? (
+          <p id="connect-hint" className="text-sm text-text-2">
+            {hint}
+          </p>
+        ) : null}
+      </div>
     </form>
   );
 }

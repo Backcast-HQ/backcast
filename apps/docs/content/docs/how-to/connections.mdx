@@ -78,7 +78,13 @@ becomes its own connection. A long list has a search box that matches names and 
 without dashes; ticked accounts stay ticked while the search hides them. For each one, Backcast
 checks it can read the account, records its time zone and currency, and adds the connection. If
 one fails, the rest still connect, and the page says which didn't and why, with those left ticked
-to try again.
+to try again, and links to the Connections page, where the ones that did connect are marked
+**New**. **Connect accounts** stays off until you tick at least one account, and says so beside
+it.
+
+An account the brand already has is marked **Connected**. If this login already serves it, it
+can't be ticked and isn't counted: there's nothing to add. If it's connected through another
+login, you can still tick it, to add this login to it as another way in.
 
 When every account connects, you're back on the brand's Connections page. The list keeps its
 order, by platform and then name, so it scrolls to the first new connection, marks each new one
@@ -110,8 +116,7 @@ ID, a login whose account list the platform refuses is still saved, so you can t
 Shopify, Klaviyo, HubSpot and Choozle, a login that reaches nothing isn't saved.
 
 The same login added again is updated, not duplicated, and one login can serve accounts for many
-brands. If the brand already has a connection to the account you pick, the login is added to it
-as another way in.
+brands.
 
 ## Connect a Google Sheet
 

@@ -161,6 +161,7 @@ export {
   holdLogin,
   linkLogin,
   listLogins,
+  loginBrandConnections,
   markLoginReauth,
   recordLinkFailure,
   recordLinkOk,

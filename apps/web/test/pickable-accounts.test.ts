@@ -41,11 +41,29 @@ describe("pickableAccounts", () => {
       name: "One",
       detail: "1 · America/New York · USD",
       zoneNote: null,
-      connected: false,
+      connected: null,
     });
     expect(b?.zoneNote).toBe(
       "Counts its days in America/Los Angeles, not the brand's America/New York.",
     );
-    expect(b?.connected).toBe(true);
+    expect(b?.connected).toBe("other");
+  });
+
+  it("says when this very login already serves a connected account", () => {
+    const setup = providerSetup("google-ads");
+    if (!setup) throw new Error("no Google Ads setup");
+    const listed = [
+      { id: "1", name: "One", timeZone: "America/New_York", currency: "USD" },
+      { id: "2", name: "Two", timeZone: "America/New_York", currency: "USD" },
+      { id: "3", name: "Three", timeZone: "America/New_York", currency: "USD" },
+    ];
+    const picked = pickableAccounts(
+      setup,
+      listed,
+      "America/New_York",
+      new Set(["1", "2"]),
+      new Set(["1"]),
+    );
+    expect(picked.map((a) => a.connected)).toEqual(["login", "other", null]);
   });
 });

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_BRAND_ID, deleteFakeMetaConnections, makeDemoAdmin } from "./fixtures.ts";
+import {
+  DEMO_BRAND_ID,
+  deleteFakeMetaConnections,
+  makeDemoAdmin,
+  unlinkFakeMetaConnection,
+} from "./fixtures.ts";
 import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // Picking the accounts a login reaches, against the fake Graph API in e2e/fake-meta.mjs: its
@@ -12,6 +17,7 @@ const PICKS = {
     search: "tea",
     names: ["E2E Tea House – Brand", "E2E Tea House – Catalog"],
     partial: "E2E Roasters – Wholesale",
+    partialId: "act_9000000003",
     typed: "9000000098",
     typedName: "E2E Roasters – Unlisted 1",
     accounts: ["act_9000000004", "act_9000000005", "act_9000000003", "act_9000000098"],
@@ -20,6 +26,7 @@ const PICKS = {
     search: "bakery",
     names: ["E2E Bakery – Local", "E2E Bakery – Holiday"],
     partial: "E2E Roasters – Retargeting",
+    partialId: "act_9000000002",
     typed: "9000000099",
     typedName: "E2E Roasters – Unlisted 2",
     accounts: ["act_9000000006", "act_9000000007", "act_9000000002", "act_9000000099"],
@@ -56,7 +63,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByLabel("Search accounts").fill(picks(info.project.name).search);
     await expect(page.getByRole("checkbox")).toHaveCount(2);
     await page.getByRole("button", { name: "Tick these" }).click();
-    await expect(page.getByText("2 of 8 ticked · 2 shown")).toBeVisible();
+    await expect(page.getByText(/^2 of \d ticked · 2 shown$/)).toBeVisible();
     // An account in another zone says so at connect time, once, not later on every chart.
     // Rows the search hides stay in the page, so look only in the shown row.
     await expect(
@@ -82,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Tick these" }).click();
     // Clearing the search keeps what was ticked.
     await page.getByLabel("Search accounts").fill("");
-    await expect(page.getByText("2 of 8 ticked")).toBeVisible();
+    await expect(page.getByText(/^2 of \d ticked$/)).toBeVisible();
     for (const name of names) await expect(page.getByRole("checkbox", { name })).toBeChecked();
     await page.getByRole("button", { name: "Connect 2 accounts" }).click();
     // The list keeps its order, platform then name, so the new ones sit mid-list, below the fold on
@@ -118,30 +125,73 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("an account that fails is named, and the rest still connect", async ({ page }, info) => {
-  const { partial } = picks(info.project.name);
+test("Connect is disabled, with the reason beside it, until an account is ticked", async ({
+  page,
+}, info) => {
   await addFakeLogin(page);
-  await page.getByRole("checkbox", { name: partial }).check();
-  await page.getByRole("checkbox", { name: "E2E Roasters – Access removed" }).check();
-  await page.getByRole("button", { name: "Connect 2 accounts" }).click();
-  const status = page.getByRole("status").filter({ hasText: "accounts connected" });
-  await expect(status).toContainText("1 of 2 accounts connected.");
-  const results = page.getByRole("list", { name: "What happened" });
-  await expect(results.getByRole("listitem").filter({ hasText: partial })).toContainText(
-    "Connected",
-  );
-  await expect(results.getByRole("listitem").filter({ hasText: "Access removed" })).toContainText(
-    "won't let them read that account",
-  );
-  // Only the one that failed stays ticked, to try again; the one that connected now says so.
-  await expect(page.getByRole("checkbox", { name: "E2E Roasters – Access removed" })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: partial })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: partial })).toHaveAccessibleName(
-    /Already connected/,
-  );
-  await expectAccessible(page);
-  await screenshot(page, info, "connect-pick-partial");
+  const connect = page.getByRole("button", { name: "Connect accounts" });
+  await expect(connect).toBeDisabled();
+  await expect(connect).toHaveAccessibleDescription("Tick at least one account to connect.");
+  await expect(page.getByText("Tick at least one account to connect.")).toBeVisible();
+  await page.getByRole("checkbox", { name: picks(info.project.name).partial }).check();
+  const one = page.getByRole("button", { name: "Connect 1 account" });
+  await expect(one).toBeEnabled();
+  await expect(page.getByText("Tick at least one account to connect.")).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`an account that fails is named, and the rest still connect, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    const { partial, partialId } = picks(info.project.name);
+    await useTheme(page, theme);
+    await addFakeLogin(page);
+    await page.getByRole("checkbox", { name: partial }).check();
+    await page.getByRole("checkbox", { name: "E2E Roasters – Access removed" }).check();
+    await page.getByRole("button", { name: "Connect 2 accounts" }).click();
+    const status = page.getByRole("status").filter({ hasText: "accounts connected" });
+    await expect(status).toContainText("1 of 2 accounts connected.");
+    const results = page.getByRole("list", { name: "What happened" });
+    await expect(results.getByRole("listitem").filter({ hasText: partial })).toContainText(
+      "Connected",
+    );
+    await expect(results.getByRole("listitem").filter({ hasText: "Access removed" })).toContainText(
+      "won't let them read that account",
+    );
+    // Only the one that failed stays ticked, to try again; the one that connected now says so, and
+    // can't be ticked again or counted.
+    await expect(
+      page.getByRole("checkbox", { name: "E2E Roasters – Access removed" }),
+    ).toBeChecked();
+    const done = page.getByRole("checkbox", { name: partial });
+    await expect(done).toBeDisabled();
+    await expect(done).toHaveAccessibleName(/Connected.*Already connected with this login\./);
+    await expect(page.getByRole("button", { name: "Connect 1 account" })).toBeEnabled();
+    await page.getByRole("button", { name: "Tick all" }).click();
+    await expect(done).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Connect \d accounts$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Untick all" }).click();
+    await page.getByRole("checkbox", { name: "E2E Roasters – Access removed" }).check();
+    await expectAccessible(page);
+    await screenshot(page, info, `connect-pick-partial-${theme}`);
+    // The one that connected is a link away, marked New there.
+    await page.getByRole("link", { name: "See the new connection" }).click();
+    const card = page
+      .getByRole("list", { name: "Connections" })
+      .locator("> li")
+      .filter({ hasText: partial });
+    await expect(card.getByRole("heading", { level: 2, name: partial })).toBeFocused();
+    await expect(card.getByText("New", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
+    // Served by no other login, the account can still be ticked to add this login to it.
+    await unlinkFakeMetaConnection(partialId);
+    await page.goBack();
+    await page.reload();
+    const other = page.getByRole("checkbox", { name: partial });
+    await expect(other).toBeEnabled();
+    await expect(other).toHaveAccessibleName(/Connected.*Already connected\. Ticking it adds/);
+  });
+}
 
 test("an ID typed by hand is checked with the platform, then connected", async ({ page }, info) => {
   const { typed, typedName } = picks(info.project.name);

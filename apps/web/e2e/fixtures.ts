@@ -587,6 +587,21 @@ export async function deleteFakeMetaConnections(accounts: readonly string[]): Pr
   );
 }
 
+/** Unlinks every login from the demo brand's fake Meta connection, as if another login served it. */
+export async function unlinkFakeMetaConnection(account: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connection_logins cl using connections c
+         where cl.workspace_id = c.workspace_id and cl.connection_id = c.id
+           and c.workspace_id = $1 and c.brand_id = $2 and c.provider = 'meta-ads'
+           and c.external_account_id = $3`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, account],
+      )
+      .then(() => undefined),
+  );
+}
+
 export async function deleteFakeTikTokConnections(accounts: readonly string[]): Promise<void> {
   await inDemo((c) =>
     c

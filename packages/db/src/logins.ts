@@ -1,9 +1,9 @@
 // Logins and their links to connections (ADR 0010), through the RLS-scoped transaction. Run each
 // inside withWorkspace. The worker reads a connection's logins in priority order and records how
 // each login and link fared; adding and linking logins is what the UI will call.
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { connectionLogins, logins } from "./schema/connections.ts";
+import { connectionLogins, connections, logins } from "./schema/connections.ts";
 import {
   lockLoginCredentials,
   putCredentials,
@@ -169,6 +169,36 @@ export interface SavedLogin extends LoginSummary {
   updatedAt: string;
   /** How many connections it serves, in any brand of the workspace. */
   connections: number;
+}
+
+/**
+ * The brand's connections a login already serves: the accounts that ticking again with this login
+ * would change nothing on. Removed connections aren't counted.
+ */
+export async function loginBrandConnections(
+  tx: ScopedTx,
+  brandId: string,
+  loginId: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: connections.id })
+    .from(connectionLogins)
+    .innerJoin(
+      connections,
+      and(
+        eq(connections.workspaceId, connectionLogins.workspaceId),
+        eq(connections.id, connectionLogins.connectionId),
+      ),
+    )
+    .where(
+      and(
+        eq(connectionLogins.loginId, loginId),
+        eq(connections.brandId, brandId),
+        isNull(connections.removedAt),
+      ),
+    )
+    .orderBy(asc(connections.id));
+  return rows.map((r) => r.id);
 }
 
 /** The logins linked to a connection, in the order a sync tries them. */

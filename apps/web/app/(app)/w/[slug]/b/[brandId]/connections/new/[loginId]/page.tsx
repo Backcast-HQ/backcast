@@ -3,7 +3,7 @@ import {
   PermanentError,
   type DiscoveredAccounts,
 } from "@backcast/connectors-sdk";
-import { getBrand, getLogin, listBrandConnections } from "@backcast/db";
+import { getBrand, getLogin, listBrandConnections, loginBrandConnections } from "@backcast/db";
 import { Alert, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -41,11 +41,13 @@ export default async function PickAccountPage({
     if (!canManageConnections(role)) return null;
     const [brand, login] = await Promise.all([getBrand(tx, brandId), getLogin(tx, loginId)]);
     if (!brand || !login) return null;
-    return { brand, login, connections: await listBrandConnections(tx, brandId) };
+    // One query at a time: they share the transaction's connection.
+    const connections = await listBrandConnections(tx, brandId);
+    return { brand, login, connections, served: await loginBrandConnections(tx, brandId, loginId) };
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
-  const { brand, login, connections } = found;
+  const { brand, login, connections, served } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
@@ -87,14 +89,19 @@ export default async function PickAccountPage({
       error = failureMessage(e, setup.name);
     }
   }
-  const connected = new Set(
-    connections.filter((c) => c.provider === setup.id).map((c) => c.externalAccountId),
+  const mine = connections.filter((c) => c.provider === setup.id);
+  const connected = new Set(mine.map((c) => c.externalAccountId));
+  // Connected with this very login: ticking it again would change nothing.
+  const servedIds = new Set(served);
+  const withLogin = new Set(
+    mine.filter((c) => servedIds.has(c.id)).map((c) => c.externalAccountId),
   );
   const pickable = pickableAccounts(
     setup,
     discovered?.accounts ?? [],
     brand.reportingTimeZone,
     connected,
+    withLogin,
   );
   const offZone = pickable.some((a) => a.zoneNote !== null);
   const leftOut = discovered?.rejected.length ?? 0;
