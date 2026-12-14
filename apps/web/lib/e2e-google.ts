@@ -109,14 +109,17 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
 const network = guardedHttp();
 
 /**
- * The connect flow's HTTP, which connectors get as `ctx.http`: the fake in e2e runs, then the
- * guarded network, which only reaches public addresses. `send` is for tests.
+ * The connect flow's HTTP, which connectors get as `ctx.http`: the guarded network, which only
+ * reaches public addresses. In e2e runs, the fake here first, then the global fetch, which the
+ * other platforms' stand-ins (e2e/fake-*.mjs, loaded into `next dev`) patch. `send` and `standIns`
+ * are for tests.
  */
 export function connectHttp(
   env: Record<string, string | undefined> = process.env,
   send: Http = network,
+  standIns: Http = (request) => fetch(request),
 ): Http {
   if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") return send;
   // Never in production (above).
-  return async (request) => (await fakeGoogle(request)) ?? send(request);
+  return async (request) => (await fakeGoogle(request)) ?? standIns(request);
 }

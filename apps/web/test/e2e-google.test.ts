@@ -25,8 +25,13 @@ describe("connectHttp", () => {
   });
 
   it("answers Google's endpoints as a login per refresh token, and a fixture sheet", async () => {
+    const guarded = vi.fn(async () => new Response("guarded"));
     const network = vi.fn(async () => new Response("network"));
-    const http = connectHttp({ BACKCAST_E2E_FAKE_GOOGLE: "on", NODE_ENV: "development" }, network);
+    const http = connectHttp(
+      { BACKCAST_E2E_FAKE_GOOGLE: "on", NODE_ENV: "development" },
+      guarded,
+      network,
+    );
     const token = (await (
       await http(
         new Request("https://oauth2.googleapis.com/token", {
@@ -46,14 +51,16 @@ describe("connectHttp", () => {
     });
     const other = await http(new Request("https://sheets.googleapis.com/v4/spreadsheets/1Other"));
     expect(other.status).toBe(404);
+    // Anything else goes to the other platforms' stand-ins, which patch the global fetch.
     await http(new Request("https://example.com/"));
     expect(network).toHaveBeenCalledTimes(1);
+    expect(guarded).not.toHaveBeenCalled();
   });
 
   it("by default refuses private addresses, and never sends through the global fetch", async () => {
     const global = vi.fn(async () => new Response("wrapped"));
     vi.stubGlobal("fetch", global);
-    for (const env of [{}, { BACKCAST_E2E_FAKE_GOOGLE: "on", NODE_ENV: "development" }]) {
+    for (const env of [{}, { BACKCAST_E2E_FAKE_GOOGLE: "on", NODE_ENV: "production" }]) {
       for (const url of [
         "http://169.254.169.254/latest/meta-data/",
         "http://127.0.0.1:5432/",
