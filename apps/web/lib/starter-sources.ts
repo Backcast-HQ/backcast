@@ -11,8 +11,9 @@ import { providerName } from "./connections.ts";
  * Starter metrics for a brand with these providers in reports and these blends (their keys,
  * without `blend.`). A metric reads its sources as the bare key did: one is rewritten to that
  * source, several become a key each, and a total no one source answers (whole-store ROAS, cost
- * per order, cost per lead) is left out, for the brand is offered it as a blend instead. A
- * ready-made blend the team accepted stands for the metric it replaces.
+ * per order, cost per lead) is left out, for the brand is offered it as a blend instead. A metric
+ * the brand has no source of keeps its tile only where one source alone answers it. A ready-made
+ * blend the team accepted stands for the metric it replaces.
  */
 export function starterSources(
   providers: ReadonlySet<string>,
@@ -22,11 +23,15 @@ export function starterSources(
     keys: (metric) => {
       const ready = BLEND_TEMPLATES.find((t) => t.standsFor === metric);
       if (ready && blends.has(ready.blendKey)) return [`${BLEND_KEY_PREFIX}${ready.blendKey}`];
-      const read = bareKeyReads(metric, providers);
       const has = metricSources(metric) ?? [];
-      return read.length > 0 && read.every((p) => has.includes(p))
-        ? read.map((p) => `${metric}@${p}`)
-        : [];
+      const read = bareKeyReads(metric, providers);
+      if (read.length > 0) {
+        return read.every((p) => has.includes(p)) ? read.map((p) => `${metric}@${p}`) : [];
+      }
+      // A metric the brand has no source of yet, which only one source could ever answer
+      // (revenue from Shopify, leads from GA4), keeps its tile, saying it has no source yet.
+      const only = bareKeyReads(metric, new Set(has));
+      return only.length === 1 && only[0] !== undefined ? [`${metric}@${only[0]}`] : [];
     },
     name: providerName,
   };

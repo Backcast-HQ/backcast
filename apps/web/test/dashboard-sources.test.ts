@@ -129,12 +129,22 @@ describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
 
   it("is made from the brand's sources, and follows a source it gains while unedited", async () => {
     expect(await numbers(A, growing)).toEqual([
-      ["", ["revenue@shopify", "orders@shopify", "aov@shopify", "spend@meta-ads", "ctr@meta-ads"]],
+      [
+        "",
+        [
+          "revenue@shopify",
+          "orders@shopify",
+          "aov@shopify",
+          "sessions@ga4",
+          "spend@meta-ads",
+          "ctr@meta-ads",
+        ],
+      ],
     ]);
     // A second ad platform: spend and CTR become a tile each per platform, and nothing adds them.
     await addSource(A, growing, "google-ads");
     expect(await numbers(A, growing)).toEqual([
-      ["", ["revenue@shopify", "orders@shopify", "aov@shopify"]],
+      ["", ["revenue@shopify", "orders@shopify", "aov@shopify", "sessions@ga4"]],
       ["Google Ads", ["spend@google-ads", "ctr@google-ads"]],
       ["Meta Ads", ["spend@meta-ads", "ctr@meta-ads"]],
     ]);
@@ -173,7 +183,16 @@ describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
       await acceptBlendOffer(tx, spend?.id ?? "", user, checkBlend);
     });
     expect(await numbers(A, growing)).toEqual([
-      ["", ["revenue@shopify", "orders@shopify", "aov@shopify", "blend.total_ad_spend"]],
+      [
+        "",
+        [
+          "revenue@shopify",
+          "orders@shopify",
+          "aov@shopify",
+          "sessions@ga4",
+          "blend.total_ad_spend",
+        ],
+      ],
       ["Google Ads", ["ctr@google-ads"]],
       ["Meta Ads", ["ctr@meta-ads"]],
     ]);
@@ -210,7 +229,7 @@ describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
   it("reads another workspace's brand as its own, and none of this one's", async () => {
     expect(await load(B, growing)).toBeNull();
     expect(await numbers(B, other)).toEqual([
-      ["", ["revenue@shopify", "orders@shopify", "aov@shopify"]],
+      ["", ["revenue@shopify", "orders@shopify", "aov@shopify", "sessions@ga4"]],
       ["Google Ads", ["spend@google-ads", "ctr@google-ads"]],
       ["Meta Ads", ["spend@meta-ads", "ctr@meta-ads"]],
     ]);

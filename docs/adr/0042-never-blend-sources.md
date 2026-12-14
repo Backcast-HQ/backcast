@@ -505,9 +505,9 @@ Step 6 (reports, the Overview and the starters) settled these:
     rate): one source is rewritten to that source; several, each a source the metric has, become a
     key each; a total no one source answers (whole-store ROAS, cost per order, cost per lead, cost
     per new customer) is left out, as the brand is offered it as a blend. A metric the brand has no
-    source for is left out too, so a starter has no "No source yet" tiles, and a module left with
-    nothing is dropped. A brand with no sources yet gets a Dashboard of its targets only, until it
-    gains one.
+    source for keeps its "No source yet" tile only where one source alone could answer it (revenue
+    from Shopify, leads from GA4); one several platforms answer (spend) waits for the brand's own
+    sources. A module left with nothing is dropped.
 23. **A module per source.** Key numbers and tables (other than by platform) keep their one-source
     metrics together and move a metric with several sources into a module per source, titled with
     its name ("Google Ads", "Top campaigns · Google Ads", ids `<module>-<source>`): the per-source

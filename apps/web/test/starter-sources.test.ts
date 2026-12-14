@@ -19,16 +19,19 @@ describe("starterSources", () => {
     expect(keys("roas")).toEqual([]);
     expect(keys("cost_per_order")).toEqual([]);
     expect(keys("cost_per_lead")).toEqual([]);
-    // A source the brand doesn't have answers nothing.
-    expect(keys("search_clicks")).toEqual([]);
+    // A source the brand doesn't have: its tile says so, where one source alone answers it.
+    expect(keys("search_clicks")).toEqual(["search_clicks@gsc"]);
     expect(name("meta-ads")).toBe("Meta Ads");
   });
 
   it("never reads a platform's own claims for a store-wide total the brand has no store for", () => {
     const { keys } = starterSources(new Set(["meta-ads"]), new Set());
     expect(keys("roas")).toEqual([]);
-    expect(keys("revenue")).toEqual([]);
+    expect(keys("revenue")).toEqual(["revenue@shopify"]);
     expect(keys("spend")).toEqual(["spend@meta-ads"]);
+    // With no source at all, a total of several platforms has no tile to keep.
+    expect(starterSources(new Set(), new Set()).keys("spend")).toEqual([]);
+    expect(starterSources(new Set(), new Set()).keys("leads")).toEqual(["leads@ga4"]);
   });
 
   it("uses an accepted ready-made blend for the total it stands for", () => {
