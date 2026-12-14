@@ -447,3 +447,33 @@ gaps came up while building them:
 10. **Templates from the Fields page.** A brand can save a blend as a template and start from one,
     but templates can't yet be edited, archived or removed, since there's no workspace-level
     Fields page to hold them.
+
+Step 5 (ready-made blends and offers) settled these:
+
+11. **Built only from the sources a brand has.** The templates live in code
+    (`packages/semantic/src/blend-templates.ts`). Each reads the brand's sourced keys from its
+    connections in reports: total ad spend is `spend` on every source the catalog binds it on,
+    whole-store ROAS (MER) is `revenue@shopify` over that sum, and cost per order is that sum over
+    `orders@shopify`. A template is offered only when it would read more than one source, so total
+    ad spend waits for a second ad platform, while MER and cost per order are offered with one
+    (Shopify and Meta are two sources). Template keys (`total-ad-spend`, `mer`,
+    `cost-per-order`) follow the template key grammar of migration 0079; the blends they offer
+    are `blend.total_ad_spend`, `blend.mer` and `blend.cost_per_order`.
+12. **When offers are made.** A new brand has no sources, so "at brand setup" means as its sources
+    are set up: each time a connection is saved (`lib/connect.ts`) or put back in reports, in the
+    same transaction, with `origin: "setup"`. Offers are never made on a page view. Re-offers follow
+    `offerBlend`'s rules (an open offer takes the current parts, a declined one reopens only when
+    the brand gains a source it reads, an accepted one stays). A template isn't offered over a
+    blend of the brand's with the same key, archived ones included. Taking a source out of
+    reports doesn't withdraw or shrink an open offer; accepting it then keeps that part, which
+    reads as no data.
+13. **Migration offers are step 9's.** `offerReadyMadeBlends` takes `origin: "migration"`, but the
+    migration job, and the offers it builds from an old multi-source key with the old value
+    beside it (including cost per lead and cost per new customer, which have no template), run in
+    step 9, as the build order lists them. The demo load makes no offers.
+14. **An offer's value.** An offer shows each part's own value over the Fields page's 30 days, not
+    the blend's: only a stored blend has a value (item 9).
+15. **Operate-as sessions.** A session started with `write` (ADR 0030) may add, edit and archive a
+    brand's blends and accept or decline its offers, as it may change fields. Saving a blend as a
+    workspace template and copying one into a brand stay refused, as copying fields across brands
+    is.

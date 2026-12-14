@@ -67,8 +67,9 @@ export interface BlendView {
   value: string | null;
   parts: PartView[];
   archived: boolean;
-  /** The ready-made blend it was accepted from, if any. */
+  /** The ready-made blend it was accepted from, if any, and that template's name. */
   templateKey: string | null;
+  templateLabel: string | null;
   madeBy: string | null;
   madeAt: string;
   madeAtText: string;
@@ -78,6 +79,24 @@ export interface BlendView {
   /** Why its value may count something twice, or can't be worked out, in words. */
   notes: string[];
   changes: ChangeView[];
+}
+
+/**
+ * A ready-made blend Backcast offers the brand (ADR 0042, Decision 5): a suggestion, off until a
+ * person accepts it, shown with each part and the part's own value. The blend's value comes only
+ * once it's accepted, from the semantic layer, as every blend's does.
+ */
+export interface OfferView {
+  id: string;
+  key: string;
+  label: string;
+  direction: BlendDirection;
+  definition: BlendDefinition;
+  /** Each part with its value over the card's days. */
+  parts: PartView[];
+  /** ISO time, and as people read it. */
+  offeredAt: string;
+  offeredAtText: string;
 }
 
 /** A part's label: its option's, or the key itself for one the brand no longer offers. */

@@ -1,9 +1,12 @@
 import {
+  acceptOffer,
   addBlend,
   copyBlendTemplate,
+  declineOffer,
   editBlend,
   shareBlend,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
+import { BlendOffers } from "./blend-offers.tsx";
 import type { BlendsData } from "../../lib/blends-data.ts";
 import type { BlendView } from "../../lib/blends.ts";
 import { BlendCard } from "./blend-card.tsx";
@@ -32,7 +35,7 @@ export function BlendsSection({
   editable: boolean;
   target: { slug: string; brandId: string };
 }) {
-  const { blends, templates, options } = data;
+  const { blends, templates, options, offers } = data;
   const live = blends.filter((b) => !b.archived);
   const archived = blends.filter((b) => b.archived);
   const { slug, brandId } = target;
@@ -94,6 +97,15 @@ export function BlendsSection({
           </div>
         ) : null}
       </div>
+      <BlendOffers
+        offers={offers}
+        currency={currency}
+        locale={locale}
+        window={window}
+        editable={editable}
+        accept={acceptOffer.bind(null, slug, brandId)}
+        decline={declineOffer.bind(null, slug, brandId)}
+      />
       {live.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border-strong bg-surface px-5 py-6 text-center text-sm text-muted">
           {editable
