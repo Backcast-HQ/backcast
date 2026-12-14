@@ -38,6 +38,21 @@ export interface SyncRunnerDeps {
    * syncs aren't queued. Unset: none is. A throw counts as full access, and is logged.
    */
   readOnly?: ((workspace: { id: string; slug: string }) => Promise<boolean>) | undefined;
+  /**
+   * Records each run of a sync job (sync_runs), for a host's syncJobs. A failure to record is
+   * logged and never fails the sync. Unset: nothing is recorded.
+   */
+  runs?: SyncRunRecorder | undefined;
+}
+
+/** Where each run of a sync job is recorded: its start, then how it ended. */
+export interface SyncRunRecorder {
+  start: (run: { workspaceId: string; connectionId: string }) => Promise<string>;
+  finish: (run: {
+    workspaceId: string;
+    id: string;
+    state: "succeeded" | "failed";
+  }) => Promise<void>;
 }
 
 /** Times the dispatcher asks again for due connections after finding read-only workspaces. */
@@ -48,7 +63,7 @@ export async function startSyncs(deps: SyncRunnerDeps): Promise<void> {
   const { boss } = deps;
   await createSyncQueue(boss);
   await boss.createQueue(jobs.syncDispatch.name, { policy: "exclusive", expireInSeconds: 5 * 60 });
-  await workJob(boss, jobs.syncConnection, (payload, job) => deps.sync({ ...payload, ...job }), {
+  await workJob(boss, jobs.syncConnection, (payload, job) => recordedSync(deps, payload, job), {
     localConcurrency: PER_WORKER,
     groupConcurrency: PER_WORKSPACE,
   });
@@ -56,6 +71,44 @@ export async function startSyncs(deps: SyncRunnerDeps): Promise<void> {
     await dispatch(deps);
   });
   await boss.schedule(jobs.syncDispatch.name, DISPATCH_CRON);
+}
+
+/**
+ * Runs one sync job, recording the run as it starts and how it ended: failed when the sync throws
+ * (pg-boss then tries again, as a run of its own), succeeded otherwise.
+ */
+export async function recordedSync(
+  deps: Pick<SyncRunnerDeps, "sync" | "runs" | "log">,
+  payload: {
+    workspaceId: string;
+    connectionId: string;
+    from?: string | undefined;
+    to?: string | undefined;
+  },
+  job: { signal: AbortSignal },
+): Promise<void> {
+  const ids = { workspaceId: payload.workspaceId, connectionId: payload.connectionId };
+  let runId: string | undefined;
+  try {
+    runId = await deps.runs?.start(ids);
+  } catch (error) {
+    deps.log.warn("could not record a sync run's start", { ...ids, error });
+  }
+  const finish = async (state: "succeeded" | "failed") => {
+    if (!runId || !deps.runs) return;
+    try {
+      await deps.runs.finish({ workspaceId: ids.workspaceId, id: runId, state });
+    } catch (error) {
+      deps.log.warn("could not record a sync run's end", { ...ids, state, error });
+    }
+  };
+  try {
+    await deps.sync({ ...payload, ...job });
+  } catch (error) {
+    await finish("failed");
+    throw error;
+  }
+  await finish("succeeded");
 }
 
 /** Queues every connection that's due. Returns how many were queued. */
