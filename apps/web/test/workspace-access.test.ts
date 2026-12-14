@@ -83,6 +83,10 @@ describe("server actions in a read-only workspace", () => {
     expect(await action("acme", {}, form([["slug", "gone"]]))).toMatchObject({
       error: expect.stringContaining("scheduled for deletion"),
     });
+    // A Map posted where the form belongs is refused even with no host: it could name "gone".
+    expect(await action(new Map([["slug", "gone"]]) as never, {}, form([]))).toMatchObject({
+      error: expect.stringContaining("couldn't be checked"),
+    });
     const cancel = await wrap<[string, object, FormData]>({ allowLocked: () => true });
     expect(await cancel.action("gone", {}, form([]))).toEqual({ done: true });
   });

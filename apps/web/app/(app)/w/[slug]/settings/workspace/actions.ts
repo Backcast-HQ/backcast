@@ -21,6 +21,8 @@ import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.t
 
 export interface DeletionState {
   error?: string;
+  /** The owner's sign-in grew too old while the dialog was open: it offers to sign in again. */
+  signInAgain?: boolean;
 }
 
 const DeleteForm = z.object({ slug: z.string().min(1), confirm: z.string().max(200) });
@@ -47,7 +49,7 @@ export const scheduleDeletionAction = workspaceAction(
       return { error: `Type ${ctx.workspace.slug} exactly to confirm.` };
     }
     if (!(await signedInRecently())) {
-      return { error: "For your security, sign in again before deleting this workspace." };
+      return { signInAgain: true };
     }
     const running = await inWorkspace(ctx, async (tx, role) => {
       // Checked again inside the transaction: the role may have changed since the page loaded.
@@ -77,15 +79,19 @@ export const cancelDeletionAction = workspaceAction(
     const parsed = SlugForm.safeParse(Object.fromEntries(form));
     if (!parsed.success) return { error: "That couldn't be read. Reload the page." };
     const ctx = await requireWorkspace(parsed.data.slug);
-    const outcome = await inWorkspace(ctx, async (tx, role) => {
-      if (!canDeleteWorkspace(role)) return "forbidden" as const;
-      return (await cancelWorkspaceDeletion(tx, ctx.workspace.id)) ? "done" : "late";
-    });
+    const outcome = await inWorkspace(
+      ctx,
+      async (tx, role) => {
+        if (!canDeleteWorkspace(role)) return "forbidden" as const;
+        return (await cancelWorkspaceDeletion(tx, ctx.workspace.id)) ? "done" : "late";
+      },
+      { whileLocked: true },
+    );
     if (outcome === "forbidden") return { error: "Only an owner can cancel the deletion." };
     if (outcome === "late") {
       return { error: "It's too late to cancel: the deletion has started." };
     }
-    revalidatePath(workspacePath(ctx.workspace.slug), "layout");
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
     redirect(settingsPage(ctx.workspace.slug));
   },
   { allowReadOnly: () => true, allowLocked: () => true },

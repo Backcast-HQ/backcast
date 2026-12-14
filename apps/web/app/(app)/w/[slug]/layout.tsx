@@ -32,12 +32,16 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
     // The assistant's model, too, for the walkthrough's assistant step.
-    inWorkspace(ctx, async (tx) => ({
-      brands: await listBrands(tx),
-      aiModel: (await getAiSettings(tx, workspace.id))?.model ?? null,
-      // Scheduled for deletion (ADR 0039): every page shows that instead of itself.
-      deletion: workspace.deleteAfter ? await workspaceDeletion(tx, workspace.id) : null,
-    })),
+    inWorkspace(
+      ctx,
+      async (tx) => ({
+        brands: await listBrands(tx),
+        aiModel: (await getAiSettings(tx, workspace.id))?.model ?? null,
+        // Scheduled for deletion (ADR 0039): every page shows that instead of itself.
+        deletion: workspace.deleteAfter ? await workspaceDeletion(tx, workspace.id) : null,
+      }),
+      { whileLocked: true },
+    ),
     // Owners and admins hear about a newer release (issue #192); members never do.
     // Not in a session as a member: the install's updates are for its own owners and admins.
     operating

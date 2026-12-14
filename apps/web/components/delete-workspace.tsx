@@ -86,10 +86,17 @@ function ConfirmForm({
     }
   }, {});
   const ready = confirmsSlug(typed, slug);
+  // The 15 minutes ran out while the dialog was open: the same offer it opens with when they have.
+  if (state.signInAgain) return <SignInAgain slug={slug} onCancel={onCancel} />;
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="slug" value={slug} />
-      <Field id="delete-confirm" label={`Type ${slug} to confirm`} error={state.error}>
+      {state.error ? (
+        <Alert tone="danger" role="alert">
+          {state.error}
+        </Alert>
+      ) : null}
+      <Field id="delete-confirm" label={`Type ${slug} to confirm`}>
         <Input
           id="delete-confirm"
           name="confirm"
@@ -99,7 +106,6 @@ function ConfirmForm({
           autoCapitalize="none"
           spellCheck={false}
           aria-invalid={state.error ? true : undefined}
-          aria-describedby={state.error ? "delete-confirm-error" : undefined}
         />
       </Field>
       <ModalButtons onCancel={onCancel} busy={pending}>
