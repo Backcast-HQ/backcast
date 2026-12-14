@@ -1,10 +1,21 @@
 "use server";
 
 // Changes to a brand's blends (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS. Owners and
-// admins only, as with fields, checked in the transaction that makes the change. Nothing here
-// deletes a blend: archiving hides it from pickers and keeps whatever reads it working.
-import { sourcedMetricsEnabled } from "@backcast/core";
-import { BlendError, getBlend, getBrand, setBlendArchived, type ScopedTx } from "@backcast/db";
+// admins only, as with fields, checked in the transaction that makes the change. Every definition
+// is checked against the metric catalog by the semantic layer's `checkBlend`, which the db
+// helpers require, so nothing it refuses is stored. Nothing here deletes a blend: archiving hides
+// it from pickers and keeps whatever reads it working.
+import { BlendEdit, BlendInput, sourcedMetricsEnabled } from "@backcast/core";
+import {
+  BlendError,
+  createBlend,
+  getBlend,
+  getBrand,
+  setBlendArchived,
+  updateBlend,
+  type ScopedTx,
+} from "@backcast/db";
+import { checkBlend } from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -55,7 +66,49 @@ async function ownBlend(tx: ScopedTx, brandId: string, id: unknown) {
   return blend?.brandId === brandId ? blend : null;
 }
 
-const BAD_DRAFT = "That change can't be made as it is. Reload the page and try again.";
+const BAD_DRAFT = "That blend can't be saved as it is. Reload the page and try again.";
+
+/** Makes a blend for the brand from the editor's draft. A key the brand already has is refused. */
+export const addBlend = workspaceAction(
+  asError,
+  async function addBlend(
+    slug: string,
+    brandId: string,
+    draft: BlendInput,
+  ): Promise<BlendActionResult> {
+    const parsed = BlendInput.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    return changeBlends(slug, brandId, async (tx, who) => {
+      await createBlend(tx, { ...who, brandId, blend: parsed.data }, checkBlend);
+      return null;
+    });
+  },
+);
+
+/**
+ * Changes the brand's blend: its label, direction and parts. Its key stays, so the editor's draft
+ * may carry it, and it's ignored.
+ */
+export const editBlend = workspaceAction(
+  asError,
+  async function editBlend(
+    slug: string,
+    brandId: string,
+    blendId: string,
+    draft: BlendEdit & { key?: string },
+  ): Promise<BlendActionResult> {
+    const parsed = BlendEdit.safeParse(
+      typeof draft === "object" && draft !== null
+        ? { label: draft.label, direction: draft.direction, definition: draft.definition }
+        : draft,
+    );
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    return changeBlends(slug, brandId, async (tx, who) => {
+      if (!(await ownBlend(tx, brandId, blendId))) return GONE;
+      return (await updateBlend(tx, blendId, who.userId, parsed.data, checkBlend)) ? null : GONE;
+    });
+  },
+);
 
 /** Archives the brand's blend, or brings it back. Whatever reads it keeps working. */
 export const archiveBlend = workspaceAction(
@@ -70,6 +123,58 @@ export const archiveBlend = workspaceAction(
     return changeBlends(slug, brandId, async (tx, who) => {
       if (!(await ownBlend(tx, brandId, blendId))) return GONE;
       return (await setBlendArchived(tx, blendId, who.userId, archived)) ? null : GONE;
+    });
+  },
+);
+
+/**
+ * Saves a copy of the brand's blend as a workspace template, which every brand can copy. A part
+ * tied to this brand's sheet or file can't be in a template, and `checkBlend` says so.
+ */
+export const shareBlend = workspaceAction(
+  asError,
+  async function shareBlend(
+    slug: string,
+    brandId: string,
+    blendId: string,
+  ): Promise<BlendActionResult> {
+    return changeBlends(slug, brandId, async (tx, who) => {
+      const blend = await ownBlend(tx, brandId, blendId);
+      if (!blend) return GONE;
+      const { key, label, direction, definition } = blend;
+      await createBlend(
+        tx,
+        { ...who, brandId: null, blend: { key, label, direction, definition } },
+        checkBlend,
+      );
+      return null;
+    });
+  },
+);
+
+/** Copies a workspace template into the brand. The copy is the brand's own from then on. */
+export const copyBlendTemplate = workspaceAction(
+  asError,
+  async function copyBlendTemplate(
+    slug: string,
+    brandId: string,
+    templateId: string,
+  ): Promise<BlendActionResult> {
+    return changeBlends(slug, brandId, async (tx, who) => {
+      const template =
+        typeof templateId === "string" && UUID.test(templateId)
+          ? await getBlend(tx, templateId)
+          : null;
+      if (!template || template.brandId !== null || template.archivedAt !== null) {
+        return "That template is gone. Reload the page.";
+      }
+      const { key, label, direction, definition } = template;
+      await createBlend(
+        tx,
+        { ...who, brandId, blend: { key, label, direction, definition } },
+        checkBlend,
+      );
+      return null;
     });
   },
 );

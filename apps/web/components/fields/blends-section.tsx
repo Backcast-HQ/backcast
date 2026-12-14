@@ -1,11 +1,21 @@
+import {
+  addBlend,
+  copyBlendTemplate,
+  editBlend,
+  shareBlend,
+} from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
 import type { BlendsData } from "../../lib/blends-data.ts";
 import type { BlendView } from "../../lib/blends.ts";
 import { BlendCard } from "./blend-card.tsx";
+import { BlendEditor } from "./blend-editor.tsx";
+import { BlendShare } from "./blend-share.tsx";
+import { BlendTemplates } from "./blend-templates.tsx";
 
 /**
  * The Fields page's Blends (ADR 0042, Decision 4): the only way two sources' numbers become one,
  * and only as the team built it. Blends in use first, archived ones under a disclosure. Owners and
- * admins archive and restore them.
+ * admins add one, from scratch or from a workspace template, and edit, archive or save one as a
+ * template.
  */
 export function BlendsSection({
   data,
@@ -22,9 +32,10 @@ export function BlendsSection({
   editable: boolean;
   target: { slug: string; brandId: string };
 }) {
-  const { blends } = data;
+  const { blends, templates, options } = data;
   const live = blends.filter((b) => !b.archived);
   const archived = blends.filter((b) => b.archived);
+  const { slug, brandId } = target;
   const card = (blend: BlendView) => (
     <BlendCard
       key={blend.id}
@@ -34,23 +45,60 @@ export function BlendsSection({
       window={window}
       editable={editable}
       target={target}
+      actions={
+        blend.archived ? null : (
+          <>
+            <BlendEditor
+              blend={blend}
+              options={options}
+              save={editBlend.bind(null, slug, brandId, blend.id)}
+              trigger={{ label: "Edit", variant: "secondary" }}
+            />
+            <BlendShare
+              label={blend.label}
+              share={shareBlend.bind(null, slug, brandId, blend.id)}
+            />
+          </>
+        )
+      }
     />
   );
   return (
     <section id="blends" aria-labelledby="blends-title" className="flex scroll-mt-4 flex-col gap-4">
-      <div className="flex max-w-2xl flex-col gap-1">
-        <h2 id="blends-title" className="font-display text-lg font-bold">
-          Blends
-        </h2>
-        <p className="text-sm text-text-2">
-          Backcast never adds two sources together on its own. A blend is a total your team builds
-          from parts, such as spend on Google Ads and Meta Ads, and it always shows each part beside
-          the total.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex max-w-2xl flex-col gap-1">
+          <h2 id="blends-title" className="font-display text-lg font-bold">
+            Blends
+          </h2>
+          <p className="text-sm text-text-2">
+            Backcast never adds two sources together on its own. A blend is a total your team builds
+            from parts, such as spend on Google Ads and Meta Ads, and it always shows each part
+            beside the total.
+          </p>
+        </div>
+        {editable ? (
+          <div className="flex flex-wrap gap-2">
+            {templates.length > 0 ? (
+              <BlendTemplates
+                templates={templates}
+                taken={blends.map((b) => b.key)}
+                copy={copyBlendTemplate.bind(null, slug, brandId)}
+              />
+            ) : null}
+            <BlendEditor
+              blend={null}
+              options={options}
+              save={addBlend.bind(null, slug, brandId)}
+              trigger={{ label: "New blend", variant: "primary" }}
+            />
+          </div>
+        ) : null}
       </div>
       {live.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border-strong bg-surface px-5 py-6 text-center text-sm text-muted">
-          No blends yet.
+          {editable
+            ? "No blends yet. Add one to total sources your way."
+            : "No blends yet. Owners and admins can add them."}
         </p>
       ) : (
         <div className="flex flex-col gap-4">{live.map(card)}</div>
