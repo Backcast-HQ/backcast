@@ -11,18 +11,44 @@ limits. Every tool only reads: nothing an assistant does through it changes your
 
 With [workspace subdomains](./workspace-subdomains.mdx) on, use the shared host, as for the API.
 
-## Make a key
+## Turn on MCP
 
-The server takes the same API keys as the query API. Make one on the **API keys** tab of
-your workspace's **Settings** (see [Make a key](./query-the-api.mdx#make-a-key)), and choose what it reads:
+MCP is off until an owner or admin turns it on for the workspace. While it's off, `/mcp` turns
+every key of the workspace away, even one that works with the query API.
 
-- **All brands**, or one brand. A key for one brand sees only that brand, in every tool.
-- **Shared targets only** (the default), or **Internal too**. An assistant that writes for people
-  outside your team should use a key that sees shared targets only.
+1. Open **Settings**, then the **MCP** tab.
+2. Select **Turn on**, and choose what the assistant can read:
+   - **All brands**, or one brand. A key for one brand sees only that brand, in every tool.
+   - For all brands, **Shared targets only** (the default), or **Internal too**. An assistant that
+     writes for people outside your team should see shared targets only.
+3. Select **Turn on and make key**. Backcast makes a read-only API key for MCP, named **MCP**, and
+   shows it once, with the server URL and the setup for Claude Code, Cursor and Claude Desktop
+   filled in, each with a **Copy** button. Copy what you need before you select **Done**: the key
+   is never shown again, since only a hash of it is stored.
+
+The MCP tab then shows the server URL, what the key reads, and when it was last used.
+
+- **Make a new key** revokes the MCP key at once and shows a new one, once, that reads the same.
+  Use it if the key is lost or may have leaked, then update each client.
+- **Turn off** revokes the MCP key, and `/mcp` turns away every key of the workspace until it's on
+  again. Your other API keys keep working with the query API.
+
+The MCP key is also listed on the **API keys** tab, marked **MCP**. Make a new one or revoke it
+from the MCP tab.
+
+A workspace that had a live API key before the MCP tab existed starts with MCP on, so clients
+already connected keep working. It has no MCP key until you make one with **Make an MCP key**.
+
+### Use another API key
+
+While MCP is on, the server also takes any of the workspace's other API keys. To give a client its
+own key, make one on the **API keys** tab (see [Make a key](./query-the-api.mdx#make-a-key)) and
+use it in the setup below in place of the MCP key. Revoking it stops only that client.
 
 ## Connect a client
 
-The server speaks Streamable HTTP and needs the key as a header,
+The MCP tab gives each setup below with your server and key filled in. To write it yourself:
+the server speaks Streamable HTTP and needs the key as a header,
 `Authorization: Bearer bck_<key id>_<secret>`.
 
 In Claude Code:
@@ -82,8 +108,9 @@ Then add it to your client. In Claude Desktop's `claude_desktop_config.json`:
 `BACKCAST_URL` must use `https`, except for a host on your own machine. The bridge checks the key
 when it starts, and exits with a message if the host turns it away.
 
-Keep the key out of anything you share: whoever holds it reads what it reads. Revoking it on the
-API keys page stops it at once.
+Keep the key out of anything you share: whoever holds it reads what it reads. To stop a key at
+once, use **Make a new key** or **Turn off** on the MCP tab for the MCP key, or **Revoke** on the
+API keys tab for any other.
 
 ## Tools
 

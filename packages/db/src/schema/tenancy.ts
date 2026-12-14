@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion, 0081's MCP switch). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -41,6 +41,8 @@ export const workspaces = pgTable("workspaces", {
   deletionAnnouncedAt: timestamp("deletion_announced_at", { withTimezone: true }),
   /** When the purge started: from then on it can't be canceled. */
   deletionStartedAt: timestamp("deletion_started_at", { withTimezone: true }),
+  /** Whether /mcp answers this workspace's API keys (migration 0081). Off for new workspaces. */
+  mcpEnabled: boolean("mcp_enabled").notNull().default(false),
 });
 
 export const users = pgTable("users", {

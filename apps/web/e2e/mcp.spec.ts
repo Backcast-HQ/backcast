@@ -22,6 +22,13 @@ async function deleteKeys(project: string) {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteKeys(info.project.name);
+  // A workspace made after migration 0081 has MCP off; these specs use the demo's with any key.
+  // Never turned off here: e2e/mcp-settings.create.spec.ts does that in a workspace of its own.
+  await inDemo((c) =>
+    c
+      .query("update workspaces set mcp_enabled = true where id = $1", [DEMO_WORKSPACE_ID])
+      .then(() => undefined),
+  );
 });
 
 // Playwright reads fixtures from a destructured first argument, so it must be there, even empty.

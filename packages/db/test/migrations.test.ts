@@ -1482,6 +1482,79 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0081 turns MCP on for workspaces with a live key, off otherwise, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0081");
+    await migrateDown(c, before.at(-1) ?? null);
+    const [live, revoked, none, later] = ["1", "2", "3", "4"].map(
+      (n) => `00000000-0000-4000-8000-00000000081${n}`,
+    ) as [string, string, string, string];
+    const hash = "0".repeat(64);
+    for (const [ws, slug] of [
+      [live, "m0081-live"],
+      [revoked, "m0081-revoked"],
+      [none, "m0081-none"],
+    ] as const) {
+      await c.query("insert into workspaces (id, name, slug) values ($1, 'w', $2)", [ws, slug]);
+    }
+    await c.query(
+      `insert into api_keys (workspace_id, key_id, name, secret_hash, revoked_at) values
+         ($1, 'm0081live0000000', 'k', $3, null),
+         ($2, 'm0081revoked0000', 'k', $3, now()),
+         ($1, 'm0081old00000000', 'k', $3, now())`,
+      [live, revoked, hash],
+    );
+    expect(await migrateUp(c)).toContain("0081_mcp_switch");
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0081-later')", [
+      later,
+    ]);
+    const { rows: switches } = await c.query(
+      "select slug, mcp_enabled from workspaces where id = any($1) order by slug",
+      [[live, revoked, none, later]],
+    );
+    expect(switches).toEqual([
+      { slug: "m0081-later", mcp_enabled: false },
+      { slug: "m0081-live", mcp_enabled: true },
+      { slug: "m0081-none", mcp_enabled: false },
+      { slug: "m0081-revoked", mcp_enabled: false },
+    ]);
+    const { rows: purposes } = await c.query(
+      "select distinct purpose from api_keys where workspace_id = any($1)",
+      [[live, revoked]],
+    );
+    expect(purposes).toEqual([{ purpose: "api" }]);
+    // One live MCP key per workspace; revoked ones don't count.
+    const mcpKey = (id: string) =>
+      c.query(
+        `insert into api_keys (workspace_id, key_id, name, secret_hash, purpose)
+         values ($1, $2, 'MCP', $3, 'mcp')`,
+        [live, id, hash],
+      );
+    await mcpKey("m0081mcp00000001");
+    await expect(mcpKey("m0081mcp00000002")).rejects.toThrow(/api_keys_one_live_mcp/);
+    await c.query("update api_keys set revoked_at = now() where key_id = 'm0081mcp00000001'");
+    await mcpKey("m0081mcp00000002");
+    await expect(
+      c.query("update api_keys set purpose = 'other' where key_id = 'm0081mcp00000002'"),
+    ).rejects.toThrow(/api_keys_purpose/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where (table_name = 'workspaces' and column_name = 'mcp_enabled')
+          or (table_name = 'api_keys' and column_name = 'purpose')`,
+    );
+    expect(columns).toEqual([]);
+    const { rows: kept } = await c.query(
+      "select count(*)::int as n from api_keys where workspace_id = any($1)",
+      [[live, revoked]],
+    );
+    expect(kept).toEqual([{ n: 5 }]);
+    await c.query("delete from workspaces where id = any($1)", [[live, revoked, none, later]]);
+    await migrateUp(c);
+  });
+
   it("0073 adds each person's sign-up source, null for everyone already here, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
