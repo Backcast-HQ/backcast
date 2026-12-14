@@ -4,14 +4,16 @@ import {
   customType,
   integer,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -37,6 +39,11 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   /** When they closed the first-login walkthrough (migration 0055). Null: it opens by itself. */
   walkthroughSeenAt: timestamp("walkthrough_seen_at", { withTimezone: true }),
+  /**
+   * The first-touch UTM parameters on their sign-up page's URL (migration 0073), or null. Shown
+   * nowhere; a host reads it with signupSource.
+   */
+  signupSource: jsonb("signup_source").$type<SignupSource>(),
 });
 
 export const MEMBERSHIP_ROLES = ["owner", "admin", "member"] as const;

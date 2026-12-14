@@ -65,6 +65,32 @@ build time only. With the root moved, the server sits deeper in the output: at
 Without the variable, the build is the same as before it existed. A self-hosted install never needs
 it.
 
+## A brand's colors
+
+A brand's theme (its accent, the neutrals tinted to match, and its chart colors, light and dark) is
+derived from the one accent color its team picks. `@backcast/plugin-api` exports the same functions
+the core uses, so a plugin that draws a brand's colors (a branded export, say) gets exactly what
+the brand's pages show, without importing another core package:
+
+| Export               | What it does                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brandTheme(accent)` | The theme from a six-digit hex accent: `{ accent, light, dark }`, each a map of token to color. `null` for no theme: Spruce (the default) or anything not hex |
+| `themeCss(theme)`    | The theme as CSS custom properties, scoped to `:root:not(.dark)` and `:root.dark`. Throws on any value that isn't a color                                     |
+| `tileColors(theme)`  | A brand's letter tile, for when it has no logo: `{ light, dark }`, each `{ background, text }`. Takes `null` for the default                                  |
+| `THEME_TOKENS`       | The tokens a theme sets, without the leading `--` (`action`, `canvas`, `viz-1` and the rest)                                                                  |
+
+The types `BrandTheme`, `ThemeToken`, `ThemeTokens` and `Tile` come with them.
+
+```ts
+import { brandTheme, themeCss, tileColors } from "@backcast/plugin-api";
+
+const theme = brandTheme(brand.accentColor ?? ""); // null: use the default colors
+const css = theme ? themeCss(theme) : "";
+const tile = tileColors(theme).light; // { background, text }
+```
+
+Every color it gives meets the contrast checks in ADR 0029 in both modes, so don't adjust them.
+
 ## Host services
 
 A host service replaces one of the core's defaults. Every service is optional, and each may be set
@@ -448,7 +474,10 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
 - It needs https: over plain http it rejects, except on `localhost`, so the session's cookie never
   travels unencrypted. It also rejects when `BACKCAST_BASE_URL` isn't set. Either way nothing is
   recorded and your hook isn't called.
-- `operateAs` runs in the web app's process; in the worker it rejects.
+- `operateAs` works in the web app and in the worker alike, with the same checks and the same link:
+  the link's host comes from `BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`, so give the worker
+  the same values as the web app (the Docker Compose file does). In the worker, with `onOperateAs`
+  set, it also needs `DATABASE_SYSTEM_URL`.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.
@@ -482,21 +511,54 @@ workspace exists. The address is the one `BACKCAST_TRUSTED_PROXY_HOPS` lets the 
 none without it. The worker checks every minute for sessions that expired or whose link went
 unused, whether or not a plugin is installed, so the record says when each one ended.
 
-## Session check for a host's pages
+## Reading data as a host
 
-A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
-To learn who is signed in, those pages call Better Auth's session endpoint with the browser's
-cookie:
+A host can read some of what the core records straight from the database, connected as
+`backcast_system`, the role that sees every workspace. These helpers in `@backcast/db` are a
+contract: their names, arguments and results stay as they are, and a later release only adds to a
+result in ways that don't break a caller. Each takes `tx`, anything that can select: a Drizzle
+database or a transaction.
 
-```http
-GET /api/auth/get-session
-Cookie: <the session cookie>
+| Helper                                  | Returns                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `lastActive(tx, workspaceId)`           | `{ userId, lastActiveAt }[]`: each member and when they last used it                    |
+| `signupSource(tx, userId)`              | `{ utm_source?, utm_medium?, utm_campaign? }`, or `null`: where they came from          |
+| `syncJobs(tx, { workspaceId?, since })` | Each sync job queued, running or run: see [Sync jobs for a host](#sync-jobs-for-a-host) |
+
+Connected as `backcast_system`, a helper sees every workspace, so the `workspaceId` you pass is what
+keeps another workspace's rows out. Nothing else in the database is a contract: tables and columns
+may change in any release.
+
+### lastActive
+
+When each member last used the workspace: a signed-in page load, server action or API call,
+written at most once an hour per person. `null` means not since the core began recording it. API
+key calls and share-link views never count, since neither is a person.
+
+### signupSource
+
+Where a person's sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign`
+on the sign-up page's URL (`/sign-up?utm_source=newsletter`). Only those three keys are kept, each
+a non-empty string of at most 200 characters, and a key without a value is left out. It's `null`
+when the URL had none of them, for anyone who signed up before it was recorded, and for an unknown
+`userId`.
+
+A sign-up through Google or Microsoft carries it too: the sign-up page keeps the parameters in a
+short-lived cookie (`backcast_signup_source`, an hour) that comes back with the provider's
+redirect, and is cleared once the account is made. The first visit with parameters wins: a later
+one in the same browser doesn't replace them, and signing in again later changes nothing.
+
+The app shows it nowhere. You can also select the column yourself (`users.signup_source`, `jsonb`),
+but the helper is the contract.
+
+```ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { signupSource } from "@backcast/db";
+
+const db = drizzle(systemPool); // a pg.Pool connected as backcast_system
+const source = await signupSource(db, userId);
+// { utm_source: "newsletter", utm_campaign: "spring" }, or null
 ```
-
-Signed in, it answers `200` with JSON that has at least `user.id` and `user.email`, plus a
-`session` object. Signed out, it answers `200` with `null`. This endpoint is a contract: the core
-keeps it enabled and keeps those fields, and a test pins them. It reads the session only. It says
-nothing about workspaces, so check membership through the API or your own records.
 
 ## Sync jobs for a host
 
@@ -549,3 +611,19 @@ const ms = jobs
   );
 const minutes = ms / 60_000;
 ```
+
+## Session check for a host's pages
+
+A hosted deployment may serve pages of its own on the shared host (the one that serves sign-in).
+To learn who is signed in, those pages call Better Auth's session endpoint with the browser's
+cookie:
+
+```http
+GET /api/auth/get-session
+Cookie: <the session cookie>
+```
+
+Signed in, it answers `200` with JSON that has at least `user.id` and `user.email`, plus a
+`session` object. Signed out, it answers `200` with `null`. This endpoint is a contract: the core
+keeps it enabled and keeps those fields, and a test pins them. It reads the session only. It says
+nothing about workspaces, so check membership through the API or your own records.
