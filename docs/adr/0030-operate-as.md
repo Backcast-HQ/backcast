@@ -56,10 +56,11 @@ link is opened at once. A link not opened within its 2 minutes ends the session.
 `operateAs` and `endOperateAs` work in every process that offers `sessions`, the web app and the
 worker alike. The link's host comes from the environment alone (`BACKCAST_BASE_URL` and, with
 workspace subdomains, `BACKCAST_WORKSPACE_DOMAIN`, from `@backcast/core/hosts`) and the workspace's
-slug, which the start reads from the database; nothing about it depends on a request. Every check
-above holds in each process: https except on localhost, the hook before the link is returned, and
-the TTL. The worker also needs `DATABASE_SYSTEM_URL`, to end a session whose hook failed, and
-refuses before recording anything without it. (Until 2026-12-13 the worker refused `operateAs`,
+slug, which the start reads from the database; nothing about it depends on a request. Both run
+the one sequence above (`beginOperateAs` in `packages/db`), so every check holds in each process:
+https except on localhost, the member check, the hook before the link is returned, and the TTL.
+With a hook set, the worker also needs `DATABASE_SYSTEM_URL`, to end a session whose hook failed,
+and refuses before recording anything without it. (Until 2026-12-13 the worker refused `operateAs`,
 on the belief that only the web app knew the workspace's host.)
 
 ### Opening the link

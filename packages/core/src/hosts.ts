@@ -6,9 +6,9 @@
 type Env = Readonly<Record<string, string | undefined>>;
 
 export interface WorkspaceDomain {
-  /** The parent domain workspaces are served under, e.g. "backcasthq.com". */
+  /** The parent domain workspaces are served under, e.g. "example.com". */
   domain: string;
-  /** The shared host's URL (BACKCAST_BASE_URL), e.g. https://app.backcasthq.com. */
+  /** The shared host's URL (BACKCAST_BASE_URL), e.g. https://app.example.com. */
   shared: URL;
 }
 

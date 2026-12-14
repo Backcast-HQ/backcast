@@ -450,8 +450,8 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
   recorded and your hook isn't called.
 - `operateAs` works in the web app and in the worker alike, with the same checks and the same link:
   the link's host comes from `BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`, so give the worker
-  the same values as the web app (the Docker Compose file does). In the worker it also needs
-  `DATABASE_SYSTEM_URL`.
+  the same values as the web app (the Docker Compose file does). In the worker, with `onOperateAs`
+  set, it also needs `DATABASE_SYSTEM_URL`.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.

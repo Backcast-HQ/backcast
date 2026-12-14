@@ -190,6 +190,12 @@ describe("workerOperateAs", () => {
     expect(ended).toEqual([["s1", "hook_failed"]]);
   });
 
+  it("starts one without the system role when there's no hook to fail", async () => {
+    const d = { ...deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }), system: undefined };
+    const link = await workerOperateAs("mine", { ...d, hook: undefined }).operateAs(START);
+    expect(link.url).toMatch(/^https:\/\/backcast\.example\.com\/operate-as\//);
+  });
+
   it("ends only the plugin's own session", async () => {
     const d = deps({ BACKCAST_BASE_URL: "https://backcast.example.com" });
     expect(await workerOperateAs("mine", d).endOperateAs("s9")).toBe(true);
