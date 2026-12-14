@@ -216,6 +216,12 @@ export {
   type OperateAsStore,
   type StartedOperateAs,
 } from "./operate-as.ts";
+export {
+  beginOperateAs,
+  operateAsEvent,
+  OperateAsHookError,
+  type BeginOperateAsDeps,
+} from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,

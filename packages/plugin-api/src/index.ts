@@ -18,6 +18,16 @@ import type {
 export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
 
 /**
+ * A brand's theme, derived from its accent color (ADR 0029), so a plugin renders the same colors
+ * the core does without importing a core package. `brandTheme(accent)` gives the light and dark
+ * tokens, or null for no theme (anything not six-digit hex, and Spruce, Contour's own);
+ * `themeCss` turns a theme into custom properties; `tileColors` gives a brand's letter tile;
+ * `THEME_TOKENS` lists the tokens a theme sets.
+ */
+export { brandTheme, themeCss, tileColors, THEME_TOKENS } from "@backcast/branding";
+export type { BrandTheme, ThemeToken, ThemeTokens, Tile } from "@backcast/branding";
+
+/**
  * A session as a member, started or ended (ADR 0030): what the core tells the host's
  * `onOperateAs`. `endedAt` is null at the start.
  */
@@ -67,8 +77,8 @@ export interface OperateAsServices {
    * billing, deleting anything and the person's own settings are refused. `ttlMinutes` is 1 to
    * 30, default 30. Rejects with an error a person can read when the request fails its checks or
    * the user isn't a member of the workspace. With `onOperateAs` set, it's told of the start
-   * before the link is returned; if it fails, the session is ended and this rejects. Offered in
-   * the web app's process: in the worker it rejects.
+   * before the link is returned; if it fails, the session is ended and this rejects. Works in the
+   * web app and the worker alike: the link's host comes from the install's settings, not a request.
    */
   operateAs(request: OperateAsRequest): Promise<OperateAsLink>;
   /**

@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./email": "./src/email.ts",
     "./fields": "./src/fields.ts",
+    "./hosts": "./src/hosts.ts",
     "./query": "./src/query.ts",
     "./updates": "./src/updates.ts"
   },

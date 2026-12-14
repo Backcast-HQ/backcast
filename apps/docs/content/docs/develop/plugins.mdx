@@ -65,6 +65,32 @@ build time only. With the root moved, the server sits deeper in the output: at
 Without the variable, the build is the same as before it existed. A self-hosted install never needs
 it.
 
+## A brand's colors
+
+A brand's theme (its accent, the neutrals tinted to match, and its chart colors, light and dark) is
+derived from the one accent color its team picks. `@backcast/plugin-api` exports the same functions
+the core uses, so a plugin that draws a brand's colors (a branded export, say) gets exactly what
+the brand's pages show, without importing another core package:
+
+| Export               | What it does                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brandTheme(accent)` | The theme from a six-digit hex accent: `{ accent, light, dark }`, each a map of token to color. `null` for no theme: Spruce (the default) or anything not hex |
+| `themeCss(theme)`    | The theme as CSS custom properties, scoped to `:root:not(.dark)` and `:root.dark`. Throws on any value that isn't a color                                     |
+| `tileColors(theme)`  | A brand's letter tile, for when it has no logo: `{ light, dark }`, each `{ background, text }`. Takes `null` for the default                                  |
+| `THEME_TOKENS`       | The tokens a theme sets, without the leading `--` (`action`, `canvas`, `viz-1` and the rest)                                                                  |
+
+The types `BrandTheme`, `ThemeToken`, `ThemeTokens` and `Tile` come with them.
+
+```ts
+import { brandTheme, themeCss, tileColors } from "@backcast/plugin-api";
+
+const theme = brandTheme(brand.accentColor ?? ""); // null: use the default colors
+const css = theme ? themeCss(theme) : "";
+const tile = tileColors(theme).light; // { background, text }
+```
+
+Every color it gives meets the contrast checks in ADR 0029 in both modes, so don't adjust them.
+
 ## Host services
 
 A host service replaces one of the core's defaults. Every service is optional, and each may be set
@@ -448,7 +474,10 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
 - It needs https: over plain http it rejects, except on `localhost`, so the session's cookie never
   travels unencrypted. It also rejects when `BACKCAST_BASE_URL` isn't set. Either way nothing is
   recorded and your hook isn't called.
-- `operateAs` runs in the web app's process; in the worker it rejects.
+- `operateAs` works in the web app and in the worker alike, with the same checks and the same link:
+  the link's host comes from `BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`, so give the worker
+  the same values as the web app (the Docker Compose file does). In the worker, with `onOperateAs`
+  set, it also needs `DATABASE_SYSTEM_URL`.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.
