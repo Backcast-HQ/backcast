@@ -359,6 +359,38 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
 
+**Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
+aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
+ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each
+and its change log (`listBlendChanges`), which the query API never carries. Each blend's value and
+parts over the same 30 days as the fields come from `runQuery` with `blend.<key>`, as every reader
+gets them. Each is a `BlendCard` (`components/fields/blend-card.tsx`): the label with a **Blend**
+badge, the value, a table of the parts (under **Numerator** and **Denominator** for a ratio, **No
+data** for a part with none), the formula in words (`formulaText` in `lib/blends.ts`), made and last
+changed, an `attribution_overlap` note when the query raises one, and a **Change log** disclosure
+(`changeLines`). Owners and admins **Archive** and **Restore** (`archiveBlend` in
+`fields/blend-actions.ts`, which checks the flag, the role and the brand in the transaction).
+Nothing deletes a blend from the page: no report or target reads blends yet (ADR 0042, steps 6 and
+7), and archiving is always safe. Archived blends sit under an **Archived blends** disclosure.
+
+Owners and admins add a blend with **New blend** and change one with **Edit**, both the shared
+`Modal` (`BlendEditor`, `components/fields/blend-editor.tsx`): name and key (`keyFromLabel`, read
+only once saved), **Good news is**, **A sum** or **A ratio** (radios), then a fieldset per side
+with its parts, each with a remove button, and a `Select` of the parts it can still take,
+grouped by source, with **Add part**. The draft keeps both kinds' parts, so switching kind loses
+nothing until it's saved (`BlendDraft`, `draftDefinition`). A side offers only parts of its first
+part's unit (`pickable`), and a ratio picks its multiplier from none, 100 and 1,000. Problems
+(`blendDraftProblems`) show once Save is tried; the server checks again with `checkBlend`, and a
+`BlendError` shows in the dialog. **Save as template** on a card (`shareBlend`) saves a copy with
+no brand, which `checkBlend` refuses when a part is one brand's sheet. **From a template**, there
+when the workspace has templates, lists them (`BlendTemplates`) with **Add** for each, or says the
+brand has that key already; `copyBlendTemplate` makes the brand its own copy. No blend action is
+open to an operate-as session (ADR 0030).
+
+The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends per project, keyed
+`e2e_<project>_…`, and takes them and their templates out after: `docs/screenshots/blends-card-*`,
+`blends-editor-*` and `blends-templates-*`.
+
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
 hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Each added name is

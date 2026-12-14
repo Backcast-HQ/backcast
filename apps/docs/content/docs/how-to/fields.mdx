@@ -102,6 +102,62 @@ only some of its values with `filter`. Fields read campaigns, so they split spen
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
 
+## Blends (preview)
+
+Blends are part of metrics by source, which is still a preview: they show only on an install
+started with `BACKCAST_SOURCED_METRICS=on`.
+
+Backcast never adds two sources together on its own: Google Ads spend and Meta Ads spend are two
+numbers. A **blend** is the one way to make them one, a total your team builds and names, such as
+total ad spend. The **Blends** section of **Fields** lists the brand's blends. Each one shows:
+
+- its value over the last 30 complete days, with every part's own value beside it. For a ratio,
+  the parts are listed under **Numerator** and **Denominator**. A part with no data in those days
+  says **No data**, and the blend adds the parts that have data.
+- what it's made of, in words, such as `(Spend · Google Ads + Spend · Meta Ads) ÷ Orders · Shopify`.
+- who made it and when, and who last changed it and when.
+- its **Change log**: every change, newest first, with who made it. A blend applies what it's made
+  of now to every date, earlier ones included, so the log is the record of what it used to be.
+
+A blend that adds more than one ad platform's own conversions or attributed sales says so: each
+platform credits itself, so one sale can be counted more than once.
+
+### Build a blend
+
+Owners and admins choose **New blend**, or **Edit** on a blend.
+
+1. Give it a **Name**. The **Key** is made from it, and the API asks for the blend as
+   `blend.<key>`. It can't change once the blend is saved.
+2. Choose which way is good news under **Good news is**: up, down, or neither.
+3. Choose **A sum** or **A ratio**.
+   - A sum adds its **Parts**. Every part counts in the same unit, so once you add an amount (such
+     as Spend · Meta Ads), only amounts are offered.
+   - A ratio divides the sum of its **Numerator** parts by the sum of its **Denominator** parts,
+     then multiplies by what you choose under **Then multiply by**: nothing, 100 for a percentage,
+     or 1,000 for per thousand. It's a ratio of the totals over the period, never an average of
+     daily ratios.
+4. Under each side, pick a part in **add a part** and select **Add part**. Each part is one metric
+   from one source the brand has in reports, such as Spend · Google Ads, or a column of one
+   sheet or file. Remove a part with the **×** beside it.
+5. Select **Save blend**.
+
+Backcast checks the parts again when you save: a rate such as ROAS can't be a part (build it as a
+ratio of its parts instead), and a sheet's or file's columns, which have no currency, only add to
+counts. A change applies to every date and is kept in the change log.
+
+### Share a blend with every brand
+
+**Save as template** on a blend saves a copy as a workspace template. Any brand can then add it with
+**From a template**, beside **New blend**. The copy is that brand's own, which it can change
+without changing the template. A blend with a sheet's or file's column can't be a template, since
+the sheet belongs to one brand.
+
+### Archive a blend
+
+Owners and admins can **Archive** a blend. An archived blend moves under **Archived blends**, and
+whatever reads it keeps working; **Restore** brings it back. To ask for a blend in the API, see
+[Blends](./query-the-api.mdx#blends).
+
 ## Lead events
 
 A brand that counts leads also has a **Lead events** section at the bottom of **Fields**, where

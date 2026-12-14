@@ -351,6 +351,12 @@ jobs:
           }
           healthy
           curl -fsS http://localhost:3100/api/health
+          # The script says what it did on first start, then that it's ready, as the docs show.
+          wait_log "backcast: ready (dev). Open http://localhost:3000 and create the first account." 30 "$SECONDS"
+          logs=$(docker logs quickstart 2>&1)
+          grep -q "backcast: generated database passwords" <<< "$logs"
+          grep -q "backcast: created the database" <<< "$logs"
+          grep -qE "backcast: applied [0-9]+ database migrations" <<< "$logs"
           grep -q "job runner started" <<< "$(docker logs quickstart 2>&1)"
           # The demo workspace loads on first boot. Five minutes is this runner's budget, to catch a
           # load that has grown slow; the job itself is kept alive by a heartbeat and only expires
@@ -371,7 +377,13 @@ jobs:
           restarted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           docker restart quickstart
           healthy
-          grep -q "up: nothing to do" <<< "$(docker logs --since "$restarted" quickstart 2>&1)"
+          wait_log "backcast: ready (dev). Open http://localhost:3000" 30 "$SECONDS" "$restarted"
+          logs=$(docker logs --since "$restarted" quickstart 2>&1)
+          grep -q "backcast: the database is up to date" <<< "$logs"
+          if grep -qE "backcast: (generated|created)" <<< "$logs"; then
+            echo "::error::A restart repeated the first-start steps."
+            exit 1
+          fi
           # Loaded once: a restart doesn't load it again.
           wait_log "demo workspace already loaded" 30 "$SECONDS" "$restarted"
       - name: Quick start logs on failure
