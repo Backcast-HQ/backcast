@@ -1,6 +1,6 @@
 # 0041. Restate a record stream against its live ids
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Amends: [0002](0002-warehouse.md) (a group-restated stream can also delete the groups the
   platform no longer has) and [0022](0022-organic-local-merchant-crm-seo-facts.md) ("Amended at
   build" item 4: HubSpot deals are reconciled weekly against HubSpot's live deal ids).
@@ -106,16 +106,21 @@ The runner never holds the whole set. It reads the iterable, buffers up to 5,000
 batch to the destination, which stages it in the database, one short transaction per batch.
 
 - **`raw.live_id_listings`**: `id`, `workspace_id`, `connection_id`, `stream`, `started_at`
-  (`now()` in the database when the listing begins). Foreign key to the connection, cascading.
+  (`now()` in the database when the listing begins), `held_reason` (null unless its pass was
+  held), `released_by` (a user, set null when they go) and `released_at` (see "Releasing a hold").
+  Foreign key to the connection, cascading.
 - **`raw.live_ids`**: `workspace_id`, `listing_id`, `id text` (1 to 1,000 bytes), primary key
   (`listing_id`, `id`), cascading from its listing. Inserts are `on conflict do nothing`, since
   pagination can repeat an id. The table is `unlogged`: it's scratch, cheap to write, and a crash
   that empties it also killed the listing it belonged to.
 - Both carry `workspace_id` with RLS on (`workspace_isolation` plus `system_all`, ADR 0001 and
   0018), like every other table. Only `packages/warehouse` writes them.
-- A listing that finishes or fails deletes its staged rows. The daily sweep (the one that already
-  deletes old query logs and sync runs) deletes listings older than a day, which a dead worker left
-  behind.
+- A listing that fails, or whose pass deletes, deletes its staged rows. A **held** listing keeps
+  them, so a person can release it, until it's released, replaced by the stream's next listing, or
+  7 days old. The daily sweep (the one that already deletes old query logs and sync runs) deletes
+  unfinished listings older than a day, which a dead worker left behind, and held ones older than
+  7 days. A held listing's row stays as the record of its release until the next listing replaces
+  it.
 
 The new `Destination` methods, used only for streams with `liveIds`:
 
@@ -124,8 +129,11 @@ The new `Destination` methods, used only for streams with `liveIds`:
 beginLiveIds(connectionId: string, stream: string): Promise<string>;
 /** Stages a batch of listed ids. */
 stageLiveIds(listingId: string, ids: readonly string[]): Promise<void>;
-/** Compares the finished listing with what's held and deletes the missing groups, or holds. */
-reconcileLiveIds(listingId: string): Promise<LiveIdsOutcome>;
+/**
+ * Compares the finished listing with what's held and deletes the missing groups, or holds.
+ * `holdLifted` only for a released listing (see "Releasing a hold").
+ */
+reconcileLiveIds(listingId: string, opts?: { holdLifted?: boolean }): Promise<LiveIdsOutcome>;
 /** Drops a listing that didn't finish. Deletes nothing else. */
 abandonLiveIds(listingId: string): Promise<void>;
 ```
@@ -152,7 +160,7 @@ stream's group table (the order loads take them in, so no deadlock):
 4. **Delete** the missing groups' rows from `raw.records` and from the wh table, on every date,
    ignoring retention floors: deleting can't bring back a month retention dropped. Batches of 1,000
    groups, as group loads do, in the same transaction.
-5. Delete the listing's staged rows, and return `{ listed, held, deleted }` or
+5. Delete the listing's staged rows (a held listing keeps them), and return `{ listed, held, deleted }` or
    `{ held: reason, listed, heldGroups, missing }`.
 
 No step reads or writes another workspace: every statement runs under RLS with the workspace set,
@@ -187,9 +195,34 @@ A held pass:
 - is logged as a warning with the counts, and shown on the connection's Health page beside the
   stream: "HubSpot no longer lists 1,240 of 9,800 deals Backcast holds. Nothing was removed."
 
-No one can release a hold in this ADR (see open questions). The likely real case is a connection
-resumed after months, whose portal was cleaned up meanwhile. Its pass is held until the numbers
-come back under the limit or a maintainer decides how a person overrides it.
+The likely real case is a connection resumed after months, whose portal was cleaned up meanwhile.
+Its pass stays held until the numbers come back under the limit, or a person releases it.
+
+### Releasing a hold
+
+An owner or admin can release a held pass from the connection's Health page: **Accept these
+deletions**, beside the held message, with the counts it would delete.
+
+- The server action refuses members, a session as a member (ADR 0030), a read-only workspace
+  (ADR 0017) and a locked one (ADR 0039). It also refuses when the held listing started more than
+  **7 days** ago: the page then says the next weekly listing will be used, and offers nothing to
+  release until that listing is held in turn.
+- It records `released_by` and `released_at` on the listing and queues the connection's sync. It
+  deletes nothing itself: warehouse writes stay in the worker, serialized per connection.
+- At the start of that sync, before any read, the worker checks again that the listing is held,
+  released, not yet run and at most 7 days old, then calls
+  `reconcileLiveIds(listingId, { holdLifted: true })` **once**. That runs the comparison above on
+  the same staged ids, with the guard skipped. Everything else stands: only groups the stream
+  still holds, and none whose raw row landed after the listing started, so a deal changed since
+  (and so still live) is never deleted. Its staged rows are then deleted, and `live_ids_held` is
+  cleared.
+- If the listing is past 7 days by then, or already replaced, the worker does nothing with it and
+  logs why. The next weekly listing is compared as usual, under the hold.
+- A release is logged at info with the workspace, connection, listing, user and counts; never the
+  ids.
+
+Seven days because a release is a person's judgment about counts they saw. A week later the
+platform has moved on, and the next listing is due anyway.
 
 ### HubSpot deals, the first user
 
@@ -207,7 +240,8 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
 > Backcast also checks the deals HubSpot still has and removes any it no longer has, which catches
 > deals deleted permanently or while syncing was off. A deal deleted that way can stay for up to a
 > week. If the check would remove more than a tenth of the connection's deals, it removes none and
-> the connection's Health page says so.
+> the connection's Health page says so. An owner or admin can accept those deletions there within
+> a week.
 
 ## Consequences
 
@@ -218,26 +252,33 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
   warehouse, the worker's wrapper and the SDK's in-memory test destination implement.
 - Changing the connector SDK and the warehouse schemas changes shared contracts, so a maintainer
   must accept this ADR before anything is built.
-- Building it needs one migration, numbered by the maintainer: the two staging tables with RLS,
-  and three columns on `sync_state`, with up and down tests.
+- Building it needs one migration, numbered by the maintainer: the two staging tables with RLS
+  (the listing row carrying who released it and when), and three columns on `sync_state`, with up
+  and down tests.
+- A held pass can be released by an owner or admin, which keeps its staged ids for up to 7 days
+  and adds one server action, one button on the Health page and one check at the start of a sync.
+  A release deletes records on a person's say-so, so it is recorded and logged, and it is refused
+  when the listing behind it is stale.
 - Tests it needs: unit tests for `liveIdsDue` and `checkLiveIds`; runner tests that an error, a bad
   id or an abort mid-listing deletes nothing and a held pass deletes nothing; warehouse tests on a
   real database that a group landed after the listing began survives, that a wh-only deal (raw
   past its limit) is deleted when missing, and that raw and wh go together; **tenant isolation
   tests** that a listing staged in workspace A is invisible in B, that reconciling in A with B's
   connection id deletes nothing, and that B's raw and wh rows survive A's pass; HubSpot contract
-  tests against a recording; and a sweep test for abandoned listings.
+  tests against a recording; a sweep test for abandoned and stale held listings; and **release
+  tests**: an owner or admin's release runs the held reconcile once with the hold lifted and
+  records who and when, a second sync doesn't run it again, members and a session as a member
+  are refused, a listing older than 7 days is refused at the action and again in the worker, a
+  group landed after the listing started survives a release, and a release in workspace A can't
+  name B's listing.
 - A weekly HubSpot run costs about one call per 100 deals more. A portal near a million deals won't
   finish inside one job, so its listing is abandoned every week and logged; the pass does nothing
   for it until listings can resume (open questions).
 - A deal deleted permanently, or while syncing was off, can still count for up to a week, and
-  longer if its pass is held.
+  longer if its pass is held and no one releases it.
 
 ## Open questions
 
-- **Releasing a hold.** Should an owner or admin be able to accept a held pass from the Health page
-  ("Remove these 1,240 deals"), which would run the next pass with the guard off? Or should a held
-  pass raise a connection alert email after two weeks in a row? This ADR does neither.
 - **Very large streams.** Should a listing resume across jobs (a cursor the connector returns, the
   staged ids kept between runs) so a portal with millions of deals can finish? It adds state the
   SDK doesn't have today; nothing needs it yet.
