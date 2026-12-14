@@ -159,8 +159,9 @@ wrapped keys with the rows; the self-host docs say so.
 
 ### Schema (migration 0075)
 
-- `workspaces` gains `deletion_requested_at`, `deletion_requested_by` (a user, set null when they
-  go), `delete_after` and `deletion_announced_at`. Requested and after are both set or both null.
+- `workspaces` gains `deletion_requested_at`, `deletion_origin`, `deletion_requested_by` (a user,
+  set null when they go), `delete_after`, `deletion_announced_at` and `deletion_started_at`. The
+  purge sets the last under the row lock when it shreds the keys; from then on no cancel wins. Requested and after are both set or both null.
   The app role can set and clear them through the owner action, as it updates workspaces today.
 - `workspace_deletions` (the tombstone): `workspace_id` primary key with no foreign key, `origin`
   (`owner` or `host`), `requested_at`, `started_at`, `purged_at`. RLS on, a `system_all` policy
