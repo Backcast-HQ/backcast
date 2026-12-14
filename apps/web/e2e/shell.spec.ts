@@ -68,6 +68,33 @@ test("the theme toggle switches and remembers", async ({ page }, info) => {
 // The demo brand's Efforts page: hundreds of efforts, many screens long.
 const LONG = "/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002/efforts";
 
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  // With a brand open the menu has the brand's pages too, taller than the sidebar on a laptop
+  // screen: the card must keep the workspace's name, not shrink it away.
+  test(`the workspace card shows only the workspace's name with a brand open, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto("/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002");
+    await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible();
+    const menu = await appMenu(page);
+    // "(switch workspace)" when a create spec has made another, "(workspace list)" otherwise.
+    const card = menu.getByRole("link", { name: /^Demo \((switch workspace|workspace list)\)$/ });
+    // No "Workspace" label: the initials, the name and the link's sr-only words.
+    await expect(card).toHaveText(/^DEDemo\(/);
+    const name = card.locator("[title]");
+    await expect(name).toHaveAttribute("title", "Demo");
+    await expect(name).toBeVisible();
+    const { height, lineHeight } = await name.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    }));
+    expect(height).toBeGreaterThanOrEqual(lineHeight - 1);
+    await expectAccessible(page);
+    await screenshot(page, info, `workspace-card-brand-${theme}`, { fullPage: false });
+  });
+}
+
 const bottom = (box: { y: number; height: number } | null) => (box ? box.y + box.height : 0);
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
