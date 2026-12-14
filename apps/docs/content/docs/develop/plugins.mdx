@@ -495,6 +495,7 @@ definePlugin({
   start: (core) => {
     const support = core.support;
     if (!support) return; // a core older than support actions
+    // Resolves to { outcome, invitationId }: keep invitationId, the one to resend next time.
     staffTools.onResendInvitation(({ workspaceId, invitationId }) =>
       support.resendInvitation(workspaceId, invitationId),
     );
@@ -506,23 +507,30 @@ definePlugin({
 - `support.resendVerification(userId)` mails a fresh link to confirm the address of an account
   that hasn't yet, the same email signing in sends. Earlier links keep working until they expire.
 - `support.resendInvitation(workspaceId, invitationId)` mails an open invitation again, the same
-  email inviting sends, with a new link that works for seven days. The earlier link stops working.
-  It also works for an invitation that expired without being revoked.
+  email inviting sends. Like inviting the address again, it replaces the invitation with a new one
+  (a new id, the same address, role and inviter) whose link works for seven days, and the earlier
+  link stops working, even if the send then fails. It resolves to `{ outcome, invitationId }`:
+  `invitationId` is the invitation to name next time, the new one once it's replaced (always after
+  `"sent"`), otherwise the one you gave, and `null` with `"not_needed"`. It also works for an
+  invitation that expired without being revoked. Once the address has joined the workspace,
+  there's nothing to send.
 
 Each sends within the same hourly limits as the app's own email: a verification email five times
 per address and 200 times for the install (`BACKCAST_VERIFICATION_EMAILS_PER_HOUR`), counted by
 your `rateLimiter` if you set one; an invitation email 20 times per workspace and 100 times for the
-install (`BACKCAST_INVITE_EMAILS_PER_HOUR`). Each resolves to one of:
+install (`BACKCAST_INVITE_EMAILS_PER_HOUR`). Every resend counts, of the same invitation too. The
+outcome is one of:
 
-| Answer         | When                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------- |
-| `"sent"`       | The email went                                                                                           |
-| `"limited"`    | An hourly limit was reached: nothing was sent, and the invitation's link is unchanged                    |
-| `"failed"`     | Sending failed. It's logged, without the link                                                            |
-| `"not_needed"` | No account by that id waiting to confirm its address, or no open invitation by that id in that workspace |
-| `"off"`        | The install doesn't send it: email isn't set up, or sign-up doesn't confirm addresses                    |
+| Answer         | When                                                                                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"sent"`       | The email went                                                                                                                                                                          |
+| `"limited"`    | An hourly limit was reached: nothing was sent, and the invitation's link is unchanged                                                                                                   |
+| `"failed"`     | Sending failed, or something else did (the database). Logged without the link. If an invitation was replaced first, its earlier link has stopped working: resend the new `invitationId` |
+| `"not_needed"` | No account by that id waiting to confirm its address, or no open invitation by that id in that workspace (or its address has joined)                                                    |
+| `"off"`        | The install doesn't send it: email isn't set up, or sign-up doesn't confirm addresses                                                                                                   |
 
-Both run in the web app's process; in the worker they reject.
+Neither rejects in the web app: anything unexpected answers `"failed"`. Both run in the web
+app's process; in the worker they reject.
 
 ## Session check for a host's pages
 

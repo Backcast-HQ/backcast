@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const sent: EmailMessage[] = [];
 let failSend: Error | null = null;
 let emailOn = true;
+let failDb: Error | null = null;
 
 vi.mock("server-only", () => ({}));
 vi.mock("@backcast/plugins", () => ({ plugins: [] }));
@@ -95,12 +96,25 @@ vi.mock("@backcast/db", async (importActual) => {
     },
     invitationsSince: async (tx: unknown) =>
       invites.filter((i) => i.workspaceId === (tx as { id: string }).id && i.emailedAt).length,
+    // As the database does: the old one revoked, a new one in its place, counted as emailed.
     reissueInvitation: async (tx: unknown, id: string, now: Date) => {
+      if (failDb) throw failDb;
       const found = mine(tx, id);
       if (!found) return null;
-      found.token = `new-${found.token}`;
-      found.emailedAt = now;
-      return { token: found.token, expiresAt: new Date(now.getTime() + 7 * 86_400_000) };
+      found.open = false;
+      const fresh = {
+        ...found,
+        id: `${found.id.slice(0, -4)}9${String(invites.length).padStart(3, "0")}`,
+        token: `new-${found.token}`,
+        emailedAt: now,
+        open: true,
+      };
+      invites.push(fresh);
+      return {
+        id: fresh.id,
+        token: fresh.token,
+        expiresAt: new Date(now.getTime() + 7 * 86_400_000),
+      };
     },
     setInvitationEmailed: async (_tx: unknown, id: string, at: { at: Date } | null) => {
       const found = invites.find((i) => i.id === id);
@@ -112,6 +126,25 @@ vi.mock("@backcast/db", async (importActual) => {
 const WS = "11111111-1111-4111-8111-111111111111";
 const OTHER_WS = "22222222-2222-4222-8222-222222222222";
 const uuid = (n: number) => `33333333-3333-4333-8333-${String(n).padStart(12, "0")}`;
+
+/** Everything logged while `run` runs: the logger writes JSON lines to stdout. */
+async function logged(run: () => Promise<unknown>): Promise<string> {
+  const lines: string[] = [];
+  const write = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    lines.push(String(chunk));
+    return true;
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation((...args) => {
+    lines.push(args.map(String).join(" "));
+  });
+  try {
+    await run();
+  } finally {
+    write.mockRestore();
+    warn.mockRestore();
+  }
+  return lines.join("\n");
+}
 
 async function support() {
   return import("../lib/support-services.ts");
@@ -135,6 +168,7 @@ beforeEach(() => {
   sent.length = 0;
   failSend = null;
   emailOn = true;
+  failDb = null;
   unverified.clear();
   invites.length = 0;
   otherWorkspacesEmailed = 0;
@@ -183,17 +217,20 @@ describe("resendVerification", () => {
 
   it("answers failed, logging only the error's class, when sending fails", async () => {
     unverified.set(uuid(1), "wait@example.com");
-    failSend = Object.assign(new Error("smtp said no, with the link in it"), { code: "EAUTH" });
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      expect(await (await support()).resendVerification(uuid(1))).toBe("failed");
-      const output = JSON.stringify([...warned.mock.calls, ...logged.mock.calls]);
-      expect(output).not.toContain("t-");
-    } finally {
-      warned.mockRestore();
-      logged.mockRestore();
-    }
+    failSend = Object.assign(
+      new Error(`smtp refused https://b.example.com/api/auth/verify-email?token=t-${uuid(1)}`),
+      {
+        code: "EAUTH",
+      },
+    );
+    let result: unknown;
+    const output = await logged(async () => {
+      result = await (await support()).resendVerification(uuid(1));
+    });
+    expect(result).toBe("failed");
+    expect(output).toContain("verification email failed");
+    expect(output).not.toContain(`t-${uuid(1)}`);
+    expect(output).not.toContain("wait@example.com");
   });
 });
 
@@ -213,19 +250,24 @@ describe("resendInvitation", () => {
 
   it("mails the invitation email inviting sends, with a new link on the install's host", async () => {
     const i = invite(1);
-    expect(await (await support()).resendInvitation(WS, i.id)).toBe("sent");
+    const result = await (await support()).resendInvitation(WS, i.id);
+    // Replaced by a new invitation, whose id comes back to name next time.
+    expect(result).toEqual({ outcome: "sent", invitationId: invites.at(-1)?.id });
+    expect(result.invitationId).not.toBe(i.id);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.to).toBe("i1@example.com");
     expect(sent[0]?.subject).toBe("Olive invited you to Acme on Backcast");
     expect(sent[0]?.text).toContain("https://b.example.com/invite/new-tok1");
-    expect(i.emailedAt).not.toBeNull();
+    // Replaced by a new invitation, counted as emailed.
+    expect(i.open).toBe(false);
+    expect(invites.at(-1)?.emailedAt).not.toBeNull();
   });
 
   it("puts the link on the workspace's own host with workspace subdomains", async () => {
     vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
     vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
     const i = invite(1);
-    expect(await (await support()).resendInvitation(WS, i.id)).toBe("sent");
+    expect((await (await support()).resendInvitation(WS, i.id)).outcome).toBe("sent");
     expect(sent[0]?.text).toContain("https://acme.example.com/invite/new-tok1");
   });
 
@@ -233,7 +275,10 @@ describe("resendInvitation", () => {
     const hourAgo = new Date(Date.now() - 30 * 60_000);
     for (let n = 1; n <= 20; n++) invite(n, WS, hourAgo);
     const last = invite(21);
-    expect(await (await support()).resendInvitation(WS, last.id)).toBe("limited");
+    expect(await (await support()).resendInvitation(WS, last.id)).toEqual({
+      outcome: "limited",
+      invitationId: last.id,
+    });
     expect(last).toMatchObject({ token: "tok21", emailedAt: null });
     expect(sent).toEqual([]);
   });
@@ -242,7 +287,7 @@ describe("resendInvitation", () => {
     vi.stubEnv("BACKCAST_INVITE_EMAILS_PER_HOUR", "3");
     otherWorkspacesEmailed = 3;
     const i = invite(1);
-    expect(await (await support()).resendInvitation(WS, i.id)).toBe("limited");
+    expect((await (await support()).resendInvitation(WS, i.id)).outcome).toBe("limited");
     expect(i.token).toBe("tok1");
     expect(sent).toEqual([]);
   });
@@ -252,10 +297,19 @@ describe("resendInvitation", () => {
     const closed = invite(2);
     closed.open = false;
     const { resendInvitation } = await support();
-    expect(await resendInvitation(WS, elsewhere.id)).toBe("not_needed");
-    expect(await resendInvitation(WS, closed.id)).toBe("not_needed");
-    expect(await resendInvitation(WS, uuid(99))).toBe("not_needed");
-    expect(await resendInvitation("not-an-id", elsewhere.id)).toBe("not_needed");
+    expect(await resendInvitation(WS, elsewhere.id)).toEqual({
+      outcome: "not_needed",
+      invitationId: null,
+    });
+    expect(await resendInvitation(WS, closed.id)).toEqual({
+      outcome: "not_needed",
+      invitationId: null,
+    });
+    expect(await resendInvitation(WS, uuid(99))).toEqual({
+      outcome: "not_needed",
+      invitationId: null,
+    });
+    expect((await resendInvitation("not-an-id", elsewhere.id)).outcome).toBe("not_needed");
     expect(elsewhere.token).toBe("tok1");
     expect(sent).toEqual([]);
   });
@@ -263,19 +317,57 @@ describe("resendInvitation", () => {
   it("sends nothing without email", async () => {
     emailOn = false;
     const i = invite(1);
-    expect(await (await support()).resendInvitation(WS, i.id)).toBe("off");
+    expect(await (await support()).resendInvitation(WS, i.id)).toEqual({
+      outcome: "off",
+      invitationId: i.id,
+    });
     expect(i.token).toBe("tok1");
   });
 
-  it("gives the slot back when sending surely didn't happen", async () => {
-    const i = invite(1);
-    failSend = Object.assign(new Error("auth"), { code: "EAUTH" });
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      expect(await (await support()).resendInvitation(WS, i.id)).toBe("failed");
-    } finally {
-      warned.mockRestore();
+  it("counts every resend, of the same invitation too: twenty an hour per workspace", async () => {
+    let id = invite(1).id;
+    const { resendInvitation } = await support();
+    const outcomes = [];
+    for (let n = 0; n < 21; n++) {
+      const result = await resendInvitation(WS, id);
+      outcomes.push(result.outcome);
+      id = result.invitationId ?? id;
     }
-    expect(i.emailedAt).toBeNull();
+    expect(outcomes.filter((o) => o === "sent")).toHaveLength(20);
+    expect(outcomes.at(-1)).toBe("limited");
+    expect(sent).toHaveLength(20);
+  });
+
+  it("gives the new invitation's slot back when sending surely didn't happen", async () => {
+    const i = invite(1);
+    failSend = Object.assign(
+      new Error("refused, with https://b.example.com/invite/new-tok1 in it"),
+      {
+        code: "EAUTH",
+      },
+    );
+    let result: unknown;
+    const output = await logged(async () => {
+      result = await (await support()).resendInvitation(WS, i.id);
+    });
+    expect(result).toEqual({ outcome: "failed", invitationId: invites.at(-1)?.id });
+    expect(output).toContain("invitation email failed");
+    expect(output).not.toContain("new-tok1");
+    expect(invites.at(-1)?.emailedAt).toBeNull();
+    // The old link stopped working: the invitation was replaced before the send.
+    expect(i.open).toBe(false);
+  });
+
+  it("answers failed, without the error's message, when the database fails", async () => {
+    const i = invite(1);
+    failDb = new Error("connection refused to postgres://user:secret@db");
+    let result: unknown;
+    const output = await logged(async () => {
+      result = await (await support()).resendInvitation(WS, i.id);
+    });
+    // Rolled back: the invitation given is still the open one.
+    expect(result).toEqual({ outcome: "failed", invitationId: i.id });
+    expect(output).not.toContain("secret");
+    expect(sent).toEqual([]);
   });
 });

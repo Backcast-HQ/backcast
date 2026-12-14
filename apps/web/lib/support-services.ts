@@ -1,8 +1,8 @@
 // The `support` core service (CoreServices.support): emails the app sends, sent again by a host's
 // staff. Offered only to plugins, through their start: no page, route or action reaches it, so
 // nothing a customer sends can. It runs with no signed-in session, and goes through the same
-// senders and hourly limits as the app's own emails. No server-only import: instrumentation.ts
-// builds it at startup, outside any request.
+// senders and hourly limits as the app's own emails. instrumentation.ts loads it on a plugin's
+// first call, outside any request; Next builds that layer as server code.
 import {
   invitationsSince,
   INVITATION_DAYS,
@@ -10,7 +10,7 @@ import {
   reissueInvitation,
   setInvitationEmailed,
 } from "@backcast/db";
-import type { SupportOutcome } from "@backcast/plugin-api";
+import type { InvitationResend, SupportOutcome } from "@backcast/plugin-api";
 import { createLogger } from "@backcast/core";
 // The sender itself, not lib/email.ts: that entry is server-only, and this runs outside requests.
 import { canSendEmail, sendEmail } from "@backcast/core/email";
@@ -29,8 +29,28 @@ const NO_MEMBER = "00000000-0000-0000-0000-000000000000";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Runs a support action so it always resolves to an outcome: anything it didn't expect (the
+ * database, a setting) is logged by its class alone, never its message, and answers "failed".
+ */
+async function outcome(
+  action: string,
+  run: () => Promise<SupportOutcome>,
+): Promise<SupportOutcome> {
+  try {
+    return await run();
+  } catch (error) {
+    log.warn(`${action} failed`, { error: error instanceof Error ? error.name : "unknown" });
+    return "failed";
+  }
+}
+
 /** Mails a fresh link to confirm an account's address, as signing in would. */
-export async function resendVerification(userId: string): Promise<SupportOutcome> {
+export function resendVerification(userId: string): Promise<SupportOutcome> {
+  return outcome("verification resend", () => verificationResend(userId));
+}
+
+async function verificationResend(userId: string): Promise<SupportOutcome> {
   if (!emailVerificationRequired()) return "off";
   if (!UUID.test(userId)) return "not_needed";
   // Lands on sign-in, which says the address is confirmed, as sign-in's own link does.
@@ -40,16 +60,39 @@ export async function resendVerification(userId: string): Promise<SupportOutcome
 }
 
 /**
- * Mails an open invitation again, as inviting would, with a new link. Under the install's
- * invitation lock, the workspace's and the install's hourly caps are checked first: past either,
- * nothing changes. A send that surely didn't go gives its slot back, as inviting does.
+ * Mails an open invitation again, as inviting would: it's replaced by a new one, with a new link,
+ * so each send counts toward the caps. Under the install's invitation lock, the workspace's and
+ * the install's hourly caps are checked first: past either, nothing changes. A send that surely
+ * didn't go gives its slot back, as inviting does; the old link has stopped working either way.
  */
 export async function resendInvitation(
   workspaceId: string,
   invitationId: string,
-): Promise<SupportOutcome> {
-  if (!canSendEmail()) return "off";
-  if (!UUID.test(workspaceId) || !UUID.test(invitationId)) return "not_needed";
+): Promise<InvitationResend> {
+  // Set once the invitation is replaced (committed), so even a failure after says which is open.
+  let replaced: string | null = null;
+  const answer = (o: SupportOutcome, id: string | null): InvitationResend => ({
+    outcome: o,
+    invitationId: id,
+  });
+  try {
+    return await invitationResend(workspaceId, invitationId, (id) => (replaced = id), answer);
+  } catch (error) {
+    log.warn("invitation resend failed", {
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    return answer("failed", replaced ?? invitationId);
+  }
+}
+
+async function invitationResend(
+  workspaceId: string,
+  invitationId: string,
+  onReplaced: (id: string) => void,
+  answer: (o: SupportOutcome, id: string | null) => InvitationResend,
+): Promise<InvitationResend> {
+  if (!canSendEmail()) return answer("off", invitationId);
+  if (!UUID.test(workspaceId) || !UUID.test(invitationId)) return answer("not_needed", null);
   const now = new Date();
   const hourAgo = new Date(now.getTime() - 3_600_000);
   const result = await getDb().tenant.withWorkspace(workspaceId, async (tx) => {
@@ -64,10 +107,12 @@ export async function resendInvitation(
     }
     const fresh = await reissueInvitation(tx, invitationId, now);
     if (!fresh) return { outcome: "not_needed" as const };
-    return { outcome: "send" as const, invitation, token: fresh.token };
+    return { outcome: "send" as const, invitation, id: fresh.id, token: fresh.token };
   });
-  if (result.outcome !== "send") return result.outcome;
-  const { invitation, token } = result;
+  if (result.outcome === "not_needed") return answer("not_needed", null);
+  if (result.outcome === "limited") return answer("limited", invitationId);
+  const { invitation, id, token } = result;
+  onReplaced(id);
   // On the workspace's own host with workspace subdomains, as inviting puts it.
   const config = workspaceDomain();
   const base = config
@@ -84,17 +129,17 @@ export async function resendInvitation(
         days: INVITATION_DAYS,
       }),
     );
-    return "sent";
+    return answer("sent", id);
   } catch (error) {
     // Only the error's class: an SMTP error can echo the message, which holds the link.
-    log.warn("invitation resend failed", {
+    log.warn("invitation email failed", {
       error: error instanceof Error ? error.name : "unknown",
     });
     if (sentNothing(error)) {
       await getDb()
-        .tenant.withWorkspace(workspaceId, (tx) => setInvitationEmailed(tx, invitationId, null))
+        .tenant.withWorkspace(workspaceId, (tx) => setInvitationEmailed(tx, id, null))
         .catch(() => {});
     }
-    return "failed";
+    return answer("failed", id);
   }
 }

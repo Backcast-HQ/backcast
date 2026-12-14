@@ -256,24 +256,53 @@ export async function openInvitation(tx: ScopedTx, id: string): Promise<Invitati
 }
 
 /**
- * Gives an open invitation a new link, valid for INVITATION_DAYS from `now`, and records it as
- * emailed then, by no member (a host's staff sent it), so it counts toward the hourly email caps.
- * The old link stops working. Returns the new token, the only time it exists outside the link, or
- * null when the invitation isn't open. Take the counts (invitationsSince) in the same transaction.
+ * Sends an open invitation again: revokes it and makes a new one for the same address, role and
+ * inviter, with a new link valid for INVITATION_DAYS from `now`, recorded as emailed then by no
+ * member (a host's staff sent it). A new row, as inviting again makes, so every send counts
+ * toward the hourly email caps (invitationsSince) and the old link stops working. Returns the new
+ * invitation's id and token, the only time the token exists outside the link, or null when the
+ * invitation isn't open or its address has since joined the workspace. Take the counts
+ * (invitationsSince) in the same transaction, first.
  */
 export async function reissueInvitation(
   tx: ScopedTx,
   id: string,
   now = new Date(),
-): Promise<{ token: string; expiresAt: Date } | null> {
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000);
-  const rows = await tx
+): Promise<{ id: string; token: string; expiresAt: Date } | null> {
+  const open = and(
+    eq(invitations.id, id),
+    isNull(invitations.acceptedAt),
+    isNull(invitations.revokedAt),
+  );
+  const [old] = await tx.select().from(invitations).where(open);
+  if (!old) return null;
+  const [member] = await tx
+    .select({ userId: memberships.userId })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(users.email, old.email));
+  if (member) return null;
+  // Still open as it's revoked (an accept or a revoke in between leaves nothing to resend).
+  const revoked = await tx
     .update(invitations)
-    .set({ tokenHash: hashInvitationToken(token), expiresAt, emailedAt: now, emailedBy: null })
-    .where(
-      and(eq(invitations.id, id), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)),
-    )
+    .set({ revokedAt: now })
+    .where(open)
     .returning({ id: invitations.id });
-  return rows.length > 0 ? { token, expiresAt } : null;
+  if (revoked.length === 0) return null;
+  const token = randomBytes(32).toString("base64url");
+  const fresh = randomUUID();
+  const expiresAt = new Date(now.getTime() + INVITATION_DAYS * 86_400_000);
+  await tx.insert(invitations).values({
+    workspaceId: old.workspaceId,
+    id: fresh,
+    email: old.email,
+    role: old.role,
+    tokenHash: hashInvitationToken(token),
+    invitedBy: old.invitedBy,
+    createdAt: now,
+    expiresAt,
+    emailedAt: now,
+    emailedBy: null,
+  });
+  return { id: fresh, token, expiresAt };
 }

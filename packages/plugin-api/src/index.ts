@@ -93,6 +93,19 @@ export interface OperateAsServices {
  * verification, sign-up doesn't confirm addresses).
  */
 export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
+// "failed" also covers anything unexpected (the database, a setting): the call never rejects in
+// the web app, and logs only the error's class.
+
+/**
+ * What resending an invitation did, and the invitation to name next time: a resend replaces the
+ * invitation with a new one, so once it's replaced (always on "sent"; on "failed" when sending
+ * failed after) `invitationId` is the new id; otherwise it's the id given. Null with "not_needed":
+ * no open invitation by that id.
+ */
+export interface InvitationResend {
+  outcome: SupportOutcome;
+  invitationId: string | null;
+}
 
 /**
  * Support actions for a host's staff: emails the app itself sends, sent again on request. They run
@@ -107,12 +120,14 @@ export interface SupportServices {
    */
   resendVerification(userId: string): Promise<SupportOutcome>;
   /**
-   * Mails an open invitation again, as inviting would, with a new link valid for the full
-   * invitation period: the earlier link stops working. Works for an expired invitation that
-   * wasn't revoked. Counts toward the invitation email limits for the workspace and the install;
-   * when one is reached, the invitation is left as it was.
+   * Mails an open invitation again, as inviting would: it's replaced by a new invitation (a new
+   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid for the full invitation
+   * period, and the earlier link stops working, even if this send then fails. Works for an
+   * expired invitation that wasn't revoked; "not_needed" once the address has joined. Each
+   * resend counts toward the invitation email limits for the workspace and the install; when one
+   * is reached, the invitation is left as it was.
    */
-  resendInvitation(workspaceId: string, invitationId: string): Promise<SupportOutcome>;
+  resendInvitation(workspaceId: string, invitationId: string): Promise<InvitationResend>;
 }
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */

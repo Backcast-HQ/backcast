@@ -78,6 +78,8 @@ export interface EmailVerificationConfig {
   expiresIn?: number;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** How long an emailed verification link works by default: a day. */
 export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
 
@@ -394,9 +396,9 @@ export function createAuth(config: AuthConfig) {
     userId: string,
     callbackURL = "/",
   ): Promise<{ email: string; name: string; url: string } | null> {
-    if (!verification) return null;
+    if (!verification || !UUID.test(userId)) return null;
     const { rows } = await pool.query<{ email: string; name: string | null }>(
-      "select email, name from users where id::text = $1 and not email_verified",
+      "select email, name from users where id = $1::uuid and not email_verified",
       [userId],
     );
     const user = rows[0];
