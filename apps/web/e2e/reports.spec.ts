@@ -162,6 +162,29 @@ test("a module's numbers download as CSV, for the view on screen", async ({ page
 });
 
 for (const theme of ["light", "dark"] as const) {
+  test(`a saved report's header buttons are all one size, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(REPORT);
+    const header = page.getByRole("heading", { level: 1, name: NAME }).locator("xpath=../..");
+    const buttons = [
+      header.getByRole("link", { name: "Edit", exact: true }),
+      header.getByRole("button", { name: "Share", exact: true }),
+      header.getByRole("button", { name: /^Duplicate/ }),
+      header.getByRole("button", { name: "Print or save as PDF" }),
+    ];
+    const heights = [];
+    for (const b of buttons) {
+      await expect(b).toBeVisible();
+      heights.push((await b.boundingBox())?.height);
+    }
+    // The kit's small button, as on every other page header.
+    expect(heights).toEqual(buttons.map(() => 32));
+    await expectAccessible(page);
+    await screenshot(page, info, `saved-report-header-${theme}`, { fullPage: false });
+  });
+
   test(`a saved report is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     await page.goto(REPORT);

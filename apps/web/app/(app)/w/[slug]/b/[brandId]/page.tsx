@@ -84,7 +84,7 @@ export default async function OverviewPage({
                 </Link>
               </Button>
             ) : null}
-            <PrintButton />
+            <PrintButton size="sm" />
           </>
         }
       />
