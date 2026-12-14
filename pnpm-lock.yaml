@@ -690,6 +690,9 @@ importers:
       '@backcast/auth':
         specifier: workspace:*
         version: link:../auth
+      '@backcast/branding':
+        specifier: workspace:*
+        version: link:../branding
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
