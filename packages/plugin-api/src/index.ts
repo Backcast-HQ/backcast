@@ -18,6 +18,16 @@ import type {
 export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
 
 /**
+ * A brand's theme, derived from its accent color (ADR 0029), so a plugin renders the same colors
+ * the core does without importing a core package. `brandTheme(accent)` gives the light and dark
+ * tokens, or null for no theme (anything not six-digit hex, and Spruce, Contour's own);
+ * `themeCss` turns a theme into custom properties; `tileColors` gives a brand's letter tile;
+ * `THEME_TOKENS` lists the tokens a theme sets.
+ */
+export { brandTheme, themeCss, tileColors, THEME_TOKENS } from "@backcast/branding";
+export type { BrandTheme, ThemeToken, ThemeTokens, Tile } from "@backcast/branding";
+
+/**
  * A session as a member, started or ended (ADR 0030): what the core tells the host's
  * `onOperateAs`. `endedAt` is null at the start.
  */
