@@ -1,7 +1,16 @@
-// Sessions as a member (ADR 0030), as the worker offers them to plugins. Starting one needs the
-// workspace's host, which only the web app knows, so operateAs is the web app's; ending one works
-// here too.
-import { jobs, workJob, type OperateAsRecord, type SystemDatabase } from "@backcast/db";
+// Sessions as a member (ADR 0030), as the worker offers them to plugins: starting and ending one
+// work here as in the web app. The link's host comes from the environment alone (the install's
+// address and, with workspace subdomains, its domain), the same as the web app builds it.
+import { operateAsOrigin, operateAsUrl } from "@backcast/core/hosts";
+import {
+  checkOperateAsRequest,
+  jobs,
+  startOperateAs,
+  workJob,
+  type OperateAsRecord,
+  type SystemDatabase,
+  type TenantDatabase,
+} from "@backcast/db";
 import type { PgBoss } from "pg-boss";
 import { tellOperateAs, type HostServices, type OperateAsServices } from "@backcast/plugin-api";
 
@@ -9,6 +18,17 @@ export interface WorkerOperateAsDeps {
   system: Pick<SystemDatabase, "operateAs"> | undefined;
   hook: HostServices["onOperateAs"];
   log: { error: (msg: string, fields?: Record<string, unknown>) => void };
+}
+
+export interface WorkerSessionsDeps extends WorkerOperateAsDeps {
+  /** The app role's pool: a session is started inside its workspace, under RLS. */
+  tenant: Pick<TenantDatabase, "withWorkspace">;
+  env?: Readonly<Record<string, string | undefined>>;
+}
+
+/** A started session the host refused to hear of: ended, and reported to the plugin. */
+export class OperateAsHookError extends Error {
+  override readonly name = "OperateAsHookError";
 }
 
 const event = (r: OperateAsRecord) => ({
@@ -36,12 +56,41 @@ export async function announceEnd(deps: WorkerOperateAsDeps, record: OperateAsRe
   }
 }
 
-export function workerOperateAs(pluginName: string, deps: WorkerOperateAsDeps): OperateAsServices {
+export function workerOperateAs(pluginName: string, deps: WorkerSessionsDeps): OperateAsServices {
   return {
-    operateAs: () =>
-      Promise.reject(
-        new Error("sessions.operateAs is offered in the web app's process only, not the worker's"),
-      ),
+    async operateAs(request) {
+      // The same steps, in the same order, as the web app's: checked first, so a refusal records
+      // nothing and calls no hook.
+      const req = checkOperateAsRequest(request);
+      const env = deps.env ?? process.env;
+      // The slug only names the host, so any will do here.
+      operateAsOrigin("check", env);
+      // Ending a session whose hook failed needs the system role, so it's checked before starting.
+      const system = deps.system;
+      if (!system) throw new Error("starting a session needs DATABASE_SYSTEM_URL");
+      const started = await deps.tenant.withWorkspace(req.workspaceId, (tx) =>
+        startOperateAs(tx, pluginName, req),
+      );
+      if (deps.hook) {
+        try {
+          await tellOperateAs(deps.hook, event(started));
+        } catch (error) {
+          // Recorded already; ended now, so it never runs without the host having heard of it.
+          // The sweep tells the host of the end: it may have taken the start after the wait.
+          await system.operateAs.end(started.sessionId, "hook_failed");
+          throw new OperateAsHookError(
+            "The host's onOperateAs failed, so the session was ended before it started.",
+            { cause: error },
+          );
+        }
+      }
+      return {
+        sessionId: started.sessionId,
+        url: operateAsUrl(started.workspaceSlug, started.linkToken, env),
+        linkExpiresAt: started.linkExpiresAt,
+        expiresAt: started.expiresAt,
+      };
+    },
     async endOperateAs(sessionId) {
       if (!deps.system) throw new Error("ending a session needs DATABASE_SYSTEM_URL");
       const ended = await deps.system.operateAs.end(sessionId, "ended", pluginName);

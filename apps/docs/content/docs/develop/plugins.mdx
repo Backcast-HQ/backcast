@@ -448,7 +448,10 @@ returns `{ sessionId, url, linkExpiresAt, expiresAt }`:
 - It needs https: over plain http it rejects, except on `localhost`, so the session's cookie never
   travels unencrypted. It also rejects when `BACKCAST_BASE_URL` isn't set. Either way nothing is
   recorded and your hook isn't called.
-- `operateAs` runs in the web app's process; in the worker it rejects.
+- `operateAs` works in the web app and in the worker alike, with the same checks and the same link:
+  the link's host comes from `BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`, so give the worker
+  the same values as the web app (the Docker Compose file does). In the worker it also needs
+  `DATABASE_SYSTEM_URL`.
 
 While it lasts, every page shows a banner that can't be closed: "You're viewing as _member_
 (_staff name_). End session". The session sees only that workspace, as the member's role allows.

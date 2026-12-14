@@ -8,6 +8,7 @@ import {
   type OperateAsRecord,
   type SystemDatabase,
 } from "@backcast/db";
+import { operateAsOrigin, operateAsUrl } from "@backcast/core/hosts";
 import {
   tellOperateAs,
   type OperateAsLink,
@@ -19,9 +20,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getDb, getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
 import { hostServices } from "./plugins.ts";
-import { classifyHost, workspaceDomain, workspaceOrigin } from "./workspace-hosts.ts";
-
-type Env = Readonly<Record<string, string | undefined>>;
+import { classifyHost, workspaceDomain } from "./workspace-hosts.ts";
 
 const log = (message: string, error: unknown) => console.error(message, error);
 
@@ -69,29 +68,6 @@ export async function lookupOperateAs(
     if (where.kind !== "workspace" || where.slug !== session.workspaceSlug) return null;
   }
   return session;
-}
-
-/** Hosts a link may be sent to over plain http: this machine only. */
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/;
-
-/**
- * The origin a workspace's links are on. Throws when there's none to build one on, or when it's
- * plain http anywhere but this machine: a session's cookie never travels unencrypted.
- */
-export function operateAsOrigin(slug: string, env: Env = process.env): string {
-  const config = workspaceDomain(env);
-  const base = config ? workspaceOrigin(config, slug) : env.BACKCAST_BASE_URL;
-  if (!base) throw new Error("BACKCAST_BASE_URL must be set to start a session as a member");
-  const url = new URL(base);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOCAL.test(url.hostname))) {
-    throw new Error("Sessions as a member need https (plain http works on localhost only)");
-  }
-  return url.origin;
-}
-
-/** The absolute URL of a link token, on the workspace's own host. */
-export function operateAsUrl(slug: string, token: string, env: Env = process.env): string {
-  return new URL(`/operate-as/${token}`, operateAsOrigin(slug, env)).toString();
 }
 
 /** A started session the host refused to hear of: ended, and reported to the plugin. */

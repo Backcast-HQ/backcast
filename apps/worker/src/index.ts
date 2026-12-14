@@ -144,8 +144,8 @@ startPlugins(
   plugins,
   (plugin) => ({
     reports: templateReportServices(db.tenant, plugin.name),
-    // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
-    sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+    // Sessions as a member (ADR 0030), started and ended here as in the web app.
+    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );

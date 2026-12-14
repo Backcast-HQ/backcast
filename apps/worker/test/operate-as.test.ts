@@ -1,22 +1,47 @@
 // Sessions as a member in the worker (ADR 0030): the sweep tells the host of each end the store
-// hands it, in batches, and logs a hook that fails; a plugin can end its own session here but not
-// start one.
-import type { OperateAsRecord } from "@backcast/db";
+// hands it, in batches, and logs a hook that fails; a plugin can start a session here, on the same
+// host and with the same checks as in the web app, and end its own.
+import type * as Db from "@backcast/db";
+import type { OperateAsRecord, OperateAsRequest, StartedOperateAs } from "@backcast/db";
 import type { OperateAsEvent } from "@backcast/plugin-api";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sweepOperateAs, workerOperateAs } from "../src/operate-as.ts";
 
-const record = (n: number): OperateAsRecord => ({
-  sessionId: `s${n}`,
-  workspaceId: "w",
-  userId: "u",
-  staff: { name: "Sam", email: "sam@example.com" },
-  reason: "help",
-  write: false,
-  startedAt: new Date(0),
-  expiresAt: new Date(1_800_000),
-  endedAt: new Date(1_800_000),
-});
+// The database's own start is tested in packages/db; here it records what it was asked.
+const started: { startedBy: string; request: OperateAsRequest }[] = [];
+vi.mock("@backcast/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof Db>()),
+  startOperateAs: async (
+    _tx: unknown,
+    startedBy: string,
+    request: OperateAsRequest,
+  ): Promise<StartedOperateAs> => {
+    started.push({ startedBy, request });
+    return {
+      ...record(started.length),
+      workspaceId: request.workspaceId,
+      userId: request.userId,
+      endedAt: null,
+      workspaceSlug: "acme",
+      linkToken: "T".repeat(43),
+      linkExpiresAt: new Date(120_000),
+    };
+  },
+}));
+
+function record(n: number): OperateAsRecord {
+  return {
+    sessionId: `s${n}`,
+    workspaceId: "w",
+    userId: "u",
+    staff: { name: "Sam", email: "sam@example.com" },
+    reason: "help",
+    write: false,
+    startedAt: new Date(0),
+    expiresAt: new Date(1_800_000),
+    endedAt: new Date(1_800_000),
+  };
+}
 
 function fakeStore(batches: OperateAsRecord[][]) {
   return {
@@ -55,17 +80,120 @@ describe("sweepOperateAs", () => {
   });
 });
 
+const WS = "00000000-0000-4000-8000-000000000001";
+const USER = "00000000-0000-4000-8000-000000000002";
+const START: OperateAsRequest = {
+  workspaceId: WS,
+  userId: USER,
+  staff: { name: "Sam Support", email: "sam@support.example" },
+  reason: "Ticket 42",
+};
+
 describe("workerOperateAs", () => {
-  it("refuses to start a session, and ends only the plugin's own", async () => {
-    const told: OperateAsEvent[] = [];
-    const deps = {
-      system: fakeStore([]),
-      hook: (e: OperateAsEvent) => void told.push(e),
+  const ended: [string, string][] = [];
+  const told: OperateAsEvent[] = [];
+  const tenant = {
+    withWorkspace: async <T>(id: string, fn: (tx: never) => Promise<T>) => {
+      expect(id).toBe(WS);
+      return fn(undefined as never);
+    },
+  };
+  function deps(env: Record<string, string>, hook?: (e: OperateAsEvent) => void | Promise<void>) {
+    const store = fakeStore([]);
+    const end = store.operateAs as { end: (id: string, reason: string, by?: string) => unknown };
+    const original = end.end;
+    end.end = (id, reason, by) => {
+      ended.push([id, reason]);
+      return original(id, reason, by);
+    };
+    return {
+      system: store,
+      tenant,
+      env,
+      hook: hook ?? ((e: OperateAsEvent) => void told.push(e)),
       log: { error: () => undefined },
     };
-    await expect(workerOperateAs("mine", deps).operateAs({} as never)).rejects.toThrow(/web app/);
-    expect(await workerOperateAs("mine", deps).endOperateAs("s9")).toBe(true);
-    expect(await workerOperateAs("theirs", deps).endOperateAs("s9")).toBe(false);
+  }
+
+  beforeEach(() => {
+    started.length = 0;
+    ended.length = 0;
+    told.length = 0;
+  });
+
+  it("starts a session on the install's host and tells the host before returning the link", async () => {
+    const link = await workerOperateAs(
+      "mine",
+      deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }),
+    ).operateAs(START);
+    expect(link.url).toBe(`https://backcast.example.com/operate-as/${"T".repeat(43)}`);
+    expect(link.linkExpiresAt).toEqual(new Date(120_000));
+    expect(started).toEqual([{ startedBy: "mine", request: expect.objectContaining(START) }]);
+    expect(told).toEqual([
+      expect.objectContaining({ sessionId: link.sessionId, workspaceId: WS, endedAt: null }),
+    ]);
+  });
+
+  it("puts the link on the workspace's own host with workspace subdomains", async () => {
+    const link = await workerOperateAs(
+      "mine",
+      deps({
+        BACKCAST_BASE_URL: "https://app.example.com",
+        BACKCAST_WORKSPACE_DOMAIN: "example.com",
+      }),
+    ).operateAs(START);
+    expect(link.url).toMatch(/^https:\/\/acme\.example\.com\/operate-as\//);
+  });
+
+  it("refuses, recording nothing, with no address, plain http or a bad request", async () => {
+    for (const base of ["", "http://backcast.lan", "http://203.0.113.9:3000"]) {
+      await expect(
+        workerOperateAs("mine", deps({ BACKCAST_BASE_URL: base })).operateAs(START),
+        base,
+      ).rejects.toThrow(/BACKCAST_BASE_URL|https/);
+    }
+    const https = deps({ BACKCAST_BASE_URL: "https://backcast.example.com" });
+    await expect(
+      workerOperateAs("mine", https).operateAs({ ...START, ttlMinutes: 31 }),
+    ).rejects.toThrow(/ttlMinutes/);
+    await expect(
+      workerOperateAs("mine", {
+        ...deps({
+          BACKCAST_BASE_URL: "https://app.example.com",
+          BACKCAST_WORKSPACE_DOMAIN: "other.com",
+        }),
+      }).operateAs(START),
+    ).rejects.toThrow(/directly under/);
+    await expect(
+      workerOperateAs("mine", { ...https, system: undefined }).operateAs(START),
+    ).rejects.toThrow(/DATABASE_SYSTEM_URL/);
+    expect(started).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("works over plain http on localhost", async () => {
+    const link = await workerOperateAs(
+      "mine",
+      deps({ BACKCAST_BASE_URL: "http://localhost:3000" }),
+    ).operateAs(START);
+    expect(link.url).toMatch(/^http:\/\/localhost:3000\/operate-as\//);
+  });
+
+  it("ends the session and returns no link when the host's hook fails", async () => {
+    const failing = deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }, () => {
+      throw new Error("host down");
+    });
+    await expect(workerOperateAs("mine", failing).operateAs(START)).rejects.toThrow(
+      /session was ended/,
+    );
+    expect(started).toHaveLength(1);
+    expect(ended).toEqual([["s1", "hook_failed"]]);
+  });
+
+  it("ends only the plugin's own session", async () => {
+    const d = deps({ BACKCAST_BASE_URL: "https://backcast.example.com" });
+    expect(await workerOperateAs("mine", d).endOperateAs("s9")).toBe(true);
+    expect(await workerOperateAs("theirs", d).endOperateAs("s9")).toBe(false);
     expect(told.map((e) => e.sessionId)).toEqual(["s9"]);
   });
 });

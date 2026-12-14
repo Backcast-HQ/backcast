@@ -67,8 +67,8 @@ export interface OperateAsServices {
    * billing, deleting anything and the person's own settings are refused. `ttlMinutes` is 1 to
    * 30, default 30. Rejects with an error a person can read when the request fails its checks or
    * the user isn't a member of the workspace. With `onOperateAs` set, it's told of the start
-   * before the link is returned; if it fails, the session is ended and this rejects. Offered in
-   * the web app's process: in the worker it rejects.
+   * before the link is returned; if it fails, the session is ended and this rejects. Works in the
+   * web app and the worker alike: the link's host comes from the install's settings, not a request.
    */
   operateAs(request: OperateAsRequest): Promise<OperateAsLink>;
   /**
