@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@backcast/auth": "workspace:*",
+    "@backcast/branding": "workspace:*",
     "@backcast/db": "workspace:*"
   }
 }

@@ -9,7 +9,9 @@
     ".": "./src/index.ts",
     "./email": "./src/email.ts",
     "./fields": "./src/fields.ts",
+    "./hosts": "./src/hosts.ts",
     "./query": "./src/query.ts",
+    "./signup-source": "./src/signup-source.ts",
     "./updates": "./src/updates.ts"
   },
   "scripts": {
