@@ -1,5 +1,11 @@
 # @backcast/connector-klaviyo
 
+## 0.14.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

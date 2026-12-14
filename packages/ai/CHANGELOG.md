@@ -1,5 +1,14 @@
 # @backcast/ai
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+  - @backcast/core@0.14.0
+  - @backcast/connector-csv@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes
