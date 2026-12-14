@@ -128,7 +128,7 @@ export default async function SavedReportPage({
             reportId={report.id}
             name={report.name}
           />
-          <PrintButton />
+          <PrintButton size="sm" />
         </>
       }
     />

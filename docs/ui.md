@@ -117,6 +117,12 @@ shows that brand. A brand page's heading carries the brand's name over the page'
 says where you are without the menu open. There are no breadcrumbs. Screens:
 `docs/screenshots/brand-menu-*` and `brand-switcher-*`.
 
+A page header's buttons (`PageHeader`'s `actions`) are the kit's small `Button` (`size="sm"`, 32
+px): secondary, with primary only for the page's one main action, such as **New report**. That
+holds for **Share** and **Print or save as PDF** on a report, too; `PrintButton` is `md` only
+beside a row of 40 px controls. `e2e/reports.spec.ts` checks a saved report's:
+`docs/screenshots/saved-report-header-*`.
+
 The workspace's tile is a card whose headline is the workspace's name, in Schibsted at 15 px,
 using the card's full width under a small row of its initials, **Workspace** and an up-down
 chevron. A long name wraps to two lines, then ends in an ellipsis, with the whole name in the
