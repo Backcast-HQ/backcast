@@ -2,6 +2,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Editions } from "@/components/editions";
 import { getMDXComponents } from "@/components/mdx";
 import { source } from "@/lib/source";
 
@@ -17,6 +18,7 @@ export default async function Page({ params }: Props) {
   return (
     <DocsPage toc={page.data.toc} full={page.data.full ?? false}>
       <DocsTitle>{page.data.title}</DocsTitle>
+      <Editions editions={page.data.editions} />
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
         {/* Relative links between .mdx files resolve to their page URLs. */}

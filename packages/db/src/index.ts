@@ -9,6 +9,7 @@ export {
 export * from "./schema/index.ts";
 export { ACTIVE_EVERY_MS, lastActive, type MemberActivity } from "./activity.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,
   canKeepKey,
@@ -208,6 +209,12 @@ export {
   type OperateAsStore,
   type StartedOperateAs,
 } from "./operate-as.ts";
+export {
+  beginOperateAs,
+  operateAsEvent,
+  OperateAsHookError,
+  type BeginOperateAsDeps,
+} from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
@@ -271,7 +278,10 @@ export {
   type Member,
   type OpenInvitation,
   invitationsSince,
+  openInvitation,
+  reissueInvitation,
   setInvitationEmailed,
+  type InvitationToResend,
 } from "./team.ts";
 export {
   PASTED_SHOPIFY_APP,
