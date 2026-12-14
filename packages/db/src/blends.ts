@@ -16,6 +16,7 @@ import {
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import { reports, reportVersions } from "./schema/reports.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** A change the rules don't allow, in words a person can act on. */
@@ -275,11 +276,56 @@ export async function setBlendArchived(
 }
 
 /**
- * Deletes a blend and its change log. ADR 0042 keeps a blend a report, target or published report
- * version reads from being deleted (only archived); nothing reads blends until steps 6 and 7, which
- * add that check here. An accepted offer that made it stays accepted.
+ * The brand's reports that read a blend, by id and name: its draft, or any version saved or
+ * published since, names `blend.<key>` (ADR 0042). A published version stays readable, so a blend
+ * one of them reads is read even after the draft drops it.
+ */
+export async function reportsReadingBlend(
+  tx: ScopedTx,
+  brandId: string,
+  key: string,
+): Promise<{ id: string; name: string }[]> {
+  // Quoted, so `blend.mer` never matches `blend.mer_2`; a key is lowercase letters, digits and _.
+  const needle = JSON.stringify(`blend.${key}`);
+  const reads = (column: typeof reports.definition | typeof reportVersions.definition) =>
+    sql`position(${needle} in ${column}::text) > 0`;
+  const drafts = await tx
+    .select({ id: reports.id, name: reports.name })
+    .from(reports)
+    .where(and(eq(reports.brandId, brandId), reads(reports.definition)));
+  const versions = await tx
+    .selectDistinct({ id: reports.id, name: reports.name })
+    .from(reportVersions)
+    .innerJoin(
+      reports,
+      and(
+        eq(reports.workspaceId, reportVersions.workspaceId),
+        eq(reports.id, reportVersions.reportId),
+      ),
+    )
+    .where(and(eq(reports.brandId, brandId), reads(reportVersions.definition)));
+  const byId = new Map([...drafts, ...versions].map((r) => [r.id, r]));
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Deletes a blend and its change log. A blend a report reads, or a version of one, can't be
+ * deleted, only archived (ADR 0042): that's a `BlendError` naming the reports, and nothing changes.
+ * Targets are step 7's, which adds them to this check. An accepted offer that made it stays
+ * accepted. False when there's no such blend.
  */
 export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
+  const blend = await getBlend(tx, id);
+  if (!blend) return false;
+  if (blend.brandId !== null) {
+    const readers = await reportsReadingBlend(tx, blend.brandId, blend.key);
+    if (readers.length > 0) {
+      const names = readers.map((r) => `“${r.name}”`).join(", ");
+      throw new BlendError(
+        `${blend.label} can't be deleted: ${readers.length === 1 ? "the report" : "the reports"} ${names} ${readers.length === 1 ? "reads" : "read"} it. Archive it instead.`,
+      );
+    }
+  }
   const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
   return rows.length > 0;
 }

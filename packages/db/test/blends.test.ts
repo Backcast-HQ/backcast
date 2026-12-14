@@ -14,8 +14,12 @@ import {
   connect,
   createBlend,
   declineBlendOffer,
+  createReport,
   deleteBlend,
   getBlend,
+  publishReport,
+  reportsReadingBlend,
+  saveReport,
   listBlendChanges,
   listBlendOffers,
   listBlends,
@@ -532,5 +536,64 @@ describe.runIf(adminUrl)("blends", () => {
     expect(await inA((tx) => tx.select({ id: blendOffers.id }).from(blendOffers))).toHaveLength(
       aOffers.length,
     );
+  });
+
+  it("deletes a blend only while no report or version of one reads it (ADR 0042)", async () => {
+    const kpis = (metrics: string[]) => ({
+      version: 1,
+      controls: [
+        { id: "range", type: "date_range", default: "last_month", interactive: true },
+        { id: "compare", type: "compare", default: "previous_period", interactive: true },
+      ],
+      tabs: [{ id: "t", name: "T", modules: [{ id: "k", type: "kpis", metrics }] }],
+    });
+    const make = (key: string) =>
+      inA((tx) =>
+        createBlend(
+          tx,
+          { workspaceId: A, brandId: brandA2, userId: userA, blend: { ...totalSpend, key } },
+          ok,
+        ),
+      );
+    const [read, near, free] = [await make("read_it"), await make("read"), await make("free")];
+    const report = await inA((tx) =>
+      createReport(tx, {
+        brandId: brandA2,
+        name: "Paid",
+        definition: kpis(["blend.read_it", "spend@meta-ads"]),
+        userId: userA,
+      }),
+    );
+    // Another workspace's report naming the same key, under RLS, never holds A's blend.
+    expect(await inB((tx) => reportsReadingBlend(tx, brandA2, "read_it"))).toEqual([]);
+    expect(await inA((tx) => reportsReadingBlend(tx, brandA2, "read_it"))).toEqual([
+      { id: report.id, name: "Paid" },
+    ]);
+    expect(await refused(inA((tx) => deleteBlend(tx, read)))).toBe(
+      "Total ad spend can't be deleted: the report “Paid” reads it. Archive it instead.",
+    );
+    // `blend.read` is a different key from `blend.read_it`, and nothing reads the third.
+    expect(await inA((tx) => deleteBlend(tx, near))).toBe(true);
+    expect(await inA((tx) => deleteBlend(tx, free))).toBe(true);
+    // Published, then dropped from the draft: the published version still reads it.
+    await inA(async (tx) => {
+      const published = await publishReport(tx, {
+        brandId: brandA2,
+        id: report.id,
+        loadedAt: report.updatedAt,
+        userId: userA,
+      });
+      await saveReport(tx, {
+        brandId: brandA2,
+        id: report.id,
+        name: "Paid",
+        definition: kpis(["spend@meta-ads"]),
+        loadedAt: published?.updatedAt ?? report.updatedAt,
+        userId: userA,
+      });
+    });
+    expect(await refused(inA((tx) => deleteBlend(tx, read)))).toMatch(/“Paid” reads it/);
+    expect(await inA((tx) => getBlend(tx, read))).not.toBeNull();
+    expect(await inA((tx) => deleteBlend(tx, randomUUID()))).toBe(false);
   });
 });

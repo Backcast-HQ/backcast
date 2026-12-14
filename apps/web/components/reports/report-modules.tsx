@@ -9,6 +9,7 @@ import {
 } from "@backcast/reporting";
 import {
   Alert,
+  Badge,
   Card,
   CardTitle,
   ChartLegend,
@@ -54,7 +55,12 @@ import {
   type MapPlace,
   APPROXIMATE_NOTE,
   isApproximate,
+  blendPartsOf,
+  blendRows,
+  metricNames,
   type MetricInfo,
+  type MetricNames,
+  type PartsRow,
   type Slice,
   type Step,
 } from "../../lib/report-view.ts";
@@ -87,6 +93,8 @@ export interface ViewContext {
   csvHref?: ((moduleId: string) => string) | undefined;
   /** Module titles' heading level, 3 when they sit under a page's own heading. Default 2. */
   titleLevel?: 3 | undefined;
+  /** Blends' and sheets' names, from the module's own answers (`metricNames`). */
+  metrics?: MetricNames | undefined;
 }
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
@@ -136,7 +144,11 @@ export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: Vie
 
 /** One module as a report shows it, or why it can't be: the grid's cell, and the builder's. */
 export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
-  if (run.kind === "ready") return <ModuleCard run={run} ctx={ctx} />;
+  if (run.kind === "ready") {
+    // A blend or a sheet's column is named by the answers that read it (ADR 0042).
+    const answered = Object.values(run.answers).flatMap((a) => (a?.ok ? [a.response] : []));
+    return <ModuleCard run={run} ctx={{ ...ctx, metrics: metricNames(answered) }} />;
+  }
   return (
     <Card className="flex h-full flex-col gap-2">
       <CardTitle>This module can&apos;t be shown</CardTitle>
@@ -231,14 +243,16 @@ function ModuleCard({
 
 export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
   if (module.type === "chart" && module.breakdown) {
-    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
+    return `${metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
   }
-  if (module.type === "chart") return module.metrics.map((m) => metricInfo(m).label).join(", ");
+  if (module.type === "chart")
+    return module.metrics.map((m) => metricInfo(m, undefined, ctx.metrics).label).join(", ");
   if (module.type === "table" && "breakdown" in module.rows) {
     return `By ${dimensionPhrase(module.rows.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
-  if (module.type === "scorecard") return metricInfo(module.metrics[0] ?? "").label;
+  if (module.type === "scorecard")
+    return metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label;
   return DEFAULT_TITLES[module.type];
 }
 
@@ -318,7 +332,108 @@ function ModuleBody({
           to={compiled.range.to}
         />
       )}
+      {module.type === "kpis" || module.type === "scorecard"
+        ? null
+        : module.metrics
+            .map((key) => metricInfo(key, module.directions, ctx.metrics))
+            .filter((m) => m.blend)
+            .map((m) => (
+              <BlendParts
+                key={m.key}
+                blend={m}
+                parts={blendPartsOf(response, m.key)}
+                rows={blendRows(
+                  module,
+                  response,
+                  m.key,
+                  (r) => periodLabel(r, ctx.locale),
+                  answers.totals?.ok ? answers.totals.response : undefined,
+                )}
+                ctx={ctx}
+              />
+            ))}
     </>
+  );
+}
+
+/**
+ * A blend's parts, one step from its value (ADR 0042): a disclosure with each part by its metric
+ * and source, for each row the module shows. Backcast never shows a blend without its parts.
+ */
+function BlendParts({
+  blend,
+  parts,
+  rows,
+  ctx,
+}: {
+  blend: MetricInfo;
+  parts: readonly string[];
+  rows: readonly PartsRow[];
+  ctx: ViewContext;
+}) {
+  if (parts.length === 0) return null;
+  const info = parts.map((k) => metricInfo(k, undefined, ctx.metrics));
+  const value = (row: PartsRow, m: MetricInfo) =>
+    formatValue(row.parts[m.key] ?? null, {
+      unit: m.unit,
+      currency: ctx.currency,
+      locale: ctx.locale,
+    }) ?? "No data";
+  const [only] = rows;
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer text-text-2">
+        Parts of {blend.label}
+        <span className="sr-only">, a blend</span>
+      </summary>
+      {rows.length === 1 && only ? (
+        <dl className="mt-1.5 flex flex-col gap-1">
+          {info.map((m) => (
+            <div key={m.key} className="flex items-baseline justify-between gap-2">
+              <dt className="min-w-0 text-text-2">{m.label}</dt>
+              <dd className="tabular font-mono">{value(only, m)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div
+          className="mt-1.5 max-h-80 overflow-auto"
+          role="region"
+          aria-label={`Parts of ${blend.label}`}
+          tabIndex={0}
+        >
+          <table className="w-full text-left">
+            <caption className="sr-only">Each part of {blend.label}, row by row</caption>
+            <thead className="text-muted">
+              <tr>
+                <th scope="col" className="py-1 pr-2 font-medium">
+                  <span className="sr-only">Row</span>
+                </th>
+                {info.map((m) => (
+                  <th key={m.key} scope="col" className="py-1 pl-2 text-right font-medium">
+                    {m.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="tabular font-mono">
+              {rows.map((row, i) => (
+                <tr key={`${row.label}-${i}`} className="border-t border-sunken">
+                  <th scope="row" className="py-1 pr-2 text-left font-sans font-normal">
+                    {row.label}
+                  </th>
+                  {info.map((m) => (
+                    <td key={m.key} className="py-1 pl-2 text-right">
+                      {value(row, m)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -326,7 +441,7 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
   const label = (key: string) =>
     isBuiltInDimension(key) || ctx.dimensions.has(key)
       ? dimensionPhrase(key, ctx.dimensions)
-      : metricInfo(key).label;
+      : metricInfo(key, undefined, ctx.metrics).label;
   // Days data retention removed from the compared period say so too (ADR 0025).
   const compared = (response.meta.compare_warnings ?? []).filter(
     (w) => w.code === "data_retention",
@@ -427,7 +542,7 @@ function Scorecard({
   compared: boolean;
 }) {
   const key = module.metrics[0] ?? "";
-  const m = metricInfo(key, module.directions);
+  const m = metricInfo(key, module.directions, ctx.metrics);
   const removed = removedOf(response);
   const main = response.rows[0];
   const before = response.compare_rows?.[0];
@@ -440,6 +555,7 @@ function Scorecard({
     <section aria-label={title} className="flex h-full min-w-0 flex-col break-inside-avoid">
       <KpiTile
         label={title}
+        blend={m.blend}
         unit={m.unit}
         direction={m.direction}
         value={main?.values[key] ?? null}
@@ -458,6 +574,14 @@ function Scorecard({
         {module.subtitle ? <span className="text-xs text-muted">{module.subtitle}</span> : null}
         {path ? <Spark path={path} /> : null}
         {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
+        {m.blend ? (
+          <BlendParts
+            blend={m}
+            parts={blendPartsOf(response, key)}
+            rows={[{ label: m.label, parts: main?.parts?.[key] ?? {} }]}
+            ctx={ctx}
+          />
+        ) : null}
         {/* What any data module says: days not synced yet, a missing rate, retention. */}
         <Notices response={response} ctx={ctx} to={range.to} />
         <span className="mt-auto text-xs text-muted">
@@ -497,7 +621,7 @@ function Kpis({
     // full-width card four, as before.
     <div className="grid grid-cols-[repeat(auto-fill,minmax(max(min(100%,9rem),calc(25%-0.5rem)),1fr))] gap-2.5">
       {module.metrics.map((key) => {
-        const m = metricInfo(key, module.directions);
+        const m = metricInfo(key, module.directions, ctx.metrics);
         const target = module.targets ? targetFor(response.targets, key) : null;
         const path = trend ? sparkPaths(trend.map((r) => r.values[key] ?? null)) : null;
         // The trend line and target go inside the tile, as a scorecard's do: beside it they
@@ -506,6 +630,7 @@ function Kpis({
           <KpiTile
             key={key}
             label={m.label}
+            blend={m.blend}
             unit={m.unit}
             direction={m.direction}
             value={values[key] ?? null}
@@ -522,6 +647,14 @@ function Kpis({
           >
             {path ? <Spark path={path} /> : null}
             {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
+            {m.blend ? (
+              <BlendParts
+                blend={m}
+                parts={blendPartsOf(response, key)}
+                rows={[{ label: m.label, parts: response.rows[0]?.parts?.[key] ?? {} }]}
+                ctx={ctx}
+              />
+            ) : null}
           </KpiTile>
         );
       })}
@@ -545,7 +678,7 @@ function Chart({
 }) {
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
-    const m = metricInfo(key, module.directions);
+    const m = metricInfo(key, module.directions, ctx.metrics);
     if (module.chart === "map") {
       const { places, unplaced, blank } = mapPlaces(response, module.breakdown, key);
       return (
@@ -622,7 +755,7 @@ function Chart({
   if (module.chart === "funnel") {
     return (
       <Funnel
-        steps={funnelSteps(response, module.metrics, module.directions)}
+        steps={funnelSteps(response, module.metrics, module.directions, ctx.metrics)}
         ctx={ctx}
         title={title}
         directions={module.directions}
@@ -658,7 +791,7 @@ function Chart({
         )}
       >
         {module.metrics.map((key) => {
-          const m = metricInfo(key, module.directions);
+          const m = metricInfo(key, module.directions, ctx.metrics);
           return (
             <figure key={key} className="flex min-w-0 flex-col gap-1">
               {module.metrics.length > 1 ? (
@@ -706,13 +839,13 @@ function Chart({
       </div>
       <DataTable
         caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={response.rows.map((r, i) => [
           labels[i] ?? r.from,
           ...module.metrics.map(
             (k) =>
               formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k).unit,
+                unit: metricInfo(k, undefined, ctx.metrics).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
                 approximate: isApproximate(k),
@@ -741,7 +874,7 @@ function Combo({
   title: string;
   labels: string[];
 }) {
-  const { parts, left, axes } = comboParts(module);
+  const { parts, left, axes } = comboParts(module, ctx.metrics);
   const compared = response.compare_rows;
   const series = parts.map((p) => ({
     name: p.label,
@@ -791,13 +924,13 @@ function Combo({
       ) : null}
       <DataTable
         caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={response.rows.map((r, i) => [
           labels[i] ?? r.from,
           ...module.metrics.map(
             (k) =>
               formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k).unit,
+                unit: metricInfo(k, undefined, ctx.metrics).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
                 approximate: isApproximate(k),
@@ -879,7 +1012,7 @@ function BreakdownBars({
   /** Why there's no change to show, when data retention removed the compared days. */
   noChange: string | undefined;
 }) {
-  const { parts, left, stacked } = barParts(module);
+  const { parts, left, stacked } = barParts(module, ctx.metrics);
   // Every metric's rows, so the table shows the ones not drawn; the chart draws `parts`.
   const { rows, more } = breakdownRows(response, breakdown, module.metrics, module.limit);
   const compared = response.compare_rows !== undefined && noChange === undefined;
@@ -895,7 +1028,7 @@ function BreakdownBars({
   const tall = (module.height ?? 1) > 1;
   const fmt = (k: string, v: string | null | undefined) =>
     formatValue(v ?? null, {
-      unit: metricInfo(k).unit,
+      unit: metricInfo(k, undefined, ctx.metrics).unit,
       currency: ctx.currency,
       locale: ctx.locale,
     });
@@ -948,7 +1081,7 @@ function BreakdownBars({
       ) : null}
       <DataTable
         caption={`${title}, as a table`}
-        head={[by, ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={[by, ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={rows.map((r) => [
           r.label,
           ...module.metrics.map((k) => {
@@ -1303,7 +1436,7 @@ function Funnel({
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-3" aria-label={title}>
         {steps.map((s, i) => {
-          const m = metricInfo(s.key, directions);
+          const m = metricInfo(s.key, directions, ctx.metrics);
           const opts = {
             unit: m.unit,
             currency: ctx.currency,
@@ -1488,7 +1621,7 @@ function Pivot({
     whole: totals?.ok ? totals.response : undefined,
     columns: columnTotals?.ok ? columnTotals.response : undefined,
   });
-  const m = metricInfo(module.metrics[0] ?? "", module.directions);
+  const m = metricInfo(module.metrics[0] ?? "", module.directions, ctx.metrics);
   const cell = (v: string | null) =>
     formatValue(v, {
       unit: m.unit,
@@ -1614,7 +1747,7 @@ function Table({
 }) {
   const removed = removedOf(response);
   const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
-  const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
+  const metrics = module.metrics.map((k) => metricInfo(k, module.directions, ctx.metrics));
   const compared = response.compare_rows !== undefined;
   // The change in its own column after each metric, or under each value.
   const changeColumns = compared && module.change_columns === true;
@@ -1658,6 +1791,12 @@ function Table({
                     title={isApproximate(m.key) ? APPROXIMATE_NOTE : undefined}
                   >
                     {name(m)}
+                    {m.blend ? (
+                      <>
+                        {" "}
+                        <Badge className="ml-1 px-1.5 py-0 align-[1px] text-[11px]">Blend</Badge>
+                      </>
+                    ) : null}
                   </th>
                   {changeColumns ? (
                     <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">
