@@ -2,7 +2,9 @@
 // editor run these in the browser. A blend is the team's own total of sources, so everything here
 // says what it's made of: each part by its metric and source, and every change in its log.
 import {
+  BlendKey,
   blendParts,
+  MAX_BLEND_PARTS,
   type BlendChangeDetail,
   type BlendDefinition,
   type BlendDirection,
@@ -15,6 +17,13 @@ export const DIRECTION_LABELS: Record<BlendDirection, string> = {
   down: "Down is good",
   neutral: "Neither",
 };
+
+/** A ratio's multipliers the editor offers, in words. */
+export const MULTIPLIERS: readonly { value: number; label: string }[] = [
+  { value: 1, label: "None (× 1)" },
+  { value: 100, label: "Percent (× 100)" },
+  { value: 1000, label: "Per thousand (× 1,000)" },
+];
 
 /** A part the brand can pick: one metric from one of its sources. */
 export interface PartOption {
@@ -156,3 +165,78 @@ export function changeLines(
 export const partKeys = (def: BlendDefinition): string[] => [
   ...new Set(blendParts(def).map((p) => p.key)),
 ];
+
+/** What the editor holds: both kinds' parts, so switching kind loses nothing until saved. */
+export interface BlendDraft {
+  label: string;
+  key: string;
+  direction: BlendDirection;
+  kind: BlendDefinition["kind"];
+  parts: string[];
+  numerator: string[];
+  denominator: string[];
+  multiplier: number;
+}
+
+/** A draft from a saved blend, or a new one. */
+export function draftOf(
+  blend: Pick<BlendView, "label" | "key" | "direction" | "definition"> | null,
+): BlendDraft {
+  const def = blend?.definition;
+  return {
+    label: blend?.label ?? "",
+    key: blend?.key ?? "",
+    direction: blend?.direction ?? "neutral",
+    kind: def?.kind ?? "sum",
+    parts: def?.kind === "sum" ? [...def.parts] : [],
+    numerator: def?.kind === "ratio" ? [...def.numerator] : [],
+    denominator: def?.kind === "ratio" ? [...def.denominator] : [],
+    multiplier: def?.kind === "ratio" ? def.multiplier : 1,
+  };
+}
+
+/** The definition a draft saves: only its kind's parts. */
+export function draftDefinition(d: BlendDraft): BlendDefinition {
+  return d.kind === "sum"
+    ? { kind: "sum", parts: d.parts }
+    : {
+        kind: "ratio",
+        numerator: d.numerator,
+        denominator: d.denominator,
+        multiplier: d.multiplier,
+      };
+}
+
+/**
+ * What's wrong with a draft, by the control it's about: `label`, `key`, and each side of parts.
+ * Whether the parts belong together (a source the metric has, one unit per sum) is the server's
+ * check, against the catalog; the editor only offers parts of the side's unit.
+ */
+export function blendDraftProblems(d: BlendDraft, isNew: boolean): Map<string, string> {
+  const problems = new Map<string, string>();
+  if (d.label.trim() === "") problems.set("label", "can't be empty");
+  else if (d.label.trim().length > 100) problems.set("label", "100 characters at most");
+  if (isNew) {
+    const key = BlendKey.safeParse(d.key);
+    if (d.key === "") problems.set("key", "can't be empty");
+    else if (!key.success) problems.set("key", key.error.issues[0]?.message ?? "not a key");
+  }
+  const sides = d.kind === "sum" ? (["parts"] as const) : (["numerator", "denominator"] as const);
+  for (const side of sides) {
+    if (d[side].length === 0) problems.set(side, "needs at least one part");
+    else if (d[side].length > MAX_BLEND_PARTS) {
+      problems.set(side, `${MAX_BLEND_PARTS} parts at most`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * The parts a side can still take: not already on it, and of the unit its first part has, since
+ * a sum adds one unit (amounts with amounts, counts with counts).
+ */
+export function pickable(options: readonly PartOption[], chosen: readonly string[]): PartOption[] {
+  const first = chosen[0];
+  const unit = first === undefined ? undefined : options.find((o) => o.key === first)?.unit;
+  return options.filter((o) => !chosen.includes(o.key) && (unit === undefined || o.unit === unit));
+}

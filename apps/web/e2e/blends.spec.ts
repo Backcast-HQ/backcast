@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot } from "./support.ts";
+import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
 // Blends on the Fields page (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS, which the
 // Playwright config turns on. Each Playwright project puts in and takes out its own blend, keyed
@@ -95,4 +95,115 @@ test("a blend shows its value with each part, who made it, and its log", async (
   await card.getByRole("button", { name: "Restore" }).click();
   await expect(card.getByRole("button", { name: "Archive" })).toBeVisible();
   await expect(card.getByText("Change log (3)")).toBeVisible();
+});
+
+async function openNewBlend(page: Page) {
+  await page.goto(FIELDS);
+  const dialog = page.getByRole("dialog", { name: "New blend" });
+  await clickUntilShown(page.getByRole("button", { name: "New blend" }), dialog);
+  return dialog;
+}
+
+/** Picks a part on one side of the editor: Parts, Numerator or Denominator. */
+async function addPart(dialog: ReturnType<Page["getByRole"]>, side: string, key: string) {
+  await dialog.getByLabel(`${side}: add a part`).selectOption(key);
+  await dialog.getByRole("group", { name: side }).getByRole("button", { name: "Add part" }).click();
+}
+
+test("a blend is built from parts, and each edit is logged", async ({ page }, info) => {
+  const label = `E2E ${info.project.name} spend`;
+  const dialog = await openNewBlend(page);
+  await dialog.getByLabel("Name").fill(label);
+  await expect(dialog.getByLabel("Key")).toHaveValue(`${prefix(info.project.name)}spend`);
+
+  // Saving with no parts is held back, with the problem on the parts.
+  await dialog.getByRole("button", { name: "Save blend" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Fix the marked problems first/);
+  await expect(dialog.getByText("needs at least one part")).toBeVisible();
+
+  await addPart(dialog, "Parts", "spend@google-ads");
+  // Once a part is in, the side offers only parts of its unit: amounts here, never orders.
+  await expect(
+    dialog.getByLabel("Parts: add a part").locator("option[value='orders@shopify']"),
+  ).toHaveCount(0);
+  await addPart(dialog, "Parts", "spend@meta-ads");
+  await expect(dialog.getByRole("button", { name: "Remove Spend · Meta Ads" })).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "blends-editor-light");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expectAccessible(page);
+  await screenshot(page, info, "blends-editor-dark");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await dialog.getByRole("button", { name: "Save blend" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = page.getByRole("region", { name: label, exact: true });
+  await expect(card.getByText("Blend", { exact: true })).toBeVisible();
+  const parts = card.getByRole("region", { name: `${label} parts` });
+  await expect(parts.getByRole("rowheader", { name: "Spend · Google Ads" })).toBeVisible();
+  await expect(parts.getByRole("rowheader", { name: "Spend · Meta Ads" })).toBeVisible();
+  await expect(card.getByText("Made of: Spend · Google Ads + Spend · Meta Ads")).toBeVisible();
+  await expect(card.locator("dl")).toContainText(/Made:.*by E2E Owner/);
+
+  // An edit is logged, newest first.
+  const edit = page.getByRole("dialog", { name: `Edit ${label}` });
+  await clickUntilShown(card.getByRole("button", { name: "Edit" }), edit);
+  await expect(edit.getByLabel("Key")).toHaveAttribute("readonly", "");
+  await edit.getByRole("button", { name: "Remove Spend · Meta Ads" }).click();
+  await edit.getByRole("button", { name: "Save blend" }).click();
+  await expect(edit).toBeHidden();
+  await expect(parts.getByRole("rowheader", { name: "Spend · Meta Ads" })).toHaveCount(0);
+  await card.getByText("Change log (2)").click();
+  await expect(card.getByText("Removed Spend · Meta Ads")).toBeVisible();
+  await expect(card.getByText(`Made “${label}” as a sum:`, { exact: false })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("a ratio divides one sum by another, and a template copies into a brand", async ({
+  page,
+}, info) => {
+  const label = `E2E ${info.project.name} cost per order`;
+  const dialog = await openNewBlend(page);
+  await dialog.getByLabel("Name").fill(label);
+  await dialog.getByLabel("A ratio").check();
+  await addPart(dialog, "Numerator", "spend@google-ads");
+  await addPart(dialog, "Numerator", "spend@meta-ads");
+  await addPart(dialog, "Denominator", "orders@shopify");
+  await dialog.getByLabel("Good news is").selectOption("down");
+  await dialog.getByRole("button", { name: "Save blend" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = page.getByRole("region", { name: label, exact: true });
+  const parts = card.getByRole("region", { name: `${label} parts` });
+  await expect(parts.getByRole("rowheader", { name: "Numerator" })).toBeVisible();
+  await expect(parts.getByRole("rowheader", { name: "Orders · Shopify" })).toBeVisible();
+  await expect(
+    card.getByText("Made of: (Spend · Google Ads + Spend · Meta Ads) ÷ Orders · Shopify"),
+  ).toBeVisible();
+
+  // Saved as a template, it's offered to every brand; this brand has its key already.
+  await card.getByRole("button", { name: "Save as template" }).click();
+  await expect(page.getByText(`${label} is now a template every brand can add.`)).toBeVisible();
+  const templates = page.getByRole("dialog", { name: "Add a blend from a template" });
+  await clickUntilShown(page.getByRole("button", { name: "From a template" }), templates);
+  await expect(
+    templates.getByText(`This brand has blend.${prefix(info.project.name)}cost_per_order`),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "blends-templates");
+  await templates.getByRole("button", { name: "Close" }).click();
+
+  // With the brand's own archived and gone, the template adds a copy.
+  await inDemo((c) =>
+    c
+      .query("delete from blends where brand_id is not null and key = $1", [
+        `${prefix(info.project.name)}cost_per_order`,
+      ])
+      .then(() => undefined),
+  );
+  await page.reload();
+  await clickUntilShown(page.getByRole("button", { name: "From a template" }), templates);
+  await templates.getByRole("button", { name: `Add ${label}` }).click();
+  await expect(templates).toBeHidden();
+  await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
 });
