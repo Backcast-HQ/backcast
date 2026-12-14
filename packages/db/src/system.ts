@@ -2,7 +2,7 @@
 // policy lets see every row (ADR 0001). Each is a method here, never a general query, so what
 // crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
-import { and, eq, gte, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Logger } from "@backcast/core";
@@ -17,6 +17,7 @@ import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
+import { syncRuns } from "./schema/sync-runs.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
@@ -140,6 +141,11 @@ export interface SystemDatabase {
   ): Promise<AcceptOutcome>;
   /** Deletes query log rows made before this time, in every workspace. Returns how many. */
   sweepQueryLogs(before: Date): Promise<number>;
+  /**
+   * Deletes sync runs that ended before this time, and runs that never finished and started before
+   * it, in every workspace. Returns how many.
+   */
+  sweepSyncRuns(before: Date): Promise<number>;
   /**
    * Every workspace's id, for the rare task that must look in each one, such as a Shopify store
    * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
@@ -574,6 +580,24 @@ export function systemDatabase(
           .where(lt(queryLogs.createdAt, before))
           .limit(SWEEP_BATCH);
         const done = await db.delete(queryLogs).where(sql`ctid in (${old})`);
+        total += done.rowCount ?? 0;
+        if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
+      }
+    },
+    async sweepSyncRuns(before) {
+      let total = 0;
+      for (;;) {
+        const old = db
+          .select({ id: syncRuns.id })
+          .from(syncRuns)
+          .where(
+            or(
+              lt(syncRuns.finishedAt, before),
+              and(isNull(syncRuns.finishedAt), lt(syncRuns.startedAt, before)),
+            ),
+          )
+          .limit(SWEEP_BATCH);
+        const done = await db.delete(syncRuns).where(inArray(syncRuns.id, old));
         total += done.rowCount ?? 0;
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }

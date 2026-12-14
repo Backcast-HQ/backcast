@@ -4,7 +4,9 @@
 import { PgBoss, type ConstructorOptions, type SendOptions, type WorkOptions } from "pg-boss";
 import pg from "pg";
 import { z } from "zod";
+import { sql } from "drizzle-orm";
 import { APP_ROLE, SYSTEM_ROLE } from "./roles.ts";
+import type { ScopedTx } from "./tenant.ts";
 
 export const JOBS_SCHEMA = "pgboss";
 
@@ -311,8 +313,40 @@ export async function createSyncQueue(boss: PgBoss): Promise<void> {
     retryBackoff: true,
     // A job's whole run, incremental and backfill, is cut off at 25 minutes (the worker's
     // DEFAULT_TIMEOUT_MS); the job expires a little after, which also aborts its signal.
-    expireInSeconds: 30 * 60,
+    expireInSeconds: SYNC_JOB_EXPIRE_SECONDS,
   });
+}
+
+/** When a sync job expires: past it, a run that never finished has surely stopped. */
+export const SYNC_JOB_EXPIRE_SECONDS = 30 * 60;
+
+/** A sync job waiting in the queue: new, or waiting to be tried again. */
+export interface QueuedSyncJob {
+  workspaceId: string;
+  connectionId: string;
+}
+
+/**
+ * The sync jobs waiting in the queue now (pg-boss's created and retry states), oldest first, in one
+ * workspace or every one. Only workspaces the caller can see count: every one as backcast_system,
+ * and only its own inside a workspace as backcast_app, though the jobs schema has no RLS. pg-boss's
+ * tables are read here and nowhere else, so their layout stays this module's business.
+ */
+export async function queuedSyncJobs(
+  tx: Pick<ScopedTx, "execute">,
+  opts: { workspaceId?: string | undefined } = {},
+): Promise<QueuedSyncJob[]> {
+  const { rows } = await tx.execute<{ workspace_id: string; connection_id: string }>(sql`
+    select (j.data ->> 'workspaceId')::uuid as workspace_id,
+           (j.data ->> 'connectionId')::uuid as connection_id
+    from ${sql.identifier(JOBS_SCHEMA)}.job j
+    join workspaces w on w.id = (j.data ->> 'workspaceId')::uuid
+    where j.name = ${jobs.syncConnection.name}
+      and j.state in ('created', 'retry')
+      ${opts.workspaceId === undefined ? sql`` : sql`and w.id = ${opts.workspaceId}`}
+    order by j.created_on, j.id
+  `);
+  return rows.map((r) => ({ workspaceId: r.workspace_id, connectionId: r.connection_id }));
 }
 
 /**
