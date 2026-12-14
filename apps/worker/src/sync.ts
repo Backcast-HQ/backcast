@@ -41,6 +41,7 @@ import {
 } from "@backcast/db";
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { planRange } from "./backfill.ts";
+import { connectorHttp } from "./http.ts";
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
@@ -311,7 +312,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     credentials: undefined,
     config: config.data,
     accountTimeZone,
-    http: deps.http ?? ((request: Request) => fetch(request)),
+    http: deps.http ?? connectorHttp,
     log: (message: string, fields?: Record<string, unknown>) => log.info(message, fields),
     signal: req.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     reportUsage: (usage) => log.debug("platform usage", { ...usage }),

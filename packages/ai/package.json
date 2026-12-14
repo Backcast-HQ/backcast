@@ -18,11 +18,10 @@
     "@ai-sdk/google": "^4.0.137",
     "@ai-sdk/openai": "^4.0.133",
     "@ai-sdk/openai-compatible": "^3.0.103",
-    "@backcast/connector-csv": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
     "@backcast/core": "workspace:*",
     "ai": "^7.1.4",
     "decimal.js": "^10.6.0",
-    "ipaddr.js": "^2.5.0",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   },
