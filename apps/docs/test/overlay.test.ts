@@ -112,6 +112,7 @@ describe("docs overlay", () => {
     ["a folder named like a core section", "develop/hosting.mdx", "develop"],
     ["a folder named like a core root page", "roadmap/plans.mdx", "roadmap"],
     ["a root page named like a core section", "develop.mdx", "develop"],
+    ["a folder named like core's home page", "index/foo.mdx", "index"],
   ])("fails on %s", (_, path, name) => {
     const clash: VirtualFile = { type: "page", path, data: { title: "Clash" } };
     expect(() => mergeOverlay(core, [clash])).toThrow(
@@ -119,13 +120,16 @@ describe("docs overlay", () => {
     );
   });
 
-  it("fails when the overlay's root meta.json lists a core item", () => {
-    const files: VirtualFile[] = [
-      { type: "meta", path: "meta.json", data: { pages: ["x", "develop"] } },
-      { type: "page", path: "x/index.mdx", data: { title: "Ex" } },
-    ];
-    expect(() => mergeOverlay(core, files)).toThrow(/lists "develop", which belongs to core/);
-  });
+  it.each(["develop", "...develop", "!roadmap"])(
+    "fails when the overlay's root meta.json lists %s",
+    (entry) => {
+      const files: VirtualFile[] = [
+        { type: "meta", path: "meta.json", data: { pages: ["x", entry] } },
+        { type: "page", path: "x/index.mdx", data: { title: "Ex" } },
+      ];
+      expect(() => mergeOverlay(core, files)).toThrow(`lists "${entry}", which belongs to core`);
+    },
+  );
 
   it("lists a root overlay page under its file name, not its encoded URL", () => {
     const page: VirtualFile = { type: "page", path: "café.mdx", data: { title: "Café" } };

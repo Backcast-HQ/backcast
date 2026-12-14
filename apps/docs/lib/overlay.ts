@@ -46,7 +46,6 @@ export function mergeOverlay<F extends VirtualFile>(core: F[], overlay: F[]): F[
     if (file.type === "page") coreSlugs.set(slugOf(file), file.path);
     if (!(file.type === "meta" && ROOT_META.test(file.path))) coreNames.add(topLevel(file.path));
   }
-  coreNames.delete("index");
 
   const overlayRoot = overlay.find((f) => f.type === "meta" && ROOT_META.test(f.path));
   const sections = new Set<string>();
@@ -73,7 +72,9 @@ export function mergeOverlay<F extends VirtualFile>(core: F[], overlay: F[]): F[
 
   const listed = (overlayRoot?.data as MetaPages | undefined)?.pages;
   for (const name of listed ?? []) {
-    if (coreNames.has(name) || name === OVERLAY_SLOT) {
+    // "...name" pulls a folder's pages up and "!name" hides an item: neither may touch core's.
+    const target = name.replace(/^(\.\.\.|!)/, "");
+    if (coreNames.has(target)) {
       problems.push(
         `the overlay's root ${overlayRoot?.path} lists "${name}", which belongs to core`,
       );
