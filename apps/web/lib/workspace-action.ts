@@ -66,6 +66,9 @@ export function workspaceAction<A extends unknown[], R>(
       const refusal = operateAsRefusal(operating, options.operateAs);
       if (refusal !== null) return refused(refusal);
     }
+    // An argument the guard can't read a slug from (a Map or list posted where a form belongs) is
+    // refused host or no host: the action could read a locked workspace's slug from it.
+    if (!args.every(readableArg)) return refused(UNCHECKED);
     const slugs = actionSlugs(args);
     // A workspace scheduled for deletion is locked (ADR 0039), host or no host.
     for (const slug of slugs) {
@@ -77,7 +80,7 @@ export function workspaceAction<A extends unknown[], R>(
     }
     // With no host service every workspace is full access: nothing to ask.
     if (!hostServices().workspaceAccess) return action(...args);
-    if (slugs.length === 0 || !args.every(readableArg)) return refused(UNCHECKED);
+    if (slugs.length === 0) return refused(UNCHECKED);
     for (const slug of slugs) {
       const ctx = await requireWorkspace(slug);
       const access = await workspaceAccess(ctx.workspace.id, ctx.workspace.slug);
