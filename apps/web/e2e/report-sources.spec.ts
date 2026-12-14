@@ -154,9 +154,13 @@ test("the builder lists metrics by source, then blends", async ({ page }, info) 
   await expect(picker.locator("optgroup[label='Google Ads'] option").first()).toHaveText(
     / · Google Ads$/,
   );
-  await expect(picker.locator("optgroup[label='Blends']")).toBeAttached();
   await expect(
     form.getByRole("list", { name: "Metrics picked" }).getByText(label(info), { exact: true }),
   ).toBeVisible();
   await expectAccessible(page);
+  // Taken off the module, the blend is offered again, under Blends, after every source.
+  await form.getByRole("button", { name: `Remove ${label(info)}` }).click();
+  await expect(
+    picker.locator("optgroup[label='Blends'] option", { hasText: label(info) }),
+  ).toHaveText(`${label(info)} (blend)`);
 });
