@@ -97,6 +97,11 @@ describe.runIf(adminUrl)("signupSource", () => {
     expect(await conn.tenant.withUser(sourced, (tx) => signupSource(tx, sourced))).toMatchObject({
       utm_source: "news",
     });
+    // A member of the same workspace can read it through the users policies, which is why only
+    // backcast_system should call it.
+    expect(await conn.tenant.withWorkspace(ws, (tx) => signupSource(tx, sourced))).toMatchObject({
+      utm_source: "news",
+    });
     // Someone else's, who shares no workspace with them: nothing.
     expect(await conn.tenant.withUser(stranger, (tx) => signupSource(tx, sourced))).toBeNull();
     // With no user or workspace set, nothing at all.

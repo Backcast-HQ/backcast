@@ -32,8 +32,9 @@ export async function recordSignupSource(
  * one key, or null when it had none, they signed up before it was recorded, or there's no such
  * person.
  *
- * A stable contract: a host calls it as backcast_system, which sees every user. Under
- * backcast_app, the users table's own policies apply, so it sees only the signed-in person's row.
+ * A stable contract: a host calls it as backcast_system, which sees every user. Call it only as
+ * backcast_system: under backcast_app the users table's policies show a person's row to the
+ * members of their workspaces too, and the app never shows anyone this.
  * `tx` is anything that can select: a transaction or a database. Keep its name, arguments and
  * result as they are; add to the result only in ways that don't break a caller.
  */

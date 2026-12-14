@@ -84,7 +84,9 @@ function sharedPage(request: NextRequest) {
  */
 function signUpPage(request: NextRequest) {
   const res = NextResponse.next();
-  if (request.cookies.has(SIGNUP_SOURCE_COOKIE)) return res;
+  // Visits only: the form's own post goes to this URL too, and a cookie set on it would reach
+  // neither this sign-up nor anything but the next one.
+  if (request.method !== "GET" || request.cookies.has(SIGNUP_SOURCE_COOKIE)) return res;
   const source = signupSourceFromParams(request.nextUrl.searchParams);
   if (!source) return res;
   res.cookies.set(SIGNUP_SOURCE_COOKIE, signupSourceCookieValue(source), {

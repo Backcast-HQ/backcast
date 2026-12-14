@@ -62,6 +62,10 @@ describe("without workspace subdomains", () => {
       headers: { host: "localhost:3000", cookie: "backcast_signup_source=utm_source%3Dfirst" },
     });
     expect(proxy(again).headers.getSetCookie()).toEqual([]);
+    // Not on the form's own post, which goes to the same URL.
+    expect(
+      proxy(request(`${BASE}/sign-up?utm_source=x`, { method: "POST" })).headers.getSetCookie(),
+    ).toEqual([]);
     // Only the sign-up page sets it.
     expect(proxy(request(`${BASE}/sign-in?utm_source=x`)).headers.getSetCookie()).toEqual([]);
   });
