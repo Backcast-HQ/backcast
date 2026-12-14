@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFakeMetaConnections, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // Picking the accounts a login reaches, against the fake Graph API in e2e/fake-meta.mjs: its
 // tokens list invented ad accounts, and nothing reaches Meta. Each project ticks its own accounts,
@@ -71,22 +71,47 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("ticking several accounts connects each as its own connection", async ({ page }, info) => {
-  const { search, names } = picks(info.project.name);
-  await addFakeLogin(page);
-  await page.getByLabel("Search accounts").fill(search);
-  await page.getByRole("button", { name: "Tick these" }).click();
-  // Clearing the search keeps what was ticked.
-  await page.getByLabel("Search accounts").fill("");
-  await expect(page.getByText("2 of 8 ticked")).toBeVisible();
-  for (const name of names) await expect(page.getByRole("checkbox", { name })).toBeChecked();
-  await page.getByRole("button", { name: "Connect 2 accounts" }).click();
-  await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
-  const list = page.getByRole("list", { name: "Connections" });
-  for (const name of names) {
-    await expect(list.locator("> li").filter({ hasText: name })).toHaveCount(1);
-  }
-});
+for (const theme of ["light", "dark"] as const) {
+  test(`ticking several accounts connects each as its own connection, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    const { search, names } = picks(info.project.name);
+    await useTheme(page, theme);
+    await addFakeLogin(page);
+    await page.getByLabel("Search accounts").fill(search);
+    await page.getByRole("button", { name: "Tick these" }).click();
+    // Clearing the search keeps what was ticked.
+    await page.getByLabel("Search accounts").fill("");
+    await expect(page.getByText("2 of 8 ticked")).toBeVisible();
+    for (const name of names) await expect(page.getByRole("checkbox", { name })).toBeChecked();
+    await page.getByRole("button", { name: "Connect 2 accounts" }).click();
+    // The list keeps its order, platform then name, so the new ones sit mid-list, below the fold on
+    // a phone. The first is brought into view with focus on its name, both are marked New, and the
+    // toast says what was connected. Then the address drops its ?added=.
+    const list = page.getByRole("list", { name: "Connections" });
+    // The first of them in the list's order, which sorts by name.
+    const [top = "", next = ""] = [...names].sort();
+    const first = list.locator("> li").filter({ hasText: top });
+    await expect(first.getByRole("heading", { level: 2, name: top })).toBeFocused();
+    await expect(first).toBeInViewport();
+    for (const name of names) {
+      const card = list.locator("> li").filter({ hasText: name });
+      await expect(card.getByText("New", { exact: true })).toBeVisible();
+    }
+    await expect(toast(page)).toHaveText(
+      `Connected 2 accounts: ${top} and ${next}. They're marked New in the list.`,
+    );
+    await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
+    // Only these are marked.
+    await expect(list.getByText("New", { exact: true })).toHaveCount(2);
+    await expectAccessible(page);
+    await screenshot(page, info, `connections-added-${theme}`, { fullPage: false });
+    // A reload forgets them.
+    await page.reload();
+    await expect(list.getByRole("heading", { level: 2, name: names[0] })).toBeVisible();
+    await expect(list.getByText("New", { exact: true })).toHaveCount(0);
+  });
+}
 
 test("an account that fails is named, and the rest still connect", async ({ page }, info) => {
   const { partial } = picks(info.project.name);
@@ -129,10 +154,14 @@ test("an ID typed by hand is checked with the platform, then connected", async (
   await expect(page.locator("#typed-id-error")).toContainText("won't let them read that account");
   await field.fill(typed);
   await page.getByRole("button", { name: "Check and connect" }).click();
+  const card = page
+    .getByRole("list", { name: "Connections" })
+    .locator("> li")
+    .filter({ hasText: typedName });
+  await expect(card.getByRole("heading", { level: 2, name: typedName })).toBeFocused();
+  await expect(card).toBeInViewport();
+  await expect(card.getByText("New", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
-  await expect(
-    page.getByRole("list", { name: "Connections" }).locator("> li").filter({ hasText: typedName }),
-  ).toHaveCount(1);
 });
 
 test("a login that lists no accounts says why, and offers typing the ID", async ({

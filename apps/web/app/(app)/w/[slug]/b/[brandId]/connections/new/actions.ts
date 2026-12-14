@@ -1,6 +1,7 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../../lib/workspace-action.ts";
+import { addedConnectionsPath } from "../../../../../../../../lib/added-connections.ts";
 import { parseSpreadsheetId } from "@backcast/connector-sheets";
 import { getBrand } from "@backcast/db";
 import { refresh } from "next/cache";
@@ -182,18 +183,24 @@ export const connectSheetAction = workspaceAction(
     if (setup.id !== "csv" && !tab) return { ...prev, error: "Read the sheet's columns first." };
     const ctx = await managing(slug, brandId);
     if (!ctx) return { error: FORBIDDEN };
+    let connectionId: string;
     try {
       const deps = connectDeps(ctx);
       const posted = postedMapping(form);
-      if (setup.id === "csv") await connectCsv(deps, setup, brandId, loginId, { link, ...posted });
-      else await connectSheet(deps, setup, brandId, loginId, { link, tab: tab ?? "", ...posted });
+      connectionId =
+        setup.id === "csv"
+          ? await connectCsv(deps, setup, brandId, loginId, { link, ...posted })
+          : await connectSheet(deps, setup, brandId, loginId, { link, tab: tab ?? "", ...posted });
     } catch (error) {
       unstable_rethrow(error);
       if (error instanceof ForbiddenError) return { ...prev, error: FORBIDDEN };
       logFailure("connect table", setup.id, error);
       return { ...prev, error: failureMessage(error, setup.name) };
     }
-    redirect(workspacePath(slug, `/b/${brandId}/connections`));
+    // Back to the list, which shows the new connection wherever it sorts.
+    redirect(
+      addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), [connectionId]),
+    );
   },
 );
 
@@ -253,7 +260,11 @@ export const connectAccountsAction = workspaceAction(
       return { error: failureMessage(error, setup.name), accountIds: ids, ...keep };
     }
     const failed = outcomes.filter((o): o is Failed => "error" in o);
-    if (failed.length === 0) redirect(workspacePath(slug, `/b/${brandId}/connections`));
+    if (failed.length === 0) {
+      // Back to the list, which shows the new connections wherever they sort.
+      const ids = outcomes.flatMap((o) => ("connectionId" in o ? [o.connectionId] : []));
+      redirect(addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), ids));
+    }
     if (failed.some((o) => o.error instanceof ForbiddenError)) return { error: FORBIDDEN };
     for (const o of failed) logFailure("connect account", setup.id, o.error);
     // Some connected: the page lists them as connected now.

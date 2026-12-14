@@ -3,3 +3,27 @@
 
 /* Build the classes the shared components use, too. */
 @source "../../../packages/ui/src";
+
+/*
+ * A connection just added (Connections page, components/added-connections.tsx): a spruce ring
+ * that holds a few seconds, then fades. With less motion asked for, it holds, then goes at once.
+ */
+@keyframes connection-added {
+  0%,
+  70% {
+    outline-color: var(--color-action);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+.connection-added {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  animation: connection-added 5s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-added {
+    animation-timing-function: step-end;
+  }
+}

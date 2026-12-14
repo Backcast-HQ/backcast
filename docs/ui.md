@@ -543,7 +543,13 @@ credentials as checkboxes (`components/account-picker.tsx`), with a search box f
 (`lib/account-search.ts`: every word, any case, separators ignored); a hidden ticked account is
 still sent. `connectAccounts` reads the credentials and lists once, then connects each ticked
 account (two at a time) by `describeAccount` and `check`, saving each connection and linking the
-login; one failing stops none. All connected: back to Connections. Some failed: the page lists
+login; one failing stops none. All connected: back to Connections with `?added=<ids>`
+(`lib/added-connections.ts`; a sheet or CSV file the same). The list keeps its order (platform,
+then name), so `components/added-connections.tsx` scrolls the first new card into view (no smooth
+scroll under reduced motion), focuses its name, says what was connected in the toast and drops
+the parameter, so a reload or Back forgets it. Each new card has a **New** badge and a spruce
+outline (`.connection-added` in `app/globals.css`) that fades after a few seconds, or goes at once
+under reduced motion. Screens: `docs/screenshots/connections-added-*`. Some failed: the page lists
 each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
