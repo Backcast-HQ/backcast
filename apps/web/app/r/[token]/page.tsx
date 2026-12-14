@@ -78,7 +78,11 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
   if (data.kind === "saved_report") {
     return (
       <SharedFrame brand={data.brand.name}>
-        <PageHeader eyebrow={data.brand.name} title={data.report.name} actions={<PrintButton size="sm" />} />
+        <PageHeader
+          eyebrow={data.brand.name}
+          title={data.report.name}
+          actions={<PrintButton size="sm" />}
+        />
         <PrintInLight />
         <SavedReportBody
           brand={data.brand}
