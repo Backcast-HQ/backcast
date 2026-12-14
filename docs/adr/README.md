@@ -31,6 +31,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
 | [0026](0026-email-rates-over-engaged-deliveries.md)     | Email rates over deliveries that report engagement                | Proposed |
+| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
 | [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
 | [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
 | [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
