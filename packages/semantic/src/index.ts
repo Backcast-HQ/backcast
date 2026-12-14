@@ -19,6 +19,7 @@ export {
   type QueryWarning,
 } from "./query.ts";
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
+export { blendOverlap, checkBlend, queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 export {
   bindingSources,
   brandSourcedKeys,

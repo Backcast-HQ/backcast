@@ -2,7 +2,11 @@
 // contract; the OpenAPI spec, docs, SDKs and MCP tools are generated from them. Once /v1 is
 // published they only get additive changes.
 import { z } from "zod";
+import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { FieldKey } from "./fields.ts";
+import { BlendMetricKey, MetricKey } from "./metric-key.ts";
+
+export { MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();
@@ -119,30 +123,18 @@ export const QueryFilter = z
   .strict();
 export type QueryFilter = z.infer<typeof QueryFilter>;
 
-/**
- * A metric's key, by shape: a catalog key, or `custom.` and a sheet column's key (ADR 0015),
- * optionally with the one source it reads after `@` (ADR 0042): a provider (`spend@meta-ads`), or
- * for a custom metric its connection's id. Sourced keys are behind the `sourced_metrics` flag.
- */
-export const MetricKey = z
-  .string()
-  .regex(
-    /^(?:[a-z][a-z0-9_]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/u,
-    "a metric key",
-  );
-
 export const QueryRequest = z
   .object({
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(MetricKey)
+      .array(z.union([MetricKey, BlendMetricKey]))
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value.",
+          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -220,6 +212,11 @@ export const QueryRow = z.object({
   values: z.record(z.string(), DecimalString.nullable()).meta({
     description:
       "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero.",
+  }),
+  /** With blend keys (ADR 0042): each blend's parts, by blend key then part key. */
+  parts: z.record(z.string(), z.record(z.string(), DecimalString.nullable())).optional().meta({
+    description:
+      "Present when `metrics` names blends: each blend's parts in this row, by blend key then part key, in the brand's currency. A part with no data is null, and the blend adds the parts that have data.",
   }),
 });
 export type QueryRow = z.infer<typeof QueryRow>;
@@ -356,6 +353,26 @@ export const QuerySource = z.object({
 });
 export type QuerySource = z.infer<typeof QuerySource>;
 
+/**
+ * A blend a response read (ADR 0042): what it is, and when it was made and last changed. Who made
+ * it is on the Fields page: the API names no person (see the demo's privacy rule).
+ */
+export const QueryBlend = z.object({
+  /** As asked for: `blend.` and the blend's own key. */
+  key: BlendMetricKey,
+  id: Id,
+  label: z.string(),
+  direction: BlendDirection,
+  definition: BlendDefinition,
+  /** The ready-made blend it was accepted from, if any. */
+  template_key: z.string().nullable(),
+  /** Archived blends still answer; they're only left out of pickers. */
+  archived_at: z.iso.datetime({ offset: true }).nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+});
+export type QueryBlend = z.infer<typeof QueryBlend>;
+
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
   id: Id,
@@ -408,6 +425,11 @@ export const QueryResponse = z.object({
     custom_metrics: z.array(CustomMetricSources).optional().meta({
       description:
         "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
+    }),
+    /** With blend keys (ADR 0042): each blend asked for. */
+    blends: z.array(QueryBlend).optional().meta({
+      description:
+        "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
     }),
     /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
     sources: z.array(QuerySource).optional().meta({

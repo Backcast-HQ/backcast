@@ -41,6 +41,7 @@ describe("QueryRequest metric keys", () => {
       "roas@google-ads",
       "revenue@shopify",
       "custom.offline_leads@00000000-0000-4000-8000-0000000000aa",
+      "blend.total_ad_spend",
     ]) {
       expect(ok({ metrics: [key] }), key).toBe(true);
     }
@@ -52,6 +53,10 @@ describe("QueryRequest metric keys", () => {
       "spend@meta_ads",
       "spend@meta-ads@google-ads",
       "spend@meta ads",
+      "blend.",
+      "blend.Total",
+      "blend.total@meta-ads",
+      "blend.total.spend",
     ]) {
       expect(ok({ metrics: [key] }), key).toBe(false);
     }

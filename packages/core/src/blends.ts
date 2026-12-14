@@ -6,7 +6,7 @@
  * share a unit, needs the catalog, so the semantic layer checks that before a blend is saved.
  */
 import { z } from "zod";
-import { MetricKey } from "./query.ts";
+import { MetricKey } from "./metric-key.ts";
 
 export const BLEND_KINDS = ["sum", "ratio"] as const;
 export type BlendKind = (typeof BLEND_KINDS)[number];

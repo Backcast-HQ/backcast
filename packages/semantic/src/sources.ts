@@ -24,6 +24,7 @@ import {
 import { customMetricSources } from "./custom.ts";
 import { isPeriodInput } from "./period.ts";
 import {
+  cellKey,
   filtersOf,
   QueryError,
   queryMetrics,
@@ -267,6 +268,7 @@ export async function querySourcedMetrics(
   if (through < query.from) return { ...answer, rows: [], periods: [], warnings: merged() };
 
   // Each period's rows, one per group any source has, every key null where its source has none.
+  const unconverted = new Set<string>();
   const byPeriod = new Map(
     shape.periods.map((p) => [`${p.from}|${p.to}`, new Map<string, PeriodRow>()]),
   );
@@ -292,7 +294,10 @@ export async function querySourcedMetrics(
         };
         rows.set(id, out);
       }
-      for (const [metric, key] of read.keys) out.values[key] = row.values[metric] ?? null;
+      for (const [metric, key] of read.keys) {
+        out.values[key] = row.values[metric] ?? null;
+        if (result.unconverted?.has(cellKey(row, metric))) unconverted.add(cellKey(out, key));
+      }
     }
   });
   const groupOf = (row: PeriodRow) =>
@@ -304,7 +309,7 @@ export async function querySourcedMetrics(
       return x.localeCompare(y);
     }),
   );
-  return { ...answer, rows, periods: shape.periods, warnings: merged() };
+  return { ...answer, rows, periods: shape.periods, warnings: merged(), unconverted };
 
   /** Each source's warnings, naming the sourced key; a source the brand lacks says so. */
   function merged(): QueryWarning[] {

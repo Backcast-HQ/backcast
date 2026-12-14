@@ -277,6 +277,46 @@ warning on each metric. Its `sources` are the sourced keys the brand has for it,
 `["spend@google-ads", "spend@meta-ads"]`, or none for a metric only a blend can answer. Bare keys
 will be refused once metrics by source are the default.
 
+### Blends
+
+Backcast never adds two sources together on its own. A **blend** is the one way to do it: a total
+your team builds and names, such as total ad spend across Google Ads and Meta Ads. Ask for one by
+its key with `blend.` in front, such as `blend.total_ad_spend`, beside sourced keys. Blends are
+behind the same setting.
+
+A blend is one of two kinds:
+
+- **A sum** adds its parts, which all count in the same unit (amounts with amounts, counts with
+  counts).
+- **A ratio** divides the sum of its numerator's parts by the sum of its denominator's, times a
+  multiplier (100 for a percentage). It's a ratio of sums over each row's days, never an average of
+  daily or per-source ratios.
+
+A blend always comes with its parts:
+
+- Each row's **`parts`** holds every blend's parts, by blend key then part key, such as
+  `{ "blend.total_ad_spend": { "spend@google-ads": "120.50", "spend@meta-ads": "80" } }`.
+- **`meta.blends`** describes each blend asked for: its `label`, `direction`, `definition` (its
+  kind and parts), the template it came from, whether it's archived, and when it was made and
+  last changed. Like the rest of the API, it names no person.
+- **`meta.sources`** lists the sources its parts read.
+
+How a row's value is worked out:
+
+- Every part is converted to the brand's currency on each row's own day before anything is added.
+  If an amount in a part has no exchange rate, the blend is `null` with a `missing_fx_rate`
+  warning, never a partly converted total.
+- A part with no data is `null` among the parts, and the blend adds the parts that have data. It's
+  `null` only when no part has data (for a ratio, on either side), or the denominator is zero.
+- `group_by: "platform"` or `"connection"` splits a blend into its parts' rows. With any other
+  breakdown, a part that can't split by it makes the blend `null`, with a `not_by_dimension`
+  warning naming the blend and the part.
+- A blend that adds more than one ad platform's own conversions, leads or attributed sales warns
+  `attribution_overlap`: each platform credits itself, so one sale can be counted twice.
+
+An archived blend still answers; archiving only hides it from pickers. A key that isn't one of the
+brand's blends is a `400`.
+
 ## Read the answer
 
 A `200` answer is JSON:
@@ -289,7 +329,8 @@ A `200` answer is JSON:
 - **`meta`**: `currency` (the brand's reporting currency, which every amount is converted to),
   `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
   `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
-  names custom metrics.
+  names custom metrics, `sources` with sourced keys, and `blends` with blends (see
+  [Metrics by source](#metrics-by-source-preview)).
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data,
 or where a rate's denominator is zero. Rows stop at the last complete day,

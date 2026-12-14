@@ -7,6 +7,7 @@ import {
   CustomMetricSources,
   EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,
+  QueryBlend,
   QueryRequest,
   QueryResponse,
   QueryRow,
@@ -22,6 +23,7 @@ const RESPONSES = {
   QueryWarning,
   CustomMetricSources,
   QuerySource,
+  QueryBlend,
   ApiError,
 } as const;
 
