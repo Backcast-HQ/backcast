@@ -115,11 +115,14 @@ sends it for every workspace whose time has come (and resends it for any purge l
 Each step is its own short transaction and only deletes, so the job can stop anywhere and start
 again from the top.
 
-1. **Shred.** In one transaction: write the tombstone (below), delete the workspace's rows from
-   `workspace_keys`, and delete every sealed value: `connection_credentials`, `login_credentials`,
-   platform app secrets and the AI provider key. From this commit, no stored credential can be
-   opened, even from a copy of a row the later steps haven't reached. Mark every connection removed
-   in the same transaction, so no sync writes to it again.
+1. **Shred.** As `backcast_system`, in one transaction with the workspace row locked (so a cancel
+   can't slip in): write the tombstone (below) and delete the workspace's rows from
+   `workspace_keys`. From this commit, no stored credential can be opened, even from a copy of a
+   row the later steps haven't reached. Then, as the app role inside the workspace: delete every
+   sealed value (`login_credentials`, platform apps, the AI provider settings) and mark every
+   connection removed, so no sync writes to it again. (The app role can't delete data keys, and
+   the system role holds no grants on the credential tables, so this is two transactions, keys
+   first.)
 2. **Warehouse.** For each connection, run the connection purge's steps: its `raw` and `wh` rows a
    table and a month at a time, then the connection. This keeps each transaction to one partition
    and keeps locks short, as the connection purge already does.
