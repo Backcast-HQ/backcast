@@ -384,12 +384,25 @@ part's unit (`pickable`), and a ratio picks its multiplier from none, 100 and 1,
 `BlendError` shows in the dialog. **Save as template** on a card (`shareBlend`) saves a copy with
 no brand, which `checkBlend` refuses when a part is one brand's sheet. **From a template**, there
 when the workspace has templates, lists them (`BlendTemplates`) with **Add** for each, or says the
-brand has that key already; `copyBlendTemplate` makes the brand its own copy. No blend action is
-open to an operate-as session (ADR 0030).
+brand has that key already; `copyBlendTemplate` makes the brand its own copy.
 
-The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends per project, keyed
-`e2e_<project>_…`, and takes them and their templates out after: `docs/screenshots/blends-card-*`,
-`blends-editor-*` and `blends-templates-*`.
+**Ready-made blends** (ADR 0042, Decision 5) sit at the top of the section when the brand has open
+offers (`BlendOffers`, `components/fields/blend-offers.tsx`): a dashed card, each offer with its
+formula, an **Offered** badge, and a parts table with each part's own value over the 30 days
+(`runQuery` on the sourced parts; the blend itself has no value until it's accepted). Owners and
+admins **Accept** (`acceptOffer`, which runs `checkBlend` again through `acceptBlendOffer`) or
+**Decline** (`declineOffer`); both check the offer is one of the brand's open ones. An accepted
+blend's card says **From the … template** (`BlendView.templateLabel`). Offers are made by
+`offerSetupBlends` (`lib/blend-offers.ts`) when a connection is saved (`lib/connect.ts`) or put
+back in reports (`setSwitch`), never on a page view.
+
+Operate-as sessions started with `write` (ADR 0030) may add, edit and archive blends and accept or
+decline offers, as with fields; saving a blend as a workspace template and copying one in stay
+refused, as copying fields across brands is.
+
+The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
+project, keyed `e2e_<project>_…`, and takes them and their templates out after:
+`docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it

@@ -3,6 +3,7 @@
 // pick, and nothing of another workspace's.
 import { randomUUID } from "node:crypto";
 import {
+  acceptBlendOffer,
   adCampaignDaily,
   brands,
   connect,
@@ -17,7 +18,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { checkBlend } from "@backcast/semantic";
+import { checkBlend, offerReadyMadeBlends } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBlends } from "../lib/blends-data.ts";
@@ -217,5 +218,44 @@ describe.runIf(adminUrl)("loadBlends", () => {
     );
     expect(across.blends).toEqual([]);
     expect(across.options).toEqual([]);
+  });
+
+  it("shows open ready-made offers with each part's value, and the template of one accepted", async () => {
+    const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
+    const load = () => inB((tx) => loadBlends(tx, brandB, days, { now, formatTime }));
+    await inB((tx) =>
+      offerReadyMadeBlends(tx, { workspaceId: B, brandId: brandB, origin: "setup" }),
+    );
+    // A has its own total_ad_spend blend, so it's offered nothing over it.
+    await inA((tx) =>
+      offerReadyMadeBlends(tx, { workspaceId: A, brandId: brandA, origin: "setup" }),
+    );
+    expect((await inA((tx) => loadBlends(tx, brandA, days, { now, formatTime }))).offers).toEqual(
+      [],
+    );
+
+    const { offers, blends } = await load();
+    expect(blends).toEqual([]);
+    expect(offers).toHaveLength(1);
+    expect(offers[0]).toMatchObject({ key: "total_ad_spend", label: "Total ad spend" });
+    expect(offers[0]?.parts.map((p) => [p.label, p.value])).toEqual([
+      ["Spend · Google Ads", "999"],
+      ["Spend · Meta Ads", "999"],
+    ]);
+    // Another workspace never sees them.
+    expect((await inA((tx) => loadBlends(tx, brandB, days, { now, formatTime }))).offers).toEqual(
+      [],
+    );
+
+    await inB((tx) => acceptBlendOffer(tx, offers[0]?.id ?? "", userB, checkBlend));
+    const after = await load();
+    expect(after.offers).toEqual([]);
+    expect(after.blends[0]).toMatchObject({
+      key: "total_ad_spend",
+      templateKey: "total-ad-spend",
+      templateLabel: "Total ad spend",
+      madeBy: "Bo",
+      value: "1998",
+    });
   });
 });

@@ -4,13 +4,17 @@
 // admins only, as with fields, checked in the transaction that makes the change. Every definition
 // is checked against the metric catalog by the semantic layer's `checkBlend`, which the db
 // helpers require, so nothing it refuses is stored. Nothing here deletes a blend: archiving hides
-// it from pickers and keeps whatever reads it working.
+// it from pickers and keeps whatever reads it working. A ready-made blend Backcast offers (Decision
+// 5) becomes a blend only when someone accepts it here.
 import { BlendEdit, BlendInput, sourcedMetricsEnabled } from "@backcast/core";
 import {
+  acceptBlendOffer,
   BlendError,
   createBlend,
+  declineBlendOffer,
   getBlend,
   getBrand,
+  listBlendOffers,
   setBlendArchived,
   updateBlend,
   type ScopedTx,
@@ -83,6 +87,7 @@ export const addBlend = workspaceAction(
       return null;
     });
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -108,6 +113,7 @@ export const editBlend = workspaceAction(
       return (await updateBlend(tx, blendId, who.userId, parsed.data, checkBlend)) ? null : GONE;
     });
   },
+  { operateAs: "write" },
 );
 
 /** Archives the brand's blend, or brings it back. Whatever reads it keeps working. */
@@ -125,6 +131,7 @@ export const archiveBlend = workspaceAction(
       return (await setBlendArchived(tx, blendId, who.userId, archived)) ? null : GONE;
     });
   },
+  { operateAs: "write" },
 );
 
 /**
@@ -177,4 +184,50 @@ export const copyBlendTemplate = workspaceAction(
       return null;
     });
   },
+);
+
+const OFFER_GONE = "That offer was accepted or declined already. Reload the page.";
+
+/** Whether the id is one of the brand's open offers: never another brand's. */
+async function ownOpenOffer(tx: ScopedTx, brandId: string, id: unknown): Promise<boolean> {
+  if (typeof id !== "string" || !UUID.test(id)) return false;
+  return (await listBlendOffers(tx, brandId, "open")).some((o) => o.id === id);
+}
+
+/**
+ * Accepts a ready-made blend Backcast offered the brand: it becomes the brand's own blend, made by
+ * this member and marked as from its template, with its parts checked by `checkBlend` again.
+ */
+export const acceptOffer = workspaceAction(
+  asError,
+  async function acceptOffer(
+    slug: string,
+    brandId: string,
+    offerId: string,
+  ): Promise<BlendActionResult> {
+    return changeBlends(slug, brandId, async (tx, who) => {
+      if (!(await ownOpenOffer(tx, brandId, offerId))) return OFFER_GONE;
+      return (await acceptBlendOffer(tx, offerId, who.userId, checkBlend)) ? null : OFFER_GONE;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Declines a ready-made blend Backcast offered the brand. It's recorded, so it isn't offered again
+ * unless the brand gains a source the blend would read.
+ */
+export const declineOffer = workspaceAction(
+  asError,
+  async function declineOffer(
+    slug: string,
+    brandId: string,
+    offerId: string,
+  ): Promise<BlendActionResult> {
+    return changeBlends(slug, brandId, async (tx, who) => {
+      if (!(await ownOpenOffer(tx, brandId, offerId))) return OFFER_GONE;
+      return (await declineBlendOffer(tx, offerId, who.userId)) ? null : OFFER_GONE;
+    });
+  },
+  { operateAs: "write" },
 );

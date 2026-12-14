@@ -5,12 +5,14 @@
 import { BLEND_KEY_PREFIX, MAX_QUERY_METRICS, type QueryResponse } from "@backcast/core";
 import {
   listBlendChanges,
+  listBlendOffers,
   listBlends,
   listMembers,
   type BlendRecord,
   type ScopedTx,
 } from "@backcast/db";
 import {
+  blendTemplate,
   brandSourcedKeys,
   customMetricSources,
   isRate,
@@ -26,6 +28,7 @@ import {
   changeLines,
   partKeys,
   type BlendView,
+  type OfferView,
   type PartOption,
   type PartView,
 } from "./blends.ts";
@@ -39,6 +42,8 @@ export interface BlendsData {
   templates: BlendView[];
   /** Every part the brand can pick, by metric then source. */
   options: PartOption[];
+  /** The ready-made blends Backcast offers the brand that nobody has accepted or declined yet. */
+  offers: OfferView[];
 }
 
 /** A platform's name from its connector, or the provider's key. */
@@ -133,6 +138,66 @@ async function blendValues(
 }
 
 /**
+ * Each sourced part's own value over the days, through the semantic layer: an offer's parts, before
+ * anyone has accepted it. Null for no data, or when the values can't be worked out right now.
+ */
+async function partValues(
+  tx: ScopedTx,
+  brandId: string,
+  keys: readonly string[],
+  days: { from: string; to: string },
+  now: Date,
+): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  for (let i = 0; i < keys.length; i += MAX_QUERY_METRICS) {
+    try {
+      const answer = await runQuery(
+        tx,
+        {
+          brand_id: brandId,
+          metrics: keys.slice(i, i + MAX_QUERY_METRICS),
+          ...days,
+          granularity: "total",
+        },
+        { now, sourcedMetrics: true, sourceName },
+      );
+      for (const [key, value] of Object.entries(answer.rows[0]?.values ?? {})) out.set(key, value);
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error;
+    }
+  }
+  return out;
+}
+
+/** The brand's open ready-made blend offers, each part with its own value over the days. */
+async function openOffers(
+  tx: ScopedTx,
+  brandId: string,
+  days: { from: string; to: string },
+  label: (key: string) => string,
+  opts: { now: Date; formatTime: (at: Date) => string },
+): Promise<OfferView[]> {
+  const offers = await listBlendOffers(tx, brandId, "open");
+  const keys = [...new Set(offers.flatMap((o) => partKeys(o.blend.definition)))];
+  const values = keys.length > 0 ? await partValues(tx, brandId, keys, days, opts.now) : new Map();
+  return offers.map((o) => ({
+    id: o.id,
+    key: o.blend.key,
+    label: o.blend.label,
+    direction: o.blend.direction,
+    definition: o.blend.definition,
+    parts: blendParts(o.blend.definition).map((p) => ({
+      ...p,
+      label: label(p.key),
+      unit: unitOfKey(p.key),
+      value: values.get(p.key) ?? null,
+    })),
+    offeredAt: o.offeredAt.toISOString(),
+    offeredAtText: opts.formatTime(o.offeredAt),
+  }));
+}
+
+/**
  * The brand's blends, the workspace's templates and the parts the brand can pick. `days` are the
  * complete days the values cover; `formatTime` turns a time into words for the brand's readers.
  */
@@ -194,6 +259,7 @@ export async function loadBlends(
       parts,
       archived: b.archivedAt !== null,
       templateKey: b.templateKey,
+      templateLabel: b.templateKey ? (blendTemplate(b.templateKey)?.label ?? null) : null,
       madeBy: person(b.createdBy),
       madeAt: b.createdAt.toISOString(),
       madeAtText: opts.formatTime(b.createdAt),
@@ -211,7 +277,14 @@ export async function loadBlends(
     };
   };
   // One at a time: they share the transaction's connection.
-  const out: BlendsData = { blends: [], templates: [], options };
+  const offers = await openOffers(
+    tx,
+    brandId,
+    days,
+    (key) => labels.get(key) ?? fallbackLabel(key, connections),
+    opts,
+  );
+  const out: BlendsData = { blends: [], templates: [], options, offers };
   for (const b of blends) out.blends.push(await view(b, true));
   for (const t of templates) out.templates.push(await view(t, false));
   return out;
