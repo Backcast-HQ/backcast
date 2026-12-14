@@ -241,9 +241,8 @@ PRO (`backcast-cloud`), through `packages/plugin-api` only, never here:
 The seam: PRO reaches core only through `packages/plugin-api` (ADR 0003). When PRO needs a
 brand's colors (a branded PDF, say), plugin-api re-exports `brandTheme`, `themeCss`,
 `tileColors` and `THEME_TOKENS` from `packages/branding`, so a host renders the same colors from
-a brand's seed without importing a core package itself. That re-export is added with the first PRO
-feature that uses it, not now. `SharedFrame` stays the one component a white-label frame would
-replace (ADR 0020). No host service is added now; PRO proposes its own when it builds the
+a brand's seed without importing a core package itself (see "Decided" below). `SharedFrame`
+stays the one component a white-label frame would replace (ADR 0020). No host service is added now; PRO proposes its own when it builds the
 portal.
 
 ### Shipped as a stack
@@ -269,10 +268,16 @@ portal.
 - Every brand page renders one more small `<style>` element; there is no client-side work.
   Deriving a theme takes a few milliseconds; themes are kept per accent in the process.
 
+## Decided
+
+- **The PRO seam** (2026-12-13, the maintainer): plugin-api re-exports the derivation
+  (`brandTheme`, `themeCss`, `tileColors`, `THEME_TOKENS` and their types), and a host takes it
+  from there rather than importing `@backcast/branding`. A plugin keeps to one package, as ADR
+  0003 asks. The re-exports are the branding package's own functions, not copies, so a host's
+  colors can't drift from the core's.
+
 ## Open questions
 
-- **The PRO seam**: plugin-api re-exporting the derivation, rather than PRO importing
-  `@backcast/branding` from a release tag. EJ's call, since it's the PRO boundary.
 - **SVG**: refused for now. If agencies mostly hold SVG logos, a later change can accept SVG
   through a strict allow-list sanitizer, or rasterize it on upload.
 - **Neutrals**: re-tinting the neutrals with the accent's hue is what makes dark mode look like the
