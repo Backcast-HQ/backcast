@@ -18,9 +18,11 @@ create table sync_runs (
   constraint sync_runs_finished check ((state = 'running') = (finished_at is null)),
   constraint sync_runs_order check (finished_at >= started_at)
 );
--- syncJobs: a workspace's runs, or every workspace's, from a time on.
-create index sync_runs_workspace on sync_runs (workspace_id, started_at);
-create index sync_runs_started on sync_runs (started_at);
+-- syncJobs reads runs by when they ended, in a workspace or every one, plus the ones not yet
+-- finished; the sweep reads the same two.
+create index sync_runs_workspace on sync_runs (workspace_id, finished_at);
+create index sync_runs_finished_at on sync_runs (finished_at);
+create index sync_runs_unfinished on sync_runs (started_at) where finished_at is null;
 
 alter table sync_runs enable row level security;
 alter table sync_runs force row level security;

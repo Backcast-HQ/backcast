@@ -572,7 +572,12 @@ export function systemDatabase(
         const old = db
           .select({ id: syncRuns.id })
           .from(syncRuns)
-          .where(lt(sql`coalesce(${syncRuns.finishedAt}, ${syncRuns.startedAt})`, before))
+          .where(
+            or(
+              lt(syncRuns.finishedAt, before),
+              and(isNull(syncRuns.finishedAt), lt(syncRuns.startedAt, before)),
+            ),
+          )
           .limit(SWEEP_BATCH);
         const done = await db.delete(syncRuns).where(inArray(syncRuns.id, old));
         total += done.rowCount ?? 0;

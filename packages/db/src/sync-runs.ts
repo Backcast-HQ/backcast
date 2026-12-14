@@ -55,9 +55,14 @@ export interface SyncJob {
  * A workspace's sync jobs, or every workspace's: each one queued now, and each run that ended at
  * or after `since` or is still running. Runs come oldest first, then the queued jobs, oldest first.
  *
- * A run whose worker stopped before it ended (a crash, a lost machine) is reported as failed, with
- * no finish time, once its job's expiry has passed; it's left out when it started before `since`.
- * Runs are kept at least SYNC_RUN_KEEP_DAYS after they end.
+ * A run succeeded when its job ran to the end, even if some of its streams failed: those failures
+ * are the connection's health, not the job's. A run failed when its job threw (pg-boss then tries
+ * again, as a run of its own). A run whose worker stopped before it ended (a crash, a lost
+ * machine) is reported as failed, with no finish time, once its job's expiry has passed; it's left
+ * out when it started before `since`. Runs are kept at least SYNC_RUN_KEEP_DAYS after they end.
+ *
+ * Runs and queued jobs are read one after the other, so a job that starts between the two reads
+ * may be missed by both, or counted in both, for that moment.
  *
  * A stable contract: a host calls it as backcast_system, which sees every workspace; inside a
  * workspace as backcast_app it sees only that workspace's. `tx` is anything that can select: a

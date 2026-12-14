@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { workspaces } from "./tenancy.ts";
 
@@ -22,7 +23,10 @@ export const syncRuns = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [
-    index("sync_runs_workspace").on(t.workspaceId, t.startedAt),
-    index("sync_runs_started").on(t.startedAt),
+    index("sync_runs_workspace").on(t.workspaceId, t.finishedAt),
+    index("sync_runs_finished_at").on(t.finishedAt),
+    index("sync_runs_unfinished")
+      .on(t.startedAt)
+      .where(sql`finished_at is null`),
   ],
 );
