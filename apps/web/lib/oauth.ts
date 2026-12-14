@@ -230,6 +230,9 @@ export function authorizeUrl(
       // A refresh token, every time: without prompt=consent Google sends one only the first time.
       access_type: "offline",
       prompt: "consent",
+      // Incremental authorization: the grant adds these scopes to what this Google account already
+      // gave this client, so a product added later extends the same grant.
+      include_granted_scopes: "true",
     }).toString();
     return url;
   }
@@ -405,6 +408,23 @@ async function tiktokToken(http: Http, app: OAuthApp, code: string): Promise<str
 export interface Granted {
   credentials: Record<string, string>;
   expiresAt: string | null;
+  /**
+   * The scopes the platform says it granted, where it says (Google): people can untick scopes on
+   * Google's consent screen, and include_granted_scopes adds ones granted before.
+   */
+  scopes?: string[];
+}
+
+/**
+ * The scopes a provider needs that a sign-in didn't grant, `openid` aside (it names the person,
+ * and grants no data). Empty when the platform didn't say what it granted: the connector's own
+ * checks still refuse what it can't read.
+ */
+export function missingScopes(provider: string, granted: readonly string[] | undefined): string[] {
+  const spec = OAUTH_PROVIDERS[provider];
+  if (!spec || granted === undefined) return [];
+  const have = new Set(granted);
+  return spec.scopes.filter((s) => s !== "openid" && !have.has(s));
 }
 
 /**
@@ -430,15 +450,18 @@ export async function exchangeCode(
     return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);
   }
   if (app.family === "google") {
-    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
-      await postForm(http, "https://oauth2.googleapis.com/token", {
-        ...app_,
-        code,
-        redirect_uri: redirectUri,
-        grant_type: "authorization_code",
-      }),
-    );
+    const body = z
+      .object({ refresh_token: z.string().min(1), scope: z.string().optional() })
+      .safeParse(
+        await postForm(http, "https://oauth2.googleapis.com/token", {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
     if (!body.success) throw new TokenExchangeError("Google sent no refresh token");
+    const scope = body.data.scope?.split(" ").filter(Boolean);
     return {
       credentials: {
         clientId: app.clientId,
@@ -446,6 +469,7 @@ export async function exchangeCode(
         refreshToken: body.data.refresh_token,
       },
       expiresAt: null,
+      ...(scope ? { scopes: scope } : {}),
     };
   }
   if (app.family === "meta") {

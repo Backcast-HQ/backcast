@@ -605,8 +605,11 @@ the person to the platform with the narrowest scopes it offers (read-only, excep
 `adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
 needs that same session and cookie, uses the nonce once, opens the app the state names (a removed
 app fails the sign-in), checks Shopify's HMAC, trades the code,
-and hands the credentials to the same `addLogin` as a paste; then the account picker. Failures come
-back as a fixed word in `?oauth=`, never platform text.
+and hands the credentials to the same `addLogin` as a paste; then the account picker. Google asks with
+`include_granted_scopes=true`, and the callback reads back the `scope` Google granted: a product
+whose scope was unticked on Google's screen adds nothing (`?oauth=scope`), and the rest is kept on
+the login (`granted_scopes`, migration 0080). Failures come back as a fixed word in `?oauth=`,
+never platform text. Screens: `docs/screenshots/oauth-google-scope-unticked-*`.
 
 **Google Sheets** (`source: "table"` in `lib/connectors.ts`) signs in or pastes like GA4, with the
 `spreadsheets.readonly` scope, but its login lists no accounts: `addLogin` skips discovery, and

@@ -136,6 +136,11 @@ account updates that login rather than adding another. So an agency signs in onc
 connector with each Google account its brands sit under: a GA4 login doesn't appear under **Use a
 saved login** for Search Console.
 
+Backcast asks Google to add each sign-in's permission to what the Google account already gave your
+client (incremental authorization), so adding a second Google product later doesn't start over.
+Google's consent screen can show a box for each permission. If you untick the one the connector
+needs, Backcast adds nothing and says so: sign in again and leave it ticked.
+
 To paste instead of signing in, fill in the form under the sign-in button: **OAuth client ID**, **OAuth
 client secret** and **Refresh token**: a refresh token granted to that client with `openid` and the
 connector's scope, such as one from Google's

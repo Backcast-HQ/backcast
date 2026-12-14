@@ -280,6 +280,8 @@ export async function addLogin(
     grantedTo?: string;
     /** When a sign-in's access token expires, where it does (Shopify's expiring tokens). */
     expiresAt?: string | null;
+    /** The scopes a sign-in granted, as the platform listed them, recorded on the login. */
+    grantedScopes?: readonly string[];
   } = {},
 ): Promise<string> {
   // The role first: a refresh may spend the pasted token, so don't make one for nothing.
@@ -347,6 +349,7 @@ export async function addLogin(
       label,
       identityKey,
       stored,
+      grantedScopes: opts.grantedScopes ?? null,
     });
   });
 }

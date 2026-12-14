@@ -3,7 +3,7 @@
 import { PermanentError } from "@backcast/connectors-sdk";
 import { privateAddressIn } from "@backcast/connectors-sdk/egress";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectHttp } from "../lib/e2e-google.ts";
+import { connectHttp, e2eGrantCode } from "../lib/e2e-google.ts";
 
 const metadata = new Request(
   "https://sheets.googleapis.com/v4/spreadsheets/1E2eSheetPhone0000000000000",
@@ -72,5 +72,24 @@ describe("connectHttp", () => {
       }
     }
     expect(global).not.toHaveBeenCalled();
+  });
+
+  it("trades a spec's sign-in code for its refresh token and scopes, and refuses any other", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("network")),
+    );
+    const http = connectHttp({ BACKCAST_E2E_FAKE_GOOGLE: "on", NODE_ENV: "development" });
+    const trade = (code: string) =>
+      http(
+        new Request("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          body: new URLSearchParams({ grant_type: "authorization_code", code }),
+        }),
+      );
+    const ok = await trade(e2eGrantCode("rt-phone", "openid scope-a"));
+    expect(await ok.json()).toMatchObject({ refresh_token: "rt-phone", scope: "openid scope-a" });
+    expect((await trade("not-ours")).status).toBe(400);
+    expect((await trade("e2e-grant.bad")).status).toBe(400);
   });
 });

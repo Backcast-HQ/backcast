@@ -18,6 +18,11 @@ export interface NewLogin {
   /** From the connector's identityKey, or a keyed fingerprint where the credentials name no one. */
   identityKey: string;
   stored: StoredLoginCredentials;
+  /**
+   * The scopes the sign-in granted, as the platform listed them; null or absent where it didn't
+   * say (a paste). Replaces what an earlier sign-in recorded, as the credentials do.
+   */
+  grantedScopes?: readonly string[] | null;
 }
 
 /**
@@ -30,6 +35,7 @@ export async function saveLogin(
   workspaceId: string,
   login: NewLogin,
 ): Promise<string> {
+  const scopes = login.grantedScopes ? [...new Set(login.grantedScopes)].sort() : null;
   const [row] = await tx
     .insert(logins)
     .values({
@@ -38,10 +44,11 @@ export async function saveLogin(
       provider: login.provider,
       label: login.label,
       identityKey: login.identityKey,
+      grantedScopes: scopes,
     })
     .onConflictDoUpdate({
       target: [logins.workspaceId, logins.provider, logins.identityKey],
-      set: { label: login.label, status: "ok", updatedAt: new Date() },
+      set: { label: login.label, status: "ok", grantedScopes: scopes, updatedAt: new Date() },
     })
     .returning({ id: logins.id });
   if (!row) throw new Error("saveLogin: the login wasn't written");
@@ -112,6 +119,8 @@ export interface LoginSummary {
   provider: string;
   label: string;
   status: (typeof logins.$inferSelect)["status"];
+  /** The scopes its sign-in granted, sorted; null where the platform didn't say. */
+  grantedScopes: string[] | null;
 }
 
 /** One of the workspace's logins, without its credentials, or null if it has none by that id. */
@@ -122,6 +131,7 @@ export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSumm
       provider: logins.provider,
       label: logins.label,
       status: logins.status,
+      grantedScopes: logins.grantedScopes,
     })
     .from(logins)
     .where(eq(logins.id, loginId));
@@ -139,6 +149,7 @@ export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedL
       provider: logins.provider,
       label: logins.label,
       status: logins.status,
+      grantedScopes: logins.grantedScopes,
       updatedAt: logins.updatedAt,
       connections: sql<number>`(
         select count(*)::int from ${connectionLogins}

@@ -506,6 +506,40 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
   });
 }
 
+/**
+ * A Google sign-in one project's spec finishes through lib/e2e-google.ts's stand-in: its refresh
+ * token, the identity Backcast keys its logins by, and the code the spec's stand-in for Google's
+ * consent screen sends back, granting `scopes` (as e2eGrantCode in lib/e2e-google.ts makes it).
+ */
+export function googleGrantFixture(spec: string, project: string) {
+  const refreshToken = `grant-${spec}-${project.replace(/[^a-z]/gi, "")}`;
+  return {
+    refreshToken,
+    identity: `e2e-${refreshToken}`,
+    code: (scopes: readonly string[]) =>
+      "e2e-grant." +
+      Buffer.from(JSON.stringify({ refreshToken, scope: scopes.join(" ") })).toString("base64url"),
+  };
+}
+
+/** Deletes the logins one Google sign-in fixture made, and the connections they serve. */
+export async function deleteGoogleGrant(spec: string, project: string): Promise<void> {
+  const { identity } = googleGrantFixture(spec, project);
+  await inDemo(async (c) => {
+    await c.query(
+      `delete from connections where workspace_id = $1 and id in (
+         select cl.connection_id from connection_logins cl join logins l
+           on l.workspace_id = cl.workspace_id and l.id = cl.login_id
+         where l.workspace_id = $1 and l.identity_key = $2)`,
+      [DEMO_WORKSPACE_ID, identity],
+    );
+    await c.query("delete from logins where workspace_id = $1 and identity_key = $2", [
+      DEMO_WORKSPACE_ID,
+      identity,
+    ]);
+  });
+}
+
 /** The file link one project's CSV spec connects, on the fake file host in lib/e2e-google.ts. */
 export function csvFixture(project: string) {
   const name = project.replace(/[^a-z]/gi, "");
