@@ -453,13 +453,14 @@ Create an empty database named `backcast`, owned by that admin user.
 Run it once, and again on every upgrade, before web and worker start:
 
 ```sh
-docker run --rm \
+docker run --rm --pull always \
   -e DATABASE_ADMIN_URL='postgres://ADMIN:ADMIN_PASSWORD@HOST:5432/backcast' \
   -e BACKCAST_APP_DB_PASSWORD='...' \
   -e BACKCAST_SYSTEM_DB_PASSWORD='...' \
   ghcr.io/backcast-hq/backcast:latest migrate up
 ```
 
+`--pull always` fetches the newest `:latest` even when an older one is on the machine already.
 It creates the `backcast_app` and `backcast_system` roles with those passwords, applies the
 migrations, and makes the admin user a member of `backcast_system`, so migrations that update
 existing rows can see them. Neither role is a superuser or skips Row Level Security:
