@@ -82,7 +82,7 @@ While the workspace is locked:
 - API keys, the MCP server and share links refuse it as if it didn't exist.
 - No new session as a member starts, and any running one is ended when deletion is scheduled, so
   the host hears it end (ADR 0030).
-- Nothing is deleted yet, so cancelling brings everything back as it was. Syncs catch up on their
+- Nothing is deleted yet, so canceling brings everything back as it was. Syncs catch up on their
   next run.
 
 Owners get an **email when deletion is scheduled** (with the date, who asked, and a link to cancel)
