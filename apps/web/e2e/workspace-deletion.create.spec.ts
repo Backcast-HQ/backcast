@@ -26,7 +26,8 @@ async function freshOwner(page: Page, info: TestInfo, theme: Theme) {
   await useTheme(page, theme);
   await page.goto("/sign-in");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Sign out" }).first()).toBeAttached();
+  // Signed in once it leaves the sign-in page (on a phone, Sign out is in the closed menu).
+  await expect(page).not.toHaveURL(/\/sign-in/);
   const slug = `${CREATED_PREFIX}delete-${info.project.name}-${theme}-${Date.now().toString(36)}`;
   await page.goto("/workspaces/new");
   await page.getByLabel("Workspace name").fill("Northwind Outdoor");
@@ -121,7 +122,8 @@ test("an owner whose sign-in is old signs in again before deleting", async ({ pa
 test("members and admins don't see the Workspace tab or its page", async ({ page }) => {
   await page.goto("/sign-in");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Sign out" }).first()).toBeAttached();
+  // Signed in once it leaves the sign-in page (on a phone, Sign out is in the closed menu).
+  await expect(page).not.toHaveURL(/\/sign-in/);
   // The e2e user is a member or admin of the demo, never its owner.
   await page.goto("/w/demo/settings/members");
   await expect(
