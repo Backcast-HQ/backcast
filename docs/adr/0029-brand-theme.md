@@ -242,8 +242,8 @@ The seam: PRO reaches core only through `packages/plugin-api` (ADR 0003). When P
 brand's colors (a branded PDF, say), plugin-api re-exports `brandTheme`, `themeCss`,
 `tileColors` and `THEME_TOKENS` from `packages/branding`, so a host renders the same colors from
 a brand's seed without importing a core package itself (see "Decided" below). `SharedFrame`
-stays the one component a white-label frame would replace (ADR 0020). No host service is added now; PRO proposes its own when it builds the
-portal.
+stays the one component a white-label frame would replace (ADR 0020). No host service is added
+now; PRO proposes its own when it builds the portal.
 
 ### Shipped as a stack
 
