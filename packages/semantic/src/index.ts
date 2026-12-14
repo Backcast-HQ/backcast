@@ -20,6 +20,17 @@ export {
 } from "./query.ts";
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
 export {
+  bindingSources,
+  genericProviders,
+  isSourcedKey,
+  metricSources,
+  parseSourcedKey,
+  querySourcedMetrics,
+  SOURCE_SEPARATOR,
+  sourcedKeyProblem,
+  type SourcedKey,
+} from "./sources.ts";
+export {
   customMetricSources,
   type CustomMetricSource,
   type CustomMetricSources,
