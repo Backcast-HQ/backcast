@@ -1,6 +1,6 @@
 # 0039. Deleting a workspace
 
-- Status: Proposed
+- Status: Accepted (2026-12-13)
 - Amends: [0017](0017-plugin-host-services.md): a host can delete a workspace through
   `deleteWorkspace`, a stable function like `lastActive`.
 - Date: 2026-12-13
@@ -181,10 +181,11 @@ wrapped keys with the rows; the self-host docs say so.
 - Deleting is not instant for owners, so a workspace that must go today needs a host or an
   operator to call `deleteWorkspace` with `immediately`.
 
-## Open questions
+## Answered questions
 
-- Should a person who belonged only to the deleted workspace keep their account (empty, able to
-  make or join another), rather than lose it? This ADR deletes it: an account with no workspace
-  holds nothing but personal data.
-- Is seven days right for Cloud, or should the window follow the plan? The host call already takes
-  its own time, so this needs no core change.
+- Does a person who belonged only to the deleted workspace keep their account (empty, able to
+  make or join another), or lose it? They lose it: an account with no workspace holds nothing but
+  personal data, so the purge deletes it.
+- Should the window depend on the host? No: it stays seven days in the core. A host that wants
+  another window sets its own time with `deleteWorkspace`'s `after` or `immediately`, so this needs
+  no core change.
