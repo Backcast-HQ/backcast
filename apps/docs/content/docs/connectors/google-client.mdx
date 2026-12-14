@@ -74,7 +74,7 @@ and select **Get started** if the project has none yet.
 1. In the Google Auth Platform, open **Clients** and select **Create client**.
 2. **Application type**: **Web application**.
 3. **Name**: anything, such as "Backcast".
-4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's **Apps** page shows
+4. **Authorized redirect URIs**: add the URL the **Google** row on Backcast's **Apps** page shows
    under **Redirect URL to allow**, exactly:
 
    ```
@@ -116,7 +116,7 @@ used. Google says this takes up to about 10 business days
 4. **Client ID** and **Client secret**: from step 3.
 5. Select **Add Google client**.
 
-The client's ID shows on the **Google** card, and **Edit** lets you rename it or paste a new secret
+The client's ID shows on the **Google** row, and **Edit** lets you rename it or paste a new secret
 after rotating it in Google Cloud. When a workspace has more than one client, **Add a connection**
 asks which **Google client** to sign in through, before **Sign in with Google**.
 
@@ -124,7 +124,7 @@ A self-hosted server can also set one client for every workspace, with `BACKCAST
 and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every Google
 connector offers it as **This server's Google client**, after the workspace's own, and the
-**Google** card on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
+**Google** row on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
 URI.
 
 ## Logins, and pasting instead
@@ -148,10 +148,10 @@ connector's scope, such as one from Google's
 
 ## Troubleshooting sign-in
 
-| What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                           |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** card again; check `https` and the host. Wait a few minutes after saving. |
-| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organization.                                 | Add them as a test user, or publish the app.                                                         |
-| Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                  |
-| "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                       |
-| **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                 |
+| What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                          |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** row again; check `https` and the host. Wait a few minutes after saving. |
+| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organization.                                 | Add them as a test user, or publish the app.                                                        |
+| Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                 |
+| "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                      |
+| **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                |
