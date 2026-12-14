@@ -1,0 +1,17 @@
+/**
+ * Feature flags: unfinished features ship behind one, off by default (AGENTS.md). Each is an
+ * environment variable that turns its feature on when set to `on`.
+ */
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * Sourced metric keys (ADR 0042): `<metric>@<source>`, such as `spend@meta-ads`, each read from
+ * one source only. Off by default until ADR 0042's stack is built; bare keys answer as before.
+ */
+export const SOURCED_METRICS_SETTING = "BACKCAST_SOURCED_METRICS";
+
+/** Whether sourced metric keys are on for this install. */
+export function sourcedMetricsEnabled(env: Env = process.env): boolean {
+  return env[SOURCED_METRICS_SETTING] === "on";
+}

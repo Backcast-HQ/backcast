@@ -237,6 +237,29 @@ time. Only `social_video_views`, `social_watch_minutes` and `social_average_view
 by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
 metric answers `null`.
 
+## Metrics by source (preview)
+
+Backcast is moving to metrics that each read one source, and never add two sources together on
+their own. An install can try this early by setting `BACKCAST_SOURCED_METRICS=on` (see
+[Self-hosting](../get-started/self-hosting.mdx)). It's off by default, and while it's off a
+sourced key is a `400`.
+
+With it on, a metric can be asked for with its source after `@`:
+
+- **A platform**, by its connector's key: `spend@meta-ads`, `sessions@ga4`, `revenue@shopify`.
+  Every account, property or store of that platform in reports is added up, and no other
+  platform's rows are read. A rate reads both its parts from that platform, so `roas@meta-ads` is
+  Meta's chosen purchases over Meta's spend. `revenue@shopify` is the whole store's revenue, and
+  `revenue@meta-ads` is what Meta attributes, so `revenue_scope` is ignored.
+- **A sheet or CSV file**, by its connection's id: `custom.offline_leads@<connection id>`. The same
+  header in two sheets is two metrics, one per connection.
+
+A request names a source for every metric or for none. A metric whose parts never share a source,
+such as `cost_per_lead` (ad spend over GA4's leads), can't be asked for by source; it's a `400`
+naming why. A source the brand has no connection of in reports answers `null` with an
+`unbound_metric` warning, never 0. Every source's rows stop at the same complete day, so they line
+up, and warnings name the sourced key.
+
 ## Read the answer
 
 A `200` answer is JSON:

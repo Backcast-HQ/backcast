@@ -2,11 +2,22 @@
  * The query API's request in, its response out (ADR 0009): the one function `POST /v1/query`, MCP
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
-import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
+import {
+  sourcedMetricsEnabled,
+  type QueryRequest,
+  type QueryResponse,
+  type QueryWarning as WireWarning,
+} from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
 import { isCustomMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
-import { queryMetrics, type PeriodRow, type QueryWarning } from "./query.ts";
+import {
+  QueryError,
+  queryMetrics as queryBareMetrics,
+  type PeriodRow,
+  type QueryWarning,
+} from "./query.ts";
+import { isSourcedKey, querySourcedMetrics } from "./sources.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -59,8 +70,26 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
+    /** Whether sourced metric keys are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
+    sourcedMetrics?: boolean;
   } = {},
 ): Promise<QueryResponse> {
+  // Sourced keys (ADR 0042), behind their flag: all of a request's keys or none, so a bare key's
+  // cross-source total never sits beside them.
+  const sourced = request.metrics.filter(isSourcedKey);
+  if (sourced.length > 0) {
+    if (!(opts.sourcedMetrics ?? sourcedMetricsEnabled())) {
+      throw new QueryError(
+        `sourced metric keys (${sourced[0]}) aren't turned on: ask for bare keys`,
+      );
+    }
+    if (sourced.length < request.metrics.length) {
+      throw new QueryError(
+        "ask for every metric with its source (<metric>@<source>), or none with one",
+      );
+    }
+  }
+  const queryMetrics = sourced.length > 0 ? querySourcedMetrics : queryBareMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,

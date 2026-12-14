@@ -72,6 +72,11 @@ export interface MetricQuery {
   revenueScope?: RevenueScope;
   /** What whole-store revenue counts, and every rate built on it. Default: net sales. */
   revenueBasis?: RevenueBasis;
+  /**
+   * Only these of the brand's connections in reports: one source's (ADR 0042). Absent: all of
+   * them. Empty: none, so every value is no data.
+   */
+  connectionIds?: readonly string[];
   /** The current time, for tests. Default: now. */
   now?: Date;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
@@ -217,7 +222,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
-    .where(and(eq(connections.brandId, query.brandId), eq(connections.inReports, true)));
+    .where(
+      and(
+        eq(connections.brandId, query.brandId),
+        eq(connections.inReports, true),
+        query.connectionIds ? inArray(connections.id, [...query.connectionIds]) : undefined,
+      ),
+    );
   const ids = accounts.map((r) => r.id);
   // Only an attributed query reads them, and only actions on connections in reports count: with
   // none of those, attributed values have no source rather than reading 0.
@@ -1186,6 +1197,9 @@ function checkQuery(query: MetricQuery): void {
     throw new QueryError("revenue basis applies to whole-store revenue only");
   }
   if (!UUID.test(query.brandId)) throw new QueryError(`${query.brandId} is not a brand id`);
+  for (const id of query.connectionIds ?? []) {
+    if (!UUID.test(id)) throw new QueryError(`${id} is not a connection id`);
+  }
   for (const p of query.periods ?? []) {
     if (!isDay(p.from) || !isDay(p.to) || p.from > p.to || p.from < query.from || p.to > query.to) {
       throw new QueryError(`period ${p.from}..${p.to} is not inside ${query.from}..${query.to}`);
