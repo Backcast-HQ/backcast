@@ -26,8 +26,8 @@ already in use is refused with "That address is taken. Try another.", even when 
 workspace you can't see. You become the new workspace's owner, and the workspace opens. To bring
 your team in, see [Invite your team](./members.mdx).
 
-A workspace's name and address can't be changed after it's created, and there's no way to delete a
-workspace in the app yet.
+A workspace's name and address can't be changed after it's created. An owner can
+[delete it](#delete-a-workspace).
 
 ## How Backcast works
 
@@ -151,3 +151,39 @@ checked as you add it, and shows as a chip you can remove. Then select **Save le
 Leads, and cost per lead, count only the events you chose, in every report, target and API answer.
 Until you choose some, the **Leads** tile says **No source yet**. GA4 counts a key event each time
 it happens, so one person who fills in a form twice counts as two leads.
+
+## Delete a workspace
+
+Only an owner can delete a workspace. Deleting it removes everything in it for good: its brands,
+connections and the data they brought in, targets, reports, share links, API keys, the logins and
+keys saved for connecting accounts and the assistant, and its members' access. Anyone whose only
+workspace it was loses their account too. It can't be undone after the deletion runs.
+
+1. Open **Settings**, then the **Workspace** tab. Only owners see it.
+2. Under **Danger zone**, select **Delete workspace…**. The dialog lists what goes.
+3. If you signed in more than 15 minutes ago, select **Sign in again** first. Backcast signs you
+   out and brings you back to this page once you've signed in.
+4. Type the workspace's address (the part after `/w/`, or its subdomain) and select **Delete
+   workspace**.
+
+The workspace is then **scheduled for deletion** in 7 days, and every owner gets an email saying
+when. Until then:
+
+- Every page of the workspace shows when it will be deleted and who asked, and nothing else. No one
+  can change anything in it.
+- Syncs stop, and its API keys, MCP clients and share links stop working. Pending invitations can't
+  be accepted.
+- An owner can select **Cancel deletion** on that page to keep the workspace as it was. API keys
+  and share links work again, and syncs pick up where they left off.
+- Anyone else can select **Leave…** to leave it now.
+
+When the 7 days are up, Backcast deletes the workspace and emails its owners that it's done. The
+first thing it deletes is the workspace's encryption keys, so its saved logins can't be read even
+before the rest is gone. Once the deletion has started it can't be canceled.
+
+If the service hosting your workspace schedules its deletion (for example, when an account is
+closed), it's locked the same way, the owners get the same emails, and the page says the service
+asked. An owner can still cancel it, unless it was set to be deleted at once.
+
+On a self-hosted install, deleted data stays in older database backups until they're replaced: the
+Compose setup keeps 14 days of them (see [Back up and restore](./back-up-and-restore.mdx)).

@@ -6,7 +6,8 @@ description: Copy the daily database dumps off the server, and restore one.
 In the [Compose setup](../get-started/self-hosting.mdx), the `backup` service writes a `pg_dump`
 (Postgres's custom format) to the `backups` volume when it starts and every 24 hours after, and
 keeps the newest 14. Each file is named for when it was taken, in the container's clock (UTC), such
-as `backcast-20261207-0300.dump`. Everything Backcast keeps is in the
+as `backcast-20261207-0300.dump`. A [deleted workspace](./workspaces-and-brands.mdx#delete-a-workspace)
+stays in the backups taken before it was deleted until they're replaced, 14 days later. Everything Backcast keeps is in the
 database, brands' logos included, so the dump is the whole of it: there's no file volume to copy as
 well. Run these commands from the repository root on the server.
 
