@@ -146,8 +146,8 @@ startPlugins(
   plugins,
   (plugin) => ({
     reports: templateReportServices(db.tenant, plugin.name),
-    // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
-    sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+    // Sessions as a member (ADR 0030), started and ended here as in the web app.
+    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
     // Support actions send what the web app sends, through its auth server and limits.
     support: {
       resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),

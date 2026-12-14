@@ -1,10 +1,12 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createEmailVerificationToken } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { SIGNUP_SOURCE_COOKIE, signupSourceFromCookieHeader } from "@backcast/core/signup-source";
 import {
   advisoryLock,
   guardedPool,
   hashInvitationToken,
+  recordSignupSource,
   SIGN_UP_LOCK_KEY,
   type HeldLock,
 } from "@backcast/db";
@@ -380,6 +382,28 @@ export function createAuth(config: AuthConfig) {
             // too. Refuse rather than risk a second first account.
             if (!scope.lock.held) throw new Error("lost the sign-up lock");
             return { data: { ...user, email } };
+          },
+          // Where the sign-up came from (users.signup_source): the UTM parameters the web app's
+          // sign-up page put in a short-lived cookie, which rides along on a password sign-up's
+          // request and on Google's or Microsoft's callback alike. Written once the account
+          // exists; a failed write is logged and never fails the sign-up.
+          after: async (user, context) => {
+            const source = signupSourceFromCookieHeader(context?.headers?.get("cookie"));
+            if (!source) return;
+            try {
+              await recordSignupSource(pool, user.id, source);
+            } catch (error) {
+              console.warn(
+                "sign-up source not recorded:",
+                error instanceof Error ? error.name : "unknown",
+              );
+            }
+            // Spent: a second account made in this browser later starts without it.
+            try {
+              context?.setCookie(SIGNUP_SOURCE_COOKIE, "", { path: "/", maxAge: 0 });
+            } catch {
+              // No response to set it on (a call without one): it expires on its own.
+            }
           },
         },
       },

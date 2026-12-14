@@ -2,10 +2,10 @@
 // host's onOperateAs of a session's start and end. No server-only import: instrumentation.ts
 // builds the service at startup, outside any request.
 import {
-  checkOperateAsRequest,
+  beginOperateAs,
+  operateAsEvent,
   startOperateAs,
   type ActiveOperateAs,
-  type OperateAsRecord,
   type SystemDatabase,
 } from "@backcast/db";
 import {
@@ -19,23 +19,9 @@ import { unstable_rethrow } from "next/navigation";
 import { getDb, getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
 import { hostServices } from "./plugins.ts";
-import { classifyHost, workspaceDomain, workspaceOrigin } from "./workspace-hosts.ts";
-
-type Env = Readonly<Record<string, string | undefined>>;
+import { classifyHost, workspaceDomain } from "./workspace-hosts.ts";
 
 const log = (message: string, error: unknown) => console.error(message, error);
-
-const event = (record: OperateAsRecord) => ({
-  sessionId: record.sessionId,
-  workspaceId: record.workspaceId,
-  userId: record.userId,
-  staff: record.staff,
-  reason: record.reason,
-  write: record.write,
-  startedAt: record.startedAt,
-  expiresAt: record.expiresAt,
-  endedAt: record.endedAt,
-});
 
 /**
  * Tells the host a session ended, at most once (the store claims the notice first). A failure is
@@ -46,7 +32,7 @@ export async function announceEnd(system: SystemDatabase, sessionId: string): Pr
   const hook = hostServices().onOperateAs;
   if (!claimed || !hook) return;
   try {
-    await tellOperateAs(hook, event(claimed));
+    await tellOperateAs(hook, operateAsEvent(claimed));
   } catch (error) {
     log("The host's onOperateAs failed at a session's end:", error);
   }
@@ -71,34 +57,6 @@ export async function lookupOperateAs(
   return session;
 }
 
-/** Hosts a link may be sent to over plain http: this machine only. */
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$|\.localhost$/;
-
-/**
- * The origin a workspace's links are on. Throws when there's none to build one on, or when it's
- * plain http anywhere but this machine: a session's cookie never travels unencrypted.
- */
-export function operateAsOrigin(slug: string, env: Env = process.env): string {
-  const config = workspaceDomain(env);
-  const base = config ? workspaceOrigin(config, slug) : env.BACKCAST_BASE_URL;
-  if (!base) throw new Error("BACKCAST_BASE_URL must be set to start a session as a member");
-  const url = new URL(base);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOCAL.test(url.hostname))) {
-    throw new Error("Sessions as a member need https (plain http works on localhost only)");
-  }
-  return url.origin;
-}
-
-/** The absolute URL of a link token, on the workspace's own host. */
-export function operateAsUrl(slug: string, token: string, env: Env = process.env): string {
-  return new URL(`/operate-as/${token}`, operateAsOrigin(slug, env)).toString();
-}
-
-/** A started session the host refused to hear of: ended, and reported to the plugin. */
-export class OperateAsHookError extends Error {
-  override readonly name = "OperateAsHookError";
-}
-
 /**
  * The `sessions` core service for one plugin (CoreServices.sessions): sessions it starts record
  * its name, and it can end only those.
@@ -106,35 +64,17 @@ export class OperateAsHookError extends Error {
 export function operateAsServices(pluginName: string): OperateAsServices {
   return {
     async operateAs(request: OperateAsRequest): Promise<OperateAsLink> {
-      // Checked before the workspace is touched, so a bad id is refused with a clear message.
-      const req = checkOperateAsRequest(request);
-      // Checked before anything is recorded or the host is told: a link that can't be built
-      // never leaves a session behind. The slug only names the host, so any will do here.
-      operateAsOrigin("check");
-      const started = await getDb().tenant.withWorkspace(req.workspaceId, (tx) =>
-        startOperateAs(tx, pluginName, req),
-      );
       const hook = hostServices().onOperateAs;
-      if (hook) {
-        try {
-          await tellOperateAs(hook, event(started));
-        } catch (error) {
-          // Recorded already; ended now, so it never runs without the host having heard of it.
-          // The host still hears of the end, from the worker's sweep: it may have accepted the
-          // start after the wait gave up.
-          await getSystemDb().operateAs.end(started.sessionId, "hook_failed");
-          throw new OperateAsHookError(
-            "The host's onOperateAs failed, so the session was ended before it started.",
-            { cause: error },
-          );
-        }
-      }
-      return {
-        sessionId: started.sessionId,
-        url: operateAsUrl(started.workspaceSlug, started.linkToken),
-        linkExpiresAt: started.linkExpiresAt,
-        expiresAt: started.expiresAt,
-      };
+      return beginOperateAs(
+        {
+          tenant: getDb().tenant,
+          start: startOperateAs,
+          end: (sessionId) => getSystemDb().operateAs.end(sessionId, "hook_failed"),
+          ...(hook ? { tell: (e) => tellOperateAs(hook, e) } : {}),
+        },
+        pluginName,
+        request,
+      );
     },
     async endOperateAs(sessionId: string): Promise<boolean> {
       const system = getSystemDb();
