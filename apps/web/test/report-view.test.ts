@@ -138,6 +138,9 @@ describe("labels", () => {
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
     expect(dimensionLabel("geo.country")).toBe("Country");
     expect(dimensionLabel("geo.region")).toBe("State or region");
+    expect(valueLabel("social.traffic_source", "related_video")).toBe("Suggested videos");
+    expect(valueLabel("social.traffic_source", "some_new_source")).toBe("Some new source");
+    expect(valueLabel("social.content_type", "short")).toBe("Shorts");
     expect(valueLabel("geo.country", "US")).toBe("United States");
     expect(valueLabel("geo.country", "CA")).toBe("Canada");
     expect(valueLabel("geo.country", null)).toBe("(not set)");

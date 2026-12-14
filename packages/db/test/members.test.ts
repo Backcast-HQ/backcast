@@ -80,10 +80,10 @@ describe.runIf(adminUrl)("members", () => {
 
   it("lists only the workspaces a user belongs to", async () => {
     expect(await workspacesForUser(conn.tenant, owner)).toEqual([
-      { id: A, name: "Alpha", slug: "alpha", role: "owner" },
+      { id: A, name: "Alpha", slug: "alpha", role: "owner", deleteAfter: null },
     ]);
     expect(await workspacesForUser(conn.tenant, other)).toEqual([
-      { id: B, name: "Bravo", slug: "bravo", role: "member" },
+      { id: B, name: "Bravo", slug: "bravo", role: "member", deleteAfter: null },
     ]);
     expect(await workspacesForUser(conn.tenant, stranger)).toEqual([]);
   });
@@ -230,7 +230,7 @@ describe.runIf(adminUrl)("members", () => {
       await addMember(tx, B, stranger, "owner");
     });
     expect(await workspacesForUser(conn.tenant, stranger)).toEqual([
-      { id: B, name: "Bravo", slug: "bravo", role: "member" },
+      { id: B, name: "Bravo", slug: "bravo", role: "member", deleteAfter: null },
     ]);
   });
 

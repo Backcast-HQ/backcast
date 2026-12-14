@@ -1,5 +1,52 @@
 # @backcast/auth
 
+## 0.14.0
+
+### Minor Changes
+
+- 7c30bcb: Each new account remembers where its sign-up came from: the first-touch `utm_source`, `utm_medium` and `utm_campaign` on the sign-up page's URL, kept in `users.signup_source` (migration 0073), or null when it had none. Sign-ups through Google and Microsoft keep them too, carried across the provider's round trip in a short-lived cookie. The app shows it nowhere; a host plugin reads it with `signupSource(tx, userId)` from `@backcast/db`, as `backcast_system`, a stable contract like `lastActive`.
+
+### Patch Changes
+
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [1993eb6]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [97d4e6b]
+- Updated dependencies [aaff27e]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [08229ec]
+- Updated dependencies [a5d3994]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [3b44f04]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/db@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

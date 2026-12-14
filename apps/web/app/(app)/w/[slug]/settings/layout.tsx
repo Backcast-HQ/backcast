@@ -14,7 +14,7 @@ export default async function SettingsLayout({
   const { workspace } = await requireWorkspace(slug);
   return (
     <>
-      <SettingsTabs items={settingsNav(workspace.slug)} />
+      <SettingsTabs items={settingsNav(workspace.slug, workspace.role)} />
       {children}
     </>
   );

@@ -135,6 +135,11 @@ export type QueryWarning =
    * only a bound for: a share under 10%, or one lost over 90%. Its value is a bound, not a value.
    */
   | { code: "approximate_bound"; metric: string }
+  /**
+   * The metric adds up a count these platforms round (YouTube's subscriber count, rounded down to
+   * three significant figures, ADR 0022): its value is approximate.
+   */
+  | { code: "rounded_count"; metric: string; providers: string[] }
   | { code: "missing_fx_rate"; currency: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
@@ -335,11 +340,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
             return own ? ps.filter((p) => own.includes(p)) : ps;
           }, b.providers ?? []);
     const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    // The platforms that can be left out: the ad platforms, unless the re-cut is another kind's
+    // (organic social's traffic sources are YouTube's alone), when every other platform can.
+    const named = b?.providers?.some((p) => !AD_PROVIDERS.includes(p)) ? null : AD_PROVIDERS;
     const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
     const through = query.to < lastDay ? query.to : lastDay;
     const others = accounts.filter(
       (a) =>
-        AD_PROVIDERS.includes(a.provider) &&
+        (named?.includes(a.provider) ?? true) &&
         !providers.includes(a.provider) &&
         (totals.providers?.includes(a.provider) ?? true) &&
         (totals.connectionIds?.includes(a.id) ?? true) &&
@@ -451,8 +459,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
         }
-        // A period's facts are keyed by its grain and first day, apart from the days' (ADR 0033).
-        const day = binding.period ? `${binding.period}:${row.day}` : row.day;
+        // A period's facts are keyed by its grain and first day, apart from the days' (ADR 0033);
+        // a level's by its subject and day, so each subject's latest day is read (ADR 0022).
+        const day = binding.period
+          ? `${binding.period}:${row.day}`
+          : isLevel(input)
+            ? `${subjectKey(row)}:${row.day}`
+            : row.day;
         if (!split || split.source(row.connection_id).kept) {
           const days = seenDays.get(row.connection_id) ?? new Set<string>();
           seenDays.set(row.connection_id, days.add(day));
@@ -493,6 +506,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }
     if (claiming.size > 1) {
       warnings.push({ code: "attribution_overlap", metric, providers: [...claiming].sort() });
+    }
+  }
+  // A count a platform rounds (ADR 0022): say so on each metric that read one of its rows.
+  for (const metric of query.metrics) {
+    const rounding = new Set<string>();
+    for (const input of inputsOf(metricOf(metric))) {
+      const platforms = ROUNDED.get(baseInput(input));
+      for (const [connectionId, days] of reported.get(input) ?? []) {
+        const platform = reporting.get(connectionId) ?? "";
+        if (days.size > 0 && platforms?.has(platform)) rounding.add(platform);
+      }
+    }
+    if (rounding.size > 0) {
+      warnings.push({ code: "rounded_count", metric, providers: [...rounding].sort() });
     }
   }
   const asked = query.periods
@@ -631,8 +658,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         let total: DayValue = new D(0);
         for (const [currency, amount] of byCurrency) {
           if (amount.isZero()) continue; // nothing to convert
-          // A stored period's key is its grain and first day: its rate is that day's.
-          const date = day.slice(day.indexOf(":") + 1);
+          // A stored period's or a level's key ends in its day: its rate is that day's.
+          const date = dayOf(day);
           const rate = rates.convert(date, currency);
           if (rate === null) {
             const first = missing.get(currency);
@@ -729,10 +756,15 @@ export function storedPeriod(period: { from: string; to: string }): StoredPeriod
  * be the same sale or lead as another's. LinkedIn's leads are its own Lead Gen Form fills, which no
  * other platform sees, so they overlap with nothing.
  */
-const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
   ["ad_leads", new Set(["google-ads", "meta-ads"])],
+]);
+
+/** Counts a platform rounds, by input: YouTube's subscriber count (ADR 0022). */
+export const ROUNDED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["followers", new Set(["youtube"])],
 ]);
 
 /** The single group of an ungrouped query. */
@@ -1065,6 +1097,25 @@ function valueFor(
       byDay.set(period.from, { ...byDay.get(period.from), [input]: value });
       continue;
     }
+    if (isLevel(input)) {
+      // A level (ADR 0022): each subject's latest day in the period, added across subjects.
+      const latest = new Map<string, { day: string; value: DayValue }>();
+      for (const [key, value] of daily.get(input) ?? []) {
+        const day = dayOf(key);
+        if (day < period.from || day > period.to) continue;
+        const subject = key.slice(0, key.length - day.length - 1);
+        const seen = latest.get(subject);
+        if (!seen || day > seen.day) latest.set(subject, { day, value });
+      }
+      if (latest.size === 0) continue;
+      let total = new D(0);
+      for (const { value } of latest.values()) {
+        if (value === "no_fx") return null;
+        total = total.plus(value);
+      }
+      byDay.set(period.to, { ...byDay.get(period.to), [input]: total.toFixed() });
+      continue;
+    }
     const distinct = metricOf(baseInput(input)).aggregation === "distinct";
     // A distinct input's period value is its own count (ADR 0034), set on the period's first
     // reported day so the sum over days is that count; with no day reported, it has no data.
@@ -1084,6 +1135,21 @@ function valueFor(
   const days: DailyValues[] = [...byDay].map(([date, values]) => ({ date, values }));
   const value = aggregate(metric, days);
   return value === null ? null : new D(value).toFixed();
+}
+
+/** Whether an input is a level read as each subject's latest day (`last`, ADR 0022). */
+function isLevel(input: string): boolean {
+  return metricOf(baseInput(input)).aggregation === "last";
+}
+
+/** What a level's row is the level of: its connection, and the binding's subject in it. */
+function subjectKey(row: RawRow): string {
+  return JSON.stringify([row.connection_id, row.subject]);
+}
+
+/** The day a daily key ends in: a day, a stored period's first day, or a level's day. */
+function dayOf(key: string): string {
+  return key.slice(key.lastIndexOf(":") + 1);
 }
 
 function metricOf(key: string) {
@@ -1133,6 +1199,8 @@ interface RawRow extends Record<string, unknown> {
   connection_id: string;
   /** Set when the read is per campaign. */
   campaign_id: string | null;
+  /** For a level, what besides the connection the row is the level of (Binding.subject). */
+  subject: string | null;
   value: string;
 }
 interface BindingRow extends RawRow {
@@ -1174,12 +1242,13 @@ async function readBinding(
   const picked = columns.map(
     ({ column }, i) => sql`, ${column}::text as ${sql.identifier(`d${i}`)}`,
   );
-  const grouped = columns.map((_, i) => sql`, ${sql.raw(String(i + 6))}`);
+  const grouped = columns.map((_, i) => sql`, ${sql.raw(String(i + 7))}`);
   const result = await tx.execute<RawRow>(sql`
     select ${b.date}::text as day,
            ${b.currency ?? sql`null`}::text as currency,
            ${b.connectionId}::text as connection_id,
            ${campaign ?? sql`null`}::text as campaign_id,
+           ${b.subject ?? sql`null`}::text as subject,
            (${value})::text as value
            ${sql.join(picked, sql``)}
       from ${b.table} ${joinsFor(
@@ -1188,7 +1257,7 @@ async function readBinding(
         accounts.map((a) => a.id),
       )}
      where ${where}
-     group by 1, 2, 3, 4${sql.join(grouped, sql``)}`);
+     group by 1, 2, 3, 4, 5${sql.join(grouped, sql``)}`);
   return result.rows.map((row) => ({
     ...row,
     dims: Object.fromEntries(

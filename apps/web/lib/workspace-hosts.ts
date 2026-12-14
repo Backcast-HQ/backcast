@@ -4,46 +4,13 @@
 // OAuth callbacks and webhooks. Off, every link stays /w/<slug>/... on the one host.
 //
 // No server-only import: proxy.ts reads this too. Everything here is pure, given the environment.
+import { workspaceDomain, workspaceOrigin, type WorkspaceDomain } from "@backcast/core/hosts";
 import { SLUG_PATTERN } from "./tenancy-names.ts";
 
+// Shared with the worker, which builds a workspace's links the same way.
+export { workspaceDomain, workspaceOrigin, type WorkspaceDomain };
+
 type Env = Readonly<Record<string, string | undefined>>;
-
-export interface WorkspaceDomain {
-  /** The parent domain workspaces are served under, e.g. "backcasthq.com". */
-  domain: string;
-  /** The shared host's URL (BACKCAST_BASE_URL), e.g. https://app.backcasthq.com. */
-  shared: URL;
-}
-
-const DOMAIN =
-  /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
-
-/**
- * The workspace domain, or null when the mode is off. Throws when it's set but can't work: the
- * shared host must sit directly under the domain (app.<domain>), so one sign-in serves every
- * workspace's host.
- */
-export function workspaceDomain(env: Env = process.env): WorkspaceDomain | null {
-  const raw = env.BACKCAST_WORKSPACE_DOMAIN?.trim()
-    .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
-  if (!raw) return null;
-  if (!DOMAIN.test(raw)) {
-    throw new Error(`BACKCAST_WORKSPACE_DOMAIN must be a domain name, such as example.com`);
-  }
-  const base = env.BACKCAST_BASE_URL;
-  if (!base) throw new Error("BACKCAST_BASE_URL must be set with BACKCAST_WORKSPACE_DOMAIN");
-  const shared = new URL(base);
-  const label = shared.hostname.endsWith(`.${raw}`)
-    ? shared.hostname.slice(0, -raw.length - 1)
-    : "";
-  if (!label || label.includes(".")) {
-    throw new Error(
-      `BACKCAST_BASE_URL's host must be directly under BACKCAST_WORKSPACE_DOMAIN, such as app.${raw}`,
-    );
-  }
-  return { domain: raw, shared };
-}
 
 /**
  * The session cookies' name prefix. With workspace subdomains the cookie is on the parent domain,
@@ -103,12 +70,6 @@ export const RESERVED_WORKSPACE_LABELS: ReadonlySet<string> = new Set([
   "localhost",
   "wpad",
 ]);
-
-/** https://<slug>.<domain>, with the shared host's scheme and port. */
-export function workspaceOrigin(config: WorkspaceDomain, slug: string): string {
-  const port = config.shared.port ? `:${config.shared.port}` : "";
-  return `${config.shared.protocol}//${slug}.${config.domain}${port}`;
-}
 
 export type HostKind =
   | { kind: "shared" }

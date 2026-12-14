@@ -19,6 +19,12 @@ import {
   adDeviceDaily,
   adGroupDaily,
   adReach,
+  socialAccountDaily,
+  socialAccounts,
+  socialAccountSnapshot,
+  socialPostDaily,
+  socialPosts,
+  socialTrafficDaily,
   adGroups,
   adKeywordDaily,
   adKeywords,
@@ -113,6 +119,10 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(merchantProductDaily, merchantProductDaily.date),
     byDay(crmContactDaily, crmContactDaily.date),
     byDay(crmDeals, crmDeals.reportDate),
+    byDay(socialAccountDaily, socialAccountDaily.date),
+    byDay(socialPostDaily, socialPostDaily.date),
+    byDay(socialAccountSnapshot, socialAccountSnapshot.date),
+    byDay(socialTrafficDaily, socialTrafficDaily.date),
     whole(adCampaigns),
     whole(adConversionActions),
     whole(adGroups),
@@ -122,6 +132,8 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     whole(emailFlows),
     whole(merchantProducts),
     whole(crmPipelines),
+    whole(socialAccounts),
+    whole(socialPosts),
   ].map((t) => {
     const config = getTableConfig(t.table);
     return [`${config.schema ?? "public"}.${config.name}`, t] as const;

@@ -11,6 +11,7 @@ import {
   microsoftEmailVerified,
   socialSignUpAllowed,
 } from "../src/index.ts";
+import { SIGNUP_SOURCE_COOKIE, signupSourceCookieValue } from "@backcast/core/signup-source";
 
 const adminUrl = process.env.DATABASE_URL;
 if (!adminUrl && process.env.BACKCAST_REQUIRE_DB) {
@@ -62,11 +63,28 @@ describe.runIf(adminUrl)("auth", () => {
     await dropDatabase(name);
   });
 
-  const signUp = (email: string, password = PASSWORD, invitationToken?: string) =>
+  const signUp = (
+    email: string,
+    password = PASSWORD,
+    invitationToken?: string,
+    headers?: Headers,
+  ) =>
     created.serializeSignUp(
-      () => created.auth.api.signUpEmail({ body: { email, password, name: "Owner" } }),
+      () =>
+        created.auth.api.signUpEmail({
+          body: { email, password, name: "Owner" },
+          ...(headers ? { headers } : {}),
+        }),
       invitationToken ? { invitationToken } : {},
     );
+
+  const storedSource = async (email: string) => {
+    const { rows } = await admin.query<{ source: unknown }>(
+      "select signup_source as source from users where email = $1",
+      [email],
+    );
+    return rows[0]?.source;
+  };
 
   it("lets the first person sign up, with the password hashed in accounts", async () => {
     const result = await signUp("Owner@Example.com");
@@ -143,6 +161,50 @@ describe.runIf(adminUrl)("auth", () => {
     });
   });
 
+  it("keeps a password sign-up's source from its cookie, and null without one", async () => {
+    const ws = "00000000-0000-4000-8000-00000000a051";
+    await admin.query("insert into workspaces (id, name, slug) values ($1, 'Src', 'src')", [ws]);
+    for (const [email, token] of [
+      ["sourced@example.com", "token-sourced"],
+      ["unsourced@example.com", "token-unsourced"],
+    ] as const) {
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), $2, 'member', $3, now() + interval '7 days')`,
+        [ws, email, hashInvitationToken(token)],
+      );
+    }
+    const cookie = `other=1; ${SIGNUP_SOURCE_COOKIE}=${signupSourceCookieValue({
+      utm_source: "news",
+      utm_campaign: "spring",
+    })}`;
+    const response = await created.serializeSignUp(
+      () =>
+        created.auth.api.signUpEmail({
+          body: { email: "sourced@example.com", password: PASSWORD, name: "Sourced" },
+          headers: new Headers({ cookie }),
+          returnHeaders: true,
+        }),
+      { invitationToken: "token-sourced" },
+    );
+    expect(await storedSource("sourced@example.com")).toEqual({
+      utm_source: "news",
+      utm_campaign: "spring",
+    });
+    // The cookie is spent: the answer clears it.
+    expect(response.headers.getSetCookie().join("\n")).toMatch(
+      new RegExp(`${SIGNUP_SOURCE_COOKIE}=;[^\\n]*Max-Age=0`, "i"),
+    );
+
+    await signUp(
+      "unsourced@example.com",
+      PASSWORD,
+      "token-unsourced",
+      new Headers({ cookie: "other=1" }),
+    );
+    expect(await storedSource("unsourced@example.com")).toBeNull();
+  });
+
   it("lets Google or Microsoft make an account only for an invited address they vouch for", async () => {
     const ws = "00000000-0000-4000-8000-00000000a002";
     await admin.query("insert into workspaces (id, name, slug) values ($1, 'Social', 'social')", [
@@ -195,7 +257,10 @@ describe.runIf(adminUrl)("auth", () => {
         .join(".") + ".";
 
     /** Starts Continue with Google, then comes back from Google as `profile`. */
-    async function signInAs(profile: { sub: string; email: string; email_verified: boolean }) {
+    async function signInAs(
+      profile: { sub: string; email: string; email_verified: boolean },
+      extraCookie?: string,
+    ) {
       const start = await google.auth.handler(
         new Request(`${BASE}/api/auth/sign-in/social`, {
           method: "POST",
@@ -209,10 +274,10 @@ describe.runIf(adminUrl)("auth", () => {
       );
       const { url } = (await start.json()) as { url: string };
       const state = new URL(url).searchParams.get("state") ?? "";
-      const cookie = start.headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
+      const cookie = [
+        ...start.headers.getSetCookie().map((c) => c.split(";")[0]),
+        ...(extraCookie ? [extraCookie] : []),
+      ].join("; ");
       const realFetch = globalThis.fetch;
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
         const target = input instanceof Request ? input.url : String(input);
@@ -231,7 +296,11 @@ describe.runIf(adminUrl)("auth", () => {
             headers: { cookie },
           }),
         );
-        return { status: back.status, location: back.headers.get("location") ?? "" };
+        return {
+          status: back.status,
+          location: back.headers.get("location") ?? "",
+          setCookies: back.headers.getSetCookie(),
+        };
       } finally {
         vi.restoreAllMocks();
       }
@@ -277,6 +346,8 @@ describe.runIf(adminUrl)("auth", () => {
       );
       const profile = { sub: "g-new", email: "googler@example.com", email_verified: true };
       expect((await signInAs(profile)).location).toBe("/w/home");
+      // No sign-up page cookie came along: nothing recorded.
+      expect(await storedSource("googler@example.com")).toBeNull();
       const { rows } = await admin.query<{ access_token: string | null; id_token: string | null }>(
         `select a.access_token, a.id_token from accounts a join users u on u.id = a.user_id
          where u.email = 'googler@example.com' and a.provider_id = 'google'`,
@@ -291,6 +362,37 @@ describe.runIf(adminUrl)("auth", () => {
          where u.email = 'googler@example.com'`,
       );
       expect(again.rows.map((r) => r.id_token)).toEqual([null]);
+    });
+
+    it("carries the sign-up page's source through Google's round trip", async () => {
+      const ws = "00000000-0000-4000-8000-00000000a0c5";
+      await admin.query("insert into workspaces (id, name, slug) values ($1, 'GS', 'g-source')", [
+        ws,
+      ]);
+      await admin.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at)
+         values ($1, gen_random_uuid(), 'g-sourced@example.com', 'member', md5('s') || md5('t'),
+                 now() + interval '1 day')`,
+        [ws],
+      );
+      const profile = { sub: "g-sourced", email: "g-sourced@example.com", email_verified: true };
+      const source = signupSourceCookieValue({ utm_source: "x", utm_medium: "cpc" });
+      const back = await signInAs(profile, `${SIGNUP_SOURCE_COOKIE}=${encodeURIComponent(source)}`);
+      expect(back.location).toBe("/w/home");
+      expect(await storedSource("g-sourced@example.com")).toEqual({
+        utm_source: "x",
+        utm_medium: "cpc",
+      });
+      expect(back.setCookies.join("\n")).toMatch(
+        new RegExp(`${SIGNUP_SOURCE_COOKIE}=;[^\\n]*Max-Age=0`, "i"),
+      );
+      // Signing in again later changes nothing, whatever cookie it brings: the first touch stays.
+      const again = signupSourceCookieValue({ utm_source: "later" });
+      await signInAs(profile, `${SIGNUP_SOURCE_COOKIE}=${again}`);
+      expect(await storedSource("g-sourced@example.com")).toEqual({
+        utm_source: "x",
+        utm_medium: "cpc",
+      });
     });
 
     it("makes no account from Google when the install sets its own sign-up rule", async () => {

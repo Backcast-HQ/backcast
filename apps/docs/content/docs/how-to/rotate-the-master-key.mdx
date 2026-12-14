@@ -3,9 +3,10 @@ title: Rotate the master key
 description: Replace the key that encrypts saved credentials without reconnecting anything.
 ---
 
-Each workspace's credentials are encrypted with its own data key, and the data keys are encrypted
-with `BACKCAST_MASTER_KEY`. Rotating the master key needs no data migration: new data keys use the
-new key, and old ones still decrypt with the previous key.
+Each workspace's secrets (connection credentials, platform apps' secrets, AI provider keys, and
+the copy of each share link kept so the team can copy it again) are encrypted with the workspace's own data key, and the data keys are encrypted with
+`BACKCAST_MASTER_KEY`. Rotating the master key needs no data migration: new data keys use the new
+key, and old ones still decrypt with the previous key.
 
 <Steps>
 <Step>
@@ -15,6 +16,9 @@ new key, and old ones still decrypt with the previous key.
 ```sh
 openssl rand -base64 32
 ```
+
+A key is 32 bytes, written as base64 or as 64 hex characters. Any other length is refused with
+"must be 32 bytes, base64 or hex".
 
 </Step>
 <Step>
@@ -39,12 +43,16 @@ BACKCAST_MASTER_KEY_PREVIOUS=<keys already listed, if any>,<current key>
 docker compose -f docker/compose.yml up -d
 ```
 
+Compose gives the web app and the worker the same keys. If you run them some other way, set both
+variables on both.
+
 </Step>
 </Steps>
 
 <Callout type="warn" title="Keep the previous key">
   Data keys created before a rotation are still wrapped by the key that was current then. Never
-  remove a key from `BACKCAST_MASTER_KEY_PREVIOUS`, or the credentials it wraps can't be read and
-  those connections must be reconnected. Keys can come off the list once a re-wrap job moves data
-  keys onto the current key. That job isn't built yet.
+  remove a key from `BACKCAST_MASTER_KEY_PREVIOUS`, or the secrets it wraps can't be read: the error
+  says the data key "was wrapped by master key env:…, which is not configured", and those
+  connections, apps and AI keys must be added again. Put the key back to recover them. Keys can come
+  off the list once a re-wrap job moves data keys onto the current key. That job isn't built yet.
 </Callout>

@@ -1,5 +1,39 @@
 # @backcast/ai
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+  - @backcast/core@0.14.0
+  - @backcast/connector-csv@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 6d8300f: The assistant opens from a button at the bottom right of every brand page instead of having a page of its own. The chat opens over the page, as a floating panel on wider screens and full screen on a phone, and keeps the conversation as you move between the brand's pages. Each question carries the page it's asked from, so when a question names no period, the assistant uses the Overview's range, the efforts' date filter or the open saved report. The brand menu no longer has **Assistant**; its old address opens the assistant on the brand's Overview.
+
+### Patch Changes
+
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [19a46a5]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [bf88b41]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/core@0.13.0
+  - @backcast/connector-csv@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

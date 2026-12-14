@@ -1,5 +1,136 @@
 # @backcast/worker
 
+## 0.14.0
+
+### Minor Changes
+
+- 406d3f1: A plugin can start a session as a member (`sessions.operateAs`) from the worker as well as the web app. The link's host comes from the install's settings (`BACKCAST_BASE_URL` and `BACKCAST_WORKSPACE_DOMAIN`), built by `@backcast/core/hosts`, and both processes start a session through one `beginOperateAs`, with the same checks: https except on localhost, the host's `onOperateAs` before the link is returned, and the TTL.
+- 409e25e: The worker records each run of a connection's sync job in a new `sync_runs` table (migration 0074): when it started, and whether it succeeded or failed and when. A host plugin reads each workspace's sync backlog and sync minutes with `syncJobs(tx, { workspaceId?, since })` from `@backcast/db`, as `backcast_system`, without reading pg-boss's tables. It's a stable contract like `lastActive`, and it includes the jobs still queued. Runs are kept 35 days after they end, and the daily sweep deletes them after that.
+- 7b87162: A workspace can be scheduled for deletion (ADR 0039). While scheduled it's locked: its API keys, share links and invitations stop working and nothing syncs. When its time comes, the worker shreds its data keys and stored credentials, deletes its warehouse rows a connection, table and month at a time, then the workspace, its jobs and the accounts of people left in no workspace, keeping only a tombstone with no client data. Owners are emailed when deletion is scheduled and when it's done. Migration 0075 adds the schedule to workspaces and the `workspace_deletions` tombstone.
+
+### Patch Changes
+
+- ffb330a: A plugin can resend a verification email or an invitation for a host's support staff, through `core.support` in its `start`: `resendVerification(userId)` and `resendInvitation(workspaceId, invitationId)`. Each sends the same email the app sends, within the same hourly limits, and nothing a customer sends can reach them. An invitation sent again is replaced by a new one, whose link works for seven days; its id comes back as `invitationId`.
+- Updated dependencies [406d3f1]
+- Updated dependencies [73372ad]
+- Updated dependencies [7c30bcb]
+- Updated dependencies [ffb330a]
+- Updated dependencies [409e25e]
+- Updated dependencies [b62c06b]
+- Updated dependencies [7b87162]
+- Updated dependencies [290c3f5]
+  - @backcast/core@0.14.0
+  - @backcast/db@0.14.0
+  - @backcast/plugin-api@0.14.0
+  - @backcast/warehouse@0.14.0
+  - @backcast/demo@0.14.0
+  - @backcast/goals@0.14.0
+  - @backcast/plugins@0.14.0
+  - @backcast/connector-ga4@0.14.0
+  - @backcast/connector-gsc@0.14.0
+  - @backcast/connector-hubspot@0.14.0
+  - @backcast/connector-klaviyo@0.14.0
+  - @backcast/connector-merchant-center@0.14.0
+  - @backcast/connector-youtube@0.14.0
+  - @backcast/connectors-sdk@0.14.0
+  - @backcast/connector-choozle@0.14.0
+  - @backcast/connector-csv@0.14.0
+  - @backcast/connector-google-ads@0.14.0
+  - @backcast/connector-linkedin-ads@0.14.0
+  - @backcast/connector-meta-ads@0.14.0
+  - @backcast/connector-sheets@0.14.0
+  - @backcast/connector-shopify@0.14.0
+  - @backcast/connector-tiktok-ads@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 3b9cc7c: Connectors can pseudonymize a person's platform ID with `ctx.pseudonymize(id)` (ADR 0034). It returns the lowercase hex HMAC-SHA256 of the ID under a key for the workspace, which the runner derives from the workspace's earliest data key; the connector never sees the key. The same ID gives the same pseudonym in every connection of a workspace, one that can't be linked to another workspace's, and it survives data key and master key rotation.
+
+  The SDK's `testContext` pseudonymizes under a fixed `TEST_PSEUDONYM_KEY`, or under `pseudonymKey` to stand in for another workspace. The change is additive: no existing connector changes.
+
+- d57c9a2: Operate as (ADR 0030): a plugin can start a time-limited session as a workspace member, so a host's support staff, or an admin helping a colleague, sees exactly what that member sees.
+
+  - Plugins get `core.sessions`, with `operateAs`, `endOperateAs` and `current`. It's optional on `CoreServices`, so code that builds one still compiles. A new optional host service, `onOperateAs`, hears when each session starts and ends.
+  - A session opens from a one-use link that works for 2 minutes, lasts at most 30 minutes, never renews, needs https (except on localhost), and leaves the member's own sign-in alone. Migration 0059 stores sessions, keeping only hashes of the link's and the session cookie's tokens.
+  - A session is read only unless the plugin asks for `write`, and even then the server allows only a listed set of changes to a brand's setup and reports. It refuses changes to members and roles, API keys, connection credentials, sharing and billing, adding brands, backfills, deletes, and the member's own settings.
+  - Every page shows a banner that can't be closed, with **End session**, and hides the host's own links. Logs scrub a link's token from its path.
+
+- 65aaf1a: Backcast tells you when a new version is out. Once a day the worker checks GitHub's public releases, sending nothing about the install (migration 0058). Owners and admins then see a notice when a newer release is out, with links to its release notes and the upgrade guide. A release after a security fix shows as a warning that can only be put off until the next day, and workspace owners get one email about it when email is set up. Set `BACKCAST_UPDATE_CHECK=off` to turn the check and the notice off.
+
+  Upgrade: none
+
+- 1993eb6: A YouTube connector, and organic social reporting (ADR 0022). Connect a YouTube channel by signing in with Google through one of the workspace's Google clients and picking the channel, or by pasting a client and refresh token. YouTube is listed under Apps beside the other Google connectors, and its docs page covers setup and what it loads. For one channel, it reads:
+
+  - daily views, watch minutes, likes, comments, shares, and subscribers gained and lost, in Pacific days, restated for 60 days;
+  - each day's top 200 videos, with titles, formats (video, Short or live) and lengths, and an `(other)` row for the rest of the day;
+  - each day's views and watch time by traffic source and content type, restated for 60 days;
+  - the channel's subscriber and public video counts, as read each day.
+
+  The data lands in new organic social tables that every organic social source will share (migrations 0071 and 0072): accounts, posts, each account's daily totals, a daily breakdown by post that still adds up to the totals, traffic sources, and a daily snapshot of follower and post counts. A figure a platform doesn't report is empty, never 0.
+
+  New metrics: social impressions, video views, watch time, clicks, likes, comments, shares and engagements; follower gains, paid gains, losses and net change; and the follower count, which adds up each account's latest count in the period. Average view duration and social engagement rate count only the rows that report both their parts. A value that includes YouTube's rounded subscriber count carries a `rounded_count` warning. Video views, watch time and average view duration split by the new `social.traffic_source` and `social.content_type` dimensions.
+
+  The demo workspace has a YouTube channel: a year of long-form videos, Shorts and live tastings, with traffic sources, each day adding up exactly to the channel, and a rounded subscriber count.
+
+### Patch Changes
+
+- 97d4e6b: The quick start loads its demo safely on slow machines. A demo load that runs past five minutes is
+  no longer given up on and started again from the beginning: the running load keeps its job alive,
+  and a retry waits for a load still in progress and then finds the demo loaded instead of loading
+  it a second time.
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [92cc6e7]
+- Updated dependencies [1993eb6]
+- Updated dependencies [3b9cc7c]
+- Updated dependencies [97d4e6b]
+- Updated dependencies [19a46a5]
+- Updated dependencies [aaff27e]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [08229ec]
+- Updated dependencies [3781002]
+- Updated dependencies [a5d3994]
+- Updated dependencies [bf88b41]
+- Updated dependencies [796d129]
+- Updated dependencies [5e0337c]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [d75bee8]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [74b724a]
+- Updated dependencies [3b44f04]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/db@0.13.0
+  - @backcast/warehouse@0.13.0
+  - @backcast/connector-google-ads@0.13.0
+  - @backcast/connector-meta-ads@0.13.0
+  - @backcast/connector-tiktok-ads@0.13.0
+  - @backcast/connector-linkedin-ads@0.13.0
+  - @backcast/connector-choozle@0.13.0
+  - @backcast/core@0.13.0
+  - @backcast/demo@0.13.0
+  - @backcast/connectors-sdk@0.13.0
+  - @backcast/connector-ga4@0.13.0
+  - @backcast/plugin-api@0.13.0
+  - @backcast/connector-klaviyo@0.13.0
+  - @backcast/connector-shopify@0.13.0
+  - @backcast/connector-youtube@0.13.0
+  - @backcast/goals@0.13.0
+  - @backcast/connector-gsc@0.13.0
+  - @backcast/connector-hubspot@0.13.0
+  - @backcast/connector-merchant-center@0.13.0
+  - @backcast/connector-csv@0.13.0
+  - @backcast/connector-sheets@0.13.0
+  - @backcast/plugins@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

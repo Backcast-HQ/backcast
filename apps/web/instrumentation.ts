@@ -39,8 +39,8 @@ export async function register(): Promise<void> {
   // time. A plugin's failure is logged; the app carries on.
   const { plugins } = await import("@backcast/plugins");
   const { startPlugins } = await import("@backcast/plugin-api");
-  const { templateReportServices } = await import("@backcast/db");
-  const { getDb } = await import("./lib/db.ts");
+  const { templateReportServices, workspaceDeletionServices } = await import("@backcast/db");
+  const { getDb, getSystemDb } = await import("./lib/db.ts");
   const { operateAsServices } = await import("./lib/operate-as-service.ts");
   startPlugins(
     plugins,
@@ -48,6 +48,17 @@ export async function register(): Promise<void> {
       reports: templateReportServices(getDb().tenant, plugin.name),
       // Sessions as a member (ADR 0030): only a plugin can start one.
       sessions: operateAsServices(plugin.name),
+      // Support actions for a host's staff, loaded on first use: they need the auth server.
+      support: {
+        resendVerification: async (userId) =>
+          (await import("./lib/support-services.ts")).resendVerification(userId),
+        resendInvitation: async (workspaceId, invitationId) =>
+          (await import("./lib/support-services.ts")).resendInvitation(workspaceId, invitationId),
+      },
+      // Deleting a workspace for the host (ADR 0039), as backcast_system.
+      workspaces: workspaceDeletionServices(() =>
+        process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined,
+      ),
     }),
     (plugin, error) => {
       Sentry?.captureException(error);

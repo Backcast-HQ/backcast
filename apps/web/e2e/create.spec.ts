@@ -8,6 +8,7 @@ import {
 } from "./fixtures.ts";
 import {
   clickUntilShown,
+  closeFirstWalkthrough,
   expectAccessible,
   followMenuLink,
   lastMailTo,
@@ -438,6 +439,10 @@ test("an owner invites someone, who opens the link, makes an account and joins",
   await expect(them).toHaveURL(new RegExp(`${path}$`));
   await them.getByRole("button", { name: "Join Team Test" }).click();
   await expect(them).toHaveURL(new RegExp(`/w/${slug}$`));
+  // Their first visit opens the walkthrough (e2e/walkthrough.spec.ts): close it.
+  const tour = them.getByRole("dialog", { name: "How Backcast works" });
+  await expect(tour).toBeVisible();
+  await closeFirstWalkthrough(them, () => tour.getByRole("button", { name: "Close" }).click());
 
   // The link works once.
   await them.goto(path);

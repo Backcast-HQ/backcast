@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
+import { youtubeRows, type YoutubeStreams } from "./youtube.ts";
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
 import {
@@ -63,30 +64,31 @@ export type SaleRow = z.infer<typeof mappings.saleLine>;
 
 export interface DemoDataset {
   brand: typeof DEMO_BRAND;
-  streams: AdDetailStreams & {
-    "google-ads/campaign_performance_daily": GoogleCampaignRow[];
-    "google-ads/conversion_action_daily": GoogleActionRow[];
-    "meta-ads/campaign_insights_daily": MetaCampaignRow[];
-    "meta-ads/campaign_actions_daily": MetaActionRow[];
-    "gsc/search_by_device_daily": SearchDeviceRow[];
-    "gsc/search_by_query_daily": SearchQueryRow[];
-    "ga4/sessions_by_channel_daily": SessionRow[];
-    "ga4/key_events_daily": KeyEventRow[];
-    "ga4/geo_daily": GeoRow[];
-    "ga4/campaign_daily": CampaignRow[];
-    "ga4/device_daily": DeviceRow[];
-    "ga4/landing_page_daily": LandingPageRow[];
-    "ga4/page_daily": PageRow[];
-    "ga4/events_daily": EventRow[];
-    "ga4/items_daily": ItemRow[];
-    "ga4/users_daily": UsersRow[];
-    "ga4/users_weekly": UsersRow[];
-    "ga4/users_monthly": UsersRow[];
-    "klaviyo/campaign_performance_daily": EmailCampaignRow[];
-    "klaviyo/flow_performance_daily": EmailFlowRow[];
-    "shopify/orders": OrderRow[];
-    "shopify/sales": SaleRow[];
-  };
+  streams: AdDetailStreams &
+    YoutubeStreams & {
+      "google-ads/campaign_performance_daily": GoogleCampaignRow[];
+      "google-ads/conversion_action_daily": GoogleActionRow[];
+      "meta-ads/campaign_insights_daily": MetaCampaignRow[];
+      "meta-ads/campaign_actions_daily": MetaActionRow[];
+      "gsc/search_by_device_daily": SearchDeviceRow[];
+      "gsc/search_by_query_daily": SearchQueryRow[];
+      "ga4/sessions_by_channel_daily": SessionRow[];
+      "ga4/key_events_daily": KeyEventRow[];
+      "ga4/geo_daily": GeoRow[];
+      "ga4/campaign_daily": CampaignRow[];
+      "ga4/device_daily": DeviceRow[];
+      "ga4/landing_page_daily": LandingPageRow[];
+      "ga4/page_daily": PageRow[];
+      "ga4/events_daily": EventRow[];
+      "ga4/items_daily": ItemRow[];
+      "ga4/users_daily": UsersRow[];
+      "ga4/users_weekly": UsersRow[];
+      "ga4/users_monthly": UsersRow[];
+      "klaviyo/campaign_performance_daily": EmailCampaignRow[];
+      "klaviyo/flow_performance_daily": EmailFlowRow[];
+      "shopify/orders": OrderRow[];
+      "shopify/sales": SaleRow[];
+    };
 }
 
 interface Campaign {
@@ -404,6 +406,7 @@ export function generateDemo(): DemoDataset {
   const days = eachDay();
   const streams: DemoDataset["streams"] = {
     ...emptyAdDetail(),
+    ...youtubeRows(days),
     "google-ads/campaign_performance_daily": [],
     "google-ads/conversion_action_daily": [],
     "meta-ads/campaign_insights_daily": [],
