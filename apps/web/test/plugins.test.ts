@@ -21,6 +21,10 @@ vi.mock("@backcast/db", () => ({
     listFromTemplate: async () => [],
     proposeDraft: async () => `bound to ${source}`,
   }),
+  workspaceDeletionServices: () => ({
+    deleteWorkspace: async () => ({ status: "missing" }),
+    cancelWorkspaceDeletion: async () => false,
+  }),
 }));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
