@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { ageSessions, CREATED_PREFIX } from "./cleanup.ts";
+import { ageSession, CREATED_PREFIX } from "./cleanup.ts";
 import {
   closeFirstWalkthrough,
   E2E_USER,
@@ -95,7 +95,9 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
 test("an owner whose sign-in is old signs in again before deleting", async ({ page }, info) => {
   const slug = await freshOwner(page, info, "light");
   {
-    test.skip(!(await ageSessions()), "needs DATABASE_SYSTEM_URL to age the session");
+    const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session_token"));
+    if (!cookie) throw new Error("signed in, but no session cookie");
+    test.skip(!(await ageSession(cookie.value)), "needs DATABASE_SYSTEM_URL to age the session");
     await page.goto(`/w/${slug}/settings/workspace`);
     await page.getByRole("button", { name: "Delete workspace…" }).click();
     const dialog = page.getByRole("dialog", { name: "Delete Northwind Outdoor?" });
