@@ -665,7 +665,7 @@ const minutes = ms / 60_000;
 ## Deleting a workspace for a host
 
 An owner deletes a workspace from **Settings > Workspace** (see
-[Workspaces and brands](/docs/how-to/workspaces-and-brands)). A host can delete one too, with no
+[Workspaces and brands](../how-to/workspaces-and-brands.mdx#delete-a-workspace)). A host can delete one too, with no
 signed-in session, for its own processes: an account that was closed, a trial that lapsed. Never
 wire it to a customer's request; the owner's own button is for that. Your plugin gets
 `core.workspaces` in its `start`, in the web app and the worker (absent from a core older than this
@@ -690,6 +690,8 @@ start: (core) => {
 | `gone`      | The workspace was already deleted                                 |
 | `missing`   | No workspace by that id, and none was ever deleted (check the id) |
 
+An id that isn't a UUID, or an `after` that isn't a valid date, rejects.
+
 - **By default** it schedules the deletion 7 days out, the same as an owner's request. The
   workspace is locked at once, and the worker emails its owners. The email says the service
   hosting the workspace asked.
@@ -697,7 +699,9 @@ start: (core) => {
   (within about five minutes). It also deletes the workspace's encryption keys in the same call, so
   its stored credentials can't be read from then on, even before the purge runs.
 - **Only earlier:** calling it again never moves a scheduled deletion later, whoever scheduled it.
-  The calls are safe to repeat.
+  The calls are safe to repeat. When a call moves it earlier, the owners are emailed again with
+  the new date. A deletion with `immediately` sends no "scheduled" email, only the one when it's
+  done. Running sessions as a member end when it's scheduled.
 - **What goes:** everything the workspace owns, the same as an owner's deletion. That includes its
   warehouse rows, credentials and queued jobs, and the accounts of people who belonged to no other
   workspace. The core keeps a record of each deleted workspace's id, who asked, and when it was
