@@ -24,6 +24,8 @@ const UPDATES = /update-notice\.spec\.ts$/;
 // starts `next dev` with the setting. Without it, every other spec runs and that one doesn't.
 const VERIFY = /verification\.spec\.ts$/;
 const verifying = process.env.E2E_EMAIL_VERIFICATION === "on";
+// The docs site's screenshots run only with their own config (playwright.docs.config.ts).
+const DOCS = /docs-screenshots\./;
 // CI shards phone and desktop across jobs and runs the create and update specs in a job of their
 // own, each on a database of its own, so E2E_SPLIT=on starts the create specs straight after setup
 // rather than after phone and desktop. Run them with --project create-* --project updates-*.
@@ -35,6 +37,7 @@ const FAKE_LINKEDIN = new URL("./e2e/fake-linkedin.mjs", import.meta.url).href;
 const FAKE_CHOOZLE = new URL("./e2e/fake-choozle.mjs", import.meta.url).href;
 const FAKE_MERCHANT = new URL("./e2e/fake-merchant.mjs", import.meta.url).href;
 const FAKE_HUBSPOT = new URL("./e2e/fake-hubspot.mjs", import.meta.url).href;
+const FAKE_YOUTUBE = new URL("./e2e/fake-youtube.mjs", import.meta.url).href;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -73,13 +76,13 @@ export default defineConfig({
         {
           name: "phone",
           dependencies: ["setup"],
-          testIgnore: [CREATE, UPDATES, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY, DOCS],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: PHONE },
         },
         {
           name: "desktop",
           dependencies: ["setup"],
-          testIgnore: [CREATE, UPDATES, VERIFY],
+          testIgnore: [CREATE, UPDATES, VERIFY, DOCS],
           use: { ...devices["Desktop Chrome"], ...signedIn, viewport: DESKTOP },
         },
         {
@@ -138,9 +141,9 @@ export default defineConfig({
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",
               // Stand-ins for Meta's Graph API, TikTok's Business API, LinkedIn's Marketing API,
-              // Choozle's Reporting API, Google's Merchant API and HubSpot's API that answer only
-              // their own fake logins, so the connect specs can list and pick accounts. A running
-              // app needs the same flags.
+              // Choozle's Reporting API, Google's Merchant API, HubSpot's API and the YouTube APIs
+              // that answer only their own fake logins, so the connect specs can list and pick
+              // accounts. A running app needs the same flags.
               NODE_OPTIONS: [
                 FAKE_META,
                 FAKE_TIKTOK,
@@ -148,6 +151,7 @@ export default defineConfig({
                 FAKE_CHOOZLE,
                 FAKE_MERCHANT,
                 FAKE_HUBSPOT,
+                FAKE_YOUTUBE,
               ]
                 .map((f) => `--import ${f}`)
                 .join(" "),

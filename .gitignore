@@ -61,3 +61,6 @@ CLAUDE.local.md
 
 # Upgrade test work files (.github/scripts/upgrade-test.sh)
 .upgrade-test/
+
+# A host's docs overlay, copied in at build time (apps/docs/lib/overlay.ts).
+apps/docs/content/overlay/

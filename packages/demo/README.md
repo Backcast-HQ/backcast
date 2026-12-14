@@ -36,11 +36,22 @@ fixtures and screenshots. Every name in it is invented.
 | `klaviyo/flow_performance_daily`        | day, flow, channel            |
 | `shopify/orders`                        | order, restated by order      |
 | `shopify/sales`                         | sale line, restated by order  |
+| `youtube/channel_daily`                 | day                           |
+| `youtube/video_daily`                   | day, video, and `(other)`     |
+| `youtube/channel_snapshot`              | day (subscriber count)        |
+| `youtube/traffic_daily`                 | day, traffic source, type     |
 
 The ad platform detail (ADR 0035) is split from each campaign's day, so ad groups, ads, devices,
 keywords and search terms add up exactly to the campaign rows. Search impression share falls
 under 10% on some days, which Google sends as a bound, and reach is per ISO week and month, per
 campaign and for the account, never summed.
+
+The YouTube channel (ADR 0022) posts about two videos a week, long-form and Shorts, and a monthly
+live tasting. Each video's views climb and fade, and a back catalog fills each day's `(other)` row,
+so the videos add up exactly to the channel's day. Each video's views and minutes are split across
+traffic sources by its format (Shorts mostly from the Shorts feed, live streams from subscribers
+and notifications), adding up exactly too. Its subscriber count is rounded down to three
+significant figures, as YouTube sends it.
 
 Every stream is typed from the warehouse's mapping schemas, so they land in `raw` and load into
 `wh` like a real connector's rows.

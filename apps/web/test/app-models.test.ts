@@ -46,6 +46,7 @@ describe("app models", () => {
       "Google Merchant Center",
       "Google Search Console",
       "Google Sheets",
+      "YouTube",
     ]);
     expect(connectorsUsing("shopify")).toEqual(["Shopify"]);
     expect(connectorsUsing("klaviyo")).toEqual(["Klaviyo"]);

@@ -4,7 +4,9 @@
 import { PgBoss, type ConstructorOptions, type SendOptions, type WorkOptions } from "pg-boss";
 import pg from "pg";
 import { z } from "zod";
+import { sql } from "drizzle-orm";
 import { APP_ROLE, SYSTEM_ROLE } from "./roles.ts";
+import type { ScopedTx } from "./tenant.ts";
 
 export const JOBS_SCHEMA = "pgboss";
 
@@ -155,6 +157,10 @@ export const jobs = {
   }),
   /** Sends connection.purge again for removed connections still there. Runs on a schedule. */
   connectionPurgeSweep: defineJob("connection.purge_sweep", {}),
+  /** Deletes a workspace whose scheduled deletion has come (ADR 0039). */
+  workspacePurge: defineJob("workspace.purge", { workspaceId: z.uuid() }),
+  /** Emails owners of newly scheduled deletions and sends due purges. Runs on a schedule. */
+  workspacePurgeSweep: defineJob("workspace.purge_sweep", {}),
   /** Emails one owner or admin that a connection went down, or recovered. */
   connectionAlertEmail: defineJob("connection_alert.email", {
     workspaceId: z.uuid(),
@@ -245,6 +251,25 @@ export function sendConnectionPurge(
   return sendJob(boss, jobs.connectionPurge, ids, { singletonKey: ids.connectionId });
 }
 
+export async function createWorkspacePurgeQueue(boss: PgBoss): Promise<void> {
+  await boss.createQueue(jobs.workspacePurge.name, {
+    policy: "stately",
+    retryLimit: 5,
+    retryDelay: 60,
+    retryBackoff: true,
+    // Each step is its own transaction, so a purge cut off here starts again where it stopped.
+    expireInSeconds: 2 * 60 * 60,
+  });
+}
+
+/** Queues a workspace's purge, at most one queued per workspace. */
+export function sendWorkspacePurge(
+  boss: PgBoss,
+  ids: { workspaceId: string },
+): Promise<string | null> {
+  return sendJob(boss, jobs.workspacePurge, ids, { singletonKey: ids.workspaceId });
+}
+
 /**
  * The connection alert email queue: one queued and one running per email (singletonKey), retried
  * with backoff when the SMTP server surely took nothing.
@@ -288,8 +313,40 @@ export async function createSyncQueue(boss: PgBoss): Promise<void> {
     retryBackoff: true,
     // A job's whole run, incremental and backfill, is cut off at 25 minutes (the worker's
     // DEFAULT_TIMEOUT_MS); the job expires a little after, which also aborts its signal.
-    expireInSeconds: 30 * 60,
+    expireInSeconds: SYNC_JOB_EXPIRE_SECONDS,
   });
+}
+
+/** When a sync job expires: past it, a run that never finished has surely stopped. */
+export const SYNC_JOB_EXPIRE_SECONDS = 30 * 60;
+
+/** A sync job waiting in the queue: new, or waiting to be tried again. */
+export interface QueuedSyncJob {
+  workspaceId: string;
+  connectionId: string;
+}
+
+/**
+ * The sync jobs waiting in the queue now (pg-boss's created and retry states), oldest first, in one
+ * workspace or every one. Only workspaces the caller can see count: every one as backcast_system,
+ * and only its own inside a workspace as backcast_app, though the jobs schema has no RLS. pg-boss's
+ * tables are read here and nowhere else, so their layout stays this module's business.
+ */
+export async function queuedSyncJobs(
+  tx: Pick<ScopedTx, "execute">,
+  opts: { workspaceId?: string | undefined } = {},
+): Promise<QueuedSyncJob[]> {
+  const { rows } = await tx.execute<{ workspace_id: string; connection_id: string }>(sql`
+    select (j.data ->> 'workspaceId')::uuid as workspace_id,
+           (j.data ->> 'connectionId')::uuid as connection_id
+    from ${sql.identifier(JOBS_SCHEMA)}.job j
+    join workspaces w on w.id = (j.data ->> 'workspaceId')::uuid
+    where j.name = ${jobs.syncConnection.name}
+      and j.state in ('created', 'retry')
+      ${opts.workspaceId === undefined ? sql`` : sql`and w.id = ${opts.workspaceId}`}
+    order by j.created_on, j.id
+  `);
+  return rows.map((r) => ({ workspaceId: r.workspace_id, connectionId: r.connection_id }));
 }
 
 /**

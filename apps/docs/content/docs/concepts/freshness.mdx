@@ -1,18 +1,60 @@
 ---
 title: Freshness
-description: How Backcast decides whether a brand's data is up to date.
+description: How Backcast knows how far each connection's data is complete, and how reports use it.
 ---
 
-Every stream of every connection records two facts after each sync: when the last successful sync
-finished, and the newest reporting day it covered. A stream is expected to cover yesterday, in its
-own time zone, minus the platform's usual reporting delay.
+A report should never quietly mix yesterday's ad spend with last week's revenue. So Backcast
+tracks, for every stream of every connection, the last day it's complete through, and reports stop
+at the oldest of them.
 
-| Status         | When                                                            |
-| -------------- | --------------------------------------------------------------- |
-| `fresh`        | Synced in the last 26 hours and covers the expected day         |
-| `late`         | Last success 26 hours ago or more, or a day or two behind       |
-| `stale`        | Last success 72 hours ago or more, or three or more days behind |
-| `never_synced` | No successful sync yet                                          |
+## Complete through
 
-A brand is as fresh as its worst stream, and its reports are complete through the oldest day any
-stream covers. That way a report never quietly mixes today's ad spend with last week's revenue.
+Each sync records, per stream, when it last succeeded and the day it's **complete through**. After
+a clean run, that's the day before today in the stream's own time zone, less the platform's
+reporting delay (Search Console's numbers, for one, take three days to settle), as long as the run
+read every day since the last complete one. It never moves back. It stays where it was when:
+
+- the run failed, or held back a reload that looked broken (see
+  [Late changes](./warehouse.mdx#late-changes));
+- the sync missed days, such as after an outage longer than the stream's reload window, until a
+  backfill reads them;
+- the stream is a snapshot, such as a follower count, which has no complete day at all.
+
+A stream that hasn't finished a sync yet has no complete day either.
+
+## How reports use it
+
+A report, a target, an export, an API query or the assistant asks for a range of days. Backcast
+answers through the earliest of:
+
+- the last day asked for;
+- yesterday in the brand's time zone, since today isn't over;
+- the oldest complete-through day among the streams that feed the metrics asked for, on the
+  brand's active connections that are used in reports.
+
+When a stream holds the range back, the answer says so: the query API and MCP return a
+`sync_behind` warning naming the connection, the stream and the day it's complete through (see
+[Query the API](../how-to/query-the-api.mdx)). A stream with no complete day yet, a paused
+connection, and a connection not used in reports don't hold anything back.
+
+## Where you see it
+
+- **Health**, in the workspace's menu, lists every connection with its state, when it **Last
+  synced**, and the day it's complete through.
+- Each brand's **Connections** page shows the same for its own connections.
+
+A connection's state is one of:
+
+| State                 | Means                                                                  |
+| --------------------- | ---------------------------------------------------------------------- |
+| **Syncing**           | Its streams synced cleanly                                             |
+| **Not synced yet**    | No stream has finished a sync                                          |
+| **Failing**           | A stream's last sync failed; the row says why                          |
+| **Needs a login**     | No linked login works, so nothing syncs until someone signs in again   |
+| **Waiting for quota** | The platform's API limit is spent; it carries on once the limit resets |
+| **Paused**            | Someone paused it, so it doesn't sync                                  |
+| **Loaded**            | It holds data loaded without a login (the demo's) and doesn't sync     |
+
+Owners and admins get an email when a connection needs a login, or a stream has failed twice in a
+row, and again when it recovers (see
+[Manage connections](../how-to/connections.mdx#when-a-connection-goes-down)).

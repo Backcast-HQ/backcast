@@ -83,6 +83,15 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("says a count the platform rounds is approximate", () => {
+    expect(
+      warningNotices(
+        [{ code: "rounded_count", metric: "followers", providers: ["youtube"] }],
+        () => "Followers",
+      ),
+    ).toEqual(["Followers is approximate: YouTube rounds the count it reports."]);
+  });
+
   it("names a platform an ad breakdown leaves out", () => {
     const w = {
       code: "not_by_dimension" as const,

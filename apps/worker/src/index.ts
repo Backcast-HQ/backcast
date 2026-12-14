@@ -13,15 +13,19 @@ import {
 import {
   advisoryLock,
   connect,
+  DEMO_LOAD_LOCK_KEY,
   envMasterKeyring,
+  finishSyncRun,
   jobs,
   jobQueue,
   ping,
   queueBackfill,
   RETENTION_LOCK_KEY,
+  startSyncRun,
   systemDatabase,
   templateReportServices,
   Vault,
+  workspaceDeletionServices,
   type SystemDatabase,
 } from "@backcast/db";
 import { demoLoaded, loadDemo } from "@backcast/demo";
@@ -36,10 +40,11 @@ import {
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
+import { startWorkspacePurges } from "./workspace-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
 import { addDays, RECENT_DAYS } from "@backcast/goals";
 import { discoverAfterSync } from "./discover.ts";
-import { demoEnabled, startDemo } from "./demo.ts";
+import { DEMO_QUEUE_OPTIONS, demoEnabled, startDemo } from "./demo.ts";
 import { runBackfill } from "./backfill-job.ts";
 import { PER_WORKER, startSyncs } from "./dispatch.ts";
 import { fxEnabled, startFx } from "./fx.ts";
@@ -138,13 +143,22 @@ const db = connect(url, { max: 10, log });
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+const SUPPORT_WEB_ONLY =
+  "support actions are offered in the web app's process only, not the worker's";
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
 startPlugins(
   plugins,
   (plugin) => ({
     reports: templateReportServices(db.tenant, plugin.name),
-    // Sessions as a member (ADR 0030): ending one works here; starting one is the web app's.
-    sessions: workerOperateAs(plugin.name, { system, hook: onOperateAs, log }),
+    // Sessions as a member (ADR 0030), started and ended here as in the web app.
+    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
+    // Support actions send what the web app sends, through its auth server and limits.
+    support: {
+      resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+      resendInvitation: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),
+    },
+    // Deleting a workspace for the host (ADR 0039), as backcast_system.
+    workspaces: workspaceDeletionServices(() => system),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );
@@ -243,6 +257,17 @@ try {
   log.error("could not start the removed connection purge jobs", { error });
   Sentry.captureException(error);
 }
+// Deleting workspaces (ADR 0039): their emails, and the purge once their time has come.
+if (system) {
+  try {
+    await startWorkspacePurges({ boss, db, system, log, canSend: canSendEmail, mail: sendEmail });
+  } catch (error) {
+    log.error("could not start the workspace purge jobs", { error });
+    Sentry.captureException(error);
+  }
+} else {
+  log.warn("workspaces aren't deleted: DATABASE_SYSTEM_URL is not set");
+}
 if (connectors.size === 0) {
   log.info("no connectors registered; syncs are off");
 } else if (!system) {
@@ -280,6 +305,11 @@ if (connectors.size === 0) {
     system,
     providers: [...connectors.keys()],
     log,
+    // Each run, for a host's syncJobs: started and finished inside its workspace, as the app.
+    runs: {
+      start: (run) => startSyncRun(db.tenant, run),
+      finish: (run) => finishSyncRun(db.tenant, run),
+    },
     // A host's read-only workspaces get no scheduled syncs (plugin-api: workspaceAccess).
     readOnly: workspaceAccess
       ? async (workspace) => (await workspaceAccess(workspace)).mode === "read_only"
@@ -354,12 +384,20 @@ if (connectors.size === 0) {
   });
   log.info("sync dispatcher started", { connectors: [...connectors.keys()] });
 }
-if (demo) {
+// A retry of the demo load waits here, up to the job's expiry, for a load still running.
+const demoLock = demo
+  ? advisoryLock(url, DEMO_LOAD_LOCK_KEY, {
+      timeoutMs: DEMO_QUEUE_OPTIONS.expireInSeconds * 1000,
+      log,
+    })
+  : undefined;
+if (demoLock) {
   try {
     await startDemo({
       boss,
       db,
       log,
+      lock: demoLock,
       isLoaded: demoLoaded,
       load: (conn, opts) => writing(() => loadDemo(conn, opts)),
     });
@@ -391,6 +429,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
           Sentry.captureException(error);
         }
       }
+      // A demo retry still waiting for the lock holds its connection until the wait ends, which
+      // closing doesn't cut short. Exiting does: Postgres ends the session, and the wait with it.
+      await Promise.race([
+        demoLock?.close().catch(() => {}),
+        new Promise((r) => setTimeout(r, 2000).unref()),
+      ]);
       if (code !== 0) await Sentry.flush(2000);
       process.exit(code);
     })();

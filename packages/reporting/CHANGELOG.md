@@ -1,5 +1,66 @@
 # @backcast/reporting
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [406d3f1]
+- Updated dependencies [7c30bcb]
+  - @backcast/core@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 1993eb6: A brand's Overview shows its Dashboard: a saved report made from the new Dashboard starter and published the first time anyone opens the brand (migration 0056). Edit opens it in the report builder. The Reports list pins it first with a badge, it can't be deleted, and resetting it to the starter puts the starter back into its draft.
+
+  The Overview's dates are the Dashboard's controls, so an old Overview link with a range, comparison or metric opens on the Dashboard's defaults. The assistant reads the period from the Dashboard too.
+
+  When a brand's kind of business changes, its Dashboard follows if nobody has edited it: it's reset to the new kind's starter and published. If it was edited, Settings asks whether to keep it or reset it, says what a reset replaces, and keeps the old one in History.
+
+- c272583: GA4 loads and reports much more of a property's data (ADR 0033).
+
+  The sessions report adds new users, events, add-to-carts, checkouts, purchases, purchase revenue and event value, and five new streams split the same sessions by campaign, by device and new or returning, by landing page, by page and by event name. Paths are stored without query strings, and pages and landing pages keep each day's 2,000 biggest, with the rest folded into one row. Migration 0063 adds the columns and tables, with row level security, and has every GA4 connection load its last year of sessions again so the new columns have history.
+
+  New metrics: new users, events, add-to-carts, checkouts, site purchases, purchase revenue and event value, with bounce rate, average engagement time per session, views and events per session, add-to-cart, checkout, site conversion and cart-to-purchase rates, average purchase value, revenue per session and new user share. Funnel rates count only sessions on rows that report the funnel, so days loaded before this release don't pull them down. Times show as minutes and seconds.
+
+  Queries and reports group and filter by `web.campaign`, `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, read only when a query asks for them. A filter value, in a query, a report module or a report control, can now be up to 500 characters, for long page paths. The demo store has all of it.
+
+- 8e5fac0: Reports by country and region (ADR 0031). Backcast now records where sessions, orders and sales happened, at state or province level and never finer:
+
+  - GA4 adds a stream of sessions by country, region and channel group.
+  - Shopify keeps each order's country and state or province, from its shipping address or else its billing address, on the order and every sale line (migration 0061). A shop that hasn't given the app access to addresses still loads its orders, without a place.
+
+  Queries group and filter by `geo.country` and `geo.region`: GA4 metrics (all but leads), and Shopify orders, sales and AOV by each order's place. Other metrics answer null with `not_by_dimension`. The report builder offers both as breakdowns, and reports show a country by its name.
+
+  A report chart by country or by state or region can be drawn as a map: one metric shaded on the world by country or on US states, with the largest places listed under it and every place in a table. The outlines (US Census Bureau and Natural Earth, public domain) are served by Backcast itself and fetched only by a page with a map.
+
+  The demo brand's sessions and orders are spread across every US state and a few places abroad.
+
+- 480d422: A report's bars by platform, campaign or a field can show up to four metrics in one unit, side by side or stacked, across or as upright columns, and a breakdown can draw as a pie with each slice's share written on it.
+- eeddd9c: Reports have a column module: modules stack inside its width, beside the rest of the page, with an optional rule along its left edge.
+- 1479048: A report chart can be a combo: two to four metrics over time on one chart, some as bars and some as lines, like spend as bars with ROAS as a line. Metrics in one unit share an axis and a second unit gets the right axis, never more than two. Its colors come from the brand's chart palette, in light and dark.
+- 265d003: A report can show a scorecard: one metric on its own tile, with its change, the days it covers, and optionally its trend line and target. Give each its width to lay out a block of headline numbers.
+- 6929e9d: A report table can sort by any column, shade its cells by value, show the change in its own column as a percent or a difference, rename its columns, and write each metric short or with set decimals.
+
+### Patch Changes
+
+- Updated dependencies [1993eb6]
+- Updated dependencies [1993eb6]
+- Updated dependencies [19a46a5]
+- Updated dependencies [f27bdb0]
+- Updated dependencies [c272583]
+- Updated dependencies [bf88b41]
+- Updated dependencies [d57c9a2]
+- Updated dependencies [a0f085a]
+- Updated dependencies [8e5fac0]
+- Updated dependencies [ddad6d3]
+- Updated dependencies [a57657c]
+- Updated dependencies [c277224]
+- Updated dependencies [65aaf1a]
+- Updated dependencies [1993eb6]
+  - @backcast/core@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

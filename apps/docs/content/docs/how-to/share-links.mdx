@@ -10,13 +10,17 @@ shows **shared** targets only, never internal ones, whatever the person opening 
 
 Open a saved report from the brand's **Reports** page and select **Share**. The link shows the
 report as last published, with all its pages, so publish it first: a report that has only a draft
-asks you to. When you publish a new version, the same link shows it; your draft never does.
+asks you to open **Edit** and select **Publish**. When you publish a new version, the same link
+shows it; your draft never does.
 
-Give it a **label** if you like, so you can tell your links apart, and a last day under **Works
-through** if it should stop working. A link works through the end of that day in the brand's time
-zone. Leave it empty and the link works until you revoke it.
+In **Share this report**, give it a **Label (optional)**, such as "Board pack", so you can tell
+your links apart, and a last day under **Works through (optional)** if it should stop working. A
+link works through the end of that day in the brand's time zone. Leave it empty and the link
+works until you revoke it.
 
-Select **Make link**, then **Copy link**. Any member of the workspace can make links.
+Select **Make link**, then **Copy link**, then **Done**. The link is shown in full only in this
+dialog, but you can copy it again later from **Share links** on the report's page. Anyone in the workspace, owner, admin or
+member, can make links.
 
 ## What someone with the link can change
 
@@ -30,18 +34,20 @@ The link opens a page with the brand's name, the report, and **Powered by Backca
 no menu, no other brands, nothing from your workspace beyond the view. It says **Read-only**, and
 **Print or save as PDF** prints it in the light theme, without the page's controls.
 
-A link that's been revoked or has passed its last day, or was copied only in part, opens a page
-that says it doesn't work, the same page whichever it is.
+A link that's been revoked, has passed its last day, is for a brand that's been archived, or was
+copied only in part, opens a page that says it doesn't work, the same page whichever it is.
 
 The page is never cached or indexed by search engines, and never passes its address on to a site
-it links to. Each address can open 60 shared pages a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` (see
+it links to. Each address can open 60 shared pages a minute; past that, the page says to try again
+in a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` (see
 [Self-hosting](../get-started/self-hosting.mdx)) so each reader's address is known; without it, each
 link can be opened 60 times a minute, by everyone together.
 
 ## Copy or revoke a link
 
-A saved report's links are listed under **Share links** at the foot of its page: what each shows,
-who made it, when it stops working, and how often it's been opened. Each time a reader changes a
+A saved report's links are listed under **Share links** at the foot of its page, each marked
+**Live**, **Expired** or **Revoked**, with what it **Shows**, when and by whom it was **Made**,
+when it stops (**Works through**), and how often it's been **Opened**. Each time a reader changes a
 page or a control counts as an opening, and so does a chat app showing a preview of the link.
 Select **Copy link** to copy a live link again. Deleting a report stops all its links at once.
 

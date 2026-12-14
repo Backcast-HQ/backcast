@@ -13,27 +13,78 @@ later version, as soon as you can. Its GitHub release says so at the top too.
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
-## Next version
+## 0.14.0
 
 **No action needed.**
 
+## 0.13.0
+
+**No action needed.** Run the upgrade as usual. Two optional steps are below: turning the new
+update check off on an install without internet access, and adding Shopify scopes.
+
+- **Migrations 0045 and 0054 to 0072** apply on start. They add tables and columns for the
+  walkthrough, brand Dashboards and themes, the update check, sessions as a member, members' last
+  activity, region and country, lead actions, GA4's wider data, Shopify products, order
+  attribution and customer keys, ad platform detail and reach, and organic social. 0045 lets a
+  share link open a saved report, and 0054 adds Klaviyo apps. 0069 deletes Google Ads developer
+  tokens (below). None changes a role. The only new grants on tables that existed before are in
+  0070, which lets the app role clear a customer's pseudonym (`customer_key` on Shopify orders
+  and sales, `payload` on raw rows) when Shopify asks for an erasure. Two take longer than most
+  on a large warehouse: 0065 fills new LinkedIn and TikTok columns on `wh.ad_campaign_daily`
+  (landing page clicks, and 2-second, 6-second and complete video views) from raw data already
+  held, and 0070 builds an index on `raw.records`, during which raw writes wait.
+- **New setting `BACKCAST_UPDATE_CHECK`** (default `on`). Once a day the worker asks GitHub's
+  public releases API for Backcast's newest release, sending nothing about the install. Owners and
+  admins then see a notice when a newer version is out, and owners get an email about a security
+  release. Update your checkout to the release so `docker/compose.yml` passes the setting on, and
+  set it to `off` on a server without internet access. See
+  [Knowing when to upgrade](./upgrading.mdx#knowing-when-to-upgrade).
+- **A first-login walkthrough.** The first time someone opens a workspace, a short dialog explains
+  how Backcast works. Everyone with an account before the upgrade is marked as having seen it, so
+  it doesn't interrupt them; **How Backcast works** in the account menu opens it.
+- **The workspace menu is Brands, Health and Settings.** Members, Apps, API keys, AI and
+  Notifications are tabs under **Settings**, at the same addresses as before.
 - **Saved reports are always on.** `BACKCAST_REPORT_BUILDER` is gone: every brand has
   **Reports** in its menu, and the setting can be removed from `docker/.env`. The brand menu's
   **Report** page is gone too; its links open the brand's **Reports**, where the monthly report is
-  the **Monthly report** starter. Share links already made to it keep working. See
-  [Reports](../how-to/reports.mdx).
+  the **Monthly report** starter. A brand's Overview shows its **Dashboard**, a report made from a
+  starter the first time anyone opens the brand. See [Reports](../how-to/reports.mdx).
 - **Share links come from reports.** A saved report is shared from its own page. The Overview no
   longer has **Share** and the brand's **Sharing** tab is gone; links made from either before keep
   working until revoked, under **Older brand links** on the brand's **Reports** page. See
   [Share links](../how-to/share-links.mdx).
+- **The assistant opens from a button on every brand page** instead of a page of its own.
+- **Anyone signed in can open the demo workspace**, as a member, when `BACKCAST_DEMO=on`, not only
+  people with no workspace. Its members see only themselves and "Demo member" in place of others'
+  names.
 - **Google Ads developer tokens stored under Apps are deleted.** Migration 0069 deletes them, and
   Backcast never sends one to Google again, even from a login saved with one (a login's copy is
-  never read, and goes the next time its credentials are saved). Google retired developer tokens on September 9, 2026: its servers ignore them, and a
-  later Google Ads API version will start refusing requests that send one. Google Ads access
-  belongs to the Google Cloud project that owns your Google client, at that project's
+  never read, and goes the next time its credentials are saved). Google retired developer tokens
+  on September 9, 2026: its servers ignore them, and a later Google Ads API version will start
+  refusing requests that send one. Google Ads access belongs to the Google Cloud project that owns
+  your Google client, at that project's
   [access level](https://developers.google.com/google-ads/api/docs/api-policy/access-levels):
   **Test** reaches only test accounts, and real accounts need **Explorer**, **Basic** or
-  **Standard**. Signing in or connecting through a project with only Test access now says so. See [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
+  **Standard**. Signing in or connecting through a project with only Test access now says so. See
+  [Google Ads](../connectors/google-ads.mdx#set-up-google-ads-api-access).
+- **More data from the platforms you already connect,** read on the next syncs with no setting:
+  ad groups, ads, keywords, search terms, devices and reach from the ad platforms; GA4's ecommerce
+  funnel, items, users, pages and events; Shopify products, new and returning customers, sales
+  channels and discount codes. New streams load a year of history on their first run, and GA4's
+  sessions and geography streams load theirs again, so the first syncs after the upgrade make more
+  calls than usual.
+- **Shopify: two optional scopes.** Add `read_products` to a Shopify app for each product's type,
+  and `read_customers` for a pseudonymous customer key (distinct customers and cohorts). Orders
+  loaded before the upgrade get the new fields when they're read again: the last 60 days on the
+  next sync, older ones with a backfill. See [Shopify](../connectors/shopify.mdx).
+- **New connector: YouTube.** It connects through your Google clients, once their Cloud project
+  has the YouTube Data API v3 and the YouTube Analytics API enabled. See
+  [YouTube](../connectors/youtube.mdx).
+- **Klaviyo can connect through one app for every account,** added under **Settings**, then
+  **Apps**, beside pasted private API keys. See [Klaviyo](../connectors/klaviyo.mdx).
+- **The query API no longer returns the `time_zone_mismatch` warning.** A platform's day counts as
+  the brand's day of the same date (ADR 0028); the connections list says when an account's zone
+  differs from the brand's. See [Time zones](../how-to/time-zones.mdx).
 
 ## 0.12.0
 

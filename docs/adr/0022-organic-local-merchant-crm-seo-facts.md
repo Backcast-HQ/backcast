@@ -561,3 +561,25 @@ soon as this ADR is accepted, because both reviews take weeks.
    (amended there): a deal counts on its creation day and closes months later. A deal's raw row is
    dated by its last change, with its creation instant beside it, so raw's limit never drops a deal
    that's still changing.
+7. **YouTube's `(other)` follows the whole totals window.** Each `social_account_daily` load
+   recomputes `(other)` for every day of its window, not only days 8 to 60, on the days the video
+   stream has rows for and the totals report. For days 1 to 7 that gives what the connector
+   computed from the same totals, and `(other)` then always equals the stored totals less the
+   stored listed videos. A day the totals haven't reported yet keeps its `(other)`.
+8. **YouTube formats and followers.** A video's format comes from YouTube Analytics'
+   `creatorContentType` beside `video` in the top-videos report (`SHORTS` is `short`,
+   `LIVE_STREAM` is `live`, `VIDEO_ON_DEMAND` is `video`, anything else none). If YouTube refuses
+   that pairing, the read asks without it, and only live streams are named, from the video's live
+   details. Google documents `subscriberCount` as rounded down to three significant figures for
+   every caller, owners included, so YouTube's `followers` stays approximate; its daily gains and
+   losses are exact.
+9. **YouTube traffic sources.** Signal reads views and watch time by traffic source, and the
+   maintainer approved keeping them: `wh.social_traffic_daily` (day, uncapped re-cut of
+   `social_account_daily`), key adds `traffic_source` (YouTube's `insightTrafficSourceType`,
+   lowercased) and `content_type` (`video`, `short`, `live`, `story`, `unspecified`; never null,
+   as it's in the key), with `video_views` and `watch_minutes numeric` and `source_tz`. YouTube
+   lists every source and type of a day, so the rows add up exactly to the account's views and
+   watch time. It's restated over 60 days like the totals. The query dimensions
+   `social.traffic_source` and `social.content_type` read it for `social_video_views` and
+   `social_watch_minutes` (and so `social_average_view_duration`); another platform's accounts
+   are left out with a `not_by_dimension` warning naming the platform.

@@ -31,7 +31,14 @@ describe("catalog integrity", () => {
 
   it("scales percentages by 100 and nothing else by accident", () => {
     for (const m of METRICS.filter(isRate)) {
-      const expected = m.key === "cpm" ? 1000 : m.unit === "percent" ? 100 : 1;
+      const expected =
+        m.key === "cpm"
+          ? 1000
+          : m.key === "social_average_view_duration"
+            ? 60 // watch minutes to seconds
+            : m.unit === "percent"
+              ? 100
+              : 1;
       expect(m.multiplier, m.key).toBe(expected);
     }
   });
@@ -67,6 +74,7 @@ describe("catalog integrity", () => {
         "deals_lost",
         "email_bounce_rate",
         "email_bounces",
+        "followers_lost",
         "bounced_sessions",
         "web_bounce_rate",
         "search_average_position",
@@ -86,6 +94,7 @@ describe("catalog integrity", () => {
       "engagement_seconds",
       "search_position_impressions",
       "reach_impressions",
+      "followers_gained_paid",
       "deals_closed",
       "search_share_impressions",
       "search_eligible_impressions",
@@ -147,6 +156,11 @@ const twoDays = [
     reach: "500",
     reach_impressions: "1000",
     engagements: "50",
+    // Paired rows: each part only on the rows that report the other.
+    "social_watch_minutes~social_video_views": "100",
+    "social_video_views~social_watch_minutes": "100",
+    "social_engagements~social_impressions": "10",
+    "social_impressions~social_engagements": "1000",
     deals_won: "1",
     deals_closed: "4",
     won_revenue: "1000",
@@ -224,6 +238,10 @@ const twoDays = [
     reach: "1500",
     reach_impressions: "5000",
     engagements: "250",
+    "social_watch_minutes~social_video_views": "900",
+    "social_video_views~social_watch_minutes": "300",
+    "social_engagements~social_impressions": "190",
+    "social_impressions~social_engagements": "3000",
     deals_won: "2",
     deals_closed: "4",
     won_revenue: "500",
@@ -340,6 +358,8 @@ describe("derived rates are a ratio of sums", () => {
     ["orders_per_customer", "1.5"], // 6 / 4
     ["revenue_per_customer", "200"], // 800 / 4
     ["returning_customer_share", "25"], // 1 / 4 * 100
+    ["social_average_view_duration", "150"], // 1000 / 400 * 60 seconds, not the days' mean of 120
+    ["social_engagement_rate", "5"], // 200 / 4000 * 100, not the days' mean of 3.67
   ];
 
   it("covers every rate in the catalog", () => {

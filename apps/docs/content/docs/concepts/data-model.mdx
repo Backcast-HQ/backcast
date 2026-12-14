@@ -13,28 +13,30 @@ Workspace
     └── Effort       ← targets (not yet assigned to an engagement)
 ```
 
-| Level          | What it is                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Workspace**  | Your team or agency. It's the tenant: nothing is shared between workspaces.                                       |
-| **Brand**      | A business you report on: your own company, one of its brands, or an agency's client.                             |
-| **Engagement** | A piece of work for a brand, with start and end dates. Carries targets, such as whole-store revenue.              |
-| **Effort**     | Campaign-level work: a paid campaign, an email send or a flow, with a channel, dates and budget. Carries targets. |
+| Level          | What it is                                                                                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Workspace**  | Your team or agency. It's the tenant: nothing is shared between workspaces.                                                                                                                                                                              |
+| **Brand**      | A business you report on: your own company, one of its brands, or an agency's client. It has one reporting time zone and currency, and a kind of business (**Online store**, **Lead generation** or **Both**) that decides what its Overview leads with. |
+| **Engagement** | A piece of work for a brand, with start and end dates. Carries targets, such as whole-store revenue.                                                                                                                                                     |
+| **Effort**     | Campaign-level work: a paid campaign, an email send or a flow, with a channel, dates and budget. Carries targets.                                                                                                                                        |
 
-<Callout title="Being built">
-  Efforts, engagements and targets are in the app: see [Organize efforts](../how-to/efforts.mdx),
-  [Engagements](../how-to/engagements.mdx) and [Set targets](../how-to/targets.mdx). Merging efforts
-  isn't in the app yet.
-</Callout>
+Efforts, engagements and targets are in the app: see [Organize efforts](../how-to/efforts.mdx),
+[Engagements](../how-to/engagements.mdx) and [Set targets](../how-to/targets.mdx).
 
 ## Efforts from campaigns
 
-Backcast creates an effort for every paid campaign, email campaign and flow as it syncs, so a team
-doesn't have to set them up by hand. A new effort is live straight away and belongs to no
-engagement until someone assigns it.
+After each sync, Backcast creates an effort for every paid campaign, email campaign and flow that
+has data, on a connection that's used in reports, so a team doesn't have to set them up by hand. A
+campaign that never ran makes no effort. A new effort is live straight away and belongs to no
+engagement until someone assigns it. Its name follows the platform's, and its dates the first and
+last day of data, until someone edits them; a campaign with no data for seven days in a row gets an
+end date.
 
-When one piece of work runs on several platforms, such as a promotion on Meta, Google and email,
-merge its efforts into one. The campaigns move to the effort you keep, and Backcast archives the
-emptied ones itself, so nobody archives anything by hand.
+<Callout title="Not in the app yet">
+  Merging efforts isn't in the app yet. When it is, one piece of work that runs on several
+  platforms, such as a promotion on Meta, Google and email, can become one effort: the campaigns
+  move to the effort you keep, and Backcast archives the emptied ones itself.
+</Callout>
 
 To drop an effort you don't need, archive it. Deleting it would only bring it back: the next sync
 would find its campaign again and make a new effort for it.
@@ -45,7 +47,8 @@ targets. An effort only ever holds its own brand's campaigns.
 ## Targets
 
 A target is one metric from the catalog on one engagement or effort, with a rule (reach a value,
-stay above it or stay below it) and a period: a month, a quarter or the whole effort. An
+stay above it or stay below it) and a period: each month, each quarter, or the whole engagement or
+effort. An
 engagement's target reads the whole brand over the engagement's dates, or only its efforts.
 
 Each target is **internal**, the default, or **shared**. Internal targets are your team's own

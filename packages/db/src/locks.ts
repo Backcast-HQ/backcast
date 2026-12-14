@@ -18,6 +18,12 @@ export const SIGN_UP_LOCK_KEY = 0x7469_7070_0001;
  */
 export const RETENTION_LOCK_KEY = 0x7469_7070_0002;
 
+/**
+ * The lock that keeps demo loads to one at a time across every worker: a retry of the demo job
+ * waits here for a load still running, then finds the demo loaded.
+ */
+export const DEMO_LOAD_LOCK_KEY = 0x7469_7070_0003;
+
 export interface AdvisoryLockOptions {
   /** Longest wait for another process to release the lock, in ms. Default 10 seconds. */
   timeoutMs?: number;

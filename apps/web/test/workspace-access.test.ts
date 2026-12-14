@@ -9,6 +9,11 @@ const registered: BackcastPlugin[] = [];
 const WS = {
   acme: { id: "11111111-1111-4111-8111-111111111111", slug: "acme" },
   beta: { id: "22222222-2222-4222-8222-222222222222", slug: "beta" },
+  gone: {
+    id: "33333333-3333-4333-8333-333333333333",
+    slug: "gone",
+    deleteAfter: new Date("2026-12-20T10:00:00Z"),
+  },
 } as const;
 const required: string[] = [];
 
@@ -60,11 +65,30 @@ async function wrap<A extends unknown[]>(options: WorkspaceActionOptions<A> = {}
 }
 
 describe("server actions in a read-only workspace", () => {
-  it("run as before with no plugin, without asking anything", async () => {
+  it("run as before with no plugin, asking only whether it's scheduled for deletion", async () => {
     const { ran, action } = await wrap();
     expect(await action("acme", {}, form([]))).toEqual({ done: true });
     expect(ran).toHaveBeenCalledOnce();
-    expect(required).toEqual([]);
+    // The workspace the action names, which the action reads itself anyway (cached per request).
+    expect(required).toEqual(["acme"]);
+  });
+
+  it("refuse in a workspace scheduled for deletion, host or no host, unless allowed", async () => {
+    const { ran, action } = await wrap();
+    expect(await action("gone", {}, form([]))).toEqual({
+      error: expect.stringContaining("scheduled for deletion on December 20, 2026"),
+    });
+    expect(ran).not.toHaveBeenCalled();
+    // A slug in the form counts too.
+    expect(await action("acme", {}, form([["slug", "gone"]]))).toMatchObject({
+      error: expect.stringContaining("scheduled for deletion"),
+    });
+    // A Map posted where the form belongs is refused even with no host: it could name "gone".
+    expect(await action(new Map([["slug", "gone"]]) as never, {}, form([]))).toMatchObject({
+      error: expect.stringContaining("couldn't be checked"),
+    });
+    const cancel = await wrap<[string, object, FormData]>({ allowLocked: () => true });
+    expect(await cancel.action("gone", {}, form([]))).toEqual({ done: true });
   });
 
   it("answer with the host's message and don't run", async () => {

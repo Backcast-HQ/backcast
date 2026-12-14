@@ -4,6 +4,8 @@
 import type { AuthConfig } from "@backcast/auth";
 import type {
   BusinessType,
+  DeleteWorkspaceOptions,
+  DeleteWorkspaceResult,
   MasterKeyring,
   MembershipRole,
   OperateAsRequest,
@@ -16,6 +18,39 @@ import type {
 } from "@backcast/db";
 
 export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
+export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
+
+/**
+ * Deleting a workspace for a host (ADR 0039), with no signed-in session: for the host's own
+ * processes (a closed account, a lapsed trial), never wired to a customer's request. The same as
+ * `deleteWorkspace` and `cancelWorkspaceDeletion` from `@backcast/db`, run as backcast_system in a
+ * transaction of their own.
+ */
+export interface WorkspaceDeletionServices {
+  /**
+   * Schedules the workspace's deletion: by default 7 days out, as an owner's request is, with the
+   * workspace locked and its owners emailed; `after` sets another time; `immediately` purges as
+   * soon as the worker next looks and makes its stored credentials unreadable at once. Only ever
+   * moves a scheduled deletion earlier. "gone" for a workspace already deleted, "missing" for an
+   * id that never was one. Rejects without DATABASE_SYSTEM_URL.
+   */
+  deleteWorkspace(
+    workspaceId: string,
+    options?: DeleteWorkspaceOptions,
+  ): Promise<DeleteWorkspaceResult>;
+  /** Cancels a scheduled deletion before its purge starts. True when it canceled one. */
+  cancelWorkspaceDeletion(workspaceId: string): Promise<boolean>;
+}
+
+/**
+ * A brand's theme, derived from its accent color (ADR 0029), so a plugin renders the same colors
+ * the core does without importing a core package. `brandTheme(accent)` gives the light and dark
+ * tokens, or null for no theme (anything not six-digit hex, and Spruce, Contour's own);
+ * `themeCss` turns a theme into custom properties; `tileColors` gives a brand's letter tile;
+ * `THEME_TOKENS` lists the tokens a theme sets.
+ */
+export { brandTheme, themeCss, tileColors, THEME_TOKENS } from "@backcast/branding";
+export type { BrandTheme, ThemeToken, ThemeTokens, Tile } from "@backcast/branding";
 
 /**
  * A session as a member, started or ended (ADR 0030): what the core tells the host's
@@ -67,8 +102,8 @@ export interface OperateAsServices {
    * billing, deleting anything and the person's own settings are refused. `ttlMinutes` is 1 to
    * 30, default 30. Rejects with an error a person can read when the request fails its checks or
    * the user isn't a member of the workspace. With `onOperateAs` set, it's told of the start
-   * before the link is returned; if it fails, the session is ended and this rejects. Offered in
-   * the web app's process: in the worker it rejects.
+   * before the link is returned; if it fails, the session is ended and this rejects. Works in the
+   * web app and the worker alike: the link's host comes from the install's settings, not a request.
    */
   operateAs(request: OperateAsRequest): Promise<OperateAsLink>;
   /**
@@ -83,6 +118,51 @@ export interface OperateAsServices {
    * so refuse them when this isn't null. The core already hides the host's links in a session.
    */
   current(): Promise<OperateAsCurrent | null>;
+}
+
+/**
+ * What a support action did. "sent": the email went. "limited": an hourly email limit was reached,
+ * so nothing was sent or changed. "failed": sending failed, or anything unexpected did (the
+ * database, a setting); the call never rejects in the web app, and logs only the error's class.
+ * "not_needed": there was nothing to
+ * send: no account by that id waiting to confirm its address, or no open invitation by that id in
+ * that workspace. "off": the install doesn't send that email (email isn't set up, or, for
+ * verification, sign-up doesn't confirm addresses).
+ */
+export type SupportOutcome = "sent" | "limited" | "failed" | "not_needed" | "off";
+
+/**
+ * What resending an invitation did, and the invitation to name next time: a resend replaces the
+ * invitation with a new one, so once it's replaced (always on "sent"; on "failed" when sending
+ * failed after) `invitationId` is the new id; otherwise it's the id given. Null with "not_needed":
+ * no open invitation by that id.
+ */
+export interface InvitationResend {
+  outcome: SupportOutcome;
+  invitationId: string | null;
+}
+
+/**
+ * Support actions for a host's staff: emails the app itself sends, sent again on request. They run
+ * with no signed-in session and are offered only to plugins: nothing in a customer's request
+ * reaches them. Each sends exactly the email the app would, within the same hourly limits.
+ */
+export interface SupportServices {
+  /**
+   * Mails a fresh link to confirm the address of an account that hasn't yet, as signing in would.
+   * Counts toward the verification limits per address and for the install. Earlier links keep
+   * working until they expire.
+   */
+  resendVerification(userId: string): Promise<SupportOutcome>;
+  /**
+   * Mails an open invitation again, as inviting would: it's replaced by a new invitation (a new
+   * id, returned as `invitationId`) for the same address, role and inviter, with a new link valid
+   * for the full invitation period, and the earlier link stops working, even if this send then
+   * fails. Works for an expired invitation that wasn't revoked; "not_needed" once the address has
+   * joined. Each resend counts toward the invitation email limits for the workspace and the
+   * install; when one is reached, the invitation is left as it was.
+   */
+  resendInvitation(workspaceId: string, invitationId: string): Promise<InvitationResend>;
 }
 
 /** A host's answer on a workspace address: allowed, or refused with a reason to show people. */
@@ -279,6 +359,17 @@ export interface CoreServices {
    * this release, so check for it before use.
    */
   sessions?: OperateAsServices;
+  /**
+   * Support actions for a host's staff: resend a verification or an invitation email. Offered in
+   * the web app's process; in the worker each rejects. Absent from a core older than this
+   * release, so check for it before use.
+   */
+  support?: SupportServices;
+  /**
+   * Deleting a workspace (ADR 0039), in the web app and the worker. Absent from a core older than
+   * this release, so check for it before use.
+   */
+  workspaces?: WorkspaceDeletionServices;
 }
 
 export interface BackcastPlugin {

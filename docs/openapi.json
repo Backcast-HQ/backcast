@@ -182,7 +182,9 @@
                   "ad.keyword",
                   "ad.match_type",
                   "ad.search_term",
-                  "ad.campaign_group"
+                  "ad.campaign_group",
+                  "social.traffic_source",
+                  "social.content_type"
                 ]
               },
               { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -242,7 +244,9 @@
                           "ad.keyword",
                           "ad.match_type",
                           "ad.search_term",
-                          "ad.campaign_group"
+                          "ad.campaign_group",
+                          "social.traffic_source",
+                          "social.content_type"
                         ]
                       },
                       { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -315,7 +319,9 @@
                             "ad.keyword",
                             "ad.match_type",
                             "ad.search_term",
-                            "ad.campaign_group"
+                            "ad.campaign_group",
+                            "social.traffic_source",
+                            "social.content_type"
                           ]
                         },
                         { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
@@ -589,6 +595,15 @@
               "metric": { "type": "string" }
             },
             "required": ["code", "metric"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "rounded_count" },
+              "metric": { "type": "string" },
+              "providers": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["code", "metric", "providers"]
           },
           {
             "type": "object",

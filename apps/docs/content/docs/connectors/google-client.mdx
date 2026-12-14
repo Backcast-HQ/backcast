@@ -1,10 +1,10 @@
 ---
 title: Set up a Google client
-description: The Google Cloud project and OAuth client that Google Ads, Google Analytics 4, Search Console, Merchant Center and Google Sheets sign in through.
+description: The Google Cloud project and OAuth client that Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets and YouTube sign in through.
 ---
 
 Every Google connector signs in through a **Google client**: an OAuth client ID in a Google Cloud
-project you own. One client serves all five Google connectors and every brand, as long as its
+project you own. One client serves all six Google connectors and every brand, as long as its
 project has each API turned on. Set it up once, then add it to Backcast under **Apps**.
 
 Google Cloud console changes often. These steps match it at the time of writing; Google's own
@@ -31,6 +31,7 @@ guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257
    | [Google Search Console](./search-console.mdx)   | **Google Search Console API**                                    |
    | [Google Merchant Center](./merchant-center.mdx) | **Merchant API**, then register the project once (see its page)  |
    | [Google Sheets](./google-sheets.mdx)            | **Google Sheets API**                                            |
+   | [YouTube](./youtube.mdx)                        | **YouTube Data API v3** and **YouTube Analytics API**            |
 
    Enabling an API you don't use does no harm. An API left off makes that connector fail with
    "The platform refused the request."
@@ -62,6 +63,8 @@ and select **Get started** if the project has none yet.
    | Google Search Console  | `https://www.googleapis.com/auth/webmasters.readonly`   |
    | Google Merchant Center | `https://www.googleapis.com/auth/content`               |
    | Google Sheets          | `https://www.googleapis.com/auth/spreadsheets.readonly` |
+   | YouTube                | `https://www.googleapis.com/auth/youtube.readonly`      |
+   | YouTube                | `https://www.googleapis.com/auth/yt-analytics.readonly` |
 
    Google Ads and the Merchant API have no read-only scope, so Backcast asks for full access there,
    and says so under the sign-in button. It never changes anything.
@@ -71,8 +74,8 @@ and select **Get started** if the project has none yet.
 1. In the Google Auth Platform, open **Clients** and select **Create client**.
 2. **Application type**: **Web application**.
 3. **Name**: anything, such as "Backcast".
-4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's Apps page shows,
-   exactly:
+4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's **Apps** page shows
+   under **Redirect URL to allow**, exactly:
 
    ```
    https://<your-host>/api/connect/callback/google
@@ -113,11 +116,16 @@ used. Google says this takes up to about 10 business days
 4. **Client ID** and **Client secret**: from step 3.
 5. Select **Add Google client**.
 
-When a workspace has more than one, **Add a connection** asks which **Google client** to sign in
-through. A self-hosted server can also set one for every workspace, with `BACKCAST_GOOGLE_CLIENT_ID`
+The client's ID shows on the **Google** card, and **Edit** lets you rename it or paste a new secret
+after rotating it in Google Cloud. When a workspace has more than one client, **Add a connection**
+asks which **Google client** to sign in through, before **Sign in with Google**.
+
+A self-hosted server can also set one client for every workspace, with `BACKCAST_GOOGLE_CLIENT_ID`
 and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
-[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)): it's offered after the
-workspace's own.
+[Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every Google
+connector offers it as **This server's Google client**, after the workspace's own, and the
+**Google** card on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
+URI.
 
 ## Logins, and pasting instead
 

@@ -40,6 +40,42 @@ describe("without workspace subdomains", () => {
     }
   });
 
+  it("keeps the sign-up page's UTM parameters in a short-lived cookie, first touch only", () => {
+    const res = proxy(
+      request(`${BASE}/sign-up?utm_source=x&utm_medium=&utm_term=t&next=%2Finvite%2Fabc`),
+    );
+    expect(passed(res)).toBe(true);
+    const set = res.headers.getSetCookie();
+    expect(set).toHaveLength(1);
+    const cookie = set[0] ?? "";
+    expect(cookie).toMatch(/^backcast_signup_source=utm_source(%3D|=)x;/);
+    expect(cookie).toMatch(/Max-Age=3600/i);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    expect(cookie).toMatch(/Path=\//i);
+    expect(cookie).not.toMatch(/Secure/i);
+
+    // Without UTMs, or with a cookie already set, nothing is set.
+    expect(proxy(request(`${BASE}/sign-up`)).headers.getSetCookie()).toEqual([]);
+    expect(proxy(request(`${BASE}/sign-up?utm_source=%20`)).headers.getSetCookie()).toEqual([]);
+    const again = new NextRequest(`${BASE}/sign-up?utm_source=later`, {
+      headers: { host: "localhost:3000", cookie: "backcast_signup_source=utm_source%3Dfirst" },
+    });
+    expect(proxy(again).headers.getSetCookie()).toEqual([]);
+    // Not on the form's own post, which goes to the same URL.
+    expect(
+      proxy(request(`${BASE}/sign-up?utm_source=x`, { method: "POST" })).headers.getSetCookie(),
+    ).toEqual([]);
+    // Only the sign-up page sets it.
+    expect(proxy(request(`${BASE}/sign-in?utm_source=x`)).headers.getSetCookie()).toEqual([]);
+  });
+
+  it("marks the sign-up source cookie Secure when the app's address is https", () => {
+    vi.stubEnv("BACKCAST_BASE_URL", "https://backcast.example.com");
+    const res = proxy(request(`${BASE}/sign-up?utm_campaign=spring`));
+    expect(res.headers.getSetCookie()[0]).toMatch(/; Secure/i);
+  });
+
   it("serves a share link's page signed out, uncached, unindexed and without a referrer", () => {
     const res = proxy(request(`${BASE}/r/abc_def?month=2026-10`));
     expect(passed(res)).toBe(true);

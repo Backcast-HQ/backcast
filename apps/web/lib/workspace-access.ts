@@ -6,6 +6,7 @@ import { cache } from "react";
 import { safeLink } from "./host-links.ts";
 import { refusedInOperateAs } from "./operate-as.ts";
 import { hostServices } from "./plugins.ts";
+import { deletionLockMessage } from "./workspace-deletion.ts";
 
 const FULL: WorkspaceAccess = { mode: "full" };
 const DEFAULT_MESSAGE = "This workspace is read only.";
@@ -44,9 +45,15 @@ export async function askWorkspaceAccess(
  * when the route may go on. test/workspace-actions.test.ts fails if a route skips this. In an
  * operate-as session (ADR 0030) every such route is refused: none is a session's to call.
  */
-export async function readOnly(workspace: HostWorkspace): Promise<ReadOnly | null> {
+export async function readOnly(
+  workspace: HostWorkspace & { deleteAfter?: Date | null },
+): Promise<ReadOnly | null> {
   const operating = await refusedInOperateAs();
   if (operating !== null) return { mode: "read_only", message: operating };
+  // A workspace scheduled for deletion is locked (ADR 0039), whatever the host says.
+  if (workspace.deleteAfter) {
+    return { mode: "read_only", message: deletionLockMessage(workspace.deleteAfter) };
+  }
   const access = await workspaceAccess(workspace.id, workspace.slug);
   return access.mode === "read_only" ? access : null;
 }
