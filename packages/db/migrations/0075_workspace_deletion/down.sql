@@ -1,0 +1,11 @@
+drop table workspace_deletions;
+drop index workspaces_delete_after;
+alter table workspaces
+  drop constraint workspaces_deletion_announced,
+  drop constraint workspaces_deletion_by,
+  drop constraint workspaces_deletion,
+  drop column deletion_announced_at,
+  drop column delete_after,
+  drop column deletion_requested_by,
+  drop column deletion_origin,
+  drop column deletion_requested_at;

@@ -155,6 +155,10 @@ export const jobs = {
   }),
   /** Sends connection.purge again for removed connections still there. Runs on a schedule. */
   connectionPurgeSweep: defineJob("connection.purge_sweep", {}),
+  /** Deletes a workspace whose scheduled deletion has come (ADR 0039). */
+  workspacePurge: defineJob("workspace.purge", { workspaceId: z.uuid() }),
+  /** Emails owners of newly scheduled deletions and sends due purges. Runs on a schedule. */
+  workspacePurgeSweep: defineJob("workspace.purge_sweep", {}),
   /** Emails one owner or admin that a connection went down, or recovered. */
   connectionAlertEmail: defineJob("connection_alert.email", {
     workspaceId: z.uuid(),
@@ -243,6 +247,25 @@ export function sendConnectionPurge(
   ids: { workspaceId: string; connectionId: string },
 ): Promise<string | null> {
   return sendJob(boss, jobs.connectionPurge, ids, { singletonKey: ids.connectionId });
+}
+
+export async function createWorkspacePurgeQueue(boss: PgBoss): Promise<void> {
+  await boss.createQueue(jobs.workspacePurge.name, {
+    policy: "stately",
+    retryLimit: 5,
+    retryDelay: 60,
+    retryBackoff: true,
+    // Each step is its own transaction, so a purge cut off here starts again where it stopped.
+    expireInSeconds: 2 * 60 * 60,
+  });
+}
+
+/** Queues a workspace's purge, at most one queued per workspace. */
+export function sendWorkspacePurge(
+  boss: PgBoss,
+  ids: { workspaceId: string },
+): Promise<string | null> {
+  return sendJob(boss, jobs.workspacePurge, ids, { singletonKey: ids.workspaceId });
 }
 
 /**
