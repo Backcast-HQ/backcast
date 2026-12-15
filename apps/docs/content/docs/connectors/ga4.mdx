@@ -55,6 +55,29 @@ site.
   and channel group), by device and new or returning, and by landing page; page views, events, key
   events and engagement time by page; and events, key events and event value by event name.
 
+## Fields a team picks (preview)
+
+Beyond what Backcast loads for every property, a team will be able to pick any other dimension or
+metric the property offers, its custom dimensions and metrics included, on the Fields page (ADR
+0044). This is being built behind `BACKCAST_SOURCE_FIELDS`; the Fields page comes in a later
+release.
+
+- **The catalog** is the property's own, from GA4's metadata: standard and custom fields, with
+  GA4's names and groups. Fields Backcast already loads show as already there. Rates GA4 computes
+  without their parts (bounce rate, average session duration) aren't offered, nor custom fields
+  whose name says they hold a person's details, nor revenue or cost metrics the login can't read.
+- **Each pick is checked** with GA4's own compatibility check before it's saved.
+- **What lands.** A picked dimension lands with its scope's metrics: an event-scoped one with
+  event count, key events and event value, a session-scoped one with sessions, engaged sessions
+  and key events, a user-scoped one with active and new users, an item-scoped one with items
+  viewed, items purchased and item revenue. A picked metric lands by event name and channel group
+  (event-scoped), by channel group (session- and user-scoped) or by item. Metrics that count people
+  are kept per day, week and month, and never added across them.
+- **"(not set)" is kept,** each pick keeps its top 2,000 values a day with the rest in `(other)`,
+  and a value that looks like an email address is stored as `(redacted)`.
+- **Quota.** Picks are read after the property's standard reports, and stop for the hour once they
+  have used half of the hourly tokens left after them, so the standard reports never wait.
+
 ## History and syncing
 
 - **History.** A new connection loads the last year of every stream, newest first, a few months per

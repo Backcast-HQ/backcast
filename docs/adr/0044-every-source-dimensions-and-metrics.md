@@ -671,6 +671,37 @@ Stack A, the worker's picked sync (between steps 2 and 3) settled these:
     backfill start, and missing when the read reports its field gone (`recordPickCatalog`); the
     daily catalog job (step 6) brings it back.
 
+Stack A, step 3 (GA4) settled these:
+
+20. **GA4's families** are its report scopes. `event` (base: event name and channel group;
+    standard: event count, key events, event value), `session` (base: channel group; sessions,
+    engaged sessions, key events) and `user` (base: channel group; active users, new users) re-cut
+    `sessions_by_channel_daily`; `item` (base: item id; items viewed, items purchased, item
+    revenue) re-cuts `items_daily`. A field's family is its scope, from its custom prefix
+    (`customEvent:`, `customUser:`, `customItem:`), then its name and GA4's category; anything else
+    is `event`. GA4's compatibility check is what decides a pairing.
+21. **Classifying GA4's metrics.** Users, scrolled users and purchasers are `distinct`. Names
+    ending in `Rate` or `Per…`, starting with `average`, `returnOnAdSpend` and calculated metrics
+    (`calcMetric:`) are rates, not offered. Integers, currency, durations and every
+    `customEvent:` metric are `sum`. Anything else (`TYPE_STANDARD`, `TYPE_FLOAT`) is unclassified
+    and lands per period. Time dimensions (`date`, `yearMonth` and the like) aren't offered: every
+    pick lands by them.
+22. **Personal fields.** GA4's metadata says nothing of what a custom field holds, so a custom
+    dimension whose name says email, phone, name, address or a user, customer or client id is
+    `personal`. Values shaped like an email are redacted whatever the field.
+23. **Overlap.** `check` reports every `distinct` metric a pick lands with as overlapping (a person
+    is counted under each value they had), so its values have no total.
+24. **Periods.** A `distinct` metric's week and month rows are read from the first week or month
+    that starts in the window, through the window's end, so a period is never read in part at its
+    start; the last is re-read as it fills.
+25. **The budget.** Each picked report's `propertyQuota.tokensPerHour` is reported as the
+    property's usage. A run's picked reads stop, as a spent quota until the next hour, once the
+    hourly tokens left fall below half of what was left at their first report: half of what the
+    standard streams left, as settled item 1 says. Daily tokens are left to GA4's own quota error,
+    as the standard streams' are.
+26. **Renamed fields.** A picked id GA4 lists under a field's `deprecatedApiNames` is asked for by
+    the new name and lands under the old one, so keys don't change.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
