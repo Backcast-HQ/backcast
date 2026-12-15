@@ -380,6 +380,25 @@ export {
   type NewBlendOffer,
 } from "./blends.ts";
 export {
+  createCustomMetric,
+  CustomMetricError,
+  deleteCustomMetric,
+  getCustomMetric,
+  isRead,
+  listCustomMetricChanges,
+  listCustomMetrics,
+  readersOfMetric,
+  readersText,
+  setCustomMetricArchived,
+  updateCustomMetric,
+  type CustomMetricCandidate,
+  type CustomMetricChangeRecord,
+  type CustomMetricCheck,
+  type CustomMetricRecord,
+  type MetricReaders,
+  type NewCustomMetric,
+} from "./custom-metrics.ts";
+export {
   createLookup,
   deleteLookup,
   getLookup,
