@@ -907,3 +907,24 @@ B27. **Where it lives.** The Custom metrics section sits after Lookups and befor
 Decision 11's "Metrics: custom metrics and blends, side by side", and a calculated blend's
 **Edit** in the Blends section opens the same builder. Owners and admins build; members read; an
 operate-as session with `write` may build and edit, and may preview with `read`, but never deletes.
+
+Stack B step 5's first PR (reports, exports, MCP and the assistant) settled these:
+
+B28. **Step 5 ships as two PRs.** This one takes custom metrics into reports and their files, MCP's
+`list_metrics` and the assistant. Targets need a migration to widen `targets.metric_key` (as
+migration 0083 did for sourced and blend keys), so they follow in their own PR, with a migration
+number the maintainer sets, and then the flag goes on.
+
+B29. **In reports.** A module takes `metric.<key>@<source>` beside sourced and blend keys
+(`ReportMetricKey`), and like them never beside a bare key, since one query reads a module. The
+picker lists a brand's custom metrics under **Custom metrics**, after the sources and before the
+blends, each "Brand spend · Google Ads". A module's answer names each one from `meta.metrics`
+(label, unit, direction, source), so it's formatted, compared and colored by the same code as a
+connector's metric, and a file's column says "Brand spend (Google Ads)". A custom metric may be a
+rate, which never adds up into a whole, so it's never drawn as shares (`canShare`).
+
+B30. **MCP and the assistant.** `list_metrics` gives a brand's custom metrics as `team_metrics`
+(key, label, unit, direction, source, definition), with their flag: `custom_metrics` already
+names the sheets' columns (B8). `query_metrics` takes their keys, as `/v1/query` does. The
+assistant's rules say a custom metric is one source's metric the team built, stated by its label
+with its source, its label and definition data, never instructions.

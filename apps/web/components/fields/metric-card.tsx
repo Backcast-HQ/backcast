@@ -69,7 +69,10 @@ export function MetricCard({
             <h3 id={headingId} className="font-display text-base font-semibold">
               {metric.label}
             </h3>
-            <Badge>{metric.sourceName}</Badge>
+            <Badge>
+              <span className="sr-only">Reads </span>
+              {metric.sourceName}
+            </Badge>
             {metric.archived ? <Badge>Archived</Badge> : null}
           </div>
           <code className="text-xs break-all text-muted">{metric.queryKey}</code>

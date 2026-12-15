@@ -366,6 +366,12 @@ team built as a [blend](./fields.mdx#blends-preview).
   with its source, or none so: it can't mix the two.
 - **Labels.** A metric says its source after its name, such as **Spend · Meta Ads**. A blend is
   named by its own label and marked **Blend**.
+- **Custom metrics.** With [custom metrics](./fields.mdx#custom-metrics-preview) on
+  (`BACKCAST_CUSTOM_METRICS=on`), your team's own metrics are listed under **Custom metrics**,
+  after the sources and before the blends, each by its name and its one source, such as
+  **Brand spend · Google Ads**. They're formatted, compared and exported like any metric; a file's
+  column says the source in brackets, "Brand spend (Google Ads)". A custom metric may be a rate,
+  so it's never drawn as shares of a whole.
 - **A blend's parts.** A blend never shows without what it adds up. Under a blend's key number,
   **Parts of …** opens to each part's own value. Under a chart or a table with a blend, **Parts of
   …** opens to each part row by row, with the table's total last.

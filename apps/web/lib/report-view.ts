@@ -6,6 +6,7 @@ import {
   isIdDimension,
   lookupTablesEnabled,
   isBlendKey,
+  isCustomMetricQueryKey,
   type BuiltInDimension,
   type QueryResponse,
   type QueryRow,
@@ -70,7 +71,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A key's own words: `custom.offline_leads` as "Offline leads", `blend.mer` as "Mer". */
 function keyWords(key: string): string {
-  const own = key.replace(/^(custom|blend)\./, "").replaceAll("_", " ");
+  const own = key.replace(/^(custom|blend|metric)\./, "").replaceAll("_", " ");
   return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
@@ -151,6 +152,18 @@ export function metricNames(responses: readonly QueryResponse[]): Map<string, Me
         unit: blendUnit(b.definition, (k) => metricInfo(k).unit, b.unit),
         direction: b.direction,
         blend: true,
+      });
+    }
+    // A team's custom metrics (ADR 0044): its label, unit and direction, and its one source.
+    for (const m of r.meta.metrics ?? []) {
+      const source = UUID.test(m.source) ? "a sheet or file" : providerName(m.source);
+      out.set(m.key, {
+        key: m.key,
+        label: `${m.label} · ${source}`,
+        name: m.label,
+        source,
+        unit: m.unit,
+        direction: m.direction,
       });
     }
     for (const c of r.meta.custom_metrics ?? []) {
@@ -490,8 +503,9 @@ export function barParts(
  * that can't be added across values (a snapshot, weekly reach). A custom metric is a sum.
  */
 export function canShare(key: string): boolean {
-  // A blend's value is a team's own total: never drawn as shares of something bigger.
-  if (isBlendKey(key)) return false;
+  // A blend's value is a team's own total: never drawn as shares of something bigger. A custom
+  // metric (ADR 0044) may be a rate, which never adds up into a whole, so it isn't either.
+  if (isBlendKey(key) || isCustomMetricQueryKey(key)) return false;
   const m = getMetric(baseKey(key));
   if (!m) return true;
   return m.aggregation === "sum" && m.additive;

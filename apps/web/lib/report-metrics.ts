@@ -1,8 +1,8 @@
 // The metrics the report builder offers a brand, read in the caller's transaction (one workspace,
 // under RLS). With sourced metrics on (ADR 0042), every metric is offered with its one source, by
 // source, then the brand's own blends: nothing offered adds two sources together on its own.
-import { BLEND_KEY_PREFIX, sourcedMetricsEnabled } from "@backcast/core";
-import { listBlends, type ScopedTx } from "@backcast/db";
+import { BLEND_KEY_PREFIX, customMetricsEnabled, sourcedMetricsEnabled } from "@backcast/core";
+import { listBlends, listCustomMetrics, type ScopedTx } from "@backcast/db";
 import {
   brandSourcedKeys,
   customMetricSources,
@@ -15,8 +15,12 @@ import type { MetricOption } from "../components/reports/module-editor.tsx";
 import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The group the picker lists a team's blends under, after every source. */
 export const BLENDS_GROUP = "Blends";
+/** The group the picker lists a team's custom metrics under (ADR 0044), before its blends. */
+export const CUSTOM_METRICS_GROUP = "Custom metrics";
 /** The group of bare keys, each adding every source the brand has, until the switch. */
 export const BARE_GROUP = "Every source added together (until the switch)";
 
@@ -85,10 +89,26 @@ export async function reportMetricOptions(
     group: BLENDS_GROUP,
     blend: true,
   }));
+  // A team's custom metrics (ADR 0044), with their flag: each with its one source, as listed.
+  const own: MetricOption[] = customMetricsEnabled()
+    ? (await listCustomMetrics(tx, brandId)).map((m) => {
+        const source = UUID.test(m.source)
+          ? (custom.flatMap((c) => c.connections).find((c) => c.id === m.source)?.name ?? m.source)
+          : providerName(m.source);
+        return {
+          key: m.queryKey,
+          label: `${m.label} · ${source}`,
+          custom: false,
+          unit: m.unit,
+          group: CUSTOM_METRICS_GROUP,
+        };
+      })
+    : [];
   const groups = [...bySource].sort(([a], [b]) => a.localeCompare(b));
   return [
     ...groups.flatMap(([, list]) => list),
     ...sheets,
+    ...own,
     ...blends,
     // Bare keys still answer until the switch refuses them (ADR 0042, step 9), so a report made
     // before it can still be edited: listed last, saying what they are.
