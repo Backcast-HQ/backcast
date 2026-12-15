@@ -42,6 +42,7 @@ export {
   bareKeyReads,
   bindingSources,
   brandBareKeyReads,
+  effortSources,
   brandSourcedKeys,
   CONNECTION_DIMENSION,
   genericProviders,
@@ -61,6 +62,15 @@ export {
   type CustomMetricSources,
 } from "./custom.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
+export {
+  effortBlend,
+  effortProviders,
+  loadEffortScope,
+  queryEffortMetrics,
+  type EffortBlend,
+  type EffortResult,
+} from "./efforts.ts";
+export { EFFORT_DIMENSION, type EffortLinkRef, type EffortScope } from "./effort-scope.ts";
 export { queryTargets, trimDecimal, type TargetReader } from "./targets.ts";
 export {
   conversionBreakdown,
