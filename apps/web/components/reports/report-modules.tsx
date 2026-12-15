@@ -47,6 +47,7 @@ import {
   funnelSteps,
   mapPlaces,
   metricInfo,
+  offeredBlendText,
   paragraphs,
   inColumns,
   pivotGrid,
@@ -200,8 +201,14 @@ function ModuleCard({
   }
   const title = module.title ?? autoTitle(module, ctx);
   const answer = run.answers.main;
+  const offered = module.type === "targets" ? [] : (module.offered_blends ?? []);
   // A scorecard is its own frame: one tile, no card around it. With a problem to say, it's a card.
-  if (module.type === "scorecard" && run.compiled.notes.length === 0 && answer?.ok) {
+  if (
+    module.type === "scorecard" &&
+    run.compiled.notes.length === 0 &&
+    offered.length === 0 &&
+    answer?.ok
+  ) {
     return (
       <Scorecard
         module={module}
@@ -237,6 +244,12 @@ function ModuleCard({
         ) : null}
       </div>
       <ModuleBody run={run} ctx={ctx} title={title} />
+      {offered.map((o) => (
+        // The move to sources (ADR 0042): the parts side by side until the team decides.
+        <Alert key={`${o.blend} ${o.metric}`} tone="info">
+          {offeredBlendText(o, ctx.metrics, ctx.locale)}
+        </Alert>
+      ))}
     </Card>
   );
 }

@@ -100,6 +100,8 @@ export interface HistoryEntryView {
   templateVersion: number | null;
   /** Set on a template's proposal waiting for review. */
   proposedVersion: number | null;
+  /** Written by Backcast itself: the move to sources (ADR 0042). */
+  byBackcast: boolean;
 }
 
 export type ReportHistoryState =

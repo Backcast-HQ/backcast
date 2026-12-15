@@ -35,6 +35,7 @@ import {
   type PartView,
 } from "./blends.ts";
 import { providerSetup } from "./connectors.ts";
+import { formatDays } from "./overview.ts";
 import { blendParts } from "@backcast/core/blends";
 
 export interface BlendsData {
@@ -196,6 +197,16 @@ async function openOffers(
     })),
     offeredAt: o.offeredAt.toISOString(),
     offeredAtText: opts.formatTime(o.offeredAt),
+    ...(o.replaces && o.previous
+      ? {
+          previous: {
+            label: metricDefinition(o.replaces.metric)?.label ?? o.replaces.metric,
+            value: o.previous.value,
+            unit: metricDefinition(o.replaces.metric)?.unit ?? "count",
+            days: formatDays(o.previous.from, o.previous.to),
+          },
+        }
+      : {}),
   }));
 }
 
