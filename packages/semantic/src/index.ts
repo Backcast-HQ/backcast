@@ -95,6 +95,8 @@ export {
 } from "./conversions.ts";
 export {
   brandCustomMetrics,
+  builtMetricKey,
+  checkBlendDefinition,
   checkCustomMetric,
   queryCustomMetrics,
   type CustomMetricResult,

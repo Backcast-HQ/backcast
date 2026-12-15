@@ -318,7 +318,10 @@ average of daily rates.
 
 A custom metric reads one source and is asked for as `metric.<key>@<source>`, such as
 `metric.purchases@ga4`. Its key and source can't change once it's saved. One that reads two
-sources is a [blend](#blends-preview), because adding sources is always your team's choice.
+sources is a [blend](#blends-preview), because adding sources is always your team's choice: it's
+saved as a blend, asked for as `blend.<key>`, and always shown with its parts, the metrics its own
+steps read. A custom metric can't read a blend, since a blend reads more than one source, but a
+blend can read custom metrics and other blends.
 
 A custom metric that a report, a target, another custom metric or a blend reads can't be deleted,
 only archived. An archived one leaves the pickers and keeps answering whatever reads it.

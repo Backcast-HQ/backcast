@@ -107,36 +107,50 @@ const named = (node: MetricNode): string =>
 /**
  * Works out what each node of a tree is, refusing what can't be (`Refused`). Custom metrics it
  * reads are worked out through their own definitions, so a loop is found however deep it is.
- * `stack`: the custom metrics being worked out, outermost first, by own key.
+ * `stack`: the custom metrics and blends being worked out, outermost first, as `metric.<key>` or
+ * `blend.<key>`. The two share their keys, so a loop is found through either.
  */
 function shaper(defs: Definitions) {
   const done = new Map<string, Shape>();
+  const own = (shown: string) => shown.slice(shown.indexOf(".") + 1);
+  const loop = (stack: readonly string[], shown: string) => {
+    const at = stack.findIndex((s) => own(s) === own(shown));
+    if (at !== -1) {
+      throw new Refused(`This would read itself: ${[...stack.slice(at), shown].join(" reads ")}`);
+    }
+  };
 
   function ofKey(key: string, stack: readonly string[]): Shape {
     const custom = parseCustomMetricQueryKey(key);
     if (custom) {
-      const at = stack.indexOf(custom.key);
-      if (at !== -1) {
-        const loop = [...stack.slice(at), custom.key].map((k) => `${CUSTOM_METRIC_KEY_PREFIX}${k}`);
-        throw new Refused(`This would read itself: ${loop.join(" reads ")}`);
-      }
+      const shown = `${CUSTOM_METRIC_KEY_PREFIX}${custom.key}`;
+      loop(stack, shown);
       const metric = defs.metrics.get(custom.key);
       if (!metric || metric.source !== custom.source) {
         throw new Refused(`${key} isn't one of the brand's custom metrics`);
       }
       const seen = done.get(key);
       if (seen) return seen;
-      const inner = ofNode(metric.definition, [...stack, custom.key]);
+      const inner = ofNode(metric.definition, [...stack, shown]);
       const shape = { ...inner, unit: metric.unit, sources: [metric.source] };
       done.set(key, shape);
       return shape;
     }
     if (isBlendKey(key)) {
+      loop(stack, key);
       const blend = defs.blends.get(key.slice(BLEND_KEY_PREFIX.length));
       if (!blend) throw new Refused(`${key} isn't one of the brand's blends`);
-      const problem = checkBlend(blend.definition, { template: blend.brandId === null });
+      const def = blend.definition;
+      if (def.kind === "calculated") {
+        const seen = done.get(key);
+        if (seen) return seen;
+        const shape = ofNode(def.definition, [...stack, key]);
+        done.set(key, shape);
+        return shape;
+      }
+      const problem = checkBlend(def, { template: blend.brandId === null });
       if (problem) throw new Refused(`${key} can't be read: ${problem}`);
-      return blendShape(blend.definition);
+      return blendShape(def);
     }
     const problem = sourcedKeyProblem(key);
     if (problem) throw new Refused(problem);
@@ -220,7 +234,7 @@ function shaper(defs: Definitions) {
 }
 
 /** A blend's shape: a sum is its parts' unit; a ratio is a rate whose unit is the team's. */
-function blendShape(def: BlendDefinition): Shape {
+function blendShape(def: Exclude<BlendDefinition, { kind: "calculated" }>): Shape {
   const sources = blendSources(def);
   if (def.kind === "ratio") return { unit: null, rate: true, number: false, sources };
   const first = parseSourcedKey(def.parts[0] ?? "");
@@ -241,19 +255,14 @@ export async function checkCustomMetric(
   candidate: CustomMetricCandidate,
 ): Promise<{ source: string } | { problem: string }> {
   const defs = await definitions(tx, candidate.brandId);
-  const { ofNode } = shaper(defs);
-  let shape: Shape;
-  try {
-    shape = ofNode(candidate.definition, [candidate.key]);
-  } catch (e) {
-    if (e instanceof Refused) return { problem: e.message };
-    throw e;
-  }
+  const shaped = shapeOf(defs, candidate.definition, `${CUSTOM_METRIC_KEY_PREFIX}${candidate.key}`);
+  if ("problem" in shaped) return shaped;
+  const { shape } = shaped;
   const [source, ...more] = shape.sources;
   if (source === undefined) return { problem: "Read at least one metric" };
   if (more.length > 0) {
     return {
-      problem: `This reads ${shape.sources.join(" and ")}, so it's a blend: Backcast never adds sources on its own, so a metric of more than one source is saved as a blend (ADR 0042)`,
+      problem: `This reads ${shape.sources.join(" and ")}, so it's a blend: Backcast never adds sources on its own, so save a metric of more than one source as a blend (ADR 0042)`,
     };
   }
   const root = candidate.definition;
@@ -261,33 +270,132 @@ export async function checkCustomMetric(
   if (!chosen && shape.unit !== null && shape.unit !== candidate.unit) {
     return { problem: `This adds up ${shape.unit}, so its unit is ${shape.unit}` };
   }
+  const problem = await referencesProblem(tx, defs, candidate.brandId, root, shape.sources);
+  return problem ? { problem } : { source };
+}
+
+/** A tree's shape, or why it can't be stored. `self`: what's being saved, for loops. */
+function shapeOf(
+  defs: Definitions,
+  root: MetricNode,
+  self: string,
+): { shape: Shape } | { problem: string } {
+  try {
+    return { shape: shaper(defs).ofNode(root, [self]) };
+  } catch (e) {
+    if (e instanceof Refused) return { problem: e.message };
+    throw e;
+  }
+}
+
+/**
+ * Why what a tree reads directly can't be built on, or null: an archived custom metric or blend;
+ * for a template, a brand's sheet or file; for a brand, a source it has no connection of.
+ */
+async function referencesProblem(
+  tx: ScopedTx,
+  defs: Definitions,
+  brandId: string | null,
+  root: MetricNode,
+  sources: readonly string[],
+): Promise<string | null> {
   for (const key of metricRefs(root)) {
     const custom = parseCustomMetricQueryKey(key);
     if (custom && defs.metrics.get(custom.key)?.archivedAt) {
-      return { problem: `${key} is archived: restore it to build on it` };
+      return `${key} is archived: restore it to build on it`;
     }
     if (isBlendKey(key) && defs.blends.get(key.slice(BLEND_KEY_PREFIX.length))?.archivedAt) {
-      return { problem: `${key} is archived: restore it to build on it` };
+      return `${key} is archived: restore it to build on it`;
     }
   }
-  if (candidate.brandId === null) {
-    if (UUID.test(source)) {
-      return {
-        problem: "This reads one brand's sheet or file, so a workspace template can't have it",
-      };
-    }
-    return { source };
+  if (brandId === null) {
+    return sources.some((s) => UUID.test(s))
+      ? "This reads one brand's sheet or file, so a workspace template can't have it"
+      : null;
   }
   const own = await tx
     .select({ id: connections.id, provider: connections.provider })
     .from(connections)
-    .where(eq(connections.brandId, candidate.brandId));
-  const has = own.some((c) =>
-    UUID.test(source) ? c.id.toLowerCase() === source.toLowerCase() : c.provider === source,
+    .where(eq(connections.brandId, brandId));
+  const missing = sources.find(
+    (source) =>
+      !own.some((c) =>
+        UUID.test(source) ? c.id.toLowerCase() === source.toLowerCase() : c.provider === source,
+      ),
   );
-  if (!has)
-    return { problem: `The brand has no ${source} connection, so nothing would answer this` };
-  return { source };
+  return missing ? `The brand has no ${missing} connection, so nothing would answer this` : null;
+}
+
+/**
+ * Why a blend can't be stored, or null (ADR 0042; ADR 0044, Decision 9). A sum or a ratio is
+ * checked as `checkBlend` checks it. A calculated blend is checked as a custom metric is (what it
+ * reads, loops through custom metrics and blends, units, rates, numbers, filters), and it must read
+ * more than one source: one of a single source is a custom metric. Each metric its own steps read
+ * is one of its parts, shown beside it, so it reads each under one set of conditions; a metric
+ * filtered two ways is built as a custom metric first. Pass it to the blend helpers of
+ * `@backcast/db`.
+ */
+export async function checkBlendDefinition(
+  definition: BlendDefinition,
+  opts: { template: boolean; tx: ScopedTx; brandId: string | null; key: string },
+): Promise<string | null> {
+  if (definition.kind !== "calculated") return checkBlend(definition, opts);
+  const defs = await definitions(opts.tx, opts.brandId);
+  const root = definition.definition;
+  const shaped = shapeOf(defs, root, `${BLEND_KEY_PREFIX}${opts.key}`);
+  if ("problem" in shaped) return shaped.problem;
+  const { sources } = shaped.shape;
+  if (sources.length < 2) {
+    return `This reads only ${sources[0] ?? "numbers"}, so it's a custom metric of that source, not a blend`;
+  }
+  const twice = filteredTwice(root);
+  if (twice) {
+    return `${twice} is read under two different filters: build one of them as its own custom metric, so each part is one metric`;
+  }
+  return referencesProblem(opts.tx, defs, opts.brandId, root, sources);
+}
+
+/**
+ * What the builder would save a definition as (ADR 0044, Decision 9): a custom metric of its one
+ * source, `metric.<key>@<source>`, or a blend once it reads a second, `blend.<key>`, with the
+ * sources it reads; or why it can't be either. The save itself checks again.
+ */
+export async function builtMetricKey(
+  tx: ScopedTx,
+  brandId: string | null,
+  key: string,
+  definition: MetricNode,
+): Promise<{ key: string; blend: boolean; sources: string[] } | { problem: string }> {
+  const shaped = shapeOf(await definitions(tx, brandId), definition, `metric.${key}`);
+  if ("problem" in shaped) return shaped;
+  const { sources } = shaped.shape;
+  const [one, ...more] = sources;
+  if (one === undefined) return { problem: "Read at least one metric" };
+  return more.length > 0
+    ? { key: `${BLEND_KEY_PREFIX}${key}`, blend: true, sources }
+    : { key: `${CUSTOM_METRIC_KEY_PREFIX}${key}@${one}`, blend: false, sources };
+}
+
+/** A metric a tree's own steps read under two different sets of conditions, if any. */
+function filteredTwice(root: MetricNode): string | null {
+  const seen = new Map<string, string>();
+  const walk = (node: MetricNode, under: string): string | null => {
+    switch (node.kind) {
+      case "metric": {
+        const before = seen.get(node.key);
+        if (before !== undefined && before !== under) return node.key;
+        seen.set(node.key, under);
+        return null;
+      }
+      case "number":
+        return null;
+      case "calculated":
+        return walk(node.left, under) ?? walk(node.right, under);
+      case "filtered":
+        return walk(node.of, JSON.stringify([JSON.parse(under), node.where]));
+    }
+  };
+  return walk(root, "[]");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -351,6 +459,8 @@ export async function queryCustomMetrics(
   const contexts = new Map<string, readonly RowCondition[]>([["[]", []]]);
   const reads = new Map<string, Set<string>>(); // context -> sourced keys
   const unfolded = new Map<string, Expr>();
+  /** Each calculated blend asked for: what each metric its own steps read is, its parts. */
+  const partsOf = new Map<string, Map<string, Expr>>();
   const leavesOf = new Map<string, Set<string>>(); // asked key -> `${context}\u0000${leaf}`
   const contextOf = (conditions: readonly RowCondition[]) => {
     const id = JSON.stringify(conditions);
@@ -381,6 +491,20 @@ export async function queryCustomMetrics(
     if (isBlendKey(key)) {
       const blend = defs.blends.get(key.slice(BLEND_KEY_PREFIX.length));
       if (!blend) throw new QueryError(`${key} isn't one of the brand's blends`);
+      if (blend.definition.kind === "calculated") {
+        if (stack.includes(key)) throw new QueryError(`${key} reads itself`);
+        const seen = unfolded.get(memo);
+        if (seen && key !== asked) {
+          collect(seen, asked);
+          return seen;
+        }
+        // Asked for itself, its own steps' metrics are its parts.
+        const parts = key === asked && stack.length === 0 ? new Map<string, Expr>() : undefined;
+        const expr = unfoldNode(blend.definition.definition, c, [...stack, key], asked, parts);
+        if (parts) partsOf.set(key, parts);
+        unfolded.set(memo, expr);
+        return expr;
+      }
       const problem = checkBlend(blend.definition, { template: false });
       if (problem) throw new QueryError(`${key} can't be answered: ${problem}`);
       const sum = (parts: readonly string[]): Expr =>
@@ -405,30 +529,35 @@ export async function queryCustomMetrics(
     return { t: "leaf", key, context };
   }
 
+  /** `parts`: told each metric these steps read (not those of metrics they read), for a blend. */
   function unfoldNode(
     node: MetricNode,
     c: Conditions,
     stack: readonly string[],
     asked: string,
+    parts?: Map<string, Expr>,
   ): Expr {
     switch (node.kind) {
-      case "metric":
-        return unfoldKey(node.key, c, stack, asked);
+      case "metric": {
+        const expr = unfoldKey(node.key, c, stack, asked);
+        if (parts && !parts.has(node.key)) parts.set(node.key, expr);
+        return expr;
+      }
       case "number":
         return { t: "number", value: new D(node.value) };
       case "calculated":
         return {
           t: "op",
           op: node.op,
-          left: unfoldNode(node.left, c, stack, asked),
-          right: unfoldNode(node.right, c, stack, asked),
+          left: unfoldNode(node.left, c, stack, asked, parts),
+          right: unfoldNode(node.right, c, stack, asked, parts),
         };
       case "filtered": {
         const inner = new Map(c);
         for (const w of node.where) {
           inner.set(w.source, [...(c.get(w.source) ?? []), { match: w.match, when: w.when }]);
         }
-        return unfoldNode(node.of, inner, stack, asked);
+        return unfoldNode(node.of, inner, stack, asked, parts);
       }
     }
   }
@@ -575,7 +704,8 @@ export async function queryCustomMetrics(
             b.metric,
             Object.fromEntries(
               blendParts(b.definition).map((p) => {
-                const v = valueOf({ key: p.key, context: "[]" }, id);
+                const own = partsOf.get(b.metric)?.get(p.key);
+                const v = own ? evaluate(own) : valueOf({ key: p.key, context: "[]" }, id);
                 return [p.key, v === null || v === BLOCKED ? null : v.toFixed()];
               }),
             ),

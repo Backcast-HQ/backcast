@@ -17,7 +17,7 @@ import {
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { readersOfMetric } from "./custom-metrics.ts";
+import { readersOfMetric, readersText as metricReadersText } from "./custom-metrics.ts";
 import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
 import { customMetrics } from "./schema/custom-metrics.ts";
 import { efforts, engagements, targets } from "./schema/goals.ts";
@@ -70,25 +70,44 @@ function problem(error: { issues: readonly { path: PropertyKey[]; message: strin
   return `${issue?.path.map(String).join(".") || "Blend"}: ${issue?.message ?? "invalid"}`;
 }
 
+/** What a blend's check is told besides its definition. */
+export interface BlendCheckContext {
+  /** For a workspace template, which no brand's connection can be part of. */
+  template: boolean;
+  /** The transaction the blend is stored in, for a check that reads the brand's other metrics. */
+  tx: ScopedTx;
+  /** Null for a workspace template. */
+  brandId: string | null;
+  key: string;
+}
+
 /**
- * Checks a definition's parts against the metric catalog: the semantic layer's `checkBlend`.
- * Returns why it can't be stored, or null. `template`: for a workspace template, which no brand's
- * connection can be part of.
+ * Checks a definition against the metric catalog: the semantic layer's `checkBlend` for sums and
+ * ratios, or `checkBlendDefinition`, which also checks a calculated blend (ADR 0044) against the
+ * brand's other metrics. Returns why it can't be stored, or null.
  */
 export type BlendCheck = (
   definition: BlendDefinition,
-  opts: { template: boolean },
-) => string | null;
+  opts: BlendCheckContext,
+) => string | null | Promise<string | null>;
 
-function validInput(input: BlendInput, check: BlendCheck, template: boolean): BlendInput {
+async function validInput(
+  input: BlendInput,
+  check: BlendCheck,
+  context: Omit<BlendCheckContext, "key">,
+): Promise<BlendInput> {
   const parsed = BlendInput.safeParse(input);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
-  checked(parsed.data.definition, check, template);
+  await checked(parsed.data.definition, check, { ...context, key: parsed.data.key });
   return parsed.data;
 }
 
-function checked(definition: BlendDefinition, check: BlendCheck, template: boolean): void {
-  const refused = check(definition, { template });
+async function checked(
+  definition: BlendDefinition,
+  check: BlendCheck,
+  context: BlendCheckContext,
+): Promise<void> {
+  const refused = await check(definition, context);
   if (refused) throw new BlendError(refused);
 }
 
@@ -208,7 +227,11 @@ export async function createBlend(
   input: NewBlend,
   check: BlendCheck,
 ): Promise<string> {
-  const blend = validInput(input.blend, check, input.brandId === null);
+  const blend = await validInput(input.blend, check, {
+    template: input.brandId === null,
+    tx,
+    brandId: input.brandId,
+  });
   // A custom metric's key and a blend's are one namespace (ADR 0044): the builder turns one into
   // the other when a second source joins.
   const [metric] = await tx
@@ -262,7 +285,12 @@ export async function updateBlend(
   if (!row) return false;
   const parsed = BlendEdit.safeParse(edit);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
-  checked(parsed.data.definition, check, row.brandId === null);
+  await checked(parsed.data.definition, check, {
+    template: row.brandId === null,
+    tx,
+    brandId: row.brandId,
+    key: row.key,
+  });
   const before = toRecord(row);
   const changes = diffBlend(before, parsed.data);
   if (!changes) return true;
@@ -400,18 +428,13 @@ export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
       );
     }
   }
-  // A custom metric that reads it (ADR 0044) keeps it too.
-  const { customMetrics: metrics } = await readersOfMetric(
-    tx,
-    blend.brandId,
-    `blend.${blend.key}`,
-    blend.id,
-  );
-  if (metrics.length > 0) {
-    const one = metrics.length === 1;
-    const names = metrics.map((m) => `“${m.label}”`).join(", ");
+  // A custom metric or a calculated blend that reads it (ADR 0044) keeps it too.
+  const readers = await readersOfMetric(tx, blend.brandId, `blend.${blend.key}`, blend.id);
+  const count = readers.customMetrics.length + readers.blends.length;
+  if (count > 0) {
+    const text = metricReadersText({ ...readers, reports: [], targets: [] });
     throw new BlendError(
-      `${blend.label} can't be deleted: ${one ? "the custom metric" : "the custom metrics"} ${names} ${one ? "reads" : "read"} it. Archive it instead.`,
+      `${blend.label} can't be deleted: ${text} ${count === 1 ? "reads" : "read"} it. Archive it instead.`,
     );
   }
   const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
@@ -444,7 +467,11 @@ export async function offerBlend(
   offer: NewBlendOffer,
   check: BlendCheck,
 ): Promise<BlendOfferStatus> {
-  const blend = validInput(offer.blend, check, false);
+  const blend = await validInput(offer.blend, check, {
+    template: false,
+    tx,
+    brandId: offer.brandId,
+  });
   const inserted = await tx
     .insert(blendOffers)
     .values({

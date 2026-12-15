@@ -10,6 +10,7 @@ import {
   type BlendDirection,
   type BlendPartRef,
 } from "@backcast/core/blends";
+import type { MetricNode } from "@backcast/core/custom-metrics";
 import type { ValueUnit } from "@backcast/ui";
 
 export const DIRECTION_LABELS: Record<BlendDirection, string> = {
@@ -121,6 +122,7 @@ export function partLabel(key: string, labels: ReadonlyMap<string, string>): str
  */
 export function blendUnit(def: BlendDefinition, unitOf: (key: string) => ValueUnit): ValueUnit {
   if (def.kind === "sum") return def.parts[0] ? unitOf(def.parts[0]) : "count";
+  if (def.kind === "calculated") return "ratio";
   if (def.multiplier === 100) return "percent";
   const top = def.numerator[0] ? unitOf(def.numerator[0]) : "count";
   const bottom = def.denominator[0] ? unitOf(def.denominator[0]) : "count";
@@ -133,10 +135,29 @@ const sumText = (parts: readonly string[], labels: ReadonlyMap<string, string>) 
 /** A definition in words: "A + B", or "(A + B) ÷ C × 100". */
 export function formulaText(def: BlendDefinition, labels: ReadonlyMap<string, string>): string {
   if (def.kind === "sum") return sumText(def.parts, labels);
+  if (def.kind === "calculated") return stepsText(def.definition, labels);
   const side = (parts: readonly string[]) =>
     parts.length > 1 ? `(${sumText(parts, labels)})` : sumText(parts, labels);
   const times = def.multiplier === 1 ? "" : ` × ${def.multiplier.toLocaleString("en-US")}`;
   return `${side(def.numerator)} ÷ ${side(def.denominator)}${times}`;
+}
+
+const OPERATORS = { add: "+", subtract: "−", multiply: "×", divide: "÷" } as const;
+
+/** A calculated blend's steps in words (ADR 0044): "(A + B) ÷ C", a filter as "A (filtered)". */
+export function stepsText(node: MetricNode, labels: ReadonlyMap<string, string>): string {
+  const inner = (n: MetricNode) =>
+    n.kind === "calculated" ? `(${stepsText(n, labels)})` : stepsText(n, labels);
+  switch (node.kind) {
+    case "metric":
+      return partLabel(node.key, labels);
+    case "number":
+      return node.value.toLocaleString("en-US");
+    case "filtered":
+      return `${inner(node.of)} (filtered)`;
+    case "calculated":
+      return `${inner(node.left)} ${OPERATORS[node.op]} ${inner(node.right)}`;
+  }
 }
 
 const SIDE_WORDS: Record<BlendPartRef["side"], string> = {

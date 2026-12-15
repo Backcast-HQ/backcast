@@ -168,3 +168,54 @@ describe("blend helpers", () => {
     });
   });
 });
+
+describe("calculated blends (ADR 0044)", () => {
+  const share = {
+    kind: "calculated" as const,
+    definition: {
+      kind: "calculated" as const,
+      op: "divide" as const,
+      left: { kind: "metric" as const, key: "metric.brand_spend@google-ads" },
+      right: { kind: "metric" as const, key: "blend.total_ad_spend" },
+    },
+  };
+
+  it("takes a custom metric's steps over any metric, its parts the metrics they read", () => {
+    expect(BlendDefinition.parse(share)).toEqual(share);
+    expect(blendParts(share)).toEqual([
+      { side: "parts", key: "metric.brand_spend@google-ads" },
+      { side: "parts", key: "blend.total_ad_spend" },
+    ]);
+    // A blend's own key names no source here; the semantic layer reads its sources.
+    expect(blendSources(share)).toEqual(["google-ads"]);
+    expect(
+      BlendDefinition.safeParse({ kind: "calculated", definition: share.definition.left }).success,
+    ).toBe(false);
+  });
+
+  it("logs a change to its steps whole, and the parts it added or removed", () => {
+    const before: BlendEdit = { label: "Share", direction: "up", definition: share };
+    const times100 = {
+      kind: "calculated" as const,
+      definition: {
+        kind: "calculated" as const,
+        op: "multiply" as const,
+        left: share.definition,
+        right: { kind: "number" as const, value: 100 },
+      },
+    };
+    const changes = diffBlend(before, { ...before, definition: times100 });
+    expect(changes).toEqual({ definition: { from: share.definition, to: times100.definition } });
+    expect(BlendChangeDetail.parse({ action: "edited", changes })).toEqual({
+      action: "edited",
+      changes,
+    });
+    expect(diffBlend(before, { ...before, definition: mer.definition })).toMatchObject({
+      kind: { from: "calculated", to: "ratio" },
+      removed: [
+        { side: "parts", key: "metric.brand_spend@google-ads" },
+        { side: "parts", key: "blend.total_ad_spend" },
+      ],
+    });
+  });
+});

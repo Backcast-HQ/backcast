@@ -13,7 +13,7 @@
  *   sessions) can't be read for an effort: it answers null, with `not_by_dimension` naming
  *   `effort`.
  */
-import { isBlendKey, type BlendDefinition } from "@backcast/core";
+import { blendParts, isBlendKey, type BlendDefinition } from "@backcast/core";
 import { brands, connections, effortLinks, efforts, type ScopedTx } from "@backcast/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { blendOverlap, blendValue, queryBlendedMetrics } from "./blends.ts";
@@ -142,7 +142,7 @@ export function effortBlend(metric: string, providers: readonly string[]): Effor
 
 /** The keys a definition reads. */
 const readsOf = (def: BlendDefinition | null): string[] =>
-  def === null ? [] : def.kind === "sum" ? [...def.parts] : [...def.numerator, ...def.denominator];
+  def === null ? [] : blendParts(def).map((p) => p.key);
 
 /**
  * Answers metrics for efforts (see the file's comment). Each row carries, under `parts`, each

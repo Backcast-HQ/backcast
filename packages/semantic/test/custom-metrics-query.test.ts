@@ -12,10 +12,13 @@ import {
   brands,
   connect,
   connections,
+  BlendError,
   createBlend,
   createCustomMetric,
   CustomMetricError,
+  deleteBlend,
   memberships,
+  updateBlend,
   setCustomMetricArchived,
   updateCustomMetric,
   users,
@@ -28,8 +31,11 @@ import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   brandCustomMetrics,
+  builtMetricKey,
   checkBlend,
+  checkBlendDefinition,
   checkCustomMetric,
+  queryBlendedMetrics,
   queryCustomMetrics,
   runQuery,
   type MetricQuery,
@@ -652,6 +658,199 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
     });
   });
 
+  describe("calculated blends (step 3)", () => {
+    const blend = (key: string, definition: MetricNode) => ({
+      key,
+      label: key.replaceAll("_", " "),
+      direction: "up" as const,
+      definition: { kind: "calculated" as const, definition },
+    });
+    const makeBlend = (b: ReturnType<typeof blend>) =>
+      inA((tx) =>
+        createBlend(
+          tx,
+          { workspaceId: A, brandId: brand, userId: userA, blend: b },
+          checkBlendDefinition,
+        ),
+      );
+    const blendRefused = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: unknown) => (e instanceof BlendError ? e.message : Promise.reject(e)),
+      );
+    // Brand spend on Google Ads and on Meta, each its own filter.
+    const brandAll = calc(
+      "add",
+      metric("metric.brand_spend@google-ads"),
+      filtered(metric("spend@meta-ads"), brandOnly("meta-ads")),
+    );
+    let brandAllId = "";
+
+    beforeAll(async () => {
+      await inA((tx) =>
+        createBlend(
+          tx,
+          {
+            workspaceId: A,
+            brandId: brand,
+            userId: userA,
+            blend: {
+              key: "every_spend",
+              label: "Every spend",
+              direction: "neutral",
+              definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
+            },
+          },
+          checkBlend,
+        ),
+      );
+      brandAllId = await makeBlend(blend("brand_all", brandAll));
+    });
+
+    it("answers a blend over custom metrics and filters, each part beside it", async () => {
+      const result = await query({ metrics: ["blend.brand_all"] });
+      expect(result.rows[0]).toMatchObject({
+        values: { "blend.brand_all": "190" },
+        parts: {
+          "blend.brand_all": { "metric.brand_spend@google-ads": "160", "spend@meta-ads": "30" },
+        },
+      });
+      // The blend query hands a calculated blend to the custom metric query.
+      const blended = await inA((tx) =>
+        queryBlendedMetrics(tx, {
+          brandId: brand,
+          metrics: ["blend.brand_all"],
+          from: "2026-03-02",
+          to: "2026-03-03",
+          granularity: "total",
+          now,
+        }),
+      );
+      expect(blended.rows).toEqual(result.rows);
+      expect(blended.blends.map((b) => b.metric)).toEqual(["blend.brand_all"]);
+    });
+
+    it("reads another blend and a rate as a ratio of sums, beside a custom metric", async () => {
+      await makeBlend(
+        blend(
+          "brand_share_all",
+          calc(
+            "multiply",
+            calc("divide", metric("blend.brand_all"), metric("blend.every_spend")),
+            num(100),
+          ),
+        ),
+      );
+      const result = await query({
+        metrics: ["blend.brand_share_all", "metric.brand_spend@google-ads"],
+      });
+      expect(result.rows[0]?.values).toEqual({
+        "blend.brand_share_all": exact(19000, 270),
+        "metric.brand_spend@google-ads": "160",
+      });
+      expect(result.rows[0]?.parts).toEqual({
+        "blend.brand_share_all": { "blend.brand_all": "190", "blend.every_spend": "270" },
+      });
+      // Through the API, with only blend keys: a stored blend answers whatever the flag.
+      const response = await inA((tx) =>
+        runQuery(tx, request({ metrics: ["blend.brand_share_all"] }), {
+          now,
+          sourcedMetrics: true,
+          customMetrics: false,
+        }),
+      );
+      expect(response.rows[0]?.values).toEqual({ "blend.brand_share_all": exact(19000, 270) });
+      expect(response.meta.blends?.[0]?.definition.kind).toBe("calculated");
+    });
+
+    it("refuses one source, a loop through blends, and a metric read under two filters", async () => {
+      const check = (key: string, definition: MetricNode) =>
+        inA((tx) =>
+          checkBlendDefinition(
+            { kind: "calculated", definition },
+            { template: false, tx, brandId: brand, key },
+          ),
+        );
+      expect(await check("x", calc("multiply", metric("spend@google-ads"), num(2)))).toBe(
+        "This reads only google-ads, so it's a custom metric of that source, not a blend",
+      );
+      expect(
+        await check(
+          "x",
+          calc(
+            "divide",
+            filtered(metric("spend@google-ads"), brandOnly("google-ads")),
+            calc("add", metric("spend@google-ads"), metric("spend@meta-ads")),
+          ),
+        ),
+      ).toMatch(/^spend@google-ads is read under two different filters/);
+      expect(
+        await check("x", calc("add", metric("spend@google-ads"), metric("clicks@meta-ads"))),
+      ).toMatch(/needs one unit/);
+      // brand_all read by a new blend, then edited to read that blend: a loop.
+      await makeBlend(
+        blend("reads_brand_all", calc("multiply", metric("blend.brand_all"), num(2))),
+      );
+      expect(
+        await blendRefused(
+          inA((tx) =>
+            updateBlend(
+              tx,
+              brandAllId,
+              userA,
+              {
+                label: "brand all",
+                direction: "up",
+                definition: {
+                  kind: "calculated",
+                  definition: calc("multiply", metric("blend.reads_brand_all"), num(1)),
+                },
+              },
+              checkBlendDefinition,
+            ),
+          ),
+        ),
+      ).toBe(
+        "This would read itself: blend.brand_all reads blend.reads_brand_all reads blend.brand_all",
+      );
+    });
+
+    it("says which key the builder would save: one source a metric, a second a blend", async () => {
+      const key = (definition: MetricNode) =>
+        inA((tx) => builtMetricKey(tx, brand, "draft", definition));
+      expect(await key(calc("multiply", metric("spend@google-ads"), num(2)))).toEqual({
+        key: "metric.draft@google-ads",
+        blend: false,
+        sources: ["google-ads"],
+      });
+      expect(await key(calc("add", metric("spend@google-ads"), metric("spend@meta-ads")))).toEqual({
+        key: "blend.draft",
+        blend: true,
+        sources: ["google-ads", "meta-ads"],
+      });
+      expect(await key(calc("add", metric("spend@google-ads"), num(1)))).toMatchObject({
+        problem: expect.stringMatching(/^A number only multiplies or divides/),
+      });
+    });
+
+    it("keeps a blend that another blend reads, and a custom metric can't read a blend", async () => {
+      expect(await blendRefused(inA((tx) => deleteBlend(tx, brandAllId)))).toMatch(
+        /^brand all can't be deleted: the blends “brand share all”, “reads brand all” read it/,
+      );
+      expect(
+        await inA((tx) =>
+          checkCustomMetric(tx, {
+            brandId: brand,
+            key: "x",
+            unit: "currency",
+            definition: calc("multiply", metric("blend.brand_all"), num(2)),
+            id: null,
+          }),
+        ),
+      ).toMatchObject({ problem: expect.stringMatching(/so it's a blend/) });
+    });
+  });
+
   describe("tenant isolation", () => {
     it("answers each workspace's own definition, and never another's brand", async () => {
       expect(
@@ -685,6 +884,23 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
         ),
       ).toEqual({ problem: "metric.brand_cpc@google-ads isn't one of the brand's custom metrics" });
       expect(await c.tenant.withWorkspace(B, (tx) => brandCustomMetrics(tx, brand))).toEqual([]);
+      // A blend with a custom metric part: another workspace's brand is not found, and its own
+      // brand has no such blend.
+      await expect(
+        c.tenant.withWorkspace(B, (tx) =>
+          queryBlendedMetrics(tx, {
+            brandId: brand,
+            metrics: ["blend.brand_all"],
+            from: "2026-03-02",
+            to: "2026-03-03",
+            granularity: "total",
+            now,
+          }),
+        ),
+      ).rejects.toMatchObject({ reason: "not_found" });
+      await expect(query({ metrics: ["blend.brand_all"] }, B)).rejects.toThrow(
+        "blend.brand_all isn't one of the brand's blends",
+      );
     });
   });
 });
