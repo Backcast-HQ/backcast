@@ -295,7 +295,17 @@ export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"]
           retention_months: view.months,
           removed_before: view.removedBefore,
         }
-      : { measured: false, reason: view.reason };
+      : // Efforts' own reasons (ADR 0042, item 64) keep the tool's shape: a metric efforts can't
+        // be cut to is one the query refuses, and no link on its source is no source.
+        {
+          measured: false,
+          reason:
+            view.reason === "not_by_effort"
+              ? "unanswerable"
+              : view.reason === "no_links"
+                ? "no_source"
+                : view.reason,
+        };
   }
   return {
     measured: true,
@@ -336,7 +346,7 @@ export function targetPacingTool(
     });
     // The active efforts among those the targets are set on (listEfforts reads at most 2000).
     const effortIds = [...new Set(listed.flatMap((t) => (t.effortId ? [t.effortId] : [])))];
-    const efforts = new Set(
+    const efforts = new Map(
       effortIds.length
         ? (
             await listEfforts(tx, brand.id, {
@@ -344,7 +354,7 @@ export function targetPacingTool(
               ids: effortIds,
               limit: effortIds.length,
             })
-          ).map((e) => e.id)
+          ).map((e) => [e.id, e])
         : [],
     );
     const targets = listed.filter((t) =>
@@ -359,7 +369,8 @@ export function targetPacingTool(
       tx,
       brand.id,
       targets,
-      (t) => (t.engagementId ? engagements.get(t.engagementId) : undefined),
+      // An effort's target runs over the effort's own dates.
+      (t) => (t.engagementId ? engagements.get(t.engagementId) : efforts.get(t.effortId ?? "")),
       history,
       { today, now, sourced },
     );

@@ -15,10 +15,18 @@ import {
   type TargetPeriod,
   type TargetRule,
 } from "@backcast/db";
-import { getMetric, LISTED_METRICS, parseSourcedKey, sourcedKeyProblem } from "@backcast/semantic";
+import {
+  effortSources,
+  getMetric,
+  isRate,
+  LISTED_METRICS,
+  parseSourcedKey,
+  sourcedKeyProblem,
+} from "@backcast/semantic";
 import type { TargetStatus } from "@backcast/goals";
 import { formatValue, type BadgeTone, type ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
+import { EFFORT_METRICS_NOTE } from "./effort-note.ts";
 import { inSentence } from "./labels.ts";
 import { metricInfo, type MetricNames } from "./report-view.ts";
 import { dayText, removedLabel } from "./retention.ts";
@@ -55,8 +63,17 @@ export function metricLabel(key: string, names?: MetricNames): string {
   return metricInfo(key, undefined, names).label;
 }
 
-/** Whether a target's metric is a team's blend, which carries the blend mark wherever it shows. */
-export const isBlendTarget = (key: string): boolean => isBlendKey(key);
+/**
+ * Whether a target reads a blend, which carries the blend mark wherever it shows: a team's, or
+ * efforts' own across their platforms (ADR 0042, item 62), a bare key measured with more than one
+ * part.
+ */
+export const isBlendTarget = (
+  key: string,
+  view?: { kind: string; parts?: readonly unknown[] },
+): boolean =>
+  isBlendKey(key) ||
+  (!parseSourcedKey(key) && view?.kind === "measured" && (view.parts?.length ?? 0) > 1);
 
 /** The unit a target's metric is in: a sourced key's catalog metric's, a blend's from its parts. */
 const unitOf = (key: string, names?: MetricNames): ValueUnit =>
@@ -145,6 +162,27 @@ export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled())
   return parsed.metric.startsWith("custom.") || LISTED_METRICS.some((m) => m.key === parsed.metric);
 }
 
+/**
+ * Whether a target on efforts may name this key (ADR 0042, item 64): a metric their campaigns,
+ * sends and flows report, on one of the sources it's read from for an effort, or with sourced
+ * metrics off or across their platforms, the bare key (the efforts' own). Never a store-wide
+ * metric, and never a team's blend: a blend is the brand's, read from any campaigns.
+ */
+export function effortKeyAllowed(key: string, sourced = sourcedMetricsEnabled()): boolean {
+  const parsed = parseSourcedKey(key);
+  if (parsed) {
+    return (
+      sourced &&
+      LISTED_METRICS.some((m) => m.key === parsed.metric) &&
+      effortSources(parsed.metric).includes(parsed.source)
+    );
+  }
+  const metric = LISTED_METRICS.find((m) => m.key === key);
+  if (!metric || effortSources(key).length === 0) return false;
+  // Across platforms, a paired rate can't be added up (ADR 0042, item 46).
+  return !sourced || !(isRate(metric) && (metric.pairedOn || metric.pairedRows));
+}
+
 /** The new-target form, checked on the server: the metric must be one a target may name. */
 export const newTargetForm = z
   .object({
@@ -152,7 +190,7 @@ export const newTargetForm = z
     brandId: z.uuid(),
     engagementId: z.uuid().optional(),
     effortId: z.uuid().optional(),
-    metricKey: z.string().refine((k) => targetKeyAllowed(k), "Pick a metric from the list."),
+    metricKey: z.string(),
     rule: z.enum(TARGET_RULES, "Pick a rule."),
     period: z.enum(TARGET_PERIODS, "Pick a period."),
     value: targetValueField,
@@ -163,6 +201,13 @@ export const newTargetForm = z
     isPrimary: z.literal("yes").optional(),
     reads: z.enum(TARGET_READS).optional(),
   })
+  .refine(
+    (f) =>
+      f.effortId !== undefined || f.reads === "efforts"
+        ? effortKeyAllowed(f.metricKey)
+        : targetKeyAllowed(f.metricKey),
+    { message: "Pick a metric from the list.", path: ["metricKey"] },
+  )
   .refine((f) => (f.engagementId === undefined) !== (f.effortId === undefined), {
     message: "That request wasn't understood. Reload the page.",
   })
@@ -184,10 +229,12 @@ export const STATUS_LABELS: Record<TargetStatus, { label: string; tone: BadgeTon
 };
 
 const UNMEASURED: Record<
-  "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable",
+  "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable" | "not_by_effort" | "no_links",
   string
 > = {
   efforts: "Progress on efforts isn't measured yet.",
+  not_by_effort: `${EFFORT_METRICS_NOTE} Set this target on the whole brand, or on a metric of the campaigns.`,
+  no_links: "None of the efforts' campaigns, sends or flows is on a source of this metric yet.",
   no_value: "No value in force for this period.",
   no_span: "Not running today.",
   no_source: "This metric has no source yet.",
