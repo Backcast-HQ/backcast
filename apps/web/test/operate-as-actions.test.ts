@@ -26,12 +26,7 @@ const NEVER_FILES = [
 /** Names that delete something: never a session's, whatever the file. */
 const DELETES = /delete|remove|revoke|discard/i;
 /** The only actions a read-only session may run: they read and change nothing. */
-const READS = [
-  "previewDimension",
-  "previewMetric",
-  "reportHistoryAction",
-  "unnamedLookupValues",
-];
+const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unnamedLookupValues"];
 /**
  * The only changes a session started with `write` may make: the brand's own setup and reporting.
  * Adding to this list is a security decision (ADR 0030). Left off on purpose: adding a brand (it
