@@ -6,9 +6,16 @@
  * share a unit, needs the catalog, so the semantic layer checks that before a blend is saved.
  */
 import { z } from "zod";
+import {
+  CustomMetricDefinition,
+  MetricNode,
+  MetricRef,
+  metricRefs,
+  sameTree,
+} from "./custom-metrics.ts";
 import { MetricKey } from "./metric-key.ts";
 
-export const BLEND_KINDS = ["sum", "ratio"] as const;
+export const BLEND_KINDS = ["sum", "ratio", "calculated"] as const;
 export type BlendKind = (typeof BLEND_KINDS)[number];
 
 /** Which way is good news, as targets and views choose theirs. */
@@ -42,7 +49,10 @@ const Parts = z
 /**
  * What a blend adds up. A sum adds its parts. A ratio is the sum of its numerator parts over the
  * sum of its denominator parts, times the multiplier (100 for a percentage, 1000 per thousand),
- * taken over the period: a ratio of sums, never an average of ratios.
+ * taken over the period: a ratio of sums, never an average of ratios. A calculated blend (ADR 0044,
+ * Decision 9) is a custom metric's tree of filtered and calculated steps that reads more than one
+ * source, over any metric: a rate, a blend, a picked field or a custom metric. Its parts are the
+ * metrics its own steps read.
  */
 export const BlendDefinition = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sum"), parts: Parts }).strict(),
@@ -54,6 +64,7 @@ export const BlendDefinition = z.discriminatedUnion("kind", [
       multiplier: z.number().positive().max(1_000_000),
     })
     .strict(),
+  z.object({ kind: z.literal("calculated"), definition: CustomMetricDefinition }).strict(),
 ]);
 export type BlendDefinition = z.infer<typeof BlendDefinition>;
 
@@ -73,7 +84,7 @@ export type BlendInput = z.infer<typeof BlendInput>;
 
 /** Where a part sits in its blend. */
 export const BLEND_SIDES = ["parts", "numerator", "denominator"] as const;
-export const BlendPartRef = z.object({ side: z.enum(BLEND_SIDES), key: BlendPart }).strict();
+export const BlendPartRef = z.object({ side: z.enum(BLEND_SIDES), key: MetricRef }).strict();
 export type BlendPartRef = z.infer<typeof BlendPartRef>;
 
 const changed = <T extends z.ZodType>(t: T) => z.object({ from: t, to: t }).strict();
@@ -87,6 +98,8 @@ export const BlendEditDetail = z
     multiplier: changed(z.number().nullable()).optional(),
     added: z.array(BlendPartRef).optional(),
     removed: z.array(BlendPartRef).optional(),
+    /** A calculated blend's steps, whole, before and after. */
+    definition: changed(MetricNode).optional(),
   })
   .strict();
 export type BlendEditDetail = z.infer<typeof BlendEditDetail>;
@@ -172,15 +185,23 @@ export type BlendOffer = z.infer<typeof BlendOffer>;
 /** Every part of a definition, with its side, in order. */
 export function blendParts(def: BlendDefinition): BlendPartRef[] {
   if (def.kind === "sum") return def.parts.map((key) => ({ side: "parts", key }));
+  if (def.kind === "calculated") {
+    return metricRefs(def.definition).map((key) => ({ side: "parts" as const, key }));
+  }
   return [
     ...def.numerator.map((key) => ({ side: "numerator" as const, key })),
     ...def.denominator.map((key) => ({ side: "denominator" as const, key })),
   ];
 }
 
-/** The sources a definition reads, each once, sorted: the part after `@`. */
+/**
+ * The sources a definition's parts name, each once, sorted: the part after `@`. A calculated
+ * blend's part that is another blend names none here; the semantic layer reads its sources.
+ */
 export function blendSources(def: BlendDefinition): string[] {
-  const sources = blendParts(def).map((p) => p.key.slice(p.key.lastIndexOf("@") + 1));
+  const sources = blendParts(def).flatMap((p) =>
+    p.key.includes("@") ? [p.key.slice(p.key.lastIndexOf("@") + 1)] : [],
+  );
   return [...new Set(sources)].sort();
 }
 
@@ -196,6 +217,9 @@ export function diffBlend(before: BlendEdit, after: BlendEdit): BlendEditDetail 
   const multiplier = (d: BlendDefinition) => (d.kind === "ratio" ? d.multiplier : null);
   if (multiplier(b) !== multiplier(a)) {
     changes.multiplier = { from: multiplier(b), to: multiplier(a) };
+  }
+  if (b.kind === "calculated" && a.kind === "calculated" && !sameTree(b.definition, a.definition)) {
+    changes.definition = { from: b.definition, to: a.definition };
   }
   const id = (p: BlendPartRef) => `${p.side} ${p.key}`;
   const was = new Set(blendParts(b).map(id));

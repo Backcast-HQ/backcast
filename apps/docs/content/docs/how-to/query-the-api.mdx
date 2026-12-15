@@ -328,6 +328,12 @@ A blend is one of two kinds:
 - **A ratio** divides the sum of its numerator's parts by the sum of its denominator's, times a
   multiplier (100 for a percentage). It's a ratio of sums over each row's days, never an average of
   daily or per-source ratios.
+- **A calculated blend** (with [custom metrics](#custom-metrics-preview)) is built from the same
+  filtered and calculated steps as a custom metric, over any metric of more than one source: a
+  rate, another blend or a custom metric. Its parts are the metrics its own steps read, each with
+  its value under the filters above it, so `parts` might be
+  `{ "blend.brand_share": { "metric.brand_spend@google-ads": "160", "blend.every_spend": "270" } }`.
+  A part that's itself a blend has parts of its own: ask for it to open them.
 
 A blend always comes with its parts:
 

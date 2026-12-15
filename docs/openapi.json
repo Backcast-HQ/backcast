@@ -872,6 +872,258 @@
                   "multiplier": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000 }
                 },
                 "required": ["kind", "numerator", "denominator", "multiplier"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": { "type": "string", "const": "calculated" },
+                  "definition": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "metric" },
+                          "key": { "type": "string" }
+                        },
+                        "required": ["kind", "key"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "number" },
+                          "value": { "type": "number" }
+                        },
+                        "required": ["kind", "value"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "calculated" },
+                          "op": {
+                            "type": "string",
+                            "enum": ["add", "subtract", "multiply", "divide"]
+                          },
+                          "left": { "$ref": "#/components/schemas/MetricNode" },
+                          "right": { "$ref": "#/components/schemas/MetricNode" }
+                        },
+                        "required": ["kind", "op", "left", "right"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": { "type": "string", "const": "filtered" },
+                          "of": { "$ref": "#/components/schemas/MetricNode" },
+                          "where": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                                },
+                                "match": { "type": "string", "enum": ["all", "any"] },
+                                "when": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": { "type": "string" },
+                                          "op": {
+                                            "type": "string",
+                                            "enum": [
+                                              "is",
+                                              "is_not",
+                                              "contains",
+                                              "starts_with",
+                                              "ends_with"
+                                            ]
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 500
+                                          }
+                                        },
+                                        "required": ["field", "op", "value"]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": { "type": "string" },
+                                          "op": {
+                                            "type": "string",
+                                            "enum": ["is_one_of", "is_none_of"]
+                                          },
+                                          "values": {
+                                            "minItems": 1,
+                                            "maxItems": 200,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 500
+                                            }
+                                          }
+                                        },
+                                        "required": ["field", "op", "values"]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": { "type": "string" },
+                                          "op": { "type": "string", "enum": ["is_empty", "is_set"] }
+                                        },
+                                        "required": ["field", "op"]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": { "type": "string" },
+                                          "op": { "type": "string", "const": "has_parts" },
+                                          "delimiter": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 10
+                                          },
+                                          "parts": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 64
+                                          }
+                                        },
+                                        "required": ["field", "op", "delimiter", "parts"]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "field": { "type": "string" },
+                                          "op": { "type": "string", "const": "matches" },
+                                          "pattern": { "type": "string" }
+                                        },
+                                        "required": ["field", "op", "pattern"]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "op": { "type": "string", "enum": ["all", "any"] },
+                                          "when": {
+                                            "minItems": 1,
+                                            "maxItems": 10,
+                                            "type": "array",
+                                            "items": {
+                                              "oneOf": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": { "type": "string" },
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "is",
+                                                        "is_not",
+                                                        "contains",
+                                                        "starts_with",
+                                                        "ends_with"
+                                                      ]
+                                                    },
+                                                    "value": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 500
+                                                    }
+                                                  },
+                                                  "required": ["field", "op", "value"]
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": { "type": "string" },
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": ["is_one_of", "is_none_of"]
+                                                    },
+                                                    "values": {
+                                                      "minItems": 1,
+                                                      "maxItems": 200,
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 500
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": ["field", "op", "values"]
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": { "type": "string" },
+                                                    "op": {
+                                                      "type": "string",
+                                                      "enum": ["is_empty", "is_set"]
+                                                    }
+                                                  },
+                                                  "required": ["field", "op"]
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": { "type": "string" },
+                                                    "op": {
+                                                      "type": "string",
+                                                      "const": "has_parts"
+                                                    },
+                                                    "delimiter": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 10
+                                                    },
+                                                    "parts": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 64
+                                                    }
+                                                  },
+                                                  "required": ["field", "op", "delimiter", "parts"]
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "field": { "type": "string" },
+                                                    "op": { "type": "string", "const": "matches" },
+                                                    "pattern": { "type": "string" }
+                                                  },
+                                                  "required": ["field", "op", "pattern"]
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": ["op", "when"]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": ["source", "match", "when"]
+                            }
+                          }
+                        },
+                        "required": ["kind", "of", "where"]
+                      }
+                    ],
+                    "$ref": "#/components/schemas/MetricNode"
+                  }
+                },
+                "required": ["kind", "definition"]
               }
             ]
           },
