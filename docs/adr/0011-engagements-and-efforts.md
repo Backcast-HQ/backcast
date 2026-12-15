@@ -168,3 +168,9 @@ replaces `gte` and `lte`.
    `queryEffortMetrics`, which is internal: the query API's `/v1` has no effort filter yet. An
    input with no object column (a store's orders, a site's sessions) isn't cut to an effort; it
    answers null with `not_by_dimension` naming `effort`.
+2. **Targets on efforts are measured** (ADR 0042, items 64 and 65). An effort's target, and an
+   engagement's target that reads only its efforts (its active ones), read the efforts' links
+   through that scope. Such a target may name only a metric the links report (spend, clicks, a
+   platform's conversions, Klaviyo's sends and flows), never a store-wide one: the form offers no
+   other and says why. Across platforms the efforts' metric is their own blend, shown with each
+   platform's part.

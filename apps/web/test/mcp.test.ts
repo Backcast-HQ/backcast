@@ -225,7 +225,8 @@ describe.runIf(adminUrl)("/mcp", () => {
           .insert(targetVersions)
           .values({ workspaceId: A, targetId: id, validFrom: "2026-03-01", value });
       }
-      // And an internal target on the effort itself, which is listed but not judged yet.
+      // And an internal target on the effort itself. It has no campaigns linked yet, so its
+      // metric has no source among them (ADR 0042, item 64).
       const onEffort = randomUUID();
       await tx.insert(targets).values({
         workspaceId: A,
@@ -475,7 +476,7 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(team.targets.find((t) => t.metric === "clicks")).toMatchObject({
         effort_id: effort,
         value: "40",
-        pacing: { measured: false, reason: "efforts" },
+        pacing: { measured: false, reason: "no_source" },
       });
       const spend = team.targets.find((t) => t.metric === "spend");
       expect(spend?.value).toBe("310");

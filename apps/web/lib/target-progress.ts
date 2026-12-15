@@ -5,6 +5,10 @@
 // blend (`blend.total_ad_spend`), and a blend's value comes with each part's. A target still on a
 // bare key that reads more than one source for the brand isn't measured: Backcast never adds
 // sources together on its own, so it waits for the team to accept a blend or pick one source.
+//
+// A target on an effort, or on an engagement's efforts, reads only their linked campaigns, sends
+// and flows (ADR 0042, items 60 to 64): one source as it is, and a bare key as the efforts' own,
+// with each platform's part beside the total.
 import { BLEND_KEY_PREFIX, isBlendKey, sourcedMetricsEnabled } from "@backcast/core";
 import { blendParts } from "@backcast/core/blends";
 import type { BlendDefinition } from "@backcast/core";
@@ -12,6 +16,7 @@ import { listBlends, type ScopedTx } from "@backcast/db";
 import {
   addDays,
   assessTarget,
+  listEfforts,
   measuredSpan,
   targetSpan,
   valueForSpan,
@@ -26,15 +31,19 @@ import {
   getMetric,
   isCustomMetricKey,
   isRate,
+  EFFORT_DIMENSION,
+  effortSources,
   parseSourcedKey,
+  queryEffortMetrics,
   QueryError,
   retentionWarning,
   runQuery,
 } from "@backcast/semantic";
 import { blendUnit } from "./blends.ts";
+import { EFFORTS_GROUP } from "./effort-note.ts";
 import { BARE_GROUP, reportMetricOptions } from "./report-metrics.ts";
 import { metricInfo, type MetricInfo, type MetricNames } from "./report-view.ts";
-import { TARGET_CHOICES } from "./targets.ts";
+import { effortKeyAllowed, TARGET_CHOICES } from "./targets.ts";
 
 export type ProgressView =
   | {
@@ -50,14 +59,22 @@ export type ProgressView =
       parts?: { key: string; value: string | null }[];
     }
   /**
-   * Not judged: an effort's target or one reading only its efforts (campaign-level data isn't
-   * queryable yet), no value in force, no span today, a metric with no source, or a query the
-   * semantic layer refuses (a metric gone from the catalog, a blend gone, a run longer than a
-   * query may cover).
+   * Not judged: no value in force, no span today, a metric with no source, or a query the semantic
+   * layer refuses (a metric gone from the catalog, a blend gone, a run longer than a query may
+   * cover). On efforts: a metric no campaign, send or flow owns, so they can't be measured on it
+   * (`not_by_effort`), or none of their links on a source of it (`no_links`). `efforts` is no
+   * longer given: efforts are measured (ADR 0042, item 64).
    */
   | {
       kind: "unmeasured";
-      reason: "efforts" | "no_value" | "no_span" | "no_source" | "unanswerable";
+      reason:
+        | "efforts"
+        | "no_value"
+        | "no_span"
+        | "no_source"
+        | "unanswerable"
+        | "not_by_effort"
+        | "no_links";
     }
   /**
    * A bare key that reads more than one source for the brand (ADR 0042): `sources` are the
@@ -158,6 +175,35 @@ export async function targetMetricChoices(
     .map((o) => ({ value: o.key, label: o.label, ...(o.group ? { group: o.group } : {}) }));
 }
 
+/**
+ * The metrics a new target on efforts can pick (ADR 0042, item 64): only what their campaigns,
+ * sends and flows report. With sourced metrics off, those catalog metrics, each the efforts' own
+ * across their platforms. With them on, each on each of the brand's sources it's read from for an
+ * effort, then, where the brand has more than one of those, the metric across the efforts'
+ * platforms (`EFFORTS_GROUP`), shown with each platform's part. No team blends: a blend is the
+ * brand's.
+ */
+export async function effortMetricChoices(
+  tx: ScopedTx,
+  brandId: string,
+  opts: { sourced?: boolean } = {},
+): Promise<{ value: string; label: string; group?: string }[]> {
+  const sourced = opts.sourced ?? sourcedMetricsEnabled();
+  if (!sourced) return TARGET_CHOICES.metrics.filter((m) => effortKeyAllowed(m.value, false));
+  const own = (await reportMetricOptions(tx, brandId, { sourced }))
+    .filter((o) => o.group !== BARE_GROUP && effortKeyAllowed(o.key, true))
+    .map((o) => ({ value: o.key, label: o.label, ...(o.group ? { group: o.group } : {}) }));
+  const providers = new Set(own.map((o) => parseSourcedKey(o.value)?.source ?? ""));
+  const across = TARGET_CHOICES.metrics
+    .filter(
+      (m) =>
+        effortKeyAllowed(m.value, true) &&
+        effortSources(m.value).filter((p) => providers.has(p)).length > 1,
+    )
+    .map((m) => ({ ...m, group: EFFORTS_GROUP }));
+  return [...own, ...across];
+}
+
 export interface OwnerDates {
   startsOn: string | null;
   endsOn: string | null;
@@ -191,14 +237,29 @@ export async function loadTargetProgress(
     }
   }
   const out = new Map<string, ProgressView>();
-  for (const t of targets) {
-    if (t.effortId !== null || t.reads === "efforts") {
-      out.set(t.id, { kind: "unmeasured", reason: "efforts" });
-      continue;
+  // The efforts an engagement reads when it reads only its efforts: its active ones.
+  const engagementEfforts = new Map<string, string[]>();
+  async function effortsOf(t: TargetSummary): Promise<string[] | null> {
+    if (t.effortId !== null) return [t.effortId];
+    if (t.reads !== "efforts" || t.engagementId === null) return null;
+    let ids = engagementEfforts.get(t.engagementId);
+    if (!ids) {
+      const listed = await listEfforts(tx, brandId, {
+        engagementId: t.engagementId,
+        status: "active",
+        limit: 2000,
+      });
+      ids = listed.map((e) => e.id);
+      engagementEfforts.set(t.engagementId, ids);
     }
+    return ids;
+  }
+  for (const t of targets) {
     const key = t.metricKey;
     const blend = blends.get(key);
-    if (sourced && !isBlendKey(key) && !parseSourcedKey(key)) {
+    const effortIds = await effortsOf(t);
+    // A bare key on efforts is their own: one source as it is, several as the efforts' blend.
+    if (sourced && effortIds === null && !isBlendKey(key) && !parseSourcedKey(key)) {
       // A bare key adds every source the brand has for it: more than one is a blend no one made.
       const sources = await brandBareKeyReads(tx, brandId, key, t.revenueScope ?? undefined);
       if (sources.length > 1) {
@@ -245,13 +306,31 @@ export async function loadTargetProgress(
       continue;
     }
     const cumulative = isCumulative(key, blend);
-    const target = Number(value);
     // The last day that may count: yesterday, or the day asked about if that's earlier.
     const yesterday = asOf ?? addDays(today, -1);
     let actual: string | null = null;
     let measured: Span | null = null;
     let parts: { key: string; value: string | null }[] | undefined;
     if (yesterday >= span.from) {
+      if (effortIds !== null) {
+        const read = await measureEfforts(
+          key,
+          effortIds,
+          span.from,
+          yesterday < span.to ? yesterday : span.to,
+        );
+        if ("reason" in read) {
+          out.set(t.id, { kind: "unmeasured", reason: read.reason });
+          continue;
+        }
+        measured = measuredSpan(span, read.completeThrough);
+        actual = measured ? read.actual : null;
+        if (read.parts) {
+          parts = read.parts.map((p) => ({ ...p, value: measured ? p.value : null }));
+        }
+        out.set(t.id, measuredView(t, span, measured, actual, value, cumulative, parts));
+        continue;
+      }
       let res;
       try {
         res = await runQuery(
@@ -289,24 +368,88 @@ export async function loadTargetProgress(
         }));
       }
     }
-    const progress = assessTarget({
-      rule: t.rule,
-      target,
-      actual: actual === null ? null : Number(actual),
-      cumulative,
-      span,
-      measured,
-    });
-    out.set(t.id, {
-      kind: "measured",
-      span,
-      measured,
-      actual,
-      value,
-      cumulative,
-      progress,
-      ...(parts ? { parts } : {}),
-    });
+    out.set(t.id, measuredView(t, span, measured, actual, value, cumulative, parts));
   }
   return out;
+
+  /**
+   * A target on efforts, read through the semantic layer's effort scope: the value, and for a
+   * bare key (each platform's part) or a blend, its parts in order.
+   */
+  async function measureEfforts(
+    key: string,
+    effortIds: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<
+    | {
+        completeThrough: string;
+        actual: string | null;
+        parts?: { key: string; value: string | null }[];
+      }
+    | { reason: "not_by_effort" | "no_links" | "unanswerable" }
+  > {
+    let res;
+    try {
+      res = await queryEffortMetrics(tx, {
+        brandId,
+        metrics: [key],
+        from,
+        to,
+        granularity: "total",
+        now,
+        effortIds,
+      });
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error;
+      return { reason: "unanswerable" };
+    }
+    const own = res.warnings.filter((w) => "metric" in w && w.metric === key);
+    if (own.some((w) => w.code === "not_by_dimension" && w.dimension === EFFORT_DIMENSION)) {
+      return { reason: "not_by_effort" };
+    }
+    if (own.some((w) => w.code === "unbound_metric")) return { reason: "no_links" };
+    const row = res.rows[0];
+    const blend = blends.get(key);
+    const order = blend
+      ? [...new Set(blendParts(blend).map((p) => p.key))]
+      : res.effortBlends.find((b) => b.metric === key)?.parts;
+    return {
+      completeThrough: res.completeThrough,
+      actual: row?.values[key] ?? null,
+      ...(order
+        ? { parts: order.map((p) => ({ key: p, value: row?.parts?.[key]?.[p] ?? null })) }
+        : {}),
+    };
+  }
+}
+
+/** A measured target's view, judged by @backcast/goals. */
+function measuredView(
+  t: TargetSummary,
+  span: Span,
+  measured: Span | null,
+  actual: string | null,
+  value: string,
+  cumulative: boolean,
+  parts: { key: string; value: string | null }[] | undefined,
+): ProgressView {
+  const progress = assessTarget({
+    rule: t.rule,
+    target: Number(value),
+    actual: actual === null ? null : Number(actual),
+    cumulative,
+    span,
+    measured,
+  });
+  return {
+    kind: "measured",
+    span,
+    measured,
+    actual,
+    value,
+    cumulative,
+    progress,
+    ...(parts ? { parts } : {}),
+  };
 }
