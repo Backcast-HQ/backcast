@@ -6,7 +6,7 @@ import {
   fixtureAppPrefix,
   makeDemoAdmin,
 } from "./fixtures.ts";
-import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { addPlatformApp, expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting LinkedIn Ads: signing in through the workspace's LinkedIn app as far as the redirect to
 // LinkedIn, and pasting a refresh token to pick ad accounts, against the fake token endpoint and
@@ -23,6 +23,7 @@ const pick = (project: string) => PICKS[project === "phone" ? "phone" : "desktop
 
 async function pasteLogin(page: Page, refresh = "e2e-fake-linkedin-refresh"): Promise<void> {
   await page.goto(`${CONNECTIONS}/new?provider=linkedin-ads`);
+  await openPaste(page);
   await page.getByLabel("Client ID").fill("e2e-linkedin-client");
   await page.getByLabel("Client secret").fill("e2e-only-linkedin-secret");
   await page.getByLabel("Refresh token").fill(refresh);
@@ -62,10 +63,12 @@ for (const theme of ["light", "dark"] as const) {
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Sign in with LinkedIn" }) });
     await expect(form).toBeVisible();
-    // Pasting stays available beside it.
-    await expect(page.getByLabel("Refresh token")).toBeVisible();
+    // Pasting stays a click away, closed while signing in is offered.
+    await expect(page.getByLabel("Refresh token")).toBeHidden();
     await expectAccessible(page);
     await screenshot(page, info, `connect-linkedin-${theme}`);
+    await openPaste(page);
+    await expect(page.getByLabel("Refresh token")).toBeVisible();
 
     // Starting sends the person to LinkedIn with the read-only ad scopes and a bound state.
     const picker = form.getByRole("combobox", { name: "App" });

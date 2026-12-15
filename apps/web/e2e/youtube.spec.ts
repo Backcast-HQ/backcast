@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFakeYoutubeConnections, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting a YouTube channel, against the fake YouTube APIs in e2e/fake-youtube.mjs: each
 // project's refresh token owns one invented channel, and nothing reaches Google. Each project
@@ -17,6 +17,7 @@ const project = (name: string) => (name === "phone" ? "phone" : "desktop");
 /** Pastes the project's fake Google login and lands on the channel picker. */
 async function addFakeLogin(page: Page, name: string): Promise<void> {
   await page.goto(`${CONNECTIONS}/new?provider=youtube`);
+  await openPaste(page);
   const paste = page.locator("form").filter({ has: page.getByLabel("Refresh token") });
   await paste.getByLabel("OAuth client ID").fill("e2e-client.apps.example.com");
   await paste.getByLabel("OAuth client secret").fill("e2e-only-client-secret");

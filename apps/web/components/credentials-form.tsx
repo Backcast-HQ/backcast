@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input } from "@backcast/ui";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import {
   addLoginAction,
   type ConnectFormState,
@@ -12,7 +12,8 @@ import type { CredentialField } from "../lib/connect.ts";
  * Pasted credentials for one platform. Secrets are password fields that never get a value back
  * from the server: after a failed try they're empty again, and only the other fields are refilled.
  * A platform with an older way to connect keeps its fields behind a disclosure: filling them in
- * uses them instead of the main way's.
+ * uses them instead of the main way's. Where the person can sign in instead, the whole form waits
+ * behind "Paste credentials instead", opened again by a failed try so its error shows.
  */
 export function CredentialsForm({
   slug,
@@ -20,12 +21,18 @@ export function CredentialsForm({
   provider,
   fields,
   olderChoice,
+  collapsed = false,
+  children,
 }: {
   slug: string;
   brandId: string;
   provider: string;
   fields: readonly CredentialField[];
   olderChoice?: string | undefined;
+  /** Signing in is offered above: the form starts closed behind a disclosure. */
+  collapsed?: boolean;
+  /** What to paste and where to find it, shown above the fields. */
+  children?: ReactNode;
 }) {
   const [state, action, pending] = useActionState<ConnectFormState, FormData>(addLoginAction, {});
   const field = (f: CredentialField) => {
@@ -57,7 +64,7 @@ export function CredentialsForm({
     );
   };
   const older = fields.filter((f) => f.choice === "older");
-  return (
+  const form = (
     <form action={action} className="flex flex-col gap-4" autoComplete="off">
       {state.error ? (
         <Alert tone="danger" role="alert" id="form-error">
@@ -80,5 +87,25 @@ export function CredentialsForm({
         {pending ? "Checking…" : "Check and continue"}
       </Button>
     </form>
+  );
+  if (!collapsed) {
+    return (
+      <>
+        {children}
+        {form}
+      </>
+    );
+  }
+  return (
+    // Left as the person set it, except that a failed try opens it to show why.
+    <details open={Boolean(state.error)} className="rounded-lg border border-border">
+      <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-medium hover:bg-canvas">
+        Paste credentials instead
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-sunken px-4 py-4">
+        {children}
+        {form}
+      </div>
+    </details>
   );
 }

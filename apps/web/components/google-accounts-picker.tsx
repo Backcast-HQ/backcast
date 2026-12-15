@@ -114,7 +114,7 @@ export function GoogleAccountsPicker({
         return (
           <fieldset key={`${p.loginId}-${round}`} className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 font-display text-base font-semibold">{p.name}</legend>
-            <ul className="max-h-[24rem] divide-y divide-sunken overflow-y-auto rounded-lg border border-border bg-surface">
+            <ul className="sm:max-h-[24rem] divide-y divide-sunken sm:overflow-y-auto rounded-lg border border-border bg-surface">
               {p.accounts.map((a) => {
                 const key = `${p.loginId}:${a.id}`;
                 return (
