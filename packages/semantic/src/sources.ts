@@ -11,7 +11,7 @@ import { adReach, connections, customDaily, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { and, asc, eq } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { resolveInput, type Binding, type BrandChoices } from "./bindings.ts";
+import { effortObjectOf, resolveInput, type Binding, type BrandChoices } from "./bindings.ts";
 import {
   baseInput,
   getMetric,
@@ -157,6 +157,30 @@ export function bareKeyReads(
   );
   if (each.some((read) => read.length === 0)) return [];
   return [...new Set(each.flat())].sort();
+}
+
+/**
+ * The sources a catalog metric can be read from for an effort (ADR 0011, 0042): those of its
+ * sources where every binding of every input it reads there is per campaign, send or flow, so the
+ * effort's links pick its rows. Spend, clicks, a platform's own conversions and revenue, and
+ * Klaviyo's sends and flows can; a store's sales, a site's sessions and a platform's reach can't.
+ * A rate needs both parts (and the input it pairs on) cut on the same source. Sorted; empty for
+ * a metric no effort can read, or one not in the catalog.
+ */
+export function effortSources(key: string): string[] {
+  const metric = getMetric(key);
+  if (!metric) return [];
+  const store = storeSources();
+  return (metricSources(key) ?? []).filter((source) => {
+    const scope: RevenueScope = store.has(source) ? "whole_store" : "attributed";
+    return inputsOf(metric).every((input) => {
+      if (isPeriodInput(input)) return false;
+      const resolved = resolveInput(input, scope, "net", EVERY_CHOICE);
+      if ("unbound" in resolved) return false;
+      const read = resolved.bindings.filter((b) => bindingSources(b).includes(source));
+      return read.length > 0 && read.every((b) => effortObjectOf(b) !== null);
+    });
+  });
 }
 
 /** Why a sourced key can't be asked for, or null when it can. */

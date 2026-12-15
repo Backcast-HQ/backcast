@@ -158,3 +158,13 @@ replaces `gte` and `lte`.
 - **Old campaigns.** A first sync with a year of backfill creates an effort for every campaign
   with rows in that year, finished ones included. Should those arrive archived when their last
   row is older than some cut-off, to keep the unassigned list short?
+
+## Amended at build
+
+1. **Effort links in the semantic layer** (ADR 0042, items 60 to 63). The bindings name each
+   row's object in two ways: an ad binding's `campaignId` is its ad campaign, and Klaviyo's
+   bindings declare `effortObject` (its campaign or flow id, with the link's object type). A query
+   for efforts reads only the rows whose connection and object id are linked, through
+   `queryEffortMetrics`, which is internal: the query API's `/v1` has no effort filter yet. An
+   input with no object column (a store's orders, a site's sessions) isn't cut to an effort; it
+   answers null with `not_by_dimension` naming `effort`.
