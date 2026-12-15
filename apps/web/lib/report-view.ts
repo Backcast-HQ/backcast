@@ -148,7 +148,7 @@ export function metricNames(responses: readonly QueryResponse[]): Map<string, Me
         key: b.key,
         label: b.label,
         name: b.label,
-        unit: blendUnit(b.definition, (k) => metricInfo(k).unit),
+        unit: blendUnit(b.definition, (k) => metricInfo(k).unit, b.unit),
         direction: b.direction,
         blend: true,
       });

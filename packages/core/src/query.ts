@@ -310,6 +310,8 @@ export const QueryBlend = z.object({
   id: Id,
   label: z.string(),
   direction: BlendDirection,
+  /** What its value is in (ADR 0044); null only for a sum or ratio saved before blends had one. */
+  unit: CustomMetricUnit.nullable(),
   definition: BlendDefinition,
   /** The ready-made blend it was accepted from, if any. */
   template_key: z.string().nullable(),

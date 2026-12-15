@@ -279,7 +279,7 @@ export async function loadBlends(
       label: b.label,
       direction: b.direction,
       definition: b.definition,
-      unit: blendUnit(b.definition, unitOfKey),
+      unit: blendUnit(b.definition, unitOfKey, b.unit),
       value: withValues ? (row?.values[metric] ?? null) : null,
       parts,
       archived: b.archivedAt !== null,

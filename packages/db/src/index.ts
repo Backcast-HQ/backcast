@@ -374,6 +374,7 @@ export {
   updateBlend,
   type BlendChangeRecord,
   type BlendCheck,
+  type BlendCheckAnswer,
   type BlendCheckContext,
   type BlendOfferRecord,
   type BlendRecord,

@@ -829,6 +829,12 @@
           },
           "label": { "type": "string" },
           "direction": { "type": "string", "enum": ["up", "down", "neutral"] },
+          "unit": {
+            "anyOf": [
+              { "type": "string", "enum": ["count", "currency", "percent", "ratio", "seconds"] },
+              { "type": "null" }
+            ]
+          },
           "definition": {
             "oneOf": [
               {
@@ -1154,6 +1160,7 @@
           "id",
           "label",
           "direction",
+          "unit",
           "definition",
           "template_key",
           "archived_at",

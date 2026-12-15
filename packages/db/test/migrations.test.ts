@@ -1612,6 +1612,85 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0088 gives blends a unit, filled in from their parts, required of a calculated one, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0088");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000881";
+    const brand = "00000000-0000-4000-8000-000000000882";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0088')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const sheet = "6f1c2b4e-1d2a-4f3b-9c8d-0a1b2c3d4e5f";
+    const ratio = (numerator: string, denominator: string, multiplier = 1) => ({
+      kind: "ratio",
+      numerator: [numerator],
+      denominator: [denominator],
+      multiplier,
+    });
+    const made: [string, object][] = [
+      ["spend_all", { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] }],
+      ["clicks_all", { kind: "sum", parts: ["clicks@google-ads", "clicks@meta-ads"] }],
+      ["calls_all", { kind: "sum", parts: [`custom.calls@${sheet}`, "ad_leads@meta-ads"] }],
+      ["seconds_all", { kind: "sum", parts: ["engagement_seconds@ga4"] }],
+      ["cpo", ratio("spend@meta-ads", "orders@shopify")],
+      ["mer", ratio("revenue@shopify", "spend@meta-ads")],
+      ["ctr_all", ratio("clicks@meta-ads", "impressions@google-ads", 100)],
+    ];
+    for (const [key, definition] of made) {
+      await c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, definition)
+         values ($1, gen_random_uuid(), $2, $3, 'B', 'up', $4)`,
+        [ws, brand, key, JSON.stringify(definition)],
+      );
+    }
+    expect(await migrateUp(c)).toContain("0088_blend_units");
+    const { rows } = await c.query<{ key: string; unit: string }>(
+      "select key, unit from blends where workspace_id = $1 order by key",
+      [ws],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.key, r.unit]))).toEqual({
+      spend_all: "currency",
+      clicks_all: "count",
+      calls_all: "count",
+      seconds_all: "seconds",
+      cpo: "currency",
+      mer: "ratio",
+      ctr_all: "percent",
+    });
+    // A calculated blend says what it's in; a unit keeps the catalog's grammar.
+    const calculated = JSON.stringify({
+      kind: "calculated",
+      definition: {
+        kind: "calculated",
+        op: "divide",
+        left: { kind: "metric", key: "spend@google-ads" },
+        right: { kind: "metric", key: "clicks@meta-ads" },
+      },
+    });
+    const insert = (key: string, unit: string | null) =>
+      c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, unit, definition)
+         values ($1, gen_random_uuid(), $2, $3, 'B', 'up', $4, $5)`,
+        [ws, brand, key, unit, calculated],
+      );
+    await expect(insert("no_unit", null)).rejects.toThrow(/blends_calculated_unit/);
+    await expect(insert("bad_unit", "money")).rejects.toThrow();
+    await insert("cpc_all", "currency");
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'blends' and column_name = 'unit'",
+    );
+    expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0086 adds custom metrics and their change log behind RLS, gone with their brand, and its down drops them", async () => {
     const tables = ["public.custom_metric_changes", "public.custom_metrics"];
     const before = loadMigrations()

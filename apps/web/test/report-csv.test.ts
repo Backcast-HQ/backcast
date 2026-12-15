@@ -316,6 +316,7 @@ describe("moduleCsv with blends (ADR 0042)", () => {
         key: "blend.total_ad_spend",
         id: "5d7f6c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f",
         label: "Total ad spend",
+        unit: "currency",
         direction: "neutral",
         definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
         template_key: "total-ad-spend",

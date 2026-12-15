@@ -97,6 +97,7 @@ export {
   brandCustomMetrics,
   builtMetricKey,
   checkBlendDefinition,
+  sumOrRatioUnit,
   checkCustomMetric,
   queryCustomMetrics,
   type CustomMetricResult,

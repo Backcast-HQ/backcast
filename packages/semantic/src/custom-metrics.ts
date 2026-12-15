@@ -337,14 +337,28 @@ async function referencesProblem(
  */
 export async function checkBlendDefinition(
   definition: BlendDefinition,
-  opts: { template: boolean; tx: ScopedTx; brandId: string | null; key: string },
-): Promise<string | null> {
-  if (definition.kind !== "calculated") return checkBlend(definition, opts);
+  opts: {
+    template: boolean;
+    tx: ScopedTx;
+    brandId: string | null;
+    key: string;
+    unit?: MetricUnit | undefined;
+  },
+): Promise<string | { unit: MetricUnit }> {
+  if (definition.kind !== "calculated") {
+    const problem = checkBlend(definition, opts);
+    if (problem) return problem;
+    const unit = sumOrRatioUnit(definition);
+    if (definition.kind === "sum" && opts.unit !== undefined && opts.unit !== unit) {
+      return `This adds up ${unit}, so its unit is ${unit}`;
+    }
+    return { unit: definition.kind === "ratio" ? (opts.unit ?? unit) : unit };
+  }
   const defs = await definitions(opts.tx, opts.brandId);
   const root = definition.definition;
   const shaped = shapeOf(defs, root, `${BLEND_KEY_PREFIX}${opts.key}`);
   if ("problem" in shaped) return shaped.problem;
-  const { sources } = shaped.shape;
+  const { sources, unit: adds } = shaped.shape;
   if (sources.length < 2) {
     return `This reads only ${sources[0] ?? "numbers"}, so it's a custom metric of that source, not a blend`;
   }
@@ -352,7 +366,36 @@ export async function checkBlendDefinition(
   if (twice) {
     return `${twice} is read under two different filters: build one of them as its own custom metric, so each part is one metric`;
   }
-  return referencesProblem(opts.tx, defs, opts.brandId, root, sources);
+  // As a custom metric's: a sum, a difference or a filter is what it adds up; the rest the team's.
+  const chosen = root.kind === "calculated" && (root.op === "multiply" || root.op === "divide");
+  let unit: MetricUnit | undefined = opts.unit;
+  if (!chosen && adds !== null) {
+    if (unit !== undefined && unit !== adds) return `This adds up ${adds}, so its unit is ${adds}`;
+    unit = adds;
+  }
+  // Times or divided by a number keeps what it is, unless the team chose otherwise.
+  unit ??= adds ?? undefined;
+  if (unit === undefined)
+    return "Choose what its value is in: a count, an amount, a percent, a ratio or a duration";
+  const problem = await referencesProblem(opts.tx, defs, opts.brandId, root, sources);
+  return problem ?? { unit };
+}
+
+/**
+ * A sum or ratio blend's unit, as migration 0088 filled in the ones saved before blends had one:
+ * a sum's parts' unit; a ratio times 100 a percent; an amount over anything else (spend over
+ * orders) an amount; any other ratio (revenue over spend) a plain ratio.
+ */
+export function sumOrRatioUnit(def: Exclude<BlendDefinition, { kind: "calculated" }>): MetricUnit {
+  const unitOf = (part: string | undefined) => {
+    const parsed = parseSourcedKey(part ?? "");
+    return (parsed && metricDefinition(parsed.metric)?.unit) ?? "count";
+  };
+  if (def.kind === "sum") return unitOf(def.parts[0]);
+  if (def.multiplier === 100) return "percent";
+  return unitOf(def.numerator[0]) === "currency" && unitOf(def.denominator[0]) !== "currency"
+    ? "currency"
+    : "ratio";
 }
 
 /**
