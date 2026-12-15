@@ -10,10 +10,11 @@ import {
   blendParts,
   createLogger,
   sourcedMetricsEnabled,
+  isBlendKey,
   type BlendDefinition,
   type BlendInput,
   type OfferPrevious,
-  type SourceMigrationSummary,
+  type TargetChangeDetail,
 } from "@backcast/core";
 import {
   getPublishedReport,
@@ -25,6 +26,8 @@ import {
   offerBlend,
   recordSourceMigration,
   rewriteReport,
+  listTargetChanges,
+  recordTargetChange,
   sourceMigrationOf,
   tryLockSourceMigration,
   type ScopedTx,
@@ -49,9 +52,11 @@ import {
   isRate,
   isRevenueMetric,
   metricSources,
+  parseSourcedKey,
   queryMetrics,
   type RevenueScope,
 } from "@backcast/semantic";
+import { linkProviders, listTargets, pointTargetsAt, type TargetSummary } from "@backcast/goals";
 import { untouchedDashboard } from "./dashboard.ts";
 import { addDays, todayIn } from "./overview.ts";
 
@@ -228,7 +233,7 @@ export async function planMetrics(
   brand: { workspaceId: string; id: string; reportingTimeZone: string },
   wanted: readonly Wanted[],
   now: Date,
-): Promise<{ resolve: MetricResolver; offers: string[]; dropped: string[] }> {
+): Promise<Plan> {
   const facts = await brandFacts(tx, brand.id);
   const open = new Set<string>();
   const dropped = new Set<string>();
@@ -258,7 +263,21 @@ export async function planMetrics(
     const { keys, plan } = readsFor(facts, { metric, scope });
     return plan && open.has(plan.blend.key) ? { keys, offer: { blend: plan.blend.key } } : { keys };
   };
-  return { resolve, offers: [...open].sort(), dropped: [...dropped].sort() };
+  return {
+    resolve,
+    providers: facts.providers,
+    offers: [...open].sort(),
+    dropped: [...dropped].sort(),
+  };
+}
+
+/** What every bare metric becomes for a brand, with the offers the job made. */
+export interface Plan {
+  resolve: MetricResolver;
+  /** The providers the brand has in reports. */
+  providers: ReadonlySet<string>;
+  offers: string[];
+  dropped: string[];
 }
 
 /** Every bare metric the brand's reports read: drafts and published versions. */
@@ -279,12 +298,11 @@ async function wantedByReports(tx: ScopedTx, brandId: string): Promise<Wanted[]>
  * sources has no bare key left, so nothing changes. A report that can't be rewritten (one this
  * release can't read) is left as it was, and logged.
  */
-export async function migrateBrandReports(
+async function migrateBrandReports(
   tx: ScopedTx,
-  brand: { workspaceId: string; id: string; reportingTimeZone: string },
-  now: Date,
-): Promise<Pick<SourceMigrationSummary, "reports" | "offers" | "dropped">> {
-  const plan = await planMetrics(tx, brand, await wantedByReports(tx, brand.id), now);
+  brand: { id: string },
+  plan: Plan,
+): Promise<number> {
   const dashboard = await untouchedDashboard(tx, brand.id);
   let rewritten = 0;
   for (const r of await listReports(tx, brand.id)) {
@@ -304,7 +322,79 @@ export async function migrateBrandReports(
       });
     }
   }
-  return { reports: rewritten, offers: plan.offers, dropped: plan.dropped };
+  return rewritten;
+}
+
+/** A target on a bare key that reads the whole brand: the job works out what it reads now. */
+const readsBrand = (t: TargetSummary) =>
+  !isBlendKey(t.metricKey) &&
+  !parseSourcedKey(t.metricKey) &&
+  t.engagementId !== null &&
+  t.reads !== "efforts";
+
+/** The source each key reads (after `@`), or the blend's key. */
+const sourcesOf = (keys: readonly string[]) => [
+  ...new Set(keys.map((k) => parseSourcedKey(k)?.source ?? k)),
+];
+
+/**
+ * Moves one brand's targets on bare keys to sources, as Backcast, each change in the target's
+ * log (ADR 0042, Migration). One that read one source is rewritten to it; one that added several
+ * stays, unmeasured (`source_required`) until the team accepts the blend offered for it, which
+ * then points it at the blend, or sets one on a source. A target on an effort, or on an
+ * engagement's efforts, reads the efforts' links: one platform is rewritten to it, several are
+ * the effort's own blend (settled answer 4) and keep their key. Returns how many it rewrote and
+ * left waiting.
+ */
+async function migrateBrandTargets(
+  tx: ScopedTx,
+  brandId: string,
+  targets: readonly TargetSummary[],
+  plan: Plan,
+): Promise<{ targets: number; waiting: number }> {
+  let rewritten = 0;
+  let waiting = 0;
+  // A note already the target's latest isn't written again, so a second run adds nothing.
+  const logs = await listTargetChanges(tx, brandId);
+  const note = async (targetId: string, detail: TargetChangeDetail) => {
+    const last = logs.get(targetId)?.at(-1)?.detail;
+    if (JSON.stringify(last) === JSON.stringify(detail)) return;
+    await recordTargetChange(tx, { targetId, detail, by: null });
+  };
+  for (const t of targets) {
+    if (isBlendKey(t.metricKey) || parseSourcedKey(t.metricKey)) continue;
+    const metric = t.metricKey;
+    const scope: Scope = t.revenueScope ?? "whole_store";
+    const point = async (key: string) => {
+      const moved = await pointTargetsAt(tx, brandId, [t.id], key, null);
+      rewritten += moved.length;
+    };
+    if (readsBrand(t)) {
+      const { keys, offer } = plan.resolve(metric, scope);
+      // A blend stands in only for the whole store's net sales, as the templates read them.
+      const gross = t.revenueBasis === "gross" && keys.some(isBlendKey);
+      if (keys.length === 1 && !offer && !gross) {
+        await point(keys[0] as string);
+      } else if (keys.length > 1 || offer) {
+        waiting += 1;
+        const sources = sourcesOf(keys);
+        await note(t.id, { action: "waiting", metric, sources, offer: offer?.blend ?? null });
+      }
+      continue;
+    }
+    if (isCustomMetricKey(metric)) continue;
+    const of =
+      t.effortId !== null ? { effortId: t.effortId } : { engagementId: t.engagementId ?? "" };
+    const links = new Set(await linkProviders(tx, brandId, of));
+    const reads = bareKeyReads(metric, links, scope);
+    const has = metricSources(metric) ?? [];
+    if (reads.length === 1 && has.includes(reads[0] as string)) {
+      await point(`${metric}@${reads[0]}`);
+    } else if (reads.length > 1) {
+      await note(t.id, { action: "effort", metric, sources: reads });
+    }
+  }
+  return { targets: rewritten, waiting };
 }
 
 /**
@@ -318,8 +408,23 @@ export async function migrateBrand(
 ): Promise<boolean> {
   if (!(await tryLockSourceMigration(tx, brand.id))) return false;
   if (await sourceMigrationOf(tx, brand.id)) return false;
-  const reports = await migrateBrandReports(tx, brand, now);
-  return recordSourceMigration(tx, brand.id, { ...reports, targets: 0, waiting: 0 });
+  const today = todayIn(brand.reportingTimeZone, now);
+  const targets = await listTargets(tx, brand.id, { reader: "internal", day: today });
+  const wanted = new Map<string, Wanted>();
+  for (const w of await wantedByReports(tx, brand.id)) wanted.set(`${w.scope} ${w.metric}`, w);
+  for (const t of targets.filter(readsBrand)) {
+    const w = { metric: t.metricKey, scope: t.revenueScope ?? "whole_store" } as const;
+    wanted.set(`${w.scope} ${w.metric}`, w);
+  }
+  const plan = await planMetrics(tx, brand, [...wanted.values()], now);
+  const reports = await migrateBrandReports(tx, brand, plan);
+  const moved = await migrateBrandTargets(tx, brand.id, targets, plan);
+  return recordSourceMigration(tx, brand.id, {
+    reports,
+    ...moved,
+    offers: plan.offers,
+    dropped: plan.dropped,
+  });
 }
 
 /**

@@ -672,3 +672,20 @@ Step 9 (the migration job and the switch) settled these:
 47. **The Dashboard.** One nobody edited (item 25's test) is reset to the starter for the brand's
     sources and blends, as Backcast, rather than waiting for the Overview's next visit, so a share
     link of it moves too.
+48. **Targets.** In the same run and the same plan as the reports. A target on the whole brand
+    reads what its bare key read under its revenue scope: one source is rewritten to it through
+    `pointTargetsAt`, logged as Backcast's (`source`); several stay, unmeasured with
+    `source_required`, logged as `waiting` with the offer made for them, cost per lead and cost per
+    new customer included (item 46). A blend stands in for a target only on net sales, as the
+    templates read them. A target whose engagement already has one on the new key for its period
+    stays as it was (item 32's rule). A note already a target's latest isn't written again, so a
+    second run adds nothing.
+49. **Accepting any offer.** Accepting points the waiting targets at the blend for any offer the
+    migration made, by what it `replaces` (the metric and its revenue scope), not only a
+    template's `standsFor`.
+50. **Effort targets: rewritten, not measured.** A target on an effort, or on an engagement's
+    efforts, reads the efforts' links (`linkProviders`): links all on one platform are rewritten to
+    it; links on several are the effort's own blend (settled answer 4), logged as `effort`, and the
+    target keeps its bare key, which for an effort means "this effort's campaigns, by source". They
+    stay unmeasured (`efforts`) as before ADR 0042 (item 31): reading effort links in the semantic
+    layer is its own change, not this migration's, so the effort's blend has no parts to show yet.
