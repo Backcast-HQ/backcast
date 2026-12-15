@@ -99,6 +99,16 @@ export {
   type SetLeadActionsResult,
 } from "./lead-actions.ts";
 export {
+  listFieldPicks,
+  markFieldPicksLive,
+  recordPickCatalog,
+  removeFieldPick,
+  saveFieldPick,
+  setFieldPickPaused,
+  type FieldPick,
+  type NewFieldPick,
+} from "./field-picks.ts";
+export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,
