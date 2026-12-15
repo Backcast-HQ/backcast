@@ -8,7 +8,22 @@ import {
   entryProblems,
   previewImport,
   tableRows,
+  unnamedCsv,
+  unnamedShare,
 } from "../lib/lookups.ts";
+
+describe("values without a name", () => {
+  it("says the share unnamed, rounded, and nothing when there's no total", () => {
+    expect(unnamedShare({ total: "200", unnamedTotal: "25" })).toBe("13%");
+    expect(unnamedShare({ total: "1000", unnamedTotal: "1" })).toBe("under 1%");
+    expect(unnamedShare({ total: "0", unnamedTotal: "0" })).toBeNull();
+  });
+
+  it("downloads them with blank names, to fill in and import", () => {
+    const csv = unnamedCsv([{ value: "frm_8812" }, { value: "=x" }], "Event");
+    expect(csv).toBe("Event,Name\r\nfrm_8812,\r\n'=x,\r\n");
+  });
+});
 
 const current = [
   { key: "frm_1", value: "Contact" },

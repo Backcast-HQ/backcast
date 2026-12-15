@@ -70,5 +70,22 @@ for (const theme of ["light", "dark"] as const) {
     await saved.scrollIntoViewIfNeeded();
     await expectAccessible(page);
     await screenshot(page, info, `lookups-card-${theme}`, { fullPage: false });
+
+    // The values the demo's GA4 property reported with no name, biggest first; name one in place.
+    await saved.getByText("Values without a name").click();
+    const unnamed = saved.getByRole("region", { name: "Values without a name" });
+    await expect(
+      saved.getByText(/in the last 90 days is under a value with no name/),
+    ).toBeVisible();
+    await expect(unnamed.getByRole("rowheader", { name: "page_view" })).toHaveCount(0);
+    const first = unnamed.getByRole("rowheader").first();
+    const value = (await first.textContent()) ?? "";
+    await unnamed.getByLabel(`Name for ${value}`).locator("visible=true").fill("Named in place");
+    await unnamed.getByRole("button", { name: "Add" }).locator("visible=true").first().click();
+    await expect(unnamed.getByText("In the list").locator("visible=true")).toBeVisible();
+    await expect(saved.getByText("Unsaved changes", { exact: false })).toBeVisible();
+    await unnamed.scrollIntoViewIfNeeded();
+    await expectAccessible(page);
+    await screenshot(page, info, `lookups-unnamed-${theme}`, { fullPage: false });
   });
 }

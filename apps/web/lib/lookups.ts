@@ -19,6 +19,39 @@ function csvCell(value: string): string {
 }
 const csvLine = (cells: readonly string[]) => cells.map(csvCell).join(",");
 
+/** The days the list of values without a name reads, ending yesterday in the brand's zone. */
+export const UNNAMED_DAYS = 90;
+
+/** A lookup's values without a name, as the card shows them (`unnamedLookupValues`). */
+export interface UnnamedView {
+  metric: string;
+  metricLabel: string;
+  unit: "count" | "currency" | "percent" | "ratio" | "seconds";
+  total: string;
+  unnamedTotal: string;
+  unnamedCount: number;
+  values: { value: string; total: string; days: number }[];
+}
+
+/**
+ * The share unnamed in words: "12% of Spend over the last 90 days has no name." Null when the
+ * input's total is zero, so there's no share.
+ */
+export function unnamedShare(view: Pick<UnnamedView, "total" | "unnamedTotal">): string | null {
+  const total = Number(view.total);
+  if (!(total > 0)) return null;
+  const share = (Number(view.unnamedTotal) / total) * 100;
+  const shown = share > 0 && share < 1 ? "under 1" : String(Math.round(share));
+  return `${shown}%`;
+}
+
+/** The values without a name as a CSV file to fill in offline and import: names left blank. */
+export function unnamedCsv(values: readonly { value: string }[], dimensionLabel: string): string {
+  return [csvLine([dimensionLabel, "Name"]), ...values.map((v) => csvLine([v.value, ""]))]
+    .map((l) => `${l}\r\n`)
+    .join("");
+}
+
 /** The largest pasted or imported file, in bytes. */
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 

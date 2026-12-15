@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Badge, Button, Card, cn, Icon, Input, useToast } from "@backcast/ui";
-import type { LookupEntry, LookupFallback } from "@backcast/core/lookups";
+import { matchKey, type LookupEntry, type LookupFallback } from "@backcast/core/lookups";
 import { useId, useRef, useState, useTransition } from "react";
 import {
   archiveLookup,
@@ -21,6 +21,7 @@ import {
   type LookupView,
 } from "../../lib/lookups.ts";
 import { FallbackPicker } from "./lookup-fallback.tsx";
+import { LookupUnnamed } from "./lookup-unnamed.tsx";
 
 /** Rows shown at a time; "Show more" adds as many again. */
 const PAGE = 100;
@@ -41,10 +42,15 @@ export function LookupCard({
   lookup,
   editable,
   target,
+  currency,
+  locale,
 }: {
   lookup: LookupView;
   editable: boolean;
   target: { slug: string; brandId: string };
+  /** For the values without a name: the brand's currency and the reader's language. */
+  currency: string;
+  locale: string | undefined;
 }) {
   const id = useId();
   const toast = useToast();
@@ -358,6 +364,21 @@ export function LookupCard({
           </Button>
         ) : null}
       </div>
+
+      <LookupUnnamed
+        lookupId={lookup.id}
+        lookupKey={lookup.key}
+        dimensionLabel={lookup.dimensionLabel}
+        editing={editing}
+        currency={currency}
+        locale={locale}
+        target={target}
+        inDraft={new Set(rows.map((r) => matchKey(r.key)))}
+        onName={(value, name) => {
+          // Naming a value adds it to the draft, to be saved with the rest.
+          setRows((rs) => [...rs, { key: value, value: name, rid: next.current++ }]);
+        }}
+      />
 
       {editing ? (
         <ImportPanel

@@ -515,3 +515,19 @@ Step 5 (lookups on the Fields page) settled these:
     files do, and an import takes the apostrophe off again, so a list goes out and back unchanged.
 29. **A draft is one argument.** The action guard refuses an array, so the label, fallback,
     entries and whether it was imported go to `saveLookup` as one plain object.
+
+Step 6 (values without a name) settled these:
+
+30. **The helper** is `unnamedValues` in `packages/semantic/src/ranking.ts`: the dimension's
+    ranking input (`rankingInput`) on the lookup's own connections, grouped by the dimension, over
+    the last 90 complete days, through `queryMetrics`. Email dimensions rank by recipients, then
+    clicks (a family the preview didn't need). A second query by day, filtered to the values
+    listed, counts the days each had any of the input.
+31. **The share unnamed** is the unnamed values' total over the total of every value, "(not set)"
+    included, since a row with no value has no name either. A value that matches an entry
+    ignoring case and spaces is named.
+32. **Read when opened.** The list is read by a server action when its disclosure opens, not with
+    the page, so a page of 50 lookups doesn't run 100 queries. It only reads, so it joins the
+    operate-as read list beside `previewDimension`.
+33. **Naming in place** adds the value to the draft with its name; the draft is saved as any
+    other edit, so the change log says "edited", not "imported".

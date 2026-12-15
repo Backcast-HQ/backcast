@@ -16,9 +16,12 @@ export { compileLookup, isOfSource, lookupSourcesOf, type LookupSpec } from "./l
 export {
   brandDimensions,
   MAX_RANKED,
+  MAX_UNNAMED_LISTED,
   rankedValues,
   rankingInput,
+  unnamedValues,
   type RankedValues,
+  type UnnamedValues,
 } from "./ranking.ts";
 export {
   campaignTotals,

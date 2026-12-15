@@ -390,8 +390,13 @@ problems marked by `entryProblems`, and **Paste or import a list** (`previewImpo
 header skipped, merge or replace, a preview before it touches the draft; 2 MB at most).
 **Download CSV** (`entriesCsv`) guards a cell a spreadsheet would run. The actions
 (`lookup-actions.ts`) check the flag, the role and the brand in the transaction; an operate-as
-session may make and edit, not delete. `e2e/lookups.spec.ts` makes one per project and theme:
-`docs/screenshots/lookups-{new,card}-*`.
+session may make and edit, not delete. **Values without a name** (`lookup-unnamed.tsx`) is a `<details>` that, when opened, runs the
+`unnamedLookupValues` action (a read, so an operate-as session may run it): `unnamedValues` in
+`@backcast/semantic` over the last 90 complete days, a table of value, measure and days seen, the
+share unnamed above it, and a name box per value (beside it from `sm`, under it on a phone) that
+adds the value to the draft. **Download unnamed** (`unnamedCsv`) leaves the names blank.
+`e2e/lookups.spec.ts` makes one per project and theme:
+`docs/screenshots/lookups-{new,card,unnamed}-*`.
 
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
