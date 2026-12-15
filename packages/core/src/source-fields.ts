@@ -9,6 +9,9 @@ import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
  */
 export const PICKS_CONFIG_KEY = "picks";
 
+/** The stream picked fields sync under: the connector SDK's `PICKED_STREAM`, named here too. */
+export const PICKED_FIELDS_STREAM = "picked_fields";
+
 /** A pick's status on the Fields page (Decision 11). Every status but `paused` lands. */
 export const PICK_STATUSES = ["backfilling", "live", "paused", "missing"] as const;
 export type PickStatus = (typeof PICK_STATUSES)[number];

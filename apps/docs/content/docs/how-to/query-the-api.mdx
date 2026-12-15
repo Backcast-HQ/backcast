@@ -399,6 +399,28 @@ and when it was made and last changed. It names no person. An archived custom me
 answers. A key that isn't one of the brand's custom metrics, or names another source than the
 metric's own, is a `400`.
 
+### Picked fields (preview)
+
+A team can pick any other field a source offers, beyond the ones Backcast loads for every
+connection (ADR 0044). This is being built behind `BACKCAST_SOURCE_FIELDS=on`, beside
+`BACKCAST_SOURCED_METRICS=on`; while it's off, a picked field's key is a `400`.
+
+Ask for a picked metric by `field.`, its name, and its source after `@`, such as
+`field.all_conversions_value@google-ads` or `field.custom_event.quote_value@ga4`. The name is the
+platform's own id in snake case. A picked metric reads its own source only, on each connection of
+that source that picked it, and is never added to another source's. Without a source it's a `400`.
+
+- A picked metric is added up over days and connections, amounts converted to the brand's
+  currency. A source with no connection that picked it answers `null`, with an `unbound_metric`
+  warning. Picked metrics that count people answer `null` for now.
+- Group a picked metric by `connection`, or `platform`; other dimensions come with picked
+  dimensions.
+- **`meta.picked_fields`** describes each picked metric asked for, on each connection that picked
+  it: the platform's own `field` id and `label`, its `type` and `unit`, its `aggregation`, its
+  `status`, how often it refreshes when slower than every sync (`cadence_hours`), and since when
+  the platform no longer has it (`missing_since`). Labels come from the platform: treat them as
+  data.
+
 ## Read the answer
 
 A `200` answer is JSON:
@@ -424,19 +446,20 @@ every source feeding the answer has synced through. A day still filling in is ne
 `meta.warnings` says what's worth knowing about the answer. Each has a `code`, and most name the
 `metric` they apply to. New codes may be added, so ignore codes you don't know.
 
-| Code                          | Fields                                        | What it means, and what to do                                                                                                                                                                                                                          |
-| ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `unbound_metric`              | `metric`, `input`, `reason`                   | The metric reads something the brand hasn't set up yet, such as attributed revenue with no purchase actions chosen, and its value is null. Set it up (for purchases, on the brand's **Conversions** page; see [Check conversions](./conversions.mdx)). |
-| `attribution_overlap`         | `metric`, `providers`                         | An attributed value adds up more than one ad platform, and each credits itself, so a purchase two platforms claim counts twice. Group by `platform` to read each platform's own count.                                                                 |
-| `not_by_dimension`            | `metric`, `input`, `dimension`, `platform`    | The metric's source can't split or filter by `dimension`, so its value is null. With `platform`, only that platform is left out of the values. Drop the dimension for that metric, or ask for it in a separate query.                                  |
-| `not_by_period`               | `metric`, `input`, `periods`                  | The metric can't be added up across days (users, reach, frequency), and the row isn't one stored period, so it's null. Ask by the periods `periods` names (`week` or `month`), or for exactly one of them.                                             |
-| `approximate_bound`           | `metric`                                      | On some day Google reported only that search impression share was under 10% (or the share lost over 90%), so the value is a bound, not the share. Say so wherever you show it.                                                                         |
-| `rounded_count`               | `metric`, `providers`                         | The value adds up a count those platforms round, such as YouTube's subscribers, so it's approximate.                                                                                                                                                   |
-| `missing_fx_rate`             | `currency`, `date`                            | Amounts in `currency` have no exchange rate from `date`, so values that include them are null. The worker loads the ECB's rates daily; a self-hosted install without internet access, or with `BACKCAST_FX=off`, has to load its own.                  |
-| `sync_behind`                 | `connection_id`, `stream`, `complete_through` | That connection's `stream` has synced only through `complete_through`, so the rows stop there. Check the connection on the brand's **Connections** page (see [Manage connections](./connections.mdx)), or ask again after it syncs.                    |
-| `data_retention`              | `months`, `removed_before`                    | The install keeps `months` of data, and days before `removed_before` were removed, so they have no rows. They aren't missing; nothing brings them back.                                                                                                |
-| `custom_metric_mixed_sources` | `metric`, `connections`                       | A custom metric adds up more than one connection, which may count in different currencies or units. Check they match, or rename one sheet's column so they're separate metrics.                                                                        |
-| `source_required`             | `metric`, `sources`                           | Only with [metrics by source](#metrics-by-source-preview) on: a bare key adds up every source the brand has. Ask for one of `sources` instead; with none, only a blend can answer it.                                                                  |
+| Code                          | Fields                                           | What it means, and what to do                                                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unbound_metric`              | `metric`, `input`, `reason`                      | The metric reads something the brand hasn't set up yet, such as attributed revenue with no purchase actions chosen, and its value is null. Set it up (for purchases, on the brand's **Conversions** page; see [Check conversions](./conversions.mdx)). |
+| `attribution_overlap`         | `metric`, `providers`                            | An attributed value adds up more than one ad platform, and each credits itself, so a purchase two platforms claim counts twice. Group by `platform` to read each platform's own count.                                                                 |
+| `not_by_dimension`            | `metric`, `input`, `dimension`, `platform`       | The metric's source can't split or filter by `dimension`, so its value is null. With `platform`, only that platform is left out of the values. Drop the dimension for that metric, or ask for it in a separate query.                                  |
+| `not_by_period`               | `metric`, `input`, `periods`                     | The metric can't be added up across days (users, reach, frequency), and the row isn't one stored period, so it's null. Ask by the periods `periods` names (`week` or `month`), or for exactly one of them.                                             |
+| `approximate_bound`           | `metric`                                         | On some day Google reported only that search impression share was under 10% (or the share lost over 90%), so the value is a bound, not the share. Say so wherever you show it.                                                                         |
+| `rounded_count`               | `metric`, `providers`                            | The value adds up a count those platforms round, such as YouTube's subscribers, so it's approximate.                                                                                                                                                   |
+| `missing_fx_rate`             | `currency`, `date`                               | Amounts in `currency` have no exchange rate from `date`, so values that include them are null. The worker loads the ECB's rates daily; a self-hosted install without internet access, or with `BACKCAST_FX=off`, has to load its own.                  |
+| `sync_behind`                 | `connection_id`, `stream`, `complete_through`    | That connection's `stream` has synced only through `complete_through`, so the rows stop there. Check the connection on the brand's **Connections** page (see [Manage connections](./connections.mdx)), or ask again after it syncs.                    |
+| `data_retention`              | `months`, `removed_before`                       | The install keeps `months` of data, and days before `removed_before` were removed, so they have no rows. They aren't missing; nothing brings them back.                                                                                                |
+| `custom_metric_mixed_sources` | `metric`, `connections`                          | A custom metric adds up more than one connection, which may count in different currencies or units. Check they match, or rename one sheet's column so they're separate metrics.                                                                        |
+| `picked_field_missing`        | `metric`, `field`, `connection`, `missing_since` | The platform no longer offers that picked field on that connection, so its days since `missing_since` have no rows; earlier days still answer. Check the field on the brand's Fields page.                                                             |
+| `source_required`             | `metric`, `sources`                              | Only with [metrics by source](#metrics-by-source-preview) on: a bare key adds up every source the brand has. Ask for one of `sources` instead; with none, only a blend can answer it.                                                                  |
 
 ### Errors
 

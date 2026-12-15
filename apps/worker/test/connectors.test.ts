@@ -1,7 +1,7 @@
 // The registry runs every connector whose streams the warehouse can load, and the raw-only ones.
 import { createHmac } from "node:crypto";
-import { PICKS_CONFIG_KEY as CORE_PICKS_KEY } from "@backcast/core";
-import { PICKS_CONFIG_KEY } from "@backcast/connectors-sdk";
+import { PICKED_FIELDS_STREAM, PICKS_CONFIG_KEY as CORE_PICKS_KEY } from "@backcast/core";
+import { PICKED_STREAM, PICKS_CONFIG_KEY } from "@backcast/connectors-sdk";
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import { orderRowOf } from "@backcast/connector-shopify";
@@ -10,6 +10,7 @@ import { connectors } from "../src/connectors.ts";
 describe("the connector registry", () => {
   it("keeps picks under the config key the connectors read (ADR 0044)", () => {
     expect(CORE_PICKS_KEY).toBe(PICKS_CONFIG_KEY);
+    expect(PICKED_FIELDS_STREAM).toBe(PICKED_STREAM);
   });
 
   it("lists each mapped provider under its own id", () => {

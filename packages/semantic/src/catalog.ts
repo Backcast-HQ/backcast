@@ -550,10 +550,33 @@ export function isCustomMetricKey(key: string): boolean {
   return CUSTOM_KEY.test(key);
 }
 
+/**
+ * A picked field's metric (ADR 0044) as a query reads it, without its source: `field.` and the
+ * field's name in snake case, such as `field.all_conversions_value`. It's asked for as
+ * `field.<name>@<source>`, and each source's picks say what it is.
+ */
+export const PICKED_FIELD_PREFIX = "field.";
+const PICKED_KEY = /^field\.[a-z0-9_][a-z0-9_.]{0,63}$/;
+
+export function isPickedMetricKey(key: string): boolean {
+  return PICKED_KEY.test(key);
+}
+
 /** A catalog metric, or the definition of a custom one; undefined for anything else. */
 export function metricDefinition(key: string): MetricDefinition | undefined {
   const metric = getMetric(key);
   if (metric) return metric;
+  if (isPickedMetricKey(key)) {
+    // A sum over days and connections of its one source; its unit is the pick's (`meta.picked_fields`).
+    return {
+      key,
+      label: key.slice(PICKED_FIELD_PREFIX.length),
+      unit: "count",
+      direction: "neutral",
+      aggregation: "sum",
+      additive: true,
+    };
+  }
   if (!isCustomMetricKey(key)) return undefined;
   return {
     key,
