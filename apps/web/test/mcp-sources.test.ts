@@ -289,6 +289,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
           checkCustomMetric,
         ),
       );
+      vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
       const before = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
       if (!before.ok) throw new Error(before.error.error.message);
       expect(before.result.team_metrics).toBeUndefined();

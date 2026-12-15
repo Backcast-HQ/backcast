@@ -301,8 +301,9 @@ custom metric reads a blend, its card says which, and it can only be archived.
 
 ## Custom metrics (preview)
 
-Custom metrics show only on an install started with `BACKCAST_CUSTOM_METRICS=on` and
-`BACKCAST_SOURCED_METRICS=on`. With them on, the **Custom metrics** section of **Fields** lists the
+Custom metrics are part of metrics by source, so they show only on an install started with
+`BACKCAST_SOURCED_METRICS=on` (an install can turn custom metrics off on their own with
+`BACKCAST_CUSTOM_METRICS=off`). With them on, the **Custom metrics** section of **Fields** lists the
 brand's own metrics, and the query API answers them (see
 [Custom metrics](./query-the-api.mdx#custom-metrics-preview)).
 
