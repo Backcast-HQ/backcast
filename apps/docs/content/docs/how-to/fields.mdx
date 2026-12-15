@@ -292,8 +292,34 @@ whatever reads it keeps working; **Restore** brings it back. To ask for a blend 
 ### Delete a blend
 
 A blend nothing reads can be deleted: open **Delete blend** at the bottom of its card and confirm.
-Its change log goes with it. While a report, a saved or published version of one, or a target
-reads a blend, its card says which, and it can only be archived.
+Its change log goes with it. While a report, a saved or published version of one, a target or a
+custom metric reads a blend, its card says which, and it can only be archived.
+
+## Custom metrics (coming)
+
+Custom metrics are being built behind a flag, `BACKCAST_CUSTOM_METRICS`, and aren't on the Fields
+page yet. This section says what they'll be, so you can plan around them.
+
+A **custom metric** is your team's own metric, built from any metric Backcast has: a source's own
+metric (Sessions · GA4, CTR · Google Ads), a sheet's column, a blend, or another custom metric,
+which may itself be built from custom metrics, to any depth. You build one in two ways:
+
+- **Filter a metric:** count only the rows where conditions hold on that source's own dimensions,
+  with the same conditions as a field's rules, such as "Key events where the event name is
+  purchase".
+- **Calculate:** one metric plus, minus, times or divided by another, or times or divided by a
+  number, such as purchases divided by sessions, times 100.
+
+There's no formula to type: every custom metric is steps you can read. Each side is added up over
+the period first, then the calculation is done, so a rate is always a ratio of totals, never an
+average of daily rates.
+
+A custom metric reads one source and is asked for as `metric.<key>@<source>`, such as
+`metric.purchases@ga4`. Its key and source can't change once it's saved. One that reads two
+sources is a [blend](#blends-preview), because adding sources is always your team's choice.
+
+A custom metric that a report, a target, another custom metric or a blend reads can't be deleted,
+only archived. An archived one leaves the pickers and keeps answering whatever reads it.
 
 ## Lead events
 

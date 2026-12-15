@@ -96,7 +96,17 @@ export {
   type RetentionSettings,
 } from "./retention.ts";
 export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
-export { BLEND_KEY_PREFIX, BlendMetricKey, isBlendKey } from "./metric-key.ts";
+export {
+  BLEND_KEY_PREFIX,
+  BlendMetricKey,
+  CUSTOM_METRIC_KEY_PREFIX,
+  customMetricQueryKey,
+  CustomMetricQueryKey,
+  isBlendKey,
+  isCustomMetricQueryKey,
+  MetricSource,
+  parseCustomMetricQueryKey,
+} from "./metric-key.ts";
 export {
   LOOKUP_TABLES_SETTING,
   lookupTablesEnabled,
@@ -140,6 +150,32 @@ export {
   type BlendOfferOrigin,
   type BlendOfferStatus,
 } from "./blends.ts";
+export {
+  CALCULATIONS,
+  CUSTOM_METRIC_CHANGE_ACTIONS,
+  CUSTOM_METRIC_UNITS,
+  CustomMetric,
+  CustomMetricChange,
+  CustomMetricChangeDetail,
+  CustomMetricDefinition,
+  CustomMetricEdit,
+  CustomMetricEditDetail,
+  CustomMetricInput,
+  CustomMetricKey,
+  CustomMetricUnit,
+  diffCustomMetric,
+  MAX_FILTER_SOURCES,
+  MAX_METRIC_NODES,
+  MAX_NUMBER,
+  MetricNode,
+  metricNodes,
+  MetricRef,
+  metricRefs,
+  sameTree,
+  SourceConditions,
+  type Calculation,
+  type CustomMetricChangeAction,
+} from "./custom-metrics.ts";
 export {
   diffEntries,
   LOOKUP_CHANGE_ACTIONS,

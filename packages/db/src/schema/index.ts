@@ -22,6 +22,7 @@ import { customDimensions } from "./fields.ts";
 import { blendChanges, blendOffers, blends } from "./blends.ts";
 import { lookupChanges, lookupEntries, lookupTables } from "./lookups.ts";
 import { connectionFieldPicks, pickedDaily, pickedRecordFields } from "./field-picks.ts";
+import { customMetricChanges, customMetrics } from "./custom-metrics.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
 import { hiddenConnectors } from "./hidden-connectors.ts";
@@ -101,6 +102,7 @@ export * from "./fields.ts";
 export * from "./blends.ts";
 export * from "./lookups.ts";
 export * from "./field-picks.ts";
+export * from "./custom-metrics.ts";
 export * from "./source-migrations.ts";
 export * from "./connection-alerts.ts";
 export * from "./goals.ts";
@@ -226,6 +228,8 @@ export const allTables = {
   connectionFieldPicks,
   pickedDaily,
   pickedRecordFields,
+  customMetrics,
+  customMetricChanges,
   sourceMigrations,
   connectionAlerts,
   connectionAlertEmails,

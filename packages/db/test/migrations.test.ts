@@ -1694,6 +1694,110 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0086 adds custom metrics and their change log behind RLS, gone with their brand, and its down drops them", async () => {
+    const tables = ["public.custom_metric_changes", "public.custom_metrics"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0086");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0086_custom_metrics");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000861";
+    const brand = "00000000-0000-4000-8000-000000000862";
+    const user = "00000000-0000-4000-8000-000000000863";
+    const metric = "00000000-0000-4000-8000-000000000864";
+    const definition = JSON.stringify({
+      kind: "calculated",
+      op: "divide",
+      left: { kind: "metric", key: "key_events@ga4" },
+      right: { kind: "metric", key: "sessions@ga4" },
+    });
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0086')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'metric-0086@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    await c.query(
+      `insert into custom_metrics
+         (workspace_id, id, brand_id, key, source, label, unit, direction, definition, created_by)
+       values ($1, $2, $3, 'conversion_rate', 'ga4', 'Conversion rate', 'percent', 'up', $4, $5)`,
+      [ws, metric, brand, definition, user],
+    );
+    // One per key per brand, whatever the source; the key, source, label, unit and direction keep
+    // their grammar, and a definition is an object.
+    for (const [key, source, label, unit, direction, def] of [
+      ["conversion_rate", "meta-ads", "C", "percent", "up", definition],
+      ["Rate", "ga4", "C", "percent", "up", definition],
+      ["other", "GA4", "C", "percent", "up", definition],
+      ["other", "ga4-", "C", "percent", "up", definition],
+      ["other", "ga4", " C", "percent", "up", definition],
+      ["other", "ga4", "C", "money", "up", definition],
+      ["other", "ga4", "C", "percent", "sideways", definition],
+      ["other", "ga4", "C", "percent", "up", "[]"],
+    ]) {
+      await expect(
+        c.query(
+          `insert into custom_metrics
+             (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+           values ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8)`,
+          [ws, brand, key, source, label, unit, direction, def],
+        ),
+      ).rejects.toThrow();
+    }
+    // A sheet's source is its connection's id; a template has no brand, one per key.
+    await c.query(
+      `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+       values ($1, gen_random_uuid(), $2, 'calls_doubled', $3, 'Calls', 'count', 'up', $4)`,
+      [ws, brand, "6f1c2b4e-1d2a-4f3b-9c8d-0a1b2c3d4e5f", definition],
+    );
+    const template = `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+       values ($1, gen_random_uuid(), null, 'conversion_rate', 'ga4', 'C', 'percent', 'up', $2)`;
+    await c.query(template, [ws, definition]);
+    await expect(c.query(template, [ws, definition])).rejects.toThrow();
+    // A change's detail names its own action.
+    await c.query(
+      `insert into custom_metric_changes (workspace_id, id, custom_metric_id, action, detail, changed_by)
+       values ($1, gen_random_uuid(), $2, 'archived', '{"action":"archived"}', $3)`,
+      [ws, metric, user],
+    );
+    await expect(
+      c.query(
+        `insert into custom_metric_changes (workspace_id, id, custom_metric_id, action, detail)
+         values ($1, gen_random_uuid(), $2, 'restored', '{"action":"archived"}')`,
+        [ws, metric],
+      ),
+    ).rejects.toThrow();
+    // A member leaving keeps what they made, unattributed.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: by } = await c.query(
+      `select m.created_by, ch.changed_by from custom_metrics m, custom_metric_changes ch
+        where m.id = $1 and ch.custom_metric_id = m.id`,
+      [metric],
+    );
+    expect(by).toEqual([{ created_by: null, changed_by: null }]);
+    // Everything of the brand goes with it; the template stays with its workspace.
+    await c.query("delete from brands where id = $1", [brand]);
+    expect((await c.query("select key from custom_metrics")).rows).toEqual([
+      { key: "conversion_rate" },
+    ]);
+    expect((await c.query("select 1 from custom_metric_changes")).rows).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    for (const t of tables) expect((await c.query(`select 1 from ${t}`)).rows, t).toEqual([]);
+    await c.query("delete from users where id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0085 adds lookup tables, their entries and change log behind RLS, gone with their brand, and its down drops them", async () => {
     const tables = ["public.lookup_changes", "public.lookup_entries", "public.lookup_tables"];
     const before = loadMigrations()

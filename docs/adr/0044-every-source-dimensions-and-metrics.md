@@ -576,6 +576,9 @@ questions made:
 
 ## Amended at build
 
+Stack A (source fields) and Stack B (custom metrics) are built in parallel, so Stack B's items are
+numbered B1, B2 and on, apart from Stack A's.
+
 Stack A, step 1 (the connector SDK) settled these:
 
 1. **Each pick's state, and what a pick change resets.** The picked stream (`picked_fields`) keeps
@@ -628,8 +631,8 @@ Stack A, step 1 (the connector SDK) settled these:
 
 Stack A, step 2 (storage) settled these:
 
-10. **Migration 0087.** 0086 is taken by Stack B's `custom_metrics`, built in parallel, so source
-    fields are `0087_source_fields`.
+10. **Migration 0087.** 0086 is Stack B's `custom_metrics` (item B1), so source fields are
+    `0087_source_fields`.
 11. **A combination's key.** `connection_field_picks.key` is a one-field pick's Backcast key, and
     null for a combination, whose dimensions each keep their own key in `fields` (each field there
     carries its `key`). A check holds the two together.
@@ -649,3 +652,39 @@ Stack A, step 2 (storage) settled these:
     connection, `wh.picked_daily` a month at a time.
 15. **Where the config key lives.** `PICKS_CONFIG_KEY` is in `@backcast/core` as well as the SDK,
     so `@backcast/db` needn't depend on the SDK; a worker test holds them equal.
+
+Stack B step 1 (custom metrics in the database) settled these:
+
+B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
+them, with a `source` column: the one source the metric reads, so it's asked for as
+`metric.<key>@<source>`. Its key and source never change once it's made. An edit that would read
+another source is refused, since what reads the metric names it by its source: a metric of another
+source is a new metric.
+
+B2. **A definition is a tree of four kinds of node** (`MetricNode` in
+`packages/core/src/custom-metrics.ts`): a metric (any metric with its source, a picked field, a
+sheet's column, a blend, or another custom metric), a number, a calculation (add, subtract,
+multiply, divide, left and right) and a filter (what it holds, with conditions per source). A tree
+nests inline, and through other custom metrics to any depth. Its root calculates or filters, since
+a lone metric would only rename one. One definition holds at most 50 nodes, so a builder screen
+stays readable; depth through other custom metrics has no limit.
+
+B3. **A filter's conditions are per source**: for each source, ADR 0014's conditions and groups,
+all or any, the shape a field's rule has, so "for Meta data, …" is one entry and a filtered blend
+names each source's conditions. Step 2's check refuses a filter that leaves out a source it
+reads.
+
+B4. **Units** are the catalog's five (`count`, `currency`, `percent`, `ratio`, `seconds`), so a
+custom metric is formatted by the same code: the ADR's "amount" is `currency`, "number" is
+`ratio`, "duration" is `seconds`.
+
+B5. **One key namespace with blends.** A brand's custom metric and blend can't share a key, since
+the builder turns `metric.<key>@<source>` into `blend.<key>` when a second source joins.
+
+B6. **Archive before delete.** What reads a metric is found by its key in the brand's report drafts
+and every saved or published version, its targets, and the definitions of its custom metrics and
+blends, archived ones included, since they still answer (`readersOfMetric` in
+`packages/db/src/custom-metrics.ts`, generic over any metric key, so a picked field can use it
+too). A blend that a custom metric reads can't be deleted either. Reports and targets can't hold a
+`metric.` key until step 5 widens their checks; the search is by stored text, so it needs no change
+then.
