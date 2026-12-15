@@ -3,8 +3,7 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
-// Targets on one source or a team's blend (ADR 0042, step 7), behind BACKCAST_SOURCED_METRICS,
-// which the Playwright config turns on. Each Playwright project puts in an engagement over the
+// Targets on one source or a team's blend (ADR 0042, step 7). Each Playwright project puts in an engagement over the
 // demo's November and a blend of its own (keyed e2etarget_<project>_…, which the specs that clear
 // e2e_<project>_… never touch), with a target on Meta's spend,
 // one on the blend and one still on bare cost per lead, which divides Google's and Meta's spend by

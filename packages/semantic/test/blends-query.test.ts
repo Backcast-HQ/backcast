@@ -354,18 +354,13 @@ describe.runIf(adminUrl)("blends, queried", () => {
     ).rejects.toMatchObject({ reason: "not_found" });
   });
 
-  it("answers through runQuery with parts, meta.blends and meta.sources, behind the flag", async () => {
+  it("answers through runQuery with parts, meta.blends and meta.sources", async () => {
     const asked = request({ metrics: ["blend.blended_cpc"], compare: "previous_period" });
-    await expect(inA((tx) => runQuery(tx, asked, { now }))).rejects.toThrow(/aren't turned on/);
+    // A bare key beside it is refused: every key names its source or is a blend.
     await expect(
-      inA((tx) =>
-        runQuery(tx, request({ metrics: ["blend.blended_cpc", "spend"] }), {
-          now,
-          sourcedMetrics: true,
-        }),
-      ),
-    ).rejects.toThrow(/or as a blend/);
-    const answer = await inA((tx) => runQuery(tx, asked, { now, sourcedMetrics: true }));
+      inA((tx) => runQuery(tx, request({ metrics: ["blend.blended_cpc", "spend"] }), { now })),
+    ).rejects.toMatchObject({ reason: "source_required" });
+    const answer = await inA((tx) => runQuery(tx, asked, { now }));
     expect(answer.rows[0]?.values).toEqual({ "blend.blended_cpc": "2" });
     expect(answer.rows[0]?.parts?.["blend.blended_cpc"]?.["spend@meta-ads"]).toBe("80");
     // The days before have no rows: each part is no data, so the blend is too.

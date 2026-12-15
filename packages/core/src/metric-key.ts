@@ -4,7 +4,7 @@ import { z } from "zod";
 /**
  * A metric's key, by shape: a catalog key, or `custom.` and a sheet column's key (ADR 0015),
  * optionally with the one source it reads after `@` (ADR 0042): a provider (`spend@meta-ads`), or
- * for a custom metric its connection's id. Sourced keys are behind the `sourced_metrics` flag.
+ * for a custom metric its connection's id. The query API refuses a key without one.
  */
 export const MetricKey = z
   .string()

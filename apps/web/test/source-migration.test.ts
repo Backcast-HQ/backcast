@@ -41,7 +41,7 @@ import {
 } from "@backcast/goals";
 import { dashboardDefinition } from "@backcast/reporting";
 import { checkBlend } from "@backcast/semantic";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pointTargetsAtAcceptedBlend } from "../lib/blend-targets.ts";
 import { migrateAllBrands, migrateBrand, settleOfferedBlend } from "../lib/source-migration.ts";
 
@@ -126,7 +126,6 @@ describe.runIf(adminUrl)("the move to sources for saved reports", () => {
     }));
 
   beforeAll(async () => {
-    vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
     db = await migratedDatabase("backcast_web_source_migration");
     c = connect(db.appUrl, { max: 2 });
     const admin = new pg.Client({ connectionString: db.url });
@@ -283,7 +282,6 @@ describe.runIf(adminUrl)("the move to sources for saved reports", () => {
   }, 120_000);
 
   afterAll(async () => {
-    vi.unstubAllEnvs();
     await c?.close();
     await db?.drop();
   });

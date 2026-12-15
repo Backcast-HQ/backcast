@@ -1,12 +1,7 @@
 // How targets read (ADR 0011): the rule, the period and the value in words, and the form's checks.
 // Pure, so it's tested without a database. With sourced metrics on (ADR 0042), a target names its
 // one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
-import {
-  isBlendKey,
-  MetricKey,
-  sourcedMetricsEnabled,
-  type TargetChangeDetail,
-} from "@backcast/core";
+import { isBlendKey, MetricKey, type TargetChangeDetail } from "@backcast/core";
 import {
   TARGET_PERIODS,
   TARGET_READS,
@@ -130,13 +125,11 @@ export const targetValueField = z
   );
 
 /**
- * Whether a new target may name this key. With sourced metrics off, a catalog metric. With them
- * on (ADR 0042), a metric with its one source the catalog has (`spend@meta-ads`, a sheet's column
- * on its connection) or a blend (`blend.<key>`, which the caller checks is the brand's): never a
- * bare key, which adds every source the brand has.
+ * Whether a new target may name this key (ADR 0042): a metric with its one source the catalog has
+ * (`spend@meta-ads`, a sheet's column on its connection) or a blend (`blend.<key>`, which the
+ * caller checks is the brand's): never a bare key, which adds every source the brand has.
  */
-export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled()): boolean {
-  if (!sourced) return LISTED_METRICS.some((m) => m.key === key);
+export function targetKeyAllowed(key: string): boolean {
   if (isBlendKey(key)) return true;
   const parsed = parseSourcedKey(key);
   if (!parsed || !MetricKey.safeParse(key).success || sourcedKeyProblem(key) !== null) {

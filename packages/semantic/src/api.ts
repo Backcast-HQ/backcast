@@ -4,7 +4,6 @@
  */
 import {
   isBlendKey,
-  sourcedMetricsEnabled,
   type QueryBlend,
   type QueryRequest,
   type QueryResponse,
@@ -13,11 +12,11 @@ import {
 } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
-import { isCustomMetricKey } from "./catalog.ts";
+import { getMetric, isCustomMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import {
   QueryError,
-  queryMetrics as queryBareMetrics,
+  UUID,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
@@ -82,8 +81,6 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
-    /** Whether sourced metric keys are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
-    sourcedMetrics?: boolean;
     /**
      * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
      * one, or for a provider it doesn't know, the provider's key.
@@ -91,32 +88,33 @@ export async function runQuery(
     sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
-  // Sourced keys (ADR 0042), behind their flag: all of a request's keys or none, so a bare key's
-  // cross-source total never sits beside them.
-  // A blend (ADR 0042) reads sourced keys, so it counts as one.
-  const sourced = request.metrics.filter((k) => isSourcedKey(k) || isBlendKey(k));
-  const flagOn = opts.sourcedMetrics ?? sourcedMetricsEnabled();
-  if (sourced.length > 0) {
-    if (!flagOn) {
-      throw new QueryError(
-        `sourced metric keys (${sourced[0]}) aren't turned on: ask for bare keys`,
-      );
+  // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
+  // is a team's blend, which reads sourced keys. A bare key is refused, naming the sourced keys the
+  // brand has for it.
+  const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isBlendKey(k));
+  if (bare.length > 0) {
+    if (!UUID.test(request.brand_id)) {
+      throw new QueryError(`${request.brand_id} is not a brand id`);
     }
-    if (sourced.length < request.metrics.length) {
-      throw new QueryError(
-        "ask for every metric with its source (<metric>@<source>) or as a blend, or none so",
-      );
-    }
+    const unknown = bare.find((k) => !isCustomMetricKey(k) && getMetric(k) === undefined);
+    if (unknown !== undefined) throw new QueryError(`unknown metric ${unknown}`);
+    const sources = Object.fromEntries(await brandSourcedKeys(tx, request.brand_id, bare));
+    const words = bare.map((k) =>
+      (sources[k] ?? []).length > 0
+        ? `${k} as ${(sources[k] ?? []).join(" or ")}`
+        : `${k} only as a blend of your team's (it has no source of its own here)`,
+    );
+    throw new QueryError(
+      `Every metric names its one source (<metric>@<source>) or is a blend: ask for ${words.join("; ")}.`,
+      "source_required",
+      sources,
+    );
   }
   const queryMetrics: (
     tx: ScopedTx,
     q: MetricQuery,
   ) => Promise<MetricResult & { sources?: SourceRead[]; blends?: BlendedResult["blends"] }> =
-    request.metrics.some(isBlendKey)
-      ? queryBlendedMetrics
-      : sourced.length > 0
-        ? querySourcedMetrics
-        : queryBareMetrics;
+    request.metrics.some(isBlendKey) ? queryBlendedMetrics : querySourcedMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -177,11 +175,6 @@ export async function runQuery(
   if (main.blends) response.meta.blends = main.blends.map(wireBlend);
   if (main.sources) {
     response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
-  } else if (flagOn) {
-    // Bare keys add up every source the brand has: say which sourced keys would read each one.
-    for (const [metric, sources] of await brandSourcedKeys(tx, request.brand_id, request.metrics)) {
-      response.meta.warnings.push({ code: "source_required", metric, sources });
-    }
   }
   // A sourced custom key reads its one connection, listed as the bare key's would be.
   const custom = request.metrics.flatMap((key) => {

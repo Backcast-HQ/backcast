@@ -68,7 +68,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
     brandId: null,
     targets,
   });
-  const deps = (sourced: boolean) => ({ db: c, now: () => NOW, sourced });
+  const deps = () => ({ db: c, now: () => NOW });
   const ids = { sourced: "", blend: "", bare: "" };
 
   beforeAll(async () => {
@@ -202,7 +202,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
 
   describe("list_metrics", () => {
     it("lists each metric with the brand's sources for it, its sources, and its blends with their parts", async () => {
-      const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = ListMetricsOutput.parse(out.result);
       const sources = (key: string) => result.metrics.find((m) => m.key === key)?.sources;
@@ -243,30 +243,30 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       ]);
     });
 
-    it("is as before with the flag off: no sources or blends", async () => {
-      const out = await listMetricsTool(deps(false), reader(A), { brand_id: brand });
+    it("says, without a brand, that every key needs a source and a brand", async () => {
+      const out = await listMetricsTool(deps(), reader(A), {});
       if (!out.ok) throw new Error(out.error.error.message);
+      expect(out.result.note).toMatch(/Every key names its one source/);
+      expect(out.result.note).toMatch(/brand_id/);
       expect(out.result.sources).toBeUndefined();
-      expect(out.result.blends).toBeUndefined();
-      expect(out.result.metrics.find((m) => m.key === "spend")?.sources).toBeUndefined();
     });
 
     it("lists each workspace's own blends, and never another workspace's brand", async () => {
-      const own = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+      const own = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
       if (!own.ok) throw new Error(own.error.error.message);
       expect(own.result.blends?.map((b) => b.parts.map((p) => p.key))).toEqual([
         ["spend@meta-ads"],
       ]);
       expect(own.result.sources?.map((s) => s.key)).toEqual(["meta-ads"]);
       // Workspace A's brand, read from workspace B: row level security finds no brand.
-      const other = await listMetricsTool(deps(true), reader(B), { brand_id: brand });
+      const other = await listMetricsTool(deps(), reader(B), { brand_id: brand });
       expect(other).toMatchObject({ ok: false, error: { error: { code: "not_found" } } });
     });
   });
 
   describe("target_pacing", () => {
     it("names each target's source, gives a blend's its parts, and says why a bare one isn't judged", async () => {
-      const out = await targetPacingTool(deps(true), reader(A), { brand_id: brand });
+      const out = await targetPacingTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = TargetPacingOutput.parse(out.result);
       const target = (id: string) => result.targets.find((t) => t.id === id);
@@ -307,21 +307,11 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       });
     });
 
-    it("is as before with the flag off: no labels, blends or parts", async () => {
-      const out = await targetPacingTool(deps(false), reader(A), { brand_id: brand });
-      if (!out.ok) throw new Error(out.error.error.message);
-      for (const t of out.result.targets) {
-        expect(t.label).toBeUndefined();
-        expect(t.blend).toBeUndefined();
-        expect(t.pacing.measured && t.pacing.parts).toBeFalsy();
-      }
-    });
-
     it("gives a shared reader only shared targets, and another workspace nothing", async () => {
-      const shared = await targetPacingTool(deps(true), reader(A, "shared"), { brand_id: brand });
+      const shared = await targetPacingTool(deps(), reader(A, "shared"), { brand_id: brand });
       if (!shared.ok) throw new Error(shared.error.error.message);
       expect(shared.result.targets.map((t) => t.metric)).toEqual(["spend@meta-ads"]);
-      const other = await targetPacingTool(deps(true), reader(B), { brand_id: brand });
+      const other = await targetPacingTool(deps(), reader(B), { brand_id: brand });
       expect(other).toMatchObject({ ok: false, error: { error: { code: "not_found" } } });
     });
   });

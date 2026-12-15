@@ -1,25 +1,19 @@
 import type { QueryResponse } from "@backcast/core";
 import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
 import { runQuery } from "@backcast/semantic";
-import {
-  chartGranularity,
-  overviewTiles,
-  rangeDays,
-  todayIn,
-  type OverviewMetric,
-  type OverviewView,
-} from "./overview.ts";
+import { chartGranularity, rangeDays, todayIn, type OverviewView } from "./overview.ts";
+import { brandTiles, tileFor } from "./starter-sources.ts";
 
 export interface OverviewData {
   brand: BrandSummary;
   days: { from: string; to: string };
-  /** The tiles for the brand's kind of business, in order. */
-  tiles: readonly OverviewMetric[];
+  /** The tiles for the brand's kind of business, in order, by the brand's sources (ADR 0042). */
+  tiles: readonly string[];
   totals: QueryResponse;
   /** Tiles whose metric has no source in the warehouse yet. */
   unbound: Set<string>;
   /** The charted metric: the chosen tile, or the first with a source. */
-  charted: OverviewMetric | undefined;
+  charted: string | undefined;
   series: QueryResponse | null;
   granularity: "day" | "week";
 }
@@ -36,7 +30,7 @@ export async function loadOverview(
 ): Promise<OverviewData | null> {
   const brand = await getBrand(tx, brandId);
   if (!brand) return null;
-  const tiles = overviewTiles(brand.businessType);
+  const tiles = await brandTiles(tx, brand);
   const days = rangeDays(view.range, todayIn(brand.reportingTimeZone, now));
   const compare = view.compare === "none" ? {} : { compare: view.compare };
   const totals = await runQuery(
@@ -53,10 +47,8 @@ export async function loadOverview(
   const unbound = new Set(
     totals.meta.warnings.flatMap((w) => (w.code === "unbound_metric" ? [w.metric] : [])),
   );
-  const charted =
-    view.metric && tiles.includes(view.metric) && !unbound.has(view.metric)
-      ? view.metric
-      : tiles.find((m) => !unbound.has(m));
+  const chosen = tileFor(tiles, view.metric);
+  const charted = chosen && !unbound.has(chosen) ? chosen : tiles.find((m) => !unbound.has(m));
   const granularity = chartGranularity(days.from, days.to);
   const series = charted
     ? await runQuery(

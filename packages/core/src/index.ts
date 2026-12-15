@@ -89,7 +89,6 @@ export {
 } from "./retention.ts";
 export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
 export { BLEND_KEY_PREFIX, BlendMetricKey, isBlendKey } from "./metric-key.ts";
-export { SOURCED_METRICS_SETTING, sourcedMetricsEnabled } from "./flags.ts";
 export {
   OfferPrevious,
   OfferReplaces,

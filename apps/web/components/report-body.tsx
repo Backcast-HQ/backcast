@@ -1,4 +1,3 @@
-import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
 import { removedByRetention, removedFor } from "../lib/retention.ts";
@@ -14,13 +13,10 @@ import {
 } from "../lib/report.ts";
 import type { ReportData } from "../lib/report-data.ts";
 import { RunningTargetsList } from "./running-targets.tsx";
-import { isApproximate } from "../lib/report-view.ts";
+import { isApproximate, metricInfo, type MetricInfo } from "../lib/report-view.ts";
 
-function metric(key: string): MetricDefinition {
-  const m = getMetric(key);
-  if (!m) throw new Error(`${key} is not in the catalog`);
-  return m;
-}
+/** A tile's metric, with its source in its label ("Revenue · Shopify", ADR 0042). */
+const metric = (key: string): MetricInfo => metricInfo(key);
 
 /**
  * A month's report under its header and controls: the Results table against the month before and
@@ -49,7 +45,7 @@ export function ReportBody({
   const removed = removedByRetention(retention);
   const notices = warningNotices(
     [...month.meta.warnings, ...retention.filter((w) => w.code === "data_retention")],
-    (key) => getMetric(key)?.label ?? key,
+    (key) => metric(key).label,
     locale,
   );
   const chartMetric = charted ? metric(charted) : null;

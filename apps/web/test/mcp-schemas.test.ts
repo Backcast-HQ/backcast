@@ -168,10 +168,9 @@ describe("toolPacing", () => {
 });
 
 describe("instructions", () => {
-  it("add what metrics by source mean only while they're on (ADR 0042)", () => {
-    expect(instructions(false)).toBe(INSTRUCTIONS);
-    expect(instructions(true)).toContain(INSTRUCTIONS);
-    expect(instructions(true)).toMatch(/never adds sources together on its own/);
-    expect(instructions(true)).toMatch(/call it the team's blend, by its label/);
+  it("add what sources mean (ADR 0042)", () => {
+    expect(instructions()).toContain(INSTRUCTIONS);
+    expect(instructions()).toMatch(/never adds sources together on its own/);
+    expect(instructions()).toMatch(/call it the team's blend, by its label/);
   });
 });

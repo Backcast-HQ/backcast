@@ -20,7 +20,6 @@ import { LeadEventsForm } from "../../../../../../../components/fields/lead-even
 import { hasLeads } from "../../../../../../../lib/business-types.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
 import { addField, copyFields, saveLeadEvents } from "./actions.ts";
-import { sourcedMetricsEnabled } from "@backcast/core";
 import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
 import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 
@@ -40,8 +39,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  // Blends (ADR 0042) only with metrics by source on.
-  const withBlends = sourcedMetricsEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -63,9 +60,13 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       timeStyle: "short",
       timeZone: brand.reportingTimeZone,
     });
-    const blends = withBlends
-      ? await loadBlends(tx, brandId, { from, to }, { now: appNow(), formatTime: time.format })
-      : null;
+    // Blends (ADR 0042): a team's own totals across sources.
+    const blends = await loadBlends(
+      tx,
+      brandId,
+      { from, to },
+      { now: appNow(), formatTime: time.format },
+    );
     return { brand, fields, totals, from, to, leads, otherBrands, blends };
   });
   if (!found) notFound();

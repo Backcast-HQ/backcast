@@ -1,13 +1,13 @@
 "use server";
 
-// Changes to a brand's blends (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS. Owners and
+// Changes to a brand's blends (ADR 0042, Decision 4). Owners and
 // admins only, as with fields, checked in the transaction that makes the change. Every definition
 // is checked against the metric catalog by the semantic layer's `checkBlend`, which the db
 // helpers require, so nothing it refuses is stored. Archiving hides a blend from pickers and keeps
 // whatever reads it working; deleting is only for a blend nothing reads, no report, version of
 // one or target (`deleteBlend` checks, in the same transaction). A ready-made blend Backcast
 // offers (Decision 5) becomes a blend only when someone accepts it here.
-import { BlendEdit, BlendInput, sourcedMetricsEnabled } from "@backcast/core";
+import { BlendEdit, BlendInput } from "@backcast/core";
 import {
   acceptBlendOffer,
   BlendError,
@@ -48,7 +48,6 @@ async function changeBlends(
   brandId: string,
   change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
 ): Promise<BlendActionResult> {
-  if (!sourcedMetricsEnabled()) return { error: "Blends aren't turned on for this install." };
   const ctx = await requireWorkspace(slug);
   if (typeof brandId !== "string" || !UUID.test(brandId)) {
     return { error: "This brand is gone or archived." };

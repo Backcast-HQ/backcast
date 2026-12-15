@@ -93,17 +93,16 @@ as the person asking, on the brand they're looking at. It can't change anything.
 
 Answers are drafts for you to read; check a flagged number before you pass it on.
 
-### Sources and blends (preview)
+### Sources and blends
 
-On an install started with `BACKCAST_SOURCED_METRICS=on` (see
-[metrics by source](./reports.mdx#metrics-by-source-preview)), every metric reads one source, and
+Every metric reads one source (see [metrics by source](./reports.mdx#metrics-by-source)), and
 Backcast never adds two sources together on its own. The assistant follows the same rule.
 
 - It asks for each metric on its source (Meta Ads' spend, Shopify's revenue) and names the source
   of every number it states.
 - It never adds numbers from different sources, or divides one source's metric by another's (such
   as Shopify revenue over Meta Ads spend). It gives each source's number side by side. A total
-  across sources comes only from a [blend](./fields.mdx#blends-preview) your team built.
+  across sources comes only from a [blend](./fields.mdx#blends) your team built.
 - A blend's number is stated as your team's blend, by its label, with its parts and their sources.
 - The check flags a number made by adding sources together, however it's worded, and a blend's
   number in an answer that doesn't call it a blend, by its label, with its parts' sources. The

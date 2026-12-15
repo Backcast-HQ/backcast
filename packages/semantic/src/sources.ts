@@ -3,9 +3,8 @@
  * for with the one source it reads, `<metric>@<source>`. A source is a provider (`spend@meta-ads`,
  * `revenue@shopify`), its accounts added as before (ADR 0002). For a generic connector (a sheet, a
  * CSV file) the source is the connection, by id (`custom.offline_leads@<connection id>`).
- *
- * Behind the `sourced_metrics` flag (BACKCAST_SOURCED_METRICS) until ADR 0042's stack is built:
- * bare keys answer as they do today.
+ * The query API refuses a bare key (`runQuery`); the semantic layer still reads one for what a
+ * total Backcast used to show was (the move to sources' old value beside an offer).
  */
 import { adReach, connections, customDaily, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
@@ -299,15 +298,40 @@ export async function querySourcedMetrics(
 
   // Each period's rows, one per group any source has, every key null where its source has none.
   const unconverted = new Set<string>();
+  // Each period by its place, as a comparison's month-shifted days can repeat one (March 29 to 31
+  // all fall back on February 28): the nth period with the same days is its own slot, so
+  // compare_rows still lines up with rows one for one.
+  const slots = (periods: readonly { from: string; to: string }[]) => {
+    const seen = new Map<string, number>();
+    return periods.map((p) => {
+      const key = `${p.from}|${p.to}`;
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return `${key}#${n}`;
+    });
+  };
   const byPeriod = new Map(
-    shape.periods.map((p) => [`${p.from}|${p.to}`, new Map<string, PeriodRow>()]),
+    slots(shape.periods).map((slot) => [slot, new Map<string, PeriodRow>()]),
   );
   results.forEach((result, i) => {
     const read = reads[i] as (typeof reads)[number];
     // Grouped by connection, a source with none has no row of its own.
     if (perConnection && read.connection === undefined) return;
+    // A result's rows come period by period: a new period starts where the days change, or where
+    // a group comes round again.
+    const occurrence = new Map<string, number>();
+    let current: string | null = null;
+    let groups = new Set<string>();
     for (const row of result.rows) {
-      const rows = byPeriod.get(`${row.from}|${row.to}`);
+      const key = `${row.from}|${row.to}`;
+      const group = JSON.stringify(row.dimensions ?? null);
+      if (key !== current || groups.has(group)) {
+        occurrence.set(key, (occurrence.get(key) ?? 0) + 1);
+        current = key;
+        groups = new Set();
+      }
+      groups.add(group);
+      const rows = byPeriod.get(`${key}#${occurrence.get(key)}`);
       if (!rows) continue;
       const dimensions =
         read.connection === undefined

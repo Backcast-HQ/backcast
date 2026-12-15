@@ -17,7 +17,7 @@ const form = (over: Record<string, string> = {}) => ({
   slug: "demo",
   brandId: ID,
   engagementId: ID,
-  metricKey: "revenue",
+  metricKey: "revenue@shopify",
   rule: "reach",
   period: "month",
   value: "25,000",
@@ -57,9 +57,11 @@ describe("target wording", () => {
 });
 
 describe("the new-target form", () => {
-  it("takes a catalog metric and a plain number", () => {
+  it("takes a metric with its source and a plain number", () => {
     const parsed = newTargetForm.parse(form());
-    expect(parsed).toMatchObject({ metricKey: "revenue", value: "25000" });
+    expect(parsed).toMatchObject({ metricKey: "revenue@shopify", value: "25000" });
+    // A bare key adds every source the brand has (ADR 0042): never one to set a target on.
+    expect(newTargetForm.safeParse(form({ metricKey: "revenue" })).success).toBe(false);
   });
 
   it("refuses a metric the catalog doesn't have", () => {
@@ -222,18 +224,14 @@ describe("targets on a source or a blend (ADR 0042)", () => {
     expect(isBlendTarget("spend@meta-ads")).toBe(false);
   });
 
-  it("takes sourced keys and blends with the flag on, and never a bare key then", () => {
-    expect(targetKeyAllowed("spend@meta-ads", true)).toBe(true);
-    expect(targetKeyAllowed("blend.total_ad_spend", true)).toBe(true);
-    expect(targetKeyAllowed(`custom.calls@${ID}`, true)).toBe(true);
-    expect(targetKeyAllowed("spend", true)).toBe(false);
+  it("takes sourced keys and blends, and never a bare key", () => {
+    expect(targetKeyAllowed("spend@meta-ads")).toBe(true);
+    expect(targetKeyAllowed("blend.total_ad_spend")).toBe(true);
+    expect(targetKeyAllowed(`custom.calls@${ID}`)).toBe(true);
+    expect(targetKeyAllowed("spend")).toBe(false);
     // Ad spend over GA4's leads has no one source: only a blend answers it.
-    expect(targetKeyAllowed("cost_per_lead@google-ads", true)).toBe(false);
-    expect(targetKeyAllowed("thruplays@google-ads", true)).toBe(false);
-    // With the flag off, as before: catalog keys only.
-    expect(targetKeyAllowed("spend", false)).toBe(true);
-    expect(targetKeyAllowed("spend@meta-ads", false)).toBe(false);
-    expect(targetKeyAllowed("blend.total_ad_spend", false)).toBe(false);
+    expect(targetKeyAllowed("cost_per_lead@google-ads")).toBe(false);
+    expect(targetKeyAllowed("thruplays@google-ads")).toBe(false);
   });
 
   it("says why a bare key on several sources isn't measured", () => {

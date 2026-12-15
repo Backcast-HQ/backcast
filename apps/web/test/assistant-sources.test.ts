@@ -23,7 +23,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkBlend } from "@backcast/semantic";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ask, type AskDeps } from "../lib/assistant/ask.ts";
 
 vi.mock("server-only", () => ({}));
@@ -95,9 +95,9 @@ describe.runIf(adminUrl)("the assistant by source", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let vault: Vault;
-  const deps = (steps: Step[], sourced = true): AskDeps & { prompts: unknown[] } => {
+  const deps = (steps: Step[]): AskDeps & { prompts: unknown[] } => {
     const { model, prompts } = scripted(steps);
-    return { db: conn, vault, now, model: () => model, prompts, sourced };
+    return { db: conn, vault, now, model: () => model, prompts };
   };
   const question = (workspaceId = A, brandId = brand) => ({
     workspaceId,
@@ -199,21 +199,16 @@ describe.runIf(adminUrl)("the assistant by source", () => {
   }, 120_000);
 
   // The query API reads the flag too.
-  beforeEach(() => void vi.stubEnv("BACKCAST_SOURCED_METRICS", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   afterAll(async () => {
     await conn?.close();
     await db?.drop();
   });
 
-  it("tells the model the rules on sources only while they're on", async () => {
+  it("tells the model the rules on sources", async () => {
     const on = deps([{ text: "Ask me for a period." }]);
     await ask(on, question());
     expect(JSON.stringify(on.prompts[0])).toContain("never adds sources together on its own");
-    const off = deps([{ text: "Ask me for a period." }], false);
-    await ask(off, question());
-    expect(JSON.stringify(off.prompts[0])).not.toContain("Sources:");
   });
 
   it("checks a blend's number against the blend and its parts, run again", async () => {

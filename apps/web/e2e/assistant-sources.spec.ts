@@ -11,8 +11,7 @@ import {
 } from "./fixtures.ts";
 import { expectAccessible, screenshot, toast, useTheme, type Theme } from "./support.ts";
 
-// The assistant with metrics by source (ADR 0042, step 8), behind BACKCAST_SOURCED_METRICS, which
-// the Playwright config turns on. Each Playwright project puts in a blend of the demo brand's ad
+// The assistant with metrics by source (ADR 0042, step 8). Each Playwright project puts in a blend of the demo brand's ad
 // spend, keyed e2eassist_<project>_… (a prefix no other spec clears), and the stand-in model
 // `e2e-blend` reads it and states its number as plain ad spend, without calling it the team's
 // blend: the check marks it, and says why.

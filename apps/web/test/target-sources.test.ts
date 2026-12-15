@@ -64,7 +64,7 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
   const ids = { engagement: "", engagementB: "", sourced: "", blend: "", bare: "", one: "" };
 
   /** Each target of the workspace's brand with its progress, as the engagement page reads them. */
-  const progress = (ws: string, brandId: string, sourced = true) =>
+  const progress = (ws: string, brandId: string) =>
     inWs(ws, async (tx) => {
       const targets = await listTargets(tx, brandId, { reader: "internal", day: TODAY });
       const history = new Map<string, TargetVersion[]>();
@@ -75,7 +75,6 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
       return loadTargetProgress(tx, brandId, targets, () => owner, history, {
         today: TODAY,
         now: NOW,
-        sourced,
       });
     });
 
@@ -251,13 +250,6 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
     expect(views.get(ids.one)).toMatchObject({ kind: "measured" });
   });
 
-  it("is as before with the flag off: bare keys measured, sourced ones unanswerable", async () => {
-    const views = await progress(A, brand, false);
-    expect(views.get(ids.bare)).toMatchObject({ kind: "measured", actual: "230" });
-    expect(views.get(ids.sourced)).toEqual({ kind: "unmeasured", reason: "unanswerable" });
-    expect(views.get(ids.blend)).toEqual({ kind: "unmeasured", reason: "unanswerable" });
-  });
-
   it("names a blend target by its label, with the blend mark", async () => {
     const names = await inWs(A, (tx) =>
       loadTargetNames(tx, brand, ["blend.total_ad_spend", "spend@meta-ads"]),
@@ -283,7 +275,7 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
             granularity: "total",
             targets: true,
           },
-          { now: NOW, reader, sourcedMetrics: true },
+          { now: NOW, reader },
         ),
       );
     const internal = await ask("internal");

@@ -866,7 +866,8 @@
                   "invalid_request",
                   "payload_too_large",
                   "unsupported_media_type",
-                  "internal"
+                  "internal",
+                  "source_required"
                 ]
               },
               "message": { "type": "string" },
@@ -877,6 +878,11 @@
                   "properties": { "path": { "type": "string" }, "message": { "type": "string" } },
                   "required": ["path", "message"]
                 }
+              },
+              "sources": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
               }
             },
             "required": ["code", "message"]

@@ -1,4 +1,3 @@
-import { sourcedMetricsEnabled } from "@backcast/core";
 import { listBrandConnections } from "@backcast/db";
 import { Alert, Button } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -57,17 +56,16 @@ export default async function OverviewPage({
     });
     if (!dashboard) return null;
     // The ready-made blends the brand is offered (ADR 0042), over the days the Dashboard shows.
-    const offers =
-      sourcedMetricsEnabled() && dashboard.ok
-        ? await loadOffers(tx, brandId, dashboard.run.resolved.range.days, {
-            now: appNow(),
-            formatTime: new Intl.DateTimeFormat(locale, {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: dashboard.brand.reportingTimeZone,
-            }).format,
-          })
-        : [];
+    const offers = dashboard.ok
+      ? await loadOffers(tx, brandId, dashboard.run.resolved.range.days, {
+          now: appNow(),
+          formatTime: new Intl.DateTimeFormat(locale, {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: dashboard.brand.reportingTimeZone,
+          }).format,
+        })
+      : [];
     return { dashboard, offers, connections: await listBrandConnections(tx, brandId) };
   });
   if (!loaded) notFound();

@@ -3,8 +3,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The Overview's card of ready-made blends (ADR 0042), behind BACKCAST_SOURCED_METRICS, which the
-// Playwright config turns on. Each Playwright project offers the demo brand a blend of its own,
+// The Overview's card of ready-made blends (ADR 0042). Each Playwright project offers the demo brand a blend of its own,
 // keyed e2eoffers_<project>_…, so phone and desktop never decide each other's, and its key isn't a
 // ready-made blend's, so accepting it never changes the demo's Dashboard for other specs. The prefix
 // is this spec's own: specs run in parallel workers, and each clears only the blends it made.

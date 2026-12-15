@@ -448,14 +448,20 @@ export const API_ERROR_CODES = [
   "payload_too_large",
   "unsupported_media_type",
   "internal",
+  "source_required",
 ] as const;
 
-/** Every error the API returns. `issues` lists what failed validation, by field. */
+/**
+ * Every error the API returns. `issues` lists what failed validation, by field. `sources`, with
+ * `source_required` (ADR 0042), lists by each metric asked for without a source the sourced keys
+ * the brand has for it; an empty list is a metric only a blend can answer (cost per lead).
+ */
 export const ApiError = z.object({
   error: z.object({
     code: z.enum(API_ERROR_CODES),
     message: z.string(),
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    sources: z.record(z.string(), z.array(z.string())).optional(),
   }),
 });
 export type ApiError = z.infer<typeof ApiError>;

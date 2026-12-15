@@ -135,16 +135,16 @@ line to its value: on track while it's at or ahead of that line, or for a budget
 or under it. Each target's `pacing` has a `status` of `met`, `missed`, `on_track`, `off_track` or
 `no_data`, with the value so far (`actual`) and the value in force (`target`). A target that can't
 be judged says `measured: false` and a `reason`. Targets on efforts, and ones that read only an
-engagement's efforts, are listed but not judged yet (`efforts`). With
-[targets by source](./targets.mdx#targets-by-source-preview) on, a target set on a metric that
-adds several sources together says `source_required`, with the `sources` it added.
+engagement's efforts, are listed but not judged yet (`efforts`). A target set
+before [targets by source](./targets.mdx#targets-by-source) on a metric that added several sources
+together says `source_required`, with the `sources` it added.
 
-### Metrics by source (preview)
+### Metrics by source
 
-On an install started with `BACKCAST_SOURCED_METRICS=on` (see
-[metrics by source](./query-the-api.mdx#metrics-by-source-preview)), every metric reads one source,
-and the tools say which. Backcast never adds two sources together on its own; the only total
-across sources is a blend your team built on the [Fields page](./fields.mdx#blends-preview).
+Every metric reads one source (see [metrics by source](./query-the-api.mdx#metrics-by-source)),
+and the tools say which. Without a `brand_id`, `list_metrics` lists the catalog with a `note`:
+every key needs its source, and sources are a brand's. Backcast never adds two sources together on its own; the only total
+across sources is a blend your team built on the [Fields page](./fields.mdx#blends).
 
 - **`list_metrics`**, with a `brand_id`, gives each metric the `sources` the brand has for it
   (ask for it as `spend@meta-ads`; none for a metric no one source answers, such as cost per
@@ -153,7 +153,8 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   definition and its `parts`, named with their sources ("Spend · Meta Ads"). Archived blends
   still answer, but aren't listed.
 - **`query_metrics`** takes sourced keys and blend keys (`blend.total_ad_spend`), as
-  [the query API](./query-the-api.mdx#metrics-by-source-preview) does. A blend's rows carry each
+  [the query API](./query-the-api.mdx#metrics-by-source) does, and refuses a key without a source
+  with `source_required`, naming the keys the brand has for it. A blend's rows carry each
   part's value in `parts`.
 - **`target_pacing`** gives each target a `label` naming its source, or the blend's label. A
   blend's target also has its `blend`, with the parts, and once measured, each part's value over

@@ -368,8 +368,7 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
 
-**Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
-aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
+**Blends** (`#blends`, ADR 0042) follow the field cards. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each
 and its change log (`listBlendChanges`), which the query API never carries. Each blend's value and
 parts over the same 30 days as the fields come from `runQuery` with `blend.<key>`, as every reader
@@ -423,8 +422,7 @@ blend shows its parts one step away: a **Parts of …** disclosure (`BlendParts`
 `report-modules.tsx`) under its tile, and under a chart or table, row by row (`blendRows`), the
 table's total last. The CSV names each source in brackets (`fileLabel`) and puts a column per part
 beside a blend's. The builder's picker (`reportMetricOptions`, `lib/report-metrics.ts`) groups
-options by source, then sheets, then blends, then the bare keys under "Every source added together
-(until the switch)", which go at step 9. `e2e/report-sources.spec.ts` makes a blend and a report
+options by source, then sheets, then blends; no bare key is offered. `e2e/report-sources.spec.ts` makes a blend and a report
 per project and takes them out after: `docs/screenshots/report-sources-*`.
 
 With the flag on, the starters and the Dashboard read the brand's sources: `starterContext`
@@ -496,7 +494,7 @@ the server because client components can't import `@backcast/db` or `@backcast/s
 action checks the metric against the catalog again. The card takes an engagement or an effort as
 its owner, though only the engagement page uses it so far.
 
-**Targets by source** (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. The metric list is
+**Targets by source** (ADR 0042, step 7). The metric list is
 `targetMetricChoices` (`lib/target-progress.ts`): the report builder's options without the bare
 keys, in `<optgroup>`s by source, then **Blends**, so a new target always names its source or a
 blend (`targetKeyAllowed` in `lib/targets.ts`, checked again on the server, with a blend checked to
@@ -511,7 +509,7 @@ module and the monthly report's Targets card (`RunningTargetsList`) read the sam
 out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
 ready-made blend stands for, so another spec accepting an offer never moves it.
 
-**The move to sources** (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. A module the
+**The move to sources** (ADR 0042, step 9). A module the
 migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
 per offer, in the card (a scorecard with one is drawn as a card): "This was Google Ads and Meta Ads
 spend added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page

@@ -10,6 +10,8 @@ const vaults: unknown[] = [];
 const authConfigs: Record<string, unknown>[] = [];
 
 vi.mock("@backcast/plugins", () => ({ plugins: registered }));
+// The move to sources starts as the app does (ADR 0042); it has its own tests.
+vi.mock("../lib/source-migration.ts", () => ({ migrateAllBrands: async () => 0 }));
 vi.mock("@backcast/db", () => ({
   connect: vi.fn(() => ({ tenant: {} })),
   systemDatabase: vi.fn(),

@@ -9,7 +9,6 @@ import {
   BLEND_KEY_PREFIX,
   blendParts,
   createLogger,
-  sourcedMetricsEnabled,
   isBlendKey,
   type BlendDefinition,
   type BlendInput,
@@ -436,7 +435,6 @@ export async function migrateAllBrands(deps: {
   workspaceIds: () => Promise<string[]>;
   now?: () => Date;
 }): Promise<number> {
-  if (!sourcedMetricsEnabled()) return 0;
   let moved = 0;
   for (const workspaceId of await deps.workspaceIds()) {
     const brands = await deps.tenant.withWorkspace(workspaceId, (tx) => listBrands(tx));

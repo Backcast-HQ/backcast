@@ -699,3 +699,34 @@ Step 9 (the migration job and the switch) settled these:
     ("Before metrics by source, Backcast showed spend as $43,967 for Nov 1 – 30, 2026, made from
     these parts"). History calls Backcast's entries "Metrics by source: …" and "by Backcast", and a
     target's History lists its change log after its values.
+52. **The switch removes the flag.** `BACKCAST_SOURCED_METRICS` goes, with every branch that read it:
+    there's no setting that brings back totals Backcast made. The move to sources runs as each web
+    process starts (item 43), on every install that has `DATABASE_SYSTEM_URL`.
+53. **Where a bare key is refused.** `runQuery` refuses one, so `/v1/query`, MCP's `query_metrics`,
+    the assistant, reports, share links and targets all refuse it alike: a `400` with the code
+    `source_required` (new in `API_ERROR_CODES`) and `sources`, by each bare key asked for, the
+    sourced keys the brand has for it (none for a metric only a blend answers). An unknown bare key
+    is still `invalid_request`. The semantic layer still reads a bare key internally (`queryMetrics`),
+    only for an offer's old value (item 46). `revenue_scope` is accepted and ignored for this
+    release, as the Migration section says; `custom_metric_mixed_sources` can't be raised through
+    the API any more, and its schema entry stays for this release beside `revenue_scope`'s.
+54. **What else read bare keys.** The monthly report's headline numbers and the Overview's old share
+    link (`brand_overview`) read the Overview's tile list as bare keys, which steps 6 to 8 didn't
+    reach: they now read each tile as the starters do (`brandTiles`: one source, a key per source,
+    or the accepted blend that stands for it), and a share link's saved tile is the first key of
+    it. A target still on a bare key that reads one source (one the move couldn't rewrite, as its
+    engagement already had a target on that source and period) is measured on that source; one that
+    reads none is unmeasured (`no_source`).
+55. **Comparisons line up.** Answering sourced keys merged their rows by days, so a month-shifted
+    comparison whose days repeat (March 29 to 31 all fall back on February 28) lost rows and no
+    longer lined up with the main rows, as bare keys always had. Each period is now its own slot.
+56. **The words.** MCP's instructions and the tools' descriptions, and the assistant's prompt, say
+    what sources mean without "while metrics by source are on", and drop "never a bare key", since
+    one is refused (`PROMPT_VERSION` `2026-12-4`). `list_metrics` without `brand_id` adds a `note`:
+    every key names its source, and sources are a brand's. `metrics[].sources`, each target's
+    `label` and the Sources rules are always there.
+57. **Gaps found at the switch, left open.** A funnel chart shows each step as a share of the step
+    before, so steps from two sources (Google Ads clicks, then Shopify orders) divide one source by
+    another in the browser; the builder doesn't stop that yet. Saved report templates and older
+    history entries can still hold bare keys, which are refused when a template is used or a
+    version restored; they'd want the same rewrite on use.

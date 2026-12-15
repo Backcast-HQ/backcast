@@ -206,8 +206,8 @@ describe.runIf(adminUrl)("/mcp", () => {
       });
       // A shared spend target and an internal CTR target on the engagement.
       for (const [metricKey, visibility, value] of [
-        ["spend", "shared", "310"],
-        ["ctr", "internal", "2"],
+        ["spend@google-ads", "shared", "310"],
+        ["ctr@google-ads", "internal", "2"],
       ] as const) {
         const id = randomUUID();
         await tx.insert(targets).values({
@@ -384,7 +384,7 @@ describe.runIf(adminUrl)("/mcp", () => {
   describe("query_metrics", () => {
     const q = {
       brand_id: brand,
-      metrics: ["spend", "ctr"],
+      metrics: ["spend@google-ads", "ctr@google-ads"],
       from: "2026-03-01",
       to: "2026-03-31",
       granularity: "total",
@@ -405,7 +405,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         expect(viaMcp).toEqual(QueryResponse.parse(await res.json()));
       }
       const answer = await call(await client(keys.all), "query_metrics", q, QueryResponse);
-      expect(answer.rows[0]?.values.spend).toBe("201");
+      expect(answer.rows[0]?.values["spend@google-ads"]).toBe("201");
       // Complete through yesterday, and a shared key's targets are shared ones only.
       expect(answer.meta.complete_through).toBe("2026-03-19");
       expect(answer.targets?.map((t) => t.visibility)).toEqual(["shared"]);
@@ -455,7 +455,11 @@ describe.runIf(adminUrl)("/mcp", () => {
       );
       await Promise.all(pending.splice(0));
       const rows = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(queryLogs));
-      expect(rows.some((r) => r.status === 200 && r.metrics.join() === "spend,ctr")).toBe(true);
+      expect(
+        rows.some(
+          (r) => r.status === 200 && r.metrics.join() === "spend@google-ads,ctr@google-ads",
+        ),
+      ).toBe(true);
       expect(rows.some((r) => r.status === 403 && r.errorCode === "forbidden")).toBe(true);
     });
   });
@@ -469,15 +473,15 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(team.today).toBe("2026-03-20");
       expect(team.targets.map((t) => [t.metric, t.visibility]).sort()).toEqual([
         ["clicks", "internal"],
-        ["ctr", "internal"],
-        ["spend", "shared"],
+        ["ctr@google-ads", "internal"],
+        ["spend@google-ads", "shared"],
       ]);
       expect(team.targets.find((t) => t.metric === "clicks")).toMatchObject({
         effort_id: effort,
         value: "40",
         pacing: { measured: false, reason: "efforts" },
       });
-      const spend = team.targets.find((t) => t.metric === "spend");
+      const spend = team.targets.find((t) => t.metric === "spend@google-ads");
       expect(spend?.value).toBe("310");
       // 201 spent by March 19 against 310 for March: 19 of 31 days gone, so 190 expected.
       expect(spend?.pacing).toMatchObject({
@@ -518,31 +522,38 @@ describe.runIf(adminUrl)("/mcp", () => {
         denominator: "spend",
       });
       expect(plain.custom_metrics).toBeUndefined();
+      // Without a brand, it says every key needs a source and a brand (ADR 0042).
+      expect(plain.note).toMatch(/call list_metrics with brand_id/);
       const forBrand = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
       expect(forBrand.custom_metrics).toEqual([]);
-      expect(forBrand.sources).toBeUndefined();
+      expect(forBrand.note).toBeUndefined();
     });
 
-    it("names sources and blends while metrics by source are on (ADR 0042)", async () => {
-      vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
-      try {
-        const c = await client(keys.all);
-        expect(c.getInstructions()).toMatch(/never adds sources together on its own/);
-        const { tools } = await c.listTools();
-        for (const name of ["list_metrics", "query_metrics", "target_pacing"]) {
-          expect(tools.find((t) => t.name === name)?.description, name).toMatch(
-            /While metrics by source are on/,
-          );
-        }
-        // The SDK checks each answer against its output schema: these pass it.
-        const metrics = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
-        expect(metrics.sources).toBeDefined();
-        expect(metrics.blends).toEqual([]);
-        const pacing = await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
-        for (const t of pacing.targets) expect(t.label, t.metric).toBeDefined();
-      } finally {
-        vi.unstubAllEnvs();
-      }
+    it("names sources and blends (ADR 0042)", async () => {
+      const c = await client(keys.all);
+      expect(c.getInstructions()).toMatch(/never adds sources together on its own/);
+      const { tools } = await c.listTools();
+      expect(tools.find((t) => t.name === "query_metrics")?.description).toMatch(
+        /a key without one is refused with source_required/,
+      );
+      // The SDK checks each answer against its output schema: these pass it.
+      const metrics = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
+      expect(metrics.sources).toBeDefined();
+      expect(metrics.blends).toEqual([]);
+      const pacing = await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
+      for (const t of pacing.targets) expect(t.label, t.metric).toBeDefined();
+      // A bare key is refused as the API refuses it, with the sourced keys the brand has.
+      const bare = await refusal(c, "query_metrics", {
+        brand_id: brand,
+        metrics: ["spend"],
+        from: "2026-03-01",
+        to: "2026-03-31",
+        granularity: "total",
+      });
+      expect(bare).toMatchObject({
+        code: "source_required",
+        sources: { spend: ["spend@google-ads"] },
+      });
     });
 
     it("lists dimensions, engagements, efforts and sync status", async () => {

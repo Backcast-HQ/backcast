@@ -25,7 +25,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   addLogin,
@@ -854,8 +854,8 @@ describe.runIf(adminUrl)("connecting an account", () => {
     }
   });
 
-  it("offers the ready-made blends a brand's sources make, with sourced metrics on", async () => {
-    const offered = async (sourced: boolean) => {
+  it("offers the ready-made blends a brand's sources make", async () => {
+    const offered = async () => {
       const b = randomUUID();
       await conn.tenant.withWorkspace(A, (tx) =>
         tx.insert(brands).values({
@@ -866,21 +866,15 @@ describe.runIf(adminUrl)("connecting an account", () => {
           reportingCurrency: "USD",
         }),
       );
-      vi.stubEnv("BACKCAST_SOURCED_METRICS", sourced ? "on" : "");
-      try {
-        for (const id of ["google-ads", "meta-ads"]) {
-          const setup = { ...keyedSetup, id };
-          const loginId = await addLogin(deps, setup, { apiKey: `${KEY}-${id}-${b}` });
-          await connectAccount(deps, setup, b, loginId, "acct-1");
-        }
-      } finally {
-        vi.unstubAllEnvs();
+      for (const id of ["google-ads", "meta-ads"]) {
+        const setup = { ...keyedSetup, id };
+        const loginId = await addLogin(deps, setup, { apiKey: `${KEY}-${id}-${b}` });
+        await connectAccount(deps, setup, b, loginId, "acct-1");
       }
       const offers = await conn.tenant.withWorkspace(A, (tx) => listBlendOffers(tx, b));
       return offers.map((o) => [o.blend.key, o.status, o.origin]);
     };
     // Only offered, never applied: nothing is a blend until someone accepts it.
-    expect(await offered(true)).toEqual([["total_ad_spend", "open", "setup"]]);
-    expect(await offered(false)).toEqual([]);
+    expect(await offered()).toEqual([["total_ad_spend", "open", "setup"]]);
   });
 });

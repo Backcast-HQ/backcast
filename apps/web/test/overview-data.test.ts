@@ -89,21 +89,29 @@ describe.runIf(adminUrl)("loadOverview", () => {
       loadOverview(tx, brand, parseView({ metric: "spend" }), now),
     );
     expect(data?.days).toEqual({ from: "2026-03-01", to: "2026-03-31" });
-    expect(data?.totals.rows[0]?.values.spend).toBe("100.5");
-    expect(data?.totals.compare_rows?.[0]?.values.spend).toBe("50.25");
-    // Every tile has a source now that whole-store revenue (net sales) is bound.
-    expect([...(data?.unbound ?? [])]).toEqual([]);
-    expect(data?.charted).toBe("spend");
+    // Each tile reads one source (ADR 0042): the brand's Google Ads, and Shopify's and GA4's,
+    // which it hasn't connected, so those have none.
+    expect(data?.tiles).toContain("spend@google-ads");
+    expect(data?.totals.rows[0]?.values["spend@google-ads"]).toBe("100.5");
+    expect(data?.totals.compare_rows?.[0]?.values["spend@google-ads"]).toBe("50.25");
+    expect(data?.unbound.has("spend@google-ads")).toBe(false);
+    expect(data?.unbound.has("revenue@shopify")).toBe(true);
+    expect(data?.charted).toBe("spend@google-ads");
     expect(data?.granularity).toBe("day");
     expect(data?.series?.rows).toHaveLength(31);
     expect(data?.series?.compare_rows).toHaveLength(31);
   });
 
-  it("charts the chosen tile, revenue included", async () => {
+  it("charts the chosen tile, or the first with a source", async () => {
     const data = await conn.tenant.withWorkspace(A, (tx) =>
+      loadOverview(tx, brand, parseView({ metric: "ctr", compare: "none" }), now),
+    );
+    expect(data?.charted).toBe("ctr@google-ads");
+    // Revenue from Shopify, which the brand hasn't connected: the first tile with a source.
+    const none = await conn.tenant.withWorkspace(A, (tx) =>
       loadOverview(tx, brand, parseView({ metric: "revenue", compare: "none" }), now),
     );
-    expect(data?.charted).toBe("revenue");
+    expect(none?.charted).toBe("spend@google-ads");
     expect(data?.totals.compare_rows).toBeUndefined();
   });
 

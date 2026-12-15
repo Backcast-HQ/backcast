@@ -35,10 +35,10 @@ describe("systemPrompt", () => {
     expect(prompt).not.toContain('"period"');
   });
 
-  it("gives the rules on sources only while metrics by source are on (ADR 0042)", () => {
-    expect(systemPrompt(brand, "2026-12-09")).not.toContain(SOURCES_RULES.trim());
-    const prompt = systemPrompt(brand, "2026-12-09", undefined, { sourced: true });
+  it("gives the rules on sources (ADR 0042)", () => {
+    const prompt = systemPrompt(brand, "2026-12-09");
     expect(prompt).toContain(SOURCES_RULES.trim());
+    expect(prompt).not.toMatch(/bare key/);
     expect(prompt).toMatch(/Name the source of every number you state/);
     expect(prompt).toMatch(/Backcast never adds sources together on its own, and neither do you/);
     expect(prompt).toMatch(/say it's the team's blend, by its label, and name each part/);
