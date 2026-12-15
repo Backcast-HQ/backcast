@@ -798,3 +798,23 @@ B20. **The builder's switch** is `builtMetricKey` in `packages/semantic/src/cust
 for a definition being built, the key it would be saved as, `metric.<key>@<source>` while it reads
 one source and `blend.<key>` from the second, with the sources it reads, so the builder (step 4)
 shows the notice, the key preview and "Save blend" from the semantic layer's own answer.
+
+Stack B step 4 (the Fields page builder) settled these, its first PR giving blends a unit:
+
+B21. **Blends have a unit** (migration 0088, the build lead's call, which the maintainer may overrule), as custom metrics do,
+so a calculated blend's product or quotient is formatted as the team chose and every blend is
+formatted by the same code as a connector's metric. A calculated blend must have one; the
+semantic layer's check works it out for a sum (its parts' unit) or a calculated blend that adds or
+filters (what it adds up), and the team chooses it for a quotient or product, as for a custom
+metric (B11). A ratio blend takes the team's choice, else the rule below.
+
+B22. **Existing blends were filled in from their parts** by the migration, with the rule the
+Fields page already showed them by: a sum is its parts' unit, a ratio times 100 a percent, an
+amount over anything else (spend over orders) an amount, and any other ratio (revenue over spend)
+a plain ratio. The migration reads the catalog's amounts and durations as they stood when it was
+written, since a migration can't read the catalog; `sumOrRatioUnit` in the semantic layer applies
+the same rule to blends saved after. A sum or ratio saved through a check that gives no unit keeps
+none, and is shown by that rule.
+
+B23. **A unit is part of the change log**, as label and direction are, and `meta.blends` gives it
+(`unit`, null only for a sum or ratio with none).

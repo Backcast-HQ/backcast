@@ -67,6 +67,7 @@ const sourcedAnswer: QueryResponse = {
         key: "blend.mer",
         id: SHEET,
         label: "Whole-store ROAS (MER)",
+        unit: null,
         direction: "up",
         definition: MER_DEFINITION,
         template_key: "mer",

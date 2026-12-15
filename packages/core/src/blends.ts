@@ -8,6 +8,7 @@
 import { z } from "zod";
 import {
   CustomMetricDefinition,
+  CustomMetricUnit,
   MetricNode,
   MetricRef,
   metricRefs,
@@ -73,6 +74,11 @@ export const BlendEdit = z
   .object({
     label: z.string().trim().min(1, "can't be empty").max(100),
     direction: BlendDirection,
+    /**
+     * What its value is in (ADR 0044): a calculated blend's product or quotient is the team's to
+     * choose. Left out, the semantic layer's check works it out from the definition where it can.
+     */
+    unit: CustomMetricUnit.optional(),
     definition: BlendDefinition,
   })
   .strict();
@@ -94,6 +100,7 @@ export const BlendEditDetail = z
   .object({
     label: changed(z.string()).optional(),
     direction: changed(BlendDirection).optional(),
+    unit: changed(CustomMetricUnit.nullable()).optional(),
     kind: changed(z.enum(BLEND_KINDS)).optional(),
     multiplier: changed(z.number().nullable()).optional(),
     added: z.array(BlendPartRef).optional(),
@@ -131,6 +138,8 @@ export const Blend = z
     key: BlendKey,
     label: z.string(),
     direction: BlendDirection,
+    /** What its value is in; null only on a sum or ratio saved before blends had one. */
+    unit: CustomMetricUnit.nullable(),
     definition: BlendDefinition,
     /** The ready-made blend it was accepted from, if any. */
     template_key: z.string().nullable(),
@@ -211,6 +220,9 @@ export function diffBlend(before: BlendEdit, after: BlendEdit): BlendEditDetail 
   if (before.label !== after.label) changes.label = { from: before.label, to: after.label };
   if (before.direction !== after.direction) {
     changes.direction = { from: before.direction, to: after.direction };
+  }
+  if ((before.unit ?? null) !== (after.unit ?? null)) {
+    changes.unit = { from: before.unit ?? null, to: after.unit ?? null };
   }
   const [b, a] = [before.definition, after.definition];
   if (b.kind !== a.kind) changes.kind = { from: b.kind, to: a.kind };

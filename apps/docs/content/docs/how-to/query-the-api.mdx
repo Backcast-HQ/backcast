@@ -339,7 +339,7 @@ A blend always comes with its parts:
 
 - Each row's **`parts`** holds every blend's parts, by blend key then part key, such as
   `{ "blend.total_ad_spend": { "spend@google-ads": "120.50", "spend@meta-ads": "80" } }`.
-- **`meta.blends`** describes each blend asked for: its `label`, `direction`, `definition` (its
+- **`meta.blends`** describes each blend asked for: its `label`, `direction`, `unit` (what its value is in), `definition` (its
   kind and parts), the template it came from, whether it's archived, and when it was made and
   last changed. Like the rest of the API, it names no person.
 - **`meta.sources`** lists the sources its parts read.

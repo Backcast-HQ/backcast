@@ -124,7 +124,7 @@ export async function loadTargetNames(
         key,
         label: b.label,
         name: b.label,
-        unit: blendUnit(b.definition, (k) => metricInfo(k).unit),
+        unit: blendUnit(b.definition, (k) => metricInfo(k).unit, b.unit),
         direction: b.direction,
         blend: true,
       });

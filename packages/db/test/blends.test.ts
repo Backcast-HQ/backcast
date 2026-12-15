@@ -285,6 +285,45 @@ describe.runIf(adminUrl)("blends", () => {
     expect(await inA((tx) => updateBlend(tx, randomUUID(), userA, changed, ok))).toBe(false);
   });
 
+  it("keeps the unit its check gives or the team chose, and logs a change of it (ADR 0044)", async () => {
+    const ratioUnit: BlendCheck = (_d, { unit }) => ({ unit: unit ?? "ratio" });
+    const input = { ...mer, key: "mer_unit" };
+    const id = await inA((tx) =>
+      createBlend(tx, { workspaceId: A, brandId: brandA, userId: userA, blend: input }, ratioUnit),
+    );
+    expect(await inA((tx) => getBlend(tx, id))).toMatchObject({ unit: "ratio" });
+    expect((await inA((tx) => listBlendChanges(tx, id)))[0]?.detail).toMatchObject({
+      action: "created",
+      blend: { unit: "ratio" },
+    });
+    // A check that gives none, on an edit that names none, keeps it.
+    expect(await inA((tx) => updateBlend(tx, id, userA, edit(input), ok))).toBe(true);
+    expect(await inA((tx) => getBlend(tx, id))).toMatchObject({ unit: "ratio" });
+    expect(await inA((tx) => listBlendChanges(tx, id))).toHaveLength(1);
+    // The team's choice is passed to the check, which keeps it.
+    const seen: unknown[] = [];
+    const spy: BlendCheck = (d, ctx) => {
+      seen.push(ctx.unit);
+      return ratioUnit(d, ctx);
+    };
+    await inA((tx) => updateBlend(tx, id, userA, { ...edit(input), unit: "percent" }, spy));
+    expect(seen).toEqual(["percent"]);
+    const [last] = await inA((tx) => listBlendChanges(tx, id));
+    expect(last?.detail).toEqual({
+      action: "edited",
+      changes: { unit: { from: "ratio", to: "percent" } },
+    });
+    // With no unit from the check or the team, none is stored.
+    const none = await inA((tx) =>
+      createBlend(
+        tx,
+        { workspaceId: A, brandId: brandA, userId: userA, blend: { ...mer, key: "mer_none" } },
+        ok,
+      ),
+    );
+    expect(await inA((tx) => getBlend(tx, none))).not.toHaveProperty("unit");
+  });
+
   it("archives a blend out of the list, brings it back, and logs both", async () => {
     const [blend] = await inA((tx) => listBlends(tx, brandA2));
     const id = blend?.id ?? "";
