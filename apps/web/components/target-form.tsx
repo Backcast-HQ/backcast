@@ -1,7 +1,7 @@
 "use client";
 
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import { useActionState, useRef } from "react";
+import { Fragment, useActionState, useRef } from "react";
 import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 import { useDone } from "../lib/use-done.ts";
@@ -10,6 +10,19 @@ import { useDone } from "../lib/use-done.ts";
 export interface Option {
   value: string;
   label: string;
+  /** With sourced metrics (ADR 0042): the source it's listed under, or "Blends". */
+  group?: string | undefined;
+}
+
+/** Options in their groups, in the order the groups first appear; ungrouped ones stand alone. */
+function grouped(options: readonly Option[]): { group: string | undefined; options: Option[] }[] {
+  const out: { group: string | undefined; options: Option[] }[] = [];
+  for (const o of options) {
+    const last = out.at(-1);
+    if (last && last.group === o.group) last.options.push(o);
+    else out.push({ group: o.group, options: [o] });
+  }
+  return out;
 }
 
 /**
@@ -48,11 +61,20 @@ export function TargetForm({
       <Field id={id("metric")} label="Metric">
         <Select id={id("metric")} name="metricKey" defaultValue={v.metricKey ?? ""}>
           <option value="">Pick a metric</option>
-          {choices.metrics.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
+          {grouped(choices.metrics).map(({ group, options }, i) => {
+            const list = options.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ));
+            return group ? (
+              <optgroup key={`${i}-${group}`} label={group}>
+                {list}
+              </optgroup>
+            ) : (
+              <Fragment key={i}>{list}</Fragment>
+            );
+          })}
         </Select>
       </Field>
       <div className="grid grid-cols-2 gap-2.5 sm:max-w-md">

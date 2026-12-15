@@ -58,6 +58,32 @@ Progress for engagement targets that count only the engagement's efforts isn't m
 they say "Progress on efforts isn't measured yet." A target with no value in force for the period,
 or whose metric has no source yet, says so instead of a status.
 
+## Targets by source (preview)
+
+Targets by source are part of the [metrics by source](./reports.mdx#metrics-by-source-preview)
+preview: they show only on an install started with `BACKCAST_SOURCED_METRICS=on`. Backcast never
+adds two sources together on its own, so with them on, a target reads one source or a blend your
+team built.
+
+- **Picking the metric.** **Metric** lists each metric under the source it reads (**Google Ads**,
+  **Meta Ads**, **Shopify**, each sheet or file by its name), then your
+  [**Blends**](./fields.mdx#blends-preview). A new target always names its source or a blend: the
+  metrics that add every source together aren't offered.
+- **How it reads.** A target says its source, such as "Stay below $5,000 spend from Meta Ads each
+  month". A blend's target is named by the blend's label and marked **Blend**, and its progress
+  lists each part's own value, such as "Parts: Spend · Google Ads $21,115, Spend · Meta Ads
+  $22,852".
+- **Targets set before.** A target set on a metric that adds up several sources, such as spend on
+  a brand with Google Ads and Meta Ads, isn't measured: it says which sources it added together.
+  It keeps its values and history. Add a target on one source, or on a blend of those sources from
+  the Fields page, to measure it again. A target whose metric reads one source, such as
+  revenue from Shopify, is measured as before.
+- **Blends a target reads.** Archiving a blend leaves the targets on it measured.
+- **Elsewhere.** Reports, share links, the query API and MCP clients show a target by source or
+  blend wherever they show the metric it names, shared targets only as before. An MCP client's
+  `target_pacing` says `source_required`, with the sources, for a target that isn't measured
+  because it added several.
+
 ## Change a target's value
 
 Open **Change** on the target, enter the **New value** and the day it applies **From**, then

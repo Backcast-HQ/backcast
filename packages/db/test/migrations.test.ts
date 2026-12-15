@@ -1555,6 +1555,57 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0083 lets a target name its source or a blend, and its down drops those targets", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0083");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000831";
+    const brand = "00000000-0000-4000-8000-000000000832";
+    const engagement = "00000000-0000-4000-8000-000000000833";
+    const sheet = "00000000-0000-4000-8000-0000000008ff";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0083')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    let n = 0;
+    const target = (key: string) =>
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, $2, $3, $4, $5, 'reach', 'month', 'brand')`,
+        [
+          ws,
+          `00000000-0000-4000-8000-0000000008${String(n++).padStart(2, "0")}`,
+          brand,
+          engagement,
+          key,
+        ],
+      );
+    await target("spend");
+    await expect(target("spend@meta-ads")).rejects.toThrow(/targets_metric_key_check/);
+
+    expect(await migrateUp(c)).toContain("0083_sourced_targets");
+    for (const key of ["spend@meta-ads", `custom.calls@${sheet}`, "blend.total_ad_spend"]) {
+      await target(key);
+    }
+    for (const key of ["Spend", "spend@", "spend@Meta", "custom.calls", "blend.Total", "blend."]) {
+      await expect(target(key)).rejects.toThrow(/targets_metric_key_check/);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows } = await c.query("select metric_key from targets where workspace_id = $1", [ws]);
+    expect(rows).toEqual([{ metric_key: "spend" }]);
+    await expect(target("blend.total_ad_spend")).rejects.toThrow(/targets_metric_key_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0081 adds hidden connectors behind RLS, gone with their workspace, and its down drops them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

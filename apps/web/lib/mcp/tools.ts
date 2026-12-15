@@ -170,6 +170,9 @@ export function listDimensionsTool(
 export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"] {
   if (!view) return { measured: false, reason: "no_span" };
   if (view.kind === "unmeasured") {
+    if (view.reason === "source_required") {
+      return { measured: false, reason: view.reason, sources: view.sources };
+    }
     return view.reason === "data_retention"
       ? {
           measured: false,

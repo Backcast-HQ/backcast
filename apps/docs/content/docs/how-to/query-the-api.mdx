@@ -382,6 +382,10 @@ stay below), its period, whether it's primary, what it's set on, and every value
 those days. A target set on a revenue choice (gross, or attributed) comes back only when the query
 asks for the same one.
 
+With [metrics by source](#metrics-by-source-preview) on, a target can name its source
+(`spend@meta-ads`) or a blend (`blend.total_ad_spend`), and comes back when the query asks for
+that same key: a target's `metric` is always the key it was set on.
+
 Targets are **internal**, the team's own, or **shared**, for anyone you report to. A key sees
 shared targets only unless you say otherwise. A key made for internal use also gets internal
 targets, so keep it away from anything people outside your team see. A key scoped to one brand
