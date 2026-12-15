@@ -1,0 +1,380 @@
+// The move to sources (ADR 0042, Migration): a one-off job per brand, run when the feature turns
+// on, that rewrites each saved report's bare metric keys to what they read for the brand. A key
+// that read one source becomes that source, and its number doesn't change. One that added several
+// shows them side by side, and Backcast offers the blend that would add them back up, with the old
+// total beside it; nothing is a blend until a person accepts it. Every change is recorded as made
+// by Backcast. A Dashboard nobody edited is reset to the starter for the brand's sources instead,
+// as the Overview would on its next visit. Runs inside one workspace, under RLS.
+import {
+  BLEND_KEY_PREFIX,
+  blendParts,
+  createLogger,
+  sourcedMetricsEnabled,
+  type BlendDefinition,
+  type BlendInput,
+  type OfferPrevious,
+  type SourceMigrationSummary,
+} from "@backcast/core";
+import {
+  getPublishedReport,
+  getReport,
+  listBlends,
+  listBrandConnections,
+  listBrands,
+  listReports,
+  offerBlend,
+  recordSourceMigration,
+  rewriteReport,
+  sourceMigrationOf,
+  tryLockSourceMigration,
+  type ScopedTx,
+  type TenantDatabase,
+} from "@backcast/db";
+import {
+  acceptOfferedBlend,
+  bareMetricsOf,
+  declineOfferedBlend,
+  migrateDefinition,
+  type MetricResolver,
+  type MigratedMetric,
+} from "@backcast/reporting";
+import {
+  BLEND_TEMPLATES,
+  bareKeyReads,
+  brandSourcedKeys,
+  checkBlend,
+  customMetricSources,
+  getMetric,
+  isCustomMetricKey,
+  isRate,
+  isRevenueMetric,
+  metricSources,
+  queryMetrics,
+  type RevenueScope,
+} from "@backcast/semantic";
+import { untouchedDashboard } from "./dashboard.ts";
+import { addDays, todayIn } from "./overview.ts";
+
+const log = createLogger({ fields: { service: "web", task: "source-migration" } });
+
+/** The days an offer's old value covers: the Fields page's, the last 30 complete days. */
+const PREVIOUS_DAYS = 30;
+
+type Scope = RevenueScope;
+type Wanted = { metric: string; scope: Scope };
+
+/** A blend the job would offer in place of a metric that added several sources. */
+interface OfferPlan {
+  templateKey: string | null;
+  blend: BlendInput;
+}
+
+const sorted = (def: BlendDefinition) =>
+  JSON.stringify(
+    def.kind === "sum"
+      ? { kind: "sum", parts: [...def.parts].sort() }
+      : {
+          kind: "ratio",
+          numerator: [...def.numerator].sort(),
+          denominator: [...def.denominator].sort(),
+          multiplier: def.multiplier,
+        },
+  );
+
+/** A blend key from words: lowercase letters, numbers and underscores, starting with a letter. */
+const blendKeyFor = (words: string) =>
+  `${words}`
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 63) || "blend";
+
+/** What the brand has, read once, for working out what every bare metric becomes. */
+async function brandFacts(tx: ScopedTx, brandId: string) {
+  const connections = await listBrandConnections(tx, brandId);
+  const providers = new Set(connections.filter((c) => c.inReports).map((c) => c.provider));
+  const blends = await listBlends(tx, brandId, { archived: true });
+  const active = new Set(blends.filter((b) => b.archivedAt === null).map((b) => b.key));
+  const byKey = new Map(blends.map((b) => [b.key, b.definition] as const));
+  const custom = new Map((await customMetricSources(tx, brandId)).map((s) => [s.metric, s]));
+  const reads = [...new Set(BLEND_TEMPLATES.flatMap((t) => t.reads))];
+  const templateSources = await brandSourcedKeys(tx, brandId, reads);
+  return { providers, active, byKey, custom, templateSources };
+}
+type Facts = Awaited<ReturnType<typeof brandFacts>>;
+
+/**
+ * What a bare metric reads for the brand, under a revenue scope: its keys in its place, and the
+ * blend that would add them back up when it read several sources, if one can.
+ */
+function readsFor(facts: Facts, { metric, scope }: Wanted): MigratedMetric & { plan?: OfferPlan } {
+  if (isCustomMetricKey(metric)) {
+    const fed = facts.custom.get(metric)?.connections ?? [];
+    const inReports = fed.filter((c) => c.inReports);
+    const use = inReports.length > 0 ? inReports : fed;
+    const keys = use.map((c) => `${metric}@${c.id}`);
+    if (keys.length < 2) return { keys };
+    const label = use[0]?.header ?? metric;
+    const blend: BlendInput = {
+      key: blendKeyFor(`custom_${metric.slice("custom.".length)}`),
+      label,
+      direction: "neutral",
+      definition: { kind: "sum", parts: keys },
+    };
+    return { keys, plan: { templateKey: null, blend } };
+  }
+  const definition = getMetric(metric);
+  if (!definition) return { keys: [] };
+  const template =
+    scope === "whole_store" ? BLEND_TEMPLATES.find((t) => t.standsFor === metric) : undefined;
+  // A ready-made blend the team already accepted stands for the total it replaces (item 24).
+  if (template && facts.active.has(template.blendKey)) {
+    return { keys: [`${BLEND_KEY_PREFIX}${template.blendKey}`] };
+  }
+  const has = metricSources(metric) ?? [];
+  const reads = bareKeyReads(metric, facts.providers, scope);
+  if (reads.length === 0) {
+    // No source of the brand's answers it now: kept only where one source alone ever could.
+    const only = bareKeyReads(metric, new Set(has), scope);
+    return { keys: only.length === 1 ? [`${metric}@${only[0]}`] : [] };
+  }
+  const same = reads.every((p) => has.includes(p));
+  if (reads.length === 1 && same) return { keys: [`${metric}@${reads[0]}`] };
+  const own = same ? reads.map((p) => `${metric}@${p}`) : [];
+
+  let blend: BlendInput | null = null;
+  const built = template?.build(facts.templateSources);
+  if (template && built) {
+    blend = {
+      key: template.blendKey,
+      label: template.label,
+      direction: template.direction,
+      definition: built,
+    };
+  } else if (!template) {
+    const label =
+      scope === "attributed" && isRevenueMetric(metric)
+        ? `${definition.label}, platforms' own`
+        : definition.label;
+    const key = blendKeyFor(
+      scope === "attributed" && isRevenueMetric(metric) ? `${metric}_attributed` : metric,
+    );
+    const direction = definition.direction;
+    if (isRate(definition)) {
+      if (!definition.pairedOn && !definition.pairedRows) {
+        const side = (input: string) =>
+          bareKeyReads(input, facts.providers, scope).map((p) => `${input}@${p}`);
+        const [numerator, denominator] = [side(definition.numerator), side(definition.denominator)];
+        if (numerator.length > 0 && denominator.length > 0) {
+          const multiplier = definition.multiplier;
+          blend = {
+            key,
+            label,
+            direction,
+            definition: { kind: "ratio", numerator, denominator, multiplier },
+          };
+        }
+      }
+    } else if (definition.additive && !definition.internal && same) {
+      blend = { key, label, direction, definition: { kind: "sum", parts: own } };
+    }
+  }
+  if (blend && checkBlend(blend.definition, { template: false }) !== null) blend = null;
+  const keys = same ? own : blend ? blendParts(blend.definition).map((p) => p.key) : [];
+  if (!blend) return { keys };
+  // The brand already has a blend of that key: the same one stands in; another one isn't touched.
+  const mine = facts.byKey.get(blend.key);
+  if (mine) {
+    return sorted(mine) === sorted(blend.definition)
+      ? { keys: [`${BLEND_KEY_PREFIX}${blend.key}`] }
+      : { keys: [...new Set(keys)] };
+  }
+  return { keys: [...new Set(keys)], plan: { templateKey: template?.key ?? null, blend } };
+}
+
+/** The old metric's value over the last 30 complete days, as Backcast used to add it up. */
+async function previousValue(
+  tx: ScopedTx,
+  brand: { id: string; reportingTimeZone: string },
+  wanted: Wanted,
+  now: Date,
+): Promise<OfferPrevious | undefined> {
+  const to = addDays(todayIn(brand.reportingTimeZone, now), -1);
+  const from = addDays(to, -(PREVIOUS_DAYS - 1));
+  try {
+    const result = await queryMetrics(tx, {
+      brandId: brand.id,
+      metrics: [wanted.metric],
+      from,
+      to,
+      granularity: "total",
+      revenueScope: wanted.scope,
+      now,
+    });
+    const value = result.rows[0]?.values[wanted.metric] ?? null;
+    return { from, to, value, currency: result.currency };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Works out what each bare metric becomes for the brand, and makes the offers: one per blend,
+ * through `offerBlend`, so a declined one stays declined and an accepted one stays. Returns the
+ * resolver the report rewrite reads, and the offers open after.
+ */
+export async function planMetrics(
+  tx: ScopedTx,
+  brand: { workspaceId: string; id: string; reportingTimeZone: string },
+  wanted: readonly Wanted[],
+  now: Date,
+): Promise<{ resolve: MetricResolver; offers: string[]; dropped: string[] }> {
+  const facts = await brandFacts(tx, brand.id);
+  const open = new Set<string>();
+  const dropped = new Set<string>();
+  for (const w of wanted) {
+    const read = readsFor(facts, w);
+    if (read.keys.length === 0) dropped.add(w.metric);
+    if (!read.plan) continue;
+    const { templateKey, blend } = read.plan;
+    if (open.has(blend.key)) continue;
+    const previous = await previousValue(tx, brand, w, now);
+    const status = await offerBlend(
+      tx,
+      {
+        workspaceId: brand.workspaceId,
+        brandId: brand.id,
+        templateKey,
+        origin: "migration",
+        blend,
+        replaces: { metric: w.metric, revenue_scope: w.scope },
+        ...(previous ? { previous } : {}),
+      },
+      checkBlend,
+    );
+    if (status === "open") open.add(blend.key);
+  }
+  const resolve: MetricResolver = (metric, scope) => {
+    const { keys, plan } = readsFor(facts, { metric, scope });
+    return plan && open.has(plan.blend.key) ? { keys, offer: { blend: plan.blend.key } } : { keys };
+  };
+  return { resolve, offers: [...open].sort(), dropped: [...dropped].sort() };
+}
+
+/** Every bare metric the brand's reports read: drafts and published versions. */
+async function wantedByReports(tx: ScopedTx, brandId: string): Promise<Wanted[]> {
+  const seen = new Map<string, Wanted>();
+  for (const r of await listReports(tx, brandId)) {
+    const draft = await getReport(tx, brandId, r.id);
+    const published = await getPublishedReport(tx, brandId, r.id);
+    for (const def of [draft?.definition, published?.definition]) {
+      for (const w of bareMetricsOf(def)) seen.set(`${w.scope} ${w.metric}`, w);
+    }
+  }
+  return [...seen.values()];
+}
+
+/**
+ * Moves one brand's saved reports to sources, as Backcast. Safe to run again: a report already on
+ * sources has no bare key left, so nothing changes. A report that can't be rewritten (one this
+ * release can't read) is left as it was, and logged.
+ */
+export async function migrateBrandReports(
+  tx: ScopedTx,
+  brand: { workspaceId: string; id: string; reportingTimeZone: string },
+  now: Date,
+): Promise<Pick<SourceMigrationSummary, "reports" | "offers" | "dropped">> {
+  const plan = await planMetrics(tx, brand, await wantedByReports(tx, brand.id), now);
+  const dashboard = await untouchedDashboard(tx, brand.id);
+  let rewritten = 0;
+  for (const r of await listReports(tx, brand.id)) {
+    const rewrite =
+      dashboard?.id === r.id
+        ? () => dashboard.starter
+        : (definition: unknown) => migrateDefinition(definition, plan.resolve);
+    try {
+      const done = await tx.transaction((inner) =>
+        rewriteReport(inner, { brandId: brand.id, id: r.id, by: null, rewrite }),
+      );
+      if (done && (done.draft || done.published)) rewritten += 1;
+    } catch (error) {
+      log.warn("a report couldn't be moved to sources; it's left as it was", {
+        reportId: r.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { reports: rewritten, offers: plan.offers, dropped: plan.dropped };
+}
+
+/**
+ * Moves one brand to sources and records it, unless another process holds it or it's done. True
+ * when this call did it.
+ */
+export async function migrateBrand(
+  tx: ScopedTx,
+  brand: { workspaceId: string; id: string; reportingTimeZone: string },
+  now: Date,
+): Promise<boolean> {
+  if (!(await tryLockSourceMigration(tx, brand.id))) return false;
+  if (await sourceMigrationOf(tx, brand.id)) return false;
+  const reports = await migrateBrandReports(tx, brand, now);
+  return recordSourceMigration(tx, brand.id, { ...reports, targets: 0, waiting: 0 });
+}
+
+/**
+ * Moves every brand not yet moved, one transaction per brand, when sourced metrics are on. Run once
+ * as the app starts; a brand that fails is logged and tried again on the next start.
+ */
+export async function migrateAllBrands(deps: {
+  tenant: TenantDatabase;
+  workspaceIds: () => Promise<string[]>;
+  now?: () => Date;
+}): Promise<number> {
+  if (!sourcedMetricsEnabled()) return 0;
+  let moved = 0;
+  for (const workspaceId of await deps.workspaceIds()) {
+    const brands = await deps.tenant.withWorkspace(workspaceId, (tx) => listBrands(tx));
+    for (const b of brands) {
+      const brand = { workspaceId, id: b.id, reportingTimeZone: b.reportingTimeZone };
+      try {
+        const now = deps.now?.() ?? new Date();
+        if (await deps.tenant.withWorkspace(workspaceId, (tx) => migrateBrand(tx, brand, now))) {
+          moved += 1;
+        }
+      } catch (error) {
+        log.error("a brand couldn't be moved to sources; it's tried again on the next start", {
+          workspaceId,
+          brandId: b.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+  return moved;
+}
+
+/**
+ * Settles a blend offered in place of a metric in the brand's reports, once a member decided:
+ * accepted, the blend takes the metric's place in every module it was offered in; declined, the
+ * parts stay side by side and the notice goes. Each report's published version changes at once,
+ * and its draft apart from it, as the member's change.
+ */
+export async function settleOfferedBlend(
+  tx: ScopedTx,
+  brandId: string,
+  blendKey: string,
+  decision: "accepted" | "declined",
+  userId: string,
+): Promise<number> {
+  const rewrite = (definition: unknown) =>
+    decision === "accepted"
+      ? acceptOfferedBlend(definition, blendKey)
+      : declineOfferedBlend(definition, blendKey);
+  let changed = 0;
+  for (const r of await listReports(tx, brandId)) {
+    const done = await rewriteReport(tx, { brandId, id: r.id, by: userId, rewrite });
+    if (done && (done.draft || done.published)) changed += 1;
+  }
+  return changed;
+}

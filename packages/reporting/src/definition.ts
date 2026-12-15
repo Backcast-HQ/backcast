@@ -142,6 +142,21 @@ const base = {
   column: ModuleId.optional(),
 };
 
+/**
+ * A blend offered in place of a metric that added several sources (ADR 0042, Migration): the
+ * blend's key (without `blend.`), the old metric, the keys shown in its place until the team
+ * decides, and the module it was in (`module`), so one that was split puts the blend in once.
+ */
+export const OfferedBlend = z
+  .object({
+    blend: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/, "a blend's key"),
+    metric: MetricKey,
+    parts: z.array(ReportMetricKey).max(40),
+    module: z.string().min(1).max(40),
+  })
+  .strict();
+export type OfferedBlend = z.infer<typeof OfferedBlend>;
+
 /** Settings every module that reads metrics has. */
 const data = {
   ...base,
@@ -169,6 +184,12 @@ const data = {
   revenue_basis: z.enum(QUERY_REVENUE_BASES).optional(),
   /** Per metric: which way is good news, overriding the catalog's default. */
   directions: z.record(ReportMetricKey, z.enum(DIRECTIONS)).optional(),
+  /**
+   * Set by the move to sources (ADR 0042, Migration): a metric that added several sources together,
+   * now shown as its parts side by side until the team decides on the blend Backcast offered in
+   * its place. Accepting puts the blend where the metric was; declining keeps the parts.
+   */
+  offered_blends: z.array(OfferedBlend).min(1).max(12).optional(),
 };
 
 /** Directions name only metrics the module shows. */

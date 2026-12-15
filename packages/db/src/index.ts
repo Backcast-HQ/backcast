@@ -383,6 +383,7 @@ export {
   recordSourceMigration,
   recordTargetChange,
   sourceMigrationOf,
+  tryLockSourceMigration,
   type ChangedBy,
   type TargetChangeRecord,
 } from "./target-changes.ts";

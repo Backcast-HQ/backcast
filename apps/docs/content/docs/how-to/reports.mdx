@@ -364,6 +364,28 @@ team built as a [blend](./fields.mdx#blends-preview).
 - **Totals.** Each column of a table reads one source, so its totals row is that source's own
   total. A total across sources is only ever a blend's.
 
+#### Reports made before metrics by source
+
+When an install starts with metrics by source on, Backcast moves each brand's saved reports over
+once, in the background. Each change is in the report's **History** as made by Backcast:
+
+- **A metric that read one source** now names it. A brand whose only ad platform is Meta Ads sees
+  **Spend · Meta Ads** where it saw **Spend**. The number is the same, so the published version
+  changes at once.
+- **A metric that added several sources together** shows each source side by side in its place,
+  in the published version and the draft alike. Backcast offers the blend that would add them back
+  up on the [Fields page](./fields.mdx#blends-preview) and the Overview, with what the old total
+  was over the last 30 days beside it, so you can see the parts match. **Accept** it and the blend
+  takes the old metric's place in every module it was in; **Decline** it and the sources stay side
+  by side. Whole-store ROAS, cost per order, cost per lead and cost per new customer divide one
+  source by another, so they become an offer the same way, even with one ad platform.
+- **A Dashboard nobody edited** is set to the one Backcast would make for the brand's sources now,
+  as the Overview does. An edited one is moved like any report.
+- **A metric no source of the brand's answers** is taken out of the module, and a module left with
+  nothing goes.
+
+A draft with changes not yet published keeps them: they're moved too, and stay unpublished.
+
 ### Download a module as CSV
 
 Key numbers, charts and tables have a **CSV** link. The file holds the numbers the module shows,

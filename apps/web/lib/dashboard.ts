@@ -224,6 +224,36 @@ async function refreshDashboard(
 }
 
 /**
+ * The brand's Dashboard and the starter for its sources and blends now, when nobody edited it
+ * (its draft and published version are each a starter): what the move to sources (ADR 0042)
+ * resets it to, as the Overview would on its next visit. Null when it has none or it was edited,
+ * so it's migrated like any report.
+ */
+export async function untouchedDashboard(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<{ id: string; starter: unknown } | null> {
+  const [brand, found, fields] = await Promise.all([
+    getBrand(tx, brandId),
+    listReports(tx, brandId).then((all) => all.find((r) => r.dashboard)),
+    listBrandFields(tx, brandId),
+  ]);
+  if (!brand || !found) return null;
+  const [draft, published] = await Promise.all([
+    getReport(tx, brandId, found.id),
+    getPublishedReport(tx, brandId, found.id),
+  ]);
+  const dimensions = fields.map((f) => f.key);
+  const untouched =
+    draft !== null &&
+    isStarter(draft.definition, brand.businessType, dimensions) &&
+    (published === null || isStarter(published.definition, brand.businessType, dimensions));
+  if (!untouched) return null;
+  const sources = await brandStarterSources(tx, brandId);
+  return { id: found.id, starter: dashboardStarter(brand.businessType, dimensions, sources) };
+}
+
+/**
  * After a brand's type changed from `from`: a Dashboard nobody edited (its draft and its published
  * version are still the old type's starter) is reset to the new type's starter and published, and
  * "reset"; an edited one is left alone, and "ask": the person chooses. "none" when the brand has no
