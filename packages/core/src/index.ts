@@ -201,3 +201,17 @@ export {
   sameFallback,
   type LookupChangeAction,
 } from "./lookups.ts";
+export {
+  FieldPickField,
+  FieldPickFields,
+  PICK_CADENCE_HOURS,
+  PICK_STATUSES,
+  PICKED_METRIC_PREFIX,
+  PICKS_CONFIG_KEY,
+  PickedDimensionKey,
+  pickedDimensionKey,
+  PickedMetricKey,
+  pickedMetricKey,
+  providerKeyPart,
+  type PickStatus,
+} from "./source-fields.ts";
