@@ -3,14 +3,15 @@ export { aggregate, type DailyValues } from "./aggregate.ts";
 export { catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
 export {
   dimensionValue,
+  fallbackReadsOf,
   fieldNeeds,
+  fieldReadsOf,
   fieldValues,
   type Campaign,
   type FieldRules,
   type FieldSet,
   type RowDimensions,
 } from "./fields.ts";
-export { carriedTogether, fieldSplitProblem } from "./field-reads.ts";
 export {
   campaignTotals,
   type CampaignTotal,

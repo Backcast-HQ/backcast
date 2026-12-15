@@ -21,6 +21,7 @@ import { mappings } from "@backcast/warehouse";
 import {
   BUILT_IN_DIMENSIONS,
   keptFrom,
+  lookupTablesEnabled,
   MAX_QUERY_DAYS,
   MAX_QUERY_ROWS,
   retentionSettings,
@@ -32,13 +33,22 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { aggregate, type DailyValues } from "./aggregate.ts";
 import {
   AD_PROVIDERS,
+  bindingCarrying,
   bindingFor,
+  carries,
   COLUMN_DIMENSIONS,
   resolveInput,
   type Binding,
   type StoredPeriod,
 } from "./bindings.ts";
-import { fieldNeeds, fieldValues, type Campaign, type FieldSet } from "./fields.ts";
+import {
+  fallbackReadsOf,
+  fieldNeeds,
+  fieldReadsOf,
+  fieldValues,
+  type Campaign,
+  type FieldSet,
+} from "./fields.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
@@ -303,10 +313,31 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // A custom dimension needs what it reads (ADR 0043): a campaign, or the columns it reads.
   const needs = split?.needs ?? [];
   const needsOf = (d: string) => split?.needsOf(d) ?? [d];
+  // With lookup tables on, a field applies to every source (ADR 0043, settled at build): a row
+  // whose source lacks a read falls through its rules. Built-in dimensions must still be carried.
+  const soft = split?.soft ?? null;
   const leftOut = new Set<string>();
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
-      const read = bindings.map((b) => bindingFor(b, needs));
+      // The field a source can't be grouped by: it carries none of the field's reads, and its
+      // fallback reads what it lacks.
+      const unsplitBy = new Map<number, string>();
+      const read = bindings.map((b, i) => {
+        if (!soft) return bindingFor(b, needs);
+        const x = bindingCarrying(b, soft.strict, soft.reads);
+        if (!x) return null;
+        const lacking = soft.custom.find((k) => {
+          const reads = soft.readsOf(k);
+          return (
+            reads.length > 0 &&
+            !reads.some((d) => carries(x, d)) &&
+            soft.fallbackReadsOf(k).some((d) => !carries(x, d))
+          );
+        });
+        if (lacking === undefined) return x;
+        unsplitBy.set(i, lacking);
+        return null;
+      });
       // Distinct people in two groups can be the same person: a filter keeping more than one
       // group's users can't add them up (ADR 0033), and nor can a field naming two raw values
       // alike (ADR 0043).
@@ -331,18 +362,24 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       if (splits) {
         const covered: Binding[] = [];
         for (const [i, b] of read.entries()) {
-          const kept = await coveredBy(b, bindings[i] as Binding, input);
-          if (kept) covered.push(kept);
+          covered.push(...(await coveredBy(b, bindings[i] as Binding, input)));
         }
         bound.set(input, covered);
         continue;
       }
       // Named: the first dimension the input lacks on its own, or, when it has each but not
       // together (Search Console's query and device), the first the query uses.
-      const lacking = bindings.find((_, i) => read[i] === null);
+      const at = read.findIndex((b) => b === null);
+      const lacking = bindings[at];
       const dimension =
         merged?.dimension ??
-        dimensions.find((d) => lacking && bindingFor(lacking, needsOf(d)) === null) ??
+        unsplitBy.get(at) ??
+        dimensions.find(
+          (d) =>
+            (!soft || soft.strict.includes(d)) &&
+            lacking &&
+            bindingFor(lacking, needsOf(d)) === null,
+        ) ??
         dimensions[0] ??
         "";
       bound.delete(input);
@@ -361,18 +398,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
    * re-cut (null), the binding's platforms are all left out; only those it reads are ever named,
    * since the input's other bindings read the rest.
    */
-  async function coveredBy(
-    b: Binding | null,
-    totals: Binding,
-    input: string,
-  ): Promise<Binding | null> {
+  async function coveredBy(b: Binding | null, totals: Binding, input: string): Promise<Binding[]> {
     // Only a re-cut: a binding read whole names its platforms to pick its own (ADR 0032).
-    if (b !== null && (!b.providers || b === totals)) return b;
+    if (b !== null && (!b.providers || b === totals)) return [b];
     // A re-cut may cover a dimension on fewer platforms than it has (LinkedIn's ads have no group).
     const providers =
       b === null
         ? []
-        : needs.reduce<readonly string[]>((ps, d) => {
+        : [...needs, ...(soft?.reads ?? [])].reduce<readonly string[]>((ps, d) => {
             const own = b.dimensionProviders?.[d as ColumnDimension];
             return own ? ps.filter((p) => own.includes(p)) : ps;
           }, b.providers ?? []);
@@ -391,6 +424,17 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         (totals.connectionIds?.includes(a.id) ?? true) &&
         (split?.source(a.id).kept ?? true),
     );
+    const kept = accounts.filter((a) => providers.includes(a.provider)).map((a) => a.id);
+    const recut = (x: Binding): Binding => ({
+      ...x,
+      connectionIds: x.connectionIds ? x.connectionIds.filter((id) => kept.includes(id)) : kept,
+    });
+    // Picked only for a field's reads (ADR 0043): the other platforms aren't left out, but read
+    // from the totals, where their rows lack the reads and fall to the field's fallback.
+    if (b !== null && soft && soft.strict.every((d) => carries(totals, d))) {
+      const rest = others.map((a) => a.id);
+      return [recut(b), ...(rest.length > 0 ? [{ ...totals, connectionIds: rest }] : [])];
+    }
     const withRows =
       others.length === 0
         ? []
@@ -422,24 +466,27 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         }
       }
     }
-    if (b === null) return null;
-    const kept = accounts.filter((a) => providers.includes(a.provider)).map((a) => a.id);
-    return {
-      ...b,
-      connectionIds: b.connectionIds ? b.connectionIds.filter((id) => kept.includes(id)) : kept,
-    };
+    return b === null ? [] : [recut(b)];
   }
-  const columns = needs.filter((d) => COLUMN_DIMENSIONS.has(d));
-  const perCampaign = needs.some((d) => !COLUMN_DIMENSIONS.has(d));
+  // What rows are read with: each column a dimension or a field's reads name (a row carries only
+  // its own binding's), and the campaign when one needs it.
+  const reading = soft ? [...soft.strict, ...soft.reads] : needs;
+  const columns = [...new Set(reading.filter((d) => COLUMN_DIMENSIONS.has(d)))];
+  const perCampaign = reading.some((d) => !COLUMN_DIMENSIONS.has(d));
   // Period measures are stored per campaign and account: no source's own breakdown splits them.
+  // A field over one only finds the campaign there, so it groups them like any other source.
   const periodInputs = [...inputs].filter((input) => {
     if (!isPeriodInput(input)) return false;
-    if (columns.length === 0) return true;
+    if ((soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))) return true;
     unbound.add(input);
     for (const metric of query.metrics) {
       if (inputsOf(metricOf(metric)).includes(input)) {
         const dimension =
-          dimensions.find((d) => needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n))) ?? "";
+          dimensions.find(
+            (d) =>
+              (!soft || soft.strict.includes(d)) &&
+              needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
+          ) ?? "";
         warnings.push({ code: "not_by_dimension", metric, input, dimension });
       }
     }
@@ -841,6 +888,18 @@ interface Split {
    * stored period: people under two raw values with one name would be counted twice.
    */
   regrouping: string[];
+  /**
+   * With lookup tables on (ADR 0043, settled at build), null otherwise: a field applies to every
+   * source, a row lacking one of its reads falling through its rules. `strict`: the built-in
+   * dimensions, which a binding must carry. `reads`: what the fields read that a binding may.
+   */
+  soft: {
+    strict: string[];
+    reads: string[];
+    custom: string[];
+    readsOf(key: string): string[];
+    fallbackReadsOf(key: string): string[];
+  } | null;
   groupBy: string | undefined;
   /**
    * Where a row goes: its group, and whether every filter keeps it. `dims` are the row's own
@@ -906,13 +965,26 @@ async function campaignSplit(
   const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
   const needsOf = (d: string): string[] => (BUILT_IN.has(d) ? [d] : fieldNeeds(fields, d));
+  const anySource = lookupTablesEnabled();
+  const customKeys = dimensions.filter((d) => !BUILT_IN.has(d));
   return {
     dimensions,
     needs: [...new Set(dimensions.flatMap(needsOf))],
     needsOf,
-    regrouping: dimensions.filter(
-      (d) => !BUILT_IN.has(d) && needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
-    ),
+    // Distinct counts and stored periods can't be regrouped by a field: one person under two
+    // values a field names alike would count twice, and their rows carry no campaign to read.
+    regrouping: anySource
+      ? customKeys
+      : customKeys.filter((d) => needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n))),
+    soft: anySource
+      ? {
+          strict: dimensions.filter((d) => BUILT_IN.has(d)),
+          reads: [...new Set(customKeys.flatMap((k) => fieldReadsOf(fields, k)))],
+          custom: customKeys,
+          readsOf: (k) => fieldReadsOf(fields, k),
+          fallbackReadsOf: (k) => fallbackReadsOf(fields, k),
+        }
+      : null,
     groupBy,
     source(connectionId) {
       const platform = platformOf(connectionId);
@@ -926,7 +998,20 @@ async function campaignSplit(
       let p = placed.get(id);
       if (!p) {
         const campaign = campaigns(connectionId, campaignId);
-        const values = fieldValues(fields, campaign, dims);
+        // With lookup tables on, a read the row's source doesn't carry fails its conditions.
+        const values = fieldValues(
+          fields,
+          campaign,
+          dims,
+          anySource
+            ? (f) =>
+                f === "campaign_name" || f === "campaign_type"
+                  ? campaignId !== ""
+                  : COLUMN_DIMENSIONS.has(f)
+                    ? Object.hasOwn(dims, f)
+                    : true
+            : undefined,
+        );
         const valueOf = (key: string): string | null => {
           if (key === "platform") return platformOf(connectionId);
           if (COLUMN_DIMENSIONS.has(key)) return columnValue(dims[key] ?? null);

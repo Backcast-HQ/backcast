@@ -1,9 +1,11 @@
 import type { FieldCondition } from "@backcast/core";
 import { describe, expect, it } from "vitest";
-import { carriedTogether, fieldSplitProblem } from "../src/field-reads.ts";
+import { bindingCarrying, carries, resolveInput, type Binding } from "../src/bindings.ts";
 import {
   dimensionValue,
+  fallbackReadsOf,
   fieldNeeds,
+  fieldReadsOf,
   fieldValues,
   type Campaign,
   type FieldRules,
@@ -244,7 +246,7 @@ describe("fields over a row's dimensions (ADR 0043)", () => {
     expect(fieldValues(fields, campaign(null), {})("f")).toBe("no page");
   });
 
-  it("needs what a field reads: its columns, and a campaign only when it reads one", () => {
+  it("reads what a source may carry: its columns, and a campaign for a name or type", () => {
     const fields: FieldSet = new Map<string, FieldRules>([
       ...kind,
       ["channel", { rules: [], fallback: { field: "platform" } }],
@@ -256,18 +258,6 @@ describe("fields over a row's dimensions (ADR 0043)", () => {
           fallback: { field: "campaign_type" },
         },
       ],
-      ["by_source", { rules: [], fallback: { field: "order.utm_source" } }],
-    ]);
-    expect(fieldNeeds(fields, "kind")).toEqual(["web.page"]);
-    expect(fieldNeeds(fields, "channel")).toEqual(["campaign_name"]); // as before ADR 0043
-    expect(fieldNeeds(fields, "named")).toEqual(["campaign_name"]);
-    expect(fieldNeeds(fields, "mixed")).toEqual(["campaign_name", "web.page"]);
-    expect(fieldNeeds(fields, "by_source")).toEqual(["order.utm_source"]);
-  });
-
-  it("refuses a field whose reads no source has together", () => {
-    const fields: FieldSet = new Map<string, FieldRules>([
-      ...kind,
       [
         "both",
         {
@@ -275,15 +265,60 @@ describe("fields over a row's dimensions (ADR 0043)", () => {
           fallback: { field: "order.utm_source" },
         },
       ],
-      ["landing", { rules: [], fallback: { field: "web.landing_page" } }],
     ]);
-    expect(fieldSplitProblem(fields, "kind")).toBeNull();
-    expect(fieldSplitProblem(fields, "landing")).toBeNull();
-    expect(fieldSplitProblem(fields, "both")).toBe(
-      "both reads order.utm_source, web.page, which no source has together, so nothing could be split by it",
-    );
-    expect(carriedTogether(["campaign_name"])).toBe(true);
-    expect(carriedTogether(["ad.ad_group"])).toBe(true);
-    expect(carriedTogether(["campaign_name", "web.page"])).toBe(false);
+    // With lookup tables off, every field needs a campaign, as before.
+    expect(fieldNeeds(fields, "channel")).toEqual(["campaign_name"]);
+    // With them on, the platform comes with every row: a field reading only it reads nothing more.
+    expect(fieldReadsOf(fields, "channel")).toEqual([]);
+    expect(fieldReadsOf(fields, "named")).toEqual(["campaign_name"]);
+    expect(fieldReadsOf(fields, "mixed").sort()).toEqual(["campaign_name", "web.page"]);
+    // Any dimensions of any sources together: each source groups by what it carries.
+    expect(fieldReadsOf(fields, "both").sort()).toEqual(["order.utm_source", "web.page"]);
+    expect(fallbackReadsOf(fields, "both")).toEqual(["order.utm_source"]);
+    expect(fallbackReadsOf(fields, "kind")).toEqual(["web.page"]);
+    expect(fallbackReadsOf(fields, "channel")).toEqual([]);
+  });
+});
+
+describe("a field over reads a row's source doesn't carry (ADR 0043, settled at build)", () => {
+  const fields: FieldSet = new Map<string, FieldRules>([
+    [
+      "kind",
+      {
+        rules: [
+          { when: [{ field: "web.page", op: "is_empty" }], then: { value: "No page" } },
+          { when: [{ field: "web.page", op: "is_not", value: "/" }], then: { value: "Page" } },
+          { when: [], then: { field: "order.utm_source" } },
+          { when: [{ field: "platform", op: "is", value: "shopify" }], then: { value: "Store" } },
+        ],
+        fallback: { value: "Other" },
+      },
+    ],
+  ]);
+  const carried = (has: readonly string[]) => (f: string) =>
+    f === "platform" || f === "account_name" || has.includes(f);
+
+  it("doesn't meet a condition on a read the source lacks, whatever its operator", () => {
+    const on = (platform: string, dims: Record<string, string | null>) =>
+      fieldValues(fields, campaign(null, { platform }), dims, carried(Object.keys(dims)))("kind");
+    // GA4 carries the page: an empty one is empty, and "is not" holds.
+    expect(on("ga4", { "web.page": "/blog" })).toBe("Page");
+    expect(on("ga4", { "web.page": null })).toBe("No page");
+    // Shopify lacks the page: neither "is not" nor "is empty" holds, so the rule falls through.
+    expect(on("shopify", { "order.utm_source": "fb" })).toBe("fb");
+    expect(on("shopify", { "order.utm_source": null })).toBe("Store");
+    // A source with none of the reads gets the fallback.
+    expect(on("meta-ads", {})).toBe("Other");
+  });
+
+  it("picks the re-cut carrying the most of a field's reads, never one lacking a dimension asked for", () => {
+    const resolved = resolveInput("page_views", "whole_store");
+    const [views] = "bindings" in resolved ? resolved.bindings : [];
+    const b = views as Binding;
+    const page = bindingCarrying(b, [], ["web.page"]);
+    expect(page && carries(page, "web.page")).toBe(true);
+    // Nothing carries a field's reads: the input is read whole, not refused.
+    expect(bindingCarrying(b, [], ["order.utm_source"])).toBe(b);
+    expect(bindingCarrying(b, ["order.utm_source"], [])).toBeNull();
   });
 });

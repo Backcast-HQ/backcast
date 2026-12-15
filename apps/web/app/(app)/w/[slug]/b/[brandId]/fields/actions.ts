@@ -15,14 +15,12 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import {
-  dimensionReads,
   FieldDefinition,
   FieldKey,
   lookupTablesEnabled,
   type FieldOutput,
   type FieldRule,
 } from "@backcast/core";
-import { fieldSplitProblem } from "@backcast/semantic";
 import { readsBeyondCampaigns } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
@@ -58,17 +56,7 @@ async function changeFields(
     const error = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change fields.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
-      const problem = await change(tx, ctx.workspace.id);
-      if (problem) return problem;
-      // A field reading dimensions no source has together could split nothing (ADR 0043).
-      const fields = await listBrandFields(tx, brandId);
-      const byKey = new Map(fields.map((f) => [f.key, f] as const));
-      for (const f of fields) {
-        if (!f.enabled || dimensionReads(byKey, f.key).length === 0) continue;
-        const split = fieldSplitProblem(byKey, f.key);
-        if (split) throw new FieldRuleError(split); // rolls the change back
-      }
-      return null;
+      return change(tx, ctx.workspace.id);
     });
     if (error) return { error };
   } catch (error) {

@@ -16,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryMetrics, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
@@ -59,6 +59,9 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
     );
   const groups = (rows: readonly { dimensions?: Record<string, string | null> | undefined }[]) =>
     rows.map((r) => r.dimensions?.page_kind);
+
+  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
+  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_field_dimensions");
@@ -140,6 +143,22 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
         ],
         fallback: { value: "no" },
       });
+      // Reads GA4's page and the ad platforms' campaign, each source by what it carries.
+      await createField(tx, A, brand, {
+        key: "touch",
+        label: "Touch",
+        rules: [
+          {
+            when: [{ field: "web.page", op: "starts_with", value: "/blog/" }],
+            then: { value: "Blog" },
+          },
+          {
+            when: [{ field: "campaign_name", op: "is", value: "Brand" }],
+            then: { value: "Brand search" },
+          },
+        ],
+        fallback: { value: "Other" },
+      });
     });
     await c.tenant.withWorkspace(B, (tx) =>
       tx.insert(workspaces).values({ id: B, name: "bravo", slug: "bravo" }),
@@ -193,6 +212,36 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
           dimension: "page_kind",
         }),
       ]),
+    );
+  });
+
+  it("groups each source by what it carries, never adding one source to another", async () => {
+    const result = await query({ metrics: ["page_views", "spend"], groupBy: "touch" });
+    expect(result.warnings).toEqual([]);
+    expect(
+      result.rows.map((r) => [r.dimensions?.touch, r.values.page_views, r.values.spend]),
+    ).toEqual([
+      // GA4's pages: no campaign, so the campaign rule isn't met. Google's campaign: no page.
+      ["Blog", "30", null],
+      ["Brand search", null, "10"],
+      ["Other", "17", null],
+    ]);
+  });
+
+  it("puts a source with none of a field's reads under its fallback", async () => {
+    const result = await query({ metrics: ["spend"], groupBy: "lead_page" });
+    expect(result.warnings).toEqual([]);
+    expect(result.rows.map((r) => [r.dimensions?.lead_page, r.values.spend])).toEqual([
+      ["no", "10"],
+    ]);
+  });
+
+  it("waits for lookup tables: without them, a field must find all it reads on one source", async () => {
+    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "");
+    const result = await query({ metrics: ["page_views"], groupBy: "touch" });
+    expect(result.rows.every((r) => r.values.page_views === null)).toBe(true);
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: "not_by_dimension", metric: "page_views" }),
     );
   });
 
