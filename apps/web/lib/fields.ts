@@ -6,6 +6,8 @@ import {
   customReads,
   FieldDefinition,
   FieldKey,
+  fieldReads,
+  isColumnDimension,
   isGroup,
   MAX_PART,
   patternProblem,
@@ -160,9 +162,13 @@ export function draftProblems(
     for (const issue of parsed.error.issues) {
       let path = issue.path.join(".");
       let message = issue.message;
-      // An output is a union, so a part that isn't a whole number fails both branches and is
-      // reported on the output; the part number is the only control that can cause that.
-      if (issue.code === "invalid_union" && /^(fallback|rules\.\d+\.then)$/.test(path)) {
+      // An output is a union, so a part that isn't a whole number fails every branch, or reads as
+      // a whole value with keys too many, and is reported on the output; the part number is the
+      // only control that can cause that.
+      if (
+        (issue.code === "invalid_union" || issue.code === "unrecognized_keys") &&
+        /^(fallback|rules\.\d+\.then)$/.test(path)
+      ) {
         path = `${path}.part`;
         message = `a whole number from 1 to ${MAX_PART}`;
       }
@@ -273,10 +279,23 @@ export function preview(
   return { buckets, totalSpend, unconverted };
 }
 
+/**
+ * Whether a definition reads a column dimension or answers a field's whole value: what waits for
+ * BACKCAST_LOOKUP_TABLES (ADR 0043).
+ */
+export function readsBeyondCampaigns(def: FieldRules): boolean {
+  const outputs = [...def.rules.map((r) => r.then), def.fallback];
+  return (
+    fieldReads(def).some(isColumnDimension) ||
+    outputs.some((o) => o !== null && "field" in o && !("part" in o))
+  );
+}
+
 /** A rule's answer, in words, for the card. */
 export function outputText(o: FieldOutput | null, labels: ReadonlyMap<string, string>): string {
   if (o === null) return "no value";
   if ("value" in o) return `“${o.value}”`;
+  if (!("part" in o)) return `${fieldLabel(o.field, labels)} as it is`;
   return `part ${o.part} of ${fieldLabel(o.field, labels)}, split on “${o.delimiter}”`;
 }
 

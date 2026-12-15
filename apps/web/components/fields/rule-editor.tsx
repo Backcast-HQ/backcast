@@ -534,7 +534,8 @@ function OutputEditor({
   onChange: (o: FieldOutput | null) => void;
 }) {
   const id = useId();
-  const kind = output === null ? "none" : "value" in output ? "value" : "part";
+  const kind =
+    output === null ? "none" : "value" in output ? "value" : "part" in output ? "part" : "whole";
   const problem = (name: string) => problems.get(`${path}.${name}`);
   return (
     <fieldset className="flex flex-col gap-2">
@@ -550,13 +551,16 @@ function OutputEditor({
                 ? null
                 : e.target.value === "value"
                   ? { value: "" }
-                  : { field: "campaign_name", delimiter: "_", part: 1 },
+                  : e.target.value === "whole"
+                    ? { field: "campaign_name" }
+                    : { field: "campaign_name", delimiter: "_", part: 1 },
             )
           }
         >
           {allowNone ? <option value="none">No value</option> : null}
           <option value="value">This text</option>
           <option value="part">Part of a field</option>
+          {kind === "whole" ? <option value="whole">A field as it is</option> : null}
         </Select>
         {output && "value" in output ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -569,6 +573,19 @@ function OutputEditor({
             />
             <Problem id={`${id}-value`} text={problem("value")} />
           </div>
+        ) : output && !("part" in output) ? (
+          <Select
+            aria-label={`${legend}: field`}
+            className="sm:w-44"
+            value={output.field}
+            onChange={(e) => onChange({ field: e.target.value })}
+          >
+            {fields.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label}
+              </option>
+            ))}
+          </Select>
         ) : output ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>part</span>

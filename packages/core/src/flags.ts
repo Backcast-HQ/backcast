@@ -15,3 +15,14 @@ export const SOURCED_METRICS_SETTING = "BACKCAST_SOURCED_METRICS";
 export function sourcedMetricsEnabled(env: Env = process.env): boolean {
   return env[SOURCED_METRICS_SETTING] === "on";
 }
+
+/**
+ * Lookup tables (ADR 0043): names for any dimension's values, and fields that read any dimension.
+ * Off by default until ADR 0043's stack is built.
+ */
+export const LOOKUP_TABLES_SETTING = "BACKCAST_LOOKUP_TABLES";
+
+/** Whether lookup tables, and fields reading any dimension, are on for this install. */
+export function lookupTablesEnabled(env: Env = process.env): boolean {
+  return env[LOOKUP_TABLES_SETTING] === "on";
+}

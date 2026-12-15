@@ -45,12 +45,17 @@ export {
   QueryTarget,
   QueryWarning,
   SOURCE_DIMENSIONS,
+  COLUMN_DIMENSION_KEYS,
+  isColumnDimension,
   type BuiltInDimension,
   type ColumnDimension,
 } from "./query.ts";
 export {
+  builtInReads,
   CAMPAIGN_FIELDS,
   conditionsOf,
+  dimensionReads,
+  isBuiltInRead,
   customReads,
   FIELD_MATCHES,
   FIELD_OPERATORS,
@@ -89,7 +94,12 @@ export {
 } from "./retention.ts";
 export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
 export { BLEND_KEY_PREFIX, BlendMetricKey, isBlendKey } from "./metric-key.ts";
-export { SOURCED_METRICS_SETTING, sourcedMetricsEnabled } from "./flags.ts";
+export {
+  LOOKUP_TABLES_SETTING,
+  lookupTablesEnabled,
+  SOURCED_METRICS_SETTING,
+  sourcedMetricsEnabled,
+} from "./flags.ts";
 export {
   OfferPrevious,
   OfferReplaces,

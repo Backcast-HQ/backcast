@@ -178,14 +178,20 @@ as two keys with one name are. The Fields page warns when it sees that among rec
 
 ADR 0014 limited rules to a campaign's fields. Lookups need more, and typed rules gain it too:
 
-- A rule's field can be a campaign field, another field's key, or any built-in dimension
-  (`web.landing_page`, `order.utm_source`). `FieldRef` widens to accept them.
-- **Where a field applies** is worked out from what it reads, through references. A field reading
-  only campaign fields applies, as today, to bindings with a campaign. A field reading `web.page`
-  applies to the bindings, or re-cuts, that carry `web.page`. `bindingFor` asks for every
-  dimension a field reads, so a query grouped by a page field reads GA4's page re-cut, never
-  the base table. A field whose reads no binding carries together (`web.page` and
-  `order.utm_source`) is refused on save, since nothing could be split by it.
+- A rule's field can be a campaign field, another field's key, a lookup, or any built-in
+  dimension of any source (`web.landing_page`, `order.utm_source`), in any of its rules, together.
+  `FieldRef` widens to accept them. (Amended at build, item 5: the maintainer ruled that every
+  dimension can be used, so nothing a field reads is refused.)
+- **Where a field applies** is worked out per row, as Signal's compiled `CASE` does. On a source's
+  rows, a condition on a dimension that source doesn't carry is not met, whatever its operator,
+  and the rule falls through to the next. A field applies to every source that carries at least
+  one of its reads, to campaign-bearing bindings for campaign fields, and to every binding when it
+  reads only the platform or the account. A source carrying none of its reads answers the field's
+  fallback, or null with `not_by_dimension` when the fallback reads what that source lacks. For
+  each input the query reads the binding, or re-cut, carrying the most of the field's reads, so a
+  page field reads GA4's page re-cut; a dimension the query asks for directly must still be carried.
+  Grouping is not blending (ADR 0042): each metric still reads one source and is grouped by the
+  field per row, and nothing adds across sources.
 - **Evaluated per row, remembered per distinct set.** `campaignSplit` already places each row by
   its connection, campaign and column values, and remembers each placement. A field reads the
   dimension values of the row it's placing. Nothing is materialized, so an edit applies to every
@@ -375,3 +381,38 @@ answers are written into the Decision above:
 6. **The limits stand:** 50 lookups per brand, 10,000 entries each. Lookups are for naming values
    a team can manage by hand, not for large data sets.
 7. **The id dimensions stay in this stack** (build step 2).
+
+## Amended at build
+
+Step 1 (fields read any dimension) settled these:
+
+1. **The flag** is the environment variable `BACKCAST_LOOKUP_TABLES` (`lookupTablesEnabled` in
+   `packages/core/src/flags.ts`), set to `on`, as ADR 0042's `BACKCAST_SOURCED_METRICS` is. With
+   it off, the Fields page's save refuses a field that reads a dimension or answers a field as it
+   is. A stored field answers queries whatever the flag, since only an install with it on can
+   store one.
+2. **Step 1 ships as two PRs.** The first holds the rule shapes, the evaluator, where a field
+   applies, the query path and the save checks. The second holds the editor's dimension picker
+   and the preview by ranking input, with the screenshots.
+3. **What a field reads that a source may carry** (`fieldReadsOf` in
+   `packages/semantic/src/fields.ts`): each column dimension it reads, through the fields it
+   reads, and a campaign when it reads a campaign's name or type. The platform and the account
+   come with every row's connection. `bindingCarrying` in `bindings.ts` picks, per input, the
+   binding or re-cut with the most of them, and the evaluator is told which reads the row's
+   source carries. A re-cut chosen only for a field's reads (the `ad.` ones) no longer leaves the
+   platforms it doesn't cover out: their rows are read from the totals and fall to the fallback.
+   With the flag off, every field still needs a campaign, as before (`fieldNeeds`).
+4. **Distinct counts and stored periods don't split by a field.** This isn't a limit on what a
+   field may read: one person under two raw values a field names alike would be counted twice, and
+   their rows carry no campaign, so such an input answers null with `not_by_dimension` naming the
+   field, as a filter keeping several values of a stored period already does (ADR 0033).
+5. **Every dimension, every source (a decision the maintainer made at build).** The maintainer
+   ruled on step 1: "ALL dimensions and metrics can be used to create custom dimensions. All of
+   them." So a field may read any dimension of any source, other fields and lookups, in any of its
+   rules, and is evaluated per row as Decision 5 now says. The check first built here, which
+   refused a field whose reads no single source carries together, was removed before step 1
+   merged.
+6. **A whole value of an empty field** doesn't match, so the next rule is tried, as a missing
+   part already is.
+7. **The column dimensions moved** to `packages/core/src/dimensions.ts`, so the field schemas can
+   read them without an import cycle; `packages/core/src/query.ts` re-exports them unchanged.

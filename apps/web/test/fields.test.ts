@@ -5,9 +5,29 @@ import {
   copiedText,
   draftProblems,
   keyFromLabel,
+  outputText,
   preview,
+  readsBeyondCampaigns,
   type PreviewCampaign,
 } from "../lib/fields.ts";
+
+describe("fields reading any dimension (ADR 0043)", () => {
+  it("knows what waits for lookup tables: a dimension read, or a whole value", () => {
+    const part = { field: "campaign_name", delimiter: "_", part: 2 };
+    expect(readsBeyondCampaigns({ rules: [], fallback: part })).toBe(false);
+    expect(readsBeyondCampaigns({ rules: [], fallback: { field: "campaign_name" } })).toBe(true);
+    expect(
+      readsBeyondCampaigns({
+        rules: [{ when: [{ field: "web.page", op: "is_set" }], then: { value: "x" } }],
+        fallback: null,
+      }),
+    ).toBe(true);
+  });
+
+  it("says a whole value in words", () => {
+    expect(outputText({ field: "campaign_name" }, new Map())).toBe("Campaign name as it is");
+  });
+});
 
 const campaign = (name: string, spend: string | null, clicks = "1"): PreviewCampaign => ({
   campaign: { campaign_name: name, campaign_type: null, platform: "google-ads", account_name: "A" },

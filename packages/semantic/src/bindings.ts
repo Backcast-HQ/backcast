@@ -206,6 +206,35 @@ export function bindingFor(b: Binding, dimensions: readonly string[]): Binding |
   return b.recuts?.find(has) ?? null;
 }
 
+/** Whether a binding carries a dimension: its column, or a campaign for `campaign_name`. */
+export const carries = (b: Binding, d: string): boolean =>
+  COLUMN_DIMENSIONS.has(d)
+    ? b.columns?.[d as ColumnDimension] !== undefined
+    : d === "campaign_name"
+      ? b.campaignId !== undefined
+      : true;
+
+/**
+ * The binding an input reads for a query by built-in dimensions it must carry (`strict`) and by
+ * fields whose reads it may carry (`soft`, ADR 0043): itself or the re-cut with every strict one
+ * that carries the most soft ones, itself first on a tie. Null when none has the strict ones. A
+ * field's reads never make an input unsplittable: a row lacking them falls to the fallback.
+ */
+export function bindingCarrying(
+  b: Binding,
+  strict: readonly string[],
+  soft: readonly string[],
+): Binding | null {
+  let best: Binding | null = null;
+  let score = -1;
+  for (const x of [b, ...(b.recuts ?? [])]) {
+    if (!strict.every((d) => carries(x, d))) continue;
+    const s = soft.filter((d) => carries(x, d)).length;
+    if (s > score) [best, score] = [x, s];
+  }
+  return best;
+}
+
 /** The ad platforms, whose campaign facts the `ad.` re-cuts cut finer. */
 export const AD_PROVIDERS: readonly string[] = [
   "google-ads",
