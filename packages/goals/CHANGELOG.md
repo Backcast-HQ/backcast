@@ -1,5 +1,28 @@
 # @backcast/goals
 
+## 0.15.0
+
+### Minor Changes
+
+- eb20048: Blends know the targets that read them (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. Accepting a ready-made blend points the brand's targets that were waiting for it, on the total it stands for, at the blend. A blend a target reads can't be deleted, and the Fields page offers **Delete blend** for one nothing reads.
+- 7e4f378: What the move to sources changes is recorded as Backcast's (ADR 0042, step 9, behind `BACKCAST_SOURCED_METRICS`): a report's history entry can be Backcast's own, targets gain a change log (a target pointed at a blend a person accepted is now logged as theirs), an offer the migration makes keeps the old metric it replaces and that metric's value, and each brand's migration is recorded once it's done. Nothing writes these yet but the acceptance of a blend.
+- 4ed98fa: Targets move to sources (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. The move that runs when the app starts with it on now takes each brand's targets too, as Backcast, with each change in the target's log: a target that read one source is set on it, one that added several waits for the blend offered for it (cost per lead and cost per new customer included), and an effort's target reads the platforms of its campaigns. Accepting any blend Backcast offered points the targets that waited for it at the blend.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [f08cc25]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

@@ -1,5 +1,67 @@
 # @backcast/worker
 
+## 0.15.0
+
+### Minor Changes
+
+- 572b319: A connector's `ctx.http` reaches public addresses only (ADR 0040). The connector SDK's new
+  `@backcast/connectors-sdk/egress` export, `guardedHttp`, sends with undici's own fetch through a
+  pool that checks the address each connection actually goes to, on every redirect and for an address
+  written in the URL, and refuses private, loopback, link-local and cloud metadata addresses. The
+  worker and the web app's connect flow hand it to every connector, and the CSV connector now sends
+  through `ctx.http` instead of a guard of its own. `BACKCAST_EGRESS_ALLOW` lists addresses and CIDR
+  ranges on a self-hoster's own network that connectors may reach as well.
+
+  Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list
+  those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
+  `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
+  with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
+  isn't an address or range stops the web app and the worker at startup, as does
+  `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
+  Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [572b319]
+- Updated dependencies [f08cc25]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [4ed98fa]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/goals@0.15.0
+  - @backcast/core@0.15.0
+  - @backcast/connectors-sdk@0.15.0
+  - @backcast/connector-csv@0.15.0
+  - @backcast/demo@0.15.0
+  - @backcast/plugin-api@0.15.0
+  - @backcast/warehouse@0.15.0
+  - @backcast/connector-choozle@0.15.0
+  - @backcast/connector-ga4@0.15.0
+  - @backcast/connector-google-ads@0.15.0
+  - @backcast/connector-gsc@0.15.0
+  - @backcast/connector-hubspot@0.15.0
+  - @backcast/connector-klaviyo@0.15.0
+  - @backcast/connector-linkedin-ads@0.15.0
+  - @backcast/connector-merchant-center@0.15.0
+  - @backcast/connector-meta-ads@0.15.0
+  - @backcast/connector-sheets@0.15.0
+  - @backcast/connector-shopify@0.15.0
+  - @backcast/connector-tiktok-ads@0.15.0
+  - @backcast/connector-youtube@0.15.0
+  - @backcast/plugins@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

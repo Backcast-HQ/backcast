@@ -1,5 +1,36 @@
 # @backcast/db
 
+## 0.15.0
+
+### Minor Changes
+
+- eb20048: Blends know the targets that read them (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. Accepting a ready-made blend points the brand's targets that were waiting for it, on the total it stands for, at the blend. A blend a target reads can't be deleted, and the Fields page offers **Delete blend** for one nothing reads.
+- 138c7df: Blends in the database (ADR 0042, step 2): tables for a team's blends, their change log and the ready-made blend offers, with the schemas and helpers to make, edit, archive, delete, accept and decline them. Nothing reads them yet, and they stay behind `BACKCAST_SOURCED_METRICS`.
+- 536893e: Owners and admins can hide a connector for the workspace from Settings → Apps, with a switch per connector in its platform's row. A hidden connector leaves every brand's **Add a connection** list, which says how many are hidden. Connections already made with it keep syncing and showing everywhere, and the switch says so before and after. Every connector shows until hidden. Migration 0081 adds `hidden_connectors`, behind row level security.
+- 3467998: Google sign-in asks with incremental authorization (`include_granted_scopes`), so a Google product added later extends the same grant, and reads back the scopes Google granted. They're recorded on the login (`logins.granted_scopes`, migration 0080), and a sign-in whose product box was unticked on Google's screen adds nothing and says so plainly.
+- f08cc25: Settings > MCP turns the MCP server on and off for a workspace. Turning it on asks what the key reads (all brands or one) and makes a dedicated read-only MCP key, shown once with the server URL and copy-ready setup for Claude Code, Cursor and Claude Desktop. **Make a new key** replaces it; **Turn off** revokes it, and `/mcp` then answers 403 to every key of the workspace, though the same keys keep working with `/v1/query`. Migration 0082 adds `workspaces.mcp_enabled` (off for new workspaces, on for existing ones with a live API key, so nothing that works today stops) and `api_keys.purpose`.
+- 4b7d7ba: Blends in the query API (ADR 0042, step 3), behind `BACKCAST_SOURCED_METRICS`: ask for a team's blend as `blend.<key>`, a sum or a ratio of sums of sourced parts, each converted on its own day first. Every row carries the blend's `parts`, `meta.blends` describes it, and a blend of several platforms' own claims warns `attribution_overlap`. A blend is checked against the metric catalog before it's stored.
+- 41ecdb0: Reports read sources and blends (ADR 0042, step 6), behind `BACKCAST_SOURCED_METRICS`: a module takes metrics with their source (`spend@meta-ads`) and a team's blends, each labeled with its source ("Spend · Meta Ads"), and a blend is marked **Blend** with its parts one step away. The builder lists metrics by source, then blends; a CSV names each source and puts a blend's parts beside it. A blend a report reads can't be deleted, only archived.
+- 7e4f378: What the move to sources changes is recorded as Backcast's (ADR 0042, step 9, behind `BACKCAST_SOURCED_METRICS`): a report's history entry can be Backcast's own, targets gain a change log (a target pointed at a blend a person accepted is now logged as theirs), an offer the migration makes keeps the old metric it replaces and that metric's value, and each brand's migration is recorded once it's done. Nothing writes these yet but the acceptance of a blend.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- c6b3a10: The account picker is clearer about what it will do. An account the brand already has is marked **Connected**, and one this login already serves can't be ticked or counted again. **Connect accounts** stays off, with the reason beside it, until an account is ticked. When only some accounts connect, the page links to the Connections page, where the ones that did are marked **New**, and keeps the failed ones on screen with their reasons.
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [a120052]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [124b783]
+- Updated dependencies [2a2f340]
+  - @backcast/core@0.15.0
+  - @backcast/reporting@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

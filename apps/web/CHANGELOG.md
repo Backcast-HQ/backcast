@@ -1,5 +1,107 @@
 # @backcast/web
 
+## 0.15.0
+
+### Minor Changes
+
+- 62e959f: Settings → Apps is a table of platforms, one row each (Choozle, CSV file, Google, HubSpot, Klaviyo, LinkedIn, Meta, Shopify, TikTok) with the connectors it covers and where it stands: how many apps are set up, the server's own Google client, no app yet, or no app needed. A row opens to its apps and the form to add one, and any number can be open at once. A link to `#<platform>` opens that row.
+- 1034070: The Apps page no longer lists how each connector connects: that lives in the docs now, as a **Ways to connect** section on each connector's page, the recommended way first. Each platform's row on the Apps page links to those sections.
+- 0f87995: The assistant names sources and never blends them (ADR 0042, step 8), behind `BACKCAST_SOURCED_METRICS`. Its prompt tells it to name the source of every number, never to add sources together, and to state a team's blend as the team's blend, by its label, with its parts and their sources. The number check enforces it: a number made by adding sources is flagged however it's worded, and so is a blend's number in an answer that doesn't call it a blend with its parts' sources. The chat says why each number is marked.
+- dac2484: Ready-made blends (ADR 0042, step 5): behind `BACKCAST_SOURCED_METRICS`, Backcast offers a brand total ad spend, whole-store ROAS (MER) and cost per order, built only from the sources it has, each time it gains a source. An offer is only a suggestion: it shows its parts on the Fields page and stays off until an owner or admin accepts it, which makes it the brand's own blend, or declines it.
+- eb20048: Blends know the targets that read them (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. Accepting a ready-made blend points the brand's targets that were waiting for it, on the total it stands for, at the blend. A blend a target reads can't be deleted, and the Fields page offers **Delete blend** for one nothing reads.
+- 2323573: Build and edit blends on the Fields page (ADR 0042, step 4, second part): behind `BACKCAST_SOURCED_METRICS`, owners and admins make a sum or a ratio from parts, each one metric from one of the brand's sources, checked against the catalog before it's saved. A blend can be saved as a workspace template, and any brand can add a copy of a template.
+- 430dba1: Blends on the Fields page (ADR 0042, step 4, first part): behind `BACKCAST_SOURCED_METRICS`, the Fields page lists a brand's blends, each with its value over the last 30 days and every part beside it, who made and last changed it, and its change log. Owners and admins archive and restore them.
+- cf269cd: Connect Google picks every product's accounts on one page: after the one Google sign-in, each signed-in product's accounts are listed together, and one Connect makes every ticked account its own connection, landing on the brand's Connections. One product failing stops none, and the page says how each went.
+- 66275d3: Connect Google: tick the Google products to connect for a brand (GA4, Search Console, Google Ads, YouTube, Merchant Center, Sheets), with the ones already signed in marked, and sign in with Google once for all their permissions. Each product Google allowed gets its login and goes on to its account picker; one whose permission was unticked on Google's screen is skipped with a plain message and a way to ask again. Each product's own Connect page still works, and links here with that product ticked.
+- 536893e: Owners and admins can hide a connector for the workspace from Settings → Apps, with a switch per connector in its platform's row. A hidden connector leaves every brand's **Add a connection** list, which says how many are hidden. Connections already made with it keep syncing and showing everywhere, and the switch says so before and after. Every connector shows until hidden. Migration 0081 adds `hidden_connectors`, behind row level security.
+- 3467998: Google sign-in asks with incremental authorization (`include_granted_scopes`), so a Google product added later extends the same grant, and reads back the scopes Google granted. They're recorded on the login (`logins.granted_scopes`, migration 0080), and a sign-in whose product box was unticked on Google's screen adds nothing and says so plainly.
+- 572b319: A connector's `ctx.http` reaches public addresses only (ADR 0040). The connector SDK's new
+  `@backcast/connectors-sdk/egress` export, `guardedHttp`, sends with undici's own fetch through a
+  pool that checks the address each connection actually goes to, on every redirect and for an address
+  written in the URL, and refuses private, loopback, link-local and cloud metadata addresses. The
+  worker and the web app's connect flow hand it to every connector, and the CSV connector now sends
+  through `ctx.http` instead of a guard of its own. `BACKCAST_EGRESS_ALLOW` lists addresses and CIDR
+  ranges on a self-hoster's own network that connectors may reach as well.
+
+  Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list
+  those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
+  `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
+  with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
+  isn't an address or range stops the web app and the worker at startup, as does
+  `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
+  Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+- f08cc25: Settings > MCP turns the MCP server on and off for a workspace. Turning it on asks what the key reads (all brands or one) and makes a dedicated read-only MCP key, shown once with the server URL and copy-ready setup for Claude Code, Cursor and Claude Desktop. **Make a new key** replaces it; **Turn off** revokes it, and `/mcp` then answers 403 to every key of the workspace, though the same keys keep working with `/v1/query`. Migration 0082 adds `workspaces.mcp_enabled` (off for new workspaces, on for existing ones with a live API key, so nothing that works today stops) and `api_keys.purpose`.
+- d3c94f6: MCP names sources and blends (ADR 0042, step 8), behind `BACKCAST_SOURCED_METRICS`. With a brand, `list_metrics` gives each metric the sources the brand has for it, and lists the brand's sources and its blends with their parts. `target_pacing` names each target's source, gives a blend's target its parts and their values, and says in words why a target on several sources added together isn't measured. The server's instructions and the tools' descriptions say Backcast never adds sources together on its own, and that a blend is the team's, with its parts. Every new field is optional, and with the flag off the tools answer as before.
+- 1b9ca86: Sources in query answers (ADR 0042, step 3), behind `BACKCAST_SOURCED_METRICS`: `meta.sources` names each source a sourced query read and its connections, `group_by` and `filter` take `connection`, bare keys warn `source_required` with the sourced keys the brand has for them, and a sourced key for a platform that never reports the column, such as `thruplays@google-ads`, is refused.
+- 41ecdb0: Reports read sources and blends (ADR 0042, step 6), behind `BACKCAST_SOURCED_METRICS`: a module takes metrics with their source (`spend@meta-ads`) and a team's blends, each labeled with its source ("Spend · Meta Ads"), and a blend is marked **Blend** with its parts one step away. The builder lists metrics by source, then blends; a CSV names each source and puts a blend's parts beside it. A blend a report reads can't be deleted, only archived.
+- a120052: Saved reports move to sources (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. When the app starts with it on, each brand's reports are moved once, as Backcast: a metric that read one source now names it, and one that added several shows them side by side with the blend that would add them back up offered in its place, the old total beside it. Accepting the blend puts it where the metric was; declining keeps the sources side by side. A Dashboard nobody edited follows the brand's sources.
+- 4ed98fa: Targets move to sources (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. The move that runs when the app starts with it on now takes each brand's targets too, as Backcast, with each change in the target's log: a target that read one source is set on it, one that added several waits for the blend offered for it (cost per lead and cost per new customer included), and an effort's target reads the platforms of its campaigns. Accepting any blend Backcast offered points the targets that waited for it at the blend.
+- d976f78: The move to sources says what it did (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. A module that now shows a metric's sources side by side says which sources Backcast used to add together, and that accepting the blend on the Fields page keeps the total. An offer the move made shows what the old total was. A report's History and a target's History name Backcast's own changes.
+- 124b783: The Overview and the starters read the brand's sources (ADR 0042, step 6), behind `BACKCAST_SOURCED_METRICS`: one-source numbers as before, a key number and a campaigns table per platform where there are several, and the ready-made blends offered on the Overview, each with its parts, until the team accepts one. A Dashboard nobody edited follows the sources the brand gains and the blends it accepts.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- c6b3a10: The account picker is clearer about what it will do. An account the brand already has is marked **Connected**, and one this login already serves can't be ticked or counted again. **Connect accounts** stays off, with the reason beside it, until an account is ticked. When only some accounts connect, the page links to the Connections page, where the ones that did are marked **New**, and keeps the failed ones on screen with their reasons.
+- 2ad2ab3: The Assistant button no longer covers what's on a brand's pages. On a phone or tablet it sits in a bar at the foot of the screen that the page scrolls behind, and at any width a control you move to with the keyboard is scrolled clear of it.
+- 62964c7: A connection you just added is easy to find: back on the brand's Connections page, the first new one is scrolled into view with focus on its name, each new one is marked **New** with a brief outline, and a toast says what was connected. Before, the page opened at the top, and a new connection that sorted further down the list was out of sight.
+- 457ef2b: A new connection's card says its first sync starts on its own within a few minutes, until it has synced. Before, it said only "Not synced yet", which could look stuck.
+- 5aae90f: Each key number's trend line sits inside its own tile. On a brand's Overview and in any report's key numbers, the trend line and the target were drawn under the tile, outside its border, where they read as part of the tile below.
+- df76c83: The quick start says what it's doing and when it's ready. The container's log now has a short `backcast:` line for each step it takes (passwords and keys generated and where they live, the database created, how many migrations it applied or that the database is up to date, the worker and web app started, whether the demo workspace loads), then `backcast: ready (v<version>). Open http://localhost:3000 …` once the web app answers, or a pointer to `docker logs backcast` if it doesn't within three minutes. The documented command adds `--pull always`, so a machine that pulled `:quickstart` before starts the newest release rather than the cached one, and follows the log until the ready line instead of printing only the container ID.
+- 6b6a15f: A report's header buttons are one size. **Share** and **Print or save as PDF** were taller than **Edit** and **Duplicate…** beside them; they're the kit's small button now, as on every other page header, on a saved report, a brand's Overview and a shared report.
+- 2ffa356: Saved logins with the same name can be told apart. The saved logins list and the account picker's **Login** line say when each was saved, to the minute, and how many connections it serves. Before, the picker said only "Login: Meta Ads login" when the platform gave no account name.
+- 7e4f378: What the move to sources changes is recorded as Backcast's (ADR 0042, step 9, behind `BACKCAST_SOURCED_METRICS`): a report's history entry can be Backcast's own, targets gain a change log (a target pointed at a blend a person accepted is now logged as theirs), an offer the migration makes keeps the old metric it replaces and that metric's value, and each brand's migration is recorded once it's done. Nothing writes these yet but the acceptance of a blend.
+- 7115b73: The workspace card at the top of the menu keeps the workspace's name with a brand open. A brand's menu is taller than a laptop screen, and the sidebar squeezed the card until only its small **Workspace** label was left. The card no longer shrinks, and the label is gone: the name is the only word on it.
+- Updated dependencies [c6b3a10]
+- Updated dependencies [0f87995]
+- Updated dependencies [dac2484]
+- Updated dependencies [eb20048]
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [572b319]
+- Updated dependencies [f08cc25]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [a120052]
+- Updated dependencies [4ed98fa]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [124b783]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/ai@0.15.0
+  - @backcast/semantic@0.15.0
+  - @backcast/goals@0.15.0
+  - @backcast/core@0.15.0
+  - @backcast/connectors-sdk@0.15.0
+  - @backcast/connector-csv@0.15.0
+  - @backcast/reporting@0.15.0
+  - @backcast/auth@0.15.0
+  - @backcast/demo@0.15.0
+  - @backcast/plugin-api@0.15.0
+  - @backcast/connector-choozle@0.15.0
+  - @backcast/connector-ga4@0.15.0
+  - @backcast/connector-google-ads@0.15.0
+  - @backcast/connector-gsc@0.15.0
+  - @backcast/connector-hubspot@0.15.0
+  - @backcast/connector-klaviyo@0.15.0
+  - @backcast/connector-linkedin-ads@0.15.0
+  - @backcast/connector-merchant-center@0.15.0
+  - @backcast/connector-meta-ads@0.15.0
+  - @backcast/connector-sheets@0.15.0
+  - @backcast/connector-shopify@0.15.0
+  - @backcast/connector-tiktok-ads@0.15.0
+  - @backcast/connector-youtube@0.15.0
+  - @backcast/plugins@0.15.0
+  - @backcast/branding@0.15.0
+  - @backcast/ui@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

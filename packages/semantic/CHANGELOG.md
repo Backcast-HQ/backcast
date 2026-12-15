@@ -1,5 +1,36 @@
 # @backcast/semantic
 
+## 0.15.0
+
+### Minor Changes
+
+- dac2484: Ready-made blends (ADR 0042, step 5): behind `BACKCAST_SOURCED_METRICS`, Backcast offers a brand total ad spend, whole-store ROAS (MER) and cost per order, built only from the sources it has, each time it gains a source. An offer is only a suggestion: it shows its parts on the Fields page and stays off until an owner or admin accepts it, which makes it the brand's own blend, or declines it.
+- 4b7d7ba: Blends in the query API (ADR 0042, step 3), behind `BACKCAST_SOURCED_METRICS`: ask for a team's blend as `blend.<key>`, a sum or a ratio of sums of sourced parts, each converted on its own day first. Every row carries the blend's `parts`, `meta.blends` describes it, and a blend of several platforms' own claims warns `attribution_overlap`. A blend is checked against the metric catalog before it's stored.
+- 1b9ca86: Sources in query answers (ADR 0042, step 3), behind `BACKCAST_SOURCED_METRICS`: `meta.sources` names each source a sourced query read and its connections, `group_by` and `filter` take `connection`, bare keys warn `source_required` with the sourced keys the brand has for them, and a sourced key for a platform that never reports the column, such as `thruplays@google-ads`, is refused.
+- b07f5cb: Sourced metric keys (ADR 0042, step 1), behind `BACKCAST_SOURCED_METRICS`, off by default: the query API takes `<metric>@<source>`, such as `spend@meta-ads` or `custom.offline_leads@<connection id>`, and reads each source on its own, never adding two.
+- 124b783: The Overview and the starters read the brand's sources (ADR 0042, step 6), behind `BACKCAST_SOURCED_METRICS`: one-source numbers as before, a key number and a campaigns table per platform where there are several, and the ready-made blends offered on the Overview, each with its parts, until the team accepts one. A Dashboard nobody edited follows the sources the brand gains and the blends it accepts.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [f08cc25]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/core@0.15.0
+  - @backcast/warehouse@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes
