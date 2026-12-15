@@ -36,6 +36,8 @@ interface Props {
   onChange: (next: { rules: FieldRule[]; fallback: FieldOutput | null }) => void;
   /** Other custom fields a rule may read, by key and label. */
   customFields: readonly { key: string; label: string }[];
+  /** A source's own dimensions a rule may read (ADR 0043), by key and label; none when off. */
+  dimensions?: readonly { key: string; label: string }[];
   /** Values seen per campaign field, offered as suggestions. */
   suggestions: Partial<Record<string, readonly string[]>>;
   /** Problems by path, such as "rules.0.when.1.value". */
@@ -51,6 +53,7 @@ export function RuleEditor({
   fallback,
   onChange,
   customFields,
+  dimensions = [],
   suggestions,
   problems,
 }: Props) {
@@ -65,8 +68,11 @@ export function RuleEditor({
   };
   const fields = [
     ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
+    ...dimensions,
     ...customFields,
   ];
+  // A field's whole value as an output comes with dimensions (ADR 0043).
+  const whole = dimensions.length > 0;
   return (
     <div className="flex flex-col gap-3">
       <ol className="flex flex-col gap-3">
@@ -177,6 +183,7 @@ export function RuleEditor({
               output={rule.then}
               allowNone={false}
               fields={fields}
+              whole={whole}
               path={`rules.${i}.then`}
               problems={problems}
               onChange={(then) => {
@@ -200,6 +207,7 @@ export function RuleEditor({
           output={fallback}
           allowNone
           fields={fields}
+          whole={whole}
           path="fallback"
           problems={problems}
           onChange={(next) => onChange({ rules, fallback: next })}
@@ -521,6 +529,7 @@ function OutputEditor({
   output,
   allowNone,
   fields,
+  whole,
   path,
   problems,
   onChange,
@@ -529,6 +538,8 @@ function OutputEditor({
   output: FieldOutput | null;
   allowNone: boolean;
   fields: readonly { key: string; label: string }[];
+  /** Whether "a field as it is" is offered (ADR 0043). */
+  whole: boolean;
   path: string;
   problems: ReadonlyMap<string, string>;
   onChange: (o: FieldOutput | null) => void;
@@ -560,7 +571,7 @@ function OutputEditor({
           {allowNone ? <option value="none">No value</option> : null}
           <option value="value">This text</option>
           <option value="part">Part of a field</option>
-          {kind === "whole" ? <option value="whole">A field as it is</option> : null}
+          {whole || kind === "whole" ? <option value="whole">A field as it is</option> : null}
         </Select>
         {output && "value" in output ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">

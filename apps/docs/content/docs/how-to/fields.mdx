@@ -102,6 +102,32 @@ only some of its values with `filter`. Fields read campaigns, so they split spen
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
 
+## Fields over a source's own dimensions (preview)
+
+On an install started with `BACKCAST_LOOKUP_TABLES=on`, a rule can read more than campaigns: any
+dimension a source reports, such as a Google Analytics page or landing page, a Shopify order's UTM
+source, or an ad group. Pick it as the condition's field, after the campaign fields. Then the
+value can also be **A field as it is**: "otherwise, the page as it is" keeps every page no rule
+names, so a new one shows up in reports under its own name.
+
+A field can read any dimension of any source, in any of its rules, together with campaign fields
+and other fields. It's worked out row by row: on a source that doesn't report a dimension, a
+condition on that dimension isn't met, so the next rule is tried. A rule on a Google Analytics page
+and a rule on a Shopify UTM source can sit in one field, and each source's rows are grouped by the
+rule it meets. A source that reports none of what the field reads goes under its fallback, and a
+fallback that reads what that source doesn't report leaves it out, with a note. Each metric still
+comes from its own source: grouping by a field never adds two sources together. People counted
+once per period, such as Shopify customers or Google Analytics users by week, aren't grouped by a
+field, since one person under two values would be counted twice.
+
+The condition's field lists the campaign fields, every dimension the brand's sources report
+(each labeled with those sources), and the brand's other fields.
+
+While you write the rules, **Resolves to** lists the values of each dimension the field reads over
+the last 30 complete days, a table for each source that has it, each source by its own measure: page views for a page, sessions
+for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
+store's. Two sources are never added together.
+
 ## Blends (preview)
 
 Blends are part of metrics by source, which is still a preview: they show only on an install

@@ -1,5 +1,6 @@
 import { getBrand, getLeadEvents, listBrandFields, listBrands } from "@backcast/db";
-import { campaignTotals, listKeyEvents } from "@backcast/semantic";
+import { brandDimensions, campaignTotals, listKeyEvents } from "@backcast/semantic";
+import { providerName } from "../../../../../../../lib/connections.ts";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -11,7 +12,7 @@ import {
   type EditorContext,
 } from "../../../../../../../components/fields/field-editor.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
-import type { FieldView } from "../../../../../../../lib/fields.ts";
+import type { DimensionPreview, FieldView } from "../../../../../../../lib/fields.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -19,8 +20,15 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 import { LeadEventsForm } from "../../../../../../../components/fields/lead-events-form.tsx";
 import { hasLeads } from "../../../../../../../lib/business-types.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
-import { addField, copyFields, saveLeadEvents } from "./actions.ts";
-import { sourcedMetricsEnabled } from "@backcast/core";
+import { addField, copyFields, previewDimension, saveLeadEvents } from "./actions.ts";
+import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
+import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
+import {
+  COLUMN_DIMENSION_KEYS,
+  dimensionReads,
+  lookupTablesEnabled,
+  sourcedMetricsEnabled,
+} from "@backcast/core";
 import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
 import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 
@@ -42,6 +50,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const locale = pickLocale((await headers()).get("accept-language"));
   // Blends (ADR 0042) only with metrics by source on.
   const withBlends = sourcedMetricsEnabled();
+  // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
+  const withDimensions = lookupTablesEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -66,10 +76,23 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const blends = withBlends
       ? await loadBlends(tx, brandId, { from, to }, { now: appNow(), formatTime: time.format })
       : null;
-    return { brand, fields, totals, from, to, leads, otherBrands, blends };
+    // Each dimension a field reads on its own (ADR 0043), for the fields' previews.
+    const byKey = new Map(fields.map((f) => [f.key, f] as const));
+    const read = new Set(
+      withDimensions
+        ? fields.flatMap((f) => {
+            const dims = dimensionReads(byKey, f.key);
+            return dims.length === 1 ? dims : [];
+          })
+        : [],
+    );
+    const previews: Record<string, DimensionPreview[]> = {};
+    const carried = withDimensions ? await brandDimensions(tx, brandId) : [];
+    for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
+    return { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to, leads, otherBrands, blends } = found;
+  const { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -90,6 +113,25 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     locale,
     window: `${dayOf(from)} to ${dayOf(to)}`,
     suggestions: suggestionsFrom(totals.campaigns.map((c) => c.campaign)),
+    ...(withDimensions
+      ? {
+          dimensions: {
+            labels: new Map(COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const)),
+            offered: [...carried]
+              .sort(
+                (a, b) =>
+                  COLUMN_DIMENSION_KEYS.indexOf(a.dimension as never) -
+                  COLUMN_DIMENSION_KEYS.indexOf(b.dimension as never),
+              )
+              .map(({ dimension, sources }) => ({
+                key: dimension,
+                label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+              })),
+            loaded: previews,
+            load: previewDimension.bind(null, ctx.workspace.slug, brandId),
+          },
+        }
+      : {}),
   };
   const target = { slug: ctx.workspace.slug, brandId: brand.id };
   const add = editable ? (
