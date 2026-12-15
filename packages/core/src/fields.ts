@@ -3,6 +3,9 @@
 // carry no database or Node code, so the browser can check a rule as it's typed.
 import { RE2JS } from "re2js";
 import { z } from "zod";
+import { isColumnDimension } from "./dimensions.ts";
+
+export { COLUMN_DIMENSION_KEYS, isColumnDimension } from "./dimensions.ts";
 
 /** What a rule can read from a campaign, besides other custom fields. */
 export const CAMPAIGN_FIELDS = [
@@ -48,8 +51,14 @@ export const FieldKey = z
     "that name is a campaign field",
   );
 
-/** A field a rule reads: a campaign field or another custom field's key. */
-const FieldRef = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/, "a field name");
+/**
+ * A field a rule reads: a campaign field, another custom field's key, or a built-in column
+ * dimension such as `web.page` or `order.utm_source` (ADR 0043). Where a field reading a
+ * dimension applies is worked out from what it reads (`fieldNeeds` in the semantic layer).
+ */
+const FieldRef = z
+  .string()
+  .refine((f) => /^[a-z][a-z0-9_]{0,62}$/.test(f) || isColumnDimension(f), "a field name");
 const Text = z.string().min(1, "can't be empty").max(500);
 const Part = z.number().int().min(1).max(MAX_PART);
 const Delimiter = z.string().min(1, "can't be empty").max(10);
@@ -133,10 +142,14 @@ export const FieldCondition = z.discriminatedUnion("op", [
 ]);
 export type FieldCondition = z.infer<typeof FieldCondition>;
 
-/** What a rule answers: a value, or one part of a field split on a delimiter. */
+/**
+ * What a rule answers: a value, one part of a field split on a delimiter, or a field's whole value
+ * as it is (ADR 0043: "otherwise, the campaign name as it is").
+ */
 export const FieldOutput = z.union([
   z.object({ value: z.string().min(1, "can't be empty").max(200) }).strict(),
   z.object({ field: FieldRef, delimiter: Delimiter, part: Part }).strict(),
+  z.object({ field: FieldRef }).strict(),
 ]);
 export type FieldOutput = z.infer<typeof FieldOutput>;
 
@@ -201,6 +214,9 @@ export interface RulesOf {
 const isCampaignField = (f: string): f is CampaignField =>
   (CAMPAIGN_FIELDS as readonly string[]).includes(f);
 
+/** Whether a read is built in (a campaign field or a column dimension), not another custom field. */
+export const isBuiltInRead = (f: string): boolean => isCampaignField(f) || isColumnDimension(f);
+
 /** Every field a definition reads, campaign fields included, each once, in first-seen order. */
 export function fieldReads(def: RulesOf): string[] {
   const seen = new Set<string>();
@@ -215,8 +231,33 @@ export function fieldReads(def: RulesOf): string[] {
   return [...seen];
 }
 
-/** The custom fields a definition reads (not campaign fields). */
-export const customReads = (def: RulesOf) => fieldReads(def).filter((f) => !isCampaignField(f));
+/** The custom fields a definition reads (not campaign fields or built-in dimensions). */
+export const customReads = (def: RulesOf) => fieldReads(def).filter((f) => !isBuiltInRead(f));
+
+/**
+ * The built-in reads (campaign fields and column dimensions) a field depends on, through every
+ * field it reads, sorted. A missing field adds nothing; referenceProblem reports it.
+ */
+export function builtInReads(fields: ReadonlyMap<string, RulesOf>, key: string): string[] {
+  const out = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (k: string) => {
+    if (seen.has(k)) return;
+    seen.add(k);
+    const def = fields.get(k);
+    if (!def) return;
+    for (const read of fieldReads(def)) {
+      if (isBuiltInRead(read)) out.add(read);
+      else visit(read);
+    }
+  };
+  visit(key);
+  return [...out].sort();
+}
+
+/** The column dimensions a field reads, through the fields it reads (ADR 0043). */
+export const dimensionReads = (fields: ReadonlyMap<string, RulesOf>, key: string): string[] =>
+  builtInReads(fields, key).filter(isColumnDimension);
 
 /**
  * Checks the references between a brand's fields: each one read exists, and none reads itself

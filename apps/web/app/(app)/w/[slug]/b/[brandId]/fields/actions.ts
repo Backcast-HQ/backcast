@@ -14,7 +14,14 @@ import {
   updateField,
   type ScopedTx,
 } from "@backcast/db";
-import { FieldDefinition, FieldKey, type FieldOutput, type FieldRule } from "@backcast/core";
+import {
+  FieldDefinition,
+  FieldKey,
+  lookupTablesEnabled,
+  type FieldOutput,
+  type FieldRule,
+} from "@backcast/core";
+import { readsBeyondCampaigns } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -72,7 +79,10 @@ function parseDraft(draft: unknown): { key: string; definition: FieldDefinition 
   const { key, ...rest } = draft as Record<string, unknown>;
   const k = FieldKey.safeParse(key);
   const d = FieldDefinition.safeParse(rest);
-  return k.success && d.success ? { key: k.data, definition: d.data } : null;
+  if (!k.success || !d.success) return null;
+  // Reading a dimension, or answering a field as it is, waits for lookup tables (ADR 0043).
+  if (!lookupTablesEnabled() && readsBeyondCampaigns(d.data)) return null;
+  return { key: k.data, definition: d.data };
 }
 
 /**
