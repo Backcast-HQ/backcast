@@ -279,7 +279,12 @@ export function preview(
   let unconverted = 0;
   try {
     for (const c of campaigns) {
-      const value = fieldValues(fields, c.campaign, c.dims)(key);
+      // A dimension row carries its one dimension and the platform: nothing of a campaign.
+      const dims = c.dims;
+      const carried = dims
+        ? (f: string) => f === "platform" || f === "account_name" || Object.hasOwn(dims, f)
+        : undefined;
+      const value = fieldValues(fields, c.campaign, dims, carried)(key);
       const bucket = byValue.get(value) ?? {
         value,
         campaigns: 0,

@@ -11,6 +11,7 @@
 import type { ScopedTx } from "@backcast/db";
 import { and, eq } from "drizzle-orm";
 import { connections } from "@backcast/db";
+import { COLUMN_DIMENSIONS, catalogInputs } from "./bindings.ts";
 import { getMetric } from "./catalog.ts";
 import { queryMetrics } from "./query.ts";
 import { partDimensions } from "./reference.ts";
@@ -43,6 +44,48 @@ export function rankingInput(dimension: string, provider: string): string | null
     null;
   cache.set(id, found);
   return found;
+}
+
+let carriedBy: Map<string, Set<string>> | null = null;
+
+/** Each column dimension, with every source whose bindings carry it for some catalog input. */
+function dimensionSources(): Map<string, Set<string>> {
+  if (carriedBy) return carriedBy;
+  const out = new Map<string, Set<string>>();
+  for (const input of catalogInputs()) {
+    for (const attributed of [false, true]) {
+      for (const [d, providers] of partDimensions(input, attributed)) {
+        if (!COLUMN_DIMENSIONS.has(d)) continue;
+        const set = out.get(d) ?? new Set<string>();
+        for (const p of providers) set.add(p);
+        out.set(d, set);
+      }
+    }
+  }
+  carriedBy = out;
+  return out;
+}
+
+/**
+ * The column dimensions a brand's sources in reports carry, each with those sources, sorted, as
+ * the Fields page offers them (ADR 0043): every dimension of every source the brand has.
+ */
+export async function brandDimensions(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<{ dimension: string; sources: string[] }[]> {
+  const providers = new Set(
+    (
+      await tx
+        .select({ provider: connections.provider })
+        .from(connections)
+        .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
+    ).map((c) => c.provider),
+  );
+  return [...dimensionSources()].flatMap(([dimension, all]) => {
+    const sources = [...all].filter((p) => providers.has(p)).sort();
+    return sources.length > 0 ? [{ dimension, sources }] : [];
+  });
 }
 
 export interface RankedValues {

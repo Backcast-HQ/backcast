@@ -197,11 +197,7 @@ export function FieldEditor({
                   setFallback(next.fallback);
                 }}
                 customFields={[...others.values()].map((f) => ({ key: f.key, label: f.label }))}
-                dimensions={
-                  context.dimensions
-                    ? [...context.dimensions.labels].map(([k, l]) => ({ key: k, label: l }))
-                    : []
-                }
+                dimensions={context.dimensions ? context.dimensions.offered : []}
                 suggestions={context.suggestions}
                 problems={shown}
               />

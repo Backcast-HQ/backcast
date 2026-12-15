@@ -110,13 +110,21 @@ source, or an ad group. Pick it as the condition's field, after the campaign fie
 value can also be **A field as it is**: "otherwise, the page as it is" keeps every page no rule
 names, so a new one shows up in reports under its own name.
 
-A field applies to the sources that report what it reads. A field over the page splits Google
-Analytics' page views, events and key events, and answers nothing for spend or sessions, never a
-total that isn't split. A field that reads two dimensions no source reports together, such as a
-page and a Shopify UTM source, can't be saved.
+A field can read any dimension of any source, in any of its rules, together with campaign fields
+and other fields. It's worked out row by row: on a source that doesn't report a dimension, a
+condition on that dimension isn't met, so the next rule is tried. A rule on a Google Analytics page
+and a rule on a Shopify UTM source can sit in one field, and each source's rows are grouped by the
+rule it meets. A source that reports none of what the field reads goes under its fallback, and a
+fallback that reads what that source doesn't report leaves it out, with a note. Each metric still
+comes from its own source: grouping by a field never adds two sources together. People counted
+once per period, such as Shopify customers or Google Analytics users by week, aren't grouped by a
+field, since one person under two values would be counted twice.
 
-While you write the rules, **Resolves to** lists the dimension's values over the last 30 complete
-days on each source that has it, each source by its own measure: page views for a page, sessions
+The condition's field lists the campaign fields, every dimension the brand's sources report
+(each labeled with those sources), and the brand's other fields.
+
+While you write the rules, **Resolves to** lists the values of each dimension the field reads over
+the last 30 complete days, a table for each source that has it, each source by its own measure: page views for a page, sessions
 for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
 store's. Two sources are never added together.
 

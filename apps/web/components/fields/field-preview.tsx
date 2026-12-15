@@ -25,6 +25,8 @@ interface PreviewProps {
 export interface DimensionPreviews {
   /** The dimensions' names for people, by key. */
   labels: ReadonlyMap<string, string>;
+  /** What a rule can read: every dimension the brand's sources carry, labeled by source. */
+  offered: readonly { key: string; label: string }[];
   /** Loaded with the page, by dimension. */
   loaded: Readonly<Record<string, readonly DimensionPreview[]>>;
   /** Reads one more, for a dimension a rule has just picked. */
@@ -44,19 +46,21 @@ export function FieldPreview(props: PreviewProps & { dimensions?: DimensionPrevi
   const [fetched, setFetched] = useState<Record<string, readonly DimensionPreview[] | "failed">>(
     {},
   );
-  const dimension = reads.length === 1 ? reads[0] : undefined;
-  const known = dimension ? (dimensions?.loaded[dimension] ?? fetched[dimension]) : undefined;
+  const knownOf = (d: string) => dimensions?.loaded[d] ?? fetched[d];
+  const missing = reads.filter((d) => knownOf(d) === undefined).join("\u0000");
   useEffect(() => {
-    if (!dimension || known !== undefined || !dimensions) return;
+    if (!missing || !dimensions) return;
     let live = true;
-    dimensions
-      .load(dimension)
-      .then((sets) => live && setFetched((f) => ({ ...f, [dimension]: sets })))
-      .catch(() => live && setFetched((f) => ({ ...f, [dimension]: "failed" })));
+    for (const d of missing.split("\u0000")) {
+      dimensions
+        .load(d)
+        .then((sets) => live && setFetched((f) => ({ ...f, [d]: sets })))
+        .catch(() => live && setFetched((f) => ({ ...f, [d]: "failed" })));
+    }
     return () => {
       live = false;
     };
-  }, [dimension, known, dimensions]);
+  }, [missing, dimensions]);
   if (!dimensions || reads.length === 0) return <CampaignPreview {...props} />;
   const label = (d: string) => dimensions.labels.get(d) ?? d;
   return (
@@ -64,30 +68,36 @@ export function FieldPreview(props: PreviewProps & { dimensions?: DimensionPrevi
       <div>
         <h3 className="text-sm font-semibold">Resolves to</h3>
         <p className="text-xs text-muted">
-          {reads.length === 1 ? `${label(reads[0] ?? "")} values` : "Values"}, {props.window}, on
-          each source that has them.
+          {reads.map((d) => `${label(d)} values`).join(", ")}, {props.window}, on each source that
+          has them. Each table reads one dimension on one source.
         </p>
       </div>
-      {reads.length > 1 ? (
-        <p className="text-sm text-muted">
-          The preview reads one dimension at a time, and this field reads{" "}
-          {reads.map(label).join(" and ")}.
-        </p>
-      ) : known === undefined ? (
-        <p className="text-sm text-muted" role="status">
-          Reading values…
-        </p>
-      ) : known === "failed" ? (
-        <p className="text-sm text-danger">The values couldn&apos;t be read. Try again later.</p>
-      ) : known.length === 0 ? (
-        <p className="text-sm text-muted">
-          No source has values of it in these days, so there&apos;s nothing to preview yet.
-        </p>
-      ) : (
-        known.map((set) => (
-          <SourcePreview key={set.platform} set={set} dimension={dimension ?? ""} {...props} />
-        ))
-      )}
+      {reads.map((d) => {
+        const known = knownOf(d);
+        return known === undefined ? (
+          <p key={d} className="text-sm text-muted" role="status">
+            Reading {label(d)} values…
+          </p>
+        ) : known === "failed" ? (
+          <p key={d} className="text-sm text-danger">
+            {label(d)} values couldn&apos;t be read. Try again later.
+          </p>
+        ) : known.length === 0 ? (
+          <p key={d} className="text-sm text-muted">
+            No source has {label(d)} values in these days.
+          </p>
+        ) : (
+          known.map((set) => (
+            <SourcePreview
+              key={`${d}\u0000${set.platform}`}
+              set={set}
+              dimension={d}
+              dimensionLabel={label(d)}
+              {...props}
+            />
+          ))
+        );
+      })}
     </div>
   );
 }
@@ -96,12 +106,13 @@ export function FieldPreview(props: PreviewProps & { dimensions?: DimensionPrevi
 function SourcePreview({
   set,
   dimension,
+  dimensionLabel,
   fieldKey,
   draft,
   others,
   currency,
   locale,
-}: PreviewProps & { set: DimensionPreview; dimension: string }) {
+}: PreviewProps & { set: DimensionPreview; dimension: string; dimensionLabel: string }) {
   const result = preview(fieldKey, draft, others, dimensionRows(dimension, set));
   const amount = (n: number) => formatValue(n, { unit: set.measure.unit, currency, locale }) ?? "";
   const share = (n: number) =>
@@ -111,7 +122,7 @@ function SourcePreview({
         )
       : "–";
   const unmatched = result.buckets.find((b) => b.value === null);
-  const title = `${set.source}: ${set.measure.label}`;
+  const title = `${set.source}: ${set.measure.label} by ${dimensionLabel}`;
   if (result.error) {
     return <p className="text-sm text-danger">These rules can&apos;t run: {result.error}.</p>;
   }

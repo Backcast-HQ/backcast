@@ -369,9 +369,10 @@ The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channe
 it at the end.
 
 **Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES`: the
-condition and output pickers list the column dimensions after the campaign fields, and the output
-can be **A field as it is**. A field that reads one dimension previews that dimension's values
-over the same 30 days, one table per source, each by its own ranking input
+condition and output pickers list every column dimension the brand's sources carry, labeled with
+those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
+it is**. The preview lists each dimension the field reads over the same 30 days, a table per
+dimension and source, each by its own ranking input
 (`rankedValues` in `@backcast/semantic`, through `lib/field-previews.ts`), never added across
 sources. The page loads the dimensions its fields already read; one a rule has just picked comes
 from the `previewDimension` action, a read an operate-as session may run.

@@ -37,7 +37,12 @@ test("a field over the page previews each page by its views, and keeps the rest 
 
   // The rule reads GA4's page; the fallback keeps the page as it is.
   const condition = dialog.getByRole("group", { name: "Rule 1, condition 1" });
-  await condition.getByLabel("Rule 1, condition 1: field").selectOption("web.page");
+  // Every dimension the brand's sources carry, labeled by source.
+  const field = condition.getByLabel("Rule 1, condition 1: field");
+  for (const name of ["Page · Google Analytics 4", "Country · Google Analytics 4, Shopify"]) {
+    await expect(field.locator("option", { hasText: new RegExp(`^${name}$`) })).toHaveCount(1);
+  }
+  await field.selectOption("web.page");
   await condition.getByLabel("Rule 1, condition 1: test").selectOption("starts_with");
   await condition.getByLabel("Rule 1, condition 1: value").fill("/blog/");
   await dialog.getByLabel("Then the value is: text").fill("Blog");
@@ -45,7 +50,7 @@ test("a field over the page previews each page by its views, and keeps the rest 
   await dialog.getByLabel("When no rule matches, the value is: field").selectOption("web.page");
 
   const preview = dialog.getByRole("region", { name: "Preview" });
-  const views = preview.getByRole("region", { name: "Google Analytics 4: Page views" });
+  const views = preview.getByRole("region", { name: "Google Analytics 4: Page views by Page" });
   await expect(views.getByRole("rowheader", { name: "Blog" })).toBeVisible();
   await expect(views.getByRole("rowheader", { name: "/cart" })).toBeVisible();
   await expect(views.getByRole("columnheader", { name: "Page views" })).toBeVisible();
@@ -62,9 +67,11 @@ test("a field over the page previews each page by its views, and keeps the rest 
   await card.getByText("1 rule", { exact: true }).click();
   await expect(card.getByText("Otherwise: Page as it is")).toBeVisible();
   await expect(
-    card.getByRole("region", { name: "Google Analytics 4: Page views" }).getByRole("rowheader", {
-      name: "Blog",
-    }),
+    card
+      .getByRole("region", { name: "Google Analytics 4: Page views by Page" })
+      .getByRole("rowheader", {
+        name: "Blog",
+      }),
   ).toBeVisible();
   await card.scrollIntoViewIfNeeded();
   await expectAccessible(page);

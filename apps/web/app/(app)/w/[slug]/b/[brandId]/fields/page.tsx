@@ -1,5 +1,6 @@
 import { getBrand, getLeadEvents, listBrandFields, listBrands } from "@backcast/db";
-import { campaignTotals, listKeyEvents } from "@backcast/semantic";
+import { brandDimensions, campaignTotals, listKeyEvents } from "@backcast/semantic";
+import { providerName } from "../../../../../../../lib/connections.ts";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -86,11 +87,12 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
         : [],
     );
     const previews: Record<string, DimensionPreview[]> = {};
+    const carried = withDimensions ? await brandDimensions(tx, brandId) : [];
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
-    return { brand, fields, totals, from, to, leads, otherBrands, blends, previews };
+    return { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to, leads, otherBrands, blends, previews } = found;
+  const { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -115,6 +117,16 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       ? {
           dimensions: {
             labels: new Map(COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const)),
+            offered: [...carried]
+              .sort(
+                (a, b) =>
+                  COLUMN_DIMENSION_KEYS.indexOf(a.dimension as never) -
+                  COLUMN_DIMENSION_KEYS.indexOf(b.dimension as never),
+              )
+              .map(({ dimension, sources }) => ({
+                key: dimension,
+                label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+              })),
             loaded: previews,
             load: previewDimension.bind(null, ctx.workspace.slug, brandId),
           },
