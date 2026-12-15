@@ -2,9 +2,8 @@ import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
-// A field over a source's own dimension (ADR 0043, step 1), behind BACKCAST_LOOKUP_TABLES, which
-// the Playwright config turns on. Each project makes and removes its own field, keyed
-// e2edims_<project>_…, so phone and desktop never change each other's.
+// A field over a source's own dimension (ADR 0043, step 1), on by default. Each project makes and
+// removes its own field, keyed e2edims_<project>_…, so phone and desktop never change each other's.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const keyFor = (project: string) => `e2edims_${project}_page_kind`;
 const labelFor = (project: string) => `E2E ${project} page kind`;

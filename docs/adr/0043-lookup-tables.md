@@ -573,3 +573,19 @@ Step 7 (reports, MCP and the assistant) settled these:
 42. **The demo's lookup** names the funnel's GA4 event names (`funnel_step`), leaving the
     engagement events unnamed so the list of values without a name has some. GA4's form ids
     wait for ADR 0044. It's made once, so a team's edits survive a reload.
+
+Turning it on settled these:
+
+43. **On by default (the maintainer approved it on 2026-12-15: "you can ship the lookup
+    tables").** `lookupTablesEnabled` is true unless `BACKCAST_LOOKUP_TABLES` is `off`, so an
+    install can still turn lookups, fields over any dimension and the id dimensions off; what's
+    saved is kept and comes back when it's on. The PR ships ready for review, not as a draft.
+44. **What comes after the flag.** Item 38's second PR (the "no name yet" mark in reports, the
+    filter value picker listing names before raw values, and the assistant's drafts of a lookup
+    or of names) wasn't built before the flag went on. Reports already show a raw value as it is
+    and `meta.lookups.unnamed` names them, so the Fields page's list of values without a name is
+    where they're found until it lands.
+45. **Campaign fields on every source.** With the flag on, a field over campaigns groups another
+    source's metrics under its fallback (item 3), where before they answered null with
+    `not_by_dimension`. A field whose fallback is "(not set)" now shows those metrics in the
+    "(not set)" group. Nothing is added across sources.

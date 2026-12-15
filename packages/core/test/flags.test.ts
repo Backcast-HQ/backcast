@@ -10,8 +10,10 @@ describe("feature flags", () => {
   });
 
   it("keeps lookup tables off unless set to on", () => {
-    expect(lookupTablesEnabled({})).toBe(false);
-    expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "yes" })).toBe(false);
+    // On by default since ADR 0043 shipped; only `off` turns it off.
+    expect(lookupTablesEnabled({})).toBe(true);
     expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "on" })).toBe(true);
+    expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "yes" })).toBe(true);
+    expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "off" })).toBe(false);
   });
 });
