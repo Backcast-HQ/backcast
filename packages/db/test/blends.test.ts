@@ -2,6 +2,7 @@
 // and the ready-made blends Backcast offers, off until a person accepts. One workspace never sees
 // or changes another's.
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BlendEdit, BlendInput } from "@backcast/core";
 import {
@@ -14,6 +15,7 @@ import {
   connect,
   createBlend,
   declineBlendOffer,
+  engagements,
   createReport,
   deleteBlend,
   getBlend,
@@ -26,6 +28,8 @@ import {
   memberships,
   offerBlend,
   setBlendArchived,
+  targets,
+  targetsReadingBlend,
   updateBlend,
   users,
   workspaces,
@@ -595,5 +599,45 @@ describe.runIf(adminUrl)("blends", () => {
     expect(await refused(inA((tx) => deleteBlend(tx, read)))).toMatch(/“Paid” reads it/);
     expect(await inA((tx) => getBlend(tx, read))).not.toBeNull();
     expect(await inA((tx) => deleteBlend(tx, randomUUID()))).toBe(false);
+  });
+
+  it("deletes a blend only while no target reads it (ADR 0042, step 7)", async () => {
+    const make = (key: string) =>
+      inA((tx) =>
+        createBlend(
+          tx,
+          { workspaceId: A, brandId: brandA2, userId: userA, blend: { ...totalSpend, key } },
+          ok,
+        ),
+      );
+    const targeted = await make("targeted");
+    const engagement = randomUUID();
+    const target = randomUUID();
+    await inA(async (tx) => {
+      await tx
+        .insert(engagements)
+        .values({ workspaceId: A, id: engagement, brandId: brandA2, name: "Autumn" });
+      await tx.insert(targets).values({
+        workspaceId: A,
+        id: target,
+        brandId: brandA2,
+        engagementId: engagement,
+        metricKey: "blend.targeted",
+        rule: "stay_below",
+        period: "month",
+        reads: "brand",
+      });
+    });
+    expect(await inA((tx) => targetsReadingBlend(tx, brandA2, "targeted"))).toEqual([
+      { id: target, owner: "Autumn" },
+    ]);
+    // Under RLS another workspace never sees A's targets.
+    expect(await inB((tx) => targetsReadingBlend(tx, brandA2, "targeted"))).toEqual([]);
+    expect(await refused(inA((tx) => deleteBlend(tx, targeted)))).toBe(
+      "Total ad spend can't be deleted: a target on “Autumn” reads it. Archive it instead.",
+    );
+    // Once the target is gone, nothing reads it.
+    await inA((tx) => tx.delete(targets).where(eq(targets.id, target)));
+    expect(await inA((tx) => deleteBlend(tx, targeted))).toBe(true);
   });
 });

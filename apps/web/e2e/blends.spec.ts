@@ -280,3 +280,85 @@ test("a ready-made blend is only offered, with its parts, until someone accepts 
   });
   expect(statuses).toEqual(["declined_spend declined", "offered_spend accepted"]);
 });
+
+/** An engagement per project holding a target on a blend, so the blend can't be deleted. */
+const HOLDING = {
+  phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0741",
+  desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0742",
+} as const;
+const holding = (project: string) => HOLDING[project === "phone" ? "phone" : "desktop"];
+
+test("a blend nothing reads can be deleted, and one a target reads can't", async ({
+  page,
+}, info) => {
+  const project = info.project.name;
+  const free = `E2E ${project} spare spend`;
+  const held = `E2E ${project} held spend`;
+  const definition = { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] };
+  await inDemo(async (c) => {
+    await c.query("delete from engagements where id = $1", [holding(project)]);
+    for (const [key, label] of [
+      ["spare", free],
+      ["held", held],
+    ] as const) {
+      await c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, definition)
+         values ($1, $2, $3, $4, $5, 'neutral', $6)`,
+        [
+          DEMO_WORKSPACE_ID,
+          randomUUID(),
+          DEMO_BRAND_ID,
+          `${prefix(project)}${key}`,
+          label,
+          definition,
+        ],
+      );
+    }
+    await c.query(
+      `insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, $4)`,
+      [DEMO_WORKSPACE_ID, holding(project), DEMO_BRAND_ID, `E2E holding (${project})`],
+    );
+    await c.query(
+      `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+       values ($1, $2, $3, $4, $5, 'stay_below', 'month', 'brand')`,
+      [
+        DEMO_WORKSPACE_ID,
+        randomUUID(),
+        DEMO_BRAND_ID,
+        holding(project),
+        `blend.${prefix(project)}held`,
+      ],
+    );
+  });
+  try {
+    await page.goto(FIELDS);
+    const heldCard = page.getByRole("region", { name: held, exact: true });
+    await expect(
+      heldCard.getByText(
+        `It can't be deleted while a target on “E2E holding (${project})” reads it`,
+      ),
+    ).toBeVisible();
+    await expect(heldCard.getByRole("button", { name: "Delete blend" })).toHaveCount(0);
+
+    const freeCard = page.getByRole("region", { name: free, exact: true });
+    await clickUntilShown(
+      freeCard.getByRole("button", { name: "Delete blend" }),
+      freeCard.getByText(`Delete ${free} and its change log? Nothing reads it.`),
+    );
+    await expectAccessible(page);
+    await freeCard.scrollIntoViewIfNeeded();
+    await screenshot(page, info, "blends-delete-light", { fullPage: false });
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await expectAccessible(page);
+    await screenshot(page, info, "blends-delete-dark", { fullPage: false });
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+
+    await freeCard.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(page.getByText(`${free} is deleted.`)).toBeVisible();
+    await expect(page.getByRole("region", { name: free, exact: true })).toHaveCount(0);
+  } finally {
+    await inDemo(async (c) => {
+      await c.query("delete from engagements where id = $1", [holding(project)]);
+    });
+  }
+});
