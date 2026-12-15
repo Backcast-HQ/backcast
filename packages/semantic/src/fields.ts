@@ -12,6 +12,10 @@
  *   answering a field as it is doesn't match when the field is empty.
  * - A rule can read a column dimension of the row being placed (`web.page`, ADR 0043). Blank and
  *   GA4's `(not set)` read as null, as the dimension itself answers them.
+ * - "Is", "is not", "is one of" and "is none of" also ignore surrounding spaces (ADR 0043), and a
+ *   list of more than a few values is tested as a set, with the same answers.
+ * - A compiled lookup (ADR 0043) answers null for a row with no value at all, whatever its
+ *   fallback, and isn't read on another source's rows.
  */
 import { builtInReads, isColumnDimension, isGroup, patternTest } from "@backcast/core/fields";
 import type {
@@ -29,6 +33,8 @@ export type Campaign = Readonly<Record<CampaignField, string | null>>;
 export interface FieldRules {
   rules: readonly FieldRule[];
   fallback: FieldOutput | null;
+  /** For a compiled lookup (ADR 0043): the one source and dimension it names the values of. */
+  lookup?: { source: string; dimension: string };
 }
 
 /** A row's column dimension values by key (`web.page`), as the query read them. */
@@ -57,6 +63,19 @@ function pattern(source: string): (text: string) => boolean {
 }
 
 const lower = (s: string) => s.toLowerCase();
+/** How equality compares: ignoring case and surrounding spaces. */
+const same = (s: string) => s.trim().toLowerCase();
+
+/** Lists longer than this are tested as a set (a compiled lookup can hold 10,000 keys). */
+const SET_OVER = 8;
+const sets = new WeakMap<readonly string[], ReadonlySet<string>>();
+function oneOf(values: readonly string[], v: string): boolean {
+  const x = same(v);
+  if (values.length <= SET_OVER) return values.some((y) => same(y) === x);
+  let set = sets.get(values);
+  if (!set) sets.set(values, (set = new Set(values.map(same))));
+  return set.has(x);
+}
 
 /** A read the row's source doesn't carry: not a value, not even an empty one. */
 const MISSING = Symbol("missing");
@@ -83,6 +102,8 @@ export function fieldValues(
    * next rule is tried. Absent, every read is carried, as before.
    */
   carried?: (field: string) => boolean,
+  /** Told each raw value a lookup had no entry for (ADR 0043, `meta.lookups`). */
+  unmatched?: (lookup: string, raw: string) => void,
 ): (key: string) => string | null {
   const memo = new Map<string, string | null>();
   const visiting = new Set<string>();
@@ -97,6 +118,8 @@ export function fieldValues(
       if (carried && !carried(field)) return MISSING;
       return dimensionValue(dims[field]);
     }
+    // A lookup isn't read on another source's rows (ADR 0043, Decision 3).
+    if (carried && fields.get(field)?.lookup && !carried(field)) return MISSING;
     return value(field);
   };
 
@@ -105,13 +128,13 @@ export function fieldValues(
     if (v === MISSING) return false;
     switch (c.op) {
       case "is":
-        return v !== null && lower(v) === lower(c.value);
+        return v !== null && same(v) === same(c.value);
       case "is_not":
-        return v === null || lower(v) !== lower(c.value);
+        return v === null || same(v) !== same(c.value);
       case "is_one_of":
-        return v !== null && c.values.some((x) => lower(x) === lower(v));
+        return v !== null && oneOf(c.values, v);
       case "is_none_of":
-        return v === null || !c.values.some((x) => lower(x) === lower(v));
+        return v === null || !oneOf(c.values, v);
       case "contains":
         return v !== null && lower(v).includes(lower(c.value));
       case "starts_with":
@@ -152,6 +175,16 @@ export function fieldValues(
     const def = fields.get(key);
     if (!def) return null;
     if (visiting.has(key)) throw new Error(`${key} reads itself`);
+    // A lookup's row with no value is null, whatever the fallback (ADR 0043, Decision 4).
+    let raw: string | null = null;
+    if (def.lookup) {
+      const read_ = read(def.lookup.dimension);
+      if (read_ === MISSING || read_ === null) {
+        memo.set(key, null);
+        return null;
+      }
+      raw = read_;
+    }
     visiting.add(key);
     let result: string | null = null;
     let matched = false;
@@ -164,6 +197,7 @@ export function fieldValues(
       break;
     }
     if (!matched && def.fallback) result = output(def.fallback);
+    if (!matched && raw !== null) unmatched?.(key, raw);
     visiting.delete(key);
     memo.set(key, result);
     return result;

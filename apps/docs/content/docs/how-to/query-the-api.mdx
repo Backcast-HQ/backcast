@@ -255,6 +255,24 @@ By `email.campaign`, every flow send is in the `null` group, and by `email.flow`
 send is, so the groups still add up to the whole. Two campaigns with the same name are one row by
 `campaign_name` and two by `campaign_id`.
 
+### Lookups (preview)
+
+On the same install, a **lookup** names the raw values of one source's dimension, such as Meta's
+campaign ids or GA4's event names. `group_by` and `filter` take a lookup's key as they take a
+custom dimension's, and nothing else in the request changes.
+
+- **It reads its own source only.** A metric of another source grouped or filtered by it answers
+  `null` with a `not_by_dimension` warning, never an unsplit total. With bare keys, the other
+  platforms' rows are left out, each named in a `not_by_dimension` warning's `platform`. A blend
+  splits by it only where every part can.
+- **Matching ignores case and surrounding spaces.** A value with no entry answers the lookup's
+  fallback: the value itself (the default), a fixed name, or `null`. A row with no value is `null`
+  whatever the fallback.
+- **`meta.lookups`** lists each lookup the answer used, directly or through a custom dimension
+  that reads one: its `key`, `label`, `source`, `dimension`, `fallback` (`raw`, `fixed` or `none`),
+  how many `entries` it has, `updated_at`, and `unnamed`, the raw values in this answer that had no
+  entry (up to 100), so a new value gets noticed and named. The entries themselves aren't listed.
+
 ## Metrics by source (preview)
 
 Backcast is moving to metrics that each read one source, and never add two sources together on

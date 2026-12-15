@@ -40,6 +40,7 @@ export {
   QueryRequest,
   QueryResponse,
   QueryBlend,
+  QueryLookup,
   QueryRow,
   QuerySource,
   QueryTarget,

@@ -319,6 +319,25 @@ export const QueryBlend = z.object({
 });
 export type QueryBlend = z.infer<typeof QueryBlend>;
 
+/** A lookup a query grouped or filtered by, directly or through a field (ADR 0043). */
+export const QueryLookup = z.object({
+  /** Its field key, as `group_by` and `filter` take it. */
+  key: z.string(),
+  label: z.string(),
+  /** The one source it names values of: a provider, or `connection:<id>`. */
+  source: z.string(),
+  /** The source's dimension whose values it names. */
+  dimension: z.string(),
+  /** What a value with no entry answers: the value itself, a fixed name, or "(not set)". */
+  fallback: z.enum(["raw", "fixed", "none"]),
+  /** How many entries it has. */
+  entries: z.number().int().nonnegative(),
+  updated_at: z.iso.datetime({ offset: true }),
+  /** Raw values in this answer that had no entry, sorted, up to 100. */
+  unnamed: z.array(z.string()).max(100),
+});
+export type QueryLookup = z.infer<typeof QueryLookup>;
+
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
   id: Id,
@@ -376,6 +395,11 @@ export const QueryResponse = z.object({
     blends: z.array(QueryBlend).optional().meta({
       description:
         "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
+    }),
+    /** With a lookup in `group_by` or `filter` (ADR 0043): each lookup the answer used. */
+    lookups: z.array(QueryLookup).optional().meta({
+      description:
+        "Present when `group_by` or `filter` uses a lookup, directly or through a custom dimension that reads one: each lookup, by key, with its source, the dimension it names, its fallback, how many entries it has, when it last changed, and `unnamed`, the raw values in this answer that had no entry (up to 100). Its entries aren't listed.",
     }),
     /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
     sources: z.array(QuerySource).optional().meta({

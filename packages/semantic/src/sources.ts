@@ -26,9 +26,11 @@ import { isPeriodInput } from "./period.ts";
 import {
   cellKey,
   filtersOf,
+  MAX_UNNAMED,
   QueryError,
   queryMetrics,
   UUID,
+  type LookupRead,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
@@ -339,7 +341,15 @@ export async function querySourcedMetrics(
       return x.localeCompare(y);
     }),
   );
-  return { ...answer, rows, periods: shape.periods, warnings: merged(), unconverted };
+  const lookups = mergedLookups(results);
+  return {
+    ...answer,
+    rows,
+    periods: shape.periods,
+    warnings: merged(),
+    unconverted,
+    ...(lookups.length > 0 ? { lookups } : {}),
+  };
 
   /** Each source's warnings, naming the sourced key; a source the brand lacks says so. */
   function merged(): QueryWarning[] {
@@ -372,6 +382,19 @@ export async function querySourcedMetrics(
     });
     return out;
   }
+}
+
+/** The lookups each source's answer used, once each, with every unnamed value any had. */
+function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
+  const byKey = new Map<string, LookupRead>();
+  for (const r of results) {
+    for (const l of r.lookups ?? []) {
+      const seen = byKey.get(l.key);
+      const unnamed = [...new Set([...(seen?.unnamed ?? []), ...l.unnamed])];
+      byKey.set(l.key, { ...l, unnamed: unnamed.sort().slice(0, MAX_UNNAMED) });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /**

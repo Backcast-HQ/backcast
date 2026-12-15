@@ -12,6 +12,7 @@ export {
   type FieldSet,
   type RowDimensions,
 } from "./fields.ts";
+export { compileLookup, isOfSource, lookupSourcesOf, type LookupSpec } from "./lookups.ts";
 export {
   brandDimensions,
   MAX_RANKED,
@@ -29,7 +30,9 @@ export {
   queryMetrics,
   retentionWarning,
   storedPeriod,
+  MAX_UNNAMED,
   type Granularity,
+  type LookupRead,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
