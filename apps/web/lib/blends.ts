@@ -118,9 +118,15 @@ export function partLabel(key: string, labels: ReadonlyMap<string, string>): str
 /**
  * What a blend's value is in: a sum's parts' unit; a ratio with a multiplier of 100 a percent;
  * an amount over anything else (spend over orders) an amount; any other ratio (revenue over
- * spend) a plain ratio. For showing the value only.
+ * spend) a plain ratio. For showing the value only. The unit the blend was saved with (migration
+ * 0088, ADR 0044), when it has one, wins.
  */
-export function blendUnit(def: BlendDefinition, unitOf: (key: string) => ValueUnit): ValueUnit {
+export function blendUnit(
+  def: BlendDefinition,
+  unitOf: (key: string) => ValueUnit,
+  stored?: ValueUnit | null,
+): ValueUnit {
+  if (stored) return stored;
   if (def.kind === "sum") return def.parts[0] ? unitOf(def.parts[0]) : "count";
   if (def.kind === "calculated") return "ratio";
   if (def.multiplier === 100) return "percent";

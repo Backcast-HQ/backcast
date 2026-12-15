@@ -81,7 +81,7 @@ export async function reportMetricOptions(
     key: `${BLEND_KEY_PREFIX}${b.key}`,
     label: b.label,
     custom: false,
-    unit: blendUnit(b.definition, unitOf),
+    unit: blendUnit(b.definition, unitOf, b.unit),
     group: BLENDS_GROUP,
     blend: true,
   }));

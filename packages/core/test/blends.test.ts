@@ -78,6 +78,7 @@ describe("blend schemas", () => {
         brand_id: id,
         key: "total_ad_spend",
         ...totalSpend,
+        unit: "currency",
         template_key: "total-ad-spend",
         archived_at: null,
         created_by: id,

@@ -376,6 +376,7 @@ describe.runIf(adminUrl)("blends, queried", () => {
         id: expect.any(String),
         label: "Cost per click",
         direction: "down",
+        unit: null,
         definition: cpc.definition,
         template_key: null,
         archived_at: null,

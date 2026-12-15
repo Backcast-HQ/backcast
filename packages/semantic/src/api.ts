@@ -268,6 +268,7 @@ function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
     id: blend.id,
     label: blend.label,
     direction: blend.direction,
+    unit: blend.unit ?? null,
     definition: blend.definition,
     template_key: blend.templateKey,
     archived_at: blend.archivedAt?.toISOString() ?? null,

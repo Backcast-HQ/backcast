@@ -4,7 +4,13 @@
 // blocked values, warnings said of the asked key, the flag, and tenant isolation.
 import { randomUUID } from "node:crypto";
 import Decimal from "decimal.js";
-import type { CustomMetricInput, MetricNode, QueryRequest, SourceConditions } from "@backcast/core";
+import type {
+  BlendDefinition,
+  CustomMetricInput,
+  MetricNode,
+  QueryRequest,
+  SourceConditions,
+} from "@backcast/core";
 import {
   adCampaignDaily,
   adCampaigns,
@@ -659,10 +665,15 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
   });
 
   describe("calculated blends (step 3)", () => {
-    const blend = (key: string, definition: MetricNode) => ({
+    const blend = (
+      key: string,
+      definition: MetricNode,
+      unit?: "count" | "currency" | "percent" | "ratio" | "seconds",
+    ) => ({
       key,
       label: key.replaceAll("_", " "),
       direction: "up" as const,
+      ...(unit ? { unit } : {}),
       definition: { kind: "calculated" as const, definition },
     });
     const makeBlend = (b: ReturnType<typeof blend>) =>
@@ -739,6 +750,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
             calc("divide", metric("blend.brand_all"), metric("blend.every_spend")),
             num(100),
           ),
+          "percent",
         ),
       );
       const result = await query({
@@ -760,7 +772,52 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
         }),
       );
       expect(response.rows[0]?.values).toEqual({ "blend.brand_share_all": exact(19000, 270) });
-      expect(response.meta.blends?.[0]?.definition.kind).toBe("calculated");
+      expect(response.meta.blends?.[0]).toMatchObject({
+        unit: "percent",
+        definition: { kind: "calculated" },
+      });
+    });
+
+    it("says a blend's unit: its parts', what it adds up, or the team's for a quotient", async () => {
+      const unit = (definition: BlendDefinition, chosen?: "percent" | "count") =>
+        inA((tx) =>
+          checkBlendDefinition(definition, {
+            template: false,
+            tx,
+            brandId: brand,
+            key: "x",
+            ...(chosen ? { unit: chosen } : {}),
+          }),
+        );
+      const spendOver = (denominator: string) => ({
+        kind: "ratio" as const,
+        numerator: ["spend@google-ads"],
+        denominator: [denominator],
+        multiplier: 1,
+      });
+      expect(await unit({ kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] })).toEqual({
+        unit: "currency",
+      });
+      expect(await unit({ kind: "sum", parts: ["clicks@google-ads", "clicks@meta-ads"] })).toEqual({
+        unit: "count",
+      });
+      expect(await unit(spendOver("clicks@meta-ads"))).toEqual({ unit: "currency" });
+      expect(await unit(spendOver("spend@meta-ads"))).toEqual({ unit: "ratio" });
+      expect(await unit({ ...spendOver("spend@meta-ads"), multiplier: 100 })).toEqual({
+        unit: "percent",
+      });
+      expect(
+        await unit({ kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] }, "count"),
+      ).toBe("This adds up currency, so its unit is currency");
+      const quotient: BlendDefinition = {
+        kind: "calculated",
+        definition: calc("divide", metric("spend@google-ads"), metric("clicks@meta-ads")),
+      };
+      expect(await unit(quotient)).toMatch(/^Choose what its value is in/);
+      expect(await unit(quotient, "percent")).toEqual({ unit: "percent" });
+      expect(await unit({ kind: "calculated", definition: brandAll })).toEqual({
+        unit: "currency",
+      });
     });
 
     it("refuses one source, a loop through blends, and a metric read under two filters", async () => {
