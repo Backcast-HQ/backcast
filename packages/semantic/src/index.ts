@@ -12,6 +12,7 @@ export {
   type FieldSet,
   type RowDimensions,
 } from "./fields.ts";
+export { MAX_RANKED, rankedValues, rankingInput, type RankedValues } from "./ranking.ts";
 export {
   campaignTotals,
   type CampaignTotal,

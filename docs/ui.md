@@ -368,6 +368,15 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
 
+**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES`: the
+condition and output pickers list the column dimensions after the campaign fields, and the output
+can be **A field as it is**. A field that reads one dimension previews that dimension's values
+over the same 30 days, one table per source, each by its own ranking input
+(`rankedValues` in `@backcast/semantic`, through `lib/field-previews.ts`), never added across
+sources. The page loads the dimensions its fields already read; one a rule has just picked comes
+from the `previewDimension` action, a read an operate-as session may run.
+`e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanDraft,
+  dimensionRows,
   conditionFor,
   copiedText,
   draftProblems,
@@ -26,6 +27,39 @@ describe("fields reading any dimension (ADR 0043)", () => {
 
   it("says a whole value in words", () => {
     expect(outputText({ field: "campaign_name" }, new Map())).toBe("Campaign name as it is");
+  });
+
+  it("previews a field over a dimension from one source's ranked values", () => {
+    const rows = dimensionRows("web.page", {
+      platform: "ga4",
+      source: "Google Analytics",
+      measure: { label: "Page views", unit: "count" },
+      rows: [
+        { value: "/blog/a", total: "30" },
+        { value: "/contact", total: "10" },
+        { value: null, total: "5" },
+      ],
+    });
+    const result = preview(
+      "kind",
+      {
+        rules: [
+          {
+            when: [{ field: "web.page", op: "starts_with", value: "/blog/" }],
+            then: { value: "Blog" },
+          },
+        ],
+        fallback: { field: "web.page" },
+      },
+      new Map(),
+      rows,
+    );
+    expect(result.buckets.map((b) => [b.value, b.spend, b.examples])).toEqual([
+      ["Blog", 30, ["/blog/a"]],
+      ["/contact", 10, ["/contact"]],
+      [null, 5, []],
+    ]);
+    expect(result.totalSpend).toBe(45);
   });
 });
 

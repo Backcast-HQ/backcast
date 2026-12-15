@@ -102,6 +102,24 @@ only some of its values with `filter`. Fields read campaigns, so they split spen
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
 
+## Fields over a source's own dimensions (preview)
+
+On an install started with `BACKCAST_LOOKUP_TABLES=on`, a rule can read more than campaigns: any
+dimension a source reports, such as a Google Analytics page or landing page, a Shopify order's UTM
+source, or an ad group. Pick it as the condition's field, after the campaign fields. Then the
+value can also be **A field as it is**: "otherwise, the page as it is" keeps every page no rule
+names, so a new one shows up in reports under its own name.
+
+A field applies to the sources that report what it reads. A field over the page splits Google
+Analytics' page views, events and key events, and answers nothing for spend or sessions, never a
+total that isn't split. A field that reads two dimensions no source reports together, such as a
+page and a Shopify UTM source, can't be saved.
+
+While you write the rules, **Resolves to** lists the dimension's values over the last 30 complete
+days on each source that has it, each source by its own measure: page views for a page, sessions
+for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
+store's. Two sources are never added together.
+
 ## Blends (preview)
 
 Blends are part of metrics by source, which is still a preview: they show only on an install

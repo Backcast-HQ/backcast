@@ -17,11 +17,14 @@ import {
 import {
   FieldDefinition,
   FieldKey,
+  isColumnDimension,
   lookupTablesEnabled,
   type FieldOutput,
   type FieldRule,
 } from "@backcast/core";
-import { readsBeyondCampaigns } from "../../../../../../../lib/fields.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { dimensionPreviews, previewDays } from "../../../../../../../lib/field-previews.ts";
+import { readsBeyondCampaigns, type DimensionPreview } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -271,4 +274,28 @@ export const saveLeadEvents = workspaceAction(
     return { done: "Leads saved. They now count these events." };
   },
   { operateAs: "write" },
+);
+
+/**
+ * Each source's values of a dimension over the preview's days (ADR 0043), for the editor when a
+ * rule picks a dimension the page didn't load. Reads only, through the semantic layer.
+ */
+export const previewDimension = workspaceAction(
+  // A refused call (an operate-as session without read, say) previews nothing.
+  (): DimensionPreview[] => [],
+  async function previewDimension(
+    slug: string,
+    brandId: string,
+    dimension: string,
+  ): Promise<DimensionPreview[]> {
+    if (!lookupTablesEnabled() || !isColumnDimension(dimension) || !UUID.test(brandId)) return [];
+    const ctx = await requireWorkspace(slug);
+    return inWorkspace(ctx, async (tx) => {
+      const brand = await getBrand(tx, brandId);
+      if (!brand) return [];
+      const { from, to } = previewDays(brand.reportingTimeZone, appNow());
+      return dimensionPreviews(tx, brandId, dimension, from, to, appNow());
+    });
+  },
+  { operateAs: "read" },
 );
