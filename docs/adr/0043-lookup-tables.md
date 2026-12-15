@@ -431,3 +431,22 @@ Step 1 (fields read any dimension) settled these:
 10. **Loading the preview.** The page reads the dimensions its fields already read. A dimension a
     rule has just picked is read by the `previewDimension` server action, which only reads, so an
     operate-as session (ADR 0030) may run it.
+
+Step 2 (the id dimensions) settled these:
+
+11. **Columns, not campaigns.** The ids are column dimensions (`ID_DIMENSIONS` in
+    `packages/core/src/dimensions.ts`). `campaign_id` reads the campaign every binding with a
+    campaign carries (`columnOf` in `bindings.ts`), so it splits exactly what `campaign_name`
+    splits, re-cuts and conversion actions included.
+12. **Email's two tables.** Klaviyo's campaign sends and flow sends are separate tables. Each
+    carries the other's dimensions as null, so by `email.campaign` every flow send is "(not set)"
+    and the groups still add up to the whole; the email inputs never answer null for lack of one
+    table's column.
+13. **Behind the flag.** With `BACKCAST_LOOKUP_TABLES` off, a query grouped or filtered by an id
+    dimension is refused, the report builder doesn't offer them, the MCP descriptions don't name
+    them, and the generated metric reference doesn't list them. The request schema lists them
+    either way, which is additive.
+14. **A field's key can't be a built-in dimension's name.** `campaign_id` has no dot, so
+    `FieldKey` now refuses any built-in dimension's name, not only the campaign fields'. Stored
+    keys aren't parsed again, so a field already keyed `campaign_id` still loads, but a query by
+    that key now reads the id dimension, as a built-in name always wins.

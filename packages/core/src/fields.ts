@@ -49,7 +49,8 @@ export const FieldKey = z
   .refine(
     (k) => !(CAMPAIGN_FIELDS as readonly string[]).includes(k),
     "that name is a campaign field",
-  );
+  )
+  .refine((k) => !isColumnDimension(k), "that name is a built-in dimension");
 
 /**
  * A field a rule reads: a campaign field, another custom field's key, or a built-in column

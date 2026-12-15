@@ -39,6 +39,8 @@ export {
   BUILT_IN_DIMENSIONS,
   COLUMN_DIMENSION_KEYS,
   isColumnDimension,
+  ID_DIMENSIONS,
+  isIdDimension,
   type BuiltInDimension,
   type ColumnDimension,
 } from "./dimensions.ts";

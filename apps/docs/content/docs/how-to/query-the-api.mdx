@@ -237,6 +237,24 @@ time. Only `social_video_views`, `social_watch_minutes` and `social_average_view
 by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
 metric answers `null`.
 
+### Ids (preview)
+
+On an install started with `BACKCAST_LOOKUP_TABLES=on`, the ids Backcast holds beside the names
+are dimensions too, so a report or a lookup can use them. Elsewhere a query by one is refused.
+
+| Dimension           | What it is                                         | Splits                      |
+| ------------------- | -------------------------------------------------- | --------------------------- |
+| `campaign_id`       | The ad platform's own campaign id                  | What `campaign_name` splits |
+| `email.campaign`    | A Klaviyo campaign's name; a flow's sends are none | Email metrics               |
+| `email.campaign_id` | A Klaviyo campaign's id                            | Email metrics               |
+| `email.flow`        | A Klaviyo flow's name; a campaign's sends are none | Email metrics               |
+| `email.flow_id`     | A Klaviyo flow's id                                | Email metrics               |
+| `product.id`        | The Shopify product a sale line sold               | What `product.title` splits |
+
+By `email.campaign`, every flow send is in the `null` group, and by `email.flow` every campaign
+send is, so the groups still add up to the whole. Two campaigns with the same name are one row by
+`campaign_name` and two by `campaign_id`.
+
 ## Metrics by source (preview)
 
 Backcast is moving to metrics that each read one source, and never add two sources together on

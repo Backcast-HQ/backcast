@@ -189,7 +189,13 @@
                   "ad.search_term",
                   "ad.campaign_group",
                   "social.traffic_source",
-                  "social.content_type"
+                  "social.content_type",
+                  "campaign_id",
+                  "email.campaign",
+                  "email.campaign_id",
+                  "email.flow",
+                  "email.flow_id",
+                  "product.id"
                 ]
               },
               { "type": "string", "enum": ["connection"] },
@@ -252,7 +258,13 @@
                           "ad.search_term",
                           "ad.campaign_group",
                           "social.traffic_source",
-                          "social.content_type"
+                          "social.content_type",
+                          "campaign_id",
+                          "email.campaign",
+                          "email.campaign_id",
+                          "email.flow",
+                          "email.flow_id",
+                          "product.id"
                         ]
                       },
                       { "type": "string", "enum": ["connection"] },
@@ -328,7 +340,13 @@
                             "ad.search_term",
                             "ad.campaign_group",
                             "social.traffic_source",
-                            "social.content_type"
+                            "social.content_type",
+                            "campaign_id",
+                            "email.campaign",
+                            "email.campaign_id",
+                            "email.flow",
+                            "email.flow_id",
+                            "product.id"
                           ]
                         },
                         { "type": "string", "enum": ["connection"] },

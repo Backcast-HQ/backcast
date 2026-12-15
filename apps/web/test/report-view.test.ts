@@ -1,4 +1,4 @@
-import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, isIdDimension, type QueryResponse } from "@backcast/core";
 import { pickChoices } from "../lib/report-run.ts";
 import { describe, expect, it } from "vitest";
 import {
@@ -263,7 +263,8 @@ describe("labels", () => {
     expect(dimensionLabel("search.device")).toBe("Search device");
     // A custom key named like a built-in's label is still the brand's own.
     expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
-    expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    // The id dimensions wait for lookup tables (ADR 0043), off in tests.
+    expect(BUILT_IN_BREAKDOWNS).toEqual(BUILT_IN_DIMENSIONS.filter((d) => !isIdDimension(d)));
     expect(isBuiltInDimension("web.medium")).toBe(true);
     expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
     expect(dimensionPhrase("geo.region")).toBe("state or region");

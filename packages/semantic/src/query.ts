@@ -20,6 +20,7 @@ import {
 import { mappings } from "@backcast/warehouse";
 import {
   BUILT_IN_DIMENSIONS,
+  isIdDimension,
   keptFrom,
   lookupTablesEnabled,
   MAX_QUERY_DAYS,
@@ -36,6 +37,7 @@ import {
   bindingCarrying,
   bindingFor,
   carries,
+  columnOf as bindingColumn,
   COLUMN_DIMENSIONS,
   resolveInput,
   type Binding,
@@ -1315,6 +1317,13 @@ function checkQuery(query: MetricQuery): void {
     if (!isDay(day)) throw new QueryError(`${day} is not a date (YYYY-MM-DD)`);
   }
   if (query.from > query.to) throw new QueryError("from is after to");
+  // The id dimensions (ADR 0043) wait for lookup tables.
+  const byId = [query.groupBy, ...filtersOf(query.filter).map((f) => f.dimension)].find(
+    (d) => d !== undefined && isIdDimension(d),
+  );
+  if (byId && !lookupTablesEnabled()) {
+    throw new QueryError(`${byId} isn't available on this install yet`);
+  }
   if (daysBetween(query.from, query.to) + 1 > MAX_QUERY_DAYS) {
     throw new QueryError(`a query covers at most ${MAX_QUERY_DAYS} days`);
   }
@@ -1387,7 +1396,7 @@ async function readBinding(
   const campaign = perCampaign && b.campaignId ? b.campaignId : null;
   // Each column dimension the binding has, as d0, d1, ...: the caller only asks for ones it has.
   const columns = dimensions.flatMap((d) => {
-    const column = b.columns?.[d as ColumnDimension];
+    const column = bindingColumn(b, d);
     return column ? [{ key: d, column }] : [];
   });
   const picked = columns.map(
@@ -1448,7 +1457,7 @@ async function readDistinct(
   const read = only ? reading.filter((id) => only.includes(id)) : reading;
   if (!b.distinct || read.length === 0 || asked.length === 0) return [];
   const columnOf = (d: string) => {
-    const column = b.columns?.[d as ColumnDimension];
+    const column = bindingColumn(b, d);
     if (!column) throw new Error(`${d} isn't a column of this binding`);
     return column;
   };

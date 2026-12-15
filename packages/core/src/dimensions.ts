@@ -12,7 +12,9 @@
  * province name) of GA4's sessions and Shopify's orders (ADR 0031), the product, variant,
  * vendor, type and SKU of a store's sales, an order's customer type, sales channel, discount
  * code and last visit (`order.`), and a customer's cohort, the month of their first order
- * (`customer.cohort`, ADR 0034).
+ * (`customer.cohort`, ADR 0034). The ids the warehouse holds beside the names (ADR 0043), so a
+ * lookup can name them: every ad platform's `campaign_id`, Klaviyo's campaign and flow and their
+ * ids (`email.`), and Shopify's `product.id`.
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -61,6 +63,12 @@ export const BUILT_IN_DIMENSIONS = [
   "ad.campaign_group",
   "social.traffic_source",
   "social.content_type",
+  "campaign_id",
+  "email.campaign",
+  "email.campaign_id",
+  "email.flow",
+  "email.flow_id",
+  "product.id",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
@@ -74,3 +82,17 @@ const COLUMNS = new Set<string>(COLUMN_DIMENSION_KEYS);
 
 /** Whether a name is a column dimension, such as `web.page` or `order.utm_source`. */
 export const isColumnDimension = (d: string): d is ColumnDimension => COLUMNS.has(d);
+
+/** The id dimensions (ADR 0043), behind BACKCAST_LOOKUP_TABLES until its stack is built. */
+export const ID_DIMENSIONS = [
+  "campaign_id",
+  "email.campaign",
+  "email.campaign_id",
+  "email.flow",
+  "email.flow_id",
+  "product.id",
+] as const satisfies readonly ColumnDimension[];
+const IDS = new Set<string>(ID_DIMENSIONS);
+
+/** Whether a name is one of the id dimensions ADR 0043 adds. */
+export const isIdDimension = (d: string): boolean => IDS.has(d);
