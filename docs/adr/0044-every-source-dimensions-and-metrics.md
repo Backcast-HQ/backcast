@@ -702,6 +702,36 @@ Stack A, step 3 (GA4) settled these:
 26. **Renamed fields.** A picked id GA4 lists under a field's `deprecatedApiNames` is asked for by
     the new name and lands under the old one, so keys don't change.
 
+Stack A, step 4 (Google Ads) settled these:
+
+27. **Google Ads' families** are two GAQL resources, `campaign` (base: campaign id) and `ad_group`
+    (base: campaign and ad group ids), both re-cutting `campaign_performance_daily`, with the core
+    measures as standard metrics (impressions, clicks, cost, conversions, conversion value, all
+    conversions, all conversion value) and cost as the ranking metric. Each family offers its own
+    resource's attributes; segments and metrics are offered once, on `campaign`, since a pick's
+    key is its field ids. More resources (keywords, search terms, assets) can follow as families.
+28. **The catalog** is three `googleAdsFields:search` queries and one per family's attributes,
+    each answer listing what a field is selectable with. Time segments, repeated fields, messages
+    and resource names aren't offered. Backcast's metric keys drop `metrics.` and `_micros`
+    (`keyName`), so `metrics.all_conversions_value` is `field.all_conversions_value@google-ads`.
+    Rates (`ctr`, `average_…`, `cost_per_…`, `value_per_…`, `…_rate`, `…_share`, `…_per_…`) aren't
+    offered; int64 counts, micros, conversions and values are `sum`; `unique_users` is `distinct`.
+29. **A pick lands with what it pairs with.** Google refuses a query naming a segment with a metric
+    it can't report by, so a picked dimension lands with the family's standard and picked metrics
+    that are selectable with every one of its dimensions, and the rest have no rows (no data,
+    never 0). `check` refuses a dimension that pairs with none of the core metrics, dimensions that
+    don't pair with each other, and a metric that can't be reported by day and its base.
+30. **People per week and month only.** Unique users can't be segmented by date, so they land per
+    ISO week and month, each one query with the date as a filter, from the first period that
+    starts in the window, as Google Ads' reach streams read them. They have no day rows.
+31. **One query per pick.** Each pick's unit is one `searchStream` query (paged by the stream). The
+    API reports no usage numbers, so picks run after the standard streams within the connection's
+    rate limit and the app's daily operations, and a spent quota is Google's own error. Sharing a
+    query between picks of one resource is left for when an account's picks need it.
+32. **Values.** Micros are moved to the currency's unit exactly, doubles written in their shortest
+    form, and an amount carries the account's `customer.currency_code`, selected in every picked
+    query. A dimension value is Google's text (enums as their names, ids as their digits).
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

@@ -60,6 +60,26 @@ The current week and month hold reach so far.
   and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 
+## Fields a team picks (preview)
+
+Beyond what Backcast loads for every account, a team will be able to pick any other segment,
+metric or campaign and ad group attribute the account offers, such as all-conversions value by
+conversion action or by ad network, on the Fields page (ADR 0044). This is being built behind
+`BACKCAST_SOURCE_FIELDS`; the Fields page comes in a later release.
+
+- **The catalog** is Google's own, from the Google Ads API's field service, so new fields appear
+  without a Backcast release. Fields Backcast already loads show as already there. Rates Google
+  computes (CTR, average CPC, cost per conversion, impression share) aren't offered: they're built
+  from their parts instead.
+- **Each pick is checked** against what Google says each field can be selected with, before it's
+  saved.
+- **What lands.** A picked segment or attribute lands with whichever of impressions, clicks, cost,
+  conversions, conversion value, all conversions and all conversion value Google reports by it: by
+  conversion action, only the conversion columns. A picked metric lands by campaign, or by campaign
+  and ad group. Unique users land per week and month, never added across them.
+- **Quota.** Picked fields are read after the account's standard reports, one query per pick,
+  within the same daily operations as the rest of the connection.
+
 ## History and syncing
 
 - **History.** A new connection loads the last year, newest first, about three months per sync.
