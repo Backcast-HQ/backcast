@@ -21,6 +21,8 @@ import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { starterContext } from "../../../../../../../../../lib/starter-sources.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
+import { appNow } from "../../../../../../../../../lib/clock.ts";
+import { sourcedDefinitions } from "../../../../../../../../../lib/source-migration.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
@@ -55,10 +57,25 @@ export default async function EditReportPage({
   });
   if (!data) notFound();
   const { brand, report, fields, metrics, starters, engagements, templates, role, waiting } = data;
-  // A proposal this release can't read isn't offered: History still has it.
-  const proposed = waiting ? checkDefinition(waiting.definition) : null;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
+  // Tab templates and a host's new version can still read bare keys: offered as they'd read for
+  // the brand's sources (ADR 0042, Amended at build item 59), with no offer made on a page view.
+  const tabs = templateChoices(templates, host).filter((t) => t.kind === "tab");
+  const sourced = await inWorkspace(ctx, (tx) =>
+    sourcedDefinitions(
+      tx,
+      { workspaceId: ctx.workspace.id, id: brand.id, reportingTimeZone: brand.reportingTimeZone },
+      [...tabs.map((t) => t.definition), waiting?.definition ?? null],
+      appNow(),
+    ),
+  );
+  const tabTemplates = tabs.map((t, i) => {
+    const checked = checkDefinition(sourced[i]);
+    return { ...t, definition: checked.ok ? checked.definition : t.definition };
+  });
+  // A proposal this release can't read isn't offered: History still has it.
+  const proposed = waiting ? checkDefinition(sourced[tabs.length]) : null;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const viewHref = `${base}/reports/${report.id}`;
   const checked = checkDefinition(report.definition);
@@ -116,15 +133,13 @@ export default async function EditReportPage({
           ]}
           engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}
           starters={starterTabs(starters)}
-          templates={templateChoices(templates, host)
-            .filter((t) => t.kind === "tab")
-            .map(({ key, name, description, source, definition }) => ({
-              key,
-              name,
-              description,
-              source,
-              definition,
-            }))}
+          templates={tabTemplates.map(({ key, name, description, source, definition }) => ({
+            key,
+            name,
+            description,
+            source,
+            definition,
+          }))}
         />
       ) : (
         <Alert tone="danger">

@@ -715,3 +715,16 @@ Closing the gaps the switch found (item 57), before it:
     combined them, and only a team's ratio blend may. Refusing would also break funnels already
     saved. The bars still compare each step with the widest of its unit, a comparison and not a
     value. Two bare keys keep their share until the switch refuses them.
+59. **Bare keys brought back are moved on use.** Workspace templates (saved or a host's) and older
+    history entries can still name bare keys. Using one moves the report at once by the job's own
+    rewrite and offers (`moveReportToSources`), recorded as Backcast's after the member's change: a
+    report made from such a template, a version restored, a host template's new version taken.
+    Only the draft moves (`rewriteReport`'s `draftOnly`): those changes touch only the draft, so
+    the published version readers see changes when someone publishes, unlike the job's (item 45).
+    **Add tab** adds a page template, and the builder previews a host's new version, as each would
+    read for the brand (`sourcedDefinitions`); that's a page view, so it makes no offer (item 12),
+    and notes only one already open, and what the member then saves is their own change. Stored
+    templates aren't migrated: a template is the workspace's and serves every brand, while what a
+    bare key reads is each brand's, so no one rewrite fits them all. A template saved after the move
+    names the sources of the brand it was saved from; another brand without those sources reads
+    them as no data with `unbound_metric`, as for any sourced key.

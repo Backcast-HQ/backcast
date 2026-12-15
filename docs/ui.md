@@ -524,6 +524,14 @@ day ("Backcast set it on the one source it read: Revenue · Shopify."). `e2e/sou
 puts in a report, published by Backcast, and an offer per project (keyed `e2emig_<project>_…`):
 `docs/screenshots/source-migration-{report,offer}-*`.
 
+A report made from a template saved before metrics by source, a version restored, or a host
+template's new version taken is moved the same way at once (`moveReportToSources` in
+`lib/source-migration.ts`, from the report actions), its History entry Backcast's after the
+member's; Add tab and the proposal preview get templates as they'd read for the brand, with no
+offer made (`sourcedDefinitions`). `e2e/template-sources.spec.ts` saves a template per project
+that reads revenue and sessions bare and makes a report from it:
+`docs/screenshots/template-sources-*`.
+
 Accepting a ready-made offer (`acceptOffer`) points the brand's targets on the total it stands for
 at the new blend while that total adds several sources (`pointTargetsAtAcceptedBlend` in
 `lib/blend-targets.ts`): engagement targets reading the whole brand, on whole-store net sales.
