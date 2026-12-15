@@ -7,7 +7,12 @@
 // With metrics by source on (ADR 0042), list_metrics gives each metric the sources the brand has
 // for it, and the brand's blends with their parts; target_pacing names each target's source, and a
 // blend target's parts. Backcast never adds sources together on its own, and these say so.
-import { BLEND_KEY_PREFIX, isBlendKey, sourcedMetricsEnabled } from "@backcast/core";
+import {
+  BLEND_KEY_PREFIX,
+  isBlendKey,
+  lookupTablesEnabled,
+  sourcedMetricsEnabled,
+} from "@backcast/core";
 import { blendParts } from "@backcast/core/blends";
 import type {
   ApiError,
@@ -34,6 +39,8 @@ import {
   listBlends,
   listBrandConnections,
   listBrandFields,
+  listBrandLookups,
+  listEntriesOf,
   listBrands,
   type BlendRecord,
   type BrandSummary,
@@ -268,12 +275,36 @@ export function listDimensionsTool(
   reader: ToolReader,
   input: ListDimensionsInput,
 ): Promise<ToolOutcome<ListDimensionsOutput>> {
-  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
-    // Only the enabled ones: a query refuses the others.
-    dimensions: (await listBrandFields(tx, brand.id))
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => {
+    // Only the enabled fields: a query refuses the others.
+    const fields = (await listBrandFields(tx, brand.id))
       .filter((f) => f.enabled)
-      .map((f) => ({ key: f.key, label: f.label, source: f.source })),
-  }));
+      .map((f) => ({ key: f.key, label: f.label, source: f.source, kind: "field" as const }));
+    // Lookups (ADR 0043), while they're on: archived ones still answer, but aren't offered.
+    const lookups = lookupTablesEnabled() ? await listBrandLookups(tx, brand.id) : [];
+    const named = new Set(fields.map((f) => f.key));
+    const shown = lookups.filter((l) => l.archivedAt === null && !named.has(l.key));
+    const counts = await listEntriesOf(
+      tx,
+      shown.map((l) => l.id),
+    );
+    return {
+      dimensions: [
+        ...fields,
+        ...shown.map((l) => ({
+          key: l.key,
+          label: l.label,
+          source: l.template ? ("template" as const) : ("brand" as const),
+          kind: "lookup" as const,
+          lookup: {
+            source: l.source,
+            dimension: l.dimension,
+            entries: counts.get(l.id)?.length ?? 0,
+          },
+        })),
+      ],
+    };
+  });
 }
 
 /** A target's progress as the tool gives it. */

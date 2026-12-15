@@ -7,7 +7,9 @@ import type { BaseRow } from "@backcast/connectors-sdk";
 import {
   brands,
   connections,
+  createLookup,
   effortLinks,
+  listLookups,
   postgresError,
   syncState,
   workspaces,
@@ -215,7 +217,43 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
   }
   opts.signal?.throwIfAborted();
   await discoverDemoEfforts(db, to);
+  await createDemoLookup(db);
   return loaded;
+}
+
+/**
+ * An invented lookup (ADR 0043), so the demo and fixtures show one: the funnel's GA4 event names,
+ * named, with the engagement events left unnamed so the list of values without a name has some.
+ * Made once: a reload keeps it as the team left it.
+ */
+export const DEMO_LOOKUP = {
+  key: "funnel_step",
+  label: "Funnel step",
+  source: "ga4",
+  dimension: "web.event_name",
+  fallback: { kind: "raw" },
+} as const;
+const DEMO_LOOKUP_ENTRIES = [
+  { key: "page_view", value: "Viewed a page" },
+  { key: "view_item", value: "Viewed a product" },
+  { key: "add_to_cart", value: "Added to cart" },
+  { key: "begin_checkout", value: "Started checkout" },
+  { key: "purchase", value: "Bought" },
+];
+
+export async function createDemoLookup(db: Connection): Promise<void> {
+  await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+    const own = await listLookups(tx, DEMO_BRAND_ID, { archived: true });
+    if (own.some((l) => l.key === DEMO_LOOKUP.key)) return;
+    await createLookup(
+      tx,
+      DEMO_WORKSPACE.id,
+      DEMO_BRAND_ID,
+      DEMO_LOOKUP,
+      DEMO_LOOKUP_ENTRIES,
+      null,
+    );
+  });
 }
 
 /**

@@ -85,7 +85,7 @@ export interface LookupView {
   changedBy: string | null;
   changedAt: string;
   changedAtText: string;
-  /** The brand's fields that read it, by label: while any does, it can't be deleted. */
+  /** What reads it, in words ("the field “Lead form”"): while anything does, it can't be deleted. */
   readers: string[];
   changes: LookupChangeView[];
   /** A workspace lookup the brand inherits (ADR 0043, Decision 6): read here, changed by a copy. */

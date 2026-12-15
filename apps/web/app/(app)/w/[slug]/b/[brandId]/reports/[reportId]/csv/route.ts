@@ -1,4 +1,5 @@
-import { getBrand, listBrandFields } from "@backcast/db";
+import { getBrand } from "@backcast/db";
+import { brandDimensionNames } from "../../../../../../../../../lib/lookups-data.ts";
 import { isDataModule, readControlValues, readDefinition } from "@backcast/reporting";
 import { notFound } from "next/navigation";
 import type { NextRequest } from "next/server";
@@ -61,9 +62,7 @@ export async function GET(
     const main = found.answers.main;
     if (!main?.ok) return null;
     const totals = found.answers.totals;
-    const names = new Map(
-      (await listBrandFields(tx, brandId)).map((f) => [f.key, f.label] as const),
-    );
+    const names = await brandDimensionNames(tx, brandId);
     const shown = found.module;
     const answered = Object.values(found.answers).flatMap((a) => (a?.ok ? [a.response] : []));
     const title =

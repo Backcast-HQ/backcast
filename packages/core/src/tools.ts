@@ -144,6 +144,21 @@ export const ToolDimension = z.object({
   source: z.enum(["brand", "template"]).meta({
     description: "The brand's own dimension, or one it inherits from the workspace.",
   }),
+  kind: z.enum(["field", "lookup"]).meta({
+    description:
+      "A custom dimension the team's rules work out, or a lookup naming one source's dimension's raw values (ADR 0043).",
+  }),
+  lookup: z
+    .object({
+      source: z.string().meta({
+        description:
+          "The one source it names values of: a provider (`ga4`, `meta-ads`) or `connection:<id>`. A metric of another source answers null by it.",
+      }),
+      dimension: z.string().meta({ description: "The source's dimension whose values it names." }),
+      entries: z.number().int().nonnegative(),
+    })
+    .optional()
+    .meta({ description: "For a lookup: what it names. Its entries aren't listed." }),
 });
 export type ToolDimension = z.infer<typeof ToolDimension>;
 

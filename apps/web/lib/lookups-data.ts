@@ -1,7 +1,7 @@
 // The Fields page's lookups, read for one brand (ADR 0043, Decision 7): its own lookups with their
 // entries, change logs and the fields that read them, and the sources and dimensions a new lookup
 // can name values of (the brand's sources in reports, and the dimensions their bindings carry).
-import { customReads } from "@backcast/core";
+import { customReads, lookupTablesEnabled } from "@backcast/core";
 import {
   listBrandConnections,
   listBrandFields,
@@ -10,6 +10,7 @@ import {
   listLookupChanges,
   listLookups,
   listMembers,
+  reportsReadingKey,
   type ScopedTx,
 } from "@backcast/db";
 import { AD_PROVIDERS, brandDimensions } from "@backcast/semantic";
@@ -66,7 +67,14 @@ export async function loadLookups(
       changedBy: person(r.updatedBy),
       changedAt: r.updatedAt.toISOString(),
       changedAtText: opts.formatTime(r.updatedAt),
-      readers: fields.filter((f) => customReads(f).includes(r.key)).map((f) => f.label),
+      readers: [
+        ...fields
+          .filter((f) => customReads(f).includes(r.key))
+          .map((f) => `the field “${f.label}”`),
+        ...(r.template ? [] : await reportsReadingKey(tx, brandId, r.key)).map(
+          (report) => `the report “${report.name}”`,
+        ),
+      ],
       changes: changes.map((c) => ({
         id: c.id,
         at: c.changedAt.toISOString(),
@@ -104,4 +112,39 @@ export async function lookupSources(tx: ScopedTx, brandId: string): Promise<Look
       dimensions: dims.map((key) => ({ key, label: dimensionLabel(key) })),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The lookups a report's breakdown and filter pickers offer (ADR 0043, Decision 8): the brand's
+ * own and the workspace's it inherits, not archived, each under its source, "Form name · Google
+ * Analytics 4, from Event". None while lookup tables are off.
+ */
+export async function pickerLookups(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<{ key: string; label: string; name: string }[]> {
+  if (!lookupTablesEnabled()) return [];
+  const has = new Set((await lookupSources(tx, brandId)).map((s) => s.source));
+  return (await listBrandLookups(tx, brandId))
+    .filter((l) => l.archivedAt === null && (!l.template || has.has(l.source)))
+    .map((l) => ({
+      key: l.key,
+      label: `${l.label} · ${sourceName(l.source)}, from ${dimensionLabel(l.dimension)}`,
+      name: l.label,
+    }));
+}
+
+/**
+ * The names a report shows for the brand's own dimensions: its fields, and its lookups (archived
+ * ones too, since they still answer), by key.
+ */
+export async function brandDimensionNames(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<Map<string, string>> {
+  const names = new Map((await listBrandFields(tx, brandId)).map((f) => [f.key, f.label] as const));
+  if (!lookupTablesEnabled()) return names;
+  for (const l of await listBrandLookups(tx, brandId))
+    if (!names.has(l.key)) names.set(l.key, l.label);
+  return names;
 }

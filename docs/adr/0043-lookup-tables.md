@@ -552,3 +552,24 @@ Step 5's second PR (undo, copy, templates, fields reading lookups) settled these
 37. **Fields read lookups in the editor.** The page gives the field editor each lookup compiled
     as queries compile it, labeled "(lookup · its source)" so a copy on another source is told
     apart. The preview reads the lookup's dimension and evaluates it in the browser.
+
+Step 7 (reports, MCP and the assistant) settled these:
+
+38. **Step 7 ships as three PRs.** The first holds the report pickers, lookups' names in every
+    report view, the delete check over reports, `list_dimensions`, and the demo's lookup. The
+    second holds the "no name yet" mark, the filter value picker's order and the assistant's
+    drafts. The third turns the flag on, as a draft for the maintainer.
+39. **Pickers** (`pickerLookups` in `apps/web/lib/lookups-data.ts`) list the brand's own lookups
+    and the workspace's it inherits, not archived, labeled "Form name · Google Analytics 4, from
+    Event" after the fields. A report, its CSV, a preview and a share page name a lookup by its
+    label (`brandDimensionNames`), archived ones too, since they still answer.
+40. **Reports that read a lookup** (`reportsReadingKey` in `@backcast/db`) are found by the key as
+    a quoted string anywhere in a draft or saved version, as blends are. A title that is exactly
+    the key counts too: it can only keep a lookup from being deleted. For a workspace lookup,
+    every brand's reports count. This closes step 3's item 17.
+41. **`list_dimensions`** gives each entry a `kind` (`field` or `lookup`) and, for a lookup, its
+    source, dimension and entry count, not its entries. Archived lookups aren't listed, and a
+    field wins a shared key, as queries do. All additive. The assistant reads the same tool.
+42. **The demo's lookup** names the funnel's GA4 event names (`funnel_step`), leaving the
+    engagement events unnamed so the list of values without a name has some. GA4's form ids
+    wait for ADR 0044. It's made once, so a team's edits survive a reload.

@@ -5,13 +5,13 @@
 import {
   getBrand,
   getPublishedReport,
-  listBrandFields,
   recordShareView,
   type BrandSummary,
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
 import { readControlValues, readDefinition, type ReadDefinition } from "@backcast/reporting";
+import { brandDimensionNames } from "./lookups-data.ts";
 import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
@@ -116,7 +116,6 @@ export async function loadSharedView(
         resolved: pages[0].resolved,
         now,
       });
-      const fields = await listBrandFields(tx, scope.brandId);
       data = {
         kind: view.kind,
         brand,
@@ -125,7 +124,7 @@ export async function loadSharedView(
         pages,
         all,
         choices,
-        dimensions: new Map(fields.map((f) => [f.key, f.label] as const)),
+        dimensions: await brandDimensionNames(tx, scope.brandId),
         picks,
       };
     } else if (view.kind === "brand_report") {
