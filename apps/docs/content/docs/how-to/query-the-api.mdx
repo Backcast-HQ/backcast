@@ -264,9 +264,10 @@ custom dimension's, and nothing else in the request changes.
 - **It reads its own source only.** A metric of another source grouped or filtered by it answers
   `null` with a `not_by_dimension` warning, never an unsplit total. With bare keys, the other
   platforms' rows are left out, each named in a `not_by_dimension` warning's `platform`. A blend
-  splits by it only where every part can.
-- **Matching ignores case and surrounding spaces.** A value with no entry answers the lookup's
-  fallback: the value itself (the default), a fixed name, or `null`. A row with no value is `null`
+  splits by it only where every part can. Stored-period metrics such as reach work the same way.
+- **Matching ignores case and surrounding spaces.** So do custom dimension rules: "is", "is
+  not", "is one of" and "is none of" ignore spaces at either end of a value, so `" brand "` matches
+  a rule typed `Brand`. A value with no entry answers the lookup's fallback: the value itself (the default), a fixed name, or `null`. A row with no value is `null`
   whatever the fallback.
 - **`meta.lookups`** lists each lookup the answer used, directly or through a custom dimension
   that reads one: its `key`, `label`, `source`, `dimension`, `fallback` (`raw`, `fixed` or `none`),

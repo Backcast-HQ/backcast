@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
+  adReach,
   adCampaigns,
   brands,
   connect,
@@ -95,6 +96,9 @@ describe.runIf(adminUrl)("lookups, queried", () => {
         await tx.execute(
           sql`select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-03-01', '2026-03-31')`,
         );
+        await tx.execute(
+          sql`select ensure_month_partitions('wh.ad_reach'::regclass, '2026-03-01', '2026-03-31')`,
+        );
         await tx
           .insert(workspaces)
           .values({ id: ws, name: ws.slice(0, 8), slug: `w${ws.slice(0, 8)}` });
@@ -135,6 +139,19 @@ describe.runIf(adminUrl)("lookups, queried", () => {
           spendRow(A, meta, "m3", "5"),
           spendRow(A, google, "m1", "40"),
         ]);
+      // Reach is stored per week (ADR 0035), on both platforms.
+      const reach = (connectionId: string, campaignId: string, n: number) => ({
+        workspaceId: A,
+        connectionId,
+        period: "week" as const,
+        date: day,
+        campaignId,
+        sourceTz: tz,
+        reach: n,
+        impressions: n * 2,
+        runId: run,
+      });
+      await tx.insert(adReach).values([reach(meta, "m1", 700), reach(google, "m1", 300)]);
       await createLookup(
         tx,
         A,
@@ -150,6 +167,21 @@ describe.runIf(adminUrl)("lookups, queried", () => {
           { key: "m1", value: "Prospecting" },
           { key: "M2 ", value: "Retargeting" },
         ],
+        null,
+      );
+      // Reach is stored per campaign, so a lookup on Meta's campaign names splits it.
+      await createLookup(
+        tx,
+        A,
+        brand,
+        {
+          key: "meta_name",
+          label: "Meta campaign name",
+          source: "meta-ads",
+          dimension: "campaign_name",
+          fallback: { kind: "raw" },
+        },
+        [{ key: "spring", value: "Spring push" }],
         null,
       );
       // A field over the lookup applies to the lookup's source only.
@@ -260,6 +292,48 @@ describe.runIf(adminUrl)("lookups, queried", () => {
     expect(own.lookups?.map((l) => l.key)).toEqual(["meta_campaign"]);
     const other = await query({ metrics: ["spend"], groupBy: "funnel", connectionIds: [google] });
     expect(other.rows.every((r) => r.values.spend === null)).toBe(true);
+  });
+
+  it("treats a stored-period metric the same: its own source only, others named", async () => {
+    const week = { from: day, to: "2026-03-08", granularity: "week" as const };
+    const bare = await query({ metrics: ["reach"], groupBy: "meta_name", ...week });
+    expect(bare.rows.map((r) => [r.dimensions?.meta_name, r.values.reach])).toEqual([
+      ["Spring push", "700"],
+    ]);
+    expect(bare.warnings).toContainEqual({
+      code: "not_by_dimension",
+      metric: "reach",
+      input: "reach",
+      dimension: "meta_name",
+      platform: "google-ads",
+    });
+    const other = await query({
+      metrics: ["reach"],
+      groupBy: "meta_name",
+      connectionIds: [google],
+      ...week,
+    });
+    expect(other.rows.every((r) => r.values.reach === null)).toBe(true);
+    expect(other.warnings).toContainEqual({
+      code: "not_by_dimension",
+      metric: "reach",
+      input: "reach",
+      dimension: "meta_name",
+    });
+    // Its rows carry no campaign id: a lookup of ids keeping the raw value has nothing to group by.
+    const byId = await query({
+      metrics: ["reach"],
+      groupBy: "meta_campaign",
+      connectionIds: [meta],
+      ...week,
+    });
+    expect(byId.rows.every((r) => r.values.reach === null)).toBe(true);
+    expect(byId.warnings).toContainEqual({
+      code: "not_by_dimension",
+      metric: "reach",
+      input: "reach",
+      dimension: "meta_campaign",
+    });
   });
 
   it("splits a blend only where every part can", async () => {

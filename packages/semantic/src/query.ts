@@ -385,15 +385,33 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const soft = split?.soft ?? null;
   const leftOut = new Set<string>();
   // A lookup applies to its own source only (ADR 0043, Decision 1): an input no connection of it
-  // reads answers null, and other platforms' rows are left out, each named.
+  // reads answers null, and other platforms' rows are left out, each named. Stored-period inputs
+  // (reach, ADR 0035) the same way, read from the table that stores them.
   if (split?.scope) {
     const { applies, dimension } = split.scope;
     const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
     const through = query.to < lastDay ? query.to : lastDay;
-    for (const [input, bindings] of bound) {
-      const reads = (b: Binding, a: { id: string; provider: string }) =>
-        (!b.providers || b.providers.includes(a.provider)) &&
-        (!b.connectionIds || b.connectionIds.includes(a.id));
+    type Read = Pick<Binding, "table" | "connectionId" | "date"> & {
+      rows?: Binding["rows"];
+      providers?: Binding["providers"];
+      connectionIds?: readonly string[] | undefined;
+      /** A stored period's first day can fall before `from`: a month or a week back. */
+      lookBack?: number;
+    };
+    const REACH: Read = {
+      table: adReach,
+      connectionId: adReach.connectionId,
+      date: adReach.date,
+      lookBack: 31,
+    };
+    const reads = (b: Read, a: { id: string; provider: string }) =>
+      (!b.providers || b.providers.includes(a.provider)) &&
+      (!b.connectionIds || b.connectionIds.includes(a.id));
+    const scoped: [string, readonly Read[]][] = [
+      ...bound,
+      ...[...inputs].filter((i) => isPeriodInput(i)).map((i) => [i, [REACH]] as [string, Read[]]),
+    ];
+    for (const [input, bindings] of scoped) {
       if (!accounts.some((a) => applies(a) && bindings.some((b) => reads(b, a)))) {
         bound.delete(input);
         unbound.add(input);
@@ -417,7 +435,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
                 b.connectionId,
                 others.map((a) => a.id),
               ),
-              between(b.date, query.from, through),
+              between(b.date, addDays(query.from, -(b.lookBack ?? 0)), through),
               b.rows,
             ),
           );
@@ -593,22 +611,39 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // Period measures are stored per campaign and account: no source's own breakdown splits them.
   // A field over one only finds the campaign there, so it groups them like any other source.
   const periodInputs = [...inputs].filter((input) => {
-    if (!isPeriodInput(input)) return false;
+    if (!isPeriodInput(input) || unbound.has(input)) return false;
     // Stored per campaign, but never added across campaigns or days, so not cut to an effort.
     if (effort) {
       notByEffort(input);
       return false;
     }
-    if ((soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))) return true;
+    // Its rows carry a campaign only: a field carrying none of its reads there, whose fallback
+    // reads a column, has nothing to group them by, as on any other source (ADR 0043).
+    const lacking = soft?.custom.find((k) => {
+      const reads = soft.readsOf(k);
+      return (
+        reads.length > 0 &&
+        reads.every((d) => COLUMN_DIMENSIONS.has(d)) &&
+        soft.fallbackReadsOf(k).some((d) => COLUMN_DIMENSIONS.has(d))
+      );
+    });
+    if (
+      lacking === undefined &&
+      (soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))
+    ) {
+      return true;
+    }
     unbound.add(input);
     for (const metric of query.metrics) {
       if (inputsOf(metricOf(metric)).includes(input)) {
         const dimension =
+          lacking ??
           dimensions.find(
             (d) =>
               (!soft || soft.strict.includes(d)) &&
               needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
-          ) ?? "";
+          ) ??
+          "";
         warnings.push({ code: "not_by_dimension", metric, input, dimension });
       }
     }
