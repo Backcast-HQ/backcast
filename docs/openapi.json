@@ -537,6 +537,37 @@
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/QueryBlend" }
               },
+              "lookups": {
+                "description": "Present when `group_by` or `filter` uses a lookup, directly or through a custom dimension that reads one: each lookup, by key, with its source, the dimension it names, its fallback, how many entries it has, when it last changed, and `unnamed`, the raw values in this answer that had no entry (up to 100). Its entries aren't listed.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": { "type": "string" },
+                    "label": { "type": "string" },
+                    "source": { "type": "string" },
+                    "dimension": { "type": "string" },
+                    "fallback": { "type": "string", "enum": ["raw", "fixed", "none"] },
+                    "entries": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "updated_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                    },
+                    "unnamed": { "maxItems": 100, "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "source",
+                    "dimension",
+                    "fallback",
+                    "entries",
+                    "updated_at",
+                    "unnamed"
+                  ]
+                }
+              },
               "sources": {
                 "description": "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
                 "type": "array",

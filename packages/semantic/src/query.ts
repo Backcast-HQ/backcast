@@ -14,12 +14,15 @@ import {
   getLeadActions,
   getPurchaseActions,
   listBrandFields,
+  listBrandLookups,
+  listEntriesOf,
   syncState,
   type ScopedTx,
 } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import {
   BUILT_IN_DIMENSIONS,
+  customReads,
   isIdDimension,
   keptFrom,
   lookupTablesEnabled,
@@ -49,6 +52,7 @@ import {
   fieldReadsOf,
   fieldValues,
   type Campaign,
+  type FieldRules,
   type FieldSet,
 } from "./fields.ts";
 import {
@@ -57,6 +61,7 @@ import {
   scopeConnections,
   type EffortScope,
 } from "./effort-scope.ts";
+import { compileLookup, isOfSource, lookupSourcesOf } from "./lookups.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
@@ -222,7 +227,25 @@ export interface MetricResult {
    * for want of data, by `cellKey`. A blend is null where any part is (ADR 0042).
    */
   unconverted?: ReadonlySet<string>;
+  /** The lookups the query grouped or filtered by, directly or through a field (ADR 0043). */
+  lookups?: LookupRead[];
 }
+
+/** A lookup a query used, as `meta.lookups` describes it (ADR 0043, Decision 8). */
+export interface LookupRead {
+  key: string;
+  label: string;
+  source: string;
+  dimension: string;
+  fallback: "raw" | "fixed" | "none";
+  entries: number;
+  updatedAt: Date;
+  /** Raw values in this answer with no entry, sorted, up to MAX_UNNAMED. */
+  unnamed: string[];
+}
+
+/** The most unnamed values `meta.lookups` lists for one lookup. */
+export const MAX_UNNAMED = 100;
 
 /** One value of a result: its period, its group and its metric. */
 export function cellKey(
@@ -361,6 +384,74 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // whose source lacks a read falls through its rules. Built-in dimensions must still be carried.
   const soft = split?.soft ?? null;
   const leftOut = new Set<string>();
+  // A lookup applies to its own source only (ADR 0043, Decision 1): an input no connection of it
+  // reads answers null, and other platforms' rows are left out, each named. Stored-period inputs
+  // (reach, ADR 0035) the same way, read from the table that stores them.
+  if (split?.scope) {
+    const { applies, dimension } = split.scope;
+    const lastDay = addDays(dayIn(zone, query.now ?? new Date()), -1);
+    const through = query.to < lastDay ? query.to : lastDay;
+    type Read = Pick<Binding, "table" | "connectionId" | "date"> & {
+      rows?: Binding["rows"];
+      providers?: Binding["providers"];
+      connectionIds?: readonly string[] | undefined;
+      /** A stored period's first day can fall before `from`: a month or a week back. */
+      lookBack?: number;
+    };
+    const REACH: Read = {
+      table: adReach,
+      connectionId: adReach.connectionId,
+      date: adReach.date,
+      lookBack: 31,
+    };
+    const reads = (b: Read, a: { id: string; provider: string }) =>
+      (!b.providers || b.providers.includes(a.provider)) &&
+      (!b.connectionIds || b.connectionIds.includes(a.id));
+    const scoped: [string, readonly Read[]][] = [
+      ...bound,
+      ...[...inputs].filter((i) => isPeriodInput(i)).map((i) => [i, [REACH]] as [string, Read[]]),
+    ];
+    for (const [input, bindings] of scoped) {
+      if (!accounts.some((a) => applies(a) && bindings.some((b) => reads(b, a)))) {
+        bound.delete(input);
+        unbound.add(input);
+        for (const metric of query.metrics) {
+          if (inputsOf(metricOf(metric)).includes(input)) {
+            warnings.push({ code: "not_by_dimension", metric, input, dimension });
+          }
+        }
+        continue;
+      }
+      const named = new Set<string>();
+      for (const b of bindings) {
+        const others = accounts.filter((a) => !applies(a) && reads(b, a));
+        if (others.length === 0 || through < query.from) continue;
+        const withRows = await tx
+          .selectDistinct({ id: sql<string>`${b.connectionId}::text` })
+          .from(b.table)
+          .where(
+            and(
+              inArray(
+                b.connectionId,
+                others.map((a) => a.id),
+              ),
+              between(b.date, addDays(query.from, -(b.lookBack ?? 0)), through),
+              b.rows,
+            ),
+          );
+        const reporting = new Set(withRows.map((r) => r.id));
+        for (const a of others) if (reporting.has(a.id)) named.add(a.provider);
+      }
+      for (const platform of [...named].sort()) {
+        leftOut.add(`${input}\u0000${platform}`);
+        for (const metric of query.metrics) {
+          if (inputsOf(metricOf(metric)).includes(input)) {
+            warnings.push({ code: "not_by_dimension", metric, input, dimension, platform });
+          }
+        }
+      }
+    }
+  }
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
       // The field a source can't be grouped by: it carries none of the field's reads, and its
@@ -520,22 +611,39 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // Period measures are stored per campaign and account: no source's own breakdown splits them.
   // A field over one only finds the campaign there, so it groups them like any other source.
   const periodInputs = [...inputs].filter((input) => {
-    if (!isPeriodInput(input)) return false;
+    if (!isPeriodInput(input) || unbound.has(input)) return false;
     // Stored per campaign, but never added across campaigns or days, so not cut to an effort.
     if (effort) {
       notByEffort(input);
       return false;
     }
-    if ((soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))) return true;
+    // Its rows carry a campaign only: a field carrying none of its reads there, whose fallback
+    // reads a column, has nothing to group them by, as on any other source (ADR 0043).
+    const lacking = soft?.custom.find((k) => {
+      const reads = soft.readsOf(k);
+      return (
+        reads.length > 0 &&
+        reads.every((d) => COLUMN_DIMENSIONS.has(d)) &&
+        soft.fallbackReadsOf(k).some((d) => COLUMN_DIMENSIONS.has(d))
+      );
+    });
+    if (
+      lacking === undefined &&
+      (soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))
+    ) {
+      return true;
+    }
     unbound.add(input);
     for (const metric of query.metrics) {
       if (inputsOf(metricOf(metric)).includes(input)) {
         const dimension =
+          lacking ??
           dimensions.find(
             (d) =>
               (!soft || soft.strict.includes(d)) &&
               needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
-          ) ?? "";
+          ) ??
+          "";
         warnings.push({ code: "not_by_dimension", metric, input, dimension });
       }
     }
@@ -873,7 +981,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       warnings.push({ code: "not_by_period", metric, input: m.key });
     }
   }
-  return { ...empty, rows, periods: asked, warnings, unconverted };
+  return {
+    ...empty,
+    rows,
+    periods: asked,
+    warnings,
+    unconverted,
+    ...(split?.lookups.length ? { lookups: split.lookups } : {}),
+  };
 }
 
 /**
@@ -951,6 +1066,17 @@ interface Split {
   } | null;
   groupBy: string | undefined;
   /**
+   * With a lookup among what the query groups or filters by, directly or through a field (ADR
+   * 0043): which connections it applies to, and the dimension to name when it doesn't. Null
+   * otherwise.
+   */
+  scope: {
+    applies(account: { id: string; provider: string }): boolean;
+    dimension: string;
+  } | null;
+  /** The lookups used, each with the raw values it had no entry for in the rows kept so far. */
+  lookups: LookupRead[];
+  /**
    * Where a row goes: its group, and whether every filter keeps it. `dims` are the row's own
    * values of the column dimensions the query uses.
    */
@@ -995,10 +1121,21 @@ async function campaignSplit(
   const custom = keys.filter((k) => !BUILT_IN.has(k));
   const dimensions = [...new Set(keys.filter((k) => k !== "platform"))];
   let fields: FieldSet = new Map();
+  let lookups: LookupRead[] = [];
   if (custom.length > 0) {
     const all = await listBrandFields(tx, query.brandId);
-    fields = new Map(all.map((f) => [f.key, f] as const));
-    const enabled = new Set(all.filter((f) => f.enabled).map((f) => f.key));
+    const loaded = await withLookups(
+      tx,
+      query.brandId,
+      new Map<string, FieldRules>(all.map((f) => [f.key, f] as const)),
+      custom,
+    );
+    fields = loaded.fields;
+    lookups = loaded.lookups;
+    const enabled = new Set([
+      ...all.filter((f) => f.enabled).map((f) => f.key),
+      ...lookups.map((l) => l.key),
+    ]);
     for (const key of custom) {
       if (!enabled.has(key)) {
         throw new QueryError(`${key} is not one of the brand's custom dimensions`);
@@ -1016,6 +1153,16 @@ async function campaignSplit(
   const needsOf = (d: string): string[] => (BUILT_IN.has(d) ? [d] : fieldNeeds(fields, d));
   const anySource = lookupTablesEnabled();
   const customKeys = dimensions.filter((d) => !BUILT_IN.has(d));
+  // Each field over a lookup applies to its lookups' sources only; every one the query uses must.
+  const scoped = customKeys.flatMap((k) => {
+    const sources = lookupSourcesOf(fields, k);
+    return sources.length > 0 ? [{ key: k, sources }] : [];
+  });
+  const applies = (a: { id: string; provider: string }) =>
+    scoped.every(({ sources }) => sources.some((s) => isOfSource(s, a)));
+  const appliesTo = (connectionId: string) =>
+    applies({ id: connectionId, provider: providers.get(connectionId) ?? "" });
+  const unnamed = new Map(lookups.map((l) => [l.key, new Set<string>()]));
   return {
     dimensions,
     needs: [...new Set(dimensions.flatMap(needsOf))],
@@ -1035,10 +1182,19 @@ async function campaignSplit(
         }
       : null,
     groupBy,
+    scope: scoped[0] ? { applies, dimension: scoped[0].key } : null,
+    get lookups() {
+      return lookups.map((l) => ({
+        ...l,
+        unnamed: [...(unnamed.get(l.key) ?? [])].sort(byText).slice(0, MAX_UNNAMED),
+      }));
+    },
     source(connectionId) {
       const platform = platformOf(connectionId);
       return {
-        kept: wanted.every((f) => f.key !== "platform" || f.values.has(platform)),
+        kept:
+          wanted.every((f) => f.key !== "platform" || f.values.has(platform)) &&
+          appliesTo(connectionId),
         group: groupBy === "platform" ? platform : undefined,
       };
     },
@@ -1047,19 +1203,27 @@ async function campaignSplit(
       let p = placed.get(id);
       if (!p) {
         const campaign = campaigns(connectionId, campaignId);
-        // With lookup tables on, a read the row's source doesn't carry fails its conditions.
+        const misses: [string, string][] = [];
+        // With lookup tables on, a read the row's source doesn't carry fails its conditions, and
+        // a lookup isn't read on another source's rows.
         const values = fieldValues(
           fields,
           campaign,
           dims,
           anySource
-            ? (f) =>
-                f === "campaign_name" || f === "campaign_type"
-                  ? campaignId !== ""
-                  : COLUMN_DIMENSIONS.has(f)
-                    ? Object.hasOwn(dims, f)
-                    : true
+            ? (f) => {
+                if (f === "campaign_name" || f === "campaign_type") return campaignId !== "";
+                if (COLUMN_DIMENSIONS.has(f)) return Object.hasOwn(dims, f);
+                const lookup = fields.get(f)?.lookup;
+                return lookup
+                  ? isOfSource(lookup.source, {
+                      id: connectionId,
+                      provider: providers.get(connectionId) ?? "",
+                    })
+                  : true;
+              }
             : undefined,
+          (lookup, raw) => misses.push([lookup, raw]),
         );
         const valueOf = (key: string): string | null => {
           if (key === "platform") return platformOf(connectionId);
@@ -1072,13 +1236,72 @@ async function campaignSplit(
         };
         p = {
           group: groupBy === undefined ? null : valueOf(groupBy),
-          kept: wanted.every((f) => f.values.has(valueOf(f.key))),
+          kept: appliesTo(connectionId) && wanted.every((f) => f.values.has(valueOf(f.key))),
         };
+        if (p.kept) for (const [lookup, raw] of misses) unnamed.get(lookup)?.add(raw);
         placed.set(id, p);
       }
       return p;
     },
   };
+}
+
+/** Code-point order, the same on every machine and locale. */
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The brand's fields with each lookup the query's custom keys reach compiled in (ADR 0043), when
+ * lookup tables are on: a lookup is read like a field. A field and a lookup can't share a key
+ * (refused on save); if one ever does, the field answers. Only the lookups reached are read.
+ */
+async function withLookups(
+  tx: ScopedTx,
+  brandId: string,
+  fields: Map<string, FieldRules>,
+  keys: readonly string[],
+): Promise<{ fields: FieldSet; lookups: LookupRead[] }> {
+  if (!lookupTablesEnabled()) return { fields, lookups: [] };
+  const all = (await listBrandLookups(tx, brandId)).filter((l) => !fields.has(l.key));
+  if (all.length === 0) return { fields, lookups: [] };
+  const byKey = new Map(all.map((l) => [l.key, l]));
+  const reached = new Set<string>();
+  const visit = (key: string) => {
+    if (reached.has(key)) return;
+    reached.add(key);
+    const def = fields.get(key);
+    for (const read of def ? customReads(def) : []) visit(read);
+  };
+  for (const key of keys) visit(key);
+  const used = [...reached].flatMap((k) => byKey.get(k) ?? []);
+  if (used.length === 0) return { fields, lookups: [] };
+  const entries = await listEntriesOf(
+    tx,
+    used.map((l) => l.id),
+  );
+  const lookups: LookupRead[] = [];
+  for (const l of used) {
+    const list = entries.get(l.id) ?? [];
+    fields.set(
+      l.key,
+      compileLookup({
+        source: l.source,
+        dimension: l.dimension,
+        fallback: l.fallback,
+        entries: list,
+      }),
+    );
+    lookups.push({
+      key: l.key,
+      label: l.label,
+      source: l.source,
+      dimension: l.dimension,
+      fallback: l.fallback.kind,
+      entries: list.length,
+      updatedAt: l.updatedAt,
+      unnamed: [],
+    });
+  }
+  return { fields, lookups };
 }
 
 /**

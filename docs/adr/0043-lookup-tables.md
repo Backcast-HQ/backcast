@@ -465,3 +465,34 @@ Step 3 (lookups in the database) settled these:
     ones upserted on `match_key`, in batches of 1,000. A save that changes nothing logs nothing.
     Undo from the log, copy to another source and templates' own pages come with the Fields page
     (step 5).
+
+Step 4 (lookups in the semantic layer and the API) settled these:
+
+19. **Compiled when a query reads one.** `compileLookup` in `packages/semantic/src/lookups.ts`
+    turns a lookup into a field definition as Decision 3 says, keys sorted and groups ordered by
+    code point, so the order is the same on every machine and locale. A query loads only the
+    lookups its group and filters reach, directly or through fields, with their entries. Archived
+    lookups still answer. If a field and a lookup ever share a key, the field answers.
+20. **Equality ignores surrounding spaces too, for every rule (accepted by the maintainer).**
+    "Is", "is not", "is one of" and "is none of" compare trimmed and lowercased on both sides, in
+    typed rules and lookups alike, so they agree. Before, a row whose value carried a stray space
+    matched nothing typed without it. A list of more than eight values is tested as a set
+    (`oneOf` in `fields.ts`), with the same answers.
+21. **A compiled lookup knows its source and dimension** (`FieldRules.lookup`). The evaluator
+    answers it null for a row with no value, whatever its fallback, and a rule reading it on
+    another source's rows is not met, as for a dimension the source lacks.
+22. **Where a lookup applies** (`lookupSourcesOf`): a field applies to the sources of the lookups
+    it reads, through other fields, and every lookup-reading key in a query must apply. Other
+    connections' rows are dropped before they're placed, and their reported days don't count. An
+    input none of the applying connections can read answers null with `not_by_dimension` naming
+    the key; otherwise each other platform with rows in range is named in its own
+    `not_by_dimension` warning's `platform`, once per input. A blend's part of another source
+    answers null, so the blend does, as ADR 0042 says. Stored-period inputs (reach, ADR 0035)
+    are checked the same way against `wh.ad_reach`, looking a month back for a period that
+    started before `from`, so every metric is left out and named alike (the maintainer's ruling).
+    Their rows carry a campaign only, so a field or lookup that reads only columns and whose
+    fallback reads one (a lookup of campaign ids keeping the raw value) answers them null with
+    `not_by_dimension`, as any source lacking its reads does.
+23. **`unnamed` is per answer.** `meta.lookups[].unnamed` lists the raw values the rows kept had
+    no entry for, sorted, up to 100, across every source a sourced query read. It names values,
+    not how much each had; ranking by volume is the Fields page's list (step 6).

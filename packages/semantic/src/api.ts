@@ -175,6 +175,18 @@ export async function runQuery(
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
   if (main.blends) response.meta.blends = main.blends.map(wireBlend);
+  if (main.lookups) {
+    response.meta.lookups = main.lookups.map((l) => ({
+      key: l.key,
+      label: l.label,
+      source: l.source,
+      dimension: l.dimension,
+      fallback: l.fallback,
+      entries: l.entries,
+      updated_at: l.updatedAt.toISOString(),
+      unnamed: l.unnamed,
+    }));
+  }
   if (main.sources) {
     response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
   } else if (flagOn) {
