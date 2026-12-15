@@ -379,6 +379,21 @@ export {
   type NewBlendOffer,
 } from "./blends.ts";
 export {
+  createLookup,
+  deleteLookup,
+  getLookup,
+  listBrandLookups,
+  listEntriesOf,
+  listLookupChanges,
+  listLookupEntries,
+  listLookups,
+  LookupError,
+  setLookupArchived,
+  updateLookup,
+  type LookupChangeRecord,
+  type LookupRecord,
+} from "./lookups.ts";
+export {
   listTargetChanges,
   recordSourceMigration,
   recordTargetChange,
