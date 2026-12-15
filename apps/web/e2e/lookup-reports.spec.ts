@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A report by a lookup (ADR 0043, step 7), behind BACKCAST_LOOKUP_TABLES, which the Playwright
-// config turns on: the demo's invented lookup names the funnel's GA4 event names, so a table of
-// events by it shows those names, the unnamed events as they are, and the builder offers the
-// lookup under its source. One report, by its fixed id, shared by every project.
+// A report by a lookup (ADR 0043, step 7), on by default: the demo's invented lookup names the
+// funnel's GA4 event names, so a table of events by it shows those names, the unnamed events as
+// they are, and the builder offers the lookup under its source. One report, by its fixed id, shared
+// by every project.
 const REPORT_ID = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e";
 const REPORT = `/w/demo/b/${DEMO_BRAND_ID}/reports/${REPORT_ID}`;
 const NAME = "E2E events by funnel step";

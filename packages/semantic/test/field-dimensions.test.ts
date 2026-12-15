@@ -237,7 +237,7 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
   });
 
   it("waits for lookup tables: without them, a field must find all it reads on one source", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "");
+    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
     const result = await query({ metrics: ["page_views"], groupBy: "touch" });
     expect(result.rows.every((r) => r.values.page_views === null)).toBe(true);
     expect(result.warnings).toContainEqual(

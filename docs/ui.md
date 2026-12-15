@@ -368,7 +368,7 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
 
-**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES`: the
+**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES` (on unless set to `off`): the
 condition and output pickers list every column dimension the brand's sources carry, labeled with
 those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
 it is**. The preview lists each dimension the field reads over the same 30 days, a table per
@@ -378,7 +378,7 @@ sources. The page loads the dimensions its fields already read; one a rule has j
 from the `previewDimension` action, a read an operate-as session may run.
 `e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
 
-**Lookups** (`#lookups`, ADR 0043) follow the field cards when `BACKCAST_LOOKUP_TABLES` is on.
+**Lookups** (`#lookups`, ADR 0043) follow the field cards unless `BACKCAST_LOOKUP_TABLES` is `off`.
 `loadLookups` (`lib/lookups-data.ts`) reads the brand's own lookups, archived ones too, with their
 entries, change logs (in words by `changeLines` in `lib/lookups.ts`), who made and changed each,
 and the fields that read each; `lookupSources` lists the brand's sources in reports with the

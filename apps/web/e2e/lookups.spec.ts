@@ -2,11 +2,10 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
-// Lookups on the Fields page (ADR 0043, step 5), behind BACKCAST_LOOKUP_TABLES, which the
-// Playwright config turns on: make one over GA4's event names, paste two names in after a
-// preview, save it, and download it; undo a change, copy it, read it from a field, share it with
-// every brand and reset to that. Each project and theme makes and removes its own lookups, keyed
-// e2elk_<project>_<theme>…, so none changes another's.
+// Lookups on the Fields page (ADR 0043, step 5), on by default: make one over GA4's event names,
+// paste two names in after a preview, save it, and download it; undo a change, copy it, read it
+// from a field, share it with every brand and reset to that. Each project and theme makes and
+// removes its own lookups, keyed e2elk_<project>_<theme>…, so none changes another's.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const keyFor = (info: TestInfo, theme: string) => `e2elk_${project(info)}_${theme}`;

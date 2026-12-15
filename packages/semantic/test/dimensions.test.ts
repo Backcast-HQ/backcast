@@ -16,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   campaignTotals,
   queryMetrics,
@@ -178,15 +178,28 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
       // 60 clicks over 4000 impressions: 1.5%, not the 2% an average of the days' rates gives.
       row({ channel: "Paid search" }, { spend: "60", ctr: "1.5", sessions: null }),
       row({ channel: "Paid social" }, { spend: "40", ctr: "1", sessions: null }),
-      row({ channel: null }, { spend: "5", ctr: "1", sessions: null }),
+      // A field applies to every source (ADR 0043): GA4's sessions carry no campaign, so they
+      // fall to the field's fallback, "(not set)" here. Nothing adds across sources.
+      row({ channel: null }, { spend: "5", ctr: "1", sessions: "100" }),
     ]);
-    expect(result.warnings).toContainEqual({
-      code: "not_by_dimension",
-      metric: "sessions",
-      input: "sessions",
-      dimension: "channel",
-    });
+    expect(result.warnings).toEqual([]);
     expect(result.periods).toEqual([{ from: "2026-03-02", to: "2026-03-03" }]);
+  });
+
+  it("answers null for another source by a campaign field with lookup tables off", async () => {
+    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
+    try {
+      const result = await query({ metrics: ["spend", "sessions"], groupBy: "channel" });
+      expect(result.rows.every((r) => r.values.sessions === null)).toBe(true);
+      expect(result.warnings).toContainEqual({
+        code: "not_by_dimension",
+        metric: "sessions",
+        input: "sessions",
+        dimension: "channel",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("gives a group 0 on a day its source reported without it, by day", async () => {

@@ -264,8 +264,9 @@ describe("labels", () => {
     expect(dimensionLabel("search.device")).toBe("Search device");
     // A custom key named like a built-in's label is still the brand's own.
     expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
-    // The id dimensions wait for lookup tables (ADR 0043), off in tests.
-    expect(BUILT_IN_BREAKDOWNS).toEqual(BUILT_IN_DIMENSIONS.filter((d) => !isIdDimension(d)));
+    // The id dimensions come with lookup tables (ADR 0043), on by default.
+    expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    expect(BUILT_IN_BREAKDOWNS.filter(isIdDimension)).toContain("campaign_id");
     expect(isBuiltInDimension("web.medium")).toBe(true);
     expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
     expect(dimensionPhrase("geo.region")).toBe("state or region");

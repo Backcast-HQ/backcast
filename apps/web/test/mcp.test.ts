@@ -565,11 +565,16 @@ describe.runIf(adminUrl)("/mcp", () => {
     it("lists dimensions, engagements, efforts and sync status", async () => {
       const c = await client(keys.scoped);
       const args = { brand_id: brand };
-      expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-        { key: "search_type", label: "Search type", source: "brand", kind: "field" },
-      ]);
-      vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on");
+      vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
       try {
+        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
+          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      // On by default.
+      {
         expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
           { key: "search_type", label: "Search type", source: "brand", kind: "field" },
           {
@@ -580,8 +585,6 @@ describe.runIf(adminUrl)("/mcp", () => {
             lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
           },
         ]);
-      } finally {
-        vi.unstubAllEnvs();
       }
       expect(
         (await call(c, "list_engagements", args, ListEngagementsOutput)).engagements,

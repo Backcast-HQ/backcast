@@ -215,7 +215,7 @@ describe.runIf(adminUrl)("the id dimensions", () => {
   });
 
   it("waits for lookup tables", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "");
+    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
     await expect(query({ metrics: ["spend"], groupBy: "campaign_id" })).rejects.toThrow(
       /campaign_id isn't available on this install yet/,
     );

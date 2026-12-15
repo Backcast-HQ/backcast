@@ -1,6 +1,6 @@
 "use server";
 
-// Changes to a brand's lookups (ADR 0043, Decisions 6 and 7), behind BACKCAST_LOOKUP_TABLES.
+// Changes to a brand's lookups (ADR 0043, Decisions 6 and 7), unless BACKCAST_LOOKUP_TABLES is off.
 // Owners and admins only, checked in the transaction that makes the change; an operate-as session
 // with `write` (ADR 0030) may make and edit a brand's lookups, but never deletes one. The database
 // helpers parse every shape with the core's Zod schemas and refuse what they reject. A lookup is

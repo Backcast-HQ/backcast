@@ -237,10 +237,10 @@ time. Only `social_video_views`, `social_watch_minutes` and `social_average_view
 by them; another platform is left out with a `not_by_dimension` warning naming it, and any other
 metric answers `null`.
 
-### Ids (preview)
+### Ids
 
-On an install started with `BACKCAST_LOOKUP_TABLES=on`, the ids Backcast holds beside the names
-are dimensions too, so a report or a lookup can use them. Elsewhere a query by one is refused.
+The ids Backcast holds beside the names are dimensions too, so a report or a lookup can use them.
+An install that sets `BACKCAST_LOOKUP_TABLES=off` refuses a query by one.
 
 | Dimension           | What it is                                         | Splits                      |
 | ------------------- | -------------------------------------------------- | --------------------------- |
@@ -255,9 +255,9 @@ By `email.campaign`, every flow send is in the `null` group, and by `email.flow`
 send is, so the groups still add up to the whole. Two campaigns with the same name are one row by
 `campaign_name` and two by `campaign_id`.
 
-### Lookups (preview)
+### Lookups
 
-On the same install, a **lookup** names the raw values of one source's dimension, such as Meta's
+A **lookup** names the raw values of one source's dimension, such as Meta's
 campaign ids or GA4's event names. `group_by` and `filter` take a lookup's key as they take a
 custom dimension's, and nothing else in the request changes.
 

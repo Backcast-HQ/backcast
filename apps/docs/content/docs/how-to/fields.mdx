@@ -103,9 +103,9 @@ only some of its values with `filter`. Fields read campaigns, so they split spen
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
 
-## Fields over a source's own dimensions (preview)
+## Fields over a source's own dimensions
 
-On an install started with `BACKCAST_LOOKUP_TABLES=on`, a rule can read more than campaigns: any
+A rule can read more than campaigns: any
 dimension a source reports, such as a Google Analytics page or landing page, a Shopify order's UTM
 source, or an ad group. Pick it as the condition's field, after the campaign fields. Then the
 value can also be **A field as it is**: "otherwise, the page as it is" keeps every page no rule
@@ -129,9 +129,9 @@ the last 30 complete days, a table for each source that has it, each source by i
 for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
 store's. Two sources are never added together.
 
-## Lookups (preview)
+## Lookups
 
-On the same install, **Lookups** names the raw values of one source's dimension: Meta's campaign
+**Lookups** names the raw values of one source's dimension: Meta's campaign
 ids, Google Analytics event names, Shopify product ids. Reports and the API then show the names
 instead. A lookup is grouped and filtered by its key, like a field.
 

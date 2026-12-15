@@ -399,7 +399,7 @@ describe.runIf(adminUrl)("lookups, queried", () => {
   });
 
   it("waits for lookup tables", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "");
+    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
     await expect(query({ metrics: ["spend"], groupBy: "meta_campaign" })).rejects.toThrow(
       /not one of the brand's custom dimensions/,
     );
