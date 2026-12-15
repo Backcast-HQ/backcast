@@ -27,3 +27,15 @@ export const LOOKUP_TABLES_SETTING = "BACKCAST_LOOKUP_TABLES";
 export function lookupTablesEnabled(env: Env = process.env): boolean {
   return env[LOOKUP_TABLES_SETTING] !== "off";
 }
+
+/**
+ * Custom metrics (ADR 0044, Decision 9): a team's own metrics, built by filtering and calculating
+ * any metric, asked for as `metric.<key>@<source>`. Off by default until Stack B of ADR 0044 is
+ * built; they read sourced keys, so they answer only with BACKCAST_SOURCED_METRICS on too.
+ */
+export const CUSTOM_METRICS_SETTING = "BACKCAST_CUSTOM_METRICS";
+
+/** Whether custom metrics are on for this install. */
+export function customMetricsEnabled(env: Env = process.env): boolean {
+  return env[CUSTOM_METRICS_SETTING] === "on";
+}

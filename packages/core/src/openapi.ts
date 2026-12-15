@@ -2,12 +2,14 @@
 // which are the contract. docs/openapi.json is this document, written by `pnpm openapi`; a test
 // fails when the two drift apart.
 import { z } from "zod";
+import { MetricNode } from "./custom-metrics.ts";
 import {
   ApiError,
   CustomMetricSources,
   EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,
   QueryBlend,
+  QueryCustomMetric,
   QueryRequest,
   QueryResponse,
   QueryRow,
@@ -24,6 +26,9 @@ const RESPONSES = {
   CustomMetricSources,
   QuerySource,
   QueryBlend,
+  QueryCustomMetric,
+  // Recursive: a step holds other steps.
+  MetricNode,
   ApiError,
 } as const;
 

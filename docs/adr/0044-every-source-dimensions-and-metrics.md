@@ -614,3 +614,55 @@ blends, archived ones included, since they still answer (`readersOfMetric` in
 too). A blend that a custom metric reads can't be deleted either. Reports and targets can't hold a
 `metric.` key until step 5 widens their checks; the search is by stored text, so it needs no change
 then.
+
+Stack B step 2 (custom metrics in the semantic layer and the API) settled these:
+
+B7. **The flag** is `BACKCAST_CUSTOM_METRICS` (`customMetricsEnabled` in
+`packages/core/src/flags.ts`), set to `on`. Custom metrics read sourced keys, so they answer only
+with `BACKCAST_SOURCED_METRICS` on too, and a request names a source for every key, a blend, or a
+custom metric, or for none.
+
+B8. **`meta.metrics`, not `meta.custom_metrics`.** `meta.custom_metrics` already describes the
+sheets and files feeding `custom.` keys (ADR 0015), so the custom metrics a response read are
+`meta.metrics`, named for the `metric.` prefix as `meta.blends` is for `blend.`. It lists the custom
+metrics asked for; a definition names the custom metrics it reads by key, and each can be asked
+for the same way. Like `meta.blends`, it names no person.
+
+B9. **How a filter is evaluated.** A filter's conditions are carried down the tree to the sourced
+keys of their source, and each sourced key is read once per set of conditions: the query places
+each row by the conditions as it places a row by a custom dimension's rule (ADR 0043), as an
+internal `where` on `MetricQuery` that the wire doesn't take. So a filter reads any dimension a
+field can (campaign fields, a source's own dimensions, the brand's fields and lookups), and picked
+dimensions join through the same path. A distinct count or a stored period is filtered under the
+rules a field's filter already has (ADR 0043, item 4; ADR 0035): Meta's reach of the one campaign a
+filter keeps answers at its own stored period and is never added across periods, and where it
+can't be answered the warning (`not_by_dimension`, `not_by_period`) names the asked key, what it
+read, and for a condition the first dimension the condition reads.
+
+B10. **Arithmetic and no data.** Every metric a tree reads is summed over the period and group
+first, through the sourced query (amounts converted per row and day), then each calculation is done
+once per period and group, each custom metric once however often it's read. A sum adds the sides
+with data and is null only when neither has any, as a blend's sum does; a difference, product or
+quotient is null when either side is, and a quotient when it divides by zero. A value null for
+want of an FX rate, a dimension or a period nulls everything that reads it, and the warning names
+the asked key and the key it read. Grouped, every set of conditions answers every group any has,
+so a filtered side whose source reported is 0 in a group it kept no rows of, not null.
+
+B11. **Units and rates, as checked on save.** A sum, a difference or a filter keeps what it adds
+up, and the team's unit must be it; a product or quotient of two metrics is a new ratio whose unit
+the team chooses, and a metric times or divided by a number stays what it was. A rate (a catalog
+rate, a blend's ratio, a product or quotient of two metrics, or a custom metric that is one) is
+never added to or subtracted from anything. A number only multiplies or divides: added to a metric
+it would count once per period and group, so the ADR's "or by a constant" is read as times or
+divided by one.
+
+B12. **References on save.** Everything a definition reads directly must exist, not be archived,
+and (for a brand's metric) be of a source the brand has a connection of, in reports or not. A
+custom metric is referred to with its own source (`metric.purchases@ga4`); another source is
+refused as missing. Loops are found through every custom metric read, however deep, and named:
+"This would read itself: metric.a reads metric.b reads metric.a". A definition that would read
+two sources is refused for now with the reason that it's a blend; saving it as one is step 3.
+
+B13. **In the brand's catalog.** `brandCustomMetrics` lists a brand's custom metrics with the key
+they're asked for, label, unit, direction and source, for the pickers, MCP and the assistant in
+step 5.
