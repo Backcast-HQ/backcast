@@ -1,5 +1,11 @@
 # @backcast/plugins
 
+## 0.15.0
+
+### Patch Changes
+
+- @backcast/plugin-api@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes
