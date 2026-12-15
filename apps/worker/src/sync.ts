@@ -9,10 +9,14 @@ import {
   freshCredentials,
   initialStreamState,
   nextState,
+  PICKED_STREAM,
+  pickStates,
+  picksOf,
   ReauthRequiredError,
   PermanentError,
   QuotaExhaustedError,
   RateLimitedError,
+  runPickedSync,
   runSync,
   TransientError,
   type ConnectorContext,
@@ -20,27 +24,30 @@ import {
   type CredentialStore,
   type DateWindow,
   type Destination,
+  type FieldPick,
   type StreamDefinition,
   type StreamState,
   type SyncResult,
 } from "@backcast/connectors-sdk";
-import type { Logger } from "@backcast/core";
+import { sourceFieldsEnabled, type Logger } from "@backcast/core";
 import {
   brands,
   connections,
   credentialStore,
   linkedLogins,
+  markFieldPicksLive,
   markLoginReauth,
   MissingCredentialsError,
   recordLinkFailure,
   recordLinkOk,
+  recordPickCatalog,
   syncState,
   type Connection,
   type LinkedLogin,
   type SyncError,
   type Vault,
 } from "@backcast/db";
-import { mappings, rawDestination } from "@backcast/warehouse";
+import { mappings, pickedDestination, rawDestination } from "@backcast/warehouse";
 import { planRange } from "./backfill.ts";
 import { connectorHttp } from "./http.ts";
 import { and, eq } from "drizzle-orm";
@@ -55,6 +62,10 @@ export interface SyncDeps {
   http?: (request: Request) => Promise<Response>;
   now?: () => string;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Whether picked fields sync (ADR 0044). Defaults to BACKCAST_SOURCE_FIELDS: off unless `on`.
+   */
+  sourceFields?: boolean;
 }
 
 export interface SyncRequest {
@@ -646,7 +657,112 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       clean ? null : (code ?? undefined),
     );
   }
+
+  // Picked fields (ADR 0044), after the standard streams so they never wait on picks: through the
+  // login that served the streams, on a run of the connection's own (a requested range reads its
+  // standard streams only).
+  const picksOn = deps.sourceFields ?? sourceFieldsEnabled();
+  const picks = picksOn && connector.fields && !req.range ? pickedOf(connection.config) : [];
+  if (connector.fields && picks.length > 0 && loginsLeft && quotaUntil === null) {
+    ctx.signal.throwIfAborted();
+    const previous = states.get(PICKED_STREAM) ?? null;
+    const families = connector.fields.families;
+    const base = connector.streams.find((s) => s.name === families[0]?.cutOf);
+    const zone = base ? zoneOf(base) : accountTimeZone;
+    const today = dayIn(now(), zone);
+    const waitUntil = previous?.notBefore ?? null;
+    if (waitUntil !== null && Date.parse(waitUntil) > Date.parse(now())) {
+      await record(PICKED_STREAM, previous as StreamState, {
+        rows: 0,
+        whRows: 0,
+        waitingUntil: waitUntil,
+      });
+      return { runId, streams };
+    }
+    const result = await runPickedSync(
+      connector,
+      ctx,
+      pickedDestination({ db, workspaceId, runId, sourceTz: zone }),
+      {
+        today,
+        mode: req.mode,
+        state: previous,
+        picks,
+        now,
+        ...(deps.sleep ? { sleep: deps.sleep } : {}),
+      },
+    );
+    const rows = result.windows.reduce((n, w) => n + (w.held ? 0 : w.rows), 0);
+    const held = result.windows.find((w) => w.held)?.held;
+    const error = result.error === undefined ? held : describe(result.error);
+    const code: SyncError | null | undefined =
+      result.error === undefined
+        ? held === undefined
+          ? null
+          : "held"
+        : result.state.status === "quota_exhausted"
+          ? undefined
+          : syncErrorCode(result.error);
+    if (result.notes.redacted + result.notes.cut + result.notes.capped.length > 0) {
+      log.info("picked fields landed with changes", {
+        redacted: result.notes.redacted,
+        cut: result.notes.cut,
+        capped: result.notes.capped.length,
+      });
+    }
+    // What the picks' statuses follow: the platform no longer has a field, or a pick's year is in.
+    const missing = picks
+      .filter((p) => p.fields.some((f) => result.missing.includes(f.id)))
+      .map((p) => p.key);
+    const loaded = picksBackfilled(connector, picks, result.state, today);
+    await inWorkspace(async (tx) => {
+      if (missing.length > 0) {
+        await recordPickCatalog(tx, connectionId, { seen: [], missing, at: new Date(now()) });
+      }
+      await markFieldPicksLive(tx, connectionId, loaded);
+    });
+    const clean = error === undefined && result.state.status === "ok";
+    await record(
+      PICKED_STREAM,
+      result.state,
+      { rows, whRows: rows, ...(error ? { error } : {}) },
+      undefined,
+      clean ? null : (code ?? undefined),
+    );
+  }
   return { runId, streams };
+}
+
+/** The picks a connection's stored config holds; none when they don't parse. */
+function pickedOf(config: unknown): FieldPick[] {
+  try {
+    return picksOf(config);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The picks whose history is in: each has loaded back to its family's backfill start (the base
+ * stream's `backfillDays` before today, less its lag).
+ */
+export function picksBackfilled(
+  connector: ConnectorDefinition<unknown, unknown>,
+  picks: readonly FieldPick[],
+  state: StreamState,
+  today: string,
+): string[] {
+  const states = pickStates(state);
+  return picks
+    .filter((pick) => {
+      const from = states[pick.key]?.from;
+      const family = connector.fields?.families.find((f) => f.id === pick.fields[0]?.family);
+      const base = connector.streams.find((s) => s.name === family?.cutOf);
+      if (!from || !base) return false;
+      const target = addDays(addDays(today, -base.reportingLagDays), -(base.backfillDays - 1));
+      return from <= target;
+    })
+    .map((pick) => pick.key);
 }
 
 /**
