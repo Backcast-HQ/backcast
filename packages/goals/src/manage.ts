@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
   batches,
+  connections,
   effortLinks,
   efforts,
   engagements,
@@ -903,6 +904,41 @@ export async function pointTargetsAt(
     moved.push(id);
   }
   return moved;
+}
+
+/**
+ * The providers an effort's links read, or every effort's of an engagement: the sources its
+ * targets add up (ADR 0042, settled answer 4: an effort across platforms is the team's own blend).
+ * Sorted, each once.
+ */
+export async function linkProviders(
+  tx: ScopedTx,
+  brandId: string,
+  of: { effortId: string } | { engagementId: string },
+): Promise<string[]> {
+  const rows = await tx
+    .selectDistinct({ provider: connections.provider })
+    .from(effortLinks)
+    .innerJoin(
+      connections,
+      and(
+        eq(connections.workspaceId, effortLinks.workspaceId),
+        eq(connections.id, effortLinks.connectionId),
+      ),
+    )
+    .innerJoin(
+      efforts,
+      and(eq(efforts.workspaceId, effortLinks.workspaceId), eq(efforts.id, effortLinks.effortId)),
+    )
+    .where(
+      and(
+        eq(effortLinks.brandId, brandId),
+        "effortId" in of
+          ? eq(effortLinks.effortId, of.effortId)
+          : eq(efforts.engagementId, of.engagementId),
+      ),
+    );
+  return rows.map((r) => r.provider).sort();
 }
 
 export async function deleteTarget(tx: ScopedTx, brandId: string, targetId: string) {

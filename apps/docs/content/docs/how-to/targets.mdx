@@ -79,6 +79,14 @@ team built.
   (**Total ad spend** for spend, **Whole-store ROAS (MER)** for ROAS, **Cost per order**) points it
   at the blend; otherwise add a target on one source, or on a blend of those sources. A target
   whose metric reads one source, such as revenue from Shopify, is measured as before.
+- **When metrics by source turn on.** Backcast moves each brand's targets once, and keeps each
+  change in the target's own log, as made by Backcast. A target whose metric read one source is
+  set on it ("revenue from Shopify"); its values and history stay, and so does its number. One that
+  added several stays unmeasured, and Backcast offers the blend that would add them back up on the
+  Fields page, cost per lead and cost per new customer included; accepting it points the target at
+  the blend. A target on an effort reads the effort's campaigns: when they're all on one platform
+  it's set on that platform; when they're on several, the effort is your team's own blend of them,
+  and the target keeps its metric.
 - **Blends a target reads.** Archiving a blend leaves the targets on it measured. A blend a target
   reads can't be deleted.
 - **Elsewhere.** Reports, share links, the query API and MCP clients show a target by source or

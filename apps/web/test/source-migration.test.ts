@@ -14,11 +14,13 @@ import {
   connections,
   createReport,
   declineBlendOffer,
+  effortLinks,
   ensureDashboard,
   getPublishedReport,
   getReport,
   listBlendOffers,
   listReportHistory,
+  listTargetChanges,
   memberships,
   publishReport,
   saveReport,
@@ -29,9 +31,18 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import {
+  createEffort,
+  createEngagement,
+  createTarget,
+  linkProviders,
+  listTargets,
+  type NewTarget,
+} from "@backcast/goals";
 import { dashboardDefinition } from "@backcast/reporting";
 import { checkBlend } from "@backcast/semantic";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { pointTargetsAtAcceptedBlend } from "../lib/blend-targets.ts";
 import { migrateAllBrands, migrateBrand, settleOfferedBlend } from "../lib/source-migration.ts";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -211,6 +222,64 @@ describe.runIf(adminUrl)("the move to sources for saved reports", () => {
       { id: "k", type: "kpis", metrics: ["spend", "roas", "revenue"] },
     ]);
     ids.other = await made(B, other, "Paid", [{ id: "k", type: "kpis", metrics: ["spend"] }]);
+
+    // Targets on bare keys: the whole brand's, and efforts' with links on one platform or two.
+    await inWs(A, async (tx) => {
+      const engagement = await createEngagement(tx, { workspaceId: A, brandId: big, name: "Q4" });
+      ids.engagement = engagement;
+      const target = (metricKey: string, more: Partial<NewTarget> = {}) =>
+        createTarget(tx, {
+          workspaceId: A,
+          brandId: big,
+          ...(more.effortId ? {} : { engagementId: engagement }),
+          metricKey,
+          rule: "reach",
+          period: "month",
+          value: "100",
+          validFrom: "2026-11-01",
+          ...more,
+        });
+      for (const key of ["spend", "revenue", "sessions", "cost_per_lead"]) {
+        ids[`t ${key}`] = await target(key);
+      }
+      const effort = async (name: string, providers: string[]) => {
+        const id = await createEffort(tx, {
+          workspaceId: A,
+          brandId: big,
+          name,
+          channel: "paid_social",
+          engagementId: engagement,
+        });
+        for (const p of providers) {
+          await tx.insert(effortLinks).values({
+            workspaceId: A,
+            brandId: big,
+            connectionId: conn[`${big} ${p}`] ?? "",
+            objectType: "ad_campaign",
+            externalId: `${name}-${p}`,
+            effortId: id,
+          });
+        }
+        return id;
+      };
+      const metaOnly = await effort("Meta only", ["meta-ads"]);
+      const both = await effort("Both", ["meta-ads", "google-ads"]);
+      ids["t effort meta"] = await target("spend", { effortId: metaOnly });
+      ids["t effort both"] = await target("spend", { effortId: both });
+    });
+    await inWs(A, async (tx) => {
+      const engagement = await createEngagement(tx, { workspaceId: A, brandId: small, name: "Q4" });
+      ids["t small spend"] = await createTarget(tx, {
+        workspaceId: A,
+        brandId: small,
+        engagementId: engagement,
+        metricKey: "spend",
+        rule: "reach",
+        period: "month",
+        value: "100",
+        validFrom: "2026-11-01",
+      });
+    });
   }, 120_000);
 
   afterAll(async () => {
@@ -347,12 +416,76 @@ describe.runIf(adminUrl)("the move to sources for saved reports", () => {
     expect((await both(A, big, ids.paid ?? "")).history).toHaveLength(before);
   });
 
+  it("rewrites one-source targets and leaves the rest waiting, each change Backcast's", async () => {
+    const keys = async (ws: string, brandId: string) =>
+      inWs(ws, async (tx) =>
+        Object.fromEntries(
+          (await listTargets(tx, brandId, { reader: "internal", day: "2026-12-01" })).map((t) => [
+            t.id,
+            t.metricKey,
+          ]),
+        ),
+      );
+    const big_ = await keys(A, big);
+    expect(big_[ids["t revenue"] ?? ""]).toBe("revenue@shopify");
+    expect(big_[ids["t sessions"] ?? ""]).toBe("sessions@ga4");
+    expect(big_[ids["t spend"] ?? ""]).toBe("spend");
+    expect(big_[ids["t cost_per_lead"] ?? ""]).toBe("cost_per_lead");
+    expect(big_[ids["t effort meta"] ?? ""]).toBe("spend@meta-ads");
+    expect(big_[ids["t effort both"] ?? ""]).toBe("spend");
+    expect((await keys(A, small))[ids["t small spend"] ?? ""]).toBe("spend@meta-ads");
+    const log = await inWs(A, (tx) => listTargetChanges(tx, big));
+    const only = (id: string) => log.get(ids[id] ?? "")?.map((e) => [e.byBackcast, e.detail]);
+    expect(only("t revenue")).toEqual([
+      [true, { action: "source", from: "revenue", to: "revenue@shopify" }],
+    ]);
+    expect(only("t spend")).toEqual([
+      [
+        true,
+        {
+          action: "waiting",
+          metric: "spend",
+          sources: ["google-ads", "meta-ads"],
+          offer: "total_ad_spend",
+        },
+      ],
+    ]);
+    expect(only("t cost_per_lead")).toEqual([
+      [
+        true,
+        {
+          action: "waiting",
+          metric: "cost_per_lead",
+          sources: ["google-ads", "meta-ads", "ga4"],
+          offer: "cost_per_lead",
+        },
+      ],
+    ]);
+    expect(only("t effort both")).toEqual([
+      [true, { action: "effort", metric: "spend", sources: ["google-ads", "meta-ads"] }],
+    ]);
+    // Each workspace reads only its own efforts' links.
+    const of = { engagementId: ids.engagement ?? "" };
+    expect(await inWs(A, (tx) => linkProviders(tx, big, of))).toEqual(["google-ads", "meta-ads"]);
+    expect(await inWs(B, (tx) => linkProviders(tx, big, of))).toEqual([]);
+    // The run after the record was taken away found nothing left to rewrite; the first one did.
+    expect(await inWs(A, (tx) => sourceMigrationOf(tx, small))).toMatchObject({
+      summary: { targets: 1, waiting: 0 },
+    });
+  });
+
   it("puts an accepted blend where the metric was, and keeps the parts of a declined one", async () => {
     await inWs(A, async (tx) => {
       const offers = await listBlendOffers(tx, big, "open");
       const id = (key: string) => offers.find((o) => o.blend.key === key)?.id ?? "";
       await acceptBlendOffer(tx, id("total_ad_spend"), user, checkBlend);
       await settleOfferedBlend(tx, big, "total_ad_spend", "accepted", user);
+      for (const key of ["total_ad_spend", "cost_per_lead"]) {
+        const offer = offers.find((o) => o.blend.key === key);
+        if (!offer) throw new Error(`no offer of ${key}`);
+        if (key !== "total_ad_spend") await acceptBlendOffer(tx, offer.id, user, checkBlend);
+        await pointTargetsAtAcceptedBlend(tx, big, { ...offer, key }, "2026-12-01", user);
+      }
       await declineBlendOffer(tx, id("clicks"), user);
       await settleOfferedBlend(tx, big, "clicks", "declined", user);
     });
@@ -367,5 +500,19 @@ describe.runIf(adminUrl)("the move to sources for saved reports", () => {
     ]);
     expect(published.map((m) => m.id)).not.toContain("s-2");
     expect(history[0]).toMatchObject({ byBackcast: false, savedBy: "owner@example.com" });
+    // The targets waiting for them read them now, each move the member's.
+    const targets = await inWs(A, (tx) =>
+      listTargets(tx, big, { reader: "internal", day: "2026-12-01" }),
+    );
+    const key = (id: string) => targets.find((t) => t.id === ids[id])?.metricKey;
+    expect(key("t spend")).toBe("blend.total_ad_spend");
+    expect(key("t cost_per_lead")).toBe("blend.cost_per_lead");
+    expect(key("t effort both")).toBe("spend");
+    const log = await inWs(A, (tx) => listTargetChanges(tx, big, [ids["t spend"] ?? ""]));
+    expect(log.get(ids["t spend"] ?? "")?.at(-1)).toMatchObject({
+      byBackcast: false,
+      changedBy: "owner@example.com",
+      detail: { action: "blend", from: "spend", to: "blend.total_ad_spend" },
+    });
   });
 });
