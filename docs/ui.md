@@ -409,6 +409,13 @@ adds the value to the draft. **Download unnamed** (`unnamedCsv`) leaves the name
 `e2e/lookups.spec.ts` makes one per project and theme:
 `docs/screenshots/lookups-{new,card,unnamed,log,template}-*`.
 
+In reports, the builder's breakdown and filter pickers list lookups after the fields
+(`pickerLookups` in `lib/lookups-data.ts`: not archived, a workspace one only where the brand has
+its source), labeled "Funnel step · Google Analytics 4, from Event". The report page, its CSV, a
+preview and a share page name dimensions by `brandDimensionNames`, fields and lookups together.
+`e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
+`docs/screenshots/lookups-report-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each

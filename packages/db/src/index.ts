@@ -388,6 +388,7 @@ export {
   listLookupEntries,
   listLookups,
   LookupError,
+  reportsReadingKey,
   resetLookup,
   setLookupArchived,
   updateLookup,

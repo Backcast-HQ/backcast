@@ -564,13 +564,13 @@ export function LookupCard({
             )
           ) : lookup.readers.length > 0 ? (
             <p className="text-xs text-muted">
-              It can&apos;t be deleted while the field {lookup.readers.join(", ")} reads it; archive
-              it instead.
+              It can&apos;t be deleted while {listText(lookup.readers)}{" "}
+              {lookup.readers.length === 1 ? "reads" : "read"} it; archive it instead.
             </p>
           ) : confirming ? (
             <>
               <span className="text-sm">
-                Delete {lookup.label}, its entries and its change log? No field reads it.
+                Delete {lookup.label}, its entries and its change log? Nothing reads it.
               </span>
               <Button variant="danger" size="sm" disabled={pending} onClick={remove}>
                 Delete
@@ -764,4 +764,10 @@ function ImportPanel({
       </div>
     </details>
   );
+}
+
+/** "A", "A and B", "A, B and C". */
+function listText(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }

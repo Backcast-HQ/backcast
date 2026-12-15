@@ -21,6 +21,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { customDimensions } from "./schema/fields.ts";
 import { lookupChanges, lookupEntries, lookupTables } from "./schema/lookups.ts";
+import { reports, reportVersions } from "./schema/reports.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** A change the rules don't allow, in words a person can act on. */
@@ -393,8 +394,43 @@ const reads = (f: { rules: readonly FieldRule[]; fallback: FieldOutput | null },
   customReads(f).includes(key);
 
 /**
- * Deletes a lookup no field reads, with its entries and change log. A lookup a field reads can
- * only be archived (ADR 0043, Decision 6). False when there's no such lookup.
+ * The reports that read a key as a group or filter (ADR 0043, Decision 6), in their draft or any
+ * saved version: the brand's, or every brand's for a workspace lookup (null). Matched as a quoted
+ * string anywhere in the definition, so a title that is exactly the key counts too: it can only
+ * keep a lookup from being deleted, never let one go that's read.
+ */
+export async function reportsReadingKey(
+  tx: ScopedTx,
+  brandId: string | null,
+  key: string,
+): Promise<{ id: string; name: string }[]> {
+  const needle = JSON.stringify(key);
+  const brand = brandId === null ? undefined : eq(reports.brandId, brandId);
+  const reads = (column: typeof reports.definition | typeof reportVersions.definition) =>
+    sql`position(${needle} in ${column}::text) > 0`;
+  const drafts = await tx
+    .select({ id: reports.id, name: reports.name })
+    .from(reports)
+    .where(and(brand, reads(reports.definition)));
+  const versions = await tx
+    .selectDistinct({ id: reports.id, name: reports.name })
+    .from(reportVersions)
+    .innerJoin(
+      reports,
+      and(
+        eq(reports.workspaceId, reportVersions.workspaceId),
+        eq(reports.id, reportVersions.reportId),
+      ),
+    )
+    .where(and(brand, reads(reportVersions.definition)));
+  const byId = new Map([...drafts, ...versions].map((r) => [r.id, r]));
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Deletes a lookup nothing reads, with its entries and change log. A lookup a field, a report or
+ * a saved version of one reads can only be archived (ADR 0043, Decision 6). False when there's no
+ * such lookup.
  */
 export async function deleteLookup(tx: ScopedTx, id: string): Promise<boolean> {
   const lookup = await getLookup(tx, id);
@@ -419,6 +455,10 @@ export async function deleteLookup(tx: ScopedTx, id: string): Promise<boolean> {
   );
   if (reader) {
     throw new LookupError(`${reader.key} reads ${lookup.key}: archive it instead`);
+  }
+  const [report] = await reportsReadingKey(tx, lookup.brandId, lookup.key);
+  if (report) {
+    throw new LookupError(`The report “${report.name}” reads ${lookup.key}: archive it instead`);
   }
   await tx.delete(lookupTables).where(eq(lookupTables.id, id));
   return true;

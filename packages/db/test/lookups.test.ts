@@ -2,6 +2,7 @@
 // only changed rows written, one change row a save, the limits, the field namespace, archive
 // before delete, templates, and one workspace never seeing or changing another's.
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { LookupEntry, LookupInput } from "@backcast/core";
 import {
@@ -20,6 +21,8 @@ import {
   LookupError,
   lookupEntries,
   memberships,
+  reports,
+  reportsReadingKey,
   resetLookup,
   setLookupArchived,
   updateLookup,
@@ -275,6 +278,39 @@ describe.runIf(adminUrl)("lookup tables", () => {
     expect(await inA((tx) => deleteLookup(tx, id))).toBe(true);
     expect(await inA((tx) => getLookup(tx, id))).toBeNull();
     expect((await inA((tx) => listEntriesOf(tx, [id]))).get(id)).toEqual([]);
+  });
+
+  it("archives, not deletes, a lookup a report groups by", async () => {
+    const id = await inA((tx) =>
+      createLookup(
+        tx,
+        A,
+        brandA,
+        { ...forms, key: "page_kind", dimension: "web.page" },
+        entries,
+        userA,
+      ),
+    );
+    await inA((tx) =>
+      tx.insert(reports).values({
+        workspaceId: A,
+        id: randomUUID(),
+        brandId: brandA,
+        name: "Pages",
+        definition: { tabs: [{ modules: [{ type: "chart", breakdown: "page_kind" }] }] },
+      }),
+    );
+    expect(await inA((tx) => reportsReadingKey(tx, brandA, "page_kind"))).toEqual([
+      { id: expect.any(String), name: "Pages" },
+    ]);
+    // A key it merely starts with doesn't count.
+    expect(await inA((tx) => reportsReadingKey(tx, brandA, "page"))).toEqual([]);
+    await expect(inA((tx) => deleteLookup(tx, id))).rejects.toThrow(
+      /The report “Pages” reads page_kind: archive it instead/,
+    );
+    // With the report gone, it can go too.
+    await inA((tx) => tx.delete(reports).where(eq(reports.name, "Pages")));
+    expect(await inA((tx) => deleteLookup(tx, id))).toBe(true);
   });
 
   it("lets a workspace template apply to a brand without its own of that key", async () => {

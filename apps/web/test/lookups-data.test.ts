@@ -130,7 +130,7 @@ describe.runIf(adminUrl)("loadLookups", () => {
       ],
       archived: false,
       madeBy: "Avery",
-      readers: ["Lead form"],
+      readers: ["the field “Lead form”"],
     });
     expect(lookup?.changes.map((c) => c.lines)).toEqual([
       ["Added 1 entry (frm_2 → Quote)."],

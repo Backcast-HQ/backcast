@@ -23,6 +23,7 @@ import {
   connections,
   createApiKey,
   createField,
+  createLookup,
   efforts,
   engagements,
   queryLogs,
@@ -179,6 +180,21 @@ describe.runIf(adminUrl)("/mcp", () => {
         rules: [],
         fallback: null,
       });
+      // A lookup naming Google Ads' campaign names (ADR 0043), listed while lookups are on.
+      await createLookup(
+        tx,
+        A,
+        brand,
+        {
+          key: "campaign_names",
+          label: "Campaign names",
+          source: "google-ads",
+          dimension: "campaign_name",
+          fallback: { kind: "raw" },
+        },
+        [{ key: "Brand search", value: "Brand" }],
+        null,
+      );
       keys.all = (await createApiKey(tx, A, { name: "all", brandId: null })).token;
       keys.scoped = (await createApiKey(tx, A, { name: "one", brandId: brand })).token;
       keys.team = (
@@ -550,8 +566,23 @@ describe.runIf(adminUrl)("/mcp", () => {
       const c = await client(keys.scoped);
       const args = { brand_id: brand };
       expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-        { key: "search_type", label: "Search type", source: "brand" },
+        { key: "search_type", label: "Search type", source: "brand", kind: "field" },
       ]);
+      vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on");
+      try {
+        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
+          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+          {
+            key: "campaign_names",
+            label: "Campaign names",
+            source: "brand",
+            kind: "lookup",
+            lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
+          },
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
       expect(
         (await call(c, "list_engagements", args, ListEngagementsOutput)).engagements,
       ).toMatchObject([{ id: spring, name: "Spring", status: "active", efforts: 1 }]);

@@ -18,6 +18,7 @@ import { ReportBuilder } from "../../../../../../../../../components/reports/rep
 import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
 import { reportMetricOptions } from "../../../../../../../../../lib/report-metrics.ts";
 import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
+import { pickerLookups } from "../../../../../../../../../lib/lookups-data.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { starterContext } from "../../../../../../../../../lib/starter-sources.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
@@ -45,18 +46,43 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, metrics, starters, engagements, templates, waiting] = await Promise.all([
-      listBrandFields(tx, brandId),
-      reportMetricOptions(tx, brandId),
-      starterContext(tx, brand),
-      listEngagements(tx, brandId),
-      listReportTemplates(tx),
-      waitingTemplateProposal(tx, brandId, reportId),
-    ]);
-    return { brand, report, fields, metrics, starters, engagements, templates, role, waiting };
+    const [fields, lookups, metrics, starters, engagements, templates, waiting] = await Promise.all(
+      [
+        listBrandFields(tx, brandId),
+        pickerLookups(tx, brandId),
+        reportMetricOptions(tx, brandId),
+        starterContext(tx, brand),
+        listEngagements(tx, brandId),
+        listReportTemplates(tx),
+        waitingTemplateProposal(tx, brandId, reportId),
+      ],
+    );
+    return {
+      brand,
+      report,
+      fields,
+      lookups,
+      metrics,
+      starters,
+      engagements,
+      templates,
+      role,
+      waiting,
+    };
   });
   if (!data) notFound();
-  const { brand, report, fields, metrics, starters, engagements, templates, role, waiting } = data;
+  const {
+    brand,
+    report,
+    fields,
+    lookups,
+    metrics,
+    starters,
+    engagements,
+    templates,
+    role,
+    waiting,
+  } = data;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
   // Tab templates and a host's new version can still read bare keys: offered as they'd read for
@@ -130,6 +156,8 @@ export default async function EditReportPage({
           dimensions={[
             ...BUILT_IN_BREAKDOWNS.map((key) => ({ key, label: dimensionLabel(key) })),
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
+            // A lookup under its source (ADR 0043): "Form name · Google Analytics 4, from Event".
+            ...lookups.map((l) => ({ key: l.key, label: l.label })),
           ]}
           engagements={engagements.map((e) => ({ key: e.id, label: e.name }))}
           starters={starterTabs(starters)}
