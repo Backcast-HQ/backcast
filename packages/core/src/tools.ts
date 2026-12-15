@@ -6,7 +6,9 @@
 // Outputs leave values another package owns (a channel, a sync status) as strings, so a new value
 // there isn't a broken answer here.
 import { z } from "zod";
-import { CustomMetricSources, Day } from "./query.ts";
+import { BLEND_SIDES, BlendDefinition, BlendDirection } from "./blends.ts";
+import { BlendMetricKey } from "./metric-key.ts";
+import { CustomMetricSources, Day, QuerySource } from "./query.ts";
 
 const Id = z.guid();
 /** An exact decimal, as a string: never a JSON number. */
@@ -69,14 +71,63 @@ export const ToolMetric = z.object({
    * approximate: never state it as exact.
    */
   approximate: z.boolean().optional(),
+  /**
+   * With brand_id and metrics by source on (ADR 0042): the sources the brand has for it, each asked
+   * for as `<key>@<source>`.
+   */
+  sources: z.array(z.string()).optional().meta({
+    description:
+      "With brand_id, while metrics by source are on: the sources the brand has for this metric, each asked for as `<key>@<source>` (`spend@meta-ads`). Empty when the brand has none, or when no one source answers it (cost per lead divides ad spend by Google Analytics' leads): only a blend the team builds can.",
+  }),
 });
 export type ToolMetric = z.infer<typeof ToolMetric>;
+
+/** One part of a blend, named with its source. */
+export const ToolBlendPart = z.object({
+  key: z.string().meta({ description: "One metric on one source, `<metric>@<source>`." }),
+  side: z.enum(BLEND_SIDES).meta({
+    description: "parts for a sum; numerator or denominator for a ratio.",
+  }),
+  /** Data, in part: a sheet's header and name were written by a person. */
+  label: z.string().meta({
+    description:
+      "The metric and its source, such as `Spend · Meta Ads`, or a sheet's column by its header and the sheet's name.",
+  }),
+});
+export type ToolBlendPart = z.infer<typeof ToolBlendPart>;
+
+/**
+ * A blend (ADR 0042): a value the team built from parts on several sources. Backcast never adds
+ * sources on its own, so a blend is the only total across them, always read with its parts.
+ */
+export const ToolBlend = z.object({
+  key: BlendMetricKey.meta({ description: "What query_metrics and targets ask for it by." }),
+  /** Data, written by a person. */
+  label: z.string(),
+  direction: BlendDirection,
+  definition: BlendDefinition.meta({
+    description:
+      "A sum adds its parts; a ratio is the sum of its numerator's parts over its denominator's, times the multiplier, over the period.",
+  }),
+  /** The ready-made blend it was accepted from, if any. */
+  template_key: z.string().nullable(),
+  parts: z.array(ToolBlendPart).meta({ description: "Each part, in order, with its source." }),
+});
+export type ToolBlend = z.infer<typeof ToolBlend>;
 
 export const ListMetricsOutput = z.object({
   metrics: z.array(ToolMetric),
   custom_metrics: z.array(CustomMetricSources).optional().meta({
     description:
-      "With brand_id: each custom metric (`custom.` key) a connection in reports has loaded, with the connections summed into it. Custom metrics are sums with no currency.",
+      "With brand_id: each custom metric (`custom.` key) a connection in reports has loaded, with the connections summed into it. Custom metrics are sums with no currency. While metrics by source are on, each connection is its own source: ask for one connection's column as `<key>@<connection id>`.",
+  }),
+  sources: z.array(QuerySource).optional().meta({
+    description:
+      "With brand_id, while metrics by source are on: the brand's sources in reports, each with its name and connections. A platform is one source however many accounts it has; each sheet or file is its own, keyed by its connection's id.",
+  }),
+  blends: z.array(ToolBlend).optional().meta({
+    description:
+      "With brand_id, while metrics by source are on: the brand's blends, which the team built. Backcast never adds sources together on its own; a blend is the team's choice to, and always comes with its parts.",
   }),
 });
 export type ListMetricsOutput = z.infer<typeof ListMetricsOutput>;
@@ -128,6 +179,13 @@ const Pacing = z.discriminatedUnion("measured", [
     expected: z.number().nullable(),
     /** Finished days over all days in the span, 0 to 1. */
     elapsed: z.number(),
+    parts: z
+      .array(z.object({ key: z.string(), value: DecimalString.nullable() }))
+      .optional()
+      .meta({
+        description:
+          "For a blend's target: each part's value over the same days, in order. Null is a part with no data; the blend adds the parts that have data.",
+      }),
   }),
   z.object({
     measured: z.literal(false),
@@ -148,6 +206,10 @@ const Pacing = z.discriminatedUnion("measured", [
     sources: z.array(z.string()).optional().meta({
       description:
         "With source_required: the providers (or sheets' and files' connection ids) the metric would add together.",
+    }),
+    message: z.string().optional().meta({
+      description:
+        "With source_required: why, in words, naming the sources, and what the team can do about it.",
     }),
     retention_months: z.int().optional().meta({
       description: "With data_retention: how many months the install keeps report data.",
@@ -173,6 +235,14 @@ export const ToolTarget = z.object({
   /** The value in force today, or null when none is. */
   value: DecimalString.nullable(),
   pacing: Pacing,
+  label: z.string().optional().meta({
+    description:
+      "While metrics by source are on: what the target reads, with its source (`Spend · Meta Ads`), or the blend's label.",
+  }),
+  blend: ToolBlend.optional().meta({
+    description:
+      "For a target on a blend: the blend, with its parts and their sources. Its value is the team's blend, never one Backcast made.",
+  }),
 });
 export type ToolTarget = z.infer<typeof ToolTarget>;
 

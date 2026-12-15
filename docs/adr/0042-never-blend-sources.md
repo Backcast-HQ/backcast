@@ -573,3 +573,29 @@ Step 7 (targets) settled these:
     Fields page offers **Delete blend**, confirmed inline, only while nothing reads it, and
     otherwise says what does. An operate-as session can't delete one, as it deletes nothing
     (ADR 0030).
+
+Step 8 (MCP and the assistant) settled these:
+
+34. **`list_metrics` lists sources and blends, for a brand.** Sources are a brand's, so only a call
+    with `brand_id` gets them; without one, the catalog is listed as before. Each catalog metric
+    gains `sources`: the sources the brand has for it in reports (`brandSourcedKeys`), so a key is
+    `<metric>@<source>`. A metric no one source answers (cost per lead) lists none, and the brand's
+    blends are how to read it. The answer also lists the brand's `sources` as `meta.sources` names
+    them (a sheet or file by its connection, item 2) and its blends that aren't archived, as the
+    pickers list them, each with its definition and its parts named as reports name them
+    ("Spend · Meta Ads"). Archived blends still answer `query_metrics`. As in item 4, no person is
+    named. Every new field is optional, so the change is additive (ADR 0021), and with the flag off
+    the tool answers as before.
+35. **`query_metrics` is unchanged.** It takes `QueryRequest` itself, which has taken sourced and
+    blend keys since step 3, with `parts`, `meta.sources` and `meta.blends` in the answer. Only its
+    description changes, while the flag is on.
+36. **`target_pacing` names what a target reads.** While the flag is on, each target gains a `label`
+    ("Spend · Meta Ads", or the blend's label), a blend's target its `blend` (archived ones too,
+    since the target still reads it) with the parts, and once measured, each part's value over the
+    same days in `pacing.parts`. A `source_required` target gains `pacing.message`, the words the
+    engagement page uses, naming the sources and what the team can do.
+37. **The words follow the flag.** The MCP server is built per request, so while the flag is on
+    its instructions and the descriptions of `list_metrics`, `query_metrics` and `target_pacing`
+    gain what sources mean: name the source of every number, never add sources together, and call
+    a blend the team's, by its label, with its parts and their sources. The assistant's read tools
+    take the same descriptions.

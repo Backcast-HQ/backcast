@@ -16,6 +16,7 @@ import { EFFORT_CHANNELS } from "@backcast/db";
 import { METRICS } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { INSTRUCTIONS, instructions } from "../lib/mcp/server.ts";
 import { toolMetric, toolPacing } from "../lib/mcp/tools.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -132,6 +133,45 @@ describe("toolPacing", () => {
           sources: ["google-ads", "meta-ads"],
         }),
       ),
-    ).toEqual({ measured: false, reason: "source_required", sources: ["google-ads", "meta-ads"] });
+    ).toEqual({
+      measured: false,
+      reason: "source_required",
+      sources: ["google-ads", "meta-ads"],
+      message:
+        "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: accept a blend on the Fields page to keep the total, or set this target on one source.",
+    });
+  });
+
+  it("gives a blend target's parts, each over the same days (ADR 0042)", () => {
+    const measured = toolPacing({
+      kind: "measured",
+      span: { from: "2026-11-01", to: "2026-11-30" },
+      measured: { from: "2026-11-01", to: "2026-11-30" },
+      actual: "230",
+      value: "250",
+      cumulative: true,
+      progress: { status: "met", share: 0.92, expected: 250, elapsed: 1 },
+      parts: [
+        { key: "spend@google-ads", value: "150" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    });
+    expect(pacing(measured)).toMatchObject({
+      measured: true,
+      actual: "230",
+      parts: [
+        { key: "spend@google-ads", value: "150" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    });
+  });
+});
+
+describe("instructions", () => {
+  it("add what metrics by source mean only while they're on (ADR 0042)", () => {
+    expect(instructions(false)).toBe(INSTRUCTIONS);
+    expect(instructions(true)).toContain(INSTRUCTIONS);
+    expect(instructions(true)).toMatch(/never adds sources together on its own/);
+    expect(instructions(true)).toMatch(/call it the team's blend, by its label/);
   });
 });
