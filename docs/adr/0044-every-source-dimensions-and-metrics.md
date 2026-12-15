@@ -740,3 +740,43 @@ two sources is refused for now with the reason that it's a blend; saving it as o
 B13. **In the brand's catalog.** `brandCustomMetrics` lists a brand's custom metrics with the key
 they're asked for, label, unit, direction and source, for the pickers, MCP and the assistant in
 step 5.
+
+Stack B step 3 (blends: the calculated form and any metric as a part) settled these:
+
+B14. **The calculated form** is a third kind of blend, `{ kind: "calculated", definition }`,
+whose definition is a custom metric's tree (B2), over any metric: a rate, another blend, a picked
+field or a custom metric. Sum and ratio blends stay as they are, parts sourced inputs only; any
+other metric reaches a blend through the calculated form. A calculated blend reads more than one
+source; one that reads a single source is refused, since it's a custom metric of that source.
+
+B15. **Checked as a custom metric is.** `checkBlendDefinition` checks a calculated blend on save
+against the brand's other metrics: loops through custom metrics and blends alike (they share their
+keys, B5, so "This would read itself: blend.a reads metric.b reads blend.a"), units, rates,
+numbers, filters, archived and sourceless references. The blend helpers' `BlendCheck` is now
+given the transaction, brand and key and may answer asynchronously, so `checkBlend` still serves
+sums and ratios unchanged. A blend has no unit of its own yet; the Fields page shows a
+calculated one as a ratio until step 4 settles how a team chooses one.
+
+B16. **Its parts are the metrics its own steps read**, each answered under the filters above it,
+keyed by the metric it reads: Decision 9's "parts are its leaves, each a one-source metric, openable
+a level at a time" read so that a part that is a custom metric or a blend is shown as one, and
+opened by asking for it. So that each part is one value, a calculated blend reads each metric under
+one set of conditions; a metric it filters two ways is built as its own custom metric first.
+
+B17. **Answered by the custom metric query.** `queryBlendedMetrics` hands a request with a
+calculated blend to `queryCustomMetrics`, which already answers blends beside custom metrics, so
+a calculated blend is null, warned and compared the same way (B10). A stored calculated blend
+answers whatever `BACKCAST_CUSTOM_METRICS` says, as a stored field answers whatever the lookup
+flag says (ADR 0043, item 1): only an install with it on can save one.
+
+B18. **Overlap** in a calculated blend is decided from each run of additions in its steps: one
+that adds more than one platform's own conversion or sale claims warns `attribution_overlap`, as a
+sum blend does.
+
+B19. **Deleting.** A blend another blend reads can't be deleted, only archived, as a custom metric
+that a blend reads can't (B6).
+
+B20. **The builder's switch** is `builtMetricKey` in `packages/semantic/src/custom-metrics.ts`:
+for a definition being built, the key it would be saved as, `metric.<key>@<source>` while it reads
+one source and `blend.<key>` from the second, with the sources it reads, so the builder (step 4)
+shows the notice, the key preview and "Save blend" from the semantic layer's own answer.

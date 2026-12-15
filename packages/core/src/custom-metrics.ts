@@ -19,12 +19,19 @@
  * several is a blend (ADR 0042), saved as one.
  */
 import { z } from "zod";
-import { BlendDirection, BlendKey } from "./blends.ts";
 import { FIELD_MATCHES, FieldTest, MAX_CONDITIONS } from "./fields.ts";
 import { isBlendKey, isCustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
 /** A custom metric's own key, without `metric.` and its source: a blend's grammar. */
-export const CustomMetricKey = BlendKey;
+export const CustomMetricKey = z
+  .string()
+  .regex(
+    /^[a-z][a-z0-9_]{0,62}$/,
+    "lowercase letters, numbers and underscores, starting with a letter",
+  );
+
+/** Which way is good news: a blend's directions (blends.ts reads this file, not the other way). */
+const Direction = z.enum(["up", "down", "neutral"]);
 
 /**
  * What a custom metric can read: a metric with its source (`spend@meta-ads`, a sheet's
@@ -151,7 +158,7 @@ export const CustomMetricEdit = z
   .object({
     label: z.string().trim().min(1, "can't be empty").max(100),
     unit: CustomMetricUnit,
-    direction: BlendDirection,
+    direction: Direction,
     definition: CustomMetricDefinition,
   })
   .strict();
@@ -168,7 +175,7 @@ export const CustomMetricEditDetail = z
   .object({
     label: changed(z.string()).optional(),
     unit: changed(CustomMetricUnit).optional(),
-    direction: changed(BlendDirection).optional(),
+    direction: changed(Direction).optional(),
     definition: changed(MetricNode).optional(),
   })
   .strict();
@@ -203,7 +210,7 @@ export const CustomMetric = z
     source: MetricSource,
     label: z.string(),
     unit: CustomMetricUnit,
-    direction: BlendDirection,
+    direction: Direction,
     definition: MetricNode,
     archived_at: Instant.nullable(),
     created_by: Id.nullable(),

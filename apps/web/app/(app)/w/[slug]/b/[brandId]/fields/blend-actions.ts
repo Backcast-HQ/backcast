@@ -2,7 +2,7 @@
 
 // Changes to a brand's blends (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS. Owners and
 // admins only, as with fields, checked in the transaction that makes the change. Every definition
-// is checked against the metric catalog by the semantic layer's `checkBlend`, which the db
+// is checked against the metric catalog by the semantic layer's `checkBlendDefinition`, which the db
 // helpers require, so nothing it refuses is stored. Archiving hides a blend from pickers and keeps
 // whatever reads it working; deleting is only for a blend nothing reads, no report, version of
 // one or target (`deleteBlend` checks, in the same transaction). A ready-made blend Backcast
@@ -21,7 +21,7 @@ import {
   updateBlend,
   type ScopedTx,
 } from "@backcast/db";
-import { checkBlend } from "@backcast/semantic";
+import { checkBlendDefinition } from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
 import { pointTargetsAtAcceptedBlend } from "../../../../../../../lib/blend-targets.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
@@ -88,7 +88,7 @@ export const addBlend = workspaceAction(
     const parsed = BlendInput.safeParse(draft);
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
     return changeBlends(slug, brandId, async (tx, who) => {
-      await createBlend(tx, { ...who, brandId, blend: parsed.data }, checkBlend);
+      await createBlend(tx, { ...who, brandId, blend: parsed.data }, checkBlendDefinition);
       return null;
     });
   },
@@ -115,7 +115,9 @@ export const editBlend = workspaceAction(
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
     return changeBlends(slug, brandId, async (tx, who) => {
       if (!(await ownBlend(tx, brandId, blendId))) return GONE;
-      return (await updateBlend(tx, blendId, who.userId, parsed.data, checkBlend)) ? null : GONE;
+      return (await updateBlend(tx, blendId, who.userId, parsed.data, checkBlendDefinition))
+        ? null
+        : GONE;
     });
   },
   { operateAs: "write" },
@@ -176,7 +178,7 @@ export const shareBlend = workspaceAction(
       await createBlend(
         tx,
         { ...who, brandId: null, blend: { key, label, direction, definition } },
-        checkBlend,
+        checkBlendDefinition,
       );
       return null;
     });
@@ -203,7 +205,7 @@ export const copyBlendTemplate = workspaceAction(
       await createBlend(
         tx,
         { ...who, brandId, blend: { key, label, direction, definition } },
-        checkBlend,
+        checkBlendDefinition,
       );
       return null;
     });
@@ -234,7 +236,8 @@ export const acceptOffer = workspaceAction(
     return changeBlends(slug, brandId, async (tx, who) => {
       const offer = await ownOpenOffer(tx, brandId, offerId);
       if (!offer) return OFFER_GONE;
-      if (!(await acceptBlendOffer(tx, offerId, who.userId, checkBlend))) return OFFER_GONE;
+      if (!(await acceptBlendOffer(tx, offerId, who.userId, checkBlendDefinition)))
+        return OFFER_GONE;
       const today = appNow().toISOString().slice(0, 10);
       const blend = { ...offer, key: offer.blend.key };
       await pointTargetsAtAcceptedBlend(tx, brandId, blend, today, who.userId);
