@@ -3,6 +3,8 @@
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import {
   BUILT_IN_DIMENSIONS,
+  isIdDimension,
+  lookupTablesEnabled,
   isBlendKey,
   type BuiltInDimension,
   type QueryResponse,
@@ -228,6 +230,13 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "ad.campaign_group": "Campaign group",
   "social.traffic_source": "Traffic source",
   "social.content_type": "Content type",
+  // The ids beside the names (ADR 0043), for lookups to name.
+  campaign_id: "Campaign ID",
+  "email.campaign": "Email campaign",
+  "email.campaign_id": "Email campaign ID",
+  "email.flow": "Email flow",
+  "email.flow_id": "Email flow ID",
+  "product.id": "Product ID",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -236,7 +245,9 @@ export function isBuiltInDimension(key: string): key is BuiltInDimension {
 }
 
 /** The built-in breakdowns a report module offers, in this order, before custom dimensions. */
-export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS;
+export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS.filter(
+  (d) => lookupTablesEnabled() || !isIdDimension(d),
+);
 
 /** A dimension's name for people: the built-ins by name, a custom dimension by its own name. */
 export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {

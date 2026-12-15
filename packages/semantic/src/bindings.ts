@@ -22,7 +22,9 @@ import {
   crmContactDaily,
   crmDeals,
   emailCampaignDaily,
+  emailCampaigns,
   emailFlowDaily,
+  emailFlows,
   merchantPerformanceDaily,
   socialAccountDaily,
   socialAccountSnapshot,
@@ -194,7 +196,21 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "ad.campaign_group",
   "social.traffic_source",
   "social.content_type",
+  "campaign_id",
+  "email.campaign",
+  "email.campaign_id",
+  "email.flow",
+  "email.flow_id",
+  "product.id",
 ]);
+
+/**
+ * What a binding reads for a column dimension: its own column, or for `campaign_id` (ADR 0043)
+ * the campaign every binding with a campaign carries.
+ */
+export function columnOf(b: Binding, d: string): PgColumn | SQL | undefined {
+  return b.columns?.[d as ColumnDimension] ?? (d === "campaign_id" ? b.campaignId : undefined);
+}
 
 /**
  * The binding an input reads for a query by these dimensions (other than `platform`, which every
@@ -204,9 +220,7 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
 export function bindingFor(b: Binding, dimensions: readonly string[]): Binding | null {
   const has = (x: Binding) =>
     dimensions.every((d) =>
-      COLUMN_DIMENSIONS.has(d)
-        ? x.columns?.[d as ColumnDimension] !== undefined
-        : x.campaignId !== undefined,
+      COLUMN_DIMENSIONS.has(d) ? columnOf(x, d) !== undefined : x.campaignId !== undefined,
     );
   if (has(b)) return b;
   return b.recuts?.find(has) ?? null;
@@ -215,7 +229,7 @@ export function bindingFor(b: Binding, dimensions: readonly string[]): Binding |
 /** Whether a binding carries a dimension: its column, or a campaign for `campaign_name`. */
 export const carries = (b: Binding, d: string): boolean =>
   COLUMN_DIMENSIONS.has(d)
-    ? b.columns?.[d as ColumnDimension] !== undefined
+    ? columnOf(b, d) !== undefined
     : d === "campaign_name"
       ? b.campaignId !== undefined
       : true;
@@ -790,6 +804,27 @@ const NET_FOLLOWERS = sql`(case
     then ${socialAccountDaily.followersNetChange} + coalesce(${socialAccountDaily.followersGainedPaid}, 0)
   end)`;
 
+/**
+ * Klaviyo's sends by campaign and by flow (ADR 0043), each by its name and its id. A campaign's
+ * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
+ * so the groups still add up to the whole.
+ */
+const NONE = sql`null::text`;
+const EMAIL_COLUMNS = {
+  campaign: {
+    "email.campaign": sql`(select ${emailCampaigns.name} from ${emailCampaigns} where ${emailCampaigns.connectionId} = ${emailCampaignDaily.connectionId} and ${emailCampaigns.campaignId} = ${emailCampaignDaily.campaignId})`,
+    "email.campaign_id": emailCampaignDaily.campaignId,
+    "email.flow": NONE,
+    "email.flow_id": NONE,
+  },
+  flow: {
+    "email.campaign": NONE,
+    "email.campaign_id": NONE,
+    "email.flow": sql`(select ${emailFlows.name} from ${emailFlows} where ${emailFlows.connectionId} = ${emailFlowDaily.connectionId} and ${emailFlows.flowId} = ${emailFlowDaily.flowId})`,
+    "email.flow_id": emailFlowDaily.flowId,
+  },
+};
+
 // Campaigns and flows are disjoint, so an email input is the sum of both tables.
 const email = (
   column:
@@ -816,6 +851,7 @@ const email = (
     ...(column === "conversionValue" ? { currency: t.currency } : {}),
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,
+    columns: t === emailCampaignDaily ? EMAIL_COLUMNS.campaign : EMAIL_COLUMNS.flow,
   }));
 
 // HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on
@@ -845,6 +881,8 @@ const PRODUCT_COLUMNS = {
   "product.vendor": shopifySales.vendor,
   "product.type": shopifySales.productType,
   "product.sku": shopifySales.sku,
+  // The product's own id (ADR 0043), so a lookup can name it.
+  "product.id": shopifySales.productId,
 };
 /**
  * The month of a customer's first order (ADR 0034), as `YYYY-MM` in the brand's zone: the report

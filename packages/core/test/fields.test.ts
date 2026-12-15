@@ -211,4 +211,11 @@ describe("fields that read any dimension (ADR 0043)", () => {
     expect(dimensionReads(fields, "lead")).toEqual(["web.page"]);
     expect(dimensionReads(fields, "missing")).toEqual([]);
   });
+
+  it("never names a field like a built-in dimension, ids included", () => {
+    expect(FieldKey.safeParse("campaign_id").success).toBe(false);
+    expect(FieldKey.safeParse("campaign_ids").success).toBe(true);
+    const at = (field: string) => FieldCondition.safeParse({ field, op: "is_set" }).success;
+    for (const id of ["campaign_id", "email.flow_id", "product.id"]) expect(at(id)).toBe(true);
+  });
 });
