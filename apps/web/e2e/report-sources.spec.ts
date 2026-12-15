@@ -4,14 +4,15 @@ import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtu
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // A report reading sources and a blend (ADR 0042), behind BACKCAST_SOURCED_METRICS, which the
-// Playwright config turns on. Each Playwright project puts in its own blend (keyed e2e_<project>_…)
-// and its own report, and takes both out after, so phone and desktop never read each other's.
+// Playwright config turns on. Each Playwright project puts in its own blend (keyed
+// e2ereport_<project>_…, a prefix no other spec clears) and its own report, and takes both out
+// after, so phone and desktop never read each other's.
 const REPORTS = {
   phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0421",
   desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0423",
 } as const;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
-const blendKey = (info: TestInfo) => `e2e_${project(info)}_ad_spend`;
+const blendKey = (info: TestInfo) => `e2ereport_${project(info)}_ad_spend`;
 const label = (info: TestInfo) => `E2E ${project(info)} ad spend`;
 const reportPath = (info: TestInfo) =>
   `/w/demo/b/${DEMO_BRAND_ID}/reports/${REPORTS[project(info)]}`;

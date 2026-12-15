@@ -5,15 +5,18 @@ import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
 // Blends on the Fields page (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS, which the
 // Playwright config turns on. Each Playwright project puts in and takes out its own blend, keyed
-// e2e_<project>_…, so phone and desktop never change each other's.
+// e2e_<project>_…, so phone and desktop never change each other's. Other specs that put in blends
+// key theirs with a prefix of their own (e2eoffers_, e2ereport_, e2etarget_), since specs run in
+// parallel workers and each clears only the blends it made.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const prefix = (project: string) => `e2e_${project}_`;
 
 /** Takes out this project's blends and offers, so other specs' pages never show them. */
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
-    await c.query("delete from blend_offers where key like $1", [`${prefix(project)}%`]);
-    await c.query("delete from blends where key like $1", [`${prefix(project)}%`]);
+    // By the exact prefix: in a like pattern, `_` would match any character.
+    await c.query("delete from blend_offers where starts_with(key, $1)", [prefix(project)]);
+    await c.query("delete from blends where starts_with(key, $1)", [prefix(project)]);
   });
 
 /**
@@ -273,8 +276,8 @@ test("a ready-made blend is only offered, with its parts, until someone accepts 
   const statuses: string[] = [];
   await inDemo(async (c) => {
     const { rows } = await c.query<{ key: string; status: string }>(
-      "select key, status from blend_offers where key like $1 order by key",
-      [`${prefix(project)}%`],
+      "select key, status from blend_offers where starts_with(key, $1) order by key",
+      [prefix(project)],
     );
     statuses.push(...rows.map((r) => `${r.key.slice(prefix(project).length)} ${r.status}`));
   });
