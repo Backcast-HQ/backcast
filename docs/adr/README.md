@@ -47,6 +47,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0040](0040-http-egress-guard.md)                       | A connector's `ctx.http` refuses private addresses                | Accepted |
 | [0041](0041-live-id-restatement.md)                     | Restate a record stream against its live ids                      | Accepted |
 | [0042](0042-never-blend-sources.md)                     | Backcast never blends sources                                     | Accepted |
-| [0043](0043-lookup-tables.md)                           | Lookup tables: name any dimension's values                        | Proposed |
+| [0043](0043-lookup-tables.md)                           | Lookup tables: name any dimension's values                        | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

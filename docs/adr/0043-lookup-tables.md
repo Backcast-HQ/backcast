@@ -1,6 +1,6 @@
 # 0043. Lookup tables: name any dimension's values
 
-- Status: Proposed
+- Status: Accepted (2026-12-14)
 - Amends: [0004](0004-core-data-model.md) (`lookup_tables` gains a source, a dimension, a fallback
   and a change log), [0014](0014-custom-dimensions.md) (fields read any dimension, not only a
   campaign's; lookup tables are no longer deferred) and [0009](0009-semantic-layer-and-query-api.md)
@@ -119,8 +119,8 @@ for a team that wants the same names on two of them:
   would also rename a Google Ads value that happens to match, and a change made for one source
   silently changes another. Rejected.
 - **One list, linked to each source's dimension.** Less typing, but the same silent coupling, and
-  each source's unnamed values would have to be merged into one discovery list. Rejected for now
-  (open question 3).
+  each source's unnamed values would have to be merged into one discovery list. Rejected (settled at
+  acceptance: Copy is enough).
 - **Two lookups, one per source, with Copy.** Chosen. "Copy to another source" makes a new lookup
   on another source's dimension with the same entries. The copy is independent from then on, with
   its own history and its own unnamed values. A team grouping two sources' metrics by "the same"
@@ -312,7 +312,8 @@ changes the GA4 connector and the warehouse schemas: which of a property's custo
 land (the Admin API lists them), on which events and measures, in which table, at what cap,
 backfill when one is added, and contract tests against a stripped recording. It's a shared
 contract change in its own right and doesn't need lookups to be useful (a report by raw form id
-works without names). So it's left to a follow-up ADR (open question 1). When it lands, its
+works without names). So it's left to the next ADR, which brings a property's custom dimensions and custom metrics to the
+Fields page, beside custom dimensions and metrics, as Signal has them (settled at acceptance). When it lands, its
 dimensions are eligible for lookups like any other, with no change here.
 
 ## Build order
@@ -359,20 +360,18 @@ show one. No connector or recorded fixture changes.
 - A grouped query does one more set lookup per distinct value. Placement is already remembered per
   distinct set, so the cost is small next to reading the rows.
 
-## Open questions
+## Settled at acceptance
 
-1. **GA4 custom dimensions per property** (Decision 9). This ADR leaves them to a follow-up ADR.
-   Should that be the next one, so the form id example works end to end?
-2. **Sheet columns as a dimension.** A sheet's text columns land in `wh.custom_daily.dimensions`
-   (ADR 0015) but aren't a query dimension yet. Making them one, per connection, would make them
-   eligible for lookups. A separate change, or a step of this stack?
-3. **Linked lists across sources.** Is Copy enough for UTM names shared by GA4 and Shopify, or
-   should a later change let one list feed two sources' lookups, kept apart in history and
-   discovery?
-4. **Case.** Ignoring case follows ADR 0014's settled answer. Should a lookup offer exact matching
-   for sources whose ids differ only by case?
-5. **The fallback default.** Keep the raw value, as recommended, or not set, as Signal does?
-6. **Limits.** 50 lookups per brand and 10,000 entries each. Enough for referral domains and page
-   paths? A brand with tens of thousands of SKUs would need more.
-7. **Id dimensions in this ADR.** `campaign_id`, Klaviyo's `email.*` and `product.id` are added here
-   so ids can be named. Keep them in this stack, or split them into their own change?
+The maintainer accepted this ADR on December 14, 2026, and settled its open questions. The
+answers are written into the Decision above:
+
+1. **GA4 custom dimensions come next.** The next ADR brings a GA4 property's custom dimensions and
+   custom metrics to the Fields page, beside custom dimensions and metrics, the way Signal has
+   them, so the form id example works end to end.
+2. **Sheet columns as a dimension** are a follow-up change, not a step of this stack.
+3. **One lookup per source, with Copy.** No linked lists across sources.
+4. **Matching ignores case.** No exact-match option.
+5. **The fallback default is keep the raw value.**
+6. **The limits stand:** 50 lookups per brand, 10,000 entries each. Lookups are for naming values
+   a team can manage by hand, not for large data sets.
+7. **The id dimensions stay in this stack** (build step 2).
