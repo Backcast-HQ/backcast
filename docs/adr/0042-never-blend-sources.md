@@ -558,7 +558,8 @@ Step 7 (targets) settled these:
     engagement's efforts, stay unmeasured (`efforts`), as before: the semantic layer doesn't read
     effort links yet. So an effort whose links span platforms has no blend to read; it may still be
     given a target on one source or a blend. Reading an effort's links, and settled answer 4's
-    effort blend, wait for that change and for the migration.
+    effort blend, wait for that change and for the migration. _Closed by items 60 to 65: efforts
+    are measured._
 32. **Accepting points the waiting targets.** Accepting a ready-made offer points the brand's
     targets on the metric its template stands for (item 24) at the new blend, while that bare key
     reads more than one of the brand's sources: engagement targets that read the whole brand, on
@@ -689,6 +690,7 @@ Step 9 (the migration job and the switch) settled these:
     target keeps its bare key, which for an effort means "this effort's campaigns, by source". They
     stay unmeasured (`efforts`) as before ADR 0042 (item 31): reading effort links in the semantic
     layer is its own change, not this migration's, so the effort's blend has no parts to show yet.
+    _Closed by items 60 to 65: the bare key is read as the effort's own._
 51. **The notice and the old value.** A module with `offered_blends` shows the Migration
     section's notice under its numbers, for every reader, published versions included: "This was
     Google Ads and Meta Ads spend added together. Backcast doesn't add sources on its own. Accept
@@ -759,3 +761,29 @@ Measuring efforts (items 31 and 50's gap), first the semantic layer:
 63. **A day reported is 0.** The effort's cut picks the rows a measure counts, not the days a
     platform reported, so a day the platform reported without the effort's campaigns is 0, as a
     filtered day is (ADR 0009). Only an effort with no link on a source has no data there.
+
+Then targets:
+
+64. **Targets on efforts are measured.** A target on an effort reads its links; an engagement's
+    target that reads only its efforts reads the links of its active efforts (`listEfforts`, at
+    most 2,000). Both go through the effort scope (item 60), never `runQuery`, so the query API is
+    unchanged. A bare key on efforts is their own (item 62) with the flag on or off, never
+    `source_required`; its progress lists each platform's part, and with more than one it carries
+    the **Blend** badge. A sourced key reads that source cut to the links, a team's blend its parts
+    cut to them. Two reasons are new in the app: `not_by_effort`, for a metric no campaign, send or
+    flow owns, said in words ("Efforts count only what their own campaigns, sends and flows
+    report…"), and `no_links`, for a metric none of the efforts' links is on. `efforts` is no
+    longer given. MCP's `target_pacing` keeps its shape: `not_by_effort` answers `unanswerable` and
+    `no_links` answers `no_source`, the efforts' parts go in `pacing.parts`, and an effort's target
+    is judged over the effort's dates. The enum and description of `efforts` stay as they are, unused,
+    until a public effort filter changes the tool (item 60).
+65. **What a new target on efforts may pick.** In the form, **Counts** comes first, and choosing
+    the efforts swaps the metric list (`effortMetricChoices`) and says why some metrics aren't
+    there. With the flag on: each metric on each of the brand's sources it can be read from for an
+    effort (item 61), then the bare keys, "Across the efforts' platforms, with each one's part",
+    where the brand has more than one such source, never a paired rate. With it off: the catalog's
+    metrics an effort can be read on. No team blends, since a blend is the brand's and reads
+    campaigns the efforts don't own; one already set on efforts is still measured (item 62).
+    `effortKeyAllowed` checks the key on the server. The list is the brand's sources, not only the
+    platforms the efforts are on today: an engagement gains efforts after its targets are set, and
+    a source none of its links is on reads `no_links` until one is.

@@ -135,7 +135,10 @@ line to its value: on track while it's at or ahead of that line, or for a budget
 or under it. Each target's `pacing` has a `status` of `met`, `missed`, `on_track`, `off_track` or
 `no_data`, with the value so far (`actual`) and the value in force (`target`). A target that can't
 be judged says `measured: false` and a `reason`. Targets on efforts, and ones that read only an
-engagement's efforts, are listed but not judged yet (`efforts`). With
+engagement's efforts, are judged on the efforts' own campaigns, sends and flows (see
+[Targets on efforts](./targets.mdx#targets-on-efforts)), with each platform's part in `parts`
+when they span several. One on a metric no campaign owns, such as Shopify's net sales, says
+`unanswerable`; one whose metric none of the efforts' campaigns is on says `no_source`. With
 [targets by source](./targets.mdx#targets-by-source-preview) on, a target set on a metric that
 adds several sources together says `source_required`, with the `sources` it added.
 

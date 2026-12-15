@@ -35,6 +35,7 @@ export function TargetsCard({
   locale,
   names,
   metrics = TARGET_CHOICES.metrics,
+  effortMetrics,
   changes,
 }: {
   slug: string;
@@ -52,6 +53,8 @@ export function TargetsCard({
   names?: MetricNames | undefined;
   /** The metrics a new target can pick (`targetMetricChoices`). */
   metrics?: Option[];
+  /** The metrics a new target on efforts can pick (`effortMetricChoices`). */
+  effortMetrics?: Option[];
   /** Each target's change log in words, oldest first (ADR 0042): who changed what it reads. */
   changes?: ReadonlyMap<string, { text: string; at: string; when: string }[]>;
 }) {
@@ -73,7 +76,7 @@ export function TargetsCard({
                   <span id={titleId} className="mr-1 text-sm font-medium">
                     {said}
                   </span>
-                  {isBlendTarget(t.metricKey) ? <Badge>Blend</Badge> : null}
+                  {isBlendTarget(t.metricKey, progress?.get(t.id)) ? <Badge>Blend</Badge> : null}
                   {t.visibility === "internal" ? <Badge>Internal</Badge> : <Badge>Shared</Badge>}
                   {t.isPrimary ? <Badge>Primary</Badge> : null}
                   {t.reads === "efforts" ? <Badge>Its efforts only</Badge> : null}
@@ -176,7 +179,7 @@ export function TargetsCard({
               brandId={brandId}
               owner={owner}
               today={today}
-              choices={{ ...TARGET_CHOICES, metrics }}
+              choices={{ ...TARGET_CHOICES, metrics, ...(effortMetrics ? { effortMetrics } : {}) }}
             />
           </div>
         </details>

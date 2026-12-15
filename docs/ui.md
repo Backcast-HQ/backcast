@@ -521,6 +521,20 @@ module and the monthly report's Targets card (`RunningTargetsList`) read the sam
 out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
 ready-made blend stands for, so another spec accepting an offer never moves it.
 
+**Targets on efforts** (ADR 0042, items 60 to 64). In the form, **Counts** comes before
+**Metric**: picking **Only this engagement's efforts** swaps the list for `effortMetricChoices`
+(`lib/target-progress.ts`; the select is remounted so a pick only the other list had isn't kept)
+and puts `EFFORT_METRICS_NOTE` (`lib/effort-note.ts`) under it as the select's description: only
+what the campaigns, sends and flows report, never a store-wide number. With sourced metrics on,
+the list is each such metric per source, then **Across the efforts' platforms, with each one's
+part** (`EFFORTS_GROUP`): the bare keys, which for efforts mean their own blend. With them off,
+the catalog's such metrics. `effortKeyAllowed` (`lib/targets.ts`) checks it again on the server.
+A target on efforts across several platforms carries the **Blend** badge (`isBlendTarget` with its
+progress) and "Parts: …", one per platform; one on a store-wide metric says why in words.
+`e2e/effort-targets.spec.ts` puts in an engagement per project and moves two demo efforts (a
+Google Ads and a Meta Ads campaign's, a different pair per project) into it, then puts them back:
+`docs/screenshots/targets-efforts-*` and `targets-efforts-form-*`.
+
 **The move to sources** (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. A module the
 migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
 per offer, in the card (a scorecard with one is drawn as a card): "This was Google Ads and Meta Ads
