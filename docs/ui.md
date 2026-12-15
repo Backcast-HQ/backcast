@@ -511,6 +511,19 @@ module and the monthly report's Targets card (`RunningTargetsList`) read the sam
 out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
 ready-made blend stands for, so another spec accepting an offer never moves it.
 
+**The move to sources** (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. A module the
+migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
+per offer, in the card (a scorecard with one is drawn as a card): "This was Google Ads and Meta Ads
+spend added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page
+to keep the total." (`offeredBlendText`; a rate says it divided one source by another). Readers of
+a published version see it too. An offer the migration made ends with "Before metrics by source,
+Backcast showed spend as **$43,967** for Nov 1 – 30, 2026, made from these parts." on the Fields
+page and the Overview. History names Backcast's entries "Metrics by source: version 2 published",
+"… by Backcast", and a target's **History** lists its change log after its values, each with its
+day ("Backcast set it on the one source it read: Revenue · Shopify."). `e2e/source-migration.spec.ts`
+puts in a report, published by Backcast, and an offer per project (keyed `e2emig_<project>_…`):
+`docs/screenshots/source-migration-{report,offer}-*`.
+
 Accepting a ready-made offer (`acceptOffer`) points the brand's targets on the total it stands for
 at the new blend while that total adds several sources (`pointTargetsAtAcceptedBlend` in
 `lib/blend-targets.ts`): engagement targets reading the whole brand, on whole-store net sales.

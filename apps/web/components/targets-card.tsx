@@ -35,6 +35,7 @@ export function TargetsCard({
   locale,
   names,
   metrics = TARGET_CHOICES.metrics,
+  changes,
 }: {
   slug: string;
   brandId: string;
@@ -51,6 +52,8 @@ export function TargetsCard({
   names?: MetricNames | undefined;
   /** The metrics a new target can pick (`targetMetricChoices`). */
   metrics?: Option[];
+  /** Each target's change log in words, oldest first (ADR 0042): who changed what it reads. */
+  changes?: ReadonlyMap<string, { text: string; at: string; when: string }[]>;
 }) {
   const fields = { slug, brandId };
   return (
@@ -91,6 +94,11 @@ export function TargetsCard({
                       <li key={v.validFrom}>
                         {targetValue(t.metricKey, v.value, currency, locale, names)}:{" "}
                         {formatSpan(v.validFrom, v.validTo ? addDays(v.validTo, -1) : null, locale)}
+                      </li>
+                    ))}
+                    {(changes?.get(t.id) ?? []).map((c) => (
+                      <li key={`${c.at} ${c.text}`}>
+                        <time dateTime={c.at}>{c.when}</time>: {c.text}
                       </li>
                     ))}
                   </ol>

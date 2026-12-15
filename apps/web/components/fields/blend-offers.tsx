@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, cn, formatValue, useToast } from "@backcast
 import { useState, useTransition } from "react";
 import type { BlendActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
 import { DIRECTION_LABELS, formulaText, type OfferView } from "../../lib/blends.ts";
+import { inSentence } from "../../lib/labels.ts";
 
 const SIDE_HEADINGS = { parts: null, numerator: "Numerator", denominator: "Denominator" } as const;
 
@@ -216,6 +217,17 @@ function Offer({
           ))}
         </table>
       </div>
+      {offer.previous ? (
+        // The old total beside the offer (ADR 0042, Migration), so the team sees the parts match.
+        <p className="text-sm text-text-2">
+          Before metrics by source, Backcast showed {inSentence(offer.previous.label)} as{" "}
+          <span className="font-semibold text-text tabular">
+            {formatValue(offer.previous.value, { unit: offer.previous.unit, currency, locale }) ??
+              "no data"}
+          </span>{" "}
+          for {offer.previous.days}, made from these parts.
+        </p>
+      ) : null}
     </li>
   );
 }

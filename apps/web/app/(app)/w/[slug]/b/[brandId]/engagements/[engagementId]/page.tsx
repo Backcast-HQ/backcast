@@ -1,4 +1,4 @@
-import { getBrand } from "@backcast/db";
+import { getBrand, listTargetChanges } from "@backcast/db";
 import {
   listEfforts,
   listEngagements,
@@ -30,6 +30,8 @@ import {
   formatSpan,
 } from "../../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
+import { dayText } from "../../../../../../../../lib/retention.ts";
+import { targetChangeText } from "../../../../../../../../lib/targets.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -79,7 +81,35 @@ export default async function EngagementPage({
       targets.map((t) => t.metricKey),
     );
     const metrics = await targetMetricChoices(tx, brandId);
-    return { brand, role, engagement, efforts, today, targets, history, progress, names, metrics };
+    // Who changed what each target reads (ADR 0042): Backcast's move to sources, or a member.
+    const logs = await listTargetChanges(
+      tx,
+      brandId,
+      targets.map((t) => t.id),
+    );
+    const changes = new Map(
+      [...logs].map(([id, entries]) => [
+        id,
+        entries.map((e) => ({
+          text: targetChangeText(e, locale, names),
+          at: e.changedAt.toISOString(),
+          when: dayText(e.changedAt.toISOString().slice(0, 10), locale),
+        })),
+      ]),
+    );
+    return {
+      brand,
+      role,
+      engagement,
+      efforts,
+      today,
+      targets,
+      history,
+      progress,
+      names,
+      metrics,
+      changes,
+    };
   });
   if (!data) notFound();
   const { brand, engagement } = data;
@@ -137,6 +167,7 @@ export default async function EngagementPage({
         currency={brand.reportingCurrency}
         names={data.names}
         metrics={data.metrics}
+        changes={data.changes}
         locale={locale}
       />
       <Card className="flex flex-col gap-3">

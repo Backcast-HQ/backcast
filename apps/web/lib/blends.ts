@@ -102,6 +102,11 @@ export interface OfferView {
   /** ISO time, and as people read it. */
   offeredAt: string;
   offeredAtText: string;
+  /**
+   * From the move to sources (ADR 0042): the metric it stands in for and that metric's value when
+   * Backcast added its sources up, over the days it was read, so the team sees the parts match.
+   */
+  previous?: { label: string; value: string | null; unit: ValueUnit; days: string };
 }
 
 /** A part's label: its option's, or the key itself for one the brand no longer offers. */

@@ -1,7 +1,12 @@
 // How targets read (ADR 0011): the rule, the period and the value in words, and the form's checks.
 // Pure, so it's tested without a database. With sourced metrics on (ADR 0042), a target names its
 // one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
-import { isBlendKey, MetricKey, sourcedMetricsEnabled } from "@backcast/core";
+import {
+  isBlendKey,
+  MetricKey,
+  sourcedMetricsEnabled,
+  type TargetChangeDetail,
+} from "@backcast/core";
 import {
   TARGET_PERIODS,
   TARGET_READS,
@@ -196,6 +201,34 @@ const sourceWords = (source: string) =>
 /** "A, B and C". */
 function listWords(items: readonly string[], locale?: string): string {
   return new Intl.ListFormat(locale ?? "en-US", { type: "conjunction" }).format(items);
+}
+
+/**
+ * One entry of a target's change log in words (ADR 0042): who changed what it reads, Backcast
+ * itself when the move to sources did, or a member when they accepted a blend.
+ */
+export function targetChangeText(
+  change: {
+    detail: TargetChangeDetail;
+    byBackcast: boolean;
+    changedBy: string | null;
+  },
+  locale?: string,
+  names?: MetricNames,
+): string {
+  const who = change.byBackcast ? "Backcast" : (change.changedBy ?? "A removed member");
+  const label = (key: string) => metricInfo(key, undefined, names).label;
+  const { detail } = change;
+  switch (detail.action) {
+    case "source":
+      return `${who} set it on the one source it read: ${label(detail.to)}.`;
+    case "blend":
+      return `${who} pointed it at the blend ${label(detail.to)}.`;
+    case "waiting":
+      return `${who} found it added ${listWords([...new Set(detail.sources.map(sourceWords))], locale)} together, so it waits for your team to accept a blend or set it on one source.`;
+    case "effort":
+      return `${who} found its effort's campaigns on ${listWords(detail.sources.map(sourceWords), locale)}: the effort is your team's own blend of them.`;
+  }
 }
 
 /**

@@ -689,3 +689,13 @@ Step 9 (the migration job and the switch) settled these:
     target keeps its bare key, which for an effort means "this effort's campaigns, by source". They
     stay unmeasured (`efforts`) as before ADR 0042 (item 31): reading effort links in the semantic
     layer is its own change, not this migration's, so the effort's blend has no parts to show yet.
+51. **The notice and the old value.** A module with `offered_blends` shows the Migration
+    section's notice under its numbers, for every reader, published versions included: "This was
+    Google Ads and Meta Ads spend added together. Backcast doesn't add sources on its own. Accept
+    the blend on the Fields page to keep the total." It names the Fields page rather than putting
+    Accept and Decline on the module, so a report has no actions only owners and admins may take,
+    and a share link's reader sees the same words. A rate's notice says it divided one source by
+    another. The offer's card on the Fields page and the Overview gives the old value with its days
+    ("Before metrics by source, Backcast showed spend as $43,967 for Nov 1 – 30, 2026, made from
+    these parts"). History calls Backcast's entries "Metrics by source: …" and "by Backcast", and a
+    target's History lists its change log after its values.
