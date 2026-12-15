@@ -113,7 +113,9 @@ export {
   customMetricsEnabled,
   LOOKUP_TABLES_SETTING,
   lookupTablesEnabled,
+  SOURCE_FIELDS_SETTING,
   SOURCED_METRICS_SETTING,
+  sourceFieldsEnabled,
   sourcedMetricsEnabled,
 } from "./flags.ts";
 export {

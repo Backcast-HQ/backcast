@@ -653,6 +653,24 @@ Stack A, step 2 (storage) settled these:
 15. **Where the config key lives.** `PICKS_CONFIG_KEY` is in `@backcast/core` as well as the SDK,
     so `@backcast/db` needn't depend on the SDK; a worker test holds them equal.
 
+Stack A, the worker's picked sync (between steps 2 and 3) settled these:
+
+16. **The flag** is `BACKCAST_SOURCE_FIELDS` (`sourceFieldsEnabled` in `packages/core/src/flags.ts`),
+    set to `on` on the worker. With it off, no picks are read; nothing picks fields yet anyway.
+17. **When picks are read.** Each sync reads the connection's picks after its standard streams,
+    through the login that served them, so the standard streams never wait on picks. A run whose
+    logins are all spent, or whose account quota ran out, leaves picks for the next run; a
+    requested backfill range reads standard streams only. Picks don't try the connection's other
+    logins on a failure of the login: the next run does.
+18. **Raw and wh together.** Picked rows land in `raw.records` (stream `picked_fields`, the pick's
+    key as the row's group, so one pick's rows are replaced alone) and in `wh.picked_daily` in one
+    transaction (`pickedDestination` in `@backcast/warehouse`), instead of raw first and a mapping
+    after: the long rows need no mapping. Raw's retention applies to raw only. The restatement
+    guard counts `wh` rows, which raw's retention never trims.
+19. **Statuses from the sync.** A pick is marked live once its own state reaches its family's
+    backfill start, and missing when the read reports its field gone (`recordPickCatalog`); the
+    daily catalog job (step 6) brings it back.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
