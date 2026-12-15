@@ -484,7 +484,10 @@ filtered metric and a two-source blend per project, keyed `e2emetrics_<project>_
 **Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
 each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
 `e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:
-`docs/screenshots/custom-metrics-report-*`.
+`docs/screenshots/custom-metrics-report-*`. A target on one is offered under the same group,
+named "… from Google Ads" (`customMetricInfo` in `lib/target-progress.ts`), and paced only when
+its steps add up over days (`isCumulative`); `e2e/custom-metric-targets.spec.ts` reads one on an
+engagement: `docs/screenshots/custom-metrics-target-*`.
 
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
 sourced keys (`spend@meta-ads`) and blend keys (`blend.<key>`), all of them or none, as one query

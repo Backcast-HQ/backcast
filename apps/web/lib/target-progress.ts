@@ -9,10 +9,21 @@
 // A target on an effort, or on an engagement's efforts, reads only their linked campaigns, sends
 // and flows (ADR 0042, items 60 to 64): one source as it is, and a bare key as the efforts' own,
 // with each platform's part beside the total.
-import { BLEND_KEY_PREFIX, isBlendKey, sourcedMetricsEnabled } from "@backcast/core";
+import {
+  BLEND_KEY_PREFIX,
+  isBlendKey,
+  isCustomMetricQueryKey,
+  sourcedMetricsEnabled,
+  type MetricNode,
+} from "@backcast/core";
 import { blendParts } from "@backcast/core/blends";
 import type { BlendDefinition } from "@backcast/core";
-import { listBlends, type ScopedTx } from "@backcast/db";
+import {
+  listBlends,
+  listCustomMetrics,
+  type CustomMetricRecord,
+  type ScopedTx,
+} from "@backcast/db";
 import {
   addDays,
   assessTarget,
@@ -98,10 +109,56 @@ export type ProgressView =
  * Whether a metric adds up over days, so its targets are paced: a sourced key as its catalog
  * metric does, and a blend when it's a sum of parts that each do (a ratio never does).
  */
-export function isCumulative(metricKey: string, blend?: BlendDefinition): boolean {
-  if (blend) return blend.kind === "sum" && blend.parts.every((p) => isCumulative(p));
+export function isCumulative(
+  metricKey: string,
+  blend?: BlendDefinition,
+  custom?: ReadonlyMap<string, MetricNode>,
+): boolean {
+  if (blend) {
+    if (blend.kind === "calculated") return stepsCumulative(blend.definition, custom);
+    return blend.kind === "sum" && blend.parts.every((p) => isCumulative(p));
+  }
+  if (isCustomMetricQueryKey(metricKey)) {
+    const steps = custom?.get(metricKey);
+    return steps !== undefined && stepsCumulative(steps, custom);
+  }
   const m = getMetric(parseSourcedKey(metricKey)?.metric ?? metricKey);
   return m !== undefined && !isRate(m) && m.aggregation === "sum" && m.additive;
+}
+
+/**
+ * Whether a custom metric's steps add up over days (ADR 0044): a filter of a metric that does, a
+ * sum or difference of two that do, and one that does times or divided by a number. A product or
+ * quotient of two metrics is a rate, never paced. A blend or custom metric it reads counts by its
+ * own steps; one it can't see (`custom` without it) isn't paced.
+ */
+function stepsCumulative(
+  node: MetricNode,
+  custom: ReadonlyMap<string, MetricNode> | undefined,
+  seen: ReadonlySet<string> = new Set(),
+): boolean {
+  switch (node.kind) {
+    case "number":
+      return false;
+    case "filtered":
+      return stepsCumulative(node.of, custom, seen);
+    case "calculated": {
+      const [l, r] = [node.left, node.right];
+      if (node.op === "add" || node.op === "subtract") {
+        return stepsCumulative(l, custom, seen) && stepsCumulative(r, custom, seen);
+      }
+      if (r.kind === "number") return stepsCumulative(l, custom, seen);
+      if (l.kind === "number" && node.op === "multiply") return stepsCumulative(r, custom, seen);
+      return false;
+    }
+    case "metric": {
+      if (seen.has(node.key)) return false;
+      const own = custom?.get(node.key);
+      if (own) return stepsCumulative(own, custom, new Set([...seen, node.key]));
+      if (isBlendKey(node.key) || isCustomMetricQueryKey(node.key)) return false;
+      return isCumulative(node.key);
+    }
+  }
 }
 
 /**
@@ -117,6 +174,12 @@ export async function loadTargetNames(
 ): Promise<Map<string, MetricInfo>> {
   const out = new Map<string, MetricInfo>();
   const all = new Set(keys);
+  // A team's custom metrics (ADR 0044), archived ones too: by label, with their one source.
+  if (keys.some(isCustomMetricQueryKey)) {
+    for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
+      out.set(m.queryKey, customMetricInfo(m));
+    }
+  }
   if (keys.some(isBlendKey)) {
     for (const b of await listBlends(tx, brandId, { archived: true })) {
       const key = `${BLEND_KEY_PREFIX}${b.key}`;
@@ -152,6 +215,19 @@ export async function loadTargetNames(
     });
   }
   return out;
+}
+
+/** A custom metric's name, unit and direction, with its source, as reports name it. */
+function customMetricInfo(m: CustomMetricRecord): MetricInfo {
+  const source = metricInfo(`spend@${m.source}`).source ?? m.source;
+  return {
+    key: m.queryKey,
+    label: `${m.label} · ${source}`,
+    name: m.label,
+    source,
+    unit: m.unit,
+    direction: m.direction,
+  };
 }
 
 /** A target key's name, unit and blend mark, from `names` where the catalog can't say. */
@@ -236,6 +312,17 @@ export async function loadTargetProgress(
       blends.set(`${BLEND_KEY_PREFIX}${b.key}`, b.definition);
     }
   }
+  // The brand's custom metrics' steps (ADR 0044), archived ones too, which still answer: what
+  // decides whether a target on one, or a blend that reads one, is paced.
+  const custom = new Map<string, MetricNode>();
+  if (targets.some((t) => isCustomMetricQueryKey(t.metricKey) || blends.size > 0)) {
+    for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
+      custom.set(m.queryKey, m.definition);
+    }
+    for (const [key, def] of blends) {
+      if (def.kind === "calculated") custom.set(key, def.definition);
+    }
+  }
   const out = new Map<string, ProgressView>();
   // The efforts an engagement reads when it reads only its efforts: its active ones.
   const engagementEfforts = new Map<string, string[]>();
@@ -300,12 +387,14 @@ export async function loadTargetProgress(
     }
     const known = isBlendKey(key)
       ? blend !== undefined
-      : getMetric(parseSourcedKey(key)?.metric ?? key) !== undefined;
+      : isCustomMetricQueryKey(key)
+        ? custom.has(key)
+        : getMetric(parseSourcedKey(key)?.metric ?? key) !== undefined;
     if (!known) {
       out.set(t.id, { kind: "unmeasured", reason: "unanswerable" });
       continue;
     }
-    const cumulative = isCumulative(key, blend);
+    const cumulative = isCumulative(key, blend, custom);
     // The last day that may count: yesterday, or the day asked about if that's earlier.
     const yesterday = asOf ?? addDays(today, -1);
     let actual: string | null = null;
