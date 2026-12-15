@@ -23,6 +23,7 @@ import {
 } from "@backcast/reporting";
 import { Alert, Button, Field, Input, Select, type ValueUnit } from "@backcast/ui";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { funnelCrossings } from "../../lib/funnel-sources.ts";
 import { inSentence } from "../../lib/labels.ts";
 import { HEIGHT_LABELS, WIDTH_LABELS } from "./module-layout.ts";
 import { Check } from "./editor-controls.tsx";
@@ -145,7 +146,9 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
       <ChartSettings draft={draft} set={set} id={id} dims={dimensions} />
     ),
     After: ({ draft, set, id, metrics }) =>
-      draft.chart === "combo" ? (
+      draft.chart === "funnel" ? (
+        <FunnelSources draft={draft} metrics={metrics} />
+      ) : draft.chart === "combo" ? (
         <fieldset className="flex flex-col gap-1" aria-describedby={`${id}-lines-help`}>
           <legend className="mb-1.5 text-[13px] font-medium">Drawn as lines</legend>
           <p id={`${id}-lines-help`} className="text-[13px] text-text-2">
@@ -238,6 +241,32 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
 };
 
 /** Under each key number, or a scorecard's one number: its trend and its target. */
+/**
+ * A funnel's steps from different sources (ADR 0042): there's no share between them, since Backcast
+ * never divides one source by another, and only a team's blend combines them.
+ */
+function FunnelSources({ draft, metrics }: Pick<TypeSettingsProps, "draft" | "metrics">) {
+  const crossings = funnelCrossings((draft.metrics as string[] | undefined) ?? []);
+  if (crossings.length === 0) return null;
+  const label = (key: string) => metrics.find((m) => m.key === key)?.label ?? key;
+  return (
+    <Alert tone="info">
+      <p>
+        No share between{" "}
+        {crossings.map((c, i) => (
+          <span key={`${c.from} ${c.to}`}>
+            {i > 0 ? (i === crossings.length - 1 ? " or " : ", ") : null}
+            {label(c.from)} and {label(c.to)}
+          </span>
+        ))}
+        : they&apos;re from different sources, and Backcast never divides one source by another.
+        Both steps still show. For a rate across sources, build a ratio blend on the Fields page and
+        add it as a metric of its own.
+      </p>
+    </Alert>
+  );
+}
+
 function UnderTheNumbers({ draft, set, id }: TypeSettingsProps) {
   return (
     <fieldset className="flex flex-col gap-2">
@@ -688,7 +717,7 @@ function ChartSettings({
             label="Chart"
             help={
               draft.chart === "funnel"
-                ? "Each metric is a step, in the order added, with the share of the step before. Put the widest first, like Impressions, then Clicks, then Orders."
+                ? "Each metric is a step, in the order added, with the share of the step before when both are from the same source. Put the widest first, like Impressions, then Clicks, then Orders."
                 : draft.chart === "combo"
                   ? "Two to four metrics, as bars and lines on one chart. Metrics in one unit share an axis; a second unit gets the right axis, and a chart has two at most."
                   : undefined

@@ -725,8 +725,37 @@ Step 9 (the migration job and the switch) settled these:
     one is refused (`PROMPT_VERSION` `2026-12-4`). `list_metrics` without `brand_id` adds a `note`:
     every key names its source, and sources are a brand's. `metrics[].sources`, each target's
     `label` and the Sources rules are always there.
-57. **Gaps found at the switch, left open.** A funnel chart shows each step as a share of the step
-    before, so steps from two sources (Google Ads clicks, then Shopify orders) divide one source by
-    another in the browser; the builder doesn't stop that yet. Saved report templates and older
-    history entries can still hold bare keys, which are refused when a template is used or a
-    version restored; they'd want the same rewrite on use.
+57. **Gaps found at the switch, closed before it.** A funnel chart showed each step as a share of
+    the step before, so steps from two sources (Google Ads clicks, then Shopify orders) divided one
+    source by another in the browser. Saved report templates and older history entries could still
+    hold bare keys, which would be refused when a template was used or a version restored. Both are
+    closed on main ahead of the switch: items 58 and 59.
+
+Closing the gaps the switch found (item 57), before it:
+
+58. **A funnel divides only within a source.** A funnel step's share of the step before is a
+    ratio, so between steps of two sources (Google Ads clicks, then Shopify orders) it divided one
+    source by another in the browser. Now a share shows only between two steps of the same source
+    (`stepsCrossSources`: a sourced key's source, a sheet's or file's connection; a blend is never
+    divided by anything, as it never was). Between two sources the funnel shows both steps, each
+    labeled with its source, and says "No share between sources (Google Ads, then Shopify)"
+    instead of a percentage; the builder names each such pair under the metrics and points at a
+    ratio blend on the Fields page for a rate across them. This was chosen over refusing a funnel
+    whose steps cross sources: each step is one source's number, and showing sources side by side is
+    what the ADR does everywhere (the migration's parts, item 40's comparisons); only the division
+    combined them, and only a team's ratio blend may. Refusing would also break funnels already
+    saved. The bars still compare each step with the widest of its unit, a comparison and not a
+    value. With bare keys refused (item 53), every step names its source or is a blend.
+59. **Bare keys brought back are moved on use.** Workspace templates (saved or a host's) and older
+    history entries can still name bare keys. Using one moves the report at once by the job's own
+    rewrite and offers (`moveReportToSources`), recorded as Backcast's after the member's change: a
+    report made from such a template, a version restored, a host template's new version taken.
+    Only the draft moves (`rewriteReport`'s `draftOnly`): those changes touch only the draft, so
+    the published version readers see changes when someone publishes, unlike the job's (item 45).
+    **Add tab** adds a page template, and the builder previews a host's new version, as each would
+    read for the brand (`sourcedDefinitions`); that's a page view, so it makes no offer (item 12),
+    and notes only one already open, and what the member then saves is their own change. Stored
+    templates aren't migrated: a template is the workspace's and serves every brand, while what a
+    bare key reads is each brand's, so no one rewrite fits them all. A template saved after the move
+    names the sources of the brand it was saved from; another brand without those sources reads
+    them as no data with `unbound_metric`, as for any sourced key.

@@ -97,7 +97,10 @@ report has one or more tabs of modules:
   map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (**Chart**: **Funnel (steps)**) takes two to four
   metrics as steps, in the order added, and shows each step's total for the days with its share of
   the step before, like clicks as a share of impressions. A share is only shown between two counts,
-  so there's none from spend to clicks. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
+  so there's none from spend to clicks. A share is also only shown between two
+  steps from the same source: Google Ads clicks, then Shopify orders, shows both steps with "No
+  share between sources" between them, since Backcast never divides one source by another. For a
+  rate across sources, build a ratio blend on the Fields page and add it as a metric of its own. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
   time on one chart, some as bars and some as lines (**Drawn as lines**; the last metric when you
   tick none), like spend as bars with ROAS as a line. Metrics in one unit share an axis, a second
   unit gets the right axis, and a chart has two axes at most, so the builder won't save a combo of
@@ -382,6 +385,14 @@ once, in the background, as it starts. Each change is in the report's **History*
   nothing goes.
 
 A draft with changes not yet published keeps them: they're moved too, and stay unpublished.
+
+Templates saved before metrics by source, and older versions in a report's History, still name
+metrics without their sources. They're moved the same way when you use them: a report made from
+such a template, an older version you restore, or a template's new version you take is moved to
+the brand's sources straight away, with the same offers, and **History** shows the move as made by
+Backcast after your own change. **Add tab** shows a page template as it would read for the brand.
+Saved templates themselves stay as they were, since one template serves every brand in the
+workspace and each brand has its own sources.
 
 ### Download a module as CSV
 

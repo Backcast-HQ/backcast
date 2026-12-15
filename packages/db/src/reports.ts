@@ -623,6 +623,11 @@ export interface ReportRewrite {
   by: string | null;
   /** The definition rewritten, or null when the rule changes nothing in it. */
   rewrite: (definition: unknown) => unknown;
+  /**
+   * Only the draft (and the lock): the published version readers see stays as it is, for a change
+   * that touched only the draft, such as a restore (ADR 0042, Amended at build item 59).
+   */
+  draftOnly?: boolean;
 }
 
 /**
@@ -653,7 +658,7 @@ export async function rewriteReport(
     return next === null || canonical(next) === canonical(definition) ? null : check(next);
   };
   const draft = redo(row.definition);
-  const publishedNext = published ? redo(published.definition) : null;
+  const publishedNext = published && !change.draftOnly ? redo(published.definition) : null;
   const locked = row.lockedDefinition === null ? null : redo(row.lockedDefinition);
   if (!draft && !publishedNext && !locked) return { draft: false, published: false };
   const who = { userId: change.by, byBackcast: change.by === null };

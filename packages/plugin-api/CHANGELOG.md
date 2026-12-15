@@ -1,5 +1,23 @@
 # @backcast/plugin-api
 
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [f08cc25]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/auth@0.15.0
+  - @backcast/branding@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes
