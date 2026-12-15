@@ -647,6 +647,17 @@ credentials or its identity key (a Choozle one is an email). Screens:
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
+Every page of the flow has `ConnectHeader` (`components/connect-header.tsx`): "Step N of 3" after
+the brand's connections link, and **Cancel** back to Connections; the page's `<title>` carries the
+step too (`connectStepTitle` in `lib/connect-steps.ts`), so Next's route announcer reads it on
+arriving. The steps are the platform list, `?provider=` or **Connect Google**, then the account
+picker (or the sheet and file wizard). Where signing in is offered, `CredentialsForm` (`collapsed`)
+puts the paste form and its help in a `details` "Paste credentials instead", closed until opened
+or until a try fails; with no way to sign in it's shown open, with no disclosure. Platform rows show
+`PlatformTile` (`lib/platform-tiles.ts`): its initials, except where they'd clash, as "Ads",
+"GA4", "GSC", "Sh" (Sheets), "Shop" and "G" (several Google products); four characters drop a size
+to fit. The account lists grow with the page on a phone and only scroll inside a box of their own
+from `sm` up. Screens: `docs/screenshots/connect-platforms-*`, `oauth-google-*`, `connect-pick-*`.
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
 from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,

@@ -5,7 +5,7 @@ import {
   makeDemoAdmin,
   unlinkFakeMetaConnection,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
+import { expectAccessible, openPaste, screenshot, toast, useTheme } from "./support.ts";
 
 // Picking the accounts a login reaches, against the fake Graph API in e2e/fake-meta.mjs: its
 // tokens list invented ad accounts, and nothing reaches Meta. Each project ticks its own accounts,
@@ -38,6 +38,7 @@ const picks = (project: string) => PICKS[project === "phone" ? "phone" : "deskto
 /** Pastes one of the fake tokens and lands on the account picker. */
 async function addFakeLogin(page: Page, token = "e2e-fake-meta-token"): Promise<void> {
   await page.goto(`${CONNECTIONS}/new?provider=meta-ads`);
+  await openPaste(page);
   await page.getByLabel("Access token").fill(token);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(
@@ -60,6 +61,12 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await addFakeLogin(page);
     await expect(page.getByRole("checkbox")).toHaveCount(8);
+    // On a phone the list grows with the page, with no scroll box inside the scrolling page; wider,
+    // a long list keeps a height of its own.
+    await expect(page.locator("#account-list")).toHaveCSS(
+      "overflow-y",
+      info.project.name === "phone" ? "visible" : "auto",
+    );
     await page.getByLabel("Search accounts").fill(picks(info.project.name).search);
     await expect(page.getByRole("checkbox")).toHaveCount(2);
     await page.getByRole("button", { name: "Tick these" }).click();
@@ -244,6 +251,7 @@ test("a saved login is offered before signing in again", async ({ page }, info) 
   );
   // Signing in or pasting stays available below.
   await expect(page.getByRole("heading", { level: 2, name: "Or add another login" })).toBeVisible();
+  await openPaste(page);
   await expect(page.getByLabel("Access token")).toBeVisible();
   await expectAccessible(page);
   await screenshot(page, info, "connect-saved-login");

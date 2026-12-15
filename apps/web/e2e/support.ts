@@ -97,6 +97,18 @@ export async function clickUntilShown(button: Locator, shown: Locator): Promise<
 }
 
 /**
+ * Opens "Paste credentials instead" on a platform's connect page, where signing in is offered (by
+ * a workspace app, or the server's Google client) and the paste form starts closed. Without sign-in
+ * the form is open already and there's nothing to click. Other specs add apps while this one runs,
+ * so a spec that only pastes can't know which it gets.
+ */
+export async function openPaste(page: Page): Promise<void> {
+  const toggle = page.getByText("Paste credentials instead", { exact: true });
+  if ((await toggle.count()) === 0) return;
+  await clickUntilShown(toggle, page.getByRole("button", { name: "Check and continue" }));
+}
+
+/**
  * Opens the phone menu. The button needs JavaScript, and a click that lands before the page has
  * hydrated does nothing (likely on a cold `next dev`), so it clicks again until the menu shows.
  */
