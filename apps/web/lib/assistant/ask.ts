@@ -15,7 +15,7 @@ import {
   type TurnLimits,
   type TurnResult,
 } from "@backcast/ai";
-import type { Secret } from "@backcast/core";
+import { sourcedMetricsEnabled, type Secret } from "@backcast/core";
 import {
   appendMessages,
   conversationTitle,
@@ -53,6 +53,8 @@ export interface AskDeps {
   model?: (settings: ModelSettings, key: Secret | null) => LanguageModel;
   fetch?: FetchFunction;
   limits?: Partial<TurnLimits>;
+  /** Whether metrics by source are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
+  sourced?: boolean;
 }
 
 export interface AskInput {
@@ -211,9 +213,11 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
   // In the core every member reads internal and shared targets; a brand-scoped role (PRO) would
   // narrow this through the same rule the brand's pages use (ADR 0011).
   const reader = { workspaceId, brandId: brand.id, targets: "internal" as const };
+  const sourced = deps.sourced ?? sourcedMetricsEnabled();
   const tools = assistantTools(
     {
       db: deps.db,
+      sourced,
       ...(deps.now ? { now: deps.now } : {}),
       ...(deps.report ? { report: deps.report } : {}),
     },
@@ -230,6 +234,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
       },
       todayIn(brand.reportingTimeZone, now),
       page,
+      { sourced },
     ),
     history: (history?.messages ?? []).map((m) => ({ role: m.role, content: m.content })),
     question,

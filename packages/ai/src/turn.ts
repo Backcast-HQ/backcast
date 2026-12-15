@@ -206,7 +206,7 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
   }
   if (!finished) return { outcome: "stopped", text, toolCalls: calls, check: null, usage };
 
-  let check: { checked: number; flagged: { text: string; start: number; end: number }[] };
+  let check: CheckResult;
   let fresh: { results: unknown[]; stale: boolean };
   try {
     fresh = await rerun(req.tools, data);
