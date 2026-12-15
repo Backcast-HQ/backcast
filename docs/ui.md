@@ -390,13 +390,24 @@ problems marked by `entryProblems`, and **Paste or import a list** (`previewImpo
 header skipped, merge or replace, a preview before it touches the draft; 2 MB at most).
 **Download CSV** (`entriesCsv`) guards a cell a spreadsheet would run. The actions
 (`lookup-actions.ts`) check the flag, the role and the brand in the transaction; an operate-as
-session may make and edit, not delete. **Values without a name** (`lookup-unnamed.tsx`) is a `<details>` that, when opened, runs the
+session may make and edit, not delete. The card's change log has **Undo** on each change `stateBefore` (`lib/lookups.ts`) can reverse
+(an edit or import, with it and every later change listed in full); `undoLookupChange` saves the
+lookup as it was before it. **Copy to another source** reuses the New lookup dialog (`copyOf`),
+offering the other sources and keeping the dimension where they have it (`copyLookup`). **Save as
+template** (`shareLookup`) copies it to the workspace (null `brand_id`); a brand's inherited
+workspace lookup shows read-only with **Change for this brand** (`overrideLookupTemplate`), and
+an override has **Reset to the workspace's** (`resetLookupToTemplate`, `resetLookup` in
+`@backcast/db`) in place of Delete. The field editor's context gets each lookup compiled
+(`compileLookup`), labeled "(lookup · source)", so a rule reads it and the preview evaluates it
+as queries do.
+
+**Values without a name** (`lookup-unnamed.tsx`) is a `<details>` that, when opened, runs the
 `unnamedLookupValues` action (a read, so an operate-as session may run it): `unnamedValues` in
 `@backcast/semantic` over the last 90 complete days, a table of value, measure and days seen, the
 share unnamed above it, and a name box per value (beside it from `sm`, under it on a phone) that
 adds the value to the draft. **Download unnamed** (`unnamedCsv`) leaves the names blank.
 `e2e/lookups.spec.ts` makes one per project and theme:
-`docs/screenshots/lookups-{new,card,unnamed}-*`.
+`docs/screenshots/lookups-{new,card,unnamed,log,template}-*`.
 
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived

@@ -423,3 +423,22 @@ export async function deleteLookup(tx: ScopedTx, id: string): Promise<boolean> {
   await tx.delete(lookupTables).where(eq(lookupTables.id, id));
   return true;
 }
+
+/**
+ * Resets a brand's lookup to the workspace template of the same key (ADR 0043, Decision 6): the
+ * brand's own lookup, its entries and its change log go, and the template applies again. A field
+ * reading the key keeps reading it, now the template's. False when the lookup isn't a brand's or
+ * no template has its key.
+ */
+export async function resetLookup(tx: ScopedTx, id: string): Promise<boolean> {
+  const lookup = await getLookup(tx, id);
+  if (!lookup || lookup.brandId === null) return false;
+  const [template] = await tx
+    .select({ id: lookupTables.id })
+    .from(lookupTables)
+    .where(and(isNull(lookupTables.brandId), eq(lookupTables.key, lookup.key)))
+    .limit(1);
+  if (!template) return false;
+  await tx.delete(lookupTables).where(eq(lookupTables.id, id));
+  return true;
+}

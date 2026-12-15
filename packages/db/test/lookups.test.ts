@@ -20,6 +20,7 @@ import {
   LookupError,
   lookupEntries,
   memberships,
+  resetLookup,
   setLookupArchived,
   updateLookup,
   users,
@@ -304,6 +305,14 @@ describe.runIf(adminUrl)("lookup tables", () => {
     );
     const after = await inA((tx) => listBrandLookups(tx, brandA));
     expect(after.find((l) => l.key === "utm_names")?.id).toBe(own);
+    // Reset: the brand's own goes and the template applies again; a template can't be reset.
+    const template = after.find((l) => l.key === "utm_names" && l.template);
+    expect(template).toBeUndefined();
+    expect(await inA((tx) => resetLookup(tx, own))).toBe(true);
+    const reset = await inA((tx) => listBrandLookups(tx, brandA));
+    const back = reset.find((l) => l.key === "utm_names");
+    expect(back?.template).toBe(true);
+    expect(await inA((tx) => resetLookup(tx, back?.id ?? ""))).toBe(false);
   });
 
   it("caps a brand at 50 lookups, archived ones included", async () => {

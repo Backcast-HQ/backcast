@@ -5,6 +5,7 @@ import { customReads } from "@backcast/core";
 import {
   listBrandConnections,
   listBrandFields,
+  listBrandLookups,
   listEntriesOf,
   listLookupChanges,
   listLookups,
@@ -13,7 +14,7 @@ import {
 } from "@backcast/db";
 import { AD_PROVIDERS, brandDimensions } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
-import { changeLines, type LookupSourceOption, type LookupView } from "./lookups.ts";
+import { changeLines, stateBefore, type LookupSourceOption, type LookupView } from "./lookups.ts";
 import { dimensionLabel } from "./report-view.ts";
 
 export interface LookupsData {
@@ -29,7 +30,14 @@ export async function loadLookups(
   brandId: string,
   opts: { formatTime: (at: Date) => string },
 ): Promise<LookupsData> {
-  const records = await listLookups(tx, brandId, { archived: true });
+  // The brand's own, and each workspace lookup it inherits: one with no own of its key, on a
+  // source the brand has in reports.
+  const sources = await lookupSources(tx, brandId);
+  const has = new Set(sources.map((s) => s.source));
+  const templateKeys = new Set((await listLookups(tx, null, { archived: true })).map((t) => t.key));
+  const records = (await listBrandLookups(tx, brandId)).filter(
+    (r) => !r.template || has.has(r.source),
+  );
   const entries = await listEntriesOf(
     tx,
     records.map((r) => r.id),
@@ -40,6 +48,7 @@ export async function loadLookups(
   const lookups: LookupView[] = [];
   for (const r of records) {
     const changes = await listLookupChanges(tx, r.id);
+    const now = { label: r.label, fallback: r.fallback, entries: entries.get(r.id) ?? [] };
     lookups.push({
       id: r.id,
       key: r.key,
@@ -64,10 +73,13 @@ export async function loadLookups(
         atText: opts.formatTime(c.changedAt),
         by: person(c.changedBy),
         lines: changeLines(c.detail),
+        undoable: !r.template && stateBefore(now, changes, c.id) !== null,
       })),
+      template: r.template,
+      overridesTemplate: !r.template && templateKeys.has(r.key),
     });
   }
-  return { lookups, sources: await lookupSources(tx, brandId) };
+  return { lookups, sources };
 }
 
 /**

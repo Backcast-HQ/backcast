@@ -531,3 +531,24 @@ Step 6 (values without a name) settled these:
     operate-as read list beside `previewDimension`.
 33. **Naming in place** adds the value to the draft with its name; the draft is saved as any
     other edit, so the change log says "edited", not "imported".
+
+Step 5's second PR (undo, copy, templates, fields reading lookups) settled these:
+
+34. **Undo reverses from now.** `stateBefore` (`apps/web/lib/lookups.ts`) takes the lookup as it
+    is and reverses the change and every later one, newest first, so "as it was before it" holds
+    even after later saves. It needs each of those changes listed in full in the log: one that
+    touched more than 1,000 entries (counts only past that), or the making of the lookup, can't be
+    undone; the card offers Undo only where it can. The undo is saved as an "edited" change.
+35. **Copy** reuses the New lookup dialog, offering only other sources and keeping the dimension
+    where the other source has it. Its key is suggested as the lookup's own with the source's
+    (`form_name_ga4`). It takes the entries and fallback, and its log starts with "made".
+36. **Templates on a brand's page.** A workspace lookup shows on a brand's page when the brand
+    has its source in reports and no lookup of its key, read-only, marked "Workspace lookup".
+    **Change for this brand** copies it into the brand (an override); **Reset to the workspace's**
+    removes the brand's copy (`resetLookup` in `@backcast/db`), even while a field reads the key,
+    since the template answers it then. Saving, overriding and resetting templates aren't an
+    operate-as session's (ADR 0030); undo and copy are, as edits of the brand's own lookups.
+    Editing a template in place still waits for a workspace-level Fields page.
+37. **Fields read lookups in the editor.** The page gives the field editor each lookup compiled
+    as queries compile it, labeled "(lookup · its source)" so a copy on another source is told
+    apart. The preview reads the lookup's dimension and evaluates it in the browser.

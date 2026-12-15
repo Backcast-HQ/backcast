@@ -136,6 +136,53 @@ describe.runIf(adminUrl)("loadLookups", () => {
       ["Added 1 entry (frm_2 → Quote)."],
       ["Made with 1 entry."],
     ]);
+    // The edit can be undone; the making can't.
+    expect(lookup?.changes.map((c) => c.undoable)).toEqual([true, false]);
+    expect(lookup).toMatchObject({ template: false, overridesTemplate: false });
+  });
+
+  it("shows a workspace lookup the brand inherits, and marks the brand's own that overrides one", async () => {
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      for (const key of ["utm_inherited", "form_name"]) {
+        await createLookup(
+          tx,
+          A,
+          null,
+          {
+            key,
+            label: key,
+            source: "ga4",
+            dimension: "web.source",
+            fallback: { kind: "raw" },
+          },
+          [],
+          user,
+        );
+      }
+      // On a source the brand doesn't have: not shown.
+      await createLookup(
+        tx,
+        A,
+        null,
+        {
+          key: "shop_utm",
+          label: "Shop UTM",
+          source: "shopify",
+          dimension: "order.utm_source",
+          fallback: { kind: "raw" },
+        },
+        [],
+        user,
+      );
+    });
+    const data = await conn.tenant.withWorkspace(A, (tx) =>
+      loadLookups(tx, brandA, { formatTime }),
+    );
+    expect(data.lookups.map((l) => [l.key, l.template, l.overridesTemplate])).toEqual([
+      ["form_name", false, true],
+      ["utm_inherited", true, false],
+    ]);
+    expect(data.lookups[1]?.changes.every((c) => !c.undoable)).toBe(true);
   });
 
   it("offers the brand's sources with the dimensions they carry, campaigns for ad platforms", async () => {

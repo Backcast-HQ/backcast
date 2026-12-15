@@ -32,7 +32,8 @@ import {
 import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
 import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 import { LookupsSection } from "../../../../../../../components/fields/lookups-section.tsx";
-import { loadLookups } from "../../../../../../../lib/lookups-data.ts";
+import { loadLookups, type LookupsData } from "../../../../../../../lib/lookups-data.ts";
+import { compileLookup, type FieldRules } from "@backcast/semantic";
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -82,8 +83,12 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const lookups = withDimensions
       ? await loadLookups(tx, brandId, { formatTime: time.format })
       : null;
-    // Each dimension a field reads on its own (ADR 0043), for the fields' previews.
-    const byKey = new Map(fields.map((f) => [f.key, f] as const));
+    // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
+    // lookups it reads too.
+    const byKey = new Map<string, FieldRules>([
+      ...fields.map((f) => [f.key, f] as const),
+      ...lookupFields(lookups).map((f) => [f.key, f] as const),
+    ]);
     const read = new Set(
       withDimensions
         ? fields.flatMap((f) => {
@@ -137,7 +142,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
   const dayOf = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   const context: EditorContext = {
-    fields: views,
+    // A rule can read a lookup like a field (ADR 0043), compiled as queries compile it.
+    fields: [...views, ...lookupFields(lookups)],
     campaigns: totals.campaigns,
     currency: totals.currency,
     locale,
@@ -285,4 +291,25 @@ function suggestionsFrom(
     out[key] = [...values].sort().slice(0, 50);
   }
   return out;
+}
+
+/**
+ * The brand's lookups as the field editor reads fields: each compiled into its rules, so a rule
+ * can read it and the preview evaluates it as queries do. An archived one still answers.
+ */
+function lookupFields(data: LookupsData | null): FieldView[] {
+  return (data?.lookups ?? []).map((l) => ({
+    ...compileLookup({
+      source: l.source,
+      dimension: l.dimension,
+      fallback: l.fallback,
+      entries: l.entries,
+    }),
+    id: l.id,
+    key: l.key,
+    label: `${l.label} (lookup · ${l.sourceName})`,
+    enabled: true,
+    source: l.template ? "template" : "brand",
+    overridesTemplate: l.overridesTemplate,
+  }));
 }

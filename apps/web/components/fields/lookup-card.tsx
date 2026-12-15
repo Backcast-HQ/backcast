@@ -5,8 +5,14 @@ import { matchKey, type LookupEntry, type LookupFallback } from "@backcast/core/
 import { useId, useRef, useState, useTransition } from "react";
 import {
   archiveLookup,
+  copyLookup,
+  overrideLookupTemplate,
   removeLookup,
+  resetLookupToTemplate,
   saveLookup,
+  shareLookup,
+  undoLookupChange,
+  type LookupActionResult,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
 import {
   csvName,
@@ -18,9 +24,11 @@ import {
   previewImport,
   REFUSAL_TEXT,
   type ImportPreview,
+  type LookupSourceOption,
   type LookupView,
 } from "../../lib/lookups.ts";
 import { FallbackPicker } from "./lookup-fallback.tsx";
+import { LookupNew } from "./lookup-new.tsx";
 import { LookupUnnamed } from "./lookup-unnamed.tsx";
 
 /** Rows shown at a time; "Show more" adds as many again. */
@@ -44,6 +52,8 @@ export function LookupCard({
   target,
   currency,
   locale,
+  sources,
+  taken,
 }: {
   lookup: LookupView;
   editable: boolean;
@@ -51,6 +61,9 @@ export function LookupCard({
   /** For the values without a name: the brand's currency and the reader's language. */
   currency: string;
   locale: string | undefined;
+  /** For Copy to another source: the sources a lookup can name, and the keys already taken. */
+  sources: readonly LookupSourceOption[];
+  taken: readonly string[];
 }) {
   const id = useId();
   const toast = useToast();
@@ -67,7 +80,9 @@ export function LookupCard({
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
-  const editing = editable && !lookup.archived;
+  // A workspace lookup the brand inherits is read here; it's changed by a copy for the brand.
+  const own = !lookup.template;
+  const editing = editable && own && !lookup.archived;
 
   const entries = rows.map(({ key, value }) => ({ key, value }));
   const changed =
@@ -131,14 +146,18 @@ export function LookupCard({
       else toast(archived ? `${lookup.label} is archived.` : `${lookup.label} is back.`);
     });
   };
-  const remove = () => {
+  /** Runs one action on the lookup, and says so in a toast when it's done. */
+  const run = (action: () => Promise<LookupActionResult>, done: string) => {
     setError(null);
     startTransition(async () => {
-      const result = await removeLookup(target.slug, target.brandId, lookup.id);
+      const result = await action().catch(() => ({ error: "That didn't work. Try again." }));
       if (result.error) setError(result.error);
-      else toast(`${lookup.label} is deleted.`);
+      else toast(done);
     });
   };
+  const { slug, brandId } = target;
+  const remove = () =>
+    run(() => removeLookup(slug, brandId, lookup.id), `${lookup.label} is deleted.`);
   const download = () => {
     const blob = new Blob([entriesCsv(lookup.entries, lookup.dimensionLabel)], {
       type: "text/csv;charset=utf-8",
@@ -165,6 +184,8 @@ export function LookupCard({
               {lookup.label}
             </h3>
             <Badge tone="info">Lookup</Badge>
+            {lookup.template ? <Badge>Workspace lookup</Badge> : null}
+            {lookup.overridesTemplate ? <Badge>Changed for this brand</Badge> : null}
             {lookup.archived ? <Badge>Archived</Badge> : null}
           </div>
           <code className="text-xs break-all text-muted">{lookup.key}</code>
@@ -183,7 +204,32 @@ export function LookupCard({
           >
             Download CSV
           </Button>
-          {editable ? (
+          {editing ? (
+            <>
+              <LookupNew
+                sources={sources}
+                taken={taken}
+                copyOf={lookup}
+                add={(draft) => copyLookup(slug, brandId, lookup.id, draft)}
+              />
+              {lookup.overridesTemplate ? null : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    run(
+                      () => shareLookup(slug, brandId, lookup.id),
+                      `${lookup.label} is now a workspace lookup for every brand with ${lookup.sourceName}.`,
+                    )
+                  }
+                >
+                  Save as template
+                </Button>
+              )}
+            </>
+          ) : null}
+          {editable && own ? (
             <Button
               variant="secondary"
               size="sm"
@@ -191,6 +237,21 @@ export function LookupCard({
               onClick={() => setArchived(!lookup.archived)}
             >
               {lookup.archived ? "Restore" : "Archive"}
+            </Button>
+          ) : null}
+          {editable && lookup.template ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={pending}
+              onClick={() =>
+                run(
+                  () => overrideLookupTemplate(slug, brandId, lookup.id),
+                  `${lookup.label} is now this brand's own to change.`,
+                )
+              }
+            >
+              Change for this brand
             </Button>
           ) : null}
         </div>
@@ -448,14 +509,60 @@ export function LookupCard({
                   {line}
                 </span>
               ))}
+              {editing && c.undoable ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="self-start"
+                  disabled={pending}
+                  aria-label={`Undo the change of ${c.atText}`}
+                  onClick={() =>
+                    run(
+                      () => undoLookupChange(slug, brandId, lookup.id, c.id),
+                      `${lookup.label} is back as it was before ${c.atText}.`,
+                    )
+                  }
+                >
+                  Undo
+                </Button>
+              ) : null}
             </li>
           ))}
         </ol>
       </details>
 
-      {editable ? (
+      {editable && own ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {lookup.readers.length > 0 ? (
+          {lookup.overridesTemplate ? (
+            confirming ? (
+              <>
+                <span className="text-sm">
+                  Reset {lookup.label} to the workspace&apos;s? This brand&apos;s entries and change
+                  log go.
+                </span>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    run(
+                      () => resetLookupToTemplate(slug, brandId, lookup.id),
+                      `${lookup.label} is the workspace's again.`,
+                    )
+                  }
+                >
+                  Reset
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
+                  Keep it
+                </Button>
+              </>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+                Reset to the workspace&apos;s
+              </Button>
+            )
+          ) : lookup.readers.length > 0 ? (
             <p className="text-xs text-muted">
               It can&apos;t be deleted while the field {lookup.readers.join(", ")} reads it; archive
               it instead.

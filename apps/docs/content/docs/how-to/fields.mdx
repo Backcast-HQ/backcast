@@ -166,6 +166,27 @@ for names a team manages by hand. A pasted list or file can be up to 2 MB.
 **Download CSV** gives the list as a file, so you can keep it in a spreadsheet and import it back.
 Anyone in the workspace can download it.
 
+### Copy to another source
+
+**Copy to another source** makes a new lookup with the same entries on another source's
+dimension, such as the same UTM source names for Shopify that you made for Google Analytics. The
+copy is separate from then on, with its own log and its own values without a name.
+
+### Use a lookup in a field
+
+A field's rule can read a lookup like any field: pick it, listed as "(lookup · its source)", as the
+condition's field. "Form name is one of Contact, Quote" then answers "Lead form". Such a field
+applies to the lookup's source only.
+
+### Share a lookup with every brand
+
+**Save as template** makes a copy of the lookup for the whole workspace. Every brand with its
+source and no lookup of its own with the same key reads it, marked **Workspace lookup**: an
+agency's standard UTM source names, once for every brand. On a brand, **Change for this brand**
+makes the brand its own copy to edit, marked **Changed for this brand**, and **Reset to the
+workspace's** goes back. Workspace lookups themselves are changed from the brand they were saved
+from and saved again for now.
+
 ### Values without a name
 
 Open **Values without a name** on a lookup's card to see what its source reported over the last
@@ -180,7 +201,9 @@ Type a name beside a value and choose **Add** to put it in the list, then **Save
 ### Change log, archive and delete
 
 Every save is in the card's **Change log**: who changed what, the entries added, renamed and
-removed. A lookup applies its names to every date, earlier ones included.
+removed. A lookup applies its names to every date, earlier ones included. **Undo** on a change
+puts the lookup back as it was just before it, as a new change, so the log keeps both. A change
+that touched more than 1,000 entries, or the making of the lookup, can't be undone that way.
 
 **Archive** keeps a lookup answering reports but leaves it out of pickers, and **Restore** brings
 it back. **Delete lookup** removes it, its entries and its change log, and is offered only while no
