@@ -13,6 +13,16 @@ later version, as soon as you can. Its GitHub release says so at the top too.
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.15.0
+
+**Security release.** This version fixes security issues; upgrade as soon as you can.
+
+- CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+**Action needed:**
+
+- if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release, with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that isn't an address or range stops the web app and the worker at startup, as does `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
 ## 0.14.0
 
 **No action needed.**
