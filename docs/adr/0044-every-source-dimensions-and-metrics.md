@@ -8,8 +8,8 @@
   (the Fields page gains the sources' own fields and custom metrics), [0015](0015-custom-data.md)
   (`custom.` keys stay sheet columns; a team's metrics get their own prefix),
   [0033](0033-everything-useful-from-ga4.md) (its per-property custom dimensions) and
-  [0042](0042-never-blend-sources.md) (a blend's parts can be a team's own metrics, and a blend can
-  be a difference). Follows [0043](0043-lookup-tables.md): picked dimensions can be named by
+  [0042](0042-never-blend-sources.md) (a blend's parts can be any metric, and a blend can be
+  calculated: a team's metric over two sources is a blend). Follows [0043](0043-lookup-tables.md): picked dimensions can be named by
   lookups and read by rules.
 - Date: 2026-12-14
 
@@ -323,42 +323,94 @@ personal data in custom fields and sites send it anyway.
 - **The catalog** gains one family entry for picked metrics, as it has one for sheet columns, not
   an entry per field. Each is still defined once, by its pick.
 
-### 9. Custom metrics: Signal's builder, per source, with blends across sources
+### 9. Custom metrics: built from any metric, shown like any metric
 
-A **custom metric** is one a team builds from any source's metrics, standard or picked. It's
-asked for as `metric.<key>@<source>` (`MetricKey` gains `metric.`, additive), stored in
-`custom_metrics` with a change log `custom_metric_changes`, archive before delete, and workspace
-templates, as blends are (ADR 0042). Owners and admins build them; the assistant can draft one (ADR
-0037). Two kinds, both within one source:
+The maintainer settled this: "Custom metrics can be built from any metric. In fact, after you
+calculate a new custom metric, that can even be used to calculate a new metric, it shows up just
+like the standard metrics from the connectors."
 
-- **Filtered:** a source's metric where conditions on that source's own dimensions hold: "event
-  count where event name is purchase", "spend where campaign name contains Brand", "orders where
-  `shopify.order.tags` is one of wholesale". Conditions use ADR 0014's operators (ignoring case),
-  on any dimension of that source: standard, picked, a custom dimension or a lookup. Evaluated per
-  row, as ADR 0043 evaluates fields.
-- **Calculated:** one metric plus, minus or divided by another, or times a constant (100 for a
-  percentage). Each side is a metric of the same source, or another custom metric of it, so
-  calculations nest. Sums are taken over the period first, then the arithmetic: a ratio of sums,
-  never an average of daily ratios. Two metrics multiplied together aren't offered: no report
-  metric needs it, and it's rarely meaningful as a sum.
+**What Backcast has today, and the gap.** Blends (ADR 0042) are a `sum` of parts or a `ratio` of
+two sums times a multiplier, and `checkBlend` (`packages/semantic/src/blends.ts`) takes only
+catalog inputs as parts: no rates, no blends, no metric built from another. Sheet columns are
+`custom.<key>@<connection>` (ADR 0015). There's no filtered metric a team builds, no difference,
+no product, and nothing nests. This decides that gap.
 
-A custom metric has a unit (count, number, amount, duration, percent), a direction, and a label
-that names its source ("Purchases · GA4"). Cycles and a depth past five are refused on save.
+**Built from any metric, to any depth.** A **custom metric**'s base can be any metric:
 
-**Signal's "add up connectors" is a blend.** Across sources, the builder's third mode makes a
-blend, never a custom metric (ADR 0042): it carries the blend mark and shows each part by source.
-What blends need that they don't have, decided here:
+- a source's standard metric (`sessions@ga4`, `spend@meta-ads`), rates included;
+- a picked metric (`field.all_conversions_value@google-ads`);
+- a sheet column (`custom.offline_leads@<connection>`);
+- a blend (`blend.total_ad_spend`);
+- another custom metric, which may itself be built from custom metrics, to any depth.
 
-- **A part can be a custom metric** (`metric.<key>@<source>`) or a picked metric, not only a
-  catalog input. That's "for GA4, event count where event name is purchase; for Meta, purchases",
-  added up, as Signal's builder does it.
-- **A `difference` kind:** a sum of parts minus a sum of parts ("Shopify revenue minus total ad
-  spend"). Ratio and sum stay as they are.
-- A part that's a rate (a calculated custom metric that divides) can't be added; a ratio blend
-  takes its parts instead, as today.
+Two ways to build one, as Signal's builder has them:
+
+- **Filtered:** a metric where conditions hold on its source's own dimensions: "event count where
+  event name is purchase", "spend where campaign name contains Brand", "orders where
+  `shopify.order.tags` is one of wholesale". Conditions use ADR 0014's operators (ignoring case) on
+  any dimension of that source: standard, picked, a custom dimension or a lookup, evaluated per row
+  as ADR 0043 evaluates fields. Filtering a metric of several sources (a blend) filters each part
+  by its own source's dimensions, and the builder asks for a condition per source, as Signal's
+  "for Meta data, …" sections do.
+- **Calculated:** one metric plus, minus, times or divided by another, or by a constant (100 for a
+  percentage). Either side can be any metric above.
+
+**Ratios are ratios of sums.** Every side is summed over the period asked, then the arithmetic is
+done, once per period and per group. Never an average of daily ratios. A rate used as a side
+(`ctr@google-ads`) contributes as its own ratio of sums over the same period, so "CTR divided by
+last year's CTR" works; a rate is never summed with anything (the builder refuses "plus" or
+"minus" between a rate and a count, with the reason). Distinct counts (users, reach) are read at
+the period asked, never summed across periods (Decision 5).
+
+**Checked on every save.** A definition that would reference itself, directly or through others,
+is refused, naming the loop. A reference to a metric that doesn't exist, is archived, or the brand
+has no source for, is refused, naming it. Units must agree where they add (counts with counts,
+amounts with amounts); the unit of a product or quotient is chosen by the team (percent, number,
+amount, duration). Depth has no limit: each save is checked over the whole tree, and a query
+computes each metric once however often it's referenced.
+
+**Archive before delete.** A metric that a report, target, saved version, custom metric or blend
+reads can't be deleted, only archived. Archived metrics leave the pickers and keep answering what
+reads them. A metric nothing reads can be deleted with its change log.
+
+**First-class, like a connector's metric.** A custom metric is a catalog metric for its brand, and
+appears exactly where and as the standard ones do: report and module pickers, KPI tiles and
+comparisons, targets and pacing, exports, the `/v1` query API, MCP `list_metrics` and
+`query_metrics`, and the assistant. It has a unit, a direction (up, down or neutral) and a label,
+and it's formatted, compared period over period and colored by direction by the same code as a
+connector's metric. Its detail shows its definition, who made it and when, and its change log.
+
+**Never blend.** A custom metric's sources are the sources of everything it reads:
+
+- **One source:** it's a metric of that source, asked for as `metric.<key>@<source>` and labeled
+  "Purchases · GA4", with no blend mark. "Purchases on GA4 divided by sessions on GA4" is a GA4
+  metric. The `metric.` prefix keeps a team's key apart from the catalog's, so a metric Backcast
+  adds later never changes the meaning of one a team made.
+- **More than one source:** it's a **blend** (ADR 0042), asked for as `blend.<key>`, because the
+  team combined sources explicitly. It's stored and shown as a blend: the blend mark, its change
+  log, and its value always with its parts by source. For a nested definition the parts are its
+  leaves, each a one-source metric, shown beside the result and openable a level at a time.
+
+**How the builder makes the second source clear.** While every part reads one source, the builder
+shows that source's logo and the key it will save (`metric.purchases@ga4`). The moment a part from
+a second source is added, the builder shows a notice above the save button, "This combines Google
+Analytics and Meta Ads, so it will be a blend: shown with each source's part, never as one
+number", the key preview changes to `blend.<key>`, the save button reads "Save blend", and each
+part is tagged with its source. Removing the last part from the second source turns it back.
+
+**What blends gain** so they can hold these definitions: the `calculated` form (left, operator,
+right, over any metrics, nested), and parts that are rates, blends, picked or custom metrics, all
+under the checks above. The existing `sum` and `ratio` blends stay valid as they are and are
+read the same way.
+
+**Stored** in `custom_metrics` (`brand_id`, null for a workspace template; `key`; `label`; `unit`;
+`direction`; `definition` as a Zod-checked tree; `archived_at`; who and when) with
+`custom_metric_changes`, like `blends` and `blend_changes`, `workspace_id` leading every key, RLS
+forced. A multi-source definition is saved in `blends`. Owners and admins build them; the
+assistant can draft one (ADR 0037) for a person to accept.
 
 Signal's free-text **formula** mode isn't carried over: nested calculated metrics cover what it's
-used for, and every shape stays one a person can read.
+used for, and every definition stays one a person can read in the builder.
 
 ### 10. Changes on the platform
 
@@ -383,8 +435,8 @@ Three parts, designed at 375px first:
 
 - **Dimensions:** custom dimensions (ADR 0014) and lookups (ADR 0043), as today.
 - **Metrics:** custom metrics (Decision 9) and blends (ADR 0042), side by side. "New metric" opens
-  the builder: pick a source, then "Filter a metric" or "Calculate", or "Combine sources", which
-  makes a blend.
+  the builder: "Filter a metric" or "Calculate", over any metric, standard, picked, custom or a
+  blend. It saves a metric of one source, or a blend once a second source is in it (Decision 9).
 - **From your sources:** one card per source in reports, each listing its picked fields with their
   status (backfilling, live, paused, updates every N hours, missing, hits the daily cap,
   thresholded), and "Add fields", which opens that source's catalog: searchable, grouped by the
@@ -436,7 +488,7 @@ All additive to `/v1` (ADR 0009):
 | An unknown field fails the whole run                                    | `check` before saving; missing fields skipped and flagged                         | One field never breaks a sync                                             |
 | Canonical measures sum platforms (`paidClicks`)                         | Every metric reads one source; totals only as a team's blend                      | ADR 0042                                                                  |
 | "Add up connectors" in the metric builder                               | The builder's cross-source mode makes a blend, with parts by source               | ADR 0042                                                                  |
-| Free-text formulas                                                      | Filtered and calculated metrics, nested                                           | Every metric stays readable and checkable                                 |
+| Free-text formulas                                                      | Filtered and calculated metrics from any metric, nested to any depth              | Every metric stays readable and checkable                                 |
 | No caps, no quota handling for added fields                             | A budget per connection from the platform's usage; caps on rows a day, not picks  | The platforms' quotas are the real limit, and standard streams come first |
 | GA4 `form_id` drops "(not set)"                                         | "(not set)" kept                                                                  | Values add up, and lookups can say what share has no name                 |
 | Rates and distinct counts summed as any measure (flagged `nonAdditive`) | Each field's aggregation decides: summed, per period, or a ratio of sums          | No silently wrong totals                                                  |
@@ -476,10 +528,13 @@ first static catalog with values seen in data; Shopify as the first record strea
 can run in parallel; picked metrics join it as they land.
 
 1. `custom_metrics` and its change log, with migration tests and tenant isolation tests.
-2. Filtered and calculated metrics in the semantic layer, `meta.custom_metrics`.
-3. Blends: custom metric parts and the `difference` kind.
+2. Filtered and calculated metrics in the semantic layer, from any metric to any depth: the
+   checks for cycles, missing references and units; ratios of sums; custom metrics listed in the
+   brand's catalog beside the standard ones; `meta.custom_metrics`.
+3. Blends: the calculated form, and any metric as a part. The builder's switch to a blend.
 4. The builder on the Fields page.
-5. Reports, targets, MCP and the assistant. Then the flag on.
+5. Reports, targets, exports, MCP and the assistant, formatted and compared as standard metrics
+   are. Then the flag on.
 
 The demo generator gains invented picked fields on its GA4 and Google Ads connections and a few
 custom metrics, so the demo and fixtures show them.
@@ -496,35 +551,28 @@ custom metrics, so the demo and fixtures show them.
 - Quota becomes visible on the Fields page. Many picks on a busy GA4 property, or any on Klaviyo,
   refresh less often than standard fields.
 - Some fields can't be offered (personal data, rates without parts) and say why.
+- **Not decided:** conditions on a metric's value inside a custom dimension ("campaign spend over
+  the period > $1,000 → High spend"). It isn't wanted for now and would need its own ADR, saying
+  what grain and period it evaluates over.
 - Shared contracts change: the connector SDK, the warehouse schemas and the metric catalog's key
   grammar. That's why this is an ADR.
 
 ## Open questions
 
-1. **Conditions on a metric's value in a custom dimension,** such as "campaign spend over the
-   period > $1,000 → High spend". Not decided here. Recommendation: yes, as a later change, with
-   rules that say what they evaluate:
-   - **Grain:** the thing the rule names (a campaign, an ad, a product, a form id), the metric
-     summed over all its rows, of one source, never per row or per day, since a daily value would
-     flip a campaign between buckets.
-   - **Period:** the query's own period by default, so "High spend this month" is about this month,
-     labeled as such; or a fixed trailing window (the last 30 complete days) that the rule names,
-     for buckets that stay put across a trend chart.
-   - It costs a second pass per query (sum by the thing, then bucket), so it's its own change.
-2. **The share of a connection's budget picks may use.** Recommendation: half of what's left after
+1. **The share of a connection's budget picks may use.** Recommendation: half of what's left after
    standard streams, operator-configurable, and revisit with real usage numbers from the first two
    connectors.
-3. **Combinations of up to four dimensions.** Recommendation: four, since GA4 takes nine dimensions
+2. **Combinations of up to four dimensions.** Recommendation: four, since GA4 takes nine dimensions
    a request and the family's base dimensions use some, and rows multiply quickly past that.
-4. **Unknown metrics land per period, never summed.** Recommendation: keep it. A wrong "sum" would
+3. **Unknown metrics land per period, never summed.** Recommendation: keep it. A wrong "sum" would
    overcount silently; a per-period value is only less convenient.
-5. **Rates without parts aren't offered.** Recommendation: keep it (the warehouse never stores a
+4. **Rates without parts aren't offered.** Recommendation: keep it (the warehouse never stores a
    rate). If teams press for one, land it per period like a distinct count, labeled "as the
    platform reports it".
-6. **The picker's "Pick on every account".** Recommendation: offer it, default on, when a brand has
+5. **The picker's "Pick on every account".** Recommendation: offer it, default on, when a brand has
    several connections of one source with the field.
-7. **Key grammar:** `<provider>.<id>` for picked dimensions, `field.<id>@<source>` for picked
+6. **Key grammar:** `<provider>.<id>` for picked dimensions, `field.<id>@<source>` for picked
    metrics, `metric.<key>@<source>` for custom metrics. Recommendation: keep these. `custom.` stays
    sheet columns, so no stored key changes meaning.
-8. **Signal's formula mode.** Recommendation: leave it out, as decided; revisit if a real metric
+7. **Signal's formula mode.** Recommendation: leave it out, as decided; revisit if a real metric
    can't be built from nested calculations.
