@@ -1612,6 +1612,88 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0087 adds picked fields and their long tables behind RLS, gone with their connection, and its down drops them", async () => {
+    const tables = ["public.connection_field_picks", "wh.picked_daily", "wh.picked_record_fields"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0087");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0087_source_fields");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000871";
+    const brand = "00000000-0000-4000-8000-000000000872";
+    const connection = "00000000-0000-4000-8000-000000000873";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0087')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'ga4', 'p-0087', 'p')`,
+      [ws, connection, brand],
+    );
+    await c.query(
+      `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key)
+       values ($1, $2, 'customEvent:form_id', $3, 'ga4.custom_event.form_id')`,
+      [
+        ws,
+        connection,
+        JSON.stringify([{ id: "customEvent:form_id", kind: "dimension", family: "event" }]),
+      ],
+    );
+    const { rows: made } = await c.query(
+      "select status, overlap_metrics, cadence_hours from connection_field_picks",
+    );
+    expect(made).toEqual([{ status: "backfilling", overlap_metrics: [], cadence_hours: null }]);
+    // A picked metric's key names its one source.
+    await c.query(
+      `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key)
+       values ($1, $2, 'quote', '[{}]', 'field.custom_event.quote_value@ga4')`,
+      [ws, connection],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.picked_daily'::regclass, '2026-12-01', '2026-12-31')",
+    );
+    await c.query(
+      `insert into wh.picked_daily (workspace_id, connection_id, date, period, pick_key, dims,
+         dims_key, metric, amount, source_tz, run_id)
+       values ($1, $2, '2026-12-01', 'month', 'quote', '{}', repeat('a', 32), 'activeUsers', 3,
+         'UTC', gen_random_uuid())`,
+      [ws, connection],
+    );
+    await c.query(
+      `insert into wh.picked_record_fields (workspace_id, connection_id, stream, record_id, field,
+         text_value, run_id)
+       values ($1, $2, 'orders', 'o1', 'tags', 'wholesale', gen_random_uuid())`,
+      [ws, connection],
+    );
+    const { rows: policies } = await c.query(
+      `select schemaname || '.' || tablename as t, policyname as policy from pg_policies
+        where tablename in ('connection_field_picks', 'picked_daily', 'picked_record_fields')
+        order by 1, 2`,
+    );
+    expect(policies).toEqual(
+      tables.flatMap((t) => [
+        { t, policy: "system_all" },
+        { t, policy: "workspace_isolation" },
+      ]),
+    );
+    // Gone with their connection.
+    await c.query("delete from connections where id = $1", [connection]);
+    for (const t of tables) {
+      expect((await c.query(`select count(*)::int as n from ${t}`)).rows).toEqual([{ n: 0 }]);
+    }
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0085 adds lookup tables, their entries and change log behind RLS, gone with their brand, and its down drops them", async () => {
     const tables = ["public.lookup_changes", "public.lookup_entries", "public.lookup_tables"];
     const before = loadMigrations()

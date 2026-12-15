@@ -625,3 +625,27 @@ Stack A, step 1 (the connector SDK) settled these:
 9. **The flag.** Nothing reads picks after step 1, so `source_fields` isn't read yet. It arrives
    with its first reader as `BACKCAST_SOURCE_FIELDS` (`sourceFieldsEnabled` in
    `packages/core/src/flags.ts`), set to `on`, as ADR 0043's flag was.
+
+Stack A, step 2 (storage) settled these:
+
+10. **Migration 0087.** 0086 is taken by Stack B's `custom_metrics`, built in parallel, so source
+    fields are `0087_source_fields`.
+11. **A combination's key.** `connection_field_picks.key` is a one-field pick's Backcast key, and
+    null for a combination, whose dimensions each keep their own key in `fields` (each field there
+    carries its `key`). A check holds the two together.
+12. **Overlaps are stored on the pick,** as `overlap_metrics` (the metric ids `check` said overlap:
+    `overlaps` is reserved in Postgres), so the semantic layer can drop the total without asking the
+    platform again.
+13. **Statuses.** A missing pick has `missing_since`; a paused one keeps it, so a resumed pick goes
+    back to missing if the platform still lacks the field. Saving a paused pick again resumes it,
+    backfilling. The connection's config `picks` lists every pick but paused ones, written by the
+    same helpers in the same transaction (`saveFieldPick`, `setFieldPickPaused`,
+    `removeFieldPick`); a missing pick stays in it, and the picked read skips it. A catalog read
+    (`recordPickCatalog`) sets `last_seen_at`, or `missing_since` from the first read without it.
+    Cadences are 2, 4, 6, 12 or 24 hours, or null for every sync.
+14. **The long tables' checks.** `wh.picked_daily` refuses a zero, a week not on a Monday and a
+    month not on the 1st; `dims_key` is the SDK's 32-character hash. A record field holds text or
+    an amount, never both, and a currency only with an amount. Both are purged with their
+    connection, `wh.picked_daily` a month at a time.
+15. **Where the config key lives.** `PICKS_CONFIG_KEY` is in `@backcast/core` as well as the SDK,
+    so `@backcast/db` needn't depend on the SDK; a worker test holds them equal.
