@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookupTablesEnabled, sourcedMetricsEnabled } from "../src/flags.ts";
+import { customMetricsEnabled, lookupTablesEnabled, sourcedMetricsEnabled } from "../src/flags.ts";
 
 describe("feature flags", () => {
   it("keeps sourced metric keys off unless set to on", () => {
@@ -15,5 +15,11 @@ describe("feature flags", () => {
     expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "on" })).toBe(true);
     expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "yes" })).toBe(true);
     expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "off" })).toBe(false);
+  });
+
+  it("keeps custom metrics off unless set to on", () => {
+    expect(customMetricsEnabled({})).toBe(false);
+    expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "true" })).toBe(false);
+    expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "on" })).toBe(true);
   });
 });

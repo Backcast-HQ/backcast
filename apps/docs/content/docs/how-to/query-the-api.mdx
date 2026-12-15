@@ -354,6 +354,45 @@ How a row's value is worked out:
 An archived blend still answers; archiving only hides it from pickers. A key that isn't one of the
 brand's blends is a `400`.
 
+### Custom metrics (preview)
+
+A **custom metric** is your team's own metric, built from any other: a source's own metric, a
+sheet's column, a blend, or another custom metric, to any depth. It's behind its own setting,
+`BACKCAST_CUSTOM_METRICS=on`, beside `BACKCAST_SOURCED_METRICS=on`; while it's off, a custom metric
+key is a `400`.
+
+Ask for one by its key with `metric.` in front and its source after `@`, such as
+`metric.purchases@ga4`, beside sourced keys and blends. A custom metric reads one source, so it's
+never a blend.
+
+A custom metric is built from steps:
+
+- **Filtered:** a metric counting only the rows where conditions hold on its source's own
+  dimensions, the same conditions a field's rules use, such as key events where the event name is
+  purchase. A filter applies to the rows before anything is added up.
+- **Calculated:** one side plus, minus, times or divided by the other. A side is a metric or
+  another step; a number only multiplies or divides.
+
+How a row's value is worked out:
+
+- Every metric a custom metric reads is added up over the row's days first (amounts converted to
+  the brand's currency on each day), and the calculation is done after, once per row. So a ratio
+  is a ratio of totals, never an average of daily ratios, and a rate used as a side, such as
+  `ctr@google-ads`, is its own ratio of totals over the same days.
+- A sum adds the sides that have data, and is `null` only when neither has any. A difference,
+  product or quotient is `null` when either side is, and a quotient when it divides by zero.
+- An amount with no exchange rate, or a metric that can't split by the query's `group_by` or add
+  up its period, makes the custom metric `null`, with the warning (`missing_fx_rate`,
+  `not_by_dimension`, `not_by_period`) naming the custom metric and the key it read.
+- Grouped, a filtered side whose source reported on a day but had no row matching in a group is
+  0 there, as any metric is.
+
+**`meta.metrics`** describes each custom metric asked for: its `key`, `label`, `unit`, `direction`,
+`source`, `definition` (its steps, each naming the metrics it reads by key), whether it's archived,
+and when it was made and last changed. It names no person. An archived custom metric still
+answers. A key that isn't one of the brand's custom metrics, or names another source than the
+metric's own, is a `400`.
+
 ## Read the answer
 
 A `200` answer is JSON:

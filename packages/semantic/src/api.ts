@@ -3,18 +3,22 @@
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
 import {
+  customMetricsEnabled,
   isBlendKey,
+  isCustomMetricQueryKey,
   sourcedMetricsEnabled,
   type QueryBlend,
+  type QueryCustomMetric,
   type QueryRequest,
   type QueryResponse,
   type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
-import type { ScopedTx } from "@backcast/db";
+import type { CustomMetricRecord, ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 import { isCustomMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
+import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
 import {
   QueryError,
   queryMetrics as queryBareMetrics,
@@ -84,6 +88,8 @@ export async function runQuery(
     reader?: TargetReader;
     /** Whether sourced metric keys are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
     sourcedMetrics?: boolean;
+    /** Whether custom metrics are on (ADR 0044), for tests. Default: BACKCAST_CUSTOM_METRICS. */
+    customMetrics?: boolean;
     /**
      * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
      * one, or for a provider it doesn't know, the provider's key.
@@ -108,15 +114,28 @@ export async function runQuery(
       );
     }
   }
+  // Custom metrics (ADR 0044) read sourced keys, so they count as sourced, behind their own flag.
+  const own = request.metrics.filter(isCustomMetricQueryKey);
+  if (own.length > 0 && !(opts.customMetrics ?? customMetricsEnabled())) {
+    throw new QueryError(`custom metric keys (${own[0]}) aren't turned on`);
+  }
   const queryMetrics: (
     tx: ScopedTx,
     q: MetricQuery,
-  ) => Promise<MetricResult & { sources?: SourceRead[]; blends?: BlendedResult["blends"] }> =
-    request.metrics.some(isBlendKey)
-      ? queryBlendedMetrics
-      : sourced.length > 0
-        ? querySourcedMetrics
-        : queryBareMetrics;
+  ) => Promise<
+    MetricResult & {
+      sources?: SourceRead[];
+      blends?: BlendedResult["blends"];
+      customMetrics?: CustomMetricResult["customMetrics"];
+    }
+  > =
+    own.length > 0
+      ? queryCustomMetrics
+      : request.metrics.some(isBlendKey)
+        ? queryBlendedMetrics
+        : sourced.length > 0
+          ? querySourcedMetrics
+          : queryBareMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -174,7 +193,8 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
-  if (main.blends) response.meta.blends = main.blends.map(wireBlend);
+  if (main.blends && main.blends.length > 0) response.meta.blends = main.blends.map(wireBlend);
+  if (main.customMetrics) response.meta.metrics = main.customMetrics.map(wireCustomMetric);
   if (main.lookups) {
     response.meta.lookups = main.lookups.map((l) => ({
       key: l.key,
@@ -253,6 +273,22 @@ function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
     archived_at: blend.archivedAt?.toISOString() ?? null,
     created_at: blend.createdAt.toISOString(),
     updated_at: blend.updatedAt.toISOString(),
+  };
+}
+
+/** A custom metric as `meta.metrics` describes it (ADR 0044): no person, as for blends. */
+function wireCustomMetric(metric: CustomMetricRecord): QueryCustomMetric {
+  return {
+    key: metric.queryKey,
+    id: metric.id,
+    label: metric.label,
+    unit: metric.unit,
+    direction: metric.direction,
+    source: metric.source,
+    definition: metric.definition,
+    archived_at: metric.archivedAt?.toISOString() ?? null,
+    created_at: metric.createdAt.toISOString(),
+    updated_at: metric.updatedAt.toISOString(),
   };
 }
 

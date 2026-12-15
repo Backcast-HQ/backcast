@@ -5,7 +5,8 @@ import { z } from "zod";
 import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
-import { BlendMetricKey, MetricKey } from "./metric-key.ts";
+import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
+import { BlendMetricKey, CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
 export { BlendMetricKey, MetricKey };
 
@@ -74,13 +75,13 @@ export const QueryRequest = z
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(z.union([MetricKey, BlendMetricKey]))
+      .array(z.union([MetricKey, BlendMetricKey, CustomMetricQueryKey]))
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
+          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -319,6 +320,28 @@ export const QueryBlend = z.object({
 });
 export type QueryBlend = z.infer<typeof QueryBlend>;
 
+/**
+ * A custom metric a response read (ADR 0044, Decision 9): what it is, its definition, and when it
+ * was made and last changed. Who made it is on the Fields page: the API names no person.
+ */
+export const QueryCustomMetric = z.object({
+  /** As asked for: `metric.`, the metric's own key and its source. */
+  key: CustomMetricQueryKey,
+  id: Id,
+  label: z.string(),
+  unit: CustomMetricUnit,
+  direction: BlendDirection,
+  /** The one source it reads. */
+  source: MetricSource,
+  /** A tree of filtered and calculated steps over other metrics, each named by its key. */
+  definition: MetricNode,
+  /** Archived custom metrics still answer; they're only left out of pickers. */
+  archived_at: z.iso.datetime({ offset: true }).nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+});
+export type QueryCustomMetric = z.infer<typeof QueryCustomMetric>;
+
 /** A lookup a query grouped or filtered by, directly or through a field (ADR 0043). */
 export const QueryLookup = z.object({
   /** Its field key, as `group_by` and `filter` take it. */
@@ -395,6 +418,11 @@ export const QueryResponse = z.object({
     blends: z.array(QueryBlend).optional().meta({
       description:
         "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
+    }),
+    /** With custom metric keys (ADR 0044): each custom metric asked for. */
+    metrics: z.array(QueryCustomMetric).optional().meta({
+      description:
+        "Present when `metrics` names custom metrics (`metric.<key>@<source>`): each one, in the request's order, with its unit, direction, source, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
     }),
     /** With a lookup in `group_by` or `filter` (ADR 0043): each lookup the answer used. */
     lookups: z.array(QueryLookup).optional().meta({

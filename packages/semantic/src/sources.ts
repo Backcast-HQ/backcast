@@ -409,7 +409,7 @@ export async function querySourcedMetrics(
 }
 
 /** The lookups each source's answer used, once each, with every unnamed value any had. */
-function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
+export function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
   const byKey = new Map<string, LookupRead>();
   for (const r of results) {
     for (const l of r.lookups ?? []) {
