@@ -164,6 +164,11 @@ other. Declining is recorded, so it isn't offered again unless the brand gains a
 read, such as another ad platform. A ready-made blend isn't offered over a blend of the brand's
 with the same key.
 
+Accepting one also points the brand's [targets](./targets.mdx#targets-by-source-preview) that were
+waiting for it at the new blend: those on the total it stands for (spend for **Total ad spend**,
+whole-store ROAS for **Whole-store ROAS (MER)**, cost per order for **Cost per order**), which
+weren't measured because they added several sources. They keep their values and history.
+
 ### Share a blend with every brand
 
 **Save as template** on a blend saves a copy as a workspace template. Any brand can then add it with
@@ -176,6 +181,12 @@ the sheet belongs to one brand.
 Owners and admins can **Archive** a blend. An archived blend moves under **Archived blends**, and
 whatever reads it keeps working; **Restore** brings it back. To ask for a blend in the API, see
 [Blends](./query-the-api.mdx#blends).
+
+### Delete a blend
+
+A blend nothing reads can be deleted: open **Delete blend** at the bottom of its card and confirm.
+Its change log goes with it. While a report, a saved or published version of one, or a target
+reads a blend, its card says which, and it can only be archived.
 
 ## Lead events
 

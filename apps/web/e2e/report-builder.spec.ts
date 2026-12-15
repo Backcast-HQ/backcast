@@ -131,7 +131,7 @@ test("a member builds a report, saves it and sees it", async ({ page }, info) =>
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Headline", exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
   await expect(page.getByRole("group", { name: "Platform" })).toBeVisible();
 
@@ -773,7 +773,7 @@ for (const theme of ["light", "dark"] as const) {
     // A click on a module in the column opens its settings, not the column's.
     const inColumn = (text: string) =>
       inside.locator(":scope > [role=listitem]").filter({ hasText: text });
-    await inColumn("Headline").getByRole("heading", { name: "Headline" }).click();
+    await inColumn("Headline").getByRole("heading", { name: "Headline", exact: true }).click();
     await expect(page.getByRole("form", { name: "Key numbers settings" })).toBeVisible();
     await closePanel(page);
     if (info.project.name === "desktop") {
@@ -807,7 +807,7 @@ for (const theme of ["light", "dark"] as const) {
     const trend = page.getByRole("heading", { name: "Trend" });
     const byPlatform = page.getByRole("heading", { name: "By platform" });
     await expect(trend).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Headline", exact: true })).toBeVisible();
     // On a wide screen the column's first module and the table start the same row.
     if ((page.viewportSize()?.width ?? 0) >= 1024) {
       const [c, t] = [await trend.boundingBox(), await byPlatform.boundingBox()];
@@ -887,7 +887,7 @@ test("a report starts from the starters that suit the brand, and a tab from one"
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByRole("link", { name: "Paid media", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Summary", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Headline", exact: true })).toBeVisible();
 });
 
 test("the draft saves itself, Discard goes back to what readers see, and History restores", async ({
@@ -932,7 +932,7 @@ test("the draft saves itself, Discard goes back to what readers see, and History
   await expect(modules.locator(":scope > [role=listitem]")).toHaveCount(2);
   await page.getByRole("link", { name: "View report" }).click();
   await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Headline", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Second" })).toHaveCount(0);
 });
 

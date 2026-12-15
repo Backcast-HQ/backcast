@@ -17,9 +17,16 @@ for (const theme of ["light", "dark"] as const) {
   test(`the Overview's Dashboard is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     await page.goto(OVERVIEW);
-    await expect(page.getByRole("img", { name: /Revenue/ }).locator("svg")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Spend by platform" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Top campaigns" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("img", { name: /Revenue/ })
+        .locator("svg")
+        .first(),
+    ).toBeVisible();
+    // With sourced metrics on (the Playwright config), spend is a bar per platform until a
+    // blend is accepted, and the top campaigns are a table per platform (ADR 0042).
+    await expect(page.getByRole("heading", { name: "Spend by platform" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Top campaigns · Google Ads" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `overview-dashboard-${theme}`);
@@ -71,10 +78,12 @@ test("the Dashboard's numbers come from the catalog, for last month by default",
 }) => {
   await page.goto(OVERVIEW);
   await expect(page.getByText("Nov 1 – 30, 2026", { exact: false }).first()).toBeVisible();
-  for (const name of ["Revenue", "Orders", "Return on ad spend"]) {
+  // Each number says its source, and nothing adds two sources together on its own (ADR 0042).
+  for (const name of ["Revenue · Shopify", "Orders · Shopify", "Spend · Google Ads"]) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
+  await expect(page.getByText("Return on ad spend", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Meta Ads", exact: true })).toBeVisible();
 });
 
 test("Edit opens the Dashboard in the builder, which offers Reset but not Delete", async ({

@@ -2,6 +2,8 @@
 // says which providers it reads.
 import { describe, expect, it } from "vitest";
 import {
+  bareKeyReads,
+  BLEND_TEMPLATES,
   bindingSources,
   catalogInputs,
   genericProviders,
@@ -124,5 +126,33 @@ describe("binding sources", () => {
       );
       if (bound) expect(metricSources(input)?.length, input).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("bareKeyReads", () => {
+  const has = new Set(["shopify", "ga4", "google-ads", "meta-ads", "sheets"]);
+
+  it("says which of a brand's sources a bare key adds up, every part's for a rate", () => {
+    expect(bareKeyReads("spend", has)).toEqual(["google-ads", "meta-ads"]);
+    expect(bareKeyReads("revenue", has)).toEqual(["shopify"]);
+    expect(bareKeyReads("revenue", has, "attributed")).toEqual(["google-ads", "meta-ads"]);
+    // Whole-store ROAS is Shopify's sales over every ad platform's spend.
+    expect(bareKeyReads("roas", has)).toEqual(["google-ads", "meta-ads", "shopify"]);
+    expect(bareKeyReads("cost_per_lead", has)).toEqual(["ga4", "google-ads", "meta-ads"]);
+    expect(bareKeyReads("sessions", has)).toEqual(["ga4"]);
+  });
+
+  it("reads nothing where a part has no source, and for a key not in the catalog", () => {
+    expect(bareKeyReads("roas", new Set(["meta-ads"]))).toEqual([]);
+    expect(bareKeyReads("search_clicks", has)).toEqual([]);
+    expect(bareKeyReads("nope", has)).toEqual([]);
+  });
+
+  it("names the total each ready-made blend stands for", () => {
+    expect(BLEND_TEMPLATES.map((t) => [t.blendKey, t.standsFor])).toEqual([
+      ["total_ad_spend", "spend"],
+      ["mer", "roas"],
+      ["cost_per_order", "cost_per_order"],
+    ]);
   });
 });

@@ -3,6 +3,12 @@
 // RLS, through the semantic layer and the db and goals helpers, and obeys the reader's scope as
 // /v1/query does: one brand for a brand-scoped reader, and targets only as the reader may see them.
 // Each function returns the tool's output, or an ApiError body for the caller to send.
+//
+// With metrics by source on (ADR 0042), list_metrics gives each metric the sources the brand has
+// for it, and the brand's blends with their parts; target_pacing names each target's source, and a
+// blend target's parts. Backcast never adds sources together on its own, and these say so.
+import { BLEND_KEY_PREFIX, isBlendKey, sourcedMetricsEnabled } from "@backcast/core";
+import { blendParts } from "@backcast/core/blends";
 import type {
   ApiError,
   ListBrandsOutput,
@@ -18,14 +24,18 @@ import type {
   SyncStatusOutput,
   TargetPacingInput,
   TargetPacingOutput,
+  QuerySource,
+  ToolBlend,
   ToolMetric,
   ToolTarget,
 } from "@backcast/core";
 import {
   getBrand,
+  listBlends,
   listBrandConnections,
   listBrandFields,
   listBrands,
+  type BlendRecord,
   type BrandSummary,
   type Connection,
   type ScopedTx,
@@ -38,16 +48,33 @@ import {
   type TargetVersion,
 } from "@backcast/goals";
 import {
+  brandSourcedKeys,
   customMetricSources,
+  genericProviders,
   isRate,
   LISTED_METRICS,
+  parseSourcedKey,
   trimDecimal,
   type MetricDefinition,
 } from "@backcast/semantic";
 import { appNow } from "../clock.ts";
-import { completeThrough, connectionKind, lastError, lastSynced } from "../connections.ts";
+import {
+  completeThrough,
+  connectionKind,
+  lastError,
+  lastSynced,
+  providerName,
+} from "../connections.ts";
+import { providerSetup } from "../connectors.ts";
 import { todayIn } from "../overview.ts";
-import { loadTargetProgress, type ProgressView } from "../target-progress.ts";
+import type { MetricNames } from "../report-view.ts";
+import {
+  loadTargetNames,
+  loadTargetProgress,
+  targetMetric,
+  type ProgressView,
+} from "../target-progress.ts";
+import { sourceRequiredText } from "../targets.ts";
 
 /**
  * Who a tool answers for: an API key on the MCP server (keyReader), or a person reading one brand
@@ -64,7 +91,29 @@ export interface ToolDeps {
   db: Connection;
   /** The current time, for tests. Default: appNow. */
   now?: () => Date;
+  /** Whether metrics by source are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
+  sourced?: boolean;
 }
+
+const sourcedOn = (deps: ToolDeps) => deps.sourced ?? sourcedMetricsEnabled();
+
+/**
+ * What the MCP server's instructions and the tools' descriptions add while metrics by source are on
+ * (ADR 0042), for MCP clients and the assistant alike.
+ */
+export const SOURCED_WORDS = {
+  instructions:
+    'Every metric reads one source, named in its key after `@` (`spend@meta-ads`): name the source of every number you state ("Meta Ads spend was…"). Backcast never adds sources together on its own, and neither should you, by hand or by adding up its numbers. The only total across sources is a blend (`blend.<key>`) the team built: call it the team\'s blend, by its label, and name its parts and their sources.',
+  list_metrics:
+    " While metrics by source are on, with brand_id each metric lists the sources the brand has for it (ask for it as `<metric>@<source>`), and the brand's sources and its blends, each with its parts, are listed.",
+  query_metrics:
+    " While metrics by source are on, every key names its one source (`spend@meta-ads`, `custom.<key>@<connection id>`) or is one of the brand's blends (`blend.<key>`), all of a request's keys so; a bare key adds up every source the brand has, with a source_required warning. A blend answers with each part's value in each row's `parts`, and meta.blends and meta.sources say what it is and where each part is from.",
+  target_pacing:
+    " While metrics by source are on, each target names what it reads with its source (label), a blend's target comes with the blend and each part's value, and a target on a metric that adds several sources together isn't judged (source_required), with why in words (message).",
+} as const;
+
+/** A platform's name, as the query API's `meta.sources` gives it. */
+const sourceName = (provider: string) => providerSetup(provider)?.name ?? providerName(provider);
 
 export type ToolOutcome<T> = { ok: true; result: T } | { ok: false; error: ApiError };
 
@@ -141,16 +190,77 @@ export async function listMetricsTool(
 ): Promise<ToolOutcome<ListMetricsOutput>> {
   const metrics = LISTED_METRICS.map(toolMetric);
   if (input.brand_id === undefined) return ok({ metrics });
-  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
-    metrics,
+  const sourced = sourcedOn(deps);
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => {
     // What a query reads, as its meta.custom_metrics says: connections in reports only.
-    custom_metrics: (await customMetricSources(tx, brand.id)).flatMap(({ metric, connections }) => {
+    const custom = (await customMetricSources(tx, brand.id)).flatMap(({ metric, connections }) => {
       const feeding = connections.filter((c) => c.inReports);
       return feeding.length
         ? [{ metric, connections: feeding.map(({ id, name, header }) => ({ id, name, header })) }]
         : [];
-    }),
-  }));
+    });
+    if (!sourced) return { metrics, custom_metrics: custom };
+    const has = await brandSourcedKeys(
+      tx,
+      brand.id,
+      metrics.map((m) => m.key),
+    );
+    // As the pickers list them: archived blends still answer, but aren't offered.
+    const blends = await listBlends(tx, brand.id);
+    const names = await loadTargetNames(
+      tx,
+      brand.id,
+      blends.map((b) => `${BLEND_KEY_PREFIX}${b.key}`),
+    );
+    return {
+      metrics: metrics.map((m) => ({
+        ...m,
+        sources: (has.get(m.key) ?? []).map((k) => parseSourcedKey(k)?.source ?? k),
+      })),
+      custom_metrics: custom,
+      sources: await brandSources(tx, brand.id),
+      blends: blends.map((b) => toolBlend(b, names)),
+    };
+  });
+}
+
+/**
+ * The brand's sources in reports (ADR 0042): each platform once, with its connections, and each
+ * sheet or file as a source of its own, keyed by its connection's id.
+ */
+async function brandSources(tx: ScopedTx, brandId: string): Promise<QuerySource[]> {
+  const generic = new Set(genericProviders());
+  const out = new Map<string, QuerySource>();
+  for (const c of await listBrandConnections(tx, brandId)) {
+    if (!c.inReports) continue;
+    const key = generic.has(c.provider) ? c.id : c.provider;
+    const source = out.get(key) ?? {
+      key,
+      name: generic.has(c.provider) ? c.name : sourceName(c.provider),
+      connections: [],
+    };
+    source.connections.push({ id: c.id, name: c.name });
+    out.set(key, source);
+  }
+  return [...out.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key),
+  );
+}
+
+/** A blend as the tools give it: its definition, and each part named with its source. */
+function toolBlend(b: BlendRecord, names: MetricNames): ToolBlend {
+  return {
+    key: `${BLEND_KEY_PREFIX}${b.key}`,
+    label: b.label,
+    direction: b.direction,
+    definition: b.definition,
+    template_key: b.templateKey,
+    parts: blendParts(b.definition).map((p) => ({
+      key: p.key,
+      side: p.side,
+      label: targetMetric(p.key, names).label,
+    })),
+  };
 }
 
 export function listDimensionsTool(
@@ -170,6 +280,14 @@ export function listDimensionsTool(
 export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"] {
   if (!view) return { measured: false, reason: "no_span" };
   if (view.kind === "unmeasured") {
+    if (view.reason === "source_required") {
+      return {
+        measured: false,
+        reason: view.reason,
+        sources: view.sources,
+        message: sourceRequiredText(view.sources),
+      };
+    }
     return view.reason === "data_retention"
       ? {
           measured: false,
@@ -191,6 +309,7 @@ export function toolPacing(view: ProgressView | undefined): ToolTarget["pacing"]
     share: view.progress.share,
     expected: view.progress.expected,
     elapsed: view.progress.elapsed,
+    ...(view.parts ? { parts: view.parts } : {}),
   };
 }
 
@@ -235,13 +354,25 @@ export function targetPacingTool(
     for (const t of targets) {
       history.set(t.id, await listTargetVersions(tx, brand.id, t.id, { reader: reader.targets }));
     }
+    const sourced = sourcedOn(deps);
     const progress = await loadTargetProgress(
       tx,
       brand.id,
       targets,
       (t) => (t.engagementId ? engagements.get(t.engagementId) : undefined),
       history,
-      { today, now },
+      { today, now, sourced },
+    );
+    // With metrics by source on, each target names its source, and a blend's comes with its parts.
+    const keys = sourced ? [...new Set(targets.map((t) => t.metricKey))] : [];
+    const names = await loadTargetNames(tx, brand.id, keys);
+    const blends = new Map(
+      keys.some(isBlendKey)
+        ? (await listBlends(tx, brand.id, { archived: true })).map((b) => [
+            `${BLEND_KEY_PREFIX}${b.key}`,
+            toolBlend(b, names),
+          ])
+        : [],
     );
     return {
       today,
@@ -259,6 +390,8 @@ export function targetPacingTool(
         revenue_basis: t.revenueBasis,
         value: t.value === null ? null : trimDecimal(t.value),
         pacing: toolPacing(progress.get(t.id)),
+        ...(sourced ? { label: targetMetric(t.metricKey, names).label } : {}),
+        ...(blends.has(t.metricKey) ? { blend: blends.get(t.metricKey) } : {}),
       })),
     };
   });

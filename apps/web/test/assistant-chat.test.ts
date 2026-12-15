@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   checkSummary,
   flagRuns,
+  flagWords,
   fromThisSite,
   readCheck,
   toolWords,
@@ -54,6 +55,34 @@ describe("checkSummary", () => {
     expect(checkSummary({ checked: 0, flagged: [], stale: false })).toBeNull();
     expect(checkSummary(null)).toBeNull();
   });
+
+  it("says why a number breaks the rule on sources (ADR 0042)", () => {
+    expect(
+      checkSummary({
+        checked: 4,
+        flagged: [
+          { text: "$9", start: 0, end: 2 },
+          { text: "$230", start: 5, end: 9, reason: "adds_sources" },
+          { text: "$250", start: 12, end: 16, reason: "blend_unnamed" },
+          { text: "8%", start: 20, end: 22, reason: "blend_unnamed" },
+        ],
+        stale: false,
+      }),
+    ).toBe(
+      "1 number couldn't be checked against the data. Check it before you pass it on. 1 number combines different sources, which Backcast never does on its own. Use each source's own number, or a blend your team built. 2 numbers are your team's blend, but the answer doesn't call them a blend with their parts' sources.",
+    );
+  });
+});
+
+describe("flagWords", () => {
+  it("tells a screen reader why a number is marked", () => {
+    expect(flagWords(undefined)).toBe("(not checked)");
+    expect(flagWords("adds_sources")).toBe("(combines sources)");
+    expect(flagWords("blend_unnamed")).toBe("(a blend, not named as one)");
+    expect(flagRuns("$230", [{ start: 0, end: 4, reason: "adds_sources" }])).toEqual([
+      { text: "$230", flagged: true, reason: "adds_sources" },
+    ]);
+  });
 });
 
 describe("a saved message", () => {
@@ -88,6 +117,25 @@ describe("a saved message", () => {
   it("is Backcast's own words when the turn stopped or failed", () => {
     const stopped = chatMessage({ ...saved, checked: { outcome: "stopped" }, model: null });
     expect(stopped).toMatchObject({ byModel: false, model: null, check: null });
+  });
+
+  it("keeps a flag's reason, and drops one it doesn't know", () => {
+    expect(
+      readCheck({
+        checked: 2,
+        flagged: [
+          { text: "$230", start: 0, end: 4, reason: "blend_unnamed" },
+          { text: "$9", start: 6, end: 8, reason: "something_new" },
+        ],
+      }),
+    ).toEqual({
+      checked: 2,
+      flagged: [
+        { text: "$230", start: 0, end: 4, reason: "blend_unnamed" },
+        { text: "$9", start: 6, end: 8 },
+      ],
+      stale: false,
+    });
   });
 
   it("reads a check of another shape as none", () => {

@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Card, cn, formatValue, useToast } from "@backcast
 import { useState, useTransition } from "react";
 import type { BlendActionResult } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
 import { DIRECTION_LABELS, formulaText, type OfferView } from "../../lib/blends.ts";
+import { inSentence } from "../../lib/labels.ts";
 
 const SIDE_HEADINGS = { parts: null, numerator: "Numerator", denominator: "Denominator" } as const;
 
@@ -21,6 +22,8 @@ export function BlendOffers({
   editable,
   accept,
   decline,
+  headingLevel = 3,
+  fieldsHref,
 }: {
   offers: readonly OfferView[];
   currency: string;
@@ -29,8 +32,13 @@ export function BlendOffers({
   editable: boolean;
   accept: (offerId: string) => Promise<BlendActionResult>;
   decline: (offerId: string) => Promise<BlendActionResult>;
+  /** The card's heading level: 3 under the Fields page's Blends, 2 on the Overview. */
+  headingLevel?: 2 | 3;
+  /** Where the brand's blends are, when the card isn't already on that page. */
+  fieldsHref?: string | undefined;
 }) {
   if (offers.length === 0) return null;
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <Card
       role="region"
@@ -38,13 +46,23 @@ export function BlendOffers({
       className="flex flex-col gap-4 border-dashed p-4 sm:p-5"
     >
       <div className="flex flex-col gap-1">
-        <h3 id="blend-offers-title" className="font-display text-base font-semibold">
+        <Heading id="blend-offers-title" className="font-display text-base font-semibold">
           Ready-made blends
-        </h3>
+        </Heading>
         <p className="text-sm text-text-2">
           Backcast doesn&apos;t add sources together on its own. These are built from the sources
           this brand has, and none is used anywhere until{" "}
           {editable ? "you accept it" : "an owner or admin accepts it"}.
+          {fieldsHref ? (
+            <>
+              {" "}
+              An accepted blend is yours to change or archive in{" "}
+              <a href={fieldsHref} className="text-action underline underline-offset-2">
+                Fields
+              </a>
+              .
+            </>
+          ) : null}
         </p>
       </div>
       <ul className="flex flex-col gap-4">
@@ -58,6 +76,7 @@ export function BlendOffers({
             editable={editable}
             accept={accept}
             decline={decline}
+            itemHeading={headingLevel === 2 ? "h3" : "h4"}
           />
         ))}
       </ul>
@@ -73,6 +92,7 @@ function Offer({
   editable,
   accept,
   decline,
+  itemHeading: ItemHeading,
 }: {
   offer: OfferView;
   currency: string;
@@ -81,6 +101,7 @@ function Offer({
   editable: boolean;
   accept: (offerId: string) => Promise<BlendActionResult>;
   decline: (offerId: string) => Promise<BlendActionResult>;
+  itemHeading: "h3" | "h4";
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -111,9 +132,9 @@ function Offer({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 id={headingId} className="text-sm font-semibold">
+            <ItemHeading id={headingId} className="text-sm font-semibold">
               {offer.label}
-            </h4>
+            </ItemHeading>
             <Badge>Offered</Badge>
           </div>
           <p className="text-sm text-text-2">
@@ -196,6 +217,17 @@ function Offer({
           ))}
         </table>
       </div>
+      {offer.previous ? (
+        // The old total beside the offer (ADR 0042, Migration), so the team sees the parts match.
+        <p className="text-sm text-text-2">
+          Before metrics by source, Backcast showed {inSentence(offer.previous.label)} as{" "}
+          <span className="font-semibold text-text tabular">
+            {formatValue(offer.previous.value, { unit: offer.previous.unit, currency, locale }) ??
+              "no data"}
+          </span>{" "}
+          for {offer.previous.days}, made from these parts.
+        </p>
+      ) : null}
     </li>
   );
 }

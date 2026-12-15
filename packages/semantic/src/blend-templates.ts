@@ -30,6 +30,12 @@ export interface BlendTemplate {
   /** The catalog metrics it reads parts of. */
   reads: readonly string[];
   /**
+   * The catalog metric Backcast used to add up on its own where this blend now stands, once the
+   * team accepts it: on a starter's tiles, total ad spend stands for `spend`, MER for whole-store
+   * `roas` and cost per order for `cost_per_order` (ADR 0042, Decision 5).
+   */
+  standsFor: string;
+  /**
    * The definition from the parts the brand has, or null when it has too few: a blend is made of
    * more than one source, or it's no blend at all.
    */
@@ -50,6 +56,7 @@ export const BLEND_TEMPLATES: readonly BlendTemplate[] = [
     label: "Total ad spend",
     direction: "neutral",
     reads: ["spend"],
+    standsFor: "spend",
     build: (s) => {
       const parts = adSpend(s);
       return parts.length > 1 ? { kind: "sum", parts } : null;
@@ -61,6 +68,7 @@ export const BLEND_TEMPLATES: readonly BlendTemplate[] = [
     label: "Whole-store ROAS (MER)",
     direction: "up",
     reads: ["revenue", "spend"],
+    standsFor: "roas",
     build: (s) => {
       const revenue = shopify(s, "revenue");
       const spend = adSpend(s);
@@ -75,6 +83,7 @@ export const BLEND_TEMPLATES: readonly BlendTemplate[] = [
     label: "Cost per order",
     direction: "down",
     reads: ["spend", "orders"],
+    standsFor: "cost_per_order",
     build: (s) => {
       const orders = shopify(s, "orders");
       const spend = adSpend(s);

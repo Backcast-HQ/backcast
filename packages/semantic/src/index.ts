@@ -29,7 +29,9 @@ export {
   type BrandSources,
 } from "./blend-templates.ts";
 export {
+  bareKeyReads,
   bindingSources,
+  brandBareKeyReads,
   brandSourcedKeys,
   CONNECTION_DIMENSION,
   genericProviders,

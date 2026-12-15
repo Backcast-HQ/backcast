@@ -79,6 +79,11 @@ export interface BlendView {
   /** Why its value may count something twice, or can't be worked out, in words. */
   notes: string[];
   changes: ChangeView[];
+  /**
+   * What reads a brand's blend, in words ("the report “Paid”", "a target on “Autumn”"): while
+   * anything does, it can be archived but not deleted (ADR 0042). Empty for a template.
+   */
+  readers: string[];
 }
 
 /**
@@ -97,6 +102,11 @@ export interface OfferView {
   /** ISO time, and as people read it. */
   offeredAt: string;
   offeredAtText: string;
+  /**
+   * From the move to sources (ADR 0042): the metric it stands in for and that metric's value when
+   * Backcast added its sources up, over the days it was read, so the team sees the parts match.
+   */
+  previous?: { label: string; value: string | null; unit: ValueUnit; days: string };
 }
 
 /** A part's label: its option's, or the key itself for one the brand no longer offers. */

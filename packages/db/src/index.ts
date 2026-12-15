@@ -363,6 +363,7 @@ export {
   declineBlendOffer,
   deleteBlend,
   reportsReadingBlend,
+  targetsReadingBlend,
   getBlend,
   listBlendChanges,
   listBlendOffers,
@@ -377,6 +378,15 @@ export {
   type NewBlend,
   type NewBlendOffer,
 } from "./blends.ts";
+export {
+  listTargetChanges,
+  recordSourceMigration,
+  recordTargetChange,
+  sourceMigrationOf,
+  tryLockSourceMigration,
+  type ChangedBy,
+  type TargetChangeRecord,
+} from "./target-changes.ts";
 export {
   COALESCE_MINUTES,
   createReport,
@@ -397,6 +407,8 @@ export {
   ReportConflictError,
   ReportInvalidError,
   restoreReportVersion,
+  rewriteReport,
+  type ReportRewrite,
   saveReport,
   settleTemplateProposal,
   templateReportServices,

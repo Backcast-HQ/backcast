@@ -2,7 +2,10 @@
 
 import { Alert, Badge, Button, Card, cn, formatValue, useToast } from "@backcast/ui";
 import { useState, useTransition, type ReactNode } from "react";
-import { archiveBlend } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
+import {
+  archiveBlend,
+  removeBlend,
+} from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
 import { DIRECTION_LABELS, formulaText, type BlendView, type PartView } from "../../lib/blends.ts";
 
 const SIDE_HEADINGS = { parts: null, numerator: "Numerator", denominator: "Denominator" } as const;
@@ -11,7 +14,7 @@ const SIDE_HEADINGS = { parts: null, numerator: "Numerator", denominator: "Denom
  * One blend (ADR 0042): its value over the last 30 days with every part beside it, since a blend
  * is never a black box, then what it's made of in words, who made and last changed it, and its
  * change log. Owners and admins archive it, which hides it from pickers and keeps whatever reads
- * it working, or bring it back.
+ * it working, or bring it back, and delete it, confirmed inline, once no report or target reads it.
  */
 export function BlendCard({
   blend,
@@ -37,12 +40,21 @@ export function BlendCard({
   const labels = new Map(blend.parts.map((p) => [p.key, p.label]));
   const show = (value: string | null, unit: PartView["unit"]) =>
     formatValue(value, { unit, currency, locale }) ?? "No data";
+  const [confirming, setConfirming] = useState(false);
   const setArchived = (archived: boolean) => {
     setError(null);
     startTransition(async () => {
       const result = await archiveBlend(target.slug, target.brandId, blend.id, archived);
       if (result.error) setError(result.error);
       else toast(archived ? `${blend.label} is archived.` : `${blend.label} is back.`);
+    });
+  };
+  const remove = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = await removeBlend(target.slug, target.brandId, blend.id);
+      if (result.error) setError(result.error);
+      else toast(`${blend.label} is deleted.`);
     });
   };
   const headingId = `blend-${blend.key}`;
@@ -206,6 +218,39 @@ export function BlendCard({
           ))}
         </ol>
       </details>
+
+      {editable ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {blend.readers.length > 0 ? (
+            <p className="text-xs text-muted">
+              It can&apos;t be deleted while {listText(blend.readers)}{" "}
+              {blend.readers.length === 1 ? "reads" : "read"} it; archive it instead.
+            </p>
+          ) : confirming ? (
+            <>
+              <span className="text-sm">
+                Delete {blend.label} and its change log? Nothing reads it.
+              </span>
+              <Button variant="danger" size="sm" disabled={pending} onClick={remove}>
+                Delete
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
+                Keep it
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+              Delete blend
+            </Button>
+          )}
+        </div>
+      ) : null}
     </Card>
   );
+}
+
+/** "A", "A and B", "A, B and C". */
+function listText(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }

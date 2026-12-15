@@ -3,15 +3,17 @@
 // Changes to a brand's blends (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS. Owners and
 // admins only, as with fields, checked in the transaction that makes the change. Every definition
 // is checked against the metric catalog by the semantic layer's `checkBlend`, which the db
-// helpers require, so nothing it refuses is stored. Nothing here deletes a blend: archiving hides
-// it from pickers and keeps whatever reads it working. A ready-made blend Backcast offers (Decision
-// 5) becomes a blend only when someone accepts it here.
+// helpers require, so nothing it refuses is stored. Archiving hides a blend from pickers and keeps
+// whatever reads it working; deleting is only for a blend nothing reads, no report, version of
+// one or target (`deleteBlend` checks, in the same transaction). A ready-made blend Backcast
+// offers (Decision 5) becomes a blend only when someone accepts it here.
 import { BlendEdit, BlendInput, sourcedMetricsEnabled } from "@backcast/core";
 import {
   acceptBlendOffer,
   BlendError,
   createBlend,
   declineBlendOffer,
+  deleteBlend,
   getBlend,
   getBrand,
   listBlendOffers,
@@ -21,6 +23,9 @@ import {
 } from "@backcast/db";
 import { checkBlend } from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
+import { pointTargetsAtAcceptedBlend } from "../../../../../../../lib/blend-targets.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { settleOfferedBlend } from "../../../../../../../lib/source-migration.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -135,6 +140,25 @@ export const archiveBlend = workspaceAction(
 );
 
 /**
+ * Deletes the brand's blend and its change log, only while no report, version of one or target
+ * reads it: otherwise `deleteBlend` refuses with what reads it, and the blend stays. An
+ * operate-as session never deletes (ADR 0030), so it can't run this.
+ */
+export const removeBlend = workspaceAction(
+  asError,
+  async function removeBlend(
+    slug: string,
+    brandId: string,
+    blendId: string,
+  ): Promise<BlendActionResult> {
+    return changeBlends(slug, brandId, async (tx) => {
+      if (!(await ownBlend(tx, brandId, blendId))) return GONE;
+      return (await deleteBlend(tx, blendId)) ? null : GONE;
+    });
+  },
+);
+
+/**
  * Saves a copy of the brand's blend as a workspace template, which every brand can copy. A part
  * tied to this brand's sheet or file can't be in a template, and `checkBlend` says so.
  */
@@ -188,15 +212,17 @@ export const copyBlendTemplate = workspaceAction(
 
 const OFFER_GONE = "That offer was accepted or declined already. Reload the page.";
 
-/** Whether the id is one of the brand's open offers: never another brand's. */
-async function ownOpenOffer(tx: ScopedTx, brandId: string, id: unknown): Promise<boolean> {
-  if (typeof id !== "string" || !UUID.test(id)) return false;
-  return (await listBlendOffers(tx, brandId, "open")).some((o) => o.id === id);
+/** The brand's open offer of that id, or undefined: never another brand's. */
+async function ownOpenOffer(tx: ScopedTx, brandId: string, id: unknown) {
+  if (typeof id !== "string" || !UUID.test(id)) return undefined;
+  return (await listBlendOffers(tx, brandId, "open")).find((o) => o.id === id);
 }
 
 /**
  * Accepts a ready-made blend Backcast offered the brand: it becomes the brand's own blend, made by
- * this member and marked as from its template, with its parts checked by `checkBlend` again.
+ * this member and marked as from its template, with its parts checked by `checkBlend` again. The
+ * brand's targets on the total it stands for, unmeasured while that total added several sources,
+ * read the blend from then on (`pointTargetsAtAcceptedBlend`).
  */
 export const acceptOffer = workspaceAction(
   asError,
@@ -206,8 +232,15 @@ export const acceptOffer = workspaceAction(
     offerId: string,
   ): Promise<BlendActionResult> {
     return changeBlends(slug, brandId, async (tx, who) => {
-      if (!(await ownOpenOffer(tx, brandId, offerId))) return OFFER_GONE;
-      return (await acceptBlendOffer(tx, offerId, who.userId, checkBlend)) ? null : OFFER_GONE;
+      const offer = await ownOpenOffer(tx, brandId, offerId);
+      if (!offer) return OFFER_GONE;
+      if (!(await acceptBlendOffer(tx, offerId, who.userId, checkBlend))) return OFFER_GONE;
+      const today = appNow().toISOString().slice(0, 10);
+      const blend = { ...offer, key: offer.blend.key };
+      await pointTargetsAtAcceptedBlend(tx, brandId, blend, today, who.userId);
+      // Reports the move to sources offered it in read it where the old metric was.
+      await settleOfferedBlend(tx, brandId, blend.key, "accepted", who.userId);
+      return null;
     });
   },
   { operateAs: "write" },
@@ -225,8 +258,12 @@ export const declineOffer = workspaceAction(
     offerId: string,
   ): Promise<BlendActionResult> {
     return changeBlends(slug, brandId, async (tx, who) => {
-      if (!(await ownOpenOffer(tx, brandId, offerId))) return OFFER_GONE;
-      return (await declineBlendOffer(tx, offerId, who.userId)) ? null : OFFER_GONE;
+      const offer = await ownOpenOffer(tx, brandId, offerId);
+      if (!offer) return OFFER_GONE;
+      if (!(await declineBlendOffer(tx, offerId, who.userId))) return OFFER_GONE;
+      // Reports the move to sources offered it in keep the parts, without the notice.
+      await settleOfferedBlend(tx, brandId, offer.blend.key, "declined", who.userId);
+      return null;
     });
   },
   { operateAs: "write" },

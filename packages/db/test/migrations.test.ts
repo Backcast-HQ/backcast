@@ -925,11 +925,13 @@ describe.runIf(adminUrl)("migrations", () => {
     const versions = loadMigrations().find((m) => m.id === "0044_report_versions");
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
     const dashboard = loadMigrations().find((m) => m.id === "0056_dashboard");
-    if (!migration || !versions || !lock || !dashboard) {
-      throw new Error("0035, 0044, 0047 or 0056 is missing");
+    const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
+    if (!migration || !versions || !lock || !dashboard || !byBackcast) {
+      throw new Error("0035, 0044, 0047, 0056 or 0084 is missing");
     }
-    // 0044's history and 0047's and 0056's columns hang off reports, so they come down first and
-    // go back up after.
+    // 0044's history and 0047's, 0056's and 0084's columns hang off reports, so they come down
+    // first and go back up after.
+    await c.query(byBackcast.down);
     await c.query(dashboard.down);
     await c.query(lock.down);
     await c.query(versions.down);
@@ -939,6 +941,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(versions.up);
     await c.query(lock.up);
     await c.query(dashboard.up);
+    await c.query(byBackcast.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
@@ -952,8 +955,10 @@ describe.runIf(adminUrl)("migrations", () => {
     const report = "00000000-0000-4000-8000-000000000443";
     const migration = loadMigrations().find((m) => m.id === "0044_report_versions");
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
-    if (!migration || !lock) throw new Error("0044_report_versions or 0047 is missing");
-    // 0047 adds columns to report_versions, so it comes down first and goes back up after.
+    const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
+    if (!migration || !lock || !byBackcast) throw new Error("0044, 0047 or 0084 is missing");
+    // 0047 and 0084 add columns to report_versions, so they come down first and go back up after.
+    await c.query(byBackcast.down);
     await c.query(lock.down);
     await c.query(migration.down);
     await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0044')", [ws]);
@@ -1005,6 +1010,7 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(left).toEqual([{ name: "Monthly" }]);
     await c.query(migration.up);
     await c.query(lock.up);
+    await c.query(byBackcast.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
@@ -1552,6 +1558,168 @@ describe.runIf(adminUrl)("migrations", () => {
     );
     expect(kept).toEqual([{ n: 5 }]);
     await c.query("delete from workspaces where id = any($1)", [[live, revoked, none, later]]);
+    await migrateUp(c);
+  });
+
+  it("0083 lets a target name its source or a blend, and its down drops those targets", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0083");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000831";
+    const brand = "00000000-0000-4000-8000-000000000832";
+    const engagement = "00000000-0000-4000-8000-000000000833";
+    const sheet = "00000000-0000-4000-8000-0000000008ff";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0083')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    let n = 0;
+    const target = (key: string) =>
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, $2, $3, $4, $5, 'reach', 'month', 'brand')`,
+        [
+          ws,
+          `00000000-0000-4000-8000-0000000008${String(n++).padStart(2, "0")}`,
+          brand,
+          engagement,
+          key,
+        ],
+      );
+    await target("spend");
+    await expect(target("spend@meta-ads")).rejects.toThrow(/targets_metric_key_check/);
+
+    expect(await migrateUp(c)).toContain("0083_sourced_targets");
+    for (const key of ["spend@meta-ads", `custom.calls@${sheet}`, "blend.total_ad_spend"]) {
+      await target(key);
+    }
+    for (const key of ["Spend", "spend@", "spend@Meta", "custom.calls", "blend.Total", "blend."]) {
+      await expect(target(key)).rejects.toThrow(/targets_metric_key_check/);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows } = await c.query("select metric_key from targets where workspace_id = $1", [ws]);
+    expect(rows).toEqual([{ metric_key: "spend" }]);
+    await expect(target("blend.total_ad_spend")).rejects.toThrow(/targets_metric_key_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
+  it("0084 records what the move to sources changes as Backcast's, and its down drops it", async () => {
+    const tables = ["public.source_migrations", "public.target_changes"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0084");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0084_source_migration");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000841";
+    const brand = "00000000-0000-4000-8000-000000000842";
+    const engagement = "00000000-0000-4000-8000-000000000843";
+    const target = "00000000-0000-4000-8000-000000000844";
+    const user = "00000000-0000-4000-8000-000000000845";
+    const report = "00000000-0000-4000-8000-000000000846";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0084')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'moved-0084@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    await c.query(
+      `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+       values ($1, $2, $3, $4, 'spend@meta-ads', 'reach', 'month', 'brand')`,
+      [ws, target, brand, engagement],
+    );
+    // A change names its own action, and Backcast's names no member.
+    const change = (action: string, detail: object, by: string | null, backcast: boolean) =>
+      c.query(
+        `insert into target_changes (workspace_id, id, target_id, action, detail, changed_by, by_backcast)
+         values ($1, gen_random_uuid(), $2, $3, $4, $5, $6)`,
+        [ws, target, action, JSON.stringify(detail), by, backcast],
+      );
+    await change("source", { action: "source", from: "spend", to: "spend@meta-ads" }, null, true);
+    await change("blend", { action: "blend", from: "spend", to: "blend.t" }, user, false);
+    await expect(change("source", { action: "blend" }, null, true)).rejects.toThrow();
+    await expect(change("moved", { action: "moved" }, null, true)).rejects.toThrow();
+    await expect(change("source", { action: "source" }, user, true)).rejects.toThrow(
+      /target_changes_by_backcast/,
+    );
+    // A report's entry by Backcast names no member either.
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition)
+       values ($1, $2, $3, 'r', '{}')`,
+      [ws, report, brand],
+    );
+    const entry = (by: string | null) =>
+      c.query(
+        `insert into report_versions (workspace_id, id, report_id, name, definition, saved_by, by_backcast)
+         values ($1, gen_random_uuid(), $2, 'r', '{}', $3, true)`,
+        [ws, report, by],
+      );
+    await entry(null);
+    await expect(entry(user)).rejects.toThrow(/report_versions_by_backcast/);
+    // An offer may say what it replaces and what it was; a brand is migrated once.
+    await c.query(
+      `insert into blend_offers (workspace_id, id, brand_id, origin, key, blend, replaces, previous)
+       values ($1, gen_random_uuid(), $2, 'migration', 't', $3, $4, $5)`,
+      [
+        ws,
+        brand,
+        JSON.stringify({ key: "t" }),
+        JSON.stringify({ metric: "spend", revenue_scope: "whole_store" }),
+        JSON.stringify({ from: "2026-11-01", to: "2026-11-30", value: "1", currency: "USD" }),
+      ],
+    );
+    await c.query(
+      "insert into source_migrations (workspace_id, brand_id, summary) values ($1, $2, '{}')",
+      [ws, brand],
+    );
+    await expect(
+      c.query(
+        "insert into source_migrations (workspace_id, brand_id, summary) values ($1, $2, '{}')",
+        [ws, brand],
+      ),
+    ).rejects.toThrow(/source_migrations_pkey/);
+    // A member leaving keeps their change, unattributed; the brand going takes everything.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: kept } = await c.query(
+      "select changed_by from target_changes where workspace_id = $1 order by changed_by nulls first",
+      [ws],
+    );
+    expect(kept).toEqual([{ changed_by: null }, { changed_by: null }]);
+    await c.query("delete from brands where id = $1", [brand]);
+    for (const t of ["target_changes", "source_migrations"]) {
+      const { rows } = await c.query(`select 1 from ${t} where workspace_id = $1`, [ws]);
+      expect(rows).toEqual([]);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_name in ('blend_offers', 'report_versions')
+         and column_name in ('replaces', 'previous', 'by_backcast')`,
+    );
+    expect(columns).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
     await migrateUp(c);
   });
 

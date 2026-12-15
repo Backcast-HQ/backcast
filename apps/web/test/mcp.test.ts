@@ -520,6 +520,29 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(plain.custom_metrics).toBeUndefined();
       const forBrand = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
       expect(forBrand.custom_metrics).toEqual([]);
+      expect(forBrand.sources).toBeUndefined();
+    });
+
+    it("names sources and blends while metrics by source are on (ADR 0042)", async () => {
+      vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
+      try {
+        const c = await client(keys.all);
+        expect(c.getInstructions()).toMatch(/never adds sources together on its own/);
+        const { tools } = await c.listTools();
+        for (const name of ["list_metrics", "query_metrics", "target_pacing"]) {
+          expect(tools.find((t) => t.name === name)?.description, name).toMatch(
+            /While metrics by source are on/,
+          );
+        }
+        // The SDK checks each answer against its output schema: these pass it.
+        const metrics = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
+        expect(metrics.sources).toBeDefined();
+        expect(metrics.blends).toEqual([]);
+        const pacing = await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
+        for (const t of pacing.targets) expect(t.label, t.metric).toBeDefined();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
 
     it("lists dimensions, engagements, efforts and sync status", async () => {

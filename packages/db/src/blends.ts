@@ -10,12 +10,15 @@ import {
   BlendInput,
   blendSources,
   diffBlend,
+  OfferPrevious,
+  OfferReplaces,
   type BlendOfferOrigin,
   type BlendOfferStatus,
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import { efforts, engagements, targets } from "./schema/goals.ts";
 import { reports, reportVersions } from "./schema/reports.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -55,6 +58,9 @@ export interface BlendOfferRecord {
   decidedBy: string | null;
   decidedAt: Date | null;
   blendId: string | null;
+  /** For an offer the migration built from an old metric: which, and its value then. */
+  replaces: OfferReplaces | null;
+  previous: OfferPrevious | null;
 }
 
 function problem(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
@@ -113,6 +119,8 @@ function toOffer(row: typeof blendOffers.$inferSelect): BlendOfferRecord {
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt,
     blendId: row.blendId,
+    replaces: row.replaces === null ? null : OfferReplaces.parse(row.replaces),
+    previous: row.previous === null ? null : OfferPrevious.parse(row.previous),
   };
 }
 
@@ -309,20 +317,70 @@ export async function reportsReadingBlend(
 }
 
 /**
- * Deletes a blend and its change log. A blend a report reads, or a version of one, can't be
- * deleted, only archived (ADR 0042): that's a `BlendError` naming the reports, and nothing changes.
- * Targets are step 7's, which adds them to this check. An accepted offer that made it stays
- * accepted. False when there's no such blend.
+ * The brand's targets that read a blend (ADR 0042, step 7): set on `blend.<key>`, on an engagement
+ * or an effort, archived ones included, each by id and the name of what it's set on.
+ */
+export async function targetsReadingBlend(
+  tx: ScopedTx,
+  brandId: string,
+  key: string,
+): Promise<{ id: string; owner: string }[]> {
+  const rows = await tx
+    .select({ id: targets.id, engagement: engagements.name, effort: efforts.name })
+    .from(targets)
+    .leftJoin(
+      engagements,
+      and(
+        eq(engagements.workspaceId, targets.workspaceId),
+        eq(engagements.id, targets.engagementId),
+      ),
+    )
+    .leftJoin(
+      efforts,
+      and(eq(efforts.workspaceId, targets.workspaceId), eq(efforts.id, targets.effortId)),
+    )
+    .where(and(eq(targets.brandId, brandId), eq(targets.metricKey, `blend.${key}`)));
+  return rows
+    .map((r) => ({ id: r.id, owner: r.engagement ?? r.effort ?? "" }))
+    .sort((a, b) => a.owner.localeCompare(b.owner) || a.id.localeCompare(b.id));
+}
+
+/** "the report “A”", "the reports “A”, “B”": what reads a blend, for a refusal in words. */
+function readersText(
+  reports: readonly { name: string }[],
+  owners: readonly { owner: string }[],
+): string {
+  const quoted = (names: readonly string[]) => [...new Set(names)].map((n) => `“${n}”`).join(", ");
+  const parts: string[] = [];
+  if (reports.length > 0) {
+    parts.push(
+      `${reports.length === 1 ? "the report" : "the reports"} ${quoted(reports.map((r) => r.name))}`,
+    );
+  }
+  if (owners.length > 0) {
+    parts.push(
+      `${owners.length === 1 ? "a target on" : "targets on"} ${quoted(owners.map((o) => o.owner))}`,
+    );
+  }
+  return parts.join(" and ");
+}
+
+/**
+ * Deletes a blend and its change log. A blend a report reads, or a version of one, or a target
+ * reads can't be deleted, only archived (ADR 0042): that's a `BlendError` naming what reads it,
+ * and nothing changes. An accepted offer that made it stays accepted. False when there's no such
+ * blend.
  */
 export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
   const blend = await getBlend(tx, id);
   if (!blend) return false;
   if (blend.brandId !== null) {
     const readers = await reportsReadingBlend(tx, blend.brandId, blend.key);
-    if (readers.length > 0) {
-      const names = readers.map((r) => `“${r.name}”`).join(", ");
+    const owners = await targetsReadingBlend(tx, blend.brandId, blend.key);
+    if (readers.length > 0 || owners.length > 0) {
+      const one = readers.length + owners.length === 1;
       throw new BlendError(
-        `${blend.label} can't be deleted: ${readers.length === 1 ? "the report" : "the reports"} ${names} ${readers.length === 1 ? "reads" : "read"} it. Archive it instead.`,
+        `${blend.label} can't be deleted: ${readersText(readers, owners)} ${one ? "reads" : "read"} it. Archive it instead.`,
       );
     }
   }
@@ -338,6 +396,12 @@ export interface NewBlendOffer {
   origin: BlendOfferOrigin;
   /** The blend it would make, with the parts the brand has now. */
   blend: BlendInput;
+  /**
+   * From the migration (ADR 0042): the old metric it stands in for, and that metric's value as
+   * Backcast added it up, shown beside the offer. Kept as they were when not given again.
+   */
+  replaces?: OfferReplaces;
+  previous?: OfferPrevious;
 }
 
 /**
@@ -361,6 +425,8 @@ export async function offerBlend(
       origin: offer.origin,
       key: blend.key,
       blend,
+      replaces: offer.replaces ? OfferReplaces.parse(offer.replaces) : null,
+      previous: offer.previous ? OfferPrevious.parse(offer.previous) : null,
     })
     .onConflictDoNothing({
       target: [blendOffers.workspaceId, blendOffers.brandId, blendOffers.key],
@@ -387,6 +453,8 @@ export async function offerBlend(
       templateKey: offer.templateKey,
       origin: offer.origin,
       blend,
+      ...(offer.replaces ? { replaces: OfferReplaces.parse(offer.replaces) } : {}),
+      ...(offer.previous ? { previous: OfferPrevious.parse(offer.previous) } : {}),
       status: "open",
       offeredAt: sql`now()`,
       decidedBy: null,

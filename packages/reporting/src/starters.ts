@@ -3,6 +3,7 @@
 // later change here never changes a report already made. Nothing here touches a database.
 import type { Controls } from "./controls.ts";
 import { DEFINITION_VERSION, type Module, type ReportDefinition } from "./definition.ts";
+import { sourceTab, type StarterSources } from "./sources.ts";
 
 /** The kinds of business a brand can be (ADR 0012). */
 export const BRAND_TYPES = ["online_store", "lead_generation", "both"] as const;
@@ -13,6 +14,12 @@ export interface StarterContext {
   brandType: BrandType;
   /** The brand's custom dimension keys. A starter splits by `channel` only when it's here. */
   dimensions: readonly string[];
+  /**
+   * With sourced metrics on (ADR 0042): what each metric is for the brand, so a starter reads its
+   * sources and the team's blends, never a total Backcast made. Absent, the starters read catalog
+   * metrics as written.
+   */
+  sources?: StarterSources | undefined;
 }
 
 export interface StarterTab {
@@ -397,6 +404,12 @@ const leadsStarter: Starter = {
   }),
 };
 
+/** A starter whose tab reads the brand's sources, when the context gives them (ADR 0042). */
+const sourced = (starter: Starter): Starter => ({
+  ...starter,
+  tab: (ctx) => sourceTab(starter.tab(ctx), ctx.sources),
+});
+
 /** Every starter in code, in the order the picker lists them. */
 export const STARTERS: readonly Starter[] = [
   monthly,
@@ -407,7 +420,7 @@ export const STARTERS: readonly Starter[] = [
   email,
   storeSales,
   leadsStarter,
-];
+].map(sourced);
 
 /** The core's template source: the starters in code, those that suit the brand first. */
 export const CORE_STARTERS: TemplateSource = {
@@ -465,50 +478,49 @@ export function dashboardDefinition(ctx: StarterContext): ReportDefinition {
   // Only what ad platforms report campaign by campaign: store revenue and GA4 leads aren't split by
   // campaign, so the same columns serve every brand type.
   const byCampaign = ["spend", "clicks", "ctr", "cost_per_click"];
+  const tab: StarterTab = {
+    id: "dashboard",
+    name: "Dashboard",
+    modules: [
+      {
+        id: "dashboard-numbers",
+        type: "kpis",
+        metrics: headlineMetrics(t),
+        spark: true,
+        targets: true,
+      },
+      {
+        id: "dashboard-trend",
+        type: "chart",
+        chart: "line",
+        metrics: [headline],
+        width: "two_thirds",
+      },
+      {
+        id: "dashboard-spend",
+        type: "chart",
+        chart: "donut",
+        title: "Spend by platform",
+        breakdown: "platform",
+        metrics: ["spend"],
+        width: "third",
+      },
+      {
+        id: "dashboard-campaigns",
+        type: "table",
+        title: "Top campaigns",
+        rows: { breakdown: "campaign_name" },
+        metrics: byCampaign,
+        sort: { by: "spend", direction: "desc" },
+        limit: 10,
+        width: "two_thirds",
+      },
+      { id: "dashboard-targets", type: "targets", width: "third" },
+    ],
+  };
   return {
     version: DEFINITION_VERSION,
     controls: starterControls(),
-    tabs: [
-      {
-        id: "dashboard",
-        name: "Dashboard",
-        modules: [
-          {
-            id: "dashboard-numbers",
-            type: "kpis",
-            metrics: headlineMetrics(t),
-            spark: true,
-            targets: true,
-          },
-          {
-            id: "dashboard-trend",
-            type: "chart",
-            chart: "line",
-            metrics: [headline],
-            width: "two_thirds",
-          },
-          {
-            id: "dashboard-spend",
-            type: "chart",
-            chart: "donut",
-            title: "Spend by platform",
-            breakdown: "platform",
-            metrics: ["spend"],
-            width: "third",
-          },
-          {
-            id: "dashboard-campaigns",
-            type: "table",
-            title: "Top campaigns",
-            rows: { breakdown: "campaign_name" },
-            metrics: byCampaign,
-            sort: { by: "spend", direction: "desc" },
-            limit: 10,
-            width: "two_thirds",
-          },
-          { id: "dashboard-targets", type: "targets", width: "third" },
-        ],
-      },
-    ],
+    tabs: [sourceTab(tab, ctx.sources)],
   };
 }

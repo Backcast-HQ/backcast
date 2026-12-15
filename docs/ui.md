@@ -410,7 +410,7 @@ decline offers, as with fields; saving a blend as a workspace template and copyi
 refused, as copying fields across brands is.
 
 The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
-project, keyed `e2e_<project>_…`, and takes them and their templates out after:
+project, keyed `e2e_<project>_…` (other specs key theirs `e2eoffers_`, `e2ereport_` and `e2etarget_`, and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
@@ -426,6 +426,15 @@ beside a blend's. The builder's picker (`reportMetricOptions`, `lib/report-metri
 options by source, then sheets, then blends, then the bare keys under "Every source added together
 (until the switch)", which go at step 9. `e2e/report-sources.spec.ts` makes a blend and a report
 per project and takes them out after: `docs/screenshots/report-sources-*`.
+
+With the flag on, the starters and the Dashboard read the brand's sources: `starterContext`
+(`lib/starter-sources.ts`) gives `StarterContext.sources`, and `sourceTab` (`@backcast/reporting`)
+rewrites each starter module from it, a module per source where a metric has several (ADR 0042,
+Amended at build 22 to 24). `loadDashboard` resets an unedited Dashboard to the starter for the
+brand's sources and blends when it's opened (`refreshDashboard`). The Overview puts the open offers
+above the Dashboard with the Fields page's `BlendOffers` card (`headingLevel` 2, a link to Fields).
+`e2e/overview.spec.ts` offers and accepts total ad spend on the demo brand, per project:
+`docs/screenshots/overview-offers-*`.
 
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
@@ -486,6 +495,44 @@ each need a ticked box, checked on the server too. The metric list is the catalo
 the server because client components can't import `@backcast/db` or `@backcast/semantic`; the server
 action checks the metric against the catalog again. The card takes an engagement or an effort as
 its owner, though only the engagement page uses it so far.
+
+**Targets by source** (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. The metric list is
+`targetMetricChoices` (`lib/target-progress.ts`): the report builder's options without the bare
+keys, in `<optgroup>`s by source, then **Blends**, so a new target always names its source or a
+blend (`targetKeyAllowed` in `lib/targets.ts`, checked again on the server, with a blend checked to
+be the brand's own and not archived). A sourced target reads "Stay below $5,000 spend from Meta
+Ads each month"; a blend's is named by its label (`loadTargetNames`) and carries the **Blend**
+badge, and its progress adds "Parts: …", each part's value over the same days. A target still on a
+bare key that reads several sources for the brand shows `source_required` in words instead of a
+status: which sources it added, and that a blend or one source measures it. The report targets
+module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
+`e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
+`e2etarget_<project>_…`, a prefix no other spec clears) and takes them
+out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
+ready-made blend stands for, so another spec accepting an offer never moves it.
+
+**The move to sources** (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. A module the
+migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
+per offer, in the card (a scorecard with one is drawn as a card): "This was Google Ads and Meta Ads
+spend added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page
+to keep the total." (`offeredBlendText`; a rate says it divided one source by another). Readers of
+a published version see it too. An offer the migration made ends with "Before metrics by source,
+Backcast showed spend as **$43,967** for Nov 1 – 30, 2026, made from these parts." on the Fields
+page and the Overview. History names Backcast's entries "Metrics by source: version 2 published",
+"… by Backcast", and a target's **History** lists its change log after its values, each with its
+day ("Backcast set it on the one source it read: Revenue · Shopify."). `e2e/source-migration.spec.ts`
+puts in a report, published by Backcast, and an offer per project (keyed `e2emig_<project>_…`):
+`docs/screenshots/source-migration-{report,offer}-*`.
+
+Accepting a ready-made offer (`acceptOffer`) points the brand's targets on the total it stands for
+at the new blend while that total adds several sources (`pointTargetsAtAcceptedBlend` in
+`lib/blend-targets.ts`): engagement targets reading the whole brand, on whole-store net sales.
+
+On the Fields page, a blend's card ends with **Delete blend** (confirmed inline, as a field's
+Remove is) while nothing reads it, and otherwise says what does: `BlendView.readers`, from
+`reportsReadingBlend` and `targetsReadingBlend`. `removeBlend` goes through `deleteBlend`, which
+checks again in the same transaction. `e2e/blends.spec.ts` checks both:
+`docs/screenshots/blends-delete-*`.
 
 ## Connections
 
@@ -583,7 +630,11 @@ data**.
 
 With a platform picked, `connections/new?provider=<id>` lists the workspace's saved logins for it
 first (`listLogins` in `@backcast/db`, working ones first, then most recently changed; never their credentials): a working one links
-straight to its picker, one needing a sign-in is shown without a link. Screens:
+straight to its picker, one needing a sign-in is shown without a link. A login is labeled by the
+account it reaches when there's one, else "<Platform> login", so labels can repeat: each row, and
+the picker's **Login** line, says when it was saved, to the minute in the brand's zone, and how
+many connections it serves (`savedLoginDetail` in `lib/saved-logins.ts`), never anything from its
+credentials or its identity key (a Choozle one is an email). Screens:
 `docs/screenshots/connect-saved-login-*`.
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
@@ -855,6 +906,11 @@ from the address. Screens: `docs/screenshots/assistant-*`.
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
   screen readers), with a line under the answer saying how many; out-of-date data says so too.
+  With metrics by source on (ADR 0042), a flag can carry a reason (`ChatFlag.reason`): a number
+  that combines sources reads " (combines sources)", and a team's blend not stated as one " (a
+  blend, not named as one)" (`flagWords`), and the line says how many of each (`checkSummary`).
+  `e2e/assistant-sources.spec.ts` puts in a blend per project (keyed `e2eassist_<project>_…`) for
+  the stand-in model `e2e-blend` to state as plain ad spend: `docs/screenshots/assistant-blend-*`.
 - **N tool calls** is a `<details>`: each tool in words, then its name and input in code. Never
   the results.
 - The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set

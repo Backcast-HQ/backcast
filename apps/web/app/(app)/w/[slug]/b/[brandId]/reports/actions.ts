@@ -9,7 +9,6 @@ import {
   getReportTemplate,
   MAX_TEMPLATE_PURPOSE,
   updateReportTemplate,
-  listBrandFields,
   deleteReport,
   revokeReportLinks,
   detachReport,
@@ -30,6 +29,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
+import { starterContext } from "../../../../../../../lib/starter-sources.ts";
 import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
   canDetachReports,
@@ -100,6 +100,8 @@ export interface HistoryEntryView {
   templateVersion: number | null;
   /** Set on a template's proposal waiting for review. */
   proposedVersion: number | null;
+  /** Written by Backcast itself: the move to sources (ADR 0042). */
+  byBackcast: boolean;
 }
 
 export type ReportHistoryState =
@@ -198,12 +200,9 @@ export const createReportAction = workspaceAction(
           userId: ctx.user.id,
         });
       }
-      // A starter is written for the brand's type and the fields it has (ADR 0019).
-      const fields = await listBrandFields(tx, brandId);
-      const chosen = startDefinition(start, {
-        brandType: brand.businessType,
-        dimensions: fields.map((f) => f.key),
-      });
+      // A starter is written for the brand's type and the fields it has (ADR 0019), and with
+      // sourced metrics on, for its sources and blends (ADR 0042).
+      const chosen = startDefinition(start, await starterContext(tx, brand));
       if (!chosen) return null;
       return createReport(tx, {
         brandId,
@@ -441,21 +440,18 @@ export const resetDashboardAction = workspaceAction(
     const ctx = await requireWorkspace(slug);
     try {
       const done = await inWorkspace(ctx, async (tx) => {
-        const [brand, report, fields] = await Promise.all([
+        const [brand, report] = await Promise.all([
           getBrand(tx, brandId),
           getReport(tx, brandId, reportId),
-          listBrandFields(tx, brandId),
         ]);
         if (!brand || !report) return null;
         if (!report.dashboard) return "not";
+        const starter = await starterContext(tx, brand);
         return saveReport(tx, {
           brandId,
           id: reportId,
           name: report.name,
-          definition: dashboardStarter(
-            brand.businessType,
-            fields.map((f) => f.key),
-          ),
+          definition: dashboardStarter(starter.brandType, starter.dimensions, starter.sources),
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
         });

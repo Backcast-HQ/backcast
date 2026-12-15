@@ -5,6 +5,8 @@
 import { BLEND_KEY_PREFIX, MAX_QUERY_METRICS, type QueryResponse } from "@backcast/core";
 import {
   listBlendChanges,
+  reportsReadingBlend,
+  targetsReadingBlend,
   listBlendOffers,
   listBlends,
   listMembers,
@@ -33,6 +35,7 @@ import {
   type PartView,
 } from "./blends.ts";
 import { providerSetup } from "./connectors.ts";
+import { formatDays } from "./overview.ts";
 import { blendParts } from "@backcast/core/blends";
 
 export interface BlendsData {
@@ -194,6 +197,16 @@ async function openOffers(
     })),
     offeredAt: o.offeredAt.toISOString(),
     offeredAtText: opts.formatTime(o.offeredAt),
+    ...(o.replaces && o.previous
+      ? {
+          previous: {
+            label: metricDefinition(o.replaces.metric)?.label ?? o.replaces.metric,
+            value: o.previous.value,
+            unit: metricDefinition(o.replaces.metric)?.unit ?? "count",
+            days: formatDays(o.previous.from, o.previous.to),
+          },
+        }
+      : {}),
   }));
 }
 
@@ -248,6 +261,18 @@ export async function loadBlends(
       }
     }
     const changes = await listBlendChanges(tx, b.id);
+    // What reads a brand's blend, so the page offers Delete only when nothing does.
+    const readers =
+      b.brandId === null
+        ? []
+        : [
+            ...(await reportsReadingBlend(tx, b.brandId, b.key)).map(
+              (r) => `the report “${r.name}”`,
+            ),
+            ...[
+              ...new Set((await targetsReadingBlend(tx, b.brandId, b.key)).map((t) => t.owner)),
+            ].map((owner) => `a target on “${owner}”`),
+          ];
     return {
       id: b.id,
       key: b.key,
@@ -267,6 +292,7 @@ export async function loadBlends(
       changedAt: b.updatedAt.toISOString(),
       changedAtText: opts.formatTime(b.updatedAt),
       notes,
+      readers,
       changes: changes.map((c) => ({
         id: c.id,
         at: c.changedAt.toISOString(),
@@ -288,4 +314,21 @@ export async function loadBlends(
   for (const b of blends) out.blends.push(await view(b, true));
   for (const t of templates) out.templates.push(await view(t, false));
   return out;
+}
+
+/**
+ * The brand's open ready-made blend offers on their own, each part with its value over the days:
+ * what the Overview's card shows (ADR 0042, Migration: "a card offering the ready-made blends").
+ */
+export async function loadOffers(
+  tx: ScopedTx,
+  brandId: string,
+  days: { from: string; to: string },
+  opts: { now: Date; formatTime: (at: Date) => string },
+): Promise<OfferView[]> {
+  const connections = new Map<string, string>();
+  for (const custom of await customMetricSources(tx, brandId)) {
+    for (const c of custom.connections) connections.set(c.id, c.name);
+  }
+  return openOffers(tx, brandId, days, (key) => fallbackLabel(key, connections), opts);
 }

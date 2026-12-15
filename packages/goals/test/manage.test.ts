@@ -357,6 +357,24 @@ describe.runIf(adminUrl)("managing goals", () => {
       );
     const first = await target({ isPrimary: true });
     await expect(target()).rejects.toThrow(GoalRuleError);
+    // A source or a blend says whose revenue it reads (ADR 0042): no revenue scope beside it.
+    for (const metricKey of ["revenue@meta-ads", "blend.mer"]) {
+      await expect(
+        inA((tx) =>
+          createTarget(tx, {
+            workspaceId: A,
+            brandId: brand,
+            effortId: e,
+            metricKey,
+            rule: "reach",
+            period: "quarter",
+            value: "10",
+            validFrom: "2026-01-01",
+            revenueScope: "attributed",
+          }),
+        ),
+      ).rejects.toThrow(/no revenue scope/);
+    }
     await expect(target({ period: "quarter", isPrimary: true })).rejects.toThrow(GoalRuleError);
     await expect(inA((tx) => setTargetValue(tx, brand, first, "1", "2026-02-30"))).rejects.toThrow(
       GoalRuleError,
