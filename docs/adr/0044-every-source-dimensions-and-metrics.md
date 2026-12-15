@@ -1,6 +1,6 @@
 # 0044. Every source's dimensions and metrics on the Fields page
 
-- Status: Proposed
+- Status: Accepted (2026-12-15)
 - Amends: [0002](0002-warehouse.md) (a long table for picked fields, and one for picked record
   attributes), the connector SDK (a connector declares its platform's field catalog, which
   combinations work, and reads what a team picked), [0009](0009-semantic-layer-and-query-api.md)
@@ -557,22 +557,19 @@ custom metrics, so the demo and fixtures show them.
 - Shared contracts change: the connector SDK, the warehouse schemas and the metric catalog's key
   grammar. That's why this is an ADR.
 
-## Open questions
+## Settled at acceptance
 
-1. **The share of a connection's budget picks may use.** Recommendation: half of what's left after
-   standard streams, operator-configurable, and revisit with real usage numbers from the first two
-   connectors.
-2. **Combinations of up to four dimensions.** Recommendation: four, since GA4 takes nine dimensions
-   a request and the family's base dimensions use some, and rows multiply quickly past that.
-3. **Unknown metrics land per period, never summed.** Recommendation: keep it. A wrong "sum" would
-   overcount silently; a per-period value is only less convenient.
-4. **Rates without parts aren't offered.** Recommendation: keep it (the warehouse never stores a
-   rate). If teams press for one, land it per period like a distinct count, labeled "as the
-   platform reports it".
-5. **The picker's "Pick on every account".** Recommendation: offer it, default on, when a brand has
-   several connections of one source with the field.
-6. **Key grammar:** `<provider>.<id>` for picked dimensions, `field.<id>@<source>` for picked
-   metrics, `metric.<key>@<source>` for custom metrics. Recommendation: keep these. `custom.` stays
-   sheet columns, so no stored key changes meaning.
-7. **Signal's formula mode.** Recommendation: leave it out, as decided; revisit if a real metric
-   can't be built from nested calculations.
+The maintainer accepted this ADR on December 15, 2026, and took every recommendation the open
+questions made:
+
+1. **Budget.** Picks may use half of what's left of a connection's quota after its standard
+   streams, operator-configurable. Revisit with real usage from the first two connectors.
+2. **Combinations** of up to four dimensions.
+3. **Unclassified metrics** land per period and are never summed.
+4. **Rates the platform gives without their parts** aren't offered.
+5. **"Pick on every account"** is offered, on by default, when a brand has several connections of
+   one source with the field.
+6. **Keys:** `<provider>.<id>` for picked dimensions, `field.<id>@<source>` for picked metrics,
+   `metric.<key>@<source>` for custom metrics. `custom.` stays sheet columns.
+7. **No formula mode.** Custom metrics are built from nested calculations, and a custom metric can
+   be used in another one at any depth.
