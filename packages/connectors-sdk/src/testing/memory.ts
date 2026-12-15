@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import type { CredentialStore, StoredCredentials } from "../credentials.ts";
 import type { DateWindow } from "../dates.ts";
 import { assertUsageReport } from "../errors.ts";
+import type { LandedPickedRow } from "../fields.ts";
+import type { PickedDestination } from "../picked.ts";
 import type { Destination } from "../runner.ts";
 import type { BaseRow, ConnectorContext, UsageReport } from "../types.ts";
 
@@ -42,6 +44,35 @@ export class MemoryDestination implements Destination {
       rows.map((r) => `${k}\u0000${JSON.stringify(r)}`),
     );
     return all.sort().join("\n");
+  }
+}
+
+/** An in-memory PickedDestination: delete-and-insert per pick and window, as the warehouse does. */
+export class MemoryPickedDestination implements PickedDestination {
+  readonly #rows = new Map<string, LandedPickedRow[]>();
+  /** Every replace, in order, for asserting which picks a run touched. */
+  readonly replaced: { window: DateWindow; picks: string[] }[] = [];
+
+  async countPicked(connectionId: string, window: DateWindow, picks: readonly string[]) {
+    return this.rows(connectionId).filter((r) => picks.includes(r.pick) && inWindow(r, window))
+      .length;
+  }
+
+  async replacePicked(
+    connectionId: string,
+    window: DateWindow,
+    picks: readonly string[],
+    rows: LandedPickedRow[],
+  ) {
+    const kept = this.rows(connectionId).filter(
+      (r) => !(picks.includes(r.pick) && inWindow(r, window)),
+    );
+    this.#rows.set(connectionId, [...kept, ...rows]);
+    this.replaced.push({ window, picks: [...picks] });
+  }
+
+  rows(connectionId: string): LandedPickedRow[] {
+    return this.#rows.get(connectionId) ?? [];
   }
 }
 

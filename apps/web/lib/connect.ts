@@ -13,9 +13,11 @@ import {
   freshCredentials,
   loginIdentity,
   PermanentError,
+  PICKS_CONFIG_KEY,
   QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
+  streamsToReset,
   TransientError,
 } from "@backcast/connectors-sdk";
 import { ACCESS_LEVELS_URL, CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
@@ -648,9 +650,12 @@ async function checkAndSave(
       config: c.config as Record<string, unknown>,
       accountTimeZone: zone,
       accountCurrency: found.currency ?? account.currency,
-      // A remapped source reads its whole history again under the new mapping.
+      // A remapped source reads its whole history again under the new mapping: the streams
+      // reading what changed.
       resyncOnConfigChange: setup.source !== undefined,
-      ...(setup.keepConfig ? { keepConfig: setup.keepConfig } : {}),
+      resetStreams: (before, after) => streamsToReset(connector, before, after),
+      // The fields a team picked (ADR 0044) stay when the account is connected again.
+      keepConfig: [...(setup.keepConfig ?? []), PICKS_CONFIG_KEY],
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     await offerSetupBlends(tx, deps.workspaceId, brandId);
