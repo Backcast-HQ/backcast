@@ -1,0 +1,530 @@
+# 0044. Every source's dimensions and metrics on the Fields page
+
+- Status: Proposed
+- Amends: [0002](0002-warehouse.md) (a long table for picked fields, and one for picked record
+  attributes), the connector SDK (a connector declares its platform's field catalog, which
+  combinations work, and reads what a team picked), [0009](0009-semantic-layer-and-query-api.md)
+  (picked dimension and metric keys, and custom metric keys), [0014](0014-custom-dimensions.md)
+  (the Fields page gains the sources' own fields and custom metrics), [0015](0015-custom-data.md)
+  (`custom.` keys stay sheet columns; a team's metrics get their own prefix),
+  [0033](0033-everything-useful-from-ga4.md) (its per-property custom dimensions) and
+  [0042](0042-never-blend-sources.md) (a blend's parts can be a team's own metrics, and a blend can
+  be a difference). Follows [0043](0043-lookup-tables.md): picked dimensions can be named by
+  lookups and read by rules.
+- Date: 2026-12-14
+
+## Context
+
+The maintainer settled this while accepting ADR 0043, and then made it broader. First:
+
+> We should have custom dimensions under fields along with metrics exactly as blkdg-marketing
+> (Signal) has it.
+
+Then, on a first draft that covered only GA4: "ALL dimensions and metrics can be used to create
+custom dimensions. All of them." And: "Why are you so fixated on GA4."
+
+So the rule this ADR builds is: **for every connector, a team can use all of the dimensions and
+metrics that platform offers**, not only the fixed set Backcast lands today, in custom dimensions,
+lookups, custom metrics, reports and targets. GA4's `form_id` (ADR 0043's motivating case) is one
+example. Others: Google Ads' all-conversions value by conversion action and ad network, Meta's
+results by publisher platform, Klaviyo's custom events, Shopify's order tags and shipping method.
+
+### What Backcast has today
+
+- **Each connector lands a fixed set.** Fourteen connectors, each with streams whose row schemas
+  are fixed in code (`packages/connectors/*`). ADRs 0022, 0023, 0032 to 0035 widened those sets by
+  hand, one ADR per platform. What a team can report on is what an ADR chose.
+- **Sheets, CSV and the HTTP request connector** already land every column (ADR 0015, 0027): number
+  columns as `custom.<key>@<connection>` metrics, text columns as dimension values in a JSON bag
+  (`wh.custom_daily`). Text columns aren't a query dimension yet (ADR 0043, settled item 2).
+- **Connection config.** Changing it resets every stream's sync state, so the next run backfills
+  everything (`packages/db/src/brand-connections.ts`).
+- **Budgets.** A connector declares `rateLimit` (concurrency, and who shares the platform's budget:
+  the connection, the account or the app) and reports usage with `ctx.reportUsage`, which the fair
+  dispatcher reads.
+- **Caps.** High-cardinality re-cuts keep 2,000 rows a day, the tail folded into `(other)` (ADR
+  0033, `foldTail`).
+- **The Fields page** (ADR 0014) has custom dimensions (rules), blends (ADR 0042) and lead events.
+  ADR 0043 adds lookups and lets a rule read any dimension, evaluated per row.
+- **Metrics a team builds.** Blends (`packages/core/src/blends.ts`, `packages/db/src/blends.ts`): a
+  `sum` of parts, or a `ratio` of two sums times a multiplier. Every part is a sourced catalog
+  input such as `spend@meta-ads`, up to 20. Nothing else: no filtered metric ("event count where
+  the event is purchase"), no difference, no metric of a metric. `leads@ga4` (chosen key events)
+  and the chosen purchase actions (ADR 0016) are the only filtered metrics, each built for one
+  case.
+
+### How Signal does it
+
+Read from `src/lib/warehouse/source-defaults.ts`, `connectors/*.ts` (`google-ads-fields.ts` among
+them), `semantic/source-fields.ts`, `semantic/field-labels.ts`, `semantic/metric-builder.ts`,
+`semantic/metrics.ts`, and the Fields page under `src/app/(dashboard)/clients/[id]/fields/`
+(`page.tsx`, `metric-builder.tsx`).
+
+- **Field catalogs per connector, written by hand.** Each connector has a static map from Signal's
+  field id to the platform's own selector (`GOOGLE_ADS_FIELDS`: `campaignId` → GAQL `campaign.id`,
+  a response path, dimension or measure, a transform such as micros to currency). No connector
+  reads its platform's metadata API to build the catalog. GA4's live modules check names against
+  `getMetadata` at report time, and that's the only use of one.
+- **Data sources choose their fields.** A data source is a platform, a grain and two lists,
+  `dimensions` and `measures`, of native keys. New sources start from per-platform defaults
+  (`SOURCE_DEFAULTS`), and extra grains are added on request (`GRAIN_OVERRIDES`, by an engineer
+  with a script). The comment explains why: "A connector asking a platform for a field it does
+  not have fails the whole report." So what lands is still a fixed set per grain, larger than
+  Backcast's, chosen by engineers.
+- **One generic fact table.** `fact_daily`, keyed by data source, date and a hash of the
+  dimensions, with dimensions and measures as JSON bags. Adding a field never changes the schema.
+- **The Fields page offers everything landed.** Every dimension and measure each enabled source
+  carries, as its native key, labeled by `humanizeFieldId` ("costMicros" is "Cost Micros"). Each
+  measure exists per platform as a **source variant**, `<nativeKey>__<PLATFORM>`
+  (`clicks__GOOGLE_ADS`), and also as a **canonical measure** that sums the platforms listed for
+  it (`paidClicks` adds Google Ads, Meta, TikTok, Choozle and LinkedIn).
+- **The metric builder** (`metric-builder.ts`) edits one stored formula in three modes:
+  - **Add up connectors:** per platform, "the value of X where Y is Z", the conditions on that
+    platform's own fields (`is` or `is not`), all the platforms added. Stored as
+    `eventCount__GA4[eventName = "purchase"] + conversions__META_ADS`.
+  - **Calculate:** one field or metric divided by, times, plus or minus another (CPC, CTR, ROAS).
+  - **Formula:** anything else, as text.
+
+  Sums are taken before the arithmetic, so a ratio is a ratio of sums. Units: money, percent,
+  number, duration.
+
+- **Not handled:** caps per field, a platform's quota as fields are added, compatibility before a
+  field is chosen (a bad one fails the run), and backfill of a new field (by script).
+
+Backcast follows Signal where a team does the work: every field a source carries is offered on the
+Fields page, a metric is built per source with conditions on that source's fields, and one metric
+can be calculated against another. It departs where Signal sums sources (canonical measures, "add
+up connectors"), where an engineer picks fields, and where nothing protects the sync.
+
+## Decision
+
+### 1. Every field a platform offers can be picked
+
+A **field** is one dimension or metric a platform offers for an account: a GA4 property's
+`customEvent:form_id` or `scrolledUsers`, a Google Ads account's `segments.ad_network_type` or
+`metrics.all_conversions_value`, a Meta ad account's `publisher_platform` breakdown or a
+`offsite_conversion.fb_pixel_lead` action, a Klaviyo account's custom event, a Shopify store's
+order `tags`.
+
+- **What Backcast lands today stays,** as each connector's **standard fields**, landed for every
+  connection as now.
+- **Every other field can be picked** for a brand on the Fields page. A pick lands it, backfills
+  it, and makes it a dimension or metric of its source everywhere: custom dimensions, lookups,
+  custom metrics, blends, reports, targets, exports, the query API, MCP and the assistant.
+- **No cap on how many.** What's bounded is the sync (Decision 6), not the choice.
+- **Only what truly can't be offered is refused,** and the picker says why for that field: a
+  combination the platform won't report, a metric the login isn't allowed to read, a rate the
+  platform gives without its parts (Decision 5), or a field that identifies a person (Decision 7).
+
+### 2. The connector SDK: a field catalog, compatibility and a picked-fields read
+
+One general mechanism, the same for every connector. GA4 is one implementation of it. All of it is
+optional and additive: `sdkVersion` stays 1, and a connector without it offers its standard fields
+only, as today.
+
+**`fields: FieldSupport`** on `ConnectorDefinition`:
+
+- **`catalog(ctx)`** returns the account's catalog. Each entry:
+  - `id`: the platform's own name, exactly as its API takes it (`customEvent:form_id`,
+    `segments.device`, `publisher_platform`).
+  - `kind`: `dimension` or `metric`; `label` and `description` from the platform where it has
+    them; `group` (the platform's category: "Traffic source", "Segments", "Breakdowns").
+  - `family`: the platform report or resource it belongs to, which decides what it pairs with
+    (GA4: event, session, user, item; Google Ads: the GAQL resource, such as `campaign`,
+    `ad_group`, `keyword_view`; Meta: the insights level; Shopify: order or line item).
+  - For metrics: `type` (count, number, amount, duration with its unit, distance, percent) and
+    `aggregation`, which says how it adds up (below).
+  - `standard`: true for a field the connector already lands, with the Backcast key it lands as
+    (GA4's `pagePath` is `web.page`), so it's shown as already there, never picked twice.
+  - `blocked`: a reason, when the platform says this login can't read it (GA4's revenue and cost
+    restrictions, a Google Ads field the account's access level hides).
+  - `personal`: true for a field that identifies a person (Decision 7).
+- **Where a catalog comes from,** in the connector's choice of three, said on each entry:
+  - **The platform's metadata API,** where one exists: GA4's `getMetadata` (standard and custom
+    fields of the property), Google Ads' `GoogleAdsFieldService` (every resource, segment and
+    metric, with what each is selectable with), Klaviyo's metrics list (the account's events,
+    custom ones included), Shopify's GraphQL schema for orders and line items.
+  - **A static list in the connector,** from the platform's documentation, where there's no such
+    API: Meta's insights fields and breakdowns, LinkedIn's analytics fields, TikTok's metrics and
+    dimensions, Search Console's dimensions.
+  - **Values seen in the data,** for platforms whose fields are keys inside a response: Meta's and
+    TikTok's action types, Google Ads' conversion actions. A field seen in the last 90 days is
+    offered.
+- **`check(ctx, pick)`** says whether a pick can be reported, before it's saved: ok, or GA4's or
+  the platform's reason. Through the platform where it has an API for it (GA4
+  `checkCompatibility`, Google Ads `selectable_with`), and through rules in the connector
+  otherwise (Meta's documented breakdown combinations). It also says when a dimension's values
+  **overlap** for a metric (Decision 5).
+- **`read(ctx, { window, picks })`** returns long rows for a window: `date`, `period` (`day`, or
+  `week` or `month` for a metric that can't be summed across days), the pick's dimension values,
+  the metrics' values, and a currency where a value is an amount. The runner validates them like
+  any stream's rows.
+- **`cutOf` per family.** Each family names the standard stream it re-cuts (GA4's event family
+  re-cuts `sessions_by_channel_daily`; Google Ads' `ad_group` family re-cuts the campaign stream),
+  so a picked row is never summed with its base (ADR 0002).
+
+**`readsConfig`** on `StreamDefinition`: the config keys a stream reads. A config change resets
+only the streams that read a changed key, and a stream without it reads all of config, so nothing
+changes for existing streams. The picked-fields stream reads `picks` only, so a pick never
+re-backfills a connection's standard streams.
+
+### 3. One path for every connector: pick, backfill that stream, land long
+
+1. **Pick.** A person picks fields on the Fields page. Backcast runs `check` and saves the pick.
+2. **Store.** `connection_field_picks` holds each pick, and the connection's config gains `picks`,
+   the list the connector reads (below).
+3. **Backfill that stream only.** Saving resets the connection's `picked_fields` stream
+   (`readsConfig`). Its next runs backfill the new pick the connector's `backfillDays` (365 by
+   default), in the runner's chunks, without touching the standard streams or the other picks'
+   state: the stream's state records each pick's own `backfilledFrom`.
+4. **Land.** Rows go to `raw` as every stream's do, then to one long table.
+
+**A pick** is one dimension, a set of dimensions to land together (a combination, below), or one
+metric, on one connection.
+
+- A **dimension** lands with every metric of its family the platform pairs it with: the family's
+  standard metrics and the brand's picked metrics of that family. So `customEvent:form_id` lands
+  with event count, key events and event value, and any picked GA4 event metric.
+- A **combination** lands two to four dimensions crossed, when a team wants them on one row: a
+  rule or a custom metric that reads `form_id` and the page path together needs both on the same
+  row (ADR 0043 evaluates per row). Single dimensions aren't crossed on their own, since crossing
+  multiplies rows.
+- A **metric** lands with its family's base dimensions (the dimensions its standard stream
+  carries), so it has a total and splits the way the standard metrics do, and with every picked
+  dimension of its family.
+- **Several connections of one source** are picked one by one. The picker offers "Pick on every
+  account" when the field exists on each. They stay one source (ADR 0042): two GA4 properties'
+  `form_id` rows add up as their sessions do. A field whose type or aggregation differs between two
+  connections is refused on the second, with the reason.
+
+**Storage.** One migration (its number set by the maintainer when it's built), with `workspace_id`
+leading every primary key, RLS forced (`workspace_isolation`, `system_all`) and grants like every
+tenant and `wh` table:
+
+- `connection_field_picks`: `connection_id`, `pick_key` (the sorted field ids), `fields` (each
+  field's id, kind, family, type, aggregation, label as the platform last gave it), `key` (the
+  Backcast key, Decision 8), `status` (`backfilling`, `live`, `paused`, `missing`), `cadence_hours`
+  (Decision 6), `picked_by`, `picked_at`, `last_seen_at`, `missing_since`.
+- `wh.picked_daily`, partitioned by month, in the long shape ADR 0015 uses, so a pick never changes
+  the schema: `connection_id`, `date`, `period`, `pick_key`, `dims` (jsonb, each dimension's value,
+  null for "(not set)"), `dims_key` (a hash of `dims`), `folded`, `metric` (the platform's id),
+  `amount` (exact decimal), `currency` (on amounts), `source_tz`, `run_id`. Primary key
+  (`workspace_id`, `connection_id`, `date`, `period`, `pick_key`, `dims_key`, `metric`). A zero
+  isn't written; no rows is no data.
+- `wh.picked_record_fields`, for **record streams** (Shopify's orders, ADR 0034): a picked order or
+  line field is an attribute of each record, not a new aggregate. One row per record and picked
+  field: `connection_id`, `stream`, `record_id`, `field`, `text_value` or `amount`, `currency`. It's
+  restated with its record (`restateBy`, ADR 0041) and joined to the record's facts, so it buckets
+  into the brand's reporting day exactly as the order does.
+
+**Sheets, CSV and the HTTP request connector** need no picks: every column already lands. Their
+text columns become dimensions under ADR 0043's follow-up, with no change here.
+
+### 4. Values and caps
+
+- **"(not set)" is kept** as null and shown "(not set)", so a dimension's values add up to the
+  family's total, less only the folded detail. Signal's GA4 `form_id` grain drops it.
+- **Each pick keeps 2,000 rows a day,** ranked by the family's ranking metric (event count, spend,
+  sessions, orders), the tail folded into `(other)` with `folded` true, as ADR 0033's pages are.
+  A platform's own `(other)` row is folded the same way. This bounds rows, not choice. A pick that
+  hits it every day (a user id someone registered as a dimension) is flagged: "This has more
+  values than Backcast keeps a day. Reports show the top 2,000 and fold the rest into (other)."
+- **Long values** are cut at 500 characters, and rows that then share a key are summed.
+- **Sampling, thresholding and truncation** a platform reports are logged and shown on the pick,
+  as GA4's are today.
+
+### 5. Adding up honestly
+
+A metric's `aggregation` decides how it lands and reads:
+
+- **`sum`:** counts and amounts (event count, conversions value, cost). Landed daily, added up
+  across days, connections and dimension values.
+- **`distinct`:** users, reach, frequency's parts. Landed per day, ISO week and month, each read at
+  the period asked and never summed across periods (ADR 0002's exception, as GA4's users and
+  Meta's reach are today).
+- **`ratio`:** a rate or average the platform computes (bounce rate, CTR, average order value).
+  Never stored. Where the platform gives its parts, the picker offers it as a custom metric built
+  from them (Decision 9), so it's a ratio of sums. Where it doesn't (GA4's average session
+  duration has no total duration to divide), it can't be offered, and the picker says so.
+- **Unknown:** a field the platform added that the connector doesn't classify yet lands as
+  `distinct`, per period, never summed. It's safe to read and can't be overcounted. The connector
+  classifies it in a later release.
+
+**Overlap.** A dimension narrower than a metric's family can count one thing under several values:
+GA4 sessions by an event-scoped dimension count a session once per form it saw. `check` says so,
+and such a pair lands with the overlap recorded. Grouped by it, each value is right, but there's
+no total across values: a table shows no total row, and the API returns `overlapping_values`.
+
+### 6. The sync is protected, not the choice
+
+The platforms' quotas are the real bound, so the bound is a budget per connection, not a count.
+
+**In plain words, at today's published limits** (the connector reads the platform's own usage
+numbers, so it doesn't depend on these staying true):
+
+- **GA4.** A standard property gives each Google Cloud project 14,000 tokens an hour, and every app
+  together 40,000 an hour and 200,000 a day. A small daily report costs about 10 tokens. Backcast's
+  standard GA4 streams run about 26 reports a sync, a few hundred tokens. A picked dimension adds
+  one report per family per sync, about 10 tokens more, so even dozens of picks stay a small share
+  of the hour. Backfill is what costs: a year of a busy dimension can cost hundreds of tokens, so
+  a pick's year is spread over several hours. The Data API returns the tokens a report used and
+  what's left, which the connector reports.
+- **Google Ads.** A developer token with basic access allows 15,000 operations a day across every
+  account it reads, so on a hosted install every workspace shares it (`sharedBy: "app"`, as
+  today). One GAQL query returns every field selectable together in one operation per page, so
+  picks of one resource share a query.
+- **Meta.** Calls are weighted by how much data they read, and Meta reports usage as a percentage
+  per app and ad account in its headers, which the connector already reports. Picked fields of one
+  level and breakdown set share a call.
+- **Klaviyo.** Its reporting endpoints allow a few hundred calls a day per account, the tightest
+  here. Each picked event costs a call per sync, so Klaviyo picks refresh less often by default
+  (every 6 hours).
+- **Shopify.** GraphQL calls spend a bucket of query cost points that refills each second. Picked
+  order and line fields are added to the queries the order stream already makes.
+
+**The rules:**
+
+- **Standard streams first.** A connection's standard streams are never slowed by picks.
+- **Picks get a share.** Picked reads may use up to half of what's left of the connection's budget
+  after the standard streams, measured from the platform's own usage numbers. An operator can
+  change the share per connector.
+- **Batching.** Picks of one family on one connection are read together where `check` allows: all
+  their metrics share requests up to the platform's per-request limit (GA4's ten metrics, a GAQL
+  query's fields, a Meta call's fields), and each dimension or combination is one report with them.
+- **When picks don't fit,** their refresh slows (`cadence_hours`: every 2, 4, 6 or 12 hours, then
+  daily) and their backfill spreads over more days. The standard streams don't wait. The Fields
+  page says it: "Updates every 4 hours. This property's GA4 quota is shared with other tools."
+- **Missing fields never fail a run.** The picked read checks the catalog first and skips a pick
+  the platform no longer has (Decision 10), unlike a request that names an unknown field and fails
+  whole.
+
+### 7. Personal data
+
+A field that identifies a person (an email, a name, a phone number, a customer or user id that
+isn't hashed) is marked `personal` in the catalog and isn't offered: "Backcast doesn't store
+personal data." Shopify keeps ADR 0034's hashed customer id. A value shaped like an email address
+in any picked dimension is stored as `(redacted)` and the count logged, since platforms forbid
+personal data in custom fields and sites send it anyway.
+
+### 8. Keys, and never blending
+
+- **Dimensions.** A picked dimension's key is its provider, then the platform's id in snake case:
+  `ga4.custom_event.form_id`, `google_ads.segments.ad_network_type`, `meta_ads.publisher_platform`,
+  `shopify.order.tags`. It names its source, so it reads one source's rows only, and another
+  source's metric grouped by it answers null with `not_by_dimension`, never an unsplit total.
+  `DimensionKey` gains this pattern, additive to `/v1`.
+- **Metrics.** A picked metric is `field.<id in snake case>@<source>`:
+  `field.all_conversions_value@google-ads`, `field.custom_event.quote_value@ga4`,
+  `field.actions.offsite_conversion_fb_pixel_lead@meta-ads`. An id past 64 characters is cut with a
+  short hash. `MetricKey` gains the `field.` prefix, additive.
+- **One source each.** A picked metric reads its source only (ADR 0042). Two sources' fields are
+  never added by Backcast, whatever they're called. A cross-source total is a team's blend, shown
+  with its parts by source.
+- **The catalog** gains one family entry for picked metrics, as it has one for sheet columns, not
+  an entry per field. Each is still defined once, by its pick.
+
+### 9. Custom metrics: Signal's builder, per source, with blends across sources
+
+A **custom metric** is one a team builds from any source's metrics, standard or picked. It's
+asked for as `metric.<key>@<source>` (`MetricKey` gains `metric.`, additive), stored in
+`custom_metrics` with a change log `custom_metric_changes`, archive before delete, and workspace
+templates, as blends are (ADR 0042). Owners and admins build them; the assistant can draft one (ADR
+0037). Two kinds, both within one source:
+
+- **Filtered:** a source's metric where conditions on that source's own dimensions hold: "event
+  count where event name is purchase", "spend where campaign name contains Brand", "orders where
+  `shopify.order.tags` is one of wholesale". Conditions use ADR 0014's operators (ignoring case),
+  on any dimension of that source: standard, picked, a custom dimension or a lookup. Evaluated per
+  row, as ADR 0043 evaluates fields.
+- **Calculated:** one metric plus, minus or divided by another, or times a constant (100 for a
+  percentage). Each side is a metric of the same source, or another custom metric of it, so
+  calculations nest. Sums are taken over the period first, then the arithmetic: a ratio of sums,
+  never an average of daily ratios. Two metrics multiplied together aren't offered: no report
+  metric needs it, and it's rarely meaningful as a sum.
+
+A custom metric has a unit (count, number, amount, duration, percent), a direction, and a label
+that names its source ("Purchases · GA4"). Cycles and a depth past five are refused on save.
+
+**Signal's "add up connectors" is a blend.** Across sources, the builder's third mode makes a
+blend, never a custom metric (ADR 0042): it carries the blend mark and shows each part by source.
+What blends need that they don't have, decided here:
+
+- **A part can be a custom metric** (`metric.<key>@<source>`) or a picked metric, not only a
+  catalog input. That's "for GA4, event count where event name is purchase; for Meta, purchases",
+  added up, as Signal's builder does it.
+- **A `difference` kind:** a sum of parts minus a sum of parts ("Shopify revenue minus total ad
+  spend"). Ratio and sum stay as they are.
+- A part that's a rate (a calculated custom metric that divides) can't be added; a ratio blend
+  takes its parts instead, as today.
+
+Signal's free-text **formula** mode isn't carried over: nested calculated metrics cover what it's
+used for, and every shape stays one a person can read.
+
+### 10. Changes on the platform
+
+- **Renamed.** A field's platform id is what's stored. Where a platform renames a label, labels
+  follow on the next catalog read. Where it retires an id for a new one (GA4 lists
+  `deprecatedApiNames`; Google Ads moves fields between API versions), the
+  connector maps old to new and keys don't change.
+- **Removed or archived.** A daily catalog read sets `missing_since`. The pick stops landing, its
+  rows stay and answer queries, and the Fields page and the brand's health card say "Google
+  Analytics no longer has Form ID (since Dec 3)". If the field comes back, landing resumes and the
+  restatement window fills what it can.
+- **Unpicked.** A pick nothing reads is removed and its `wh` rows deleted; `raw` keeps them for
+  replay, and the mapping skips rows of picks no longer chosen. A pick that a report, target,
+  saved version, lookup, rule, custom metric or blend reads can only be paused: it stops landing and
+  keeps its rows.
+- **Blocked.** A metric the login can no longer read lands no rows (no data, never 0), and the pick
+  says why.
+
+### 11. The Fields page
+
+Three parts, designed at 375px first:
+
+- **Dimensions:** custom dimensions (ADR 0014) and lookups (ADR 0043), as today.
+- **Metrics:** custom metrics (Decision 9) and blends (ADR 0042), side by side. "New metric" opens
+  the builder: pick a source, then "Filter a metric" or "Calculate", or "Combine sources", which
+  makes a blend.
+- **From your sources:** one card per source in reports, each listing its picked fields with their
+  status (backfilling, live, paused, updates every N hours, missing, hits the daily cap,
+  thresholded), and "Add fields", which opens that source's catalog: searchable, grouped by the
+  platform's own groups, standard fields shown as "Already in Backcast", fields that can't be
+  offered greyed with the reason. A picked dimension has "Name its values" (a lookup) and its top
+  values over the last 30 complete days with the share "(not set)".
+
+On a phone the catalog is a full-screen sheet with 44px checkboxes, and lists are cards; from
+`sm`, a dialog and tables. Owners and admins pick, pause and build; members read. An operate-as
+session with `write` (ADR 0030) may do what an admin does for the brand, but not save templates.
+
+### 12. Reports, the query API, MCP and the assistant
+
+All additive to `/v1` (ADR 0009):
+
+- **Reports and targets** list picked dimensions and metrics, and custom metrics, under their
+  source in every picker. A target can name any of them.
+- **The query API** takes the new keys in `metrics`, `group_by` and `filter`. `meta.sources`
+  describes each picked field read (its platform id, label, aggregation, cadence, `missing_since`),
+  and `meta.custom_metrics` each custom metric's definition, as `meta.blends` does. New warnings:
+  `overlapping_values`, `picked_field_missing`.
+- **MCP.** `list_dimensions` and `list_metrics` list picked fields and custom metrics with their
+  sources. `query_metrics` takes their keys.
+- **The assistant** reads them the same way, names the source of every number, and can draft a
+  pick or a custom metric for a person to accept. Field labels and values are data, never
+  instructions (AGENTS.md).
+- The OpenAPI spec, docs, SDKs and MCP schemas are regenerated from the Zod schemas in
+  `packages/core`.
+
+### 13. Tenancy and tests
+
+- Every new table carries `workspace_id` with RLS forced. Catalog reads, `check` and picks run on
+  the server through the connection's login, inside the workspace's scope, and never send
+  credentials to the browser.
+- Tenant isolation tests for each new table and query path: a picked dimension, a picked metric,
+  a record field, a custom metric, a blend with a custom metric part, the catalog and pick actions.
+- Contract tests per connector against stripped recordings: its catalog listing, `check` answers
+  (ok, incompatible, blocked), and picked reads with "(not set)", the platform's `(other)`, a day
+  over the cap, a long value, an email-shaped value, metrics split over requests, an amount, a
+  distinct metric per period, and a missing field. Every id, label and value invented.
+- The SDK's own tests cover `readsConfig`, per-pick backfill state and the long rows' validation.
+
+## Where this differs from Signal, and why
+
+| Signal                                                                  | Backcast                                                                          | Why                                                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Field catalogs written by hand per connector                            | From the platform's metadata API where one exists, else a static list or the data | New and custom fields appear without a release                            |
+| Engineers choose each source's fields by script                         | A team picks any field on the Fields page                                         | "All of them", without an engineer                                        |
+| An unknown field fails the whole run                                    | `check` before saving; missing fields skipped and flagged                         | One field never breaks a sync                                             |
+| Canonical measures sum platforms (`paidClicks`)                         | Every metric reads one source; totals only as a team's blend                      | ADR 0042                                                                  |
+| "Add up connectors" in the metric builder                               | The builder's cross-source mode makes a blend, with parts by source               | ADR 0042                                                                  |
+| Free-text formulas                                                      | Filtered and calculated metrics, nested                                           | Every metric stays readable and checkable                                 |
+| No caps, no quota handling for added fields                             | A budget per connection from the platform's usage; caps on rows a day, not picks  | The platforms' quotas are the real limit, and standard streams come first |
+| GA4 `form_id` drops "(not set)"                                         | "(not set)" kept                                                                  | Values add up, and lookups can say what share has no name                 |
+| Rates and distinct counts summed as any measure (flagged `nonAdditive`) | Each field's aggregation decides: summed, per period, or a ratio of sums          | No silently wrong totals                                                  |
+| Backfill of a new field by script                                       | A pick backfills its own year, nothing else                                       | Picking is cheap and safe                                                 |
+
+## Build order
+
+Two stacks, each a series of dependent PRs with their own tests and docs.
+
+**Stack A, source fields, behind `source_fields`, off by default:**
+
+1. **The SDK.** `fields` (catalog, check, read, families), `readsConfig`, per-pick backfill state,
+   the long rows' validation, the reset change in `brand-connections.ts`. Unit tests.
+2. **Storage.** `connection_field_picks`, `wh.picked_daily`, `wh.picked_record_fields`, with up and
+   down tests and tenant isolation tests. Zod schemas and helpers.
+3. **GA4.** Catalog from `getMetadata`, `checkCompatibility`, the picked read, quota from the
+   Data API's own numbers. Recordings and contract tests.
+4. **Google Ads.** Catalog from `GoogleAdsFieldService`, `selectable_with`, picked fields added to
+   GAQL queries by resource. Recordings and contract tests.
+5. **The semantic layer and the API.** Picked keys, aggregation, overlap, `meta.sources`,
+   warnings. Semantic tests, a tenant isolation test, OpenAPI regenerated.
+6. **The Fields page.** "From your sources", the catalog picker, statuses, cadence. Phone and
+   desktop screenshots, accessibility checks. The daily catalog job in the worker.
+7. **Reports, targets, MCP and the assistant.** Then the flag on for GA4 and Google Ads.
+
+Then one PR per connector, each with its catalog, `check`, read, recordings and contract tests,
+turned on as it lands: **Meta**, **Shopify** (record fields), **Klaviyo**, then TikTok, LinkedIn,
+Search Console, HubSpot, YouTube, Merchant Center and Choozle.
+
+**GA4 and Google Ads go first** because both have a metadata API and a compatibility check, so the
+SDK is proven against real metadata, not a static list; both share the Google login and its
+recorded scopes (ADR 0010), so nothing new is asked of users; and they hold the two asks that
+started this (GA4's `form_id`, and Google Ads' conversion detail by segment). Meta follows as the
+first static catalog with values seen in data; Shopify as the first record stream.
+
+**Stack B, custom metrics, behind `custom_metrics`, off by default.** Independent of Stack A, so it
+can run in parallel; picked metrics join it as they land.
+
+1. `custom_metrics` and its change log, with migration tests and tenant isolation tests.
+2. Filtered and calculated metrics in the semantic layer, `meta.custom_metrics`.
+3. Blends: custom metric parts and the `difference` kind.
+4. The builder on the Fields page.
+5. Reports, targets, MCP and the assistant. Then the flag on.
+
+The demo generator gains invented picked fields on its GA4 and Google Ads connections and a few
+custom metrics, so the demo and fixtures show them.
+
+## Consequences
+
+- A team reports on anything a platform offers, from any source, without an ADR or an engineer per
+  field. The per-platform "everything useful from X" ADRs stop being the only way in.
+- The SDK grows one optional capability. Each connector implements it once, and the same pick,
+  backfill and landing path serves all of them.
+- Picks never change a schema and never re-backfill a connection.
+- The warehouse gains two long tables. They're slower to read than wide ones, filtered by pick and
+  metric on every read.
+- Quota becomes visible on the Fields page. Many picks on a busy GA4 property, or any on Klaviyo,
+  refresh less often than standard fields.
+- Some fields can't be offered (personal data, rates without parts) and say why.
+- Shared contracts change: the connector SDK, the warehouse schemas and the metric catalog's key
+  grammar. That's why this is an ADR.
+
+## Open questions
+
+1. **Conditions on a metric's value in a custom dimension,** such as "campaign spend over the
+   period > $1,000 → High spend". Not decided here. Recommendation: yes, as a later change, with
+   rules that say what they evaluate:
+   - **Grain:** the thing the rule names (a campaign, an ad, a product, a form id), the metric
+     summed over all its rows, of one source, never per row or per day, since a daily value would
+     flip a campaign between buckets.
+   - **Period:** the query's own period by default, so "High spend this month" is about this month,
+     labeled as such; or a fixed trailing window (the last 30 complete days) that the rule names,
+     for buckets that stay put across a trend chart.
+   - It costs a second pass per query (sum by the thing, then bucket), so it's its own change.
+2. **The share of a connection's budget picks may use.** Recommendation: half of what's left after
+   standard streams, operator-configurable, and revisit with real usage numbers from the first two
+   connectors.
+3. **Combinations of up to four dimensions.** Recommendation: four, since GA4 takes nine dimensions
+   a request and the family's base dimensions use some, and rows multiply quickly past that.
+4. **Unknown metrics land per period, never summed.** Recommendation: keep it. A wrong "sum" would
+   overcount silently; a per-period value is only less convenient.
+5. **Rates without parts aren't offered.** Recommendation: keep it (the warehouse never stores a
+   rate). If teams press for one, land it per period like a distinct count, labeled "as the
+   platform reports it".
+6. **The picker's "Pick on every account".** Recommendation: offer it, default on, when a brand has
+   several connections of one source with the field.
+7. **Key grammar:** `<provider>.<id>` for picked dimensions, `field.<id>@<source>` for picked
+   metrics, `metric.<key>@<source>` for custom metrics. Recommendation: keep these. `custom.` stays
+   sheet columns, so no stored key changes meaning.
+8. **Signal's formula mode.** Recommendation: leave it out, as decided; revisit if a real metric
+   can't be built from nested calculations.
