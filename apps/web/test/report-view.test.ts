@@ -32,6 +32,7 @@ import {
   fileLabel,
   metricNames,
 } from "../lib/report-view.ts";
+import { funnelCrossings, stepsCrossSources } from "../lib/funnel-sources.ts";
 
 const SHEET = "6f1c2a9e-4b7d-4c1e-9a2b-3d4e5f6a7b8c";
 const MER_DEFINITION = {
@@ -493,6 +494,78 @@ describe("funnelSteps", () => {
     // Spend is its own scale; the counts share one.
     expect(steps.map((s) => s.width)).toEqual([1, 0, 1, 0]);
     expect(steps.map((s) => s.previous)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("never divides one source by another (ADR 0042), and names both sources", () => {
+    const steps = funnelSteps(
+      total({
+        "impressions@google-ads": "10000",
+        "clicks@google-ads": "250",
+        "orders@shopify": "10",
+        "sessions@ga4": "400",
+      }),
+      ["impressions@google-ads", "clicks@google-ads", "orders@shopify", "sessions@ga4"],
+    );
+    expect(steps.map((s) => [s.label, s.amount, s.rate, s.across])).toEqual([
+      ["Impressions · Google Ads", "10000", null, undefined],
+      // One source: a share of the step before, as always.
+      ["Clicks · Google Ads", "250", 0.025, undefined],
+      // Google Ads, then Shopify: both shown, no share between them.
+      ["Orders · Shopify", "10", null, { from: "Google Ads", to: "Shopify" }],
+      ["Sessions · Google Analytics 4", "400", null, { from: "Shopify", to: "Google Analytics 4" }],
+    ]);
+    // The bars still compare counts side by side, as any chart of two sources does.
+    expect(steps.map((s) => s.width)).toEqual([1, 0.025, 0.001, 0.04]);
+  });
+
+  it("keeps a share between two connections' columns only within one sheet", () => {
+    const other = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const steps = funnelSteps(
+      total({
+        [`custom.calls@${SHEET}`]: "100",
+        [`custom.visits@${SHEET}`]: "40",
+        [`custom.sales@${other}`]: "4",
+      }),
+      [`custom.calls@${SHEET}`, `custom.visits@${SHEET}`, `custom.sales@${other}`],
+    );
+    expect(steps.map((s) => s.rate)).toEqual([null, 0.4, null]);
+    expect(steps[2]?.across).toEqual({ from: "a sheet or file", to: "a sheet or file" });
+  });
+
+  it("never divides a blend by a source, or a source by a blend", () => {
+    const steps = funnelSteps(
+      total({ "clicks@meta-ads": "300", "blend.total_ad_clicks": "900" }),
+      ["clicks@meta-ads", "blend.total_ad_clicks"],
+      undefined,
+      new Map([
+        [
+          "blend.total_ad_clicks",
+          {
+            key: "blend.total_ad_clicks",
+            label: "Total ad clicks",
+            name: "Total ad clicks",
+            unit: "count" as const,
+            direction: "up" as const,
+            blend: true,
+          },
+        ],
+      ]),
+    );
+    expect(steps[1]?.rate).toBeNull();
+    expect(steps[1]?.across).toEqual({ from: "Meta Ads", to: "Total ad clicks" });
+  });
+});
+
+describe("funnelCrossings", () => {
+  it("lists neighbouring steps of different sources, and leaves bare keys as they were", () => {
+    expect(
+      funnelCrossings(["impressions@google-ads", "clicks@google-ads", "orders@shopify"]),
+    ).toEqual([{ from: "clicks@google-ads", to: "orders@shopify" }]);
+    expect(funnelCrossings(["clicks@meta-ads", "blend.total_ad_clicks"])).toEqual([
+      { from: "clicks@meta-ads", to: "blend.total_ad_clicks" },
+    ]);
+    expect(funnelCrossings(["impressions", "clicks", "orders"])).toEqual([]);
+    expect(stepsCrossSources("clicks@google-ads", "clicks@google-ads")).toBe(false);
   });
 });
 
