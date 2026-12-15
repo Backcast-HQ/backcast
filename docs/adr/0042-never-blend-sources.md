@@ -719,6 +719,8 @@ Closing the gaps the switch found (item 57), before it:
     history entries can still name bare keys. Using one moves the report at once by the job's own
     rewrite and offers (`moveReportToSources`), recorded as Backcast's after the member's change: a
     report made from such a template, a version restored, a host template's new version taken.
+    Only the draft moves (`rewriteReport`'s `draftOnly`): those changes touch only the draft, so
+    the published version readers see changes when someone publishes, unlike the job's (item 45).
     **Add tab** adds a page template, and the builder previews a host's new version, as each would
     read for the brand (`sourcedDefinitions`); that's a page view, so it makes no offer (item 12),
     and notes only one already open, and what the member then saves is their own change. Stored

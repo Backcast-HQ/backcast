@@ -10,8 +10,10 @@ import {
   connect,
   connections,
   createReport,
+  getPublishedReport,
   getReport,
   listBlendOffers,
+  publishReport,
   listReportHistory,
   memberships,
   restoreReportVersion,
@@ -188,6 +190,26 @@ describe.runIf(adminUrl)("bare keys brought back after the move to sources", () 
       { byBackcast: true, savedBy: null, restoredFrom: null },
       { byBackcast: false, restoredFrom: first?.id },
     ]);
+  });
+
+  it("moves only the draft: what readers see changes when someone publishes", async () => {
+    const made = await fromTemplate(A, brand, "Published bare");
+    const after = await inWs(A, async (tx) => {
+      await publishReport(tx, {
+        brandId: brand,
+        id: made.id,
+        loadedAt: made.updatedAt,
+        userId: user,
+      });
+      await moveReportToSources(tx, ref(A, brand), made.id, NOW);
+      return {
+        draft: modulesOf((await getReport(tx, brand, made.id))?.definition),
+        published: await getPublishedReport(tx, brand, made.id),
+      };
+    });
+    expect(after.draft[0]?.metrics).toContain("revenue@shopify");
+    expect(after.published?.version).toBe(1);
+    expect(modulesOf(after.published?.definition)[0]?.metrics).toEqual(["spend", "revenue"]);
   });
 
   it("shows tab templates as they'd read for the brand, making no offer on a page view", async () => {

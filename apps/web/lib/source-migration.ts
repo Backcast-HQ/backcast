@@ -497,8 +497,9 @@ type BrandRef = { workspaceId: string; id: string; reportingTimeZone: string };
  * Moves one report to sources, as Backcast, after a change brought bare keys back into it (ADR
  * 0042, Amended at build item 59): a report made from a saved or host template, an older version
  * restored, or a host template's new version used. The same rewrite the job makes, with its
- * offers, each change recorded as Backcast's after the member's own. False when sourced metrics
- * are off, or nothing in it is bare.
+ * offers, recorded as Backcast's after the member's own. Only the draft: what readers see changes
+ * when someone publishes, as after any restore. False when sourced metrics are off, or nothing in
+ * the draft is bare.
  */
 export async function moveReportToSources(
   tx: ScopedTx,
@@ -509,10 +510,7 @@ export async function moveReportToSources(
   if (!sourcedMetricsEnabled()) return false;
   const wanted = new Map<string, Wanted>();
   const draft = await getReport(tx, brand.id, reportId);
-  const published = await getPublishedReport(tx, brand.id, reportId);
-  for (const def of [draft?.definition, published?.definition]) {
-    for (const w of bareMetricsOf(def)) wanted.set(`${w.scope} ${w.metric}`, w);
-  }
+  for (const w of bareMetricsOf(draft?.definition)) wanted.set(`${w.scope} ${w.metric}`, w);
   if (wanted.size === 0) return false;
   const plan = await planMetrics(tx, brand, [...wanted.values()], now);
   const done = await rewriteReport(tx, {
@@ -520,8 +518,9 @@ export async function moveReportToSources(
     id: reportId,
     by: null,
     rewrite: (definition) => migrateDefinition(definition, plan.resolve),
+    draftOnly: true,
   });
-  return done !== null && (done.draft || done.published);
+  return done !== null && done.draft;
 }
 
 /**
