@@ -726,7 +726,23 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       PICKED_STREAM,
       result.state,
       { rows, whRows: rows, ...(error ? { error } : {}) },
-      undefined,
+      // The days every pick has read through, so a query waits for picks as for any stream. A
+      // run that read only some picks (the rest not yet due) makes nothing newly complete; a pick
+      // the platform no longer has doesn't hold the others back.
+      clean &&
+        base &&
+        picks.every(
+          (p) =>
+            missing.includes(p.key) ||
+            result.windows.some((w) => !w.held && w.picks.includes(p.key)),
+        )
+        ? madeComplete(
+            base,
+            today,
+            completed.get(PICKED_STREAM) ?? null,
+            result.windows.filter((w) => !w.held).map((w) => w.window),
+          )
+        : undefined,
       clean ? null : (code ?? undefined),
     );
   }

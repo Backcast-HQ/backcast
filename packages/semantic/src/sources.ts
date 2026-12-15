@@ -17,6 +17,7 @@ import {
   getMetric,
   inputsOf,
   isCustomMetricKey,
+  isPickedMetricKey,
   isRate,
   REVENUE_SCOPES,
   type RevenueScope,
@@ -192,6 +193,10 @@ export function sourcedKeyProblem(key: string): string | null {
   const { metric, source } = parsed;
   if (isCustomMetricKey(metric)) {
     return UUID.test(source) ? null : `${key}: a custom metric's source is its connection's id`;
+  }
+  // A picked field's source is the provider whose connections picked it (ADR 0044).
+  if (isPickedMetricKey(metric)) {
+    return UUID.test(source) ? `${key}: a picked field's source is its provider` : null;
   }
   const sources = metricSources(metric);
   if (sources === undefined) return `unknown metric ${metric}`;

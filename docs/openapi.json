@@ -98,7 +98,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                  "pattern": "^(?:[a-z][a-z0-9_]{0,63}|field\\.[a-z0-9_][a-z0-9_.]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                 },
                 { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" },
                 {
@@ -577,6 +577,60 @@
                   ]
                 }
               },
+              "picked_fields": {
+                "description": "Present when `metrics` names picked fields (`field.<field>@<source>`): for each, in the request's order, every connection in reports that picked it, with the platform's own id and label for the field, its type and unit, how it adds up (`sum`, or `distinct` for people, counted per period), how often it refreshes when slower than every sync, and since when the platform no longer has it.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "metric": { "type": "string" },
+                    "field": { "type": "string" },
+                    "label": { "type": "string" },
+                    "type": { "type": ["string", "null"] },
+                    "unit": { "type": ["string", "null"] },
+                    "aggregation": { "type": ["string", "null"] },
+                    "status": {
+                      "type": "string",
+                      "enum": ["backfilling", "live", "paused", "missing"]
+                    },
+                    "cadence_hours": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "missing_since": { "type": ["string", "null"] },
+                    "connection": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["id", "name"]
+                    }
+                  },
+                  "required": [
+                    "metric",
+                    "field",
+                    "label",
+                    "type",
+                    "unit",
+                    "aggregation",
+                    "status",
+                    "cadence_hours",
+                    "missing_since",
+                    "connection"
+                  ]
+                }
+              },
               "sources": {
                 "description": "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
                 "type": "array",
@@ -749,6 +803,28 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "picked_field_missing" },
+              "metric": { "type": "string" },
+              "field": { "type": "string" },
+              "connection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              "missing_since": { "type": "string" }
+            },
+            "required": ["code", "metric", "field", "connection", "missing_since"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "custom_metric_mixed_sources" },
               "metric": { "type": "string" },
               "connections": {
@@ -847,7 +923,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|field\\.[a-z0-9_][a-z0-9_.]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                     }
                   }
                 },
@@ -863,7 +939,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|field\\.[a-z0-9_][a-z0-9_.]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                     }
                   },
                   "denominator": {
@@ -872,7 +948,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
+                      "pattern": "^(?:[a-z][a-z0-9_]{0,63}|field\\.[a-z0-9_][a-z0-9_.]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                     }
                   },
                   "multiplier": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000 }

@@ -1153,6 +1153,9 @@ describe.runIf(adminUrl)("syncConnection", () => {
         tx.select().from(rawRecords).where(eq(rawRecords.stream, "picked_fields")),
       );
       expect(raw.every((r) => r.groupKey === formId.id)).toBe(true);
+      // Every pick read through yesterday, so queries can read through it too.
+      const [picked] = (await stateOf(ids.google)).filter((s) => s.stream === "picked_fields");
+      expect(picked?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
       expect(await pickStatus()).toBe("backfilling");
       for (let i = 0; i < 10 && (await pickStatus()) !== "live"; i++) await run("backfill");
       expect(await pickStatus()).toBe("live");

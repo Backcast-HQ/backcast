@@ -1,6 +1,13 @@
 export * from "./catalog.ts";
 export { aggregate, type DailyValues } from "./aggregate.ts";
-export { AD_PROVIDERS, catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
+export {
+  AD_PROVIDERS,
+  catalogInputs,
+  resolveInput,
+  UNBOUND,
+  type Binding,
+  type PickedMetricRead,
+} from "./bindings.ts";
 export {
   dimensionValue,
   fallbackReadsOf,
@@ -13,6 +20,7 @@ export {
   type RowDimensions,
 } from "./fields.ts";
 export { compileLookup, isOfSource, lookupSourcesOf, type LookupSpec } from "./lookups.ts";
+export { pickedMetricInfo, pickedMetricReads, type PickedMetricInfo } from "./picked.ts";
 export {
   brandDimensions,
   MAX_RANKED,

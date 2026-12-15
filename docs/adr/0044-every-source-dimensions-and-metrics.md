@@ -732,6 +732,32 @@ Stack A, step 4 (Google Ads) settled these:
     form, and an amount carries the account's `customer.currency_code`, selected in every picked
     query. A dimension value is Google's text (enums as their names, ids as their digits).
 
+Stack A, step 5 (the semantic layer and the API) ships as two PRs, as the maintainer approved:
+picked metrics first, then picked dimensions with distinct counts and overlap. The first settled
+these:
+
+33. **Picked metric keys in queries.** `MetricKey` takes `field.<name>` before its source,
+    additively. A picked metric is asked for with its source only (`field.<name>@<provider>`, a
+    provider, never a connection id), through the sourced path of ADR 0042, so it needs
+    `BACKCAST_SOURCED_METRICS` as well as `BACKCAST_SOURCE_FIELDS`; a bare `field.` key, or one
+    with the flag off, is a `400`.
+34. **Read from its own pick.** A picked metric reads `wh.picked_daily` rows under its own pick
+    (`pick_key` is the metric's id) at period `day`, on the source's connections in reports that
+    picked it. The rows a picked dimension landed it with are the same value split another way,
+    so they're never added in. Its definition in the catalog is generic (a sum, unit `count`);
+    what it really is comes from the picks, in the answer's `meta.picked_fields`.
+35. **`meta.picked_fields`, not `meta.sources`.** `meta.sources` already lists each source a
+    sourced answer read (ADR 0042), so each picked field read is described in its own list: the
+    field's platform id and label, type, unit, aggregation, status, cadence and `missing_since`,
+    per connection. `picked_field_missing` warns of one the platform dropped; its earlier rows
+    still answer.
+36. **Waiting for picks.** The picked stream records the day every pick has read through
+    (`complete_through`), and a query reading picked rows waits for it as for any stream's, with
+    `sync_behind`. A run that read only some picks (the rest not yet due) moves nothing, and a pick
+    whose field is gone doesn't hold the others back.
+37. **People counts wait for the second PR.** A picked metric that counts people answers null with
+    `unbound_metric` until per-period reads land with picked dimensions.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
