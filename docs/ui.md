@@ -378,6 +378,21 @@ sources. The page loads the dimensions its fields already read; one a rule has j
 from the `previewDimension` action, a read an operate-as session may run.
 `e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
 
+**Lookups** (`#lookups`, ADR 0043) follow the field cards when `BACKCAST_LOOKUP_TABLES` is on.
+`loadLookups` (`lib/lookups-data.ts`) reads the brand's own lookups, archived ones too, with their
+entries, change logs (in words by `changeLines` in `lib/lookups.ts`), who made and changed each,
+and the fields that read each; `lookupSources` lists the brand's sources in reports with the
+dimensions their bindings carry, and an ad platform's campaign name. **New lookup** is a modal
+`<dialog>` (`lookup-new.tsx`): source, dimension, name, key, and the fallback (`FallbackPicker`).
+Each `LookupCard` edits a draft (name, fallback, entries) saved whole by **Save lookup**: a filter
+box, the entries table (100 rows shown, **Show more**), inside a scrolling region, rows with
+problems marked by `entryProblems`, and **Paste or import a list** (`previewImport`: tab or CSV,
+header skipped, merge or replace, a preview before it touches the draft; 2 MB at most).
+**Download CSV** (`entriesCsv`) guards a cell a spreadsheet would run. The actions
+(`lookup-actions.ts`) check the flag, the role and the brand in the transaction; an operate-as
+session may make and edit, not delete. `e2e/lookups.spec.ts` makes one per project and theme:
+`docs/screenshots/lookups-{new,card}-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each

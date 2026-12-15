@@ -496,3 +496,22 @@ Step 4 (lookups in the semantic layer and the API) settled these:
 23. **`unnamed` is per answer.** `meta.lookups[].unnamed` lists the raw values the rows kept had
     no entry for, sorted, up to 100, across every source a sourced query read. It names values,
     not how much each had; ranking by volume is the Fields page's list (step 6).
+
+Step 5 (lookups on the Fields page) settled these:
+
+24. **Step 5 ships as two PRs.** The first holds the Lookups section: make, edit as a draft saved
+    whole, paste and import with a preview, download, the change log, archive, restore and
+    delete. The second holds undo from the log, copy to another source, templates, and fields
+    reading lookups in the editor and its preview.
+25. **A new lookup starts empty.** Its entries are added on its card, where paste and import live,
+    so there's one place to load a list.
+26. **What a new lookup may name** (`lookupSources` in `apps/web/lib/lookups-data.ts`): each
+    source the brand has in reports, with the column dimensions its bindings carry
+    (`brandDimensions`), and `campaign_name` for an ad platform. The action checks the pair again.
+27. **A header row** is skipped when its second cell is "Name" or "Label" (an exported list's
+    is), when both cells are header words, or when its first is the dimension's label. A row that
+    names a value "Name" can be typed in instead.
+28. **The CSV file** guards a cell a spreadsheet would run with a leading apostrophe, as report
+    files do, and an import takes the apostrophe off again, so a list goes out and back unchanged.
+29. **A draft is one argument.** The action guard refuses an array, so the label, fallback,
+    entries and whether it was imported go to `saveLookup` as one plain object.

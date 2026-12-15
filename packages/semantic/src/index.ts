@@ -1,6 +1,6 @@
 export * from "./catalog.ts";
 export { aggregate, type DailyValues } from "./aggregate.ts";
-export { catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
+export { AD_PROVIDERS, catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
 export {
   dimensionValue,
   fallbackReadsOf,
