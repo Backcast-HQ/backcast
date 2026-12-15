@@ -9,8 +9,10 @@ import {
   connect,
   connections,
   createBlend,
+  engagements,
   memberships,
   setBlendArchived,
+  targets,
   updateBlend,
   users,
   workspaces,
@@ -195,6 +197,39 @@ describe.runIf(adminUrl)("loadBlends", () => {
       value: null,
     });
     expect(cpc?.changes[0]?.lines).toEqual(["Archived"]);
+  });
+
+  it("says what reads each blend, so only a blend nothing reads can be deleted", async () => {
+    const readers = async () =>
+      Object.fromEntries(
+        (await inA((tx) => loadBlends(tx, brandA, days, { now, formatTime }))).blends.map((b) => [
+          b.key,
+          b.readers,
+        ]),
+      );
+    expect(await readers()).toEqual({ cpc: [], total_ad_spend: [] });
+    const engagement = randomUUID();
+    await inA(async (tx) => {
+      await tx
+        .insert(engagements)
+        .values({ workspaceId: A, id: engagement, brandId: brandA, name: "Autumn" });
+      await tx.insert(targets).values({
+        workspaceId: A,
+        id: randomUUID(),
+        brandId: brandA,
+        engagementId: engagement,
+        metricKey: "blend.total_ad_spend",
+        rule: "stay_below",
+        period: "month",
+        reads: "brand",
+      });
+    });
+    expect(await readers()).toEqual({ cpc: [], total_ad_spend: ["a target on “Autumn”"] });
+    const admin = new pg.Client({ connectionString: db.url });
+    await admin.connect();
+    await admin.query("delete from engagements where id = $1", [engagement]);
+    await admin.end();
+    expect((await readers()).total_ad_spend).toEqual([]);
   });
 
   it("lists the workspace's templates and the parts the brand can pick", async () => {

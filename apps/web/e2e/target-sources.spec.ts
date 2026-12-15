@@ -7,8 +7,10 @@ import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 // which the Playwright config turns on. Each Playwright project puts in an engagement over the
 // demo's November and a blend of its own (keyed e2etarget_<project>_…, which the specs that clear
 // e2e_<project>_… never touch), with a target on Meta's spend,
-// one on the blend and one still on bare spend, which adds Google's and Meta's and so isn't
-// measured. Both are taken out after, so phone and desktop never read each other's.
+// one on the blend and one still on bare cost per lead, which divides Google's and Meta's spend by
+// GA4's leads and so isn't measured. (Not bare spend: accepting a total ad spend offer, as other
+// specs do on the demo brand, points every waiting spend target at the blend.) Both are taken out
+// after, so phone and desktop never read each other's.
 const ENGAGEMENTS = {
   phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0731",
   desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0732",
@@ -54,7 +56,7 @@ test.beforeEach(async ({ request }, info) => {
     for (const [metric, value] of [
       ["spend@meta-ads", "900000"],
       [`blend.${blendKey(info)}`, "2000000"],
-      ["spend", "2000000"],
+      ["cost_per_lead", "50"],
     ] as const) {
       const id = randomUUID();
       await c.query(
@@ -91,9 +93,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(blend.getByText("Blend", { exact: true })).toBeVisible();
     await expect(blend).toContainText(/Parts: Spend · Google Ads \$[\d,.]+, Spend · Meta Ads \$/);
 
-    const bare = targets.getByRole("listitem").filter({ hasText: "Stay below $2,000,000 spend" });
+    const bare = targets.getByRole("listitem").filter({ hasText: "Stay below $50 cost per lead" });
     await expect(bare).toContainText(
-      "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own",
+      "This read Google Analytics 4, Google Ads, and Meta Ads added together. Backcast doesn't add sources on its own",
     );
     await expectAccessible(page);
     await screenshot(page, info, `targets-sources-${theme}`);

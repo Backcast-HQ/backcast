@@ -508,7 +508,18 @@ status: which sources it added, and that a blend or one source measures it. The 
 module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
 `e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
 `e2etarget_<project>_…`, apart from the `e2e_<project>_…` keys other specs clear) and takes them
-out after: `docs/screenshots/targets-sources-*`.
+out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
+ready-made blend stands for, so another spec accepting an offer never moves it.
+
+Accepting a ready-made offer (`acceptOffer`) points the brand's targets on the total it stands for
+at the new blend while that total adds several sources (`pointTargetsAtAcceptedBlend` in
+`lib/blend-targets.ts`): engagement targets reading the whole brand, on whole-store net sales.
+
+On the Fields page, a blend's card ends with **Delete blend** (confirmed inline, as a field's
+Remove is) while nothing reads it, and otherwise says what does: `BlendView.readers`, from
+`reportsReadingBlend` and `targetsReadingBlend`. `removeBlend` goes through `deleteBlend`, which
+checks again in the same transaction. `e2e/blends.spec.ts` checks both:
+`docs/screenshots/blends-delete-*`.
 
 ## Connections
 

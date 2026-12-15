@@ -841,6 +841,61 @@ export async function setTargetVisibility(
   if (!exists) throw new GoalNotFoundError("no such target");
 }
 
+/**
+ * Points targets at another metric key, as a person's explicit choice: with sourced metrics on
+ * (ADR 0042), accepting a blend in place of the total of several sources the targets added. Each
+ * keeps its rule, period, visibility, values and history; its revenue scope goes, since the new
+ * key names its sources. One whose engagement or effort already has a target on that key, period
+ * and basis stays as it was. Returns the ids it moved.
+ */
+export async function pointTargetsAt(
+  tx: ScopedTx,
+  brandId: string,
+  targetIds: readonly string[],
+  metricKey: string,
+): Promise<string[]> {
+  const moved: string[] = [];
+  for (const id of new Set(targetIds)) {
+    const [t] = await tx
+      .select({
+        engagementId: targets.engagementId,
+        effortId: targets.effortId,
+        period: targets.period,
+        revenueBasis: targets.revenueBasis,
+      })
+      .from(targets)
+      .where(and(eq(targets.brandId, brandId), eq(targets.id, id)))
+      .for("update");
+    if (!t) continue;
+    const [taken] = await tx
+      .select({ id: targets.id })
+      .from(targets)
+      .where(
+        and(
+          eq(targets.brandId, brandId),
+          t.engagementId !== null
+            ? eq(targets.engagementId, t.engagementId)
+            : t.effortId !== null
+              ? eq(targets.effortId, t.effortId)
+              : undefined,
+          eq(targets.metricKey, metricKey),
+          eq(targets.period, t.period),
+          isNull(targets.revenueScope),
+          t.revenueBasis === null
+            ? isNull(targets.revenueBasis)
+            : eq(targets.revenueBasis, t.revenueBasis),
+        ),
+      );
+    if (taken) continue;
+    await tx
+      .update(targets)
+      .set({ metricKey, revenueScope: null, updatedAt: new Date() })
+      .where(and(eq(targets.brandId, brandId), eq(targets.id, id)));
+    moved.push(id);
+  }
+  return moved;
+}
+
 export async function deleteTarget(tx: ScopedTx, brandId: string, targetId: string) {
   const done = await tx
     .delete(targets)

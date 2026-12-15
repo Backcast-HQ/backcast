@@ -363,6 +363,7 @@ export {
   declineBlendOffer,
   deleteBlend,
   reportsReadingBlend,
+  targetsReadingBlend,
   getBlend,
   listBlendChanges,
   listBlendOffers,

@@ -5,6 +5,8 @@
 import { BLEND_KEY_PREFIX, MAX_QUERY_METRICS, type QueryResponse } from "@backcast/core";
 import {
   listBlendChanges,
+  reportsReadingBlend,
+  targetsReadingBlend,
   listBlendOffers,
   listBlends,
   listMembers,
@@ -248,6 +250,18 @@ export async function loadBlends(
       }
     }
     const changes = await listBlendChanges(tx, b.id);
+    // What reads a brand's blend, so the page offers Delete only when nothing does.
+    const readers =
+      b.brandId === null
+        ? []
+        : [
+            ...(await reportsReadingBlend(tx, b.brandId, b.key)).map(
+              (r) => `the report “${r.name}”`,
+            ),
+            ...[
+              ...new Set((await targetsReadingBlend(tx, b.brandId, b.key)).map((t) => t.owner)),
+            ].map((owner) => `a target on “${owner}”`),
+          ];
     return {
       id: b.id,
       key: b.key,
@@ -267,6 +281,7 @@ export async function loadBlends(
       changedAt: b.updatedAt.toISOString(),
       changedAtText: opts.formatTime(b.updatedAt),
       notes,
+      readers,
       changes: changes.map((c) => ({
         id: c.id,
         at: c.changedAt.toISOString(),

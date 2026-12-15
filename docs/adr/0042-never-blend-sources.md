@@ -559,3 +559,17 @@ Step 7 (targets) settled these:
     effort links yet. So an effort whose links span platforms has no blend to read; it may still be
     given a target on one source or a blend. Reading an effort's links, and settled answer 4's
     effort blend, wait for that change and for the migration.
+32. **Accepting points the waiting targets.** Accepting a ready-made offer points the brand's
+    targets on the metric its template stands for (item 24) at the new blend, while that bare key
+    reads more than one of the brand's sources: engagement targets that read the whole brand, on
+    the whole store and net sales, as the template reads them. Targets on attributed or gross
+    revenue, or on an engagement's efforts, measure something else and stay, as does one whose
+    engagement already has a target on the blend for the same period. Each keeps its rule, period,
+    visibility, values and history, and drops its revenue scope. Targets have no change log of
+    their own yet, so the move is recorded only by the offer's acceptance (who and when); step 9's
+    "recorded in each target's history as made by Backcast" needs one.
+33. **Deleting a blend.** `deleteBlend` refuses a blend that a target reads, on an engagement or
+    an effort, archived ones included, as well as one a report reads (item 21), naming them. The
+    Fields page offers **Delete blend**, confirmed inline, only while nothing reads it, and
+    otherwise says what does. An operate-as session can't delete one, as it deletes nothing
+    (ADR 0030).

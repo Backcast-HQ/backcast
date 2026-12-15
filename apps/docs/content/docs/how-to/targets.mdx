@@ -75,10 +75,12 @@ team built.
   $22,852".
 - **Targets set before.** A target set on a metric that adds up several sources, such as spend on
   a brand with Google Ads and Meta Ads, isn't measured: it says which sources it added together.
-  It keeps its values and history. Add a target on one source, or on a blend of those sources from
-  the Fields page, to measure it again. A target whose metric reads one source, such as
-  revenue from Shopify, is measured as before.
-- **Blends a target reads.** Archiving a blend leaves the targets on it measured.
+  It keeps its values and history. Accepting the matching ready-made blend on the Fields page
+  (**Total ad spend** for spend, **Whole-store ROAS (MER)** for ROAS, **Cost per order**) points it
+  at the blend; otherwise add a target on one source, or on a blend of those sources. A target
+  whose metric reads one source, such as revenue from Shopify, is measured as before.
+- **Blends a target reads.** Archiving a blend leaves the targets on it measured. A blend a target
+  reads can't be deleted.
 - **Elsewhere.** Reports, share links, the query API and MCP clients show a target by source or
   blend wherever they show the metric it names, shared targets only as before. An MCP client's
   `target_pacing` says `source_required`, with the sources, for a target that isn't measured

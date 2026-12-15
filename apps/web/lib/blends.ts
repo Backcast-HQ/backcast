@@ -79,6 +79,11 @@ export interface BlendView {
   /** Why its value may count something twice, or can't be worked out, in words. */
   notes: string[];
   changes: ChangeView[];
+  /**
+   * What reads a brand's blend, in words ("the report “Paid”", "a target on “Autumn”"): while
+   * anything does, it can be archived but not deleted (ADR 0042). Empty for a template.
+   */
+  readers: string[];
 }
 
 /**
