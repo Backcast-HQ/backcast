@@ -19,8 +19,9 @@ import {
   AccountPicker,
   TypedAccountForm,
 } from "../../../../../../../../../components/account-picker.tsx";
-import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
+import { ConnectHeader } from "../../../../../../../../../components/connect-header.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
+import { connectStepTitle } from "../../../../../../../../../lib/connect-steps.ts";
 import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
@@ -31,7 +32,7 @@ import { savedLoginDetail } from "../../../../../../../../../lib/saved-logins.ts
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
-export const metadata: Metadata = { title: "Pick accounts" };
+export const metadata: Metadata = { title: connectStepTitle("Pick accounts", 3) };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,12 +68,10 @@ export default async function PickAccountPage({
   if (setup.source === "table") {
     return (
       <>
-        <PageHeader
-          eyebrow={
-            <Link href={base} className="underline-offset-2 hover:underline">
-              {brand.name}: connections
-            </Link>
-          }
+        <ConnectHeader
+          brandName={brand.name}
+          connections={base}
+          step={3}
           title={setup.id === "csv" ? "Connect a CSV file" : `Connect a ${setup.name} tab`}
         />
         <Card className="flex max-w-3xl flex-col gap-4">
@@ -134,12 +133,10 @@ export default async function PickAccountPage({
 
   return (
     <>
-      <PageHeader
-        eyebrow={
-          <Link href={base} className="underline-offset-2 hover:underline">
-            {brand.name}: connections
-          </Link>
-        }
+      <ConnectHeader
+        brandName={brand.name}
+        connections={base}
+        step={3}
         title={`Pick ${setup.name} accounts`}
       />
       <Card className="flex max-w-xl flex-col gap-4">

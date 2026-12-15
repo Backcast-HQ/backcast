@@ -416,3 +416,18 @@ Step 1 (fields read any dimension) settled these:
    part already is.
 7. **The column dimensions moved** to `packages/core/src/dimensions.ts`, so the field schemas can
    read them without an import cycle; `packages/core/src/query.ts` re-exports them unchanged.
+8. **The ranking input** is `rankingInput` in `packages/semantic/src/ranking.ts`: per family, the
+   first of a short list of catalog metrics that splits by the dimension on that source. Decision
+   7 names most families; for the ones it doesn't, GA4's item dimensions take event count, GA4's
+   other session dimensions and `geo.` take sessions on GA4 and net sales on Shopify, `customer.`
+   takes net sales, and `social.` takes video views. A dimension two sources have is ranked by
+   each one's own input.
+9. **The preview shows one table per dimension and source**, each by its own input with its own
+   share, so two sources' numbers are never added (ADR 0042). Each table's rows carry that one
+   dimension, so a rule on another dimension isn't met there, as on a source that lacks it. The
+   editor offers every column dimension the brand's sources in reports carry, each labeled with
+   those sources (`brandDimensions`), after the campaign fields and before the brand's fields, as
+   Signal's `fieldOptions` does. Lookups join the list with step 5.
+10. **Loading the preview.** The page reads the dimensions its fields already read. A dimension a
+    rule has just picked is read by the `previewDimension` server action, which only reads, so an
+    operate-as session (ADR 0030) may run it.

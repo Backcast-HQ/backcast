@@ -96,7 +96,7 @@ function partTables(part: string): string[] {
 }
 
 /** Each dimension a part splits by, as the query decides it: every binding, or its re-cut. */
-function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
+export function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   if (isPeriodInput(baseInput(part))) {
     const all = uniq(READ_AT_PERIOD.map((m) => m.provider));

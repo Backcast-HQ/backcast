@@ -13,6 +13,13 @@ export {
   type RowDimensions,
 } from "./fields.ts";
 export {
+  brandDimensions,
+  MAX_RANKED,
+  rankedValues,
+  rankingInput,
+  type RankedValues,
+} from "./ranking.ts";
+export {
   campaignTotals,
   type CampaignTotal,
   GRANULARITIES,

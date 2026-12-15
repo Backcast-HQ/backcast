@@ -141,6 +141,9 @@ export default defineConfig({
               // Fields page's Blends section (e2e/blends.spec.ts) is there to check. Bare keys
               // answer as before, with a `source_required` warning no page shows.
               BACKCAST_SOURCED_METRICS: "on",
+              // Lookup tables and fields over any dimension (ADR 0043), still behind their flag: on
+              // here so the Fields page offers dimensions (e2e/field-dimensions.spec.ts).
+              BACKCAST_LOOKUP_TABLES: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",

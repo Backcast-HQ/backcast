@@ -368,6 +368,16 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
 it at the end.
 
+**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES`: the
+condition and output pickers list every column dimension the brand's sources carry, labeled with
+those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
+it is**. The preview lists each dimension the field reads over the same 30 days, a table per
+dimension and source, each by its own ranking input
+(`rankedValues` in `@backcast/semantic`, through `lib/field-previews.ts`), never added across
+sources. The page loads the dimensions its fields already read; one a rule has just picked comes
+from the `previewDimension` action, a read an operate-as session may run.
+`e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each
@@ -661,6 +671,17 @@ credentials or its identity key (a Choozle one is an email). Screens:
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
+Every page of the flow has `ConnectHeader` (`components/connect-header.tsx`): "Step N of 3" after
+the brand's connections link, and **Cancel** back to Connections; the page's `<title>` carries the
+step too (`connectStepTitle` in `lib/connect-steps.ts`), so Next's route announcer reads it on
+arriving. The steps are the platform list, `?provider=` or **Connect Google**, then the account
+picker (or the sheet and file wizard). Where signing in is offered, `CredentialsForm` (`collapsed`)
+puts the paste form and its help in a `details` "Paste credentials instead", closed until opened
+or until a try fails; with no way to sign in it's shown open, with no disclosure. Platform rows show
+`PlatformTile` (`lib/platform-tiles.ts`): its initials, except where they'd clash, as "Ads",
+"GA4", "GSC", "Sh" (Sheets), "Shop" and "G" (several Google products); four characters drop a size
+to fit. The account lists grow with the page on a phone and only scroll inside a box of their own
+from `sm` up. Screens: `docs/screenshots/connect-platforms-*`, `oauth-google-*`, `connect-pick-*`.
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
 from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,
