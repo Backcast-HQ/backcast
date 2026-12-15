@@ -441,7 +441,7 @@ Three parts, designed at 375px first:
   status (backfilling, live, paused, updates every N hours, missing, hits the daily cap,
   thresholded), and "Add fields", which opens that source's catalog: searchable, grouped by the
   platform's own groups, standard fields shown as "Already in Backcast", fields that can't be
-  offered greyed with the reason. A picked dimension has "Name its values" (a lookup) and its top
+  offered grayed with the reason. A picked dimension has "Name its values" (a lookup) and its top
   values over the last 30 complete days with the share "(not set)".
 
 On a phone the catalog is a full-screen sheet with 44px checkboxes, and lists are cards; from
