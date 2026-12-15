@@ -557,7 +557,7 @@ describe("funnelSteps", () => {
 });
 
 describe("funnelCrossings", () => {
-  it("lists neighbouring steps of different sources, and leaves bare keys as they were", () => {
+  it("lists neighboring steps of different sources, and leaves bare keys as they were", () => {
     expect(
       funnelCrossings(["impressions@google-ads", "clicks@google-ads", "orders@shopify"]),
     ).toEqual([{ from: "clicks@google-ads", to: "orders@shopify" }]);

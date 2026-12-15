@@ -14,12 +14,12 @@ function stepSource(key: string): string | null {
   return at < 0 ? null : key.slice(at + 1);
 }
 
-/** Whether two neighbouring funnel steps read different sources, so neither is a share of the other. */
+/** Whether two neighboring funnel steps read different sources, so neither is a share of the other. */
 export function stepsCrossSources(before: string, key: string): boolean {
   return stepSource(before) !== stepSource(key);
 }
 
-/** A funnel's neighbouring steps that read different sources, in order. */
+/** A funnel's neighboring steps that read different sources, in order. */
 export function funnelCrossings(metrics: readonly string[]): { from: string; to: string }[] {
   return metrics.flatMap((key, i) => {
     const before = metrics[i - 1];
