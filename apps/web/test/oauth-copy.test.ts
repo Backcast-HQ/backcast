@@ -8,9 +8,7 @@ describe("signInNote", () => {
     expect(signInNote("merchant-center")).toContain("The Merchant API has no read-only permission");
     const full = ["google-ads", "merchant-center"];
     for (const provider of Object.keys(OAUTH_PROVIDERS).filter((p) => !full.includes(p))) {
-      expect(signInNote(provider), provider).toBe(
-        "Backcast only reads data. Or paste credentials instead:",
-      );
+      expect(signInNote(provider), provider).toBe("Backcast only reads data.");
     }
   });
 });

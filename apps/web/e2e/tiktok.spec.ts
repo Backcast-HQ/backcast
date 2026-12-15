@@ -6,7 +6,7 @@ import {
   fixtureAppPrefix,
   makeDemoAdmin,
 } from "./fixtures.ts";
-import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { addPlatformApp, expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting TikTok Ads: signing in through the workspace's TikTok app as far as the redirect to
 // TikTok, and pasting a token to pick advertisers, against the fake Business API in
@@ -23,6 +23,7 @@ const pick = (project: string) => PICKS[project === "phone" ? "phone" : "desktop
 
 async function pasteLogin(page: Page, token = "e2e-fake-tiktok-token"): Promise<void> {
   await page.goto(`${CONNECTIONS}/new?provider=tiktok-ads`);
+  await openPaste(page);
   await page.getByLabel("Access token").fill(token);
   await page.getByLabel("App ID").fill("e2e-tiktok-app");
   await page.getByLabel("App secret").fill("e2e-only-tiktok-secret");
@@ -61,10 +62,12 @@ for (const theme of ["light", "dark"] as const) {
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Sign in with TikTok" }) });
     await expect(form).toBeVisible();
-    // Pasting stays available beside it.
-    await expect(page.getByLabel("Access token")).toBeVisible();
+    // Pasting stays a click away, closed while signing in is offered.
+    await expect(page.getByLabel("Access token")).toBeHidden();
     await expectAccessible(page);
     await screenshot(page, info, `connect-tiktok-${theme}`);
+    await openPaste(page);
+    await expect(page.getByLabel("Access token")).toBeVisible();
 
     // Starting sends the person to TikTok with its own parameter names and a bound state.
     const picker = form.getByRole("combobox", { name: "App" });

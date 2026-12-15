@@ -10,7 +10,7 @@ import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
 import { ConnectionsDown } from "../../../../../../../components/connections-down.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
-import { InitialsTile } from "../../../../../../../components/list.tsx";
+import { PlatformTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
 import { ShopifyReconnect } from "../../../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
@@ -143,7 +143,7 @@ export default async function ConnectionsPage({
               <li key={c.id} id={id} className="scroll-mt-20">
                 <Card className={cn("flex flex-col gap-4", isNew.has(c.id) && "connection-added")}>
                   <div className="flex items-start gap-3">
-                    <InitialsTile name={providerName(c.provider)} size={36} />
+                    <PlatformTile provider={c.provider} name={providerName(c.provider)} size={36} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <h2
                         id={`${id}-name`}

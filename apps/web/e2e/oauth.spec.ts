@@ -7,7 +7,7 @@ import {
   googleGrantFixture,
   makeDemoAdmin,
 } from "./fixtures.ts";
-import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { addPlatformApp, expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Signing in with a platform, as far as the redirect to it. The e2e app runs with a fake Google
 // client (BACKCAST_GOOGLE_CLIENT_ID; see CI), and specs add fake Google clients and Shopify apps
@@ -33,10 +33,15 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(`${CONNECTIONS}/new?provider=ga4`);
     await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-    // Pasting stays available beside it.
-    await expect(page.getByLabel("Refresh token")).toBeVisible();
+    // Pasting stays a click away: a disclosure, closed while signing in is offered.
+    const paste = page.getByText("Paste credentials instead", { exact: true });
+    await expect(page.getByLabel("Refresh token")).toBeHidden();
+    await expect(paste).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `oauth-google-${theme}`);
+    await openPaste(page);
+    await expect(page.getByLabel("Refresh token")).toBeVisible();
+    await expectAccessible(page);
   });
 }
 
@@ -104,6 +109,8 @@ test("platforms with no app set offer pasting only", async ({ page }) => {
   await page.goto(`${CONNECTIONS}/new?provider=klaviyo`);
   await expect(page.getByLabel("Private API key")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in with/ })).toHaveCount(0);
+  // The only way in isn't hidden behind a disclosure.
+  await expect(page.getByText("Paste credentials instead", { exact: true })).toHaveCount(0);
 });
 
 test("Google Ads signs in through any of the workspace's Google clients", async ({

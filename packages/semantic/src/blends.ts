@@ -228,7 +228,10 @@ function sumOf(parts: readonly string[], values: Record<string, string | null>):
 }
 
 /** A blend's value in one row, from its parts' values there. */
-function blendValue(def: BlendDefinition, values: Record<string, string | null>): string | null {
+export function blendValue(
+  def: BlendDefinition,
+  values: Record<string, string | null>,
+): string | null {
   if (def.kind === "sum") return sumOf(def.parts, values)?.toFixed() ?? null;
   const numerator = sumOf(def.numerator, values);
   const denominator = sumOf(def.denominator, values);

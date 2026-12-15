@@ -4,9 +4,10 @@ import {
   appMenu,
   expectAccessible,
   openMenu,
+  openPaste,
   screenshot,
-  useTheme,
   type Theme,
+  useTheme,
 } from "./support.ts";
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -216,6 +217,7 @@ test.describe("the assistant launcher", () => {
       await useTheme(page, theme);
       await page.goto(`${BRAND}/connections/new?provider=meta-ads`);
       await expect(page.getByRole("button", { name: "Assistant", exact: true })).toBeVisible();
+      await openPaste(page);
       await page.getByRole("button", { name: "Check and continue" }).focus();
       await expectAccessible(page);
       await screenshot(page, info, `assistant-launcher-${theme}`, { fullPage: false });

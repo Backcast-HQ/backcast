@@ -51,6 +51,12 @@ import {
   type Campaign,
   type FieldSet,
 } from "./fields.ts";
+import {
+  EFFORT_DIMENSION,
+  scopeBinding,
+  scopeConnections,
+  type EffortScope,
+} from "./effort-scope.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
@@ -89,6 +95,13 @@ export interface MetricQuery {
    * them. Empty: none, so every value is no data.
    */
   connectionIds?: readonly string[];
+  /**
+   * Only the rows of these efforts' linked campaigns, sends and flows (ADR 0011), on their
+   * connections in reports. Internal: targets on efforts read through it, and the query API has no
+   * effort filter. An input whose rows aren't any one campaign's, send's or flow's (a store's
+   * orders, a site's sessions) answers null, with `not_by_dimension` naming `effort`.
+   */
+  effort?: EffortScope;
   /** The current time, for tests. Default: now. */
   now?: Date;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
@@ -256,6 +269,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         eq(connections.brandId, query.brandId),
         eq(connections.inReports, true),
         query.connectionIds ? inArray(connections.id, [...query.connectionIds]) : undefined,
+        query.effort ? inArray(connections.id, scopeConnections(query.effort)) : undefined,
       ),
     );
   const ids = accounts.map((r) => r.id);
@@ -293,6 +307,34 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       continue;
     }
     bound.set(input, resolved.bindings);
+  }
+  // An effort's scope (ADR 0011): each binding that reads one of its connections counts only its
+  // linked objects' rows. An input with rows that aren't any object's can't be cut to it.
+  const notByEffort = (input: string) => {
+    unbound.add(input);
+    for (const metric of query.metrics) {
+      if (inputsOf(metricOf(metric)).includes(input)) {
+        warnings.push({ code: "not_by_dimension", metric, input, dimension: EFFORT_DIMENSION });
+      }
+    }
+  };
+  const effort = query.effort;
+  if (effort) {
+    for (const [input, bindings] of bound) {
+      const reads = (b: Binding) =>
+        accounts.some(
+          (a) =>
+            (b.connectionIds?.includes(a.id) ?? true) &&
+            (b.providers?.includes(a.provider) ?? true),
+        );
+      const cut = bindings.map((b) => (reads(b) ? scopeBinding(b, effort) : b));
+      if (cut.every((b) => b !== null)) {
+        bound.set(input, cut as Binding[]);
+        continue;
+      }
+      bound.delete(input);
+      notByEffort(input);
+    }
   }
   // Attributed purchases from more than one platform in reports overlap: say so on each metric.
   const reporting = new Map(accounts.map((a) => [a.id, a.provider]));
@@ -479,6 +521,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // A field over one only finds the campaign there, so it groups them like any other source.
   const periodInputs = [...inputs].filter((input) => {
     if (!isPeriodInput(input)) return false;
+    // Stored per campaign, but never added across campaigns or days, so not cut to an effort.
+    if (effort) {
+      notByEffort(input);
+      return false;
+    }
     if ((soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))) return true;
     unbound.add(input);
     for (const metric of query.metrics) {
