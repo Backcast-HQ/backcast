@@ -1612,6 +1612,115 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0085 adds lookup tables, their entries and change log behind RLS, gone with their brand, and its down drops them", async () => {
+    const tables = ["public.lookup_changes", "public.lookup_entries", "public.lookup_tables"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0085");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0085_lookup_tables");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000851";
+    const brand = "00000000-0000-4000-8000-000000000852";
+    const user = "00000000-0000-4000-8000-000000000853";
+    const lookup = "00000000-0000-4000-8000-000000000854";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0085')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'lookup-0085@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    await c.query(
+      `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension, created_by)
+       values ($1, $2, $3, 'form_name', 'Form name', 'ga4', 'web.event_name', $4)`,
+      [ws, lookup, brand, user],
+    );
+    const { rows: made } = await c.query("select fallback from lookup_tables where id = $1", [
+      lookup,
+    ]);
+    expect(made).toEqual([{ fallback: { kind: "raw" } }]);
+    // One per key per brand; the key, label, source, dimension and fallback keep their grammar.
+    for (const [key, label, source, dimension, fallback] of [
+      ["form_name", "F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["Form", "F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["other", " F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["other", "F", "GA4!", "web.page", '{"kind":"raw"}'],
+      ["other", "F", "ga4", "platform", '{"kind":"raw"}'],
+      ["other", "F", "ga4", "web.page", '{"kind":"blank"}'],
+    ]) {
+      await expect(
+        c.query(
+          `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension, fallback)
+           values ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7)`,
+          [ws, brand, key, label, source, dimension, fallback],
+        ),
+      ).rejects.toThrow();
+    }
+    // A generic connector's source is its connection.
+    await c.query(
+      `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension)
+       values ($1, gen_random_uuid(), $2, 'sheet_names', 'S', $3, 'campaign_name')`,
+      [ws, brand, `connection:${brand}`],
+    );
+    // Entries: each match key once, trimmed and never blank.
+    await c.query(
+      `insert into lookup_entries (workspace_id, lookup_table_id, key, match_key, value)
+       values ($1, $2, 'Frm_1', 'frm_1', 'Contact')`,
+      [ws, lookup],
+    );
+    for (const [key, matchKey, value] of [
+      ["FRM_1", "frm_1", "Again"],
+      [" frm_2", "frm_2", "x"],
+      ["frm_3", "frm_3", " x"],
+      ["frm_4", "frm_4", ""],
+    ]) {
+      await expect(
+        c.query(
+          `insert into lookup_entries (workspace_id, lookup_table_id, key, match_key, value)
+           values ($1, $2, $3, $4, $5)`,
+          [ws, lookup, key, matchKey, value],
+        ),
+      ).rejects.toThrow();
+    }
+    // A change's detail names its own action.
+    await c.query(
+      `insert into lookup_changes (workspace_id, id, lookup_table_id, action, detail, changed_by)
+       values ($1, gen_random_uuid(), $2, 'archived', '{"action":"archived"}', $3)`,
+      [ws, lookup, user],
+    );
+    await expect(
+      c.query(
+        `insert into lookup_changes (workspace_id, id, lookup_table_id, action, detail)
+         values ($1, gen_random_uuid(), $2, 'restored', '{"action":"archived"}')`,
+        [ws, lookup],
+      ),
+    ).rejects.toThrow();
+    // A member leaving keeps what they made, unattributed.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: by } = await c.query(
+      `select t.created_by, ch.changed_by from lookup_tables t, lookup_changes ch
+        where t.id = $1 and ch.lookup_table_id = t.id`,
+      [lookup],
+    );
+    expect(by).toEqual([{ created_by: null, changed_by: null }]);
+    // Everything goes with the brand.
+    await c.query("delete from brands where id = $1", [brand]);
+    for (const t of tables) expect((await c.query(`select 1 from ${t}`)).rows, t).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0084 records what the move to sources changes as Backcast's, and its down drops it", async () => {
     const tables = ["public.source_migrations", "public.target_changes"];
     const before = loadMigrations()

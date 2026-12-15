@@ -450,3 +450,18 @@ Step 2 (the id dimensions) settled these:
     `FieldKey` now refuses any built-in dimension's name, not only the campaign fields'. Stored
     keys aren't parsed again, so a field already keyed `campaign_id` still loads, but a query by
     that key now reads the id dimension, as a built-in name always wins.
+
+Step 3 (lookups in the database) settled these:
+
+15. **Migration 0085** (`0085_lookup_tables`) holds the three tables. `match_key` is written by
+    `matchKey` in `@backcast/core` (trimmed, then JavaScript's lowercasing), so the database checks
+    only its length, not that it equals Postgres's `lower(key)`, which follows the collation.
+16. **One namespace, both ways.** Making a lookup refuses a key a field the brand reports with
+    has, and making a field refuses a key a lookup has. The fields' reference check counts the
+    brand's lookups (and the workspace's, for templates) as fields a rule may read.
+17. **Deleting** checks only the fields that read a lookup for now; reports and saved versions
+    can't read one until step 7, which adds them to the check.
+18. **Saving whole** writes only the changed rows: removed keys are deleted, and added or renamed
+    ones upserted on `match_key`, in batches of 1,000. A save that changes nothing logs nothing.
+    Undo from the log, copy to another source and templates' own pages come with the Fields page
+    (step 5).
