@@ -10,6 +10,8 @@ import {
   BlendInput,
   blendSources,
   diffBlend,
+  OfferPrevious,
+  OfferReplaces,
   type BlendOfferOrigin,
   type BlendOfferStatus,
 } from "@backcast/core";
@@ -56,6 +58,9 @@ export interface BlendOfferRecord {
   decidedBy: string | null;
   decidedAt: Date | null;
   blendId: string | null;
+  /** For an offer the migration built from an old metric: which, and its value then. */
+  replaces: OfferReplaces | null;
+  previous: OfferPrevious | null;
 }
 
 function problem(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
@@ -114,6 +119,8 @@ function toOffer(row: typeof blendOffers.$inferSelect): BlendOfferRecord {
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt,
     blendId: row.blendId,
+    replaces: row.replaces === null ? null : OfferReplaces.parse(row.replaces),
+    previous: row.previous === null ? null : OfferPrevious.parse(row.previous),
   };
 }
 
@@ -389,6 +396,12 @@ export interface NewBlendOffer {
   origin: BlendOfferOrigin;
   /** The blend it would make, with the parts the brand has now. */
   blend: BlendInput;
+  /**
+   * From the migration (ADR 0042): the old metric it stands in for, and that metric's value as
+   * Backcast added it up, shown beside the offer. Kept as they were when not given again.
+   */
+  replaces?: OfferReplaces;
+  previous?: OfferPrevious;
 }
 
 /**
@@ -412,6 +425,8 @@ export async function offerBlend(
       origin: offer.origin,
       key: blend.key,
       blend,
+      replaces: offer.replaces ? OfferReplaces.parse(offer.replaces) : null,
+      previous: offer.previous ? OfferPrevious.parse(offer.previous) : null,
     })
     .onConflictDoNothing({
       target: [blendOffers.workspaceId, blendOffers.brandId, blendOffers.key],
@@ -438,6 +453,8 @@ export async function offerBlend(
       templateKey: offer.templateKey,
       origin: offer.origin,
       blend,
+      ...(offer.replaces ? { replaces: OfferReplaces.parse(offer.replaces) } : {}),
+      ...(offer.previous ? { previous: OfferPrevious.parse(offer.previous) } : {}),
       status: "open",
       offeredAt: sql`now()`,
       decidedBy: null,

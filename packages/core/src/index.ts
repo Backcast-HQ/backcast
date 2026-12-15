@@ -91,6 +91,14 @@ export { DATA_TAG, dataText, inertJson } from "./data-text.ts";
 export { BLEND_KEY_PREFIX, BlendMetricKey, isBlendKey } from "./metric-key.ts";
 export { SOURCED_METRICS_SETTING, sourcedMetricsEnabled } from "./flags.ts";
 export {
+  OfferPrevious,
+  OfferReplaces,
+  SourceMigrationSummary,
+  TARGET_CHANGE_ACTIONS,
+  TargetChangeDetail,
+  type TargetChangeAction,
+} from "./source-migration.ts";
+export {
   Blend,
   BLEND_CHANGE_ACTIONS,
   BLEND_DIRECTIONS,

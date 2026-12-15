@@ -18,6 +18,7 @@ export async function pointTargetsAtAcceptedBlend(
   brandId: string,
   offer: { templateKey: string | null; key: string },
   today: string,
+  userId: string,
 ): Promise<string[]> {
   const metric = offer.templateKey ? blendTemplate(offer.templateKey)?.standsFor : undefined;
   if (!metric) return [];
@@ -35,5 +36,6 @@ export async function pointTargetsAtAcceptedBlend(
     brandId,
     waiting.map((t) => t.id),
     `blend.${offer.key}`,
+    userId,
   );
 }

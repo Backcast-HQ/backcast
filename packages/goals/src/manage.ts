@@ -7,8 +7,10 @@ import {
   effortLinks,
   efforts,
   engagements,
+  recordTargetChange,
   targets,
   targetVersions,
+  type ChangedBy,
   type EffortChannel,
   type GoalStatus,
   type ScopedTx,
@@ -842,22 +844,25 @@ export async function setTargetVisibility(
 }
 
 /**
- * Points targets at another metric key, as a person's explicit choice: with sourced metrics on
- * (ADR 0042), accepting a blend in place of the total of several sources the targets added. Each
- * keeps its rule, period, visibility, values and history; its revenue scope goes, since the new
- * key names its sources. One whose engagement or effort already has a target on that key, period
- * and basis stays as it was. Returns the ids it moved.
+ * Points targets at another metric key (ADR 0042): a blend a person accepted in place of the total
+ * of several sources the targets added, or the one source a target read, named by the move to
+ * sources. Each keeps its rule, period, visibility, values and history; its revenue scope goes,
+ * since the new key names its sources. One whose engagement or effort already has a target on that
+ * key, period and basis stays as it was. Each move is kept in the target's change log, as the
+ * member's (`by`, a user id) or Backcast's (`null`). Returns the ids it moved.
  */
 export async function pointTargetsAt(
   tx: ScopedTx,
   brandId: string,
   targetIds: readonly string[],
   metricKey: string,
+  by: ChangedBy,
 ): Promise<string[]> {
   const moved: string[] = [];
   for (const id of new Set(targetIds)) {
     const [t] = await tx
       .select({
+        metricKey: targets.metricKey,
         engagementId: targets.engagementId,
         effortId: targets.effortId,
         period: targets.period,
@@ -891,6 +896,10 @@ export async function pointTargetsAt(
       .update(targets)
       .set({ metricKey, revenueScope: null, updatedAt: new Date() })
       .where(and(eq(targets.brandId, brandId), eq(targets.id, id)));
+    const detail = metricKey.startsWith("blend.")
+      ? { action: "blend" as const, from: t.metricKey, to: metricKey }
+      : { action: "source" as const, from: t.metricKey, to: metricKey };
+    await recordTargetChange(tx, { targetId: id, detail, by });
     moved.push(id);
   }
   return moved;

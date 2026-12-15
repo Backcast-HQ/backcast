@@ -235,7 +235,8 @@ export const acceptOffer = workspaceAction(
       if (!offer) return OFFER_GONE;
       if (!(await acceptBlendOffer(tx, offerId, who.userId, checkBlend))) return OFFER_GONE;
       const today = appNow().toISOString().slice(0, 10);
-      await pointTargetsAtAcceptedBlend(tx, brandId, { ...offer, key: offer.blend.key }, today);
+      const blend = { ...offer, key: offer.blend.key };
+      await pointTargetsAtAcceptedBlend(tx, brandId, blend, today, who.userId);
       return null;
     });
   },
