@@ -1,6 +1,14 @@
 import type { FieldCondition } from "@backcast/core";
 import { describe, expect, it } from "vitest";
-import { fieldValues, type Campaign, type FieldRules, type FieldSet } from "../src/fields.ts";
+import { carriedTogether, fieldSplitProblem } from "../src/field-reads.ts";
+import {
+  dimensionValue,
+  fieldNeeds,
+  fieldValues,
+  type Campaign,
+  type FieldRules,
+  type FieldSet,
+} from "../src/fields.ts";
 
 const campaign = (name: string | null, more: Partial<Campaign> = {}): Campaign => ({
   campaign_name: name,
@@ -190,5 +198,92 @@ describe("fieldValues", () => {
       ],
     ]);
     expect(fieldValues(fields, campaign(name))("market")).toBe("Global");
+  });
+});
+
+describe("fields over a row's dimensions (ADR 0043)", () => {
+  const kind: FieldSet = new Map([
+    [
+      "kind",
+      {
+        rules: [
+          {
+            when: [{ field: "web.page", op: "starts_with", value: "/blog/" }],
+            then: { value: "Blog" },
+          },
+        ],
+        fallback: { field: "web.page" },
+      },
+    ],
+  ]);
+  const value = (page: string | null) =>
+    fieldValues(kind, campaign(null), { "web.page": page })("kind");
+
+  it("reads the row's value, and keeps a raw value with a whole-value fallback", () => {
+    expect(value("/BLOG/one")).toBe("Blog");
+    expect(value("/about")).toBe("/about");
+  });
+
+  it("reads blank and GA4's (not set) as null, so they stay (not set)", () => {
+    expect(value(null)).toBeNull();
+    expect(value("  ")).toBeNull();
+    expect(value("(not set)")).toBeNull();
+    expect(dimensionValue(undefined)).toBeNull();
+  });
+
+  it("tries the next rule when a whole value is empty", () => {
+    const fields: FieldSet = new Map([
+      [
+        "f",
+        {
+          rules: [{ when: [], then: { field: "web.page" } }],
+          fallback: { value: "no page" },
+        },
+      ],
+    ]);
+    expect(fieldValues(fields, campaign(null), {})("f")).toBe("no page");
+  });
+
+  it("needs what a field reads: its columns, and a campaign only when it reads one", () => {
+    const fields: FieldSet = new Map<string, FieldRules>([
+      ...kind,
+      ["channel", { rules: [], fallback: { field: "platform" } }],
+      ["named", { rules: [], fallback: { field: "campaign_name" } }],
+      [
+        "mixed",
+        {
+          rules: [{ when: [{ field: "kind", op: "is", value: "Blog" }], then: { value: "x" } }],
+          fallback: { field: "campaign_type" },
+        },
+      ],
+      ["by_source", { rules: [], fallback: { field: "order.utm_source" } }],
+    ]);
+    expect(fieldNeeds(fields, "kind")).toEqual(["web.page"]);
+    expect(fieldNeeds(fields, "channel")).toEqual(["campaign_name"]); // as before ADR 0043
+    expect(fieldNeeds(fields, "named")).toEqual(["campaign_name"]);
+    expect(fieldNeeds(fields, "mixed")).toEqual(["campaign_name", "web.page"]);
+    expect(fieldNeeds(fields, "by_source")).toEqual(["order.utm_source"]);
+  });
+
+  it("refuses a field whose reads no source has together", () => {
+    const fields: FieldSet = new Map<string, FieldRules>([
+      ...kind,
+      [
+        "both",
+        {
+          rules: [{ when: [{ field: "kind", op: "is", value: "Blog" }], then: { value: "x" } }],
+          fallback: { field: "order.utm_source" },
+        },
+      ],
+      ["landing", { rules: [], fallback: { field: "web.landing_page" } }],
+    ]);
+    expect(fieldSplitProblem(fields, "kind")).toBeNull();
+    expect(fieldSplitProblem(fields, "landing")).toBeNull();
+    expect(fieldSplitProblem(fields, "both")).toBe(
+      "both reads order.utm_source, web.page, which no source has together, so nothing could be split by it",
+    );
+    expect(carriedTogether(["campaign_name"])).toBe(true);
+    expect(carriedTogether(["ad.ad_group"])).toBe(true);
+    expect(carriedTogether(["campaign_name", "web.page"])).toBe(false);
   });
 });

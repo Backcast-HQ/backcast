@@ -14,7 +14,16 @@ import {
   updateField,
   type ScopedTx,
 } from "@backcast/db";
-import { FieldDefinition, FieldKey, type FieldOutput, type FieldRule } from "@backcast/core";
+import {
+  dimensionReads,
+  FieldDefinition,
+  FieldKey,
+  lookupTablesEnabled,
+  type FieldOutput,
+  type FieldRule,
+} from "@backcast/core";
+import { fieldSplitProblem } from "@backcast/semantic";
+import { readsBeyondCampaigns } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -49,7 +58,17 @@ async function changeFields(
     const error = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change fields.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
-      return change(tx, ctx.workspace.id);
+      const problem = await change(tx, ctx.workspace.id);
+      if (problem) return problem;
+      // A field reading dimensions no source has together could split nothing (ADR 0043).
+      const fields = await listBrandFields(tx, brandId);
+      const byKey = new Map(fields.map((f) => [f.key, f] as const));
+      for (const f of fields) {
+        if (!f.enabled || dimensionReads(byKey, f.key).length === 0) continue;
+        const split = fieldSplitProblem(byKey, f.key);
+        if (split) throw new FieldRuleError(split); // rolls the change back
+      }
+      return null;
     });
     if (error) return { error };
   } catch (error) {
@@ -72,7 +91,10 @@ function parseDraft(draft: unknown): { key: string; definition: FieldDefinition 
   const { key, ...rest } = draft as Record<string, unknown>;
   const k = FieldKey.safeParse(key);
   const d = FieldDefinition.safeParse(rest);
-  return k.success && d.success ? { key: k.data, definition: d.data } : null;
+  if (!k.success || !d.success) return null;
+  // Reading a dimension, or answering a field as it is, waits for lookup tables (ADR 0043).
+  if (!lookupTablesEnabled() && readsBeyondCampaigns(d.data)) return null;
+  return { key: k.data, definition: d.data };
 }
 
 /**

@@ -375,3 +375,34 @@ answers are written into the Decision above:
 6. **The limits stand:** 50 lookups per brand, 10,000 entries each. Lookups are for naming values
    a team can manage by hand, not for large data sets.
 7. **The id dimensions stay in this stack** (build step 2).
+
+## Amended at build
+
+Step 1 (fields read any dimension) settled these:
+
+1. **The flag** is the environment variable `BACKCAST_LOOKUP_TABLES` (`lookupTablesEnabled` in
+   `packages/core/src/flags.ts`), set to `on`, as ADR 0042's `BACKCAST_SOURCED_METRICS` is. With
+   it off, the Fields page's save refuses a field that reads a dimension or answers a field as it
+   is. A stored field answers queries whatever the flag, since only an install with it on can
+   store one.
+2. **Step 1 ships as two PRs.** The first holds the rule shapes, the evaluator, where a field
+   applies, the query path and the save checks. The second holds the editor's dimension picker
+   and the preview by ranking input, with the screenshots.
+3. **What a field needs of a binding** (`fieldNeeds` in `packages/semantic/src/fields.ts`): each
+   column dimension it reads, through the fields it reads, and a campaign when it reads a
+   campaign's name or type. A field that reads no column dimension needs a campaign, as every
+   field did, so a field over `platform` alone applies where it always has. The platform and the
+   account come from the row's connection, so a page field may also test the platform.
+4. **Distinct counts and stored periods don't split by a field that reads a column.** Two raw
+   values a field names alike would count one person twice, so such an input answers null with
+   `not_by_dimension` naming the field, as a filter keeping several values of a stored period
+   already does (ADR 0033).
+5. **The "no source carries these together" check** (`fieldSplitProblem`) runs in the Fields
+   page's save action, not the database helpers, since only the semantic layer knows the
+   bindings. After any change to a brand's fields, every enabled field of the brand that reads a
+   dimension is checked, and the change rolls back on a problem. Templates are saved only from a
+   brand's field that has passed it.
+6. **A whole value of an empty field** doesn't match, so the next rule is tried, as a missing
+   part already is.
+7. **The column dimensions moved** to `packages/core/src/dimensions.ts`, so the field schemas can
+   read them without an import cycle; `packages/core/src/query.ts` re-exports them unchanged.

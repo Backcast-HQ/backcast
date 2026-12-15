@@ -3,6 +3,7 @@
 // published they only get additive changes.
 import { z } from "zod";
 import { BlendDefinition, BlendDirection } from "./blends.ts";
+import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
 import { BlendMetricKey, MetricKey } from "./metric-key.ts";
 
@@ -34,70 +35,13 @@ const spanDays = (from: string, to: string) =>
 /** Any 8-4-4-4-12 hex id, as Postgres stores it, whatever its version. */
 const Id = z.guid();
 
-/**
- * Breakdowns every brand has (ADR 0019, 0032): `platform` is the connection's provider,
- * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
- * dimension's key can never be. The rest are columns of one family of facts, named after it with a
- * dot (`web.` for site analytics, `search.` for organic search, `geo.` for place, `product.` for
- * what a store sold), which a custom key never has: GA4's session channel group, source, medium
- * and campaign, device, new or returning, landing page, page and event name (ADR 0033), Search
- * Console's query and device, the country (ISO 3166-1 alpha-2) and region (an English state or
- * province name) of GA4's sessions and Shopify's orders (ADR 0031), the product, variant,
- * vendor, type and SKU of a store's sales, an order's customer type, sales channel, discount
- * code and last visit (`order.`), and a customer's cohort, the month of their first order
- * (`customer.cohort`, ADR 0034).
- */
-export const BUILT_IN_DIMENSIONS = [
-  "platform",
-  "campaign_name",
-  "web.channel_group",
-  "web.source",
-  "web.medium",
-  "web.campaign",
-  "web.device",
-  "web.new_vs_returning",
-  "web.landing_page",
-  "web.page",
-  "web.event_name",
-  "web.item_name",
-  "web.item_brand",
-  "web.item_category",
-  "search.query",
-  "search.device",
-  "geo.country",
-  "geo.region",
-  "product.title",
-  "product.variant",
-  "product.vendor",
-  "product.type",
-  "product.sku",
-  "order.customer_type",
-  "order.sales_channel",
-  "order.discount_code",
-  "order.landing_page",
-  "order.referring_site",
-  "order.visit_source",
-  "order.utm_source",
-  "order.utm_medium",
-  "order.utm_campaign",
-  "order.utm_content",
-  "order.utm_term",
-  "customer.cohort",
-  "ad.ad_group",
-  "ad.ad",
-  "ad.ad_type",
-  "ad.landing_page",
-  "ad.device",
-  "ad.keyword",
-  "ad.match_type",
-  "ad.search_term",
-  "ad.campaign_group",
-  "social.traffic_source",
-  "social.content_type",
-] as const;
-export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
-/** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
-export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
+export {
+  BUILT_IN_DIMENSIONS,
+  COLUMN_DIMENSION_KEYS,
+  isColumnDimension,
+  type BuiltInDimension,
+  type ColumnDimension,
+} from "./dimensions.ts";
 /**
  * Breakdowns of sourced metric keys only (ADR 0042): `connection` is the account, store, property
  * or sheet a sourced metric's rows came from, by its connection id. With bare keys the name is

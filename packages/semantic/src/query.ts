@@ -38,7 +38,7 @@ import {
   type Binding,
   type StoredPeriod,
 } from "./bindings.ts";
-import { fieldValues, type Campaign, type FieldSet } from "./fields.ts";
+import { fieldNeeds, fieldValues, type Campaign, type FieldSet } from "./fields.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
@@ -300,18 +300,27 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
   const split = await campaignSplit(tx, query, accounts);
   const dimensions = split?.dimensions ?? [];
+  // A custom dimension needs what it reads (ADR 0043): a campaign, or the columns it reads.
+  const needs = split?.needs ?? [];
+  const needsOf = (d: string) => split?.needsOf(d) ?? [d];
   const leftOut = new Set<string>();
   if (dimensions.length > 0) {
     for (const [input, bindings] of bound) {
-      const read = bindings.map((b) => bindingFor(b, dimensions));
+      const read = bindings.map((b) => bindingFor(b, needs));
       // Distinct people in two groups can be the same person: a filter keeping more than one
-      // group's users can't add them up (ADR 0033).
-      const merged = bindings.some((b) => b.period)
-        ? filtersOf(query.filter).find(
-            (f) =>
-              f.dimension !== "platform" && f.dimension !== query.groupBy && f.values.length > 1,
-          )
-        : undefined;
+      // group's users can't add them up (ADR 0033), and nor can a field naming two raw values
+      // alike (ADR 0043).
+      const counted = bindings.some((b) => b.period || b.distinct);
+      const merged =
+        (bindings.some((b) => b.period)
+          ? filtersOf(query.filter).find(
+              (f) =>
+                f.dimension !== "platform" && f.dimension !== query.groupBy && f.values.length > 1,
+            )
+          : undefined) ??
+        (counted && split?.regrouping[0] !== undefined
+          ? { dimension: split.regrouping[0] }
+          : undefined);
       if (merged) read.fill(null);
       // A binding of named platforms that can't split leaves them out, as a re-cut that doesn't
       // cover them does (ADR 0035), when another binding of the input splits: Google's
@@ -333,7 +342,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       const lacking = bindings.find((_, i) => read[i] === null);
       const dimension =
         merged?.dimension ??
-        dimensions.find((d) => lacking && bindingFor(lacking, [d]) === null) ??
+        dimensions.find((d) => lacking && bindingFor(lacking, needsOf(d)) === null) ??
         dimensions[0] ??
         "";
       bound.delete(input);
@@ -363,11 +372,12 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const providers =
       b === null
         ? []
-        : dimensions.reduce<readonly string[]>((ps, d) => {
+        : needs.reduce<readonly string[]>((ps, d) => {
             const own = b.dimensionProviders?.[d as ColumnDimension];
             return own ? ps.filter((p) => own.includes(p)) : ps;
           }, b.providers ?? []);
-    const dimension = dimensions.find((d) => d.startsWith("ad.")) ?? dimensions[0] ?? "";
+    const dimension =
+      dimensions.find((d) => needsOf(d).some((n) => n.startsWith("ad."))) ?? dimensions[0] ?? "";
     // The platforms that can be left out: the ad platforms, unless the re-cut is another kind's
     // (organic social's traffic sources are YouTube's alone), when every other platform can.
     const named = b?.providers?.some((p) => !AD_PROVIDERS.includes(p)) ? null : AD_PROVIDERS;
@@ -419,8 +429,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       connectionIds: b.connectionIds ? b.connectionIds.filter((id) => kept.includes(id)) : kept,
     };
   }
-  const columns = dimensions.filter((d) => COLUMN_DIMENSIONS.has(d));
-  const perCampaign = dimensions.some((d) => !COLUMN_DIMENSIONS.has(d));
+  const columns = needs.filter((d) => COLUMN_DIMENSIONS.has(d));
+  const perCampaign = needs.some((d) => !COLUMN_DIMENSIONS.has(d));
   // Period measures are stored per campaign and account: no source's own breakdown splits them.
   const periodInputs = [...inputs].filter((input) => {
     if (!isPeriodInput(input)) return false;
@@ -428,7 +438,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     unbound.add(input);
     for (const metric of query.metrics) {
       if (inputsOf(metricOf(metric)).includes(input)) {
-        warnings.push({ code: "not_by_dimension", metric, input, dimension: columns[0] ?? "" });
+        const dimension =
+          dimensions.find((d) => needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n))) ?? "";
+        warnings.push({ code: "not_by_dimension", metric, input, dimension });
       }
     }
     return false;
@@ -816,6 +828,19 @@ interface Split {
    * an input splits only when it has them all.
    */
   dimensions: string[];
+  /**
+   * What a binding must carry to split by them all (ADR 0043): each built-in dimension itself, and
+   * for a custom one what it reads (`fieldNeeds`), so a field over `web.page` reads GA4's page
+   * re-cut. `campaign_name` stands for a campaign.
+   */
+  needs: string[];
+  /** The same for one of `dimensions`. */
+  needsOf(dimension: string): string[];
+  /**
+   * The custom dimensions that read a column dimension. They can't regroup a distinct count or a
+   * stored period: people under two raw values with one name would be counted twice.
+   */
+  regrouping: string[];
   groupBy: string | undefined;
   /**
    * Where a row goes: its group, and whether every filter keeps it. `dims` are the row's own
@@ -880,8 +905,14 @@ async function campaignSplit(
   const wanted = filters.map((f) => ({ key: f.dimension, values: new Set(f.values) }));
   const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
+  const needsOf = (d: string): string[] => (BUILT_IN.has(d) ? [d] : fieldNeeds(fields, d));
   return {
     dimensions,
+    needs: [...new Set(dimensions.flatMap(needsOf))],
+    needsOf,
+    regrouping: dimensions.filter(
+      (d) => !BUILT_IN.has(d) && needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
+    ),
     groupBy,
     source(connectionId) {
       const platform = platformOf(connectionId);
@@ -895,7 +926,7 @@ async function campaignSplit(
       let p = placed.get(id);
       if (!p) {
         const campaign = campaigns(connectionId, campaignId);
-        const values = fieldValues(fields, campaign);
+        const values = fieldValues(fields, campaign, dims);
         const valueOf = (key: string): string | null => {
           if (key === "platform") return platformOf(connectionId);
           if (COLUMN_DIMENSIONS.has(key)) return columnValue(dims[key] ?? null);

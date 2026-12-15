@@ -8,9 +8,12 @@
  *   rule does; with no fallback the value is null ("(not set)").
  * - Text comparisons ignore case. An empty field reads as null.
  * - "Is not" and "is none of" match a null field. Every other test fails on one.
- * - A rule answering "part N" of a field doesn't match when that part is missing or blank.
+ * - A rule answering "part N" of a field doesn't match when that part is missing or blank, and one
+ *   answering a field as it is doesn't match when the field is empty.
+ * - A rule can read a column dimension of the row being placed (`web.page`, ADR 0043). Blank and
+ *   GA4's `(not set)` read as null, as the dimension itself answers them.
  */
-import { isGroup, patternTest } from "@backcast/core/fields";
+import { builtInReads, isColumnDimension, isGroup, patternTest } from "@backcast/core/fields";
 import type {
   CampaignField,
   FieldCondition,
@@ -27,6 +30,9 @@ export interface FieldRules {
   rules: readonly FieldRule[];
   fallback: FieldOutput | null;
 }
+
+/** A row's column dimension values by key (`web.page`), as the query read them. */
+export type RowDimensions = Readonly<Record<string, string | null>>;
 
 /** A brand's fields by key, as the evaluator reads them. */
 export type FieldSet = ReadonlyMap<string, FieldRules>;
@@ -52,11 +58,23 @@ function pattern(source: string): (text: string) => boolean {
 
 const lower = (s: string) => s.toLowerCase();
 
+/** A column dimension's value as results give it: blank and GA4's `(not set)` are null. */
+export function dimensionValue(value: string | null | undefined): string | null {
+  if (value === null || value === undefined || value.trim() === "" || value === "(not set)") {
+    return null;
+  }
+  return value;
+}
+
 /**
- * The values of every field for one campaign, computed on demand and remembered. `value(key)`
- * throws when a field reads itself, which saving already refuses.
+ * The values of every field for one campaign, or one row's dimension values, computed on demand
+ * and remembered. `value(key)` throws when a field reads itself, which saving already refuses.
  */
-export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string) => string | null {
+export function fieldValues(
+  fields: FieldSet,
+  campaign: Campaign,
+  dims: RowDimensions = {},
+): (key: string) => string | null {
   const memo = new Map<string, string | null>();
   const visiting = new Set<string>();
 
@@ -65,6 +83,7 @@ export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string)
       const v = campaign[field as CampaignField];
       return v === null || v.trim() === "" ? null : v;
     }
+    if (isColumnDimension(field)) return dimensionValue(dims[field]);
     return value(field);
   };
 
@@ -108,6 +127,7 @@ export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string)
   const output = (o: FieldOutput): string | null => {
     if ("value" in o) return o.value;
     const v = read(o.field);
+    if (!("part" in o)) return v;
     const part = v?.split(o.delimiter)[o.part - 1]?.trim();
     return part ? part : null;
   };
@@ -135,4 +155,19 @@ export function fieldValues(fields: FieldSet, campaign: Campaign): (key: string)
   }
 
   return value;
+}
+
+/**
+ * What a binding must carry for a field to split it (ADR 0043), worked out from what the field
+ * reads, through the fields it reads: each column dimension it reads, and `campaign_name` (a
+ * campaign) when it reads a campaign's name or type. A field that reads no column dimension needs
+ * a campaign, as every field did before (ADR 0014). The platform and account come from the row's
+ * connection, so they need nothing more.
+ */
+export function fieldNeeds(fields: FieldSet, key: string): string[] {
+  const reads = builtInReads(fields, key);
+  const columns = reads.filter(isColumnDimension);
+  const campaign =
+    columns.length === 0 || reads.includes("campaign_name") || reads.includes("campaign_type");
+  return [...(campaign ? ["campaign_name"] : []), ...columns];
 }

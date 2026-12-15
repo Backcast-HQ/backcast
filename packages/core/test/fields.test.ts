@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  builtInReads,
   conditionsOf,
   customReads,
+  dimensionReads,
   FieldCondition,
   FieldDefinition,
+  FieldOutput,
   FieldRule,
   FieldKey,
   fieldReads,
@@ -167,5 +170,45 @@ describe("references between fields", () => {
     ).toBe("channel reads media reads channel: a field can't read itself");
     const self = def([{ when: [{ field: "media", op: "is_set" }], then: { value: "x" } }]);
     expect(referenceProblem(new Map([["media", self]]))).toMatch(/can't read itself/);
+  });
+});
+
+describe("fields that read any dimension (ADR 0043)", () => {
+  it("reads a built-in column dimension, never an unknown dotted name", () => {
+    const at = (field: string) =>
+      FieldCondition.safeParse({ field, op: "is", value: "/contact" }).success;
+    expect(at("web.page")).toBe(true);
+    expect(at("order.utm_source")).toBe(true);
+    expect(at("web.nope")).toBe(false);
+    expect(at("platform.x")).toBe(false);
+  });
+
+  it("answers a field's whole value, as it is", () => {
+    expect(FieldOutput.safeParse({ field: "web.page" }).success).toBe(true);
+    expect(FieldOutput.safeParse({ field: "campaign_name" }).success).toBe(true);
+    expect(FieldOutput.safeParse({ field: "campaign_name", part: 1 }).success).toBe(false);
+  });
+
+  it("knows a dimension is built in, not another field to look for", () => {
+    const pages = def([
+      { when: [{ field: "web.page", op: "is_set" }], then: { field: "web.page" } },
+    ]);
+    expect(customReads(pages)).toEqual([]);
+    expect(referenceProblem(new Map([["pages", pages]]))).toBeNull();
+  });
+
+  it("follows references to what a field reads in the end", () => {
+    const fields = new Map([
+      ["kind", def([], { field: "web.page" })],
+      [
+        "lead",
+        def([{ when: [{ field: "kind", op: "is", value: "Lead" }], then: { value: "yes" } }], {
+          field: "platform",
+        }),
+      ],
+    ]);
+    expect(builtInReads(fields, "lead")).toEqual(["platform", "web.page"]);
+    expect(dimensionReads(fields, "lead")).toEqual(["web.page"]);
+    expect(dimensionReads(fields, "missing")).toEqual([]);
   });
 });
