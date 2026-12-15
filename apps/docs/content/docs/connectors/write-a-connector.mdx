@@ -229,6 +229,72 @@ ran out, so no other login would help.
   run when due. Every pass of such a stream reads its whole window, so it can't also set
   `quickWindowDays`.
 
+## Config a stream reads
+
+A change to a connection's config resets the streams whose rows depend on it, so their next run
+reads their history again. List `readsConfig` on a stream to name the config keys it reads: a
+change to any other key leaves it alone. A stream without `readsConfig` reads every key, as
+before, except `picks`, which the SDK keeps for the fields a team picks (below) and no stream may
+read.
+
+## Fields a team picks
+
+Your streams land the platform's **standard fields** for every connection. A team can also pick
+any other dimension or metric the platform offers on the Fields page (ADR 0044). One optional
+capability, `fields`, makes that work for your connector; without it, only the standard fields are
+offered.
+
+```ts
+fields: {
+  families: [
+    {
+      id: "event",
+      label: "Events",
+      cutOf: "events_daily", // the standard stream this family re-cuts
+      baseDimensions: ["eventName"], // what the standard stream splits by
+      standardMetrics: [{ id: "eventCount", type: "count", aggregation: "sum" }],
+      rankBy: "eventCount", // ranks a day's values for the 2,000-row cap
+    },
+  ],
+  catalog: async (ctx) => [/* every field the account offers */],
+  check: async (ctx, pick) => ({ ok: true }),
+  read: async (ctx, { window, units }) => ({ rows: [/* long rows */] }),
+},
+```
+
+- **Families.** A family is a platform report or resource whose fields pair with each other (a
+  GA4 report scope, a Google Ads resource). It names the standard stream it re-cuts, so a picked
+  row is never summed with its base. Every family's base stream reports in one time zone.
+- **`catalog`** returns every field the account offers, each with the platform's own `id`, its
+  `kind`, `label`, `group` and `family`, and where it came from (`origin`): the platform's
+  metadata API where it has one, a list in the connector from the platform's docs where it
+  doesn't, or values seen in the data. Metrics say their `type` and `aggregation`: `sum` for counts
+  and amounts, `distinct` for people and reach (landed per day, week and month, never summed
+  across periods), `ratio` for a rate the platform computes (never offered; it's built from its
+  parts). Leave `aggregation` out when you can't tell: the metric lands as `distinct`, which can't
+  be overcounted. Mark fields you already land `standard` with their Backcast key, fields the
+  login can't read `blocked` with the platform's reason, and fields that identify a person
+  `personal`: those are never offered.
+- **`check`** says whether a pick can be reported before it's saved, through the platform's own
+  compatibility check where it has one and your rules where it doesn't, and which metrics' values
+  overlap across a dimension's values.
+- **`read`** gets the window and the `units` to read, planned by the SDK: a picked dimension (or a
+  combination of up to four) with its family's standard metrics and every picked metric of the
+  family, and a picked metric by the family's base dimensions. Return long rows, one per value:
+  `{ pick, date, period, dims, metric, value, currency }`. `value` is an exact decimal string,
+  `currency` is set on amounts only, `dims` holds each of the unit's dimensions with `null` for
+  "(not set)", and a `distinct` metric's week and month rows are dated on the period's first day.
+  Batch units into as few requests as the platform allows. Return the ids of fields the platform
+  no longer has in `missing` instead of failing: their picks keep their rows.
+
+The SDK lands the rows (`landPickedRows`): it drops zeros, cuts values past 500 characters, stores
+an email-shaped value as `(redacted)`, keeps each pick's top 2,000 values a day and folds the rest,
+with the platform's own `(other)` row, into `(other)`. Rows that come to share a key are added for
+a `sum` metric; any other metric is never added, and the largest stands. Each pick keeps its own
+backfill (`runPickedSync`), so a new pick loads its year without re-reading the others or any
+standard stream. Test the capability with stripped recordings of the catalog, `check` answers and
+picked reads, every id, label and value invented.
+
 ## Expiring tokens
 
 - If the platform's access tokens expire, implement `refresh`: trade the stored credentials for

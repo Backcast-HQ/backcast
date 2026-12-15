@@ -3,6 +3,7 @@
 import {
   AccessDeniedError,
   addDays,
+  configReadBy,
   ContractViolationError,
   dayIn,
   freshCredentials,
@@ -42,7 +43,7 @@ import {
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { planRange } from "./backfill.ts";
 import { connectorHttp } from "./http.ts";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 export interface SyncDeps {
@@ -254,6 +255,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     const saved = await saveState(db, {
       workspaceId,
       connectionId,
+      // The part of the config this stream reads: a change to another part (a pick, ADR 0044)
+      // leaves its state good.
+      readBy: (config) => configReadBy(connector, stream, config),
       config: connection.config,
       stream,
       state,
@@ -706,16 +710,18 @@ function toStreamState(row: typeof syncState.$inferSelect): StreamState {
 }
 
 /**
- * Saves a stream's state, unless the connection's config is no longer the one the run read: a
- * remapped source (a sheet's columns) has its state reset by the save, and this run's state
- * describes the old mapping. The connection row is held while saving, so a remap waits or wins.
+ * Saves a stream's state, unless the part of the connection's config the stream reads is no
+ * longer the one the run read: a remapped source (a sheet's columns) has its state reset by the
+ * save, and this run's state describes the old mapping. The connection row is held while saving,
+ * so a remap waits or wins.
  */
 async function saveState(
   db: Connection,
   s: {
     workspaceId: string;
     connectionId: string;
-    config: unknown;
+    config: Record<string, unknown>;
+    readBy: (config: Record<string, unknown>) => string;
     stream: string;
     state: StreamState;
     completeThrough?: string;
@@ -739,18 +745,12 @@ async function saveState(
       : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
   };
   return db.tenant.withWorkspace(workspaceId, async (tx) => {
-    const [same] = await tx
-      .select({ id: connections.id })
+    const [now] = await tx
+      .select({ config: connections.config })
       .from(connections)
-      .where(
-        and(
-          eq(connections.workspaceId, workspaceId),
-          eq(connections.id, connectionId),
-          sql`${connections.config} = ${JSON.stringify(s.config)}::jsonb`,
-        ),
-      )
+      .where(and(eq(connections.workspaceId, workspaceId), eq(connections.id, connectionId)))
       .for("share");
-    if (!same) return false;
+    if (!now || s.readBy(now.config) !== s.readBy(s.config)) return false;
     await tx
       .insert(syncState)
       .values({

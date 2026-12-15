@@ -1000,6 +1000,33 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(await stateOf(ids.google)).toHaveLength(1);
   });
 
+  it("keeps a run's state when only the picked fields changed meanwhile (ADR 0044)", async () => {
+    const setConfig = (config: Record<string, unknown>) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(connections).set({ config }).where(eq(connections.id, ids.google)),
+      );
+    const picking = {
+      ...google,
+      streams: google.streams.map((s) => ({
+        ...s,
+        read: async (...args: Parameters<typeof s.read>) => {
+          await setConfig({ account: "1", picks: [] });
+          return s.read(...args);
+        },
+      })),
+    } as ConnectorDefinition<unknown, unknown>;
+    try {
+      const outcome = await syncConnection(
+        { ...deps, connectors: new Map([["google-ads", picking]]) },
+        { workspaceId: A, connectionId: ids.google, mode: "incremental" },
+      );
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(await stateOf(ids.google)).toHaveLength(1);
+    } finally {
+      await setConfig({ account: "1" });
+    }
+  });
+
   it("backfills only the days asked for, and leaves the stream's own state alone", async () => {
     await sync(ids.google);
     const [before] = await stateOf(ids.google);

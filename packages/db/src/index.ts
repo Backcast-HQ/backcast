@@ -113,6 +113,7 @@ export {
   type BrandConnection,
   type RemovedConnection,
   type NewConnection,
+  type ResetStreams,
   type ConnectionSwitches,
   type StreamHealth,
   type WorkspaceConnection,
