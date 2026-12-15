@@ -37,11 +37,7 @@ export function OAuthSignIn({
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (
-    <form
-      method="get"
-      action={`/api/connect/start/${provider}`}
-      className="flex flex-col gap-3 border-b border-sunken pb-4"
-    >
+    <form method="get" action={`/api/connect/start/${provider}`} className="flex flex-col gap-3">
       {message ? (
         <Alert tone="warning" role="status">
           {message}

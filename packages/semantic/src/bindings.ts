@@ -45,6 +45,7 @@ import {
   webUsersDaily,
   webUsersMonthly,
   webUsersWeekly,
+  type EffortObjectType,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -72,6 +73,11 @@ export interface Binding {
    * custom dimension (ADR 0014).
    */
   campaignId?: PgColumn;
+  /**
+   * The effort object (ADR 0011) each row is for, when it isn't an ad campaign (`campaignId`): a
+   * Klaviyo campaign or flow. A query scoped to efforts reads only their linked objects' rows.
+   */
+  effortObject?: { type: EffortObjectType; id: PgColumn };
   /** Set for amounts, which are converted to the brand's currency; absent for counts. */
   currency?: PgColumn;
   /** Summed per day. */
@@ -227,6 +233,16 @@ export const carries = (b: Binding, d: string): boolean =>
     : d === "campaign_name"
       ? b.campaignId !== undefined
       : true;
+
+/**
+ * The effort object (ADR 0011) a binding's rows are each for: an ad campaign where it has a
+ * campaign, a Klaviyo campaign or flow where it names one. Null for rows no one campaign, send or
+ * flow owns (a store's orders, a site's sessions), which an effort can't be cut from.
+ */
+export function effortObjectOf(b: Binding): { type: EffortObjectType; id: PgColumn } | null {
+  if (b.effortObject) return b.effortObject;
+  return b.campaignId ? { type: "ad_campaign", id: b.campaignId } : null;
+}
 
 /**
  * The binding an input reads for a query by built-in dimensions it must carry (`strict`) and by
@@ -821,10 +837,17 @@ const email = (
     | "conversions"
     | "conversionValue",
 ): Binding[] =>
-  [emailCampaignDaily, emailFlowDaily].map((t) => ({
+  [
+    {
+      t: emailCampaignDaily,
+      object: { type: "email_campaign", id: emailCampaignDaily.campaignId },
+    },
+    { t: emailFlowDaily, object: { type: "email_flow", id: emailFlowDaily.flowId } },
+  ].map(({ t, object }) => ({
     table: t,
     connectionId: t.connectionId,
     date: t.date,
+    effortObject: object as { type: EffortObjectType; id: PgColumn },
     ...(column === "conversionValue" ? { currency: t.currency } : {}),
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,

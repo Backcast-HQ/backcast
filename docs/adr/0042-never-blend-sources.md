@@ -728,3 +728,34 @@ Closing the gaps the switch found (item 57), before it:
     bare key reads is each brand's, so no one rewrite fits them all. A template saved after the move
     names the sources of the brand it was saved from; another brand without those sources reads
     them as no data with `unbound_metric`, as for any sourced key.
+
+Measuring efforts (items 31 and 50's gap), first the semantic layer:
+
+60. **An internal effort scope.** `queryEffortMetrics` reads metrics for one or more efforts: only
+    the rows of their linked campaigns, sends and flows, on their connections in reports. It's
+    internal to the semantic layer, for targets: `QueryRequest`, `/v1`, the OpenAPI spec and MCP's
+    tools have no effort filter, which can come later as an additive change. Underneath it is
+    `MetricQuery.effort`, the links themselves, which cuts each binding to them; an effort's id
+    that isn't the brand's, in this workspace, is `not_found`.
+61. **What an effort can be measured on.** A source of a metric where every binding it reads there
+    is per campaign, send or flow (`effortSources`): spend, impressions, clicks, a platform's own
+    conversions, leads and revenue (so `revenue` and `orders` for an effort are the platforms'
+    claims, never Shopify's), video counts and search share, and Klaviyo's sends and flows. Not
+    a store's sales or customers, a site's sessions or leads, Search Console, organic social,
+    the CRM, custom data, or reach and frequency (stored per campaign, but never added across
+    campaigns or days). Asked for anyway, it answers null with `not_by_dimension` naming the
+    dimension `effort`, not a store-wide number.
+62. **One platform reads that source; several are the effort's blend.** A sourced key reads its
+    source cut to the links, and null (`unbound_metric`) where the effort has no link on it. A
+    bare key on an effort means "this effort's campaigns, by source" (item 50): a part per
+    platform its links are on that the metric can be read from, under `parts` as a blend's are.
+    With one, the value is that part. With several, it's the effort's blend: a sum adds the
+    parts, a rate divides its inputs' sums (ROAS is the platforms' revenue over their spend, never
+    an average of their ROAS), with the blend rules of Decision 4: a missing rate or a part that
+    can't split nulls the blend, and `attribution_overlap` warns where it adds more than one
+    platform's claims. A paired rate (cost per video view) across platforms is refused, as no
+    blend could give it (item 46); on one platform it reads that source. A team's blend asked
+    for an effort reads its parts cut to the links.
+63. **A day reported is 0.** The effort's cut picks the rows a measure counts, not the days a
+    platform reported, so a day the platform reported without the effort's campaigns is 0, as a
+    filtered day is (ADR 0009). Only an effort with no link on a source has no data there.

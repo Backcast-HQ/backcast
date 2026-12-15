@@ -178,7 +178,7 @@ export function AccountPicker({
         <ul
           key={round}
           id="account-list"
-          className="max-h-[28rem] divide-y divide-sunken overflow-y-auto rounded-lg border border-border bg-surface"
+          className="sm:max-h-[28rem] divide-y divide-sunken sm:overflow-y-auto rounded-lg border border-border bg-surface"
         >
           {accounts.map((a) => (
             // Hidden, not removed, so a ticked account the search hides is still sent.
