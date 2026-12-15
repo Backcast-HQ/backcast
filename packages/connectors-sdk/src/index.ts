@@ -29,6 +29,7 @@ export {
   fieldKeyName,
   FOLDED_VALUE,
   landPickedRows,
+  looksLikeEmail,
   MAX_COMBINATION,
   PICKED_DAILY_CAP,
   PICKED_STREAM,

@@ -395,7 +395,24 @@ export interface LandingNotes {
   capped: { pick: string; date: DateString; period: PickedRow["period"] }[];
 }
 
-const EMAIL = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[a-z]{2,}/i;
+/** A character an email address's local part or domain can hold, as platforms see them. */
+const EMAIL_CHAR = /[^\s@<>()"',;:]/;
+const TOP_LEVEL = /\.[a-z]{2,}/i;
+
+/**
+ * Whether a value holds something shaped like an email address: a character, `@`, and a domain
+ * with a dot and two letters after it. One pass per `@`, never backtracking, since values come
+ * from the platform (a single regular expression here would be slow on long runs of characters).
+ */
+export function looksLikeEmail(value: string): boolean {
+  for (let at = value.indexOf("@"); at !== -1; at = value.indexOf("@", at + 1)) {
+    if (at === 0 || !EMAIL_CHAR.test(value.charAt(at - 1))) continue;
+    let end = at + 1;
+    while (end < value.length && EMAIL_CHAR.test(value.charAt(end))) end++;
+    if (TOP_LEVEL.test(value.slice(at + 1, end))) return true;
+  }
+  return false;
+}
 const CURRENCY = /^[A-Z]{3}$/;
 
 const rowSchema = z.object({
@@ -496,7 +513,7 @@ export function landPickedRows(
       let value = row.dims[name] ?? null;
       if (value === "(not set)" || value === "") value = null;
       if (value === FOLDED_VALUE) platformOther = true;
-      if (value !== null && EMAIL.test(value)) {
+      if (value !== null && looksLikeEmail(value)) {
         value = REDACTED_VALUE;
         notes.redacted++;
       }

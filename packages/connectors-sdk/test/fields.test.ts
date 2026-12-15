@@ -9,6 +9,7 @@ import {
   entryProblem,
   fieldKeyName,
   landPickedRows,
+  looksLikeEmail,
   PickedContractError,
   pickKey,
   picksOf,
@@ -178,6 +179,23 @@ describe("fieldKeyName", () => {
     const b = fieldKeyName({ id: `customEvent:${"a".repeat(80)}_two` });
     expect(a.length).toBeLessThanOrEqual(64);
     expect(a).not.toBe(b);
+  });
+});
+
+describe("looksLikeEmail", () => {
+  it("finds an address anywhere in a value", () => {
+    expect(looksLikeEmail("someone@example.com")).toBe(true);
+    expect(looksLikeEmail("sent by Someone <a.b+c@mail.example.co.uk>")).toBe(true);
+    expect(looksLikeEmail("@handle")).toBe(false);
+    expect(looksLikeEmail("50% off @ checkout")).toBe(false);
+    expect(looksLikeEmail("user@localhost")).toBe(false);
+  });
+
+  it("stays fast on long runs a regular expression would backtrack over", () => {
+    const start = performance.now();
+    expect(looksLikeEmail(`${"!".repeat(50_000)}@${"!".repeat(50_000)}`)).toBe(false);
+    expect(looksLikeEmail("a@".repeat(25_000))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 
