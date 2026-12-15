@@ -19,6 +19,7 @@ import {
 import {
   getPublishedReport,
   getReport,
+  listBlendOffers,
   listBlends,
   listBrandConnections,
   listBrands,
@@ -233,14 +234,20 @@ export async function planMetrics(
   brand: { workspaceId: string; id: string; reportingTimeZone: string },
   wanted: readonly Wanted[],
   now: Date,
+  opts: { offer?: boolean } = {},
 ): Promise<Plan> {
   const facts = await brandFacts(tx, brand.id);
   const open = new Set<string>();
   const dropped = new Set<string>();
+  // Without offers (a page view, item 12), only an offer already open is noted where it applies.
+  const offering = opts.offer ?? true;
+  if (!offering) {
+    for (const o of await listBlendOffers(tx, brand.id, "open")) open.add(o.blend.key);
+  }
   for (const w of wanted) {
     const read = readsFor(facts, w);
     if (read.keys.length === 0) dropped.add(w.metric);
-    if (!read.plan) continue;
+    if (!read.plan || !offering) continue;
     const { templateKey, blend } = read.plan;
     if (open.has(blend.key)) continue;
     const previous = await previousValue(tx, brand, w, now);
@@ -482,4 +489,58 @@ export async function settleOfferedBlend(
     if (done && (done.draft || done.published)) changed += 1;
   }
   return changed;
+}
+
+type BrandRef = { workspaceId: string; id: string; reportingTimeZone: string };
+
+/**
+ * Moves one report to sources, as Backcast, after a change brought bare keys back into it (ADR
+ * 0042, Amended at build item 59): a report made from a saved or host template, an older version
+ * restored, or a host template's new version used. The same rewrite the job makes, with its
+ * offers, recorded as Backcast's after the member's own. Only the draft: what readers see changes
+ * when someone publishes, as after any restore. False when sourced metrics are off, or nothing in
+ * the draft is bare.
+ */
+export async function moveReportToSources(
+  tx: ScopedTx,
+  brand: BrandRef,
+  reportId: string,
+  now: Date,
+): Promise<boolean> {
+  if (!sourcedMetricsEnabled()) return false;
+  const wanted = new Map<string, Wanted>();
+  const draft = await getReport(tx, brand.id, reportId);
+  for (const w of bareMetricsOf(draft?.definition)) wanted.set(`${w.scope} ${w.metric}`, w);
+  if (wanted.size === 0) return false;
+  const plan = await planMetrics(tx, brand, [...wanted.values()], now);
+  const done = await rewriteReport(tx, {
+    brandId: brand.id,
+    id: reportId,
+    by: null,
+    rewrite: (definition) => migrateDefinition(definition, plan.resolve),
+    draftOnly: true,
+  });
+  return done !== null && done.draft;
+}
+
+/**
+ * Definitions as they'd read for the brand once moved to sources, for the builder to add from (a
+ * template's tab, a host template's new version to review). Read only: a page view makes no offer
+ * (item 12), so an offer is noted only where one is already open. Each definition comes back as it
+ * was when sourced metrics are off or it has no bare key.
+ */
+export async function sourcedDefinitions(
+  tx: ScopedTx,
+  brand: BrandRef,
+  definitions: readonly unknown[],
+  now: Date,
+): Promise<unknown[]> {
+  if (!sourcedMetricsEnabled()) return [...definitions];
+  const wanted = new Map<string, Wanted>();
+  for (const def of definitions) {
+    for (const w of bareMetricsOf(def)) wanted.set(`${w.scope} ${w.metric}`, w);
+  }
+  if (wanted.size === 0) return [...definitions];
+  const plan = await planMetrics(tx, brand, [...wanted.values()], now, { offer: false });
+  return definitions.map((def) => migrateDefinition(def, plan.resolve) ?? def);
 }

@@ -27,6 +27,7 @@ import {
   WORLD,
 } from "@backcast/ui";
 import { Fragment, type ReactNode } from "react";
+import { inSentence } from "../../lib/labels.ts";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
 import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
@@ -1457,18 +1458,25 @@ function Funnel({
             approximate: isApproximate(m.key),
           };
           const before = steps[i - 1];
+          // A share is only ever of the same source's step, so it's named without the source.
+          const of = before ? inSentence(metricInfo(before.key, directions, ctx.metrics).name) : "";
           return (
             <li key={s.key} className="flex flex-col gap-1">
               {before ? (
                 <span className="text-xs text-text-2">
-                  {s.rate === null ? (
-                    <>No rate from {before.label.toLowerCase()}</>
+                  {s.across ? (
+                    // ADR 0042: one source is never divided by another.
+                    <>
+                      No share between sources ({s.across.from}, then {s.across.to})
+                    </>
+                  ) : s.rate === null ? (
+                    <>No rate from {of}</>
                   ) : (
                     <>
                       <span className="tabular font-mono font-medium text-text">
                         {percent(s.rate)}
                       </span>{" "}
-                      of {before.label.toLowerCase()}
+                      of {of}
                     </>
                   )}
                 </span>
