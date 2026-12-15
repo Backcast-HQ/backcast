@@ -699,3 +699,19 @@ Step 9 (the migration job and the switch) settled these:
     ("Before metrics by source, Backcast showed spend as $43,967 for Nov 1 – 30, 2026, made from
     these parts"). History calls Backcast's entries "Metrics by source: …" and "by Backcast", and a
     target's History lists its change log after its values.
+
+Closing the gaps the switch found (item 57), before it:
+
+58. **A funnel divides only within a source.** A funnel step's share of the step before is a
+    ratio, so between steps of two sources (Google Ads clicks, then Shopify orders) it divided one
+    source by another in the browser. Now a share shows only between two steps of the same source
+    (`stepsCrossSources`: a sourced key's source, a sheet's or file's connection; a blend is never
+    divided by anything, as it never was). Between two sources the funnel shows both steps, each
+    labeled with its source, and says "No share between sources (Google Ads, then Shopify)"
+    instead of a percentage; the builder names each such pair under the metrics and points at a
+    ratio blend on the Fields page for a rate across them. This was chosen over refusing a funnel
+    whose steps cross sources: each step is one source's number, and showing sources side by side is
+    what the ADR does everywhere (the migration's parts, item 40's comparisons); only the division
+    combined them, and only a team's ratio blend may. Refusing would also break funnels already
+    saved. The bars still compare each step with the widest of its unit, a comparison and not a
+    value. Two bare keys keep their share until the switch refuses them.
