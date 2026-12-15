@@ -11,6 +11,7 @@ import {
   PermanentError,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
+import { googleAdsFields } from "./fields.ts";
 import {
   API_VERSION,
   accessibleCustomers,
@@ -283,6 +284,9 @@ export const connector = defineConnector<Config, Credentials>({
       throw error;
     }
   },
+
+  // Every other field the account offers, for a team to pick (ADR 0044).
+  fields: googleAdsFields,
 
   streams: [
     defineStream<Config, Credentials, CampaignRow>({
