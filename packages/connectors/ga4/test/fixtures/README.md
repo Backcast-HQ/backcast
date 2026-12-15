@@ -10,4 +10,7 @@ contract tests run against what GA4 actually sends.
 
 - `recordings.json`: every exchange the contract test replays, matched on method, URL and the
   request body fields each recording names.
+- `fields.json`: the exchanges the fields capability makes (ADR 0044): the Data API's
+  `getMetadata`, `checkCompatibility` and picked `runReport`s, with invented custom fields and
+  values.
 - `errors.json`: Google error bodies for the error classification tests.
