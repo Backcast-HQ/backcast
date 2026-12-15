@@ -5,17 +5,19 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // The Overview's card of ready-made blends (ADR 0042), behind BACKCAST_SOURCED_METRICS, which the
 // Playwright config turns on. Each Playwright project offers the demo brand a blend of its own,
-// keyed e2e_<project>_…, so phone and desktop never decide each other's, and its key isn't a
-// ready-made blend's, so accepting it never changes the demo's Dashboard for other specs.
+// keyed e2eoffers_<project>_…, so phone and desktop never decide each other's, and its key isn't a
+// ready-made blend's, so accepting it never changes the demo's Dashboard for other specs. The prefix
+// is this spec's own: specs run in parallel workers, and each clears only the blends it made.
 const OVERVIEW = `/w/demo/b/${DEMO_BRAND_ID}`;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
-const prefix = (info: TestInfo) => `e2e_${project(info)}_`;
+const prefix = (info: TestInfo) => `e2eoffers_${project(info)}_`;
 const label = (info: TestInfo) => `E2E ${project(info)} total ad spend`;
 
 const removeOwn = (info: TestInfo) =>
   inDemo(async (c) => {
-    await c.query("delete from blend_offers where key like $1", [`${prefix(info)}%`]);
-    await c.query("delete from blends where key like $1", [`${prefix(info)}%`]);
+    // By the exact prefix: in a like pattern, `_` would match any character.
+    await c.query("delete from blend_offers where starts_with(key, $1)", [prefix(info)]);
+    await c.query("delete from blends where starts_with(key, $1)", [prefix(info)]);
   });
 
 test.beforeEach(async ({ request }, info) => {

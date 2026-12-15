@@ -410,7 +410,7 @@ decline offers, as with fields; saving a blend as a workspace template and copyi
 refused, as copying fields across brands is.
 
 The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
-project, keyed `e2e_<project>_…`, and takes them and their templates out after:
+project, keyed `e2e_<project>_…` (other specs key theirs `e2eoffers_`, `e2ereport_` and `e2etarget_`, and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
@@ -507,7 +507,7 @@ bare key that reads several sources for the brand shows `source_required` in wor
 status: which sources it added, and that a blend or one source measures it. The report targets
 module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
 `e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
-`e2etarget_<project>_…`, apart from the `e2e_<project>_…` keys other specs clear) and takes them
+`e2etarget_<project>_…`, a prefix no other spec clears) and takes them
 out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
 ready-made blend stands for, so another spec accepting an offer never moves it.
 
