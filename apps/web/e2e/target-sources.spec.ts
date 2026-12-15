@@ -5,7 +5,8 @@ import { expectAccessible, screenshot, toast, useTheme } from "./support.ts";
 
 // Targets on one source or a team's blend (ADR 0042, step 7), behind BACKCAST_SOURCED_METRICS,
 // which the Playwright config turns on. Each Playwright project puts in an engagement over the
-// demo's November and a blend of its own (keyed e2e_<project>_…), with a target on Meta's spend,
+// demo's November and a blend of its own (keyed e2etarget_<project>_…, which the specs that clear
+// e2e_<project>_… never touch), with a target on Meta's spend,
 // one on the blend and one still on bare spend, which adds Google's and Meta's and so isn't
 // measured. Both are taken out after, so phone and desktop never read each other's.
 const ENGAGEMENTS = {
@@ -13,7 +14,7 @@ const ENGAGEMENTS = {
   desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0732",
 } as const;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
-const blendKey = (info: TestInfo) => `e2e_${project(info)}_target_spend`;
+const blendKey = (info: TestInfo) => `e2etarget_${project(info)}_spend`;
 const label = (info: TestInfo) => `E2E ${project(info)} ad spend`;
 const page_ = (info: TestInfo) =>
   `/w/demo/b/${DEMO_BRAND_ID}/engagements/${ENGAGEMENTS[project(info)]}`;

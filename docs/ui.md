@@ -507,7 +507,8 @@ bare key that reads several sources for the brand shows `source_required` in wor
 status: which sources it added, and that a blend or one source measures it. The report targets
 module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
 `e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
-`e2e_<project>_…`) and takes them out after: `docs/screenshots/targets-sources-*`.
+`e2etarget_<project>_…`, apart from the `e2e_<project>_…` keys other specs clear) and takes them
+out after: `docs/screenshots/targets-sources-*`.
 
 ## Connections
 
