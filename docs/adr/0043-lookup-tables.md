@@ -476,8 +476,8 @@ Step 4 (lookups in the semantic layer and the API) settled these:
 20. **Equality ignores surrounding spaces too, for every rule (accepted by the maintainer).**
     "Is", "is not", "is one of" and "is none of" compare trimmed and lowercased on both sides, in
     typed rules and lookups alike, so they agree. Before, a row whose value carried a stray space
-    matched nothing typed without it. A list of
-    more than eight values is tested as a set (`oneOf` in `fields.ts`), with the same answers.
+    matched nothing typed without it. A list of more than eight values is tested as a set
+    (`oneOf` in `fields.ts`), with the same answers.
 21. **A compiled lookup knows its source and dimension** (`FieldRules.lookup`). The evaluator
     answers it null for a row with no value, whatever its fallback, and a rule reading it on
     another source's rows is not met, as for a dimension the source lacks.
@@ -493,6 +493,6 @@ Step 4 (lookups in the semantic layer and the API) settled these:
     Their rows carry a campaign only, so a field or lookup that reads only columns and whose
     fallback reads one (a lookup of campaign ids keeping the raw value) answers them null with
     `not_by_dimension`, as any source lacking its reads does.
-23. **`unnamed` is per answer.** `meta.lookups[].unnamed` lists the raw values the rows kept had no entry
-    for, sorted, up to 100, across every source a sourced query read. It names values, not how
-    much each had; ranking by volume is the Fields page's list (step 6).
+23. **`unnamed` is per answer.** `meta.lookups[].unnamed` lists the raw values the rows kept had
+    no entry for, sorted, up to 100, across every source a sourced query read. It names values,
+    not how much each had; ranking by volume is the Fields page's list (step 6).
