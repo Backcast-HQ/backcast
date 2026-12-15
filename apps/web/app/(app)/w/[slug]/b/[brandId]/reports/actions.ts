@@ -23,6 +23,7 @@ import {
   settleTemplateProposal,
   useTemplateProposal,
   saveReport,
+  type ScopedTx,
   type StoredReport,
 } from "@backcast/db";
 import { revalidatePath } from "next/cache";
@@ -31,6 +32,7 @@ import { z } from "zod";
 import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
 import { starterContext } from "../../../../../../../lib/starter-sources.ts";
 import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
+import { moveReportToSources } from "../../../../../../../lib/source-migration.ts";
 import {
   canDetachReports,
   canManageTemplates,
@@ -115,6 +117,31 @@ const Name = z
   .min(1, "Give the report a name.")
   .max(MAX_REPORT_NAME, `Keep the name to ${MAX_REPORT_NAME} characters.`);
 
+/** What the move to sources needs of a brand. */
+const brandRef = (workspaceId: string, brand: { id: string; reportingTimeZone: string }) => ({
+  workspaceId,
+  id: brand.id,
+  reportingTimeZone: brand.reportingTimeZone,
+});
+
+/**
+ * The report after a change that can bring bare keys back (an older version restored, a host
+ * template's new version used), moved to the brand's sources as Backcast (ADR 0042, Amended at
+ * build item 59), so the builder gets the draft as it's now stored.
+ */
+async function movedToSources(
+  tx: ScopedTx,
+  workspaceId: string,
+  report: StoredReport,
+): Promise<StoredReport | null> {
+  const brand = await getBrand(tx, report.brandId);
+  if (!brand) return report;
+  if (!(await moveReportToSources(tx, brandRef(workspaceId, brand), report.id, appNow()))) {
+    return report;
+  }
+  return getReport(tx, report.brandId, report.id);
+}
+
 const reportsPath = (slug: string, brandId: string) => workspacePath(slug, `/b/${brandId}/reports`);
 
 /**
@@ -165,18 +192,21 @@ export const createReportAction = workspaceAction(
       const source = reportTemplatesSource();
       const template =
         choice.kind === "report" && choice.host && source ? { source, ...choice.host } : null;
-      const made = await inWorkspace(ctx, async (tx) =>
-        (await getBrand(tx, brandId))
-          ? createReport(tx, {
-              brandId,
-              name: named(name, choice.name),
-              definition: choice.definition,
-              templateKey: null,
-              template,
-              userId: ctx.user.id,
-            })
-          : null,
-      );
+      const made = await inWorkspace(ctx, async (tx) => {
+        const here = await getBrand(tx, brandId);
+        if (!here) return null;
+        const report = await createReport(tx, {
+          brandId,
+          name: named(name, choice.name),
+          definition: choice.definition,
+          templateKey: null,
+          template,
+          userId: ctx.user.id,
+        });
+        // A host's template can still read bare keys: moved to the brand's sources, as Backcast.
+        await moveReportToSources(tx, brandRef(ctx.workspace.id, here), report.id, appNow());
+        return report;
+      });
       if (!made) notFound();
       revalidatePath(reportsPath(slug, brandId));
       redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
@@ -192,13 +222,16 @@ export const createReportAction = workspaceAction(
           : null;
         const choice = template ? templateChoices([template])[0] : undefined;
         if (!choice) return "gone" as const;
-        return createReport(tx, {
+        const report = await createReport(tx, {
           brandId,
           name: named(name, choice.name),
           definition: choice.definition,
           templateKey: null,
           userId: ctx.user.id,
         });
+        // A template saved before metrics by source reads bare keys: moved, as Backcast.
+        await moveReportToSources(tx, brandRef(ctx.workspace.id, brand), report.id, appNow());
+        return report;
       }
       // A starter is written for the brand's type and the fields it has (ADR 0019), and with
       // sourced metrics on, for its sources and blends (ADR 0042).
@@ -508,15 +541,16 @@ export const restoreReportAction = workspaceAction(
     const { slug, brandId, reportId, loadedAt, entryId } = parsed.data;
     const ctx = await requireWorkspace(slug);
     try {
-      const done = await inWorkspace(ctx, (tx) =>
-        restoreReportVersion(tx, {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const restored = await restoreReportVersion(tx, {
           brandId,
           id: reportId,
           entryId,
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
-        }),
-      );
+        });
+        return restored && movedToSources(tx, ctx.workspace.id, restored);
+      });
       if (!done) return { error: "That version is no longer kept, or the report was deleted." };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
@@ -551,16 +585,17 @@ export const useTemplateProposalAction = workspaceAction(
     const { slug, brandId, reportId, loadedAt, entryId, startingValues } = parsed.data;
     const ctx = await requireWorkspace(slug);
     try {
-      const done = await inWorkspace(ctx, (tx) =>
-        useTemplateProposal(tx, {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const used = await useTemplateProposal(tx, {
           brandId,
           id: reportId,
           entryId,
           startingValues,
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
-        }),
-      );
+        });
+        return used && movedToSources(tx, ctx.workspace.id, used);
+      });
       if (!done) {
         return {
           error:

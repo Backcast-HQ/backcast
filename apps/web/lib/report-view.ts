@@ -28,6 +28,7 @@ import { getMetric, isSourcedKey, parseSourcedKey, type MetricDirection } from "
 import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
+import { stepsCrossSources } from "./funnel-sources.ts";
 import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
 
@@ -594,14 +595,27 @@ export interface Step {
   previous?: string | null | undefined;
   /** Of the step before, 0 up; null for the first step, or when it can't be worked out. */
   rate: number | null;
+  /**
+   * Set when this step and the one before read different sources (ADR 0042), each by name: Backcast
+   * never divides one source by another, so there's no rate between them.
+   */
+  across?: { from: string; to: string } | undefined;
   /** Of the widest step in the same unit, 0 to 1, for the bar. */
   width: number;
 }
 
+/** A step's source by name: "Google Ads", a sheet's, or a blend's label. */
+function sourceName(key: string, names?: MetricNames): string {
+  const info = metricInfo(key, undefined, names);
+  if (isBlendKey(key)) return info.label;
+  return info.source ?? "every source";
+}
+
 /**
  * A funnel's steps, in the module's order, from its one total row. A step's rate is its total over
- * the step before's (a ratio of sums), only between two counts that add up: there's no rate from
- * spend to clicks, or from a step with no data or zero.
+ * the step before's (a ratio of sums), only between two counts that add up and read the same
+ * source: there's no rate from spend to clicks, from a step with no data or zero, or from Google
+ * Ads clicks to Shopify orders (ADR 0042: Backcast never divides one source by another).
  */
 export function funnelSteps(
   response: QueryResponse,
@@ -625,8 +639,10 @@ export function funnelSteps(
     const n = num(amount);
     const prevKey = metrics[i - 1];
     const prev = i > 0 ? num(values[i - 1]) : null;
+    const across = prevKey !== undefined && stepsCrossSources(prevKey, key);
     const rate =
       prevKey !== undefined &&
+      !across &&
       counts(key) &&
       counts(prevKey) &&
       n !== null &&
@@ -640,6 +656,9 @@ export function funnelSteps(
       amount,
       previous: response.compare_rows ? (before?.values[key] ?? null) : undefined,
       rate,
+      ...(across && prevKey !== undefined
+        ? { across: { from: sourceName(prevKey, names), to: sourceName(key, names) } }
+        : {}),
       width:
         n !== null && n > 0 ? n / (widest.get(metricInfo(key, undefined, names).unit) ?? n) : 0,
     };
