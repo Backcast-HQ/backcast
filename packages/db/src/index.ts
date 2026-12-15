@@ -388,6 +388,7 @@ export {
   listLookupEntries,
   listLookups,
   LookupError,
+  resetLookup,
   setLookupArchived,
   updateLookup,
   type LookupChangeRecord,

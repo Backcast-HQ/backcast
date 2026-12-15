@@ -25,30 +25,62 @@ export function LookupNew({
   sources,
   taken,
   add,
+  copyOf,
 }: {
   sources: readonly LookupSourceOption[];
   /** Keys the brand's fields and lookups already have. */
   taken: readonly string[];
   add: Add;
+  /**
+   * To copy a lookup to another source (ADR 0043, Decision 2): its own, which the dialog starts
+   * from. The copy takes its entries and is independent from then on.
+   */
+  copyOf?: CopyOf;
 }) {
   const [busy, setBusy] = useState(false);
+  const offered = copyOf ? sources.filter((s) => s.source !== copyOf.source) : sources;
+  if (offered.length === 0) return null;
   return (
     <Modal
-      title="New lookup"
-      description="Names the raw values of one source's dimension, such as campaign ids, for every report."
+      title={copyOf ? `Copy ${copyOf.label} to another source` : "New lookup"}
+      description={
+        copyOf
+          ? "A new lookup on another source's dimension, with the same entries. Later edits to one don't change the other."
+          : "Names the raw values of one source's dimension, such as campaign ids, for every report."
+      }
       locked={busy}
       className="w-[min(560px,calc(100vw-32px))]"
       trigger={(open) => (
-        <Button variant="primary" onClick={open} aria-haspopup="dialog">
-          New lookup
+        <Button
+          variant={copyOf ? "secondary" : "primary"}
+          size={copyOf ? "sm" : "md"}
+          onClick={open}
+          aria-haspopup="dialog"
+        >
+          {copyOf ? "Copy to another source" : "New lookup"}
         </Button>
       )}
     >
       {(close) => (
-        <NewForm sources={sources} taken={taken} add={add} close={close} onBusy={setBusy} />
+        <NewForm
+          sources={offered}
+          taken={taken}
+          add={add}
+          close={close}
+          onBusy={setBusy}
+          copyOf={copyOf}
+        />
       )}
     </Modal>
   );
+}
+
+interface CopyOf {
+  source: string;
+  dimension: string;
+  label: string;
+  key: string;
+  fallback: LookupFallback;
 }
 
 function NewForm({
@@ -57,22 +89,27 @@ function NewForm({
   add,
   close,
   onBusy,
+  copyOf,
 }: {
   sources: readonly LookupSourceOption[];
   taken: readonly string[];
   add: Add;
   close: () => void;
   onBusy: (busy: boolean) => void;
+  copyOf: CopyOf | undefined;
 }) {
   const id = useId();
   const toast = useToast();
   const [source, setSource] = useState(sources[0]?.source ?? "");
   const dimensions = sources.find((s) => s.source === source)?.dimensions ?? [];
-  const [dimension, setDimension] = useState(dimensions[0]?.key ?? "");
-  const [label, setLabel] = useState("");
-  const [key, setKey] = useState("");
+  // A copy keeps its dimension where the other source has it.
+  const sameDimension = (list: typeof dimensions) =>
+    copyOf && list.some((d) => d.key === copyOf.dimension) ? copyOf.dimension : list[0]?.key;
+  const [dimension, setDimension] = useState(sameDimension(dimensions) ?? "");
+  const [label, setLabel] = useState(copyOf?.label ?? "");
+  const [key, setKey] = useState(copyOf ? copyKey(copyOf.key, sources[0]?.source ?? "") : "");
   const [keyEdited, setKeyEdited] = useState(false);
-  const [fallback, setFallback] = useState<LookupFallback>({ kind: "raw" });
+  const [fallback, setFallback] = useState<LookupFallback>(copyOf?.fallback ?? { kind: "raw" });
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -101,7 +138,11 @@ function NewForm({
         onBusy(false);
       }
       if (result.error) return setError(result.error);
-      toast(`${label.trim()} added. Add its entries on its card.`);
+      toast(
+        copyOf
+          ? `${label.trim()} copied with its entries.`
+          : `${label.trim()} added. Add its entries on its card.`,
+      );
       close();
     });
   };
@@ -126,7 +167,8 @@ function NewForm({
             onChange={(e) => {
               setSource(e.target.value);
               const next = sources.find((s) => s.source === e.target.value);
-              setDimension(next?.dimensions[0]?.key ?? "");
+              setDimension(sameDimension(next?.dimensions ?? []) ?? "");
+              if (copyOf && !keyEdited) setKey(copyKey(copyOf.key, e.target.value));
             }}
           >
             {sources.map((s) => (
@@ -163,7 +205,8 @@ function NewForm({
             aria-describedby={shown.has("label") ? `${id}-label-error` : undefined}
             onChange={(e) => {
               setLabel(e.target.value);
-              if (!keyEdited) setKey(keyFromLabel(e.target.value));
+              // A copy keeps the key it was given from the source; a new lookup takes it from its name.
+              if (!keyEdited && !copyOf) setKey(keyFromLabel(e.target.value));
             }}
           />
         </Field>
@@ -201,9 +244,14 @@ function NewForm({
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
         <Button type="submit" disabled={pending}>
-          Make lookup
+          {copyOf ? "Copy lookup" : "Make lookup"}
         </Button>
       </ModalButtons>
     </form>
   );
+}
+
+/** A copy's suggested key: the lookup's own, then the source's, as a key allows (`form_name_ga4`). */
+function copyKey(key: string, source: string): string {
+  return `${key}_${source.replace(/[^a-z0-9]+/g, "_")}`.slice(0, 64).replace(/_+$/, "");
 }

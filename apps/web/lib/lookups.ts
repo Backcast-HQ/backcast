@@ -61,6 +61,8 @@ export interface LookupChangeView {
   atText: string;
   by: string | null;
   lines: string[];
+  /** Whether Undo can put the lookup back as it was just before this change. */
+  undoable: boolean;
 }
 
 /** One lookup as the page shows it. */
@@ -86,6 +88,10 @@ export interface LookupView {
   /** The brand's fields that read it, by label: while any does, it can't be deleted. */
   readers: string[];
   changes: LookupChangeView[];
+  /** A workspace lookup the brand inherits (ADR 0043, Decision 6): read here, changed by a copy. */
+  template: boolean;
+  /** The brand's own lookup with a workspace lookup's key, which Reset removes. */
+  overridesTemplate: boolean;
 }
 
 /** A source a new lookup can name values of, with the dimensions its bindings carry. */
@@ -332,4 +338,55 @@ export function entryProblems(entries: readonly LookupEntry[]): Map<number, stri
     else seen.set(matchKey(key), i);
   });
   return out;
+}
+
+/** A lookup's settings and entries, as a save writes them. */
+export interface LookupState {
+  label: string;
+  fallback: LookupFallback;
+  entries: LookupEntry[];
+}
+
+/** Whether a change log row lists every entry it changed, so it can be reversed exactly. */
+const reversible = (d: LookupChangeDetail): boolean => {
+  if (d.action === "archived" || d.action === "restored") return true;
+  if (d.action === "created") return false;
+  const { added, renamed, removed } = d.counts;
+  return (
+    (d.added?.length ?? 0) === added &&
+    (d.renamed?.length ?? 0) === renamed &&
+    (d.removed?.length ?? 0) === removed
+  );
+};
+
+/**
+ * A lookup as it was just before one change (ADR 0043, Decision 6: "a change can be undone from
+ * the log, which saves the entries as they were before it as a new change"): the lookup as it is
+ * now, with that change and every later one reversed, newest first. Null when it can't be: the
+ * change made the lookup, or it or a later one changed more entries than the log lists.
+ */
+export function stateBefore(
+  now: LookupState,
+  changes: readonly { id: string; detail: LookupChangeDetail }[],
+  changeId: string,
+): LookupState | null {
+  const at = changes.findIndex((c) => c.id === changeId);
+  const target = changes[at];
+  if (!target || (target.detail.action !== "edited" && target.detail.action !== "imported")) {
+    return null;
+  }
+  const undone = changes.slice(0, at + 1);
+  if (!undone.every((c) => reversible(c.detail))) return null;
+  let label = now.label;
+  let fallback = now.fallback;
+  const entries = new Map(now.entries.map((e) => [matchKey(e.key), e]));
+  for (const { detail: d } of undone) {
+    if (d.action !== "edited" && d.action !== "imported") continue;
+    if (d.label) label = d.label.from;
+    if (d.fallback) fallback = d.fallback.from;
+    for (const e of d.added ?? []) entries.delete(matchKey(e.key));
+    for (const r of d.renamed ?? []) entries.set(matchKey(r.key), { key: r.key, value: r.from });
+    for (const e of d.removed ?? []) entries.set(matchKey(e.key), e);
+  }
+  return { label, fallback, entries: [...entries.values()] };
 }

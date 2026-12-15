@@ -46,6 +46,7 @@ const WRITES = [
   "changeBrandPart",
   "changeEfforts",
   "changeTargetValue",
+  "copyLookup",
   "createReportAction",
   "declineOffer",
   "duplicateReportAction",
@@ -68,6 +69,7 @@ const WRITES = [
   "setFieldEnabled",
   "setSwitch",
   "syncNow",
+  "undoLookupChange",
   "updateTemplateAction",
   "useTemplateProposalAction",
 ];

@@ -1,12 +1,14 @@
 // The Fields page's lookups, read without a database (ADR 0043, Decision 7): a pasted table or a
 // CSV file read into entries with a preview, the list written as a CSV file and read back, the
 // draft's problems, and the change log in words.
+import type { LookupChangeDetail } from "@backcast/core/lookups";
 import { describe, expect, it } from "vitest";
 import {
   changeLines,
   entriesCsv,
   entryProblems,
   previewImport,
+  stateBefore,
   tableRows,
   unnamedCsv,
   unnamedShare,
@@ -150,5 +152,81 @@ describe("changeLines", () => {
         counts: { added: 0, renamed: 0, removed: 0 },
       }),
     ).toEqual(["Made with 0 entries."]);
+  });
+});
+
+describe("stateBefore", () => {
+  const now = {
+    label: "Form name",
+    fallback: { kind: "raw" } as const,
+    entries: [
+      { key: "frm_1", value: "Contact us" },
+      { key: "frm_3", value: "Newsletter" },
+    ],
+  };
+  const changes: { id: string; detail: LookupChangeDetail }[] = [
+    {
+      id: "c3",
+      detail: {
+        action: "edited" as const,
+        renamed: [{ key: "frm_1", from: "Contact", to: "Contact us" }],
+        counts: { added: 0, renamed: 1, removed: 0 },
+      },
+    },
+    {
+      id: "c2",
+      detail: {
+        action: "imported" as const,
+        label: { from: "Forms", to: "Form name" },
+        added: [{ key: "frm_3", value: "Newsletter" }],
+        removed: [{ key: "frm_2", value: "Quote" }],
+        counts: { added: 1, renamed: 0, removed: 1 },
+      },
+    },
+    {
+      id: "c1",
+      detail: {
+        action: "created" as const,
+        lookup: {
+          key: "form_name",
+          label: "Forms",
+          source: "ga4",
+          dimension: "web.event_name",
+          fallback: { kind: "raw" as const },
+        },
+        counts: { added: 2, renamed: 0, removed: 0 },
+      },
+    },
+  ];
+
+  it("reverses the change and every later one", () => {
+    expect(stateBefore(now, changes, "c3")?.entries).toEqual([
+      { key: "frm_1", value: "Contact" },
+      { key: "frm_3", value: "Newsletter" },
+    ]);
+    expect(stateBefore(now, changes, "c2")).toEqual({
+      label: "Forms",
+      fallback: { kind: "raw" },
+      entries: [
+        { key: "frm_1", value: "Contact" },
+        { key: "frm_2", value: "Quote" },
+      ],
+    });
+  });
+
+  it("can't undo the making, or a change the log doesn't list in full", () => {
+    expect(stateBefore(now, changes, "c1")).toBeNull();
+    const big: { id: string; detail: LookupChangeDetail }[] = [
+      {
+        id: "c9",
+        detail: {
+          action: "imported" as const,
+          added: [{ key: "a", value: "A" }],
+          counts: { added: 1_500, renamed: 0, removed: 0 },
+        },
+      },
+      ...changes,
+    ];
+    expect(stateBefore(now, big, "c3")).toBeNull();
   });
 });

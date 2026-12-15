@@ -35,6 +35,8 @@ export function LookupsSection({
       target={target}
       currency={currency}
       locale={locale}
+      sources={sources}
+      taken={[...taken, ...lookups.map((l) => l.key)]}
     />
   );
   return (

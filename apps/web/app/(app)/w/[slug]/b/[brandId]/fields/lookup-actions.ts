@@ -17,8 +17,10 @@ import {
   deleteLookup,
   getBrand,
   getLookup,
+  listLookupChanges,
   listLookupEntries,
   LookupError,
+  resetLookup,
   setLookupArchived,
   updateLookup,
   type ScopedTx,
@@ -32,7 +34,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 import { lookupSources } from "../../../../../../../lib/lookups-data.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
-import { UNNAMED_DAYS, type UnnamedView } from "../../../../../../../lib/lookups.ts";
+import { stateBefore, UNNAMED_DAYS, type UnnamedView } from "../../../../../../../lib/lookups.ts";
 
 export interface LookupActionResult {
   error?: string;
@@ -219,4 +221,152 @@ export const unnamedLookupValues = workspaceAction(
     });
   },
   { operateAs: "read" },
+);
+
+/**
+ * Undoes one change from a lookup's log (ADR 0043, Decision 6): saves the lookup as it was just
+ * before it, as a new change, so the log keeps both. Refused when the change made the lookup, or
+ * it or a later one changed more entries than the log lists.
+ */
+export const undoLookupChange = workspaceAction(
+  asError,
+  async function undoLookupChange(
+    slug: string,
+    brandId: string,
+    lookupId: string,
+    changeId: string,
+  ): Promise<LookupActionResult> {
+    if (typeof changeId !== "string" || !UUID.test(changeId)) return { error: BAD_DRAFT };
+    return changeLookups(slug, brandId, async (tx, who) => {
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup) return GONE;
+      const now = {
+        label: lookup.label,
+        fallback: lookup.fallback,
+        entries: await listLookupEntries(tx, lookup.id),
+      };
+      const before = stateBefore(now, await listLookupChanges(tx, lookup.id), changeId);
+      if (!before) return "That change can't be undone. Edit the list instead.";
+      const { label, fallback, entries } = before;
+      return (await updateLookup(tx, lookup.id, { label, fallback }, entries, who.userId))
+        ? null
+        : GONE;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Copies the brand's lookup to another source's dimension (ADR 0043, Decision 2): a new lookup
+ * with the same entries and fallback, independent from then on, with its own log.
+ */
+export const copyLookup = workspaceAction(
+  asError,
+  async function copyLookup(
+    slug: string,
+    brandId: string,
+    lookupId: string,
+    draft: { key: string; label: string; source: string; dimension: string; fallback: unknown },
+  ): Promise<LookupActionResult> {
+    const parsed = LookupInput.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    return changeLookups(slug, brandId, async (tx, who) => {
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup) return GONE;
+      if (parsed.data.source === lookup.source) return "Pick another source to copy it to.";
+      const offered = await lookupSources(tx, brandId);
+      const source = offered.find((s) => s.source === parsed.data.source);
+      if (!source?.dimensions.some((d) => d.key === parsed.data.dimension)) {
+        return "The brand has no source in reports with that dimension.";
+      }
+      const entries = await listLookupEntries(tx, lookup.id);
+      await createLookup(tx, who.workspaceId, brandId, parsed.data, entries, who.userId);
+      return null;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Saves a copy of the brand's lookup as a workspace lookup (ADR 0043, Decision 6), which every
+ * brand with its source and no lookup of its key then reads. Not a session's to do (ADR 0030).
+ */
+export const shareLookup = workspaceAction(
+  asError,
+  async function shareLookup(
+    slug: string,
+    brandId: string,
+    lookupId: string,
+  ): Promise<LookupActionResult> {
+    return changeLookups(slug, brandId, async (tx, who) => {
+      const lookup = await ownLookup(tx, brandId, lookupId);
+      if (!lookup) return GONE;
+      const { key, label, source, dimension, fallback } = lookup;
+      if (source.startsWith("connection:")) {
+        return "A lookup on one brand's sheet or file can't be shared with every brand.";
+      }
+      const entries = await listLookupEntries(tx, lookup.id);
+      await createLookup(
+        tx,
+        who.workspaceId,
+        null,
+        LookupInput.parse({ key, label, source, dimension, fallback }),
+        entries,
+        who.userId,
+      );
+      return null;
+    });
+  },
+);
+
+/**
+ * Makes the brand its own copy of a workspace lookup it inherits, to change for this brand only.
+ * The copy overrides the workspace's from then on; Reset removes it.
+ */
+export const overrideLookupTemplate = workspaceAction(
+  asError,
+  async function overrideLookupTemplate(
+    slug: string,
+    brandId: string,
+    templateId: string,
+  ): Promise<LookupActionResult> {
+    return changeLookups(slug, brandId, async (tx, who) => {
+      const template =
+        typeof templateId === "string" && UUID.test(templateId)
+          ? await getLookup(tx, templateId)
+          : null;
+      if (!template || template.brandId !== null) return "That workspace lookup is gone.";
+      const { key, label, source, dimension, fallback } = template;
+      const entries = await listLookupEntries(tx, template.id);
+      await createLookup(
+        tx,
+        who.workspaceId,
+        brandId,
+        LookupInput.parse({ key, label, source, dimension, fallback }),
+        entries,
+        who.userId,
+      );
+      return null;
+    });
+  },
+);
+
+/**
+ * Resets the brand's lookup to the workspace lookup of its key: the brand's own copy, its entries
+ * and its log go, and the workspace's applies again. Not a session's to do.
+ */
+export const resetLookupToTemplate = workspaceAction(
+  asError,
+  async function resetLookupToTemplate(
+    slug: string,
+    brandId: string,
+    lookupId: string,
+  ): Promise<LookupActionResult> {
+    return changeLookups(slug, brandId, async (tx) => {
+      if (!(await ownLookup(tx, brandId, lookupId))) return GONE;
+      return (await resetLookup(tx, lookupId))
+        ? null
+        : "There's no workspace lookup to go back to.";
+    });
+  },
 );
