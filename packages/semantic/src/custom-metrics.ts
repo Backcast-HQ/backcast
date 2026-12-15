@@ -408,15 +408,41 @@ export async function builtMetricKey(
   brandId: string | null,
   key: string,
   definition: MetricNode,
-): Promise<{ key: string; blend: boolean; sources: string[] } | { problem: string }> {
+): Promise<
+  { key: string; blend: boolean; sources: string[]; unit: MetricUnit | null } | { problem: string }
+> {
   const shaped = shapeOf(await definitions(tx, brandId), definition, `metric.${key}`);
   if ("problem" in shaped) return shaped;
-  const { sources } = shaped.shape;
+  // What it adds up, or null where the team chooses (a product or quotient of two metrics).
+  const { sources, unit } = shaped.shape;
   const [one, ...more] = sources;
   if (one === undefined) return { problem: "Read at least one metric" };
   return more.length > 0
-    ? { key: `${BLEND_KEY_PREFIX}${key}`, blend: true, sources }
-    : { key: `${CUSTOM_METRIC_KEY_PREFIX}${key}@${one}`, blend: false, sources };
+    ? { key: `${BLEND_KEY_PREFIX}${key}`, blend: true, sources, unit }
+    : { key: `${CUSTOM_METRIC_KEY_PREFIX}${key}@${one}`, blend: false, sources, unit };
+}
+
+/**
+ * The sources each metric key reads for a brand, sorted (ADR 0044): a sourced key its one, a
+ * custom metric its own, a blend every source its parts read, however deep. Empty for a key the
+ * brand can't read. For the builder, which asks for a filter's conditions per source.
+ */
+export async function metricKeySources(
+  tx: ScopedTx,
+  brandId: string,
+  keys: readonly string[],
+): Promise<Map<string, string[]>> {
+  const { ofKey } = shaper(await definitions(tx, brandId));
+  return new Map(
+    keys.map((key) => {
+      try {
+        return [key, ofKey(key, []).sources];
+      } catch (e) {
+        if (e instanceof Refused) return [key, []];
+        throw e;
+      }
+    }),
+  );
 }
 
 /** A metric a tree's own steps read under two different sets of conditions, if any. */

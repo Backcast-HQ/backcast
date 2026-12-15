@@ -299,36 +299,62 @@ A blend nothing reads can be deleted: open **Delete blend** at the bottom of its
 Its change log goes with it. While a report, a saved or published version of one, a target or a
 custom metric reads a blend, its card says which, and it can only be archived.
 
-## Custom metrics (coming)
+## Custom metrics (preview)
 
-Custom metrics are being built behind a flag, `BACKCAST_CUSTOM_METRICS`, and aren't on the Fields
-page yet; with the flag on, the query API answers them (see
-[Custom metrics](./query-the-api.mdx#custom-metrics-preview)). This section says what they'll be, so
-you can plan around them.
+Custom metrics show only on an install started with `BACKCAST_CUSTOM_METRICS=on` and
+`BACKCAST_SOURCED_METRICS=on`. With them on, the **Custom metrics** section of **Fields** lists the
+brand's own metrics, and the query API answers them (see
+[Custom metrics](./query-the-api.mdx#custom-metrics-preview)).
 
 A **custom metric** is your team's own metric, built from any metric Backcast has: a source's own
 metric (Sessions · GA4, CTR · Google Ads), a sheet's column, a blend, or another custom metric,
-which may itself be built from custom metrics, to any depth. You build one in two ways:
+which may itself be built from custom metrics, to any depth. There's no formula to type: every
+custom metric is steps you can read. Each side is added up over the period first, then the
+calculation is done, so a rate is always a ratio of totals, never an average of daily rates.
 
-- **Filter a metric:** count only the rows where conditions hold on that source's own dimensions,
-  with the same conditions as a field's rules, such as "Key events where the event name is
-  purchase".
-- **Calculate:** one metric plus, minus, times or divided by another, or times or divided by a
-  number, such as purchases divided by sessions, times 100.
+Each card shows the metric's value over the last 30 complete days, the one source it reads, its key
+(`metric.<key>@<source>`, such as `metric.purchases@ga4`), its steps in words, who made it and last
+changed it, and its **Change log**.
 
-There's no formula to type: every custom metric is steps you can read. Each side is added up over
-the period first, then the calculation is done, so a rate is always a ratio of totals, never an
-average of daily rates.
+### Build a custom metric
 
-A custom metric reads one source and is asked for as `metric.<key>@<source>`, such as
-`metric.purchases@ga4`. Its key and source can't change once it's saved. One that reads two
-sources is a [blend](#blends-preview), because adding sources is always your team's choice: it's
-saved as a blend, asked for as `blend.<key>`, and always shown with its parts, the metrics its own
-steps read. A custom metric can't read a blend, since a blend reads more than one source, but a
-blend can read custom metrics and other blends.
+Owners and admins choose **New metric**, or **Edit** on a custom metric.
 
-A custom metric that a report, a target, another custom metric or a blend reads can't be deleted,
-only archived. An archived one leaves the pickers and keeps answering whatever reads it.
+1. Give it a **Name**. The **Key** is made from it. It can't change once the metric is saved.
+2. Choose which way is good news under **Good news is**.
+3. Under **How**, choose one:
+   - **Filter a metric:** pick the **Metric to filter**, then, for each source it reads, the
+     conditions a row must meet to count: a field (a campaign's name, type, platform or account, a
+     dimension the source has, or one of your fields or lookups), a test (is, is not, contains,
+     starts with, ends with, is empty, is set) and a value. **All of these** or **Any of these**
+     must hold. For example: Spend · Google Ads, counting rows where the campaign name contains
+     "brand".
+   - **Calculate:** pick the **First** metric (or a number), what's done **Then** (plus, minus,
+     times or divided by), and the **Second**. A number only multiplies or divides. **Then multiply
+     by** 100 makes a percentage, or 1,000 a per-thousand rate.
+4. **Its value is** says what it's in. For a filter, a sum or a difference, it's what it adds up,
+   filled in for you. For one metric divided by or times another, you choose: a count, an amount,
+   a percent, a ratio or a duration.
+5. Select **Save metric**.
+
+As you build it, the builder says what it saves as. While everything it reads is one source, it's a
+custom metric of that source. The moment it reads a second source, the builder says "This combines
+… so it will be a blend", the key becomes `blend.<key>`, and the button reads **Save blend**: adding
+sources is always your team's choice, and a blend always shows each source's part beside its value.
+Its card is under **Blends**, where **Edit** opens the same builder.
+
+Backcast checks it again when you save. A custom metric can't read itself, directly or through
+others; what it reads must exist, not be archived, and be of a source the brand has; a rate is
+never added to or subtracted from anything; and what's added must share a unit. A saved metric
+keeps its source: an edit that would read another source is refused, since what reads it names it
+by its source. A change applies to every date and is kept in the change log.
+
+### Archive or delete a custom metric
+
+**Archive** keeps a custom metric answering whatever reads it but leaves it out of pickers;
+**Restore** brings it back. A custom metric nothing reads can be deleted with **Delete metric**,
+with its change log. While a report, a target, another custom metric or a blend reads it, its card
+says which, and it can only be archived.
 
 ## Lead events
 

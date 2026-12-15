@@ -96,6 +96,7 @@ export {
 export {
   brandCustomMetrics,
   builtMetricKey,
+  metricKeySources,
   checkBlendDefinition,
   sumOrRatioUnit,
   checkCustomMetric,

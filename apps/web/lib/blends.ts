@@ -177,7 +177,8 @@ const FROM_SIDE: Record<BlendPartRef["side"], string> = {
   denominator: " from the denominator",
 };
 
-const kindWord = (kind: BlendDefinition["kind"]) => (kind === "sum" ? "a sum" : "a ratio");
+const kindWord = (kind: BlendDefinition["kind"]) =>
+  kind === "sum" ? "a sum" : kind === "ratio" ? "a ratio" : "calculated steps";
 
 /** One change log entry in words, a line per thing it changed. */
 export function changeLines(
@@ -212,6 +213,8 @@ export function changeLines(
       for (const p of c.removed ?? []) {
         lines.push(`Removed ${partLabel(p.key, labels)}${FROM_SIDE[p.side]}`);
       }
+      if (c.unit) lines.push(`Changed its unit to ${c.unit.to ?? "none"}`);
+      if (c.definition) lines.push(`Changed its steps to ${stepsText(c.definition.to, labels)}`);
       return lines;
     }
   }

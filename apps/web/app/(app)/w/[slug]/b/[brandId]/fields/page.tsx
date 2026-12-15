@@ -24,11 +24,17 @@ import { addField, copyFields, previewDimension, saveLeadEvents } from "./action
 import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
 import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
 import {
+  CAMPAIGN_FIELDS,
   COLUMN_DIMENSION_KEYS,
+  customMetricsEnabled,
   dimensionReads,
   lookupTablesEnabled,
   sourcedMetricsEnabled,
 } from "@backcast/core";
+import { MetricsSection } from "../../../../../../../components/fields/metrics-section.tsx";
+import { loadCustomMetrics } from "../../../../../../../lib/metric-builder-data.ts";
+import type { ConditionField } from "../../../../../../../lib/metric-builder.ts";
+import { CAMPAIGN_FIELD_LABELS } from "../../../../../../../lib/fields.ts";
 import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
 import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 import { LookupsSection } from "../../../../../../../components/fields/lookups-section.tsx";
@@ -53,6 +59,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const locale = pickLocale((await headers()).get("accept-language"));
   // Blends (ADR 0042) only with metrics by source on.
   const withBlends = sourcedMetricsEnabled();
+  // Custom metrics (ADR 0044) read sourced keys, so only with both flags on.
+  const withMetrics = withBlends && customMetricsEnabled();
   // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
   const withDimensions = lookupTablesEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
@@ -99,6 +107,29 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     );
     const previews: Record<string, DimensionPreview[]> = {};
     const carried = withDimensions ? await brandDimensions(tx, brandId) : [];
+    // What a custom metric's filter can read: a campaign's fields, the dimensions the brand's
+    // sources carry, and its own fields and lookups, as a field's rule can (ADR 0043).
+    const conditionFields: ConditionField[] = [
+      ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
+      ...carried.map(({ dimension, sources }) => ({
+        key: dimension,
+        label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+      })),
+      ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
+      ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
+    ];
+    const metrics = withMetrics
+      ? await loadCustomMetrics(
+          tx,
+          brandId,
+          { from, to },
+          {
+            now: appNow(),
+            formatTime: time.format,
+            fields: new Map(conditionFields.map((f) => [f.key, f.label])),
+          },
+        )
+      : null;
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
     return {
       brand,
@@ -112,6 +143,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       lookups,
       previews,
       carried,
+      metrics,
+      conditionFields,
     };
   });
   if (!found) notFound();
@@ -127,6 +160,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     lookups,
     previews,
     carried,
+    metrics,
+    conditionFields,
   } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
@@ -223,8 +258,24 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           locale={locale}
         />
       ) : null}
+      {metrics ? (
+        <MetricsSection
+          data={metrics}
+          fields={conditionFields}
+          currency={totals.currency}
+          locale={locale}
+          window={context.window}
+          editable={editable}
+          target={target}
+        />
+      ) : null}
       {blends ? (
         <BlendsSection
+          builder={
+            metrics
+              ? { options: metrics.options, fields: conditionFields, sources: metrics.sources }
+              : undefined
+          }
           data={blends}
           currency={totals.currency}
           locale={locale}

@@ -800,3 +800,31 @@ none, and is shown by that rule.
 
 B23. **A unit is part of the change log**, as label and direction are, and `meta.blends` gives it
 (`unit`, null only for a sum or ratio with none).
+
+Stack B step 4's second PR (the builder on the Fields page) settled these:
+
+B24. **The builder builds one step, with a scale.** "Filter a metric" filters one metric, with a
+fieldset of conditions per source it reads (all or any of them; the plain operators of ADR 0014:
+is, is not, contains, starts with, ends with, is empty, is set). "Calculate" takes a first and a
+second side, each a metric or a number, an operator, and then an optional × 100 or × 1,000. Deeper
+trees are built a level at a time, each level its own custom metric, which is what "openable a
+level at a time" asks of a nested definition and keeps every metric one a person can read in the
+builder. A saved tree the builder can't take apart shows in words, and only its name, unit and
+direction can be edited there.
+
+B25. **The server decides metric or blend, live.** Each change to the steps asks the server
+(`previewMetric`, which runs `builtMetricKey`) after a short pause: the key it would save as, the
+sources it reads, and what it adds up. The builder shows the key, and from a second source the
+notice "This combines Google Ads and Shopify, so it will be a blend: shown with each source's
+part, never as one number" above the button, which reads "Save blend". The builder shows each
+source by name; the source logos the Decision mentions wait for the logo work in PR #31. What it
+adds up fills "Its value is" until the team picks one; a product or quotient leaves it to them.
+
+B26. **No change of kind on edit.** A custom metric edited to read a second source, or a calculated
+blend edited to read one, is held in the builder with a notice to make a new one, as the server
+refuses it (B1): what reads either names it by its key.
+
+B27. **Where it lives.** The Custom metrics section sits after Lookups and before Blends, as
+Decision 11's "Metrics: custom metrics and blends, side by side", and a calculated blend's
+**Edit** in the Blends section opens the same builder. Owners and admins build; members read; an
+operate-as session with `write` may build and edit, and may preview with `read`, but never deletes.

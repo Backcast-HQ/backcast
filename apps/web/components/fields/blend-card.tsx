@@ -8,6 +8,7 @@ import {
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
 import { DIRECTION_LABELS, formulaText, type BlendView, type PartView } from "../../lib/blends.ts";
 
+const KIND_WORDS = { sum: "A sum", ratio: "A ratio", calculated: "Calculated" } as const;
 const SIDE_HEADINGS = { parts: null, numerator: "Numerator", denominator: "Denominator" } as const;
 
 /**
@@ -107,8 +108,7 @@ export function BlendCard({
           {show(blend.value, blend.unit)}
         </p>
         <p className="text-xs text-muted">
-          {window} · {blend.definition.kind === "sum" ? "A sum" : "A ratio"} ·{" "}
-          {DIRECTION_LABELS[blend.direction]}
+          {window} · {KIND_WORDS[blend.definition.kind]} · {DIRECTION_LABELS[blend.direction]}
         </p>
       </div>
 
