@@ -47,23 +47,25 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toBeHidden();
 
     const card = page.getByRole("region", { name: labelFor(info, theme), exact: true });
-    await expect(card.getByText("No entries yet.", { exact: false })).toBeVisible();
-    await card.getByText("Paste or import a list").click();
+    await expect(card.getByText(/^No entries yet\. Add a value/)).toBeVisible();
+    await card.getByText("Paste or import a list", { exact: true }).click();
     await card
       .getByLabel(/Two columns/)
       .fill("Event name\tName\ngenerate_lead\tLead form\npage_view\tPage view\n\tNo key");
     await card.getByRole("button", { name: "Preview" }).click();
-    await expect(card.getByText("Added: 2")).toBeVisible();
-    await expect(card.getByText("Refused: 1")).toBeVisible();
+    await expect(card.getByText("Added: 2", { exact: true })).toBeVisible();
+    await expect(card.getByText("Refused: 1", { exact: true })).toBeVisible();
     await card.getByRole("button", { name: "Put it in the list" }).click();
     await expect(card.getByLabel("Name, row 2")).toHaveValue("Page view");
     await card.getByRole("button", { name: "Save lookup" }).click();
     await expect(toast(page)).toContainText("saved");
 
     const saved = page.getByRole("region", { name: labelFor(info, theme), exact: true });
-    await expect(saved.getByText(/2 entries/)).toBeVisible();
-    await saved.getByText(/Change log \(2\)/).click();
-    await expect(saved.getByText("Imported from a paste or a file.")).toBeVisible();
+    await expect(saved.getByText("Showing 2 of 2 entries.", { exact: true })).toBeVisible();
+    await saved.getByText("Change log (2)", { exact: true }).click();
+    await expect(
+      saved.getByText("Imported from a paste or a file.", { exact: true }),
+    ).toBeVisible();
     const download = page.waitForEvent("download");
     await saved.getByRole("button", { name: "Download CSV" }).click();
     expect((await download).suggestedFilename()).toBe(`${keyFor(info, theme)}.csv`);
