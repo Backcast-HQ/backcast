@@ -1,9 +1,25 @@
 {
   "name": "@backcast/mcp",
   "version": "0.14.0",
-  "private": true,
   "description": "A local stdio MCP server that forwards to a Backcast host's /mcp with an API key",
   "license": "Apache-2.0",
+  "keywords": [
+    "backcast",
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "shopify",
+    "marketing-analytics"
+  ],
+  "homepage": "https://docs.backcasthq.com/how-to/connect-mcp-clients",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Backcast-HQ/backcast.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/Backcast-HQ/backcast/issues"
+  },
   "type": "module",
   "bin": {
     "backcast-mcp": "./dist/cli.js"

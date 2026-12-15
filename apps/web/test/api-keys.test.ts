@@ -36,7 +36,7 @@ import {
   turnOffMcpFor,
   turnOnMcpFor,
 } from "../lib/api-keys.ts";
-import { mcpClientSetups, mcpServerUrl } from "../lib/mcp-setup.ts";
+import { BRIDGE_ON_NPM, mcpClientSetups, mcpServerUrl } from "../lib/mcp-setup.ts";
 
 describe("canManageApiKeys", () => {
   it("lets owners and admins manage keys, not members", () => {
@@ -145,6 +145,24 @@ describe("MCP setup", () => {
     expect(JSON.parse(setups[2]?.code ?? "").mcpServers.backcast.env).toEqual({
       BACKCAST_URL: "https://app.example.com",
       BACKCAST_API_KEY: token,
+    });
+  });
+
+  it("launches the bridge from a local build until it's on npm, then with npx", () => {
+    const desktop = (opts?: { bridgeOnNpm: boolean }) =>
+      JSON.parse(mcpClientSetups("https://app.example.com/mcp", token, opts)[2]?.code ?? "")
+        .mcpServers.backcast;
+    // Off until the maintainer's first publish; the default is the build.
+    expect(BRIDGE_ON_NPM).toBe(false);
+    expect(desktop()).toEqual(desktop({ bridgeOnNpm: false }));
+    expect(desktop({ bridgeOnNpm: false })).toMatchObject({
+      command: "node",
+      args: ["/path/to/backcast/packages/mcp/dist/cli.js"],
+    });
+    expect(desktop({ bridgeOnNpm: true })).toEqual({
+      command: "npx",
+      args: ["-y", "@backcast/mcp"],
+      env: { BACKCAST_URL: "https://app.example.com", BACKCAST_API_KEY: token },
     });
   });
 });

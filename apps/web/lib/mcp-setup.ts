@@ -24,8 +24,28 @@ export interface McpClientSetup {
   code: string;
 }
 
+/**
+ * Whether `@backcast/mcp` is on npm, so Claude Desktop's setup can launch it with
+ * `npx -y @backcast/mcp` instead of a build of the repository. The release workflow publishes it
+ * only after the maintainer's first publish (CONTRIBUTING.md, "Publishing to npm"); until then
+ * `npx` would find nothing, so this stays false and the setup points at a local build. Turn it
+ * on, with the docs page, once the package is on npm.
+ */
+export const BRIDGE_ON_NPM = false;
+
+/** Claude Desktop's launch command for the bridge: from npm once published, else a local build. */
+function bridgeCommand(onNpm: boolean): { command: string; args: string[] } {
+  return onNpm
+    ? { command: "npx", args: ["-y", "@backcast/mcp"] }
+    : { command: "node", args: ["/path/to/backcast/packages/mcp/dist/cli.js"] };
+}
+
 /** Each client's setup with this server and key. A key holds only [A-Za-z0-9_-]: safe in a shell. */
-export function mcpClientSetups(serverUrl: string, token: string): McpClientSetup[] {
+export function mcpClientSetups(
+  serverUrl: string,
+  token: string,
+  { bridgeOnNpm = BRIDGE_ON_NPM }: { bridgeOnNpm?: boolean } = {},
+): McpClientSetup[] {
   const origin = new URL(serverUrl).origin;
   const json = (value: unknown) => JSON.stringify(value, null, 2);
   return [
@@ -50,14 +70,15 @@ export function mcpClientSetups(serverUrl: string, token: string): McpClientSetu
     {
       id: "claude-desktop",
       client: "Claude Desktop",
-      where:
-        "Claude Desktop launches a local command, so it uses the @backcast/mcp bridge: build it " +
-        "first (see the docs), put its path in args, and add this to claude_desktop_config.json.",
+      where: bridgeOnNpm
+        ? "Claude Desktop launches a local command, so it runs the @backcast/mcp bridge with npx " +
+          "(Node.js 22 or later). Add this to claude_desktop_config.json."
+        : "Claude Desktop launches a local command, so it uses the @backcast/mcp bridge: build it " +
+          "first (see the docs), put its path in args, and add this to claude_desktop_config.json.",
       code: json({
         mcpServers: {
           backcast: {
-            command: "node",
-            args: ["/path/to/backcast/packages/mcp/dist/cli.js"],
+            ...bridgeCommand(bridgeOnNpm),
             env: { BACKCAST_URL: origin, BACKCAST_API_KEY: token },
           },
         },

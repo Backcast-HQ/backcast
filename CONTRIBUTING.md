@@ -213,6 +213,41 @@ failed or was canceled, the release is held and the Release run goes red, naming
 its CI run. Fix the cause, or re-run CI on that commit if the failure wasn't the code's; when it
 passes, a release run starts on its own and makes the release.
 
+### Publishing to npm
+
+One package goes to npm: `@backcast/mcp`, the stdio MCP bridge (`packages/mcp`). Every other
+`@backcast/*` package is `private`. Once a release's tag exists, the Release workflow's `npm` job
+publishes `@backcast/mcp` at that version from the tagged commit, with npm trusted publishing:
+npm trusts `release.yml` in the `release` environment of this repository, exchanges the job's
+OIDC token for a short-lived one, and attaches provenance. There's no npm token in the
+repository. A version that's already on npm is skipped, so re-running the workflow is safe.
+
+npm sets up trusted publishing only for a package that already exists, so the first version is
+published by hand, once:
+
+1. On npmjs.com, create the organization `backcast` (free plan, public packages). Your account
+   needs two-factor authentication.
+2. From a checkout of the release you're publishing, with Node 22 or later and `npm login` done:
+
+   ```sh
+   pnpm install --frozen-lockfile
+   cd packages/mcp
+   npm publish --access public   # builds first (prepack); add --dry-run to check the files
+   ```
+
+3. On the package's page on npmjs.com, open **Settings**, then **Trusted publishing**, and add a
+   GitHub Actions publisher: organization `Backcast-HQ`, repository `backcast`, workflow filename
+   `release.yml`, environment `release`. (Or, with npm 11.15 or later:
+   `npm trust github @backcast/mcp --repo Backcast-HQ/backcast --file release.yml --env release --allow-publish`.)
+   npm doesn't check it when you save it: the first publish through it does, and that has to
+   happen within two days, or the configuration expires (delete it and add it again). So add it
+   just before you merge a Version Packages PR, and check that release's `npm` job.
+4. Then, under **Settings > Publishing access**, choose **Require two-factor authentication and
+   disallow tokens**. Trusted publishing keeps working, and no token can publish.
+
+Until step 3 is done, the `npm` job fails on each new release (the release itself is already
+made by then).
+
 ## License
 
 The core is AGPL-3.0-only. SDK packages are Apache-2.0 and carry their own LICENSE file. By

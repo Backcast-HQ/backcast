@@ -108,3 +108,11 @@ A maintainer accepted this ADR on December 9, 2026.
    Desktop (through the local bridge) filled in. **Make a new key** revokes it and makes another that
    reads the same; turning MCP off revokes it. Any other live API key of the workspace still works at
    `/mcp` while MCP is on, as the Decision says, so the manual route stays.
+3. **Publishing the bridge.** `@backcast/mcp` is no longer `private`. The Release workflow
+   publishes it with `npm publish` in its own `npm` job, not `changeset publish`, once a release's
+   tag exists: from the tagged commit, in the `release` environment, with npm trusted publishing
+   (OIDC) and provenance, and no npm token. A version already on npm is skipped. It's the only
+   `@backcast/*` package published. npm configures trusted publishing only on a package that
+   exists, so the first version is published by hand (CONTRIBUTING.md, "Publishing to npm"). Claude
+   Desktop's setup on **Settings > MCP** and the docs keep the local build until then; one flag,
+   `BRIDGE_ON_NPM`, moves them to `npx -y @backcast/mcp`.
