@@ -38,6 +38,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   brandCustomMetrics,
   builtMetricKey,
+  metricKeySources,
   checkBlend,
   checkBlendDefinition,
   checkCustomMetric,
@@ -879,11 +880,13 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
         key: "metric.draft@google-ads",
         blend: false,
         sources: ["google-ads"],
+        unit: "currency",
       });
       expect(await key(calc("add", metric("spend@google-ads"), metric("spend@meta-ads")))).toEqual({
         key: "blend.draft",
         blend: true,
         sources: ["google-ads", "meta-ads"],
+        unit: "currency",
       });
       expect(await key(calc("add", metric("spend@google-ads"), num(1)))).toMatchObject({
         problem: expect.stringMatching(/^A number only multiplies or divides/),
@@ -941,6 +944,27 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
         ),
       ).toEqual({ problem: "metric.brand_cpc@google-ads isn't one of the brand's custom metrics" });
       expect(await c.tenant.withWorkspace(B, (tx) => brandCustomMetrics(tx, brand))).toEqual([]);
+      // Nor read the sources of A's metrics, which the builder offers.
+      expect(
+        await c.tenant.withWorkspace(B, (tx) =>
+          metricKeySources(tx, brand, ["metric.brand_cpc@google-ads", "blend.brand_all"]),
+        ),
+      ).toEqual(
+        new Map([
+          ["metric.brand_cpc@google-ads", []],
+          ["blend.brand_all", []],
+        ]),
+      );
+      expect(
+        await inA((tx) =>
+          metricKeySources(tx, brand, ["metric.brand_cpc@google-ads", "blend.brand_all"]),
+        ),
+      ).toEqual(
+        new Map([
+          ["metric.brand_cpc@google-ads", ["google-ads"]],
+          ["blend.brand_all", ["google-ads", "meta-ads"]],
+        ]),
+      );
       // A blend with a custom metric part: another workspace's brand is not found, and its own
       // brand has no such blend.
       await expect(

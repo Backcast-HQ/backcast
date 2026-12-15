@@ -461,6 +461,27 @@ The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends a
 project, keyed `e2e_<project>_…` (other specs key theirs `e2eoffers_`, `e2ereport_` and `e2etarget_`, and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
+**Custom metrics** (ADR 0044, Decision 9), behind `BACKCAST_CUSTOM_METRICS` with
+`BACKCAST_SOURCED_METRICS`: the Fields page's **Custom metrics** section (`MetricsSection`,
+`components/fields/metrics-section.tsx`), before Blends. Each card (`MetricCard`) shows the value
+over the 30 days through `runQuery`, formatted by its unit, a badge naming its one source, its
+`metric.<key>@<source>` key, its steps in words (`definitionText` in `lib/metric-builder.ts`), who
+made and changed it, its change log, Archive and Restore, and **Delete metric** only while
+`readersOfMetric` finds nothing reading it. **New metric** and **Edit** open `MetricBuilder`
+(`components/fields/metric-builder.tsx`): name and key, direction, **Its value is**, and **How**:
+**Filter a metric** (a metric picker grouped by source, then the team's custom metrics and blends,
+and a fieldset of conditions per source the metric reads, all or any) or **Calculate** (first,
+operator, second, each a metric or a number, then a scale). Every change to its steps asks the
+server (`previewMetric`, `builtMetricKey`) what it would save as, after a short pause: the key, its
+sources and what it adds up, which fills the unit until the team picks one. From a second source
+an `info` `Alert` above the buttons says it will be a blend and the button reads **Save blend**;
+`addMetric` saves it in `blends` as a calculated blend, and a blend's **Edit** opens the same
+builder (`editBlendSteps`). An edit that would change a metric into a blend or back is held, with a
+`warning` saying to make a new one. Steps the builder can't take apart (`draftSteps` null) show in
+words, with only the name, unit and direction editable. `e2e/custom-metrics.spec.ts` builds a
+filtered metric and a two-source blend per project, keyed `e2emetrics_<project>_…`:
+`docs/screenshots/custom-metrics-{builder,card,blend}-*`.
+
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
 sourced keys (`spend@meta-ads`) and blend keys (`blend.<key>`), all of them or none, as one query
 reads them. `metricInfo` (`lib/report-view.ts`) labels a sourced key "Spend · Meta Ads"; a blend's
