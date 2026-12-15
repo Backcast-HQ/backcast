@@ -247,16 +247,48 @@ export async function getConnectionSettings(
 }
 
 /**
+ * The streams a config change resets, from the connector (`streamsToReset` in the connector SDK):
+ * only those reading a changed key (ADR 0044). Without it, every stream is reset.
+ */
+export type ResetStreams = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) => readonly string[];
+
+/**
+ * Starts the streams a config change touched over: their next run reads their history again, as
+ * if new, since rows synced under the old setting don't match the new one. Every stream when the
+ * caller doesn't say which.
+ */
+async function resetSyncState(
+  tx: ScopedTx,
+  connectionId: string,
+  streams: readonly string[] | null,
+): Promise<void> {
+  if (streams !== null && streams.length === 0) return;
+  await tx
+    .update(syncState)
+    .set({ cursor: null, backfilledFrom: null, lastFullAt: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(syncState.connectionId, connectionId),
+        ...(streams === null ? [] : [inArray(syncState.stream, [...streams])]),
+      ),
+    );
+}
+
+/**
  * Changes some of a brand's connection's config, merged over what it holds. When anything changed,
- * the next run reads every stream's history again, as if new: rows synced under the old setting
- * don't match the new one. Returns whether the connection was found; a removed one isn't. The
- * caller checks the person may change it, and that the result suits the connector.
+ * the next run reads the history of each stream the change touched again (`resetStreams`; every
+ * stream when it isn't given), as if new. Returns whether the connection was found; a removed one
+ * isn't. The caller checks the person may change it, and that the result suits the connector.
  */
 export async function setConnectionConfig(
   tx: ScopedTx,
   brandId: string,
   connectionId: string,
   changes: Record<string, unknown>,
+  opts: { resetStreams?: ResetStreams } = {},
 ): Promise<boolean> {
   const [before] = await tx
     .select({ config: connections.config })
@@ -276,10 +308,7 @@ export async function setConnectionConfig(
     .update(connections)
     .set({ config, updatedAt: new Date() })
     .where(eq(connections.id, connectionId));
-  await tx
-    .update(syncState)
-    .set({ cursor: null, backfilledFrom: null, lastFullAt: null, updatedAt: new Date() })
-    .where(eq(syncState.connectionId, connectionId));
+  await resetSyncState(tx, connectionId, opts.resetStreams?.(before.config, config) ?? null);
   return true;
 }
 
@@ -304,6 +333,8 @@ export interface NewConnection {
    * chose on it, such as a Klaviyo conversion metric. Everything else in `config` is replaced.
    */
   keepConfig?: readonly string[];
+  /** With `resyncOnConfigChange`: the streams a change resets. Every stream when not given. */
+  resetStreams?: ResetStreams;
 }
 
 /**
@@ -336,10 +367,7 @@ export async function saveConnection(
   };
   const [before] = c.resyncOnConfigChange
     ? await tx
-        .select({
-          id: connections.id,
-          changed: sql<boolean>`${connections.config} <> ${JSON.stringify(c.config)}::jsonb`,
-        })
+        .select({ id: connections.id, config: connections.config })
         .from(connections)
         .where(
           and(
@@ -385,15 +413,32 @@ export async function saveConnection(
     })
     .returning({ id: connections.id });
   if (!row) throw new ConnectionRemovingError();
-  if (before?.changed) {
-    // The next run backfills every stream again, as if new; the window it replaces in raw
-    // covers what the old config read.
-    await tx
-      .update(syncState)
-      .set({ cursor: null, backfilledFrom: null, lastFullAt: null, updatedAt: new Date() })
-      .where(eq(syncState.connectionId, row.id));
+  if (before) {
+    // What the connection now holds: the new config over the keys it kept.
+    const kept = Object.fromEntries(
+      Object.entries(before.config).filter(([k]) => c.keepConfig?.includes(k)),
+    );
+    const after = { ...kept, ...c.config };
+    if (JSON.stringify(sortedKeys(after)) !== JSON.stringify(sortedKeys(before.config))) {
+      // The next run backfills each stream the change touched again, as if new; the window it
+      // replaces in raw covers what the old config read.
+      await resetSyncState(tx, row.id, c.resetStreams?.(before.config, after) ?? null);
+    }
   }
   return row.id;
+}
+
+/** A config with its keys sorted at every depth, as jsonb compares it. */
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((k) => [k, sortedKeys((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
 }
 
 export interface RemovedConnection {

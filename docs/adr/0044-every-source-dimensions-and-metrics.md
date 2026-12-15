@@ -579,6 +579,56 @@ questions made:
 Stack A (source fields) and Stack B (custom metrics) are built in parallel, so Stack B's items are
 numbered B1, B2 and on, apart from Stack A's.
 
+Stack A, step 1 (the connector SDK) settled these:
+
+1. **Each pick's state, and what a pick change resets.** The picked stream (`picked_fields`) keeps
+   each pick's own loaded-from day and last full read in its cursor (`pickStates`), and lands
+   through a destination that replaces one pick's rows in a window (`replacePicked`), not the
+   stream's. So a pick change resets no stream: the next run finds a new pick with no state, reads
+   its restatement window, then backfills it alone, newest windows first, while picks already
+   loaded and the standard streams are left as they are. A removed pick's state is dropped. The
+   stream's own `backfilledFrom` is its least loaded pick's, so a backfill shows as due until
+   every pick has its year.
+2. **`readsConfig` and `picks`.** `picks` is the SDK's own config key: no stream may read it, and a
+   stream without `readsConfig` reads every key but it, so existing connectors need no
+   `readsConfig` for picks to leave their streams alone. The picked stream is reset by a change to
+   any other key (the property or account it reads). `streamsToReset` says which streams a change
+   resets, and `setConnectionConfig` and `saveConnection` take it (`resetStreams`); without it they
+   reset every stream, as before. Connecting an account again keeps its `picks`. The worker keeps a
+   run's state unless the part of the config that stream reads changed meanwhile, so a pick saved
+   during a sync doesn't discard the standard streams' state.
+3. **What `read` gets.** Beside the window and the picks, `read` gets the `units` the SDK planned
+   (`readUnits`): a dimension or combination with its family's standard metrics and every picked
+   metric of the family, and a metric by the family's base dimensions, each with the metric's
+   aggregation and the family's ranking metric. It returns the ids of fields the platform no longer
+   has in `missing`; their picks are skipped and keep their rows and state.
+4. **Merging never adds what can't be added.** Where landing makes rows share a key (a value cut
+   at 500 characters, an email-shaped value redacted, the tail folded into `(other)`), a `sum`
+   metric's values are added and any other metric's largest stands: a lower bound, never an
+   overcount. "(not set)" and an empty value are both null, and a platform's own `(other)` folds
+   the whole row, every dimension of a combination reading `(other)`.
+5. **Periods.** A `distinct` metric's week and month rows are dated on the period's first day,
+   inside the window that reads them, and cover the whole period. A pick's restatement window
+   starts on the earlier of its first day's ISO week and month (`pickedWindow`), so each period it
+   touches is read again whole. Backfill chunks are contiguous and aren't widened: a period's row
+   is read by the chunk holding its first day. A `sum` metric has day rows only.
+6. **Families.** `defineConnector` checks that each family re-cuts one of the connector's own
+   `day`, `week` or `month` streams that isn't itself a re-cut, ranks by one of its standard
+   metrics, and that every family's base stream reports in one time zone, since a picked run has
+   one today. Record fields (Shopify's, `wh.picked_record_fields`) get their SDK side with the
+   Shopify connector, the first record stream to implement it.
+7. **Keys.** `fieldKeyName` gives a field's name in keys: the platform id in snake case, `:` as a
+   dot, or the entry's own `keyName` where the platform's id carries a prefix Backcast's key drops
+   (Google Ads' `metrics.`). Past 64 characters it keeps 55 and adds `_` and 8 hex characters of
+   the id's hash. The full keys (`<provider>.<name>`, `field.<name>@<source>`) are composed in the
+   semantic layer's step.
+8. **Cadence and the budget.** The picked sync honors each pick's `cadenceHours`. Measuring the
+   connection's budget and setting cadences from it is the worker's, built with GA4 (step 3), the
+   first connector reporting its quota for picks.
+9. **The flag.** Nothing reads picks after step 1, so `source_fields` isn't read yet. It arrives
+   with its first reader as `BACKCAST_SOURCE_FIELDS` (`sourceFieldsEnabled` in
+   `packages/core/src/flags.ts`), set to `on`, as ADR 0043's flag was.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
