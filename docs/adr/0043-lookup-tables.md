@@ -411,8 +411,7 @@ Step 1 (fields read any dimension) settled these:
    them." So a field may read any dimension of any source, other fields and lookups, in any of its
    rules, and is evaluated per row as Decision 5 now says. The check first built here, which
    refused a field whose reads no single source carries together, was removed before step 1
-   merged. Pending: whether "metrics" in the ruling means conditions on metric values inside a
-   field ("spend over $1,000 → High spend") is with the maintainer. Nothing of it is built.
+   merged.
 6. **A whole value of an empty field** doesn't match, so the next rule is tried, as a missing
    part already is.
 7. **The column dimensions moved** to `packages/core/src/dimensions.ts`, so the field schemas can
