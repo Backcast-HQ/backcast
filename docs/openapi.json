@@ -100,10 +100,14 @@
                   "type": "string",
                   "pattern": "^(?:[a-z][a-z0-9_]{0,63}|custom\\.[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}](?:[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}_]{0,62}[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                 },
-                { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" }
+                { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" },
+                {
+                  "type": "string",
+                  "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                }
               ]
             },
-            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
+            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
             "uniqueItems": true
           },
           "from": {
@@ -537,6 +541,11 @@
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/QueryBlend" }
               },
+              "metrics": {
+                "description": "Present when `metrics` names custom metrics (`metric.<key>@<source>`): each one, in the request's order, with its unit, direction, source, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/QueryCustomMetric" }
+              },
               "lookups": {
                 "description": "Present when `group_by` or `filter` uses a lookup, directly or through a custom dimension that reads one: each lookup, by key, with its source, the dimension it names, its fallback, how many entries it has, when it last changed, and `unnamed`, the raw values in this answer that had no entry (up to 100). Its entries aren't listed.",
                 "type": "array",
@@ -898,6 +907,269 @@
           "archived_at",
           "created_at",
           "updated_at"
+        ]
+      },
+      "QueryCustomMetric": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "label": { "type": "string" },
+          "unit": {
+            "type": "string",
+            "enum": ["count", "currency", "percent", "ratio", "seconds"]
+          },
+          "direction": { "type": "string", "enum": ["up", "down", "neutral"] },
+          "source": {
+            "type": "string",
+            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+          },
+          "definition": { "$ref": "#/components/schemas/MetricNode" },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "label",
+          "unit",
+          "direction",
+          "source",
+          "definition",
+          "archived_at",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "MetricNode": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "metric" },
+              "key": { "type": "string" }
+            },
+            "required": ["kind", "key"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "number" },
+              "value": { "type": "number" }
+            },
+            "required": ["kind", "value"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "calculated" },
+              "op": { "type": "string", "enum": ["add", "subtract", "multiply", "divide"] },
+              "left": { "$ref": "#/components/schemas/MetricNode" },
+              "right": { "$ref": "#/components/schemas/MetricNode" }
+            },
+            "required": ["kind", "op", "left", "right"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "filtered" },
+              "of": { "$ref": "#/components/schemas/MetricNode" },
+              "where": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                    },
+                    "match": { "type": "string", "enum": ["all", "any"] },
+                    "when": {
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "field": { "type": "string" },
+                              "op": {
+                                "type": "string",
+                                "enum": ["is", "is_not", "contains", "starts_with", "ends_with"]
+                              },
+                              "value": { "type": "string", "minLength": 1, "maxLength": 500 }
+                            },
+                            "required": ["field", "op", "value"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "field": { "type": "string" },
+                              "op": { "type": "string", "enum": ["is_one_of", "is_none_of"] },
+                              "values": {
+                                "minItems": 1,
+                                "maxItems": 200,
+                                "type": "array",
+                                "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+                              }
+                            },
+                            "required": ["field", "op", "values"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "field": { "type": "string" },
+                              "op": { "type": "string", "enum": ["is_empty", "is_set"] }
+                            },
+                            "required": ["field", "op"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "field": { "type": "string" },
+                              "op": { "type": "string", "const": "has_parts" },
+                              "delimiter": { "type": "string", "minLength": 1, "maxLength": 10 },
+                              "parts": { "type": "integer", "minimum": 1, "maximum": 64 }
+                            },
+                            "required": ["field", "op", "delimiter", "parts"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "field": { "type": "string" },
+                              "op": { "type": "string", "const": "matches" },
+                              "pattern": { "type": "string" }
+                            },
+                            "required": ["field", "op", "pattern"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "op": { "type": "string", "enum": ["all", "any"] },
+                              "when": {
+                                "minItems": 1,
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": { "type": "string" },
+                                        "op": {
+                                          "type": "string",
+                                          "enum": [
+                                            "is",
+                                            "is_not",
+                                            "contains",
+                                            "starts_with",
+                                            "ends_with"
+                                          ]
+                                        },
+                                        "value": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 500
+                                        }
+                                      },
+                                      "required": ["field", "op", "value"]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": { "type": "string" },
+                                        "op": {
+                                          "type": "string",
+                                          "enum": ["is_one_of", "is_none_of"]
+                                        },
+                                        "values": {
+                                          "minItems": 1,
+                                          "maxItems": 200,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 500
+                                          }
+                                        }
+                                      },
+                                      "required": ["field", "op", "values"]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": { "type": "string" },
+                                        "op": { "type": "string", "enum": ["is_empty", "is_set"] }
+                                      },
+                                      "required": ["field", "op"]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": { "type": "string" },
+                                        "op": { "type": "string", "const": "has_parts" },
+                                        "delimiter": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 10
+                                        },
+                                        "parts": { "type": "integer", "minimum": 1, "maximum": 64 }
+                                      },
+                                      "required": ["field", "op", "delimiter", "parts"]
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "field": { "type": "string" },
+                                        "op": { "type": "string", "const": "matches" },
+                                        "pattern": { "type": "string" }
+                                      },
+                                      "required": ["field", "op", "pattern"]
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "required": ["op", "when"]
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["source", "match", "when"]
+                }
+              }
+            },
+            "required": ["kind", "of", "where"]
+          }
         ]
       },
       "ApiError": {

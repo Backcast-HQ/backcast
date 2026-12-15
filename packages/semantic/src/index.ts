@@ -93,3 +93,9 @@ export {
   type ConversionProvider,
   type ConversionSource,
 } from "./conversions.ts";
+export {
+  brandCustomMetrics,
+  checkCustomMetric,
+  queryCustomMetrics,
+  type CustomMetricResult,
+} from "./custom-metrics.ts";

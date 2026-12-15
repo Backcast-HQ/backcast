@@ -31,6 +31,7 @@ import {
   retentionSettings,
   type ColumnDimension,
 } from "@backcast/core";
+import type { FieldMatch, FieldTest } from "@backcast/core/fields";
 import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -133,7 +134,25 @@ export interface MetricQuery {
    * lists the same groups on both sides.
    */
   groups?: readonly (string | null)[];
+  /**
+   * Internal, for filtered custom metrics (ADR 0044, Decision 9): count only rows where each of
+   * these holds, every one evaluated per row as a custom dimension's rule is (ADR 0043), with the
+   * same operators. A row whose source lacks what a condition reads doesn't meet it. Not on the wire.
+   */
+  where?: readonly RowCondition[];
 }
+
+/** Conditions a row must meet: all of them, or any, as a field's rule combines its own. */
+export interface RowCondition {
+  match: FieldMatch;
+  when: readonly FieldTest[];
+}
+
+/**
+ * The key a `where` condition is placed by, as a custom dimension's would be. `$` never starts a
+ * field's key, so it can't name one of the brand's.
+ */
+export const WHERE_KEY = "$where";
 
 export interface DimensionFilter {
   dimension: string;
@@ -1093,6 +1112,8 @@ interface Split {
 }
 
 const BUILT_IN = new Set<string>(BUILT_IN_DIMENSIONS);
+/** What a `where` condition's field answers for a row that meets it. */
+const HOLDS = "1";
 
 /** A query's filters as a list, whichever way it gave them. */
 export function filtersOf(filter: MetricQuery["filter"]): readonly DimensionFilter[] {
@@ -1112,11 +1133,17 @@ async function campaignSplit(
   accounts: readonly { id: string; provider: string }[],
 ): Promise<Split | null> {
   const { groupBy } = query;
-  const filters = filtersOf(query.filter);
-  if (groupBy === undefined && filters.length === 0) return null;
-  if (new Set(filters.map((f) => f.dimension)).size !== filters.length) {
+  const asked = filtersOf(query.filter);
+  if (new Set(asked.map((f) => f.dimension)).size !== asked.length) {
     throw new QueryError("filter each dimension once");
   }
+  // Each `where` condition is a field of its own whose rule answers HOLDS, filtered to that value.
+  const conditions = (query.where ?? []).map((c, i): [string, FieldRules] => [
+    `${WHERE_KEY}${i}`,
+    { rules: [{ match: c.match, when: [...c.when], then: { value: HOLDS } }], fallback: null },
+  ]);
+  const filters = [...asked, ...conditions.map(([key]) => ({ dimension: key, values: [HOLDS] }))];
+  if (groupBy === undefined && filters.length === 0) return null;
   const keys = [...(groupBy === undefined ? [] : [groupBy]), ...filters.map((f) => f.dimension)];
   const custom = keys.filter((k) => !BUILT_IN.has(k));
   const dimensions = [...new Set(keys.filter((k) => k !== "platform"))];
@@ -1127,7 +1154,7 @@ async function campaignSplit(
     const loaded = await withLookups(
       tx,
       query.brandId,
-      new Map<string, FieldRules>(all.map((f) => [f.key, f] as const)),
+      new Map<string, FieldRules>([...all.map((f) => [f.key, f] as const), ...conditions]),
       custom,
     );
     fields = loaded.fields;
@@ -1135,6 +1162,7 @@ async function campaignSplit(
     const enabled = new Set([
       ...all.filter((f) => f.enabled).map((f) => f.key),
       ...lookups.map((l) => l.key),
+      ...conditions.map(([key]) => key),
     ]);
     for (const key of custom) {
       if (!enabled.has(key)) {
