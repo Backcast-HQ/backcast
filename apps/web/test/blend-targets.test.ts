@@ -9,6 +9,7 @@ import {
   connect,
   connections,
   listBlendOffers,
+  listTargetChanges,
   memberships,
   users,
   workspaces,
@@ -42,7 +43,8 @@ describe.runIf(adminUrl)("targets pointed at an accepted blend", () => {
       const offer = (await listBlendOffers(tx, brandId, "open")).find((o) => o.blend.key === key);
       if (!offer) throw new Error(`no open offer of ${key}`);
       await acceptBlendOffer(tx, offer.id, user, checkBlend);
-      return pointTargetsAtAcceptedBlend(tx, brandId, { ...offer, key: offer.blend.key }, TODAY);
+      const blend = { ...offer, key: offer.blend.key };
+      return pointTargetsAtAcceptedBlend(tx, brandId, blend, TODAY, user);
     });
   const keys = (ws: string, brandId: string) =>
     inWs(ws, async (tx) =>
@@ -183,6 +185,16 @@ describe.runIf(adminUrl)("targets pointed at an accepted blend", () => {
     // Reading only Winter's efforts, and Winter's quarter that already reads the blend: unchanged.
     expect(after[ids.efforts ?? ""]).toEqual(["spend", null]);
     expect(after[ids.winterSpend ?? ""]).toEqual(["spend", null]);
+    // Each move is in the target's change log, as the member who accepted (ADR 0042).
+    const log = await inWs(A, (tx) => listTargetChanges(tx, brand));
+    expect(log.get(ids.spend ?? "")).toEqual([
+      expect.objectContaining({
+        detail: { action: "blend", from: "spend", to: "blend.total_ad_spend" },
+        changedBy: "owner@example.com",
+        byBackcast: false,
+      }),
+    ]);
+    expect(log.has(ids.efforts ?? "")).toBe(false);
   });
 
   it("moves whole-store ROAS on net sales to MER, never attributed or gross ROAS", async () => {
@@ -203,6 +215,7 @@ describe.runIf(adminUrl)("targets pointed at an accepted blend", () => {
           brandB,
           { templateKey: "total-ad-spend", key: "total_ad_spend" },
           TODAY,
+          user,
         ),
       ),
     ).toEqual([]);

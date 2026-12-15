@@ -625,3 +625,14 @@ Step 8 (MCP and the assistant) settled these:
     migration: older flags have none and read as untraced). The chat says how many of each kind
     under the answer, and a screen reader hears "(combines sources)" or "(a blend, not named as
     one)" after the number, instead of "(not checked)".
+
+Step 9 (the migration job and the switch) settled these:
+
+42. **What records a change as Backcast's.** Migration 0084: a report's history entry can be
+    Backcast's (`report_versions.by_backcast`, with no member); targets gain a change log
+    (`target_changes`), each entry a member's or Backcast's, which closes item 32's gap, as
+    accepting a blend now logs each target it moves as the accepting member's; a migration offer
+    keeps the old metric it stands in for (`replaces`, the metric and its revenue scope) and that
+    metric's value as Backcast used to add it up (`previous`); and `source_migrations` records each
+    brand the job has finished. The job lists workspaces as the system, then works in each one as
+    the app role under RLS, so 0079's grant of `blend_offers` to the system role goes unused.

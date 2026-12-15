@@ -11,7 +11,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0079_blends/up.sql (ADR 0042). The drift test fails if the two disagree.
+// Mirrors migrations/0079_blends/up.sql and 0084_source_migration (ADR 0042). The drift test fails
+// if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -109,6 +110,10 @@ export const blendOffers = pgTable(
     decidedBy: uuid("decided_by"),
     decidedAt: instant("decided_at"),
     blendId: uuid("blend_id"),
+    /** An OfferReplaces from @backcast/core: the old metric a migration offer stands in for. */
+    replaces: jsonb("replaces").$type<unknown>(),
+    /** An OfferPrevious from @backcast/core: that old metric's value when the offer was made. */
+    previous: jsonb("previous").$type<unknown>(),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),

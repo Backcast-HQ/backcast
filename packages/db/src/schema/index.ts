@@ -9,7 +9,15 @@ import {
   syncState,
 } from "./connections.ts";
 import { connectionAlertEmails, connectionAlerts } from "./connection-alerts.ts";
-import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
+import {
+  effortLinks,
+  efforts,
+  engagements,
+  targetChanges,
+  targetVersions,
+  targets,
+} from "./goals.ts";
+import { sourceMigrations } from "./source-migrations.ts";
 import { customDimensions } from "./fields.ts";
 import { blendChanges, blendOffers, blends } from "./blends.ts";
 import { invitations } from "./invitations.ts";
@@ -89,6 +97,7 @@ export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
 export * from "./blends.ts";
+export * from "./source-migrations.ts";
 export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
@@ -191,6 +200,7 @@ export const allTables = {
   effortLinks,
   targets,
   targetVersions,
+  targetChanges,
   queryLogs,
   syncRuns,
   rateLimits,
@@ -206,6 +216,7 @@ export const allTables = {
   blends,
   blendChanges,
   blendOffers,
+  sourceMigrations,
   connectionAlerts,
   connectionAlertEmails,
   reports,
