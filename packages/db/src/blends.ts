@@ -17,7 +17,9 @@ import {
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { readersOfMetric } from "./custom-metrics.ts";
 import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import { customMetrics } from "./schema/custom-metrics.ts";
 import { efforts, engagements, targets } from "./schema/goals.ts";
 import { reports, reportVersions } from "./schema/reports.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -207,6 +209,20 @@ export async function createBlend(
   check: BlendCheck,
 ): Promise<string> {
   const blend = validInput(input.blend, check, input.brandId === null);
+  // A custom metric's key and a blend's are one namespace (ADR 0044): the builder turns one into
+  // the other when a second source joins.
+  const [metric] = await tx
+    .select({ id: customMetrics.id })
+    .from(customMetrics)
+    .where(
+      and(
+        input.brandId === null
+          ? isNull(customMetrics.brandId)
+          : eq(customMetrics.brandId, input.brandId),
+        eq(customMetrics.key, blend.key),
+      ),
+    );
+  if (metric) throw new BlendError(`There's already a custom metric called ${blend.key}`);
   const id = randomUUID();
   const rows = await tx
     .insert(blends)
@@ -383,6 +399,20 @@ export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
         `${blend.label} can't be deleted: ${readersText(readers, owners)} ${one ? "reads" : "read"} it. Archive it instead.`,
       );
     }
+  }
+  // A custom metric that reads it (ADR 0044) keeps it too.
+  const { customMetrics: metrics } = await readersOfMetric(
+    tx,
+    blend.brandId,
+    `blend.${blend.key}`,
+    blend.id,
+  );
+  if (metrics.length > 0) {
+    const one = metrics.length === 1;
+    const names = metrics.map((m) => `“${m.label}”`).join(", ");
+    throw new BlendError(
+      `${blend.label} can't be deleted: ${one ? "the custom metric" : "the custom metrics"} ${names} ${one ? "reads" : "read"} it. Archive it instead.`,
+    );
   }
   const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
   return rows.length > 0;
