@@ -71,7 +71,8 @@ test("a filtered metric counts only the rows its conditions keep, and shows like
 
   const card = page.getByRole("region", { name: label, exact: true });
   await expect(card.getByText(`metric.${key}@google-ads`)).toBeVisible();
-  await expect(card.getByText("Google Ads", { exact: true })).toBeVisible();
+  // The badge naming its one source.
+  await expect(card.getByText("Reads Google Ads", { exact: true })).toBeVisible();
   await expect(
     card.getByText("Made of: Spend · Google Ads where Campaign name contains “brand”"),
   ).toBeVisible();
