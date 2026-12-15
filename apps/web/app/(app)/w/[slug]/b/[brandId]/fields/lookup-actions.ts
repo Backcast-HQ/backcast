@@ -17,17 +17,22 @@ import {
   deleteLookup,
   getBrand,
   getLookup,
+  listLookupEntries,
   LookupError,
   setLookupArchived,
   updateLookup,
   type ScopedTx,
 } from "@backcast/db";
+import { metricDefinition, unnamedValues } from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { lookupSources } from "../../../../../../../lib/lookups-data.ts";
+import { appNow } from "../../../../../../../lib/clock.ts";
+import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
+import { UNNAMED_DAYS, type UnnamedView } from "../../../../../../../lib/lookups.ts";
 
 export interface LookupActionResult {
   error?: string;
@@ -172,4 +177,46 @@ export const removeLookup = workspaceAction(
       return (await deleteLookup(tx, lookupId)) ? null : GONE;
     });
   },
+);
+
+/**
+ * A lookup's values without a name over the last 90 complete days (ADR 0043, Decision 7), ranked
+ * by its dimension's ranking input on its own source. It only reads, so anyone in the workspace,
+ * and an operate-as session, may run it. Null when there's nothing to rank them by.
+ */
+export const unnamedLookupValues = workspaceAction(
+  // A refused call lists nothing.
+  (): UnnamedView | null => null,
+  async function unnamedLookupValues(
+    slug: string,
+    brandId: string,
+    lookupId: string,
+  ): Promise<UnnamedView | null> {
+    if (!lookupTablesEnabled() || typeof brandId !== "string" || !UUID.test(brandId)) return null;
+    const ctx = await requireWorkspace(slug);
+    return inWorkspace(ctx, async (tx) => {
+      const brand = await getBrand(tx, brandId);
+      const lookup = brand ? await ownLookup(tx, brandId, lookupId) : null;
+      if (!brand || !lookup) return null;
+      const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
+      const from = addDays(to, -(UNNAMED_DAYS - 1));
+      const entries = await listLookupEntries(tx, lookup.id);
+      const found = await unnamedValues(
+        tx,
+        brandId,
+        { source: lookup.source, dimension: lookup.dimension, entries },
+        from,
+        to,
+        appNow(),
+      );
+      if (!found) return null;
+      const metric = metricDefinition(found.metric);
+      return {
+        ...found,
+        metricLabel: metric?.label ?? found.metric,
+        unit: metric?.unit ?? "count",
+      };
+    });
+  },
+  { operateAs: "read" },
 );

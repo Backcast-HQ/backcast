@@ -213,6 +213,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           taken={views.map((f) => f.key)}
           editable={editable}
           target={target}
+          currency={totals.currency}
+          locale={locale}
         />
       ) : null}
       {blends ? (

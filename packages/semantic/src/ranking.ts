@@ -11,6 +11,8 @@
 import type { ScopedTx } from "@backcast/db";
 import { and, eq } from "drizzle-orm";
 import { connections } from "@backcast/db";
+import { matchKey, type LookupEntry } from "@backcast/core";
+import Decimal from "decimal.js";
 import { COLUMN_DIMENSIONS, catalogInputs } from "./bindings.ts";
 import { getMetric } from "./catalog.ts";
 import { queryMetrics } from "./query.ts";
@@ -25,6 +27,7 @@ const FAMILY: readonly [RegExp, readonly string[]][] = [
   [/^(ad\.|campaign_)/, ["spend", "impressions"]],
   [/^(product|order|customer)\./, ["revenue", "orders"]],
   [/^search\./, ["search_clicks", "search_impressions"]],
+  [/^email\./, ["email_recipients", "email_clicks"]],
   [/^social\./, ["social_video_views", "social_impressions"]],
 ];
 
@@ -144,4 +147,101 @@ export async function rankedValues(
     if (rows.length > 0) out.push({ platform, metric, rows });
   }
   return out;
+}
+
+/** The most values without a name the list holds (ADR 0043, Decision 7). */
+export const MAX_UNNAMED_LISTED = 100;
+
+export interface UnnamedValues {
+  /** The ranking input, a catalog metric key. */
+  metric: string;
+  /** Its total over the days, every value of the lookup's source included, "(not set)" too. */
+  total: string;
+  /** Its total over the values with no entry. */
+  unnamedTotal: string;
+  /** How many values have no entry, listed or not. */
+  unnamedCount: number;
+  /** The values with no entry, biggest first, each with its total and the days it was seen. */
+  values: { value: string; total: string; days: number }[];
+}
+
+/**
+ * A lookup's values without a name (ADR 0043, Decision 7): its source's values of its dimension
+ * over `from`..`to`, ranked by the dimension's ranking input on that source, with the matched
+ * keys dropped (ignoring case and surrounding spaces, as matching does), and the days each was
+ * seen. Read through the query on the source's own connections, so RLS, complete periods and FX
+ * hold and nothing is added across sources. Null when the source has no ranking input for the
+ * dimension or no connection in reports.
+ */
+export async function unnamedValues(
+  tx: ScopedTx,
+  brandId: string,
+  lookup: { source: string; dimension: string; entries: readonly LookupEntry[] },
+  from: string,
+  to: string,
+  now?: Date,
+): Promise<UnnamedValues | null> {
+  const accounts = await tx
+    .select({ id: connections.id, provider: connections.provider })
+    .from(connections)
+    .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)));
+  const own = accounts.filter(
+    (a) =>
+      a.provider === lookup.source ||
+      lookup.source.toLowerCase() === `connection:${a.id.toLowerCase()}`,
+  );
+  const provider = own[0]?.provider;
+  if (!provider) return null;
+  const metric = rankingInput(lookup.dimension, provider);
+  if (!metric || !getMetric(metric)) return null;
+  const base = {
+    brandId,
+    metrics: [metric],
+    from,
+    to,
+    groupBy: lookup.dimension,
+    connectionIds: own.map((a) => a.id),
+    ...(now ? { now } : {}),
+  };
+  const totals = await queryMetrics(tx, { ...base, granularity: "total" });
+  const named = new Set(lookup.entries.map((e) => matchKey(e.key)));
+  let total = new Decimal(0);
+  let unnamedTotal = new Decimal(0);
+  const unnamed: { value: string; total: Decimal }[] = [];
+  for (const row of totals.rows) {
+    const value = row.dimensions?.[lookup.dimension] ?? null;
+    const amount = new Decimal(row.values[metric] ?? 0);
+    total = total.plus(amount);
+    if (value === null || named.has(matchKey(value)) || amount.isZero()) continue;
+    unnamedTotal = unnamedTotal.plus(amount);
+    unnamed.push({ value, total: amount });
+  }
+  unnamed.sort((a, b) => b.total.comparedTo(a.total) || (a.value < b.value ? -1 : 1));
+  const listed = unnamed.slice(0, MAX_UNNAMED_LISTED);
+  // The days each listed value was seen: a day it had any of the input.
+  const days = new Map<string, number>();
+  if (listed.length > 0) {
+    const byDay = await queryMetrics(tx, {
+      ...base,
+      granularity: "day",
+      filter: [{ dimension: lookup.dimension, values: listed.map((v) => v.value) }],
+    });
+    for (const row of byDay.rows) {
+      const value = row.dimensions?.[lookup.dimension];
+      const amount = row.values[metric];
+      if (!value || amount === null || amount === undefined || Number(amount) === 0) continue;
+      days.set(value, (days.get(value) ?? 0) + 1);
+    }
+  }
+  return {
+    metric,
+    total: total.toString(),
+    unnamedTotal: unnamedTotal.toString(),
+    unnamedCount: unnamed.length,
+    values: listed.map((v) => ({
+      value: v.value,
+      total: v.total.toString(),
+      days: days.get(v.value) ?? 0,
+    })),
+  };
 }

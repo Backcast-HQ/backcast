@@ -13,8 +13,12 @@ export function LookupsSection({
   taken,
   editable,
   target,
+  currency,
+  locale,
 }: {
   data: LookupsData;
+  currency: string;
+  locale: string | undefined;
   /** Keys the brand's fields already have, which a lookup can't take. */
   taken: readonly string[];
   editable: boolean;
@@ -29,6 +33,8 @@ export function LookupsSection({
       lookup={lookup}
       editable={editable}
       target={target}
+      currency={currency}
+      locale={locale}
     />
   );
   return (
