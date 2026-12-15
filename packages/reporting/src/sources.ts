@@ -21,7 +21,7 @@ export interface StarterSources {
 const MAX_ID = 40;
 
 /** The most metrics a module of its kind and settings takes, as the definition allows. */
-function maxMetrics(m: DataModule): number {
+export function maxMetrics(m: DataModule): number {
   switch (m.type) {
     case "kpis":
       return 8;
@@ -54,7 +54,7 @@ const suffixed = (id: string, suffix: string) =>
  * The module over other metrics: every setting keyed by a metric follows it to its new keys, and
  * one that no longer fits (a sort by a metric it doesn't show, a combo's lines) is dropped.
  */
-function withMetrics(
+export function withMetrics(
   module: DataModule,
   metrics: string[],
   from: ReadonlyMap<string, string>,
@@ -102,9 +102,14 @@ function withMetrics(
  * - otherwise (key numbers, tables by campaign) the metrics with one key stay in the module, and
  *   those with a key per source move to a module per source, named for it: per-source tiles, and
  *   a campaigns table per source, so a totals row never adds two sources.
- * A module left with no metric is dropped.
+ * A module left with no metric is dropped. `together` keeps every key in the module, as over time:
+ * the move to sources (ADR 0042) shows a saved module's sources side by side where they were.
  */
-function sourceModule(module: DataModule, sources: StarterSources): DataModule[] {
+export function sourceModule(
+  module: DataModule,
+  sources: StarterSources,
+  opts: { together?: boolean } = {},
+): DataModule[] {
   const from = new Map<string, string>();
   const split: string[][] = module.metrics.map((metric) => {
     const keys = [...sources.keys(metric)];
@@ -121,6 +126,7 @@ function sourceModule(module: DataModule, sources: StarterSources): DataModule[]
         ? module.rows.breakdown
         : undefined;
   const together =
+    opts.together === true ||
     (module.type === "chart" && (!module.breakdown || module.breakdown === "platform")) ||
     breakdown === "platform";
   if (together || split.every((keys) => keys.length <= 1)) {

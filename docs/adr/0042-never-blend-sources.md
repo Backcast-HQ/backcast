@@ -636,3 +636,39 @@ Step 9 (the migration job and the switch) settled these:
     metric's value as Backcast used to add it up (`previous`); and `source_migrations` records each
     brand the job has finished. The job lists workspaces as the system, then works in each one as
     the app role under RLS, so 0079's grant of `blend_offers` to the system role goes unused.
+43. **When and where the job runs.** "When the feature turns on" is read as each start of the web
+    app with the flag on (`instrumentation.ts`), in the background: the worker can't build the
+    starters a Dashboard is reset to, which live in the web app. One transaction per brand, under
+    a transaction-level advisory lock, so web processes starting together move a brand once; a
+    brand that fails is logged and tried again on the next start. Archived brands wait until
+    they're back and the app starts again. Running it again changes nothing: a moved report has no
+    bare key left.
+44. **In place, side by side.** A saved module's bare key becomes its keys where it was, never a
+    module per source as a starter's does (item 23): one source in place, several side by side in
+    the same module (`sourceModule` with `together`), as many modules as they take when they don't
+    fit (a scorecard of spend on two platforms becomes two). The module's revenue scope goes, the
+    key read under it; a metric no source of the brand's answers is taken out, and a module left
+    with nothing goes. A cross-source rate (whole-store ROAS, cost per order, cost per lead, cost
+    per new customer) shows its blend's parts in its place, less any the module already reads.
+45. **The notice is in the definition.** Each module notes the blend offered for each metric it
+    replaced (`offered_blends`: the blend, the old metric, the parts shown for it and the module it
+    was in). Accepting an offer (on the Fields page or the Overview) puts the blend where the first
+    of those parts was, once per original module, and drops parts no other open offer or metric of
+    the module still shows; declining drops the note and keeps the parts. Both rewrite every report
+    of the brand that names it, as the deciding member: the published version at once (readers see
+    the parts until the team decides, then the blend), the draft apart from it, so no one's
+    unpublished work is published by it.
+46. **What's offered.** A template's blend where one stands for the metric (spend, whole-store
+    ROAS, cost per order); otherwise a blend built from the same parts, keyed by the metric
+    (`cost_per_lead`, `clicks`, `revenue_attributed` for attributed revenue, `custom_<key>` for a
+    sheet's column), labeled by the catalog ("Revenue, platforms' own" for attributed revenue).
+    None is offered where a blend couldn't give the old number: a paired rate (ADR 0023), a
+    measure that doesn't add up (reach, users), or one `checkBlend` refuses. Then the parts stay
+    side by side with no notice. A brand's own blend of the same key stands in when its definition
+    is the same, and is left alone when it isn't; an already accepted ready-made blend stands for
+    its total (item 24); a declined offer stays declined (`offerBlend`). The old value beside an
+    offer is the bare key's value over the last 30 complete days (the Fields page's), read when
+    the job ran, so it stays as it was then.
+47. **The Dashboard.** One nobody edited (item 25's test) is reset to the starter for the brand's
+    sources and blends, as Backcast, rather than waiting for the Overview's next visit, so a share
+    link of it moves too.

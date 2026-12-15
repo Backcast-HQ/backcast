@@ -25,6 +25,7 @@ import { checkBlend } from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
 import { pointTargetsAtAcceptedBlend } from "../../../../../../../lib/blend-targets.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
+import { settleOfferedBlend } from "../../../../../../../lib/source-migration.ts";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -237,6 +238,8 @@ export const acceptOffer = workspaceAction(
       const today = appNow().toISOString().slice(0, 10);
       const blend = { ...offer, key: offer.blend.key };
       await pointTargetsAtAcceptedBlend(tx, brandId, blend, today, who.userId);
+      // Reports the move to sources offered it in read it where the old metric was.
+      await settleOfferedBlend(tx, brandId, blend.key, "accepted", who.userId);
       return null;
     });
   },
@@ -255,8 +258,12 @@ export const declineOffer = workspaceAction(
     offerId: string,
   ): Promise<BlendActionResult> {
     return changeBlends(slug, brandId, async (tx, who) => {
-      if (!(await ownOpenOffer(tx, brandId, offerId))) return OFFER_GONE;
-      return (await declineBlendOffer(tx, offerId, who.userId)) ? null : OFFER_GONE;
+      const offer = await ownOpenOffer(tx, brandId, offerId);
+      if (!offer) return OFFER_GONE;
+      if (!(await declineBlendOffer(tx, offerId, who.userId))) return OFFER_GONE;
+      // Reports the move to sources offered it in keep the parts, without the notice.
+      await settleOfferedBlend(tx, brandId, offer.blend.key, "declined", who.userId);
+      return null;
     });
   },
   { operateAs: "write" },

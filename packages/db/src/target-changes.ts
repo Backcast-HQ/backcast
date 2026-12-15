@@ -92,6 +92,20 @@ export async function sourceMigrationOf(
   return row ?? null;
 }
 
+/** The first key of the brand migration's transaction lock: "tipp" in hex, then 4. */
+const SOURCE_MIGRATION_LOCK = 0x7469_7004;
+
+/**
+ * Takes the brand's migration lock for the rest of the transaction, without waiting: false when
+ * another process is migrating the brand now, so two web processes starting at once never both do.
+ */
+export async function tryLockSourceMigration(tx: ScopedTx, brandId: string): Promise<boolean> {
+  const { rows } = await tx.execute<{ locked: boolean }>(
+    sql`select pg_try_advisory_xact_lock(${SOURCE_MIGRATION_LOCK}, hashtext(${brandId})) as locked`,
+  );
+  return rows[0]?.locked === true;
+}
+
 /**
  * Records that the move to sources finished for the brand. False, and nothing written, when it
  * already had: a second run in the same transaction as the first's changes changes nothing.
