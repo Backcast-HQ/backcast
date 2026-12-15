@@ -893,6 +893,11 @@ from the address. Screens: `docs/screenshots/assistant-*`.
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
   screen readers), with a line under the answer saying how many; out-of-date data says so too.
+  With metrics by source on (ADR 0042), a flag can carry a reason (`ChatFlag.reason`): a number
+  that combines sources reads " (combines sources)", and a team's blend not stated as one " (a
+  blend, not named as one)" (`flagWords`), and the line says how many of each (`checkSummary`).
+  `e2e/assistant-sources.spec.ts` puts in a blend per project (keyed `e2eassist_<project>_…`) for
+  the stand-in model `e2e-blend` to state as plain ad spend: `docs/screenshots/assistant-blend-*`.
 - **N tool calls** is a `<details>`: each tool in words, then its name and input in code. Never
   the results.
 - The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set

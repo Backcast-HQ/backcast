@@ -599,3 +599,29 @@ Step 8 (MCP and the assistant) settled these:
     gain what sources mean: name the source of every number, never add sources together, and call
     a blend the team's, by its label, with its parts and their sources. The assistant's read tools
     take the same descriptions.
+38. **The assistant's rules on sources.** While the flag is on, the system prompt gains a Sources
+    section: ask for sourced or blend keys, never a bare one; name the source of every number;
+    never add numbers from different sources, or divide one source's metric by another's, with
+    `compute` or otherwise, and give them side by side instead; state a blend's number as the
+    team's blend, by its label, with each part's source and value; explain `source_required` from
+    its message. `PROMPT_VERSION` is `2026-12-3`; with the flag off the prompt is as before.
+39. **The number check re-runs a blend as it was asked.** The checker re-runs each `query_metrics`
+    call with the same input, so a blend's re-run reads the blend and its parts again, with
+    `parts` and `meta.blends` in the fresh result. A blend edited mid-answer changes the result,
+    so the answer is marked out of date, as for any restated data.
+40. **The check enforces the rule, not only the prompt.** Each value in the results is tagged with
+    what it reads: a row's value or part under a sourced or blend key, a target's values by its
+    `metric`, a blend part's `value` by its `key`; a blend reads its parts. Two flags join the
+    untraced one, each with a `reason`: `adds_sources`, for a number that traces only to a
+    `compute` result made by adding values with no source in common, or by dividing different
+    metrics of different sources (and anything computed from such a result); and `blend_unnamed`,
+    for a number that traces only to a blend's own value (or a computation over one blend's
+    values), in an answer that doesn't contain the word "blend", the blend's label and every part's
+    source, by the name `meta.sources` gives it or its key. Comparing one metric across sources (a
+    ratio or difference of Meta's and Google's spend) isn't flagged, nor is a value that could also
+    be an untagged number. The test is over the whole answer, not the sentence a number is in, and
+    a blend named once covers all its numbers. As ADR 0024 says, flags are shown, not enforced.
+41. **Flags carry their reason.** The reason is saved in `ai_messages.checked` with the flag (no
+    migration: older flags have none and read as untraced). The chat says how many of each kind
+    under the answer, and a screen reader hears "(combines sources)" or "(a blend, not named as
+    one)" after the number, instead of "(not checked)".

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import {
   checkSummary,
   flagRuns,
+  flagWords,
   toolWords,
   type ChatEvent,
   type ChatMessage,
@@ -225,7 +226,7 @@ function Answer({ m }: { m: ChatMessage }) {
               className="rounded-sm bg-warning-bg px-0.5 text-warning-text underline decoration-warning decoration-dotted underline-offset-2"
             >
               {run.text}
-              <span className="sr-only"> (not checked)</span>
+              <span className="sr-only"> {flagWords(run.reason)}</span>
             </mark>
           ) : (
             <span key={i}>{run.text}</span>
