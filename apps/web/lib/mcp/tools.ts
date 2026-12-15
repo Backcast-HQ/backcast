@@ -9,6 +9,7 @@
 // blend target's parts. Backcast never adds sources together on its own, and these say so.
 import {
   BLEND_KEY_PREFIX,
+  customMetricsEnabled,
   isBlendKey,
   lookupTablesEnabled,
   sourcedMetricsEnabled,
@@ -37,6 +38,7 @@ import type {
 import {
   getBrand,
   listBlends,
+  listCustomMetrics,
   listBrandConnections,
   listBrandFields,
   listBrandLookups,
@@ -227,6 +229,20 @@ export async function listMetricsTool(
       custom_metrics: custom,
       sources: await brandSources(tx, brand.id),
       blends: blends.map((b) => toolBlend(b, names)),
+      // The team's custom metrics (ADR 0044), with their flag: archived ones still answer, but
+      // aren't offered, as the pickers list them.
+      ...(customMetricsEnabled()
+        ? {
+            team_metrics: (await listCustomMetrics(tx, brand.id)).map((m) => ({
+              key: m.queryKey,
+              label: m.label,
+              unit: m.unit,
+              direction: m.direction,
+              source: m.source,
+              definition: m.definition,
+            })),
+          }
+        : {}),
     };
   });
 }

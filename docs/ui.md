@@ -480,7 +480,11 @@ builder (`editBlendSteps`). An edit that would change a metric into a blend or b
 `warning` saying to make a new one. Steps the builder can't take apart (`draftSteps` null) show in
 words, with only the name, unit and direction editable. `e2e/custom-metrics.spec.ts` builds a
 filtered metric and a two-source blend per project, keyed `e2emetrics_<project>_…`:
-`docs/screenshots/custom-metrics-{builder,card,blend}-*`.
+`docs/screenshots/custom-metrics-{builder,card,blend}-*`. In reports, the picker lists them under
+**Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
+each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
+`e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:
+`docs/screenshots/custom-metrics-report-*`.
 
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
 sourced keys (`spend@meta-ads`) and blend keys (`blend.<key>`), all of them or none, as one query

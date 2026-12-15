@@ -8,6 +8,7 @@ import {
   connect,
   connections,
   createBlend,
+  createCustomMetric,
   memberships,
   users,
   workspaces,
@@ -15,13 +16,13 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { readDefinition, starterControls } from "@backcast/reporting";
-import { checkBlend } from "@backcast/semantic";
+import { checkDefinition, readDefinition, starterControls } from "@backcast/reporting";
+import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { BARE_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
+import { BARE_GROUP, CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
 import { runReportTab } from "../lib/report-run.ts";
-import { metricInfo, metricNames } from "../lib/report-view.ts";
+import { canShare, fileLabel, metricInfo, metricNames } from "../lib/report-view.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -37,6 +38,7 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
   const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
   const flag = process.env.BACKCAST_SOURCED_METRICS;
+  const customFlag = process.env.BACKCAST_CUSTOM_METRICS;
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_report_metrics");
@@ -115,6 +117,8 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   afterEach(() => {
     if (flag === undefined) delete process.env.BACKCAST_SOURCED_METRICS;
     else process.env.BACKCAST_SOURCED_METRICS = flag;
+    if (customFlag === undefined) delete process.env.BACKCAST_CUSTOM_METRICS;
+    else process.env.BACKCAST_CUSTOM_METRICS = customFlag;
   });
 
   afterAll(async () => {
@@ -209,5 +213,115 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     const [other] = (await inB(run(brandB))).modules;
     if (other?.kind !== "ready") throw new Error("not run");
     expect(other.answers.main).toMatchObject({ ok: false });
+  });
+
+  it("offers and answers a team's custom metrics (ADR 0044), with their flag, each workspace its own", async () => {
+    process.env.BACKCAST_SOURCED_METRICS = "on";
+    for (const [ws, brand, user, factor] of [
+      [A, brandA, userA, 2],
+      [B, brandB, userB, 3],
+    ] as const) {
+      await conn.tenant.withWorkspace(ws, (tx) =>
+        createCustomMetric(
+          tx,
+          {
+            workspaceId: ws,
+            brandId: brand,
+            userId: user,
+            metric: {
+              key: "meta_spend_scaled",
+              label: "Meta spend scaled",
+              unit: "currency",
+              direction: "neutral",
+              definition: {
+                kind: "calculated",
+                op: "multiply",
+                left: { kind: "metric", key: "spend@meta-ads" },
+                right: { kind: "number", value: factor },
+              },
+            },
+          },
+          checkCustomMetric,
+        ),
+      );
+    }
+    const key = "metric.meta_spend_scaled@meta-ads";
+    // Off, the pickers don't offer them.
+    delete process.env.BACKCAST_CUSTOM_METRICS;
+    expect((await inA((tx) => reportMetricOptions(tx, brandA))).map((o) => o.key)).not.toContain(
+      key,
+    );
+    process.env.BACKCAST_CUSTOM_METRICS = "on";
+    const options = await inA((tx) => reportMetricOptions(tx, brandA));
+    expect(options.filter((o) => o.group === CUSTOM_METRICS_GROUP)).toEqual([
+      {
+        key,
+        label: "Meta spend scaled · Meta Ads",
+        custom: false,
+        unit: "currency",
+        group: CUSTOM_METRICS_GROUP,
+      },
+    ]);
+    // Custom metrics sit after the sources and before the blends.
+    expect([...new Set(options.map((o) => o.group))]).toEqual([
+      "Google Ads",
+      "Meta Ads",
+      CUSTOM_METRICS_GROUP,
+      "Blends",
+      BARE_GROUP,
+    ]);
+
+    const read = readDefinition({
+      version: 1,
+      controls: starterControls(),
+      tabs: [
+        {
+          id: "paid",
+          name: "Paid",
+          modules: [{ id: "numbers", type: "kpis", metrics: [key, "spend@meta-ads"] }],
+        },
+      ],
+    });
+    if (!read.ok) throw new Error(read.problems.join(" "));
+    // A module never mixes a custom metric with a bare key: one query reads them all.
+    expect(
+      checkDefinition({
+        version: 1,
+        controls: starterControls(),
+        tabs: [
+          { id: "t", name: "T", modules: [{ id: "n", type: "kpis", metrics: [key, "spend"] }] },
+        ],
+      }).ok,
+    ).toBe(false);
+    const run = (brandId: string) => (tx: ScopedTx) =>
+      runReportTab(tx, {
+        brandId,
+        definition: read.definition,
+        tabId: undefined,
+        values: {},
+        today: "2026-04-10",
+        now,
+        reader: "shared",
+      });
+    for (const [inWs, brand, value] of [
+      [inA, brandA, "80.5"],
+      [inB, brandB, "2997"],
+    ] as const) {
+      const [module] = (await inWs(run(brand))).modules;
+      if (module?.kind !== "ready" || !module.answers.main?.ok) throw new Error("no answer");
+      const answer = module.answers.main.response;
+      expect(answer.rows[0]?.values[key]).toBe(value);
+      const info = metricInfo(key, undefined, metricNames([answer]));
+      expect(info).toMatchObject({
+        label: "Meta spend scaled · Meta Ads",
+        name: "Meta spend scaled",
+        source: "Meta Ads",
+        unit: "currency",
+        direction: "neutral",
+      });
+      expect(fileLabel(info)).toBe("Meta spend scaled (Meta Ads)");
+    }
+    // A custom metric may be a rate, so it's never drawn as shares.
+    expect(canShare(key)).toBe(false);
   });
 });

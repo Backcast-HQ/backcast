@@ -11,6 +11,7 @@ import {
   connect,
   connections,
   createBlend,
+  createCustomMetric,
   memberships,
   setBlendArchived,
   users,
@@ -20,9 +21,9 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { createEngagement, createTarget } from "@backcast/goals";
-import { checkBlend } from "@backcast/semantic";
+import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { listMetricsTool, targetPacingTool, type ToolReader } from "../lib/mcp/tools.ts";
 
 const A = randomUUID();
@@ -261,6 +262,56 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       // Workspace A's brand, read from workspace B: row level security finds no brand.
       const other = await listMetricsTool(deps(true), reader(B), { brand_id: brand });
       expect(other).toMatchObject({ ok: false, error: { error: { code: "not_found" } } });
+    });
+
+    it("lists the brand's custom metrics with their flag (ADR 0044), each workspace its own", async () => {
+      const definition = {
+        kind: "calculated" as const,
+        op: "multiply" as const,
+        left: { kind: "metric" as const, key: "spend@meta-ads" },
+        right: { kind: "number" as const, value: 2 },
+      };
+      await inWs(A, (tx) =>
+        createCustomMetric(
+          tx,
+          {
+            workspaceId: A,
+            brandId: brand,
+            userId: user,
+            metric: {
+              key: "meta_doubled",
+              label: "Meta doubled",
+              unit: "currency",
+              direction: "neutral",
+              definition,
+            },
+          },
+          checkCustomMetric,
+        ),
+      );
+      const before = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      if (!before.ok) throw new Error(before.error.error.message);
+      expect(before.result.team_metrics).toBeUndefined();
+      vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
+      try {
+        const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+        if (!out.ok) throw new Error(out.error.error.message);
+        expect(ListMetricsOutput.parse(out.result).team_metrics).toEqual([
+          {
+            key: "metric.meta_doubled@meta-ads",
+            label: "Meta doubled",
+            unit: "currency",
+            direction: "neutral",
+            source: "meta-ads",
+            definition,
+          },
+        ]);
+        const own = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+        if (!own.ok) throw new Error(own.error.error.message);
+        expect(own.result.team_metrics).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   });
 

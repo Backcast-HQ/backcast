@@ -8,7 +8,7 @@ import { FieldKey } from "./fields.ts";
 import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
 import { BlendMetricKey, CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
-export { BlendMetricKey, MetricKey };
+export { BlendMetricKey, CustomMetricQueryKey, MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();

@@ -3,6 +3,7 @@
 // only be stored on a module that uses it. Nothing here touches a database.
 import {
   BlendMetricKey,
+  CustomMetricQueryKey,
   DimensionKey,
   MAX_FILTER_VALUE_LENGTH,
   MAX_QUERY_FILTERS,
@@ -101,12 +102,16 @@ export type ModuleFilter = z.infer<typeof ModuleFilter>;
 
 /**
  * A metric a module reads: a catalog or custom key, bare or with its one source
- * (`spend@meta-ads`), or a team's blend (`blend.total_ad_spend`, ADR 0042).
+ * (`spend@meta-ads`), a team's blend (`blend.total_ad_spend`, ADR 0042), or a team's custom metric
+ * (`metric.purchases@ga4`, ADR 0044).
  */
 export const ReportMetricKey = z
   .string()
   .refine(
-    (k) => MetricKey.safeParse(k).success || BlendMetricKey.safeParse(k).success,
+    (k) =>
+      MetricKey.safeParse(k).success ||
+      BlendMetricKey.safeParse(k).success ||
+      CustomMetricQueryKey.safeParse(k).success,
     "a metric key",
   );
 

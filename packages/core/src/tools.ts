@@ -7,7 +7,8 @@
 // there isn't a broken answer here.
 import { z } from "zod";
 import { BLEND_SIDES, BlendDefinition, BlendDirection } from "./blends.ts";
-import { BlendMetricKey } from "./metric-key.ts";
+import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
+import { BlendMetricKey, CustomMetricQueryKey, MetricSource } from "./metric-key.ts";
 import { CustomMetricSources, Day, QuerySource } from "./query.ts";
 
 const Id = z.guid();
@@ -115,6 +116,24 @@ export const ToolBlend = z.object({
 });
 export type ToolBlend = z.infer<typeof ToolBlend>;
 
+/**
+ * A custom metric (ADR 0044): a metric the team built from others by filtering and calculating,
+ * reading one source, read exactly as a connector's metric is.
+ */
+export const ToolCustomMetric = z.object({
+  key: CustomMetricQueryKey.meta({ description: "What query_metrics and targets ask for it by." }),
+  /** Data, written by a person. */
+  label: z.string(),
+  unit: CustomMetricUnit,
+  direction: BlendDirection,
+  source: MetricSource.meta({ description: "The one source it reads." }),
+  definition: MetricNode.meta({
+    description:
+      "Its steps: a filter of a metric by conditions on its source's dimensions, or one metric plus, minus, times or divided by another or a number. Every metric it reads is summed over the period first, so a ratio is a ratio of sums.",
+  }),
+});
+export type ToolCustomMetric = z.infer<typeof ToolCustomMetric>;
+
 export const ListMetricsOutput = z.object({
   metrics: z.array(ToolMetric),
   custom_metrics: z.array(CustomMetricSources).optional().meta({
@@ -128,6 +147,10 @@ export const ListMetricsOutput = z.object({
   blends: z.array(ToolBlend).optional().meta({
     description:
       "With brand_id, while metrics by source are on: the brand's blends, which the team built. Backcast never adds sources together on its own; a blend is the team's choice to, and always comes with its parts.",
+  }),
+  team_metrics: z.array(ToolCustomMetric).optional().meta({
+    description:
+      "With brand_id, while custom metrics are on: the brand's custom metrics (`metric.<key>@<source>`), each built by the team from other metrics and reading one source. Ask for them in query_metrics beside sourced keys and blends.",
   }),
 });
 export type ListMetricsOutput = z.infer<typeof ListMetricsOutput>;
