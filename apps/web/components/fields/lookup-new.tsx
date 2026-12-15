@@ -205,7 +205,8 @@ function NewForm({
             aria-describedby={shown.has("label") ? `${id}-label-error` : undefined}
             onChange={(e) => {
               setLabel(e.target.value);
-              if (!keyEdited) setKey(keyFromLabel(e.target.value));
+              // A copy keeps the key it was given from the source; a new lookup takes it from its name.
+              if (!keyEdited && !copyOf) setKey(keyFromLabel(e.target.value));
             }}
           />
         </Field>
