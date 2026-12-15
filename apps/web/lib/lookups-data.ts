@@ -1,0 +1,95 @@
+// The Fields page's lookups, read for one brand (ADR 0043, Decision 7): its own lookups with their
+// entries, change logs and the fields that read them, and the sources and dimensions a new lookup
+// can name values of (the brand's sources in reports, and the dimensions their bindings carry).
+import { customReads } from "@backcast/core";
+import {
+  listBrandConnections,
+  listBrandFields,
+  listEntriesOf,
+  listLookupChanges,
+  listLookups,
+  listMembers,
+  type ScopedTx,
+} from "@backcast/db";
+import { AD_PROVIDERS, brandDimensions } from "@backcast/semantic";
+import { providerName } from "./connections.ts";
+import { changeLines, type LookupSourceOption, type LookupView } from "./lookups.ts";
+import { dimensionLabel } from "./report-view.ts";
+
+export interface LookupsData {
+  lookups: LookupView[];
+  sources: LookupSourceOption[];
+}
+
+/** A source as the page names it: a provider by its connector's name. */
+export const sourceName = (source: string) => providerName(source);
+
+export async function loadLookups(
+  tx: ScopedTx,
+  brandId: string,
+  opts: { formatTime: (at: Date) => string },
+): Promise<LookupsData> {
+  const records = await listLookups(tx, brandId, { archived: true });
+  const entries = await listEntriesOf(
+    tx,
+    records.map((r) => r.id),
+  );
+  const fields = await listBrandFields(tx, brandId);
+  const names = new Map((await listMembers(tx)).map((m) => [m.userId, m.name ?? m.email]));
+  const person = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+  const lookups: LookupView[] = [];
+  for (const r of records) {
+    const changes = await listLookupChanges(tx, r.id);
+    lookups.push({
+      id: r.id,
+      key: r.key,
+      label: r.label,
+      source: r.source,
+      sourceName: sourceName(r.source),
+      dimension: r.dimension,
+      dimensionLabel: dimensionLabel(r.dimension),
+      fallback: r.fallback,
+      entries: entries.get(r.id) ?? [],
+      archived: r.archivedAt !== null,
+      madeBy: person(r.createdBy),
+      madeAt: r.createdAt.toISOString(),
+      madeAtText: opts.formatTime(r.createdAt),
+      changedBy: person(r.updatedBy),
+      changedAt: r.updatedAt.toISOString(),
+      changedAtText: opts.formatTime(r.updatedAt),
+      readers: fields.filter((f) => customReads(f).includes(r.key)).map((f) => f.label),
+      changes: changes.map((c) => ({
+        id: c.id,
+        at: c.changedAt.toISOString(),
+        atText: opts.formatTime(c.changedAt),
+        by: person(c.changedBy),
+        lines: changeLines(c.detail),
+      })),
+    });
+  }
+  return { lookups, sources: await lookupSources(tx, brandId) };
+}
+
+/**
+ * Each source the brand has in reports with the dimensions a lookup can name: the column
+ * dimensions its bindings carry, and an ad platform's campaign name. Never `platform`.
+ */
+export async function lookupSources(tx: ScopedTx, brandId: string): Promise<LookupSourceOption[]> {
+  const bySource = new Map<string, string[]>();
+  const add = (source: string, dimension: string) =>
+    bySource.set(source, [...(bySource.get(source) ?? []), dimension]);
+  const providers = new Set(
+    (await listBrandConnections(tx, brandId)).filter((c) => c.inReports).map((c) => c.provider),
+  );
+  for (const p of [...providers].sort()) if (AD_PROVIDERS.includes(p)) add(p, "campaign_name");
+  for (const { dimension, sources } of await brandDimensions(tx, brandId)) {
+    for (const s of sources) add(s, dimension);
+  }
+  return [...bySource]
+    .map(([source, dims]) => ({
+      source,
+      name: sourceName(source),
+      dimensions: dims.map((key) => ({ key, label: dimensionLabel(key) })),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

@@ -129,6 +129,52 @@ the last 30 complete days, a table for each source that has it, each source by i
 for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
 store's. Two sources are never added together.
 
+## Lookups (preview)
+
+On the same install, **Lookups** names the raw values of one source's dimension: Meta's campaign
+ids, Google Analytics event names, Shopify product ids. Reports and the API then show the names
+instead. A lookup is grouped and filtered by its key, like a field.
+
+### Make a lookup
+
+Owners and admins choose **New lookup**, then:
+
+1. Pick a **Source** and one of its **Dimensions**. Only the brand's sources in reports are
+   listed, each with the dimensions it reports.
+2. Give it a **Name**. The **Key** is suggested from the name and can't be changed later. A field
+   and a lookup can't share a key.
+3. Choose what **Values with no name** show as: **Keep the raw value** (the default, so a new value
+   shows up as it is and someone names it), **A fixed name** such as "Other forms", or **Not set**.
+
+A lookup names its own source's values only. Naming Google Analytics event names says nothing about
+Shopify, and a metric of another source grouped by the lookup has no value, with a note. To use the
+same names on two sources, make a lookup for each.
+
+### Add entries
+
+On the lookup's card, type values and names in the table, or open **Paste or import a list** and
+paste two columns from a spreadsheet (the value, then its name) or pick a CSV file. A header row is
+skipped. **Preview** shows what it would do before anything changes: rows added, renamed,
+unchanged and refused (a blank value or name, one too long, or a value listed twice). **Merge**
+adds and renames; **Replace** makes the list exactly what you pasted. **Put it in the list**, then
+**Save lookup**. Nothing reaches reports until you save, and the whole list is saved at once.
+
+Matching ignores case and spaces at either end, so `Frm_1 ` and `frm_1` are one value, and a value
+can be listed only once. A lookup holds up to 10,000 entries and a brand up to 50 lookups: they're
+for names a team manages by hand. A pasted list or file can be up to 2 MB.
+
+**Download CSV** gives the list as a file, so you can keep it in a spreadsheet and import it back.
+Anyone in the workspace can download it.
+
+### Change log, archive and delete
+
+Every save is in the card's **Change log**: who changed what, the entries added, renamed and
+removed. A lookup applies its names to every date, earlier ones included.
+
+**Archive** keeps a lookup answering reports but leaves it out of pickers, and **Restore** brings
+it back. **Delete lookup** removes it, its entries and its change log, and is offered only while no
+field reads it.
+
 ## Blends (preview)
 
 Blends are part of metrics by source, which is still a preview: they show only on an install

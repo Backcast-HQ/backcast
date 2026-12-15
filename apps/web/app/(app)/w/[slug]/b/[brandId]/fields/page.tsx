@@ -31,6 +31,8 @@ import {
 } from "@backcast/core";
 import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
 import { loadBlends } from "../../../../../../../lib/blends-data.ts";
+import { LookupsSection } from "../../../../../../../components/fields/lookups-section.tsx";
+import { loadLookups } from "../../../../../../../lib/lookups-data.ts";
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -76,6 +78,10 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const blends = withBlends
       ? await loadBlends(tx, brandId, { from, to }, { now: appNow(), formatTime: time.format })
       : null;
+    // Lookups (ADR 0043) only with lookup tables on.
+    const lookups = withDimensions
+      ? await loadLookups(tx, brandId, { formatTime: time.format })
+      : null;
     // Each dimension a field reads on its own (ADR 0043), for the fields' previews.
     const byKey = new Map(fields.map((f) => [f.key, f] as const));
     const read = new Set(
@@ -89,10 +95,34 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     const previews: Record<string, DimensionPreview[]> = {};
     const carried = withDimensions ? await brandDimensions(tx, brandId) : [];
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
-    return { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried };
+    return {
+      brand,
+      fields,
+      totals,
+      from,
+      to,
+      leads,
+      otherBrands,
+      blends,
+      lookups,
+      previews,
+      carried,
+    };
   });
   if (!found) notFound();
-  const { brand, fields, totals, from, to, leads, otherBrands, blends, previews, carried } = found;
+  const {
+    brand,
+    fields,
+    totals,
+    from,
+    to,
+    leads,
+    otherBrands,
+    blends,
+    lookups,
+    previews,
+    carried,
+  } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -177,6 +207,14 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           ))}
         </div>
       )}
+      {lookups ? (
+        <LookupsSection
+          data={lookups}
+          taken={views.map((f) => f.key)}
+          editable={editable}
+          target={target}
+        />
+      ) : null}
       {blends ? (
         <BlendsSection
           data={blends}
