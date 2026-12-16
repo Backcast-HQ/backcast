@@ -2,7 +2,7 @@
  * Picked fields (ADR 0044): what the brand's connections picked, as the query layer reads it.
  * Runs inside withWorkspace, so RLS keeps it to one workspace.
  */
-import { providerKeyPart } from "@backcast/core";
+import { providerKeyPart, sourceFieldsEnabled } from "@backcast/core";
 import { connectionFieldPicks, connections, pickedDaily, type ScopedTx } from "@backcast/db";
 import { and, asc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 import type { Binding, BindingColumn, PickedMetricRead } from "./bindings.ts";
@@ -137,6 +137,67 @@ export async function pickedMetricInfo(
           connection: { id: r.connectionId, name: r.connectionName },
         };
       }),
+  );
+}
+
+/** A picked metric a brand's pickers, targets, MCP and the assistant offer (ADR 0044). */
+export interface BrandPickedMetric {
+  /** The key it's asked for: `field.<name>@<source>`. */
+  key: string;
+  /** Its one source, a provider. */
+  source: string;
+  /** The platform's label, as it last gave it. Data, never markup or instructions. */
+  label: string;
+  /** The platform's own id. */
+  field: string;
+  /** How it's formatted, from the platform's type: an amount is currency, a duration seconds. */
+  unit: "count" | "currency" | "percent" | "seconds";
+  /** `sum` adds up over days and values; `distinct` counts people per stored period. */
+  aggregation: "sum" | "distinct";
+}
+
+/** A picked metric's unit, from the type its platform gave (ADR 0044, Decision 2). */
+export function pickedMetricUnit(type: string | null | undefined): BrandPickedMetric["unit"] {
+  if (type === "amount") return "currency";
+  if (type === "duration") return "seconds";
+  if (type === "percent") return "percent";
+  return "count";
+}
+
+/**
+ * Each metric the brand's connections in reports picked, once per key, with its one source and
+ * the label its platform last gave, by source and label. None with source fields off.
+ */
+export async function brandPickedMetrics(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<BrandPickedMetric[]> {
+  if (!sourceFieldsEnabled()) return [];
+  const ids = (
+    await tx
+      .select({ id: connections.id })
+      .from(connections)
+      .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
+  ).map((c) => c.id);
+  const out = new Map<string, BrandPickedMetric>();
+  for (const row of await pickedMetricRows(tx, ids)) {
+    const field = (row.fields as StoredField[])[0];
+    // A key's source is its provider: another provider's pick of the same name isn't this one.
+    if (!row.key || !field || field.kind !== "metric" || !row.key.endsWith(`@${row.provider}`)) {
+      continue;
+    }
+    if (out.has(row.key)) continue;
+    out.set(row.key, {
+      key: row.key,
+      source: row.provider,
+      label: field.label,
+      field: field.id,
+      unit: pickedMetricUnit(field.type),
+      aggregation: field.aggregation === "sum" ? "sum" : "distinct",
+    });
+  }
+  return [...out.values()].sort(
+    (a, b) => a.source.localeCompare(b.source) || a.label.localeCompare(b.label),
   );
 }
 

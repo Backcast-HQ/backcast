@@ -7,6 +7,7 @@ import {
   lookupTablesEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
+  PickedMetricKey,
   type BuiltInDimension,
   type QueryResponse,
   type QueryRow,
@@ -25,7 +26,13 @@ import {
   type TableModule,
 } from "@backcast/reporting";
 import { blendParts } from "@backcast/core/blends";
-import { getMetric, isSourcedKey, parseSourcedKey, type MetricDirection } from "@backcast/semantic";
+import {
+  getMetric,
+  isSourcedKey,
+  parseSourcedKey,
+  pickedMetricUnit,
+  type MetricDirection,
+} from "@backcast/semantic";
 import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
@@ -69,9 +76,12 @@ export const APPROXIMATE_NOTE =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Whether a key is a field a connection picked (ADR 0044): `field.<name>@<source>`. */
+const isPickedMetricKey = (key: string) => PickedMetricKey.safeParse(key).success;
+
 /** A key's own words: `custom.offline_leads` as "Offline leads", `blend.mer` as "Mer". */
 function keyWords(key: string): string {
-  const own = key.replace(/^(custom|blend|metric)\./, "").replaceAll("_", " ");
+  const own = key.replace(/^(custom|blend|metric|field)\./, "").replaceAll("_", " ");
   return own.charAt(0).toUpperCase() + own.slice(1);
 }
 
@@ -164,6 +174,19 @@ export function metricNames(responses: readonly QueryResponse[]): Map<string, Me
         source,
         unit: m.unit,
         direction: m.direction,
+      });
+    }
+    // A field a connection picked (ADR 0044): its platform's label and type, and its one source.
+    for (const p of r.meta.picked_fields ?? []) {
+      if (out.has(p.metric)) continue;
+      const source = providerName(parseSourcedKey(p.metric)?.source ?? "");
+      out.set(p.metric, {
+        key: p.metric,
+        label: `${p.label} · ${source}`,
+        name: p.label,
+        source,
+        unit: pickedMetricUnit(p.type),
+        direction: "neutral",
       });
     }
     for (const c of r.meta.custom_metrics ?? []) {
@@ -504,8 +527,10 @@ export function barParts(
  */
 export function canShare(key: string): boolean {
   // A blend's value is a team's own total: never drawn as shares of something bigger. A custom
-  // metric (ADR 0044) may be a rate, which never adds up into a whole, so it isn't either.
-  if (isBlendKey(key) || isCustomMetricQueryKey(key)) return false;
+  // metric (ADR 0044) may be a rate, which never adds up into a whole, so it isn't either; nor is
+  // a picked field, which may count people per period, or overlap across a picked dimension's
+  // values.
+  if (isBlendKey(key) || isCustomMetricQueryKey(key) || isPickedMetricKey(key)) return false;
   const m = getMetric(baseKey(key));
   if (!m) return true;
   return m.aggregation === "sum" && m.additive;

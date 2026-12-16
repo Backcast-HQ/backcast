@@ -374,7 +374,8 @@ is **Backfilling** while its last year lands, **Live** once it has, **Paused**, 
 the platform no longer has it, with the day it went. A pick that doesn't fit the platform's
 allowance beside the standard data says how often it updates, such as every 4 hours.
 
-The demo brand comes with two: GA4's **Form ID** and Google Ads' **Ad network type**.
+The demo brand comes with three: GA4's **Form ID** and an invented **Quote value**, and Google
+Ads' **Ad network type**.
 
 ### Add fields
 
@@ -401,6 +402,24 @@ A picked dimension is one of its source's dimensions everywhere: a field's rule 
 can name its values, and a custom metric's filter can count rows by it, as they read Page or Event
 name. It reads its own source only: another source's metric by it has no value, never an unsplit
 total.
+
+### Use picked fields in reports and targets
+
+The report builder lists a picked metric under its source with the source's own metrics, as
+**Quote value · Google Analytics 4**, and a picked dimension among the breakdowns and filters, as
+**Form ID · Google Analytics 4**. Reports show both by the names the platform gives them.
+
+- When an account of the source didn't pick a dimension a module splits by, the module names it:
+  its numbers are in no value, so the values add up to less than the source's whole. Pick the
+  field on that account too.
+- Some dimensions count one session or person under each value it had, such as users by a form
+  they used. Each value is right, but they add up to more than the whole, so the module says so
+  and its table, and the table's CSV file, have no total row.
+- A picked metric is never drawn as shares of a whole, as a donut or pie.
+
+A [target](./targets.mdx) can be set on a picked metric too, named with its source ("Reach $9,000
+quote value from Google Analytics 4 each month"). A metric that adds up over days is paced; one
+that counts people per day, week or month isn't.
 
 ### Pause or remove a pick
 

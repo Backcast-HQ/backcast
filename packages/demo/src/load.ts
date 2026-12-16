@@ -27,7 +27,7 @@ import { z } from "zod";
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
 import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
-import { formRows, loadDemoPicks, networkRows } from "./picks.ts";
+import { formRows, loadDemoPicks, networkRows, quoteRows } from "./picks.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
 import { YOUTUBE_CHANNEL } from "./youtube.ts";
 
@@ -235,7 +235,10 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
     windows: monthWindows(from, to),
     connections: { ga4: CONNECTIONS.ga4.id, "google-ads": CONNECTIONS["google-ads"].id },
     rows: {
-      ga4: formRows(data.streams["ga4/events_daily"]),
+      ga4: [
+        ...formRows(data.streams["ga4/events_daily"]),
+        ...quoteRows(data.streams["ga4/events_daily"]),
+      ],
       "google-ads": networkRows(data.streams["google-ads/campaign_performance_daily"]),
     },
   });

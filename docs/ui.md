@@ -416,6 +416,16 @@ preview and a share page name dimensions by `brandDimensionNames`, fields and lo
 `e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
 `docs/screenshots/lookups-report-*`.
 
+A source's picked fields (ADR 0044) join the same pickers when `BACKCAST_SOURCE_FIELDS` is on: a
+picked metric under its source with the source's own (`reportMetricOptions`, from
+`brandPickedMetrics` in `@backcast/semantic`), "Quote value · Google Analytics 4", and a picked
+dimension after the fields (`pickerPickedDimensions`), "Form ID · Google Analytics 4";
+`brandDimensionNames` names a picked dimension by its platform's label, and a module's answer
+names a picked metric from `meta.picked_fields`. A module whose answer warns `overlapping_values`
+has no totals (`withoutOverlapTotals` in `lib/report-run.ts`), on the page and in its CSV, and
+`picked_dimension_missing_connection` is a notice naming the account. `e2e/source-field-reports.spec.ts`
+reads the demo's quote value and event count by form: `docs/screenshots/source-fields-report-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each

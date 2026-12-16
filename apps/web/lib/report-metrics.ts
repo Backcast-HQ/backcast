@@ -4,6 +4,7 @@
 import { BLEND_KEY_PREFIX, customMetricsEnabled, sourcedMetricsEnabled } from "@backcast/core";
 import { listBlends, listCustomMetrics, type ScopedTx } from "@backcast/db";
 import {
+  brandPickedMetrics,
   brandSourcedKeys,
   customMetricSources,
   LISTED_METRICS,
@@ -32,8 +33,9 @@ const unitOf = (key: string): ValueUnit => {
 /**
  * The metrics a brand's reports can pick. With the flag off: the catalog's, then the custom
  * metrics from its sheets and files, as bare keys. With it on: each catalog metric on each source
- * the brand has in reports, grouped by source, then each sheet's or file's columns as their own
- * source, then the brand's blends that aren't archived, then the bare keys until the switch.
+ * the brand has in reports, grouped by source, with the fields its connections picked (ADR 0044)
+ * under theirs, then each sheet's or file's columns as their own source, then the brand's blends
+ * that aren't archived, then the bare keys until the switch.
  */
 export async function reportMetricOptions(
   tx: ScopedTx,
@@ -69,6 +71,20 @@ export async function reportMetricOptions(
       });
       bySource.set(source, list);
     }
+  }
+  // The fields the brand's connections picked (ADR 0044), each under its one source, after the
+  // source's standard metrics: "Quote value · Google Analytics 4".
+  for (const p of await brandPickedMetrics(tx, brandId)) {
+    const source = providerName(p.source);
+    const list = bySource.get(source) ?? [];
+    list.push({
+      key: p.key,
+      label: `${p.label} · ${source}`,
+      custom: false,
+      unit: p.unit,
+      group: source,
+    });
+    bySource.set(source, list);
   }
   const sheets: MetricOption[] = custom.flatMap((c) =>
     c.connections

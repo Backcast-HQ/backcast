@@ -913,6 +913,37 @@ first PR, a catalog for the browser checks, settled this:
     connection with no login says so as before. Each browser-check project picks a field of its own
     from the stand-in's catalog, sees it backfilling and removes it.
 
+Its second PR, picked fields in reports and targets, settled these:
+
+57. **Listed by the semantic layer.** `brandPickedMetrics` lists each metric the brand's
+    connections in reports picked, once per key, with its one source, the label its platform last
+    gave, a unit from its type (an amount is currency, a duration seconds, a percent a percent,
+    anything else a count) and how it adds up. The report builder lists each under its source,
+    after the source's standard metrics, "Quote value · Google Analytics 4", so the target form,
+    which offers what the builder does, lists it too. A picked dimension is listed in the breakdown
+    and filter pickers after the brand's fields, "Form ID · Google Analytics 4", and named by its
+    platform's label wherever reports name a dimension (`brandDimensionNames`), a lookup on it
+    included ("from Form ID").
+58. **Named from the answer.** A module names a picked metric from `meta.picked_fields` (its label,
+    and its unit from its type) with its source, as it names a custom metric from `meta.metrics`, so
+    a file's column says "Quote value (Google Analytics 4)". A picked metric is never drawn as
+    shares (`canShare`): it may count people per period, or overlap across a picked dimension's
+    values.
+59. **No total row when values overlap.** A module whose rows (or pivot cells) warn
+    `overlapping_values` drops its totals and a pivot's column totals before anything draws them
+    (`withoutOverlapTotals`), so neither the table nor its CSV file has a total row. The warning is
+    a notice saying the values add up to more than the whole. `picked_dimension_missing_connection`
+    is a notice naming the account that didn't pick the dimension, and the metric when only a people
+    count is left out; `picked_field_missing` names the account and the day.
+60. **Targets.** A target may name a picked metric when source fields and sourced metrics are on,
+    and only one the brand's connections in reports picked. It's named by its label with its
+    source ("Reach $9,000 quote value from Google Analytics 4 each month"), and paced when it's a
+    `sum`, never a `distinct` one, which is judged as a whole. A custom metric or calculated blend
+    that reads a picked metric is paced by the same rule over its steps.
+61. **The demo picks a metric.** GA4's invented `customEvent:quote_value` (an amount, `sum`), each
+    sign-up worth one quote, lands on its own pick by the event family's base dimensions and with
+    the form pick by form, so the quote value adds up to the same whole both ways.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
