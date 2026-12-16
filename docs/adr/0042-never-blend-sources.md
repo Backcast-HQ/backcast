@@ -1,6 +1,8 @@
 # 0042. Backcast never blends sources
 
 - Status: Accepted (2026-12-14)
+- Amended by: [0045](0045-custom-metrics-replace-blends.md) (blends go; a custom metric may read
+  any sources)
 - Amends: [0009](0009-semantic-layer-and-query-api.md) (every metric reads one source, named in
   its key; `revenue_scope` gives way to the source; `attribution_overlap` only on a blend),
   [0011](0011-engagements-and-efforts.md) (a target reads one source or a blend),
