@@ -1,11 +1,10 @@
 "use server";
 
-// Picking a source's own fields (ADR 0044, Decisions 3, 10 and 11), unless BACKCAST_SOURCE_FIELDS
-// is off. Owners and admins only, with the flag, the role and the brand checked in the
-// transaction that reads or changes anything; an operate-as session with `write` (ADR 0030) may
+// Picking a source's own fields (ADR 0044, Decisions 3, 10 and 11). Owners and admins only, with
+// the role and the brand checked in the transaction that reads or changes anything; an operate-as session with `write` (ADR 0030) may
 // read a catalog, pick and pause, but never removes a pick. The platform is reached on the server,
 // through the connection's own login, as a sync reaches it: credentials never reach the browser.
-import { providerKeyPart, sourceFieldsEnabled, type FieldPickFields } from "@backcast/core";
+import { providerKeyPart, type FieldPickFields } from "@backcast/core";
 import { streamsToReset, type FieldEntry } from "@backcast/connectors-sdk";
 import {
   getBrand,
@@ -72,7 +71,6 @@ export interface SavePickResult {
 export type CheckPickResult = { ok: true; overlaps: string[] } | { ok: false; reason: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const OFF = "Source fields aren't turned on for this install.";
 const ROLE = "Only the workspace's owners and admins can pick fields.";
 const BRAND_GONE = "This brand is gone or archived.";
 const GONE = "That pick is gone. Reload the page.";
@@ -94,7 +92,7 @@ const CheckDraft = z
 type Who = { workspaceId: string; userId: string };
 
 /**
- * Runs `fn` in the workspace with the flag, the role and the brand checked in its transaction.
+ * Runs `fn` in the workspace with the role and the brand checked in its transaction.
  * A string is a refusal, in words.
  */
 async function guarded<T>(
@@ -102,7 +100,6 @@ async function guarded<T>(
   brandId: string,
   fn: (tx: ScopedTx, who: Who, ctx: WorkspaceContext) => Promise<T | string>,
 ): Promise<T | string> {
-  if (!sourceFieldsEnabled()) return OFF;
   if (typeof brandId !== "string" || !UUID.test(brandId)) return BRAND_GONE;
   const ctx = await requireWorkspace(slug);
   return inWorkspace(ctx, async (tx, role) => {

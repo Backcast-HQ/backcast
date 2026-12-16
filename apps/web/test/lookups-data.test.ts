@@ -15,7 +15,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadLookups, lookupSources } from "../lib/lookups-data.ts";
 
 const A = randomUUID();
@@ -28,9 +28,6 @@ const formatTime = (at: Date) => at.toISOString().slice(0, 10);
 describe.runIf(adminUrl)("loadLookups", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_lookups_data");

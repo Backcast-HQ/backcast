@@ -239,7 +239,6 @@ metric answers `null`.
 ### Ids
 
 The ids Backcast holds beside the names are dimensions too, so a report or a lookup can use them.
-An install that sets `BACKCAST_LOOKUP_TABLES=off` refuses a query by one.
 
 | Dimension           | What it is                                         | Splits                      |
 | ------------------- | -------------------------------------------------- | --------------------------- |
@@ -364,8 +363,7 @@ brand's blends is a `400`.
 ### Custom metrics (preview)
 
 A **custom metric** is your team's own metric, built from any other: a source's own metric, a
-sheet's column, a blend, or another custom metric, to any depth. Custom metrics are on unless the
-install sets `BACKCAST_CUSTOM_METRICS=off`; while it's off, a custom metric key is a `400`.
+sheet's column, a blend, or another custom metric, to any depth.
 
 Ask for one by its key with `metric.` in front and its source after `@`, such as
 `metric.purchases@ga4`, beside sourced keys and blends. A custom metric reads one source, so it's
@@ -402,8 +400,7 @@ metric's own, is a `400`.
 ### Picked fields
 
 A team can pick any other field a source offers, beyond the ones Backcast loads for every
-connection (ADR 0044). It's on unless the install sets `BACKCAST_SOURCE_FIELDS=off`; while it's
-off, a picked metric's key or a picked dimension's is a `400`.
+connection (ADR 0044).
 
 Ask for a picked metric by `field.`, its name, and its source after `@`, such as
 `field.all_conversions_value@google-ads` or `field.custom_event.quote_value@ga4`. The name is the

@@ -11,13 +11,7 @@
 import type { ScopedTx } from "@backcast/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { connectionFieldPicks, connections } from "@backcast/db";
-import {
-  isPickedDimensionKey,
-  matchKey,
-  providerKeyPart,
-  sourceFieldsEnabled,
-  type LookupEntry,
-} from "@backcast/core";
+import { isPickedDimensionKey, matchKey, providerKeyPart, type LookupEntry } from "@backcast/core";
 import Decimal from "decimal.js";
 import { COLUMN_DIMENSIONS, catalogInputs } from "./bindings.ts";
 import { getMetric } from "./catalog.ts";
@@ -103,7 +97,6 @@ export async function brandDimensions(tx: ScopedTx, brandId: string): Promise<Br
     const sources = [...all].filter((p) => providers.has(p)).sort();
     return sources.length > 0 ? [{ dimension, sources }] : [];
   });
-  if (!sourceFieldsEnabled()) return builtIn;
   return [...builtIn, ...(await pickedDimensions(tx, brandId))];
 }
 

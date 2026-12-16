@@ -1232,3 +1232,7 @@ over one source of catalog metrics (Meta's cost per click), and a calculated ble
 checks, each once, so a reload keeps them as the team left them, and whatever
 `BACKCAST_CUSTOM_METRICS` says: with it off they're kept and not shown. Made by Backcast, they name
 no member (`created_by` null), so the helpers take a null maker.
+
+Removing the switches settled this:
+
+67. **No switches.** `BACKCAST_SOURCE_FIELDS` (item 64) and `BACKCAST_CUSTOM_METRICS` (B7, B33), with `sourceFieldsEnabled`, `customMetricsEnabled` and `packages/core/src/flags.ts`, were removed at EJ's direction on 2026-12-16 ("I don't want a feature switch"): a source's picked fields and custom metrics are always on, offered, read and synced.

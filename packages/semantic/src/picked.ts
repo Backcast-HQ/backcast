@@ -2,7 +2,7 @@
  * Picked fields (ADR 0044): what the brand's connections picked, as the query layer reads it.
  * Runs inside withWorkspace, so RLS keeps it to one workspace.
  */
-import { providerKeyPart, sourceFieldsEnabled } from "@backcast/core";
+import { providerKeyPart } from "@backcast/core";
 import { connectionFieldPicks, connections, pickedDaily, type ScopedTx } from "@backcast/db";
 import { and, asc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 import type { Binding, BindingColumn, PickedMetricRead } from "./bindings.ts";
@@ -236,13 +236,12 @@ export function pickedMetricUnit(type: string | null | undefined): BrandPickedMe
 
 /**
  * Each metric the brand's connections in reports picked, once per key, with its one source and
- * the label its platform last gave, by source and label. None with source fields off.
+ * the label its platform last gave, by source and label.
  */
 export async function brandPickedMetrics(
   tx: ScopedTx,
   brandId: string,
 ): Promise<BrandPickedMetric[]> {
-  if (!sourceFieldsEnabled()) return [];
   const ids = (
     await tx
       .select({ id: connections.id })

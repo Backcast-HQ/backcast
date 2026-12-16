@@ -11,7 +11,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { brandPickedMetrics, pickedMetricUnit } from "../src/index.ts";
 
 const A = randomUUID();
@@ -64,10 +64,6 @@ const THEIRS = metric(
 describe.runIf(adminUrl)("a brand's picked metrics", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
-
-  beforeEach(() => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-  });
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_picked_options");
@@ -159,11 +155,6 @@ describe.runIf(adminUrl)("a brand's picked metrics", () => {
         aggregation: "distinct",
       },
     ]);
-  });
-
-  it("lists none with the flag off", async () => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect(await c.tenant.withWorkspace(A, (tx) => brandPickedMetrics(tx, brand))).toEqual([]);
   });
 
   it("never lists another workspace's picks", async () => {

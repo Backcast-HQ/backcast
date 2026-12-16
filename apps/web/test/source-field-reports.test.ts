@@ -16,7 +16,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkDefinition, starterControls } from "@backcast/reporting";
 import { formatValue } from "@backcast/ui";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { brandDimensionNames, pickerLookups, pickerPickedDimensions } from "../lib/lookups-data.ts";
 import { reportMetricOptions } from "../lib/report-metrics.ts";
 import { withoutOverlapTotals, type Answer } from "../lib/report-run.ts";
@@ -161,13 +161,8 @@ describe("picked fields in a module's answers", () => {
 });
 
 describe("targets on picked metrics", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("may name one with source fields on", () => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
+  it("may name one", () => {
     expect(targetKeyAllowed(QUOTE)).toBe(true);
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect(targetKeyAllowed(QUOTE)).toBe(false);
   });
 
   it("paces a sum, never people counted per period", () => {
@@ -205,12 +200,6 @@ const siteB = randomUUID();
 describe.runIf(adminUrl)("picked fields in the builder's pickers", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
-
-  beforeEach(() => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on");
-  });
-  afterEach(() => vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_source_field_reports");
@@ -314,13 +303,6 @@ describe.runIf(adminUrl)("picked fields in the builder's pickers", () => {
     });
     // Lookups on a picked dimension say what they name by its label (none here yet).
     expect(await c.tenant.withWorkspace(A, (tx) => pickerLookups(tx, brandA))).toEqual([]);
-  });
-
-  it("offers none with source fields off", async () => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    const options = await c.tenant.withWorkspace(A, (tx) => reportMetricOptions(tx, brandA));
-    expect(options.some((o) => o.key === QUOTE)).toBe(false);
-    expect(await c.tenant.withWorkspace(A, (tx) => pickerPickedDimensions(tx, brandA))).toEqual([]);
   });
 
   it("offers nothing of another workspace's, even asked for its brand", async () => {

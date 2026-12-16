@@ -23,14 +23,7 @@ import { CopyFields } from "../../../../../../../components/fields/copy-fields.t
 import { addField, copyFields, previewDimension, saveLeadEvents } from "./actions.ts";
 import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
 import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
-import {
-  CAMPAIGN_FIELDS,
-  COLUMN_DIMENSION_KEYS,
-  customMetricsEnabled,
-  dimensionReads,
-  lookupTablesEnabled,
-  sourceFieldsEnabled,
-} from "@backcast/core";
+import { CAMPAIGN_FIELDS, COLUMN_DIMENSION_KEYS, dimensionReads } from "@backcast/core";
 import { SourceFieldsSection } from "../../../../../../../components/fields/source-fields-section.tsx";
 import { currentOperateAs } from "../../../../../../../lib/operate-as.ts";
 import { loadSourceFields } from "../../../../../../../lib/source-fields-data.ts";
@@ -60,12 +53,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  // Custom metrics (ADR 0044) only with their flag on.
-  const withMetrics = customMetricsEnabled();
-  // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
-  const withDimensions = lookupTablesEnabled();
-  // Every source's own fields (ADR 0044) only with source fields on.
-  const withSourceFields = sourceFieldsEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -94,10 +81,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       { from, to },
       { now: appNow(), formatTime: time.format },
     );
-    // Lookups (ADR 0043) only with lookup tables on.
-    const lookups = withDimensions
-      ? await loadLookups(tx, brandId, { formatTime: time.format })
-      : null;
+    // Lookups (ADR 0043).
+    const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
     // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
     // lookups it reads too.
     const byKey = new Map<string, FieldRules>([
@@ -105,15 +90,13 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       ...lookupFields(lookups).map((f) => [f.key, f] as const),
     ]);
     const read = new Set(
-      withDimensions
-        ? fields.flatMap((f) => {
-            const dims = dimensionReads(byKey, f.key);
-            return dims.length === 1 ? dims : [];
-          })
-        : [],
+      fields.flatMap((f) => {
+        const dims = dimensionReads(byKey, f.key);
+        return dims.length === 1 ? dims : [];
+      }),
     );
     const previews: Record<string, DimensionPreview[]> = {};
-    const carried = withDimensions ? await brandDimensions(tx, brandId) : [];
+    const carried = await brandDimensions(tx, brandId);
     // What a custom metric's filter can read: a campaign's fields, the dimensions the brand's
     // sources carry, and its own fields and lookups, as a field's rule can (ADR 0043).
     const conditionFields: ConditionField[] = [
@@ -125,26 +108,22 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
       ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
     ];
-    const metrics = withMetrics
-      ? await loadCustomMetrics(
-          tx,
-          brandId,
-          { from, to },
-          {
-            now: appNow(),
-            formatTime: time.format,
-            fields: new Map(conditionFields.map((f) => [f.key, f.label])),
-          },
-        )
-      : null;
+    const metrics = await loadCustomMetrics(
+      tx,
+      brandId,
+      { from, to },
+      {
+        now: appNow(),
+        formatTime: time.format,
+        fields: new Map(conditionFields.map((f) => [f.key, f.label])),
+      },
+    );
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
     const day = new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
       timeZone: brand.reportingTimeZone,
     });
-    const sourceFields = withSourceFields
-      ? await loadSourceFields(tx, brandId, { formatDay: day.format })
-      : null;
+    const sourceFields = await loadSourceFields(tx, brandId, { formatDay: day.format });
     return {
       sourceFields,
       brand,
@@ -202,25 +181,21 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     locale,
     window: `${dayOf(from)} to ${dayOf(to)}`,
     suggestions: suggestionsFrom(totals.campaigns.map((c) => c.campaign)),
-    ...(withDimensions
-      ? {
-          dimensions: {
-            // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
-            labels: new Map([
-              ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
-              ...carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
-            ]),
-            offered: [...carried]
-              .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
-              .map(({ dimension, sources, label }) => ({
-                key: dimension,
-                label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
-              })),
-            loaded: previews,
-            load: previewDimension.bind(null, ctx.workspace.slug, brandId),
-          },
-        }
-      : {}),
+    dimensions: {
+      // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
+      labels: new Map([
+        ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
+        ...carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
+      ]),
+      offered: [...carried]
+        .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
+        .map(({ dimension, sources, label }) => ({
+          key: dimension,
+          label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+        })),
+      loaded: previews,
+      load: previewDimension.bind(null, ctx.workspace.slug, brandId),
+    },
   };
   const target = { slug: ctx.workspace.slug, brandId: brand.id };
   const add = editable ? (
@@ -266,33 +241,25 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           ))}
         </div>
       )}
-      {lookups ? (
-        <LookupsSection
-          data={lookups}
-          taken={views.map((f) => f.key)}
-          editable={editable}
-          target={target}
-          currency={totals.currency}
-          locale={locale}
-        />
-      ) : null}
-      {metrics ? (
-        <MetricsSection
-          data={metrics}
-          fields={conditionFields}
-          currency={totals.currency}
-          locale={locale}
-          window={context.window}
-          editable={editable}
-          target={target}
-        />
-      ) : null}
+      <LookupsSection
+        data={lookups}
+        taken={views.map((f) => f.key)}
+        editable={editable}
+        target={target}
+        currency={totals.currency}
+        locale={locale}
+      />
+      <MetricsSection
+        data={metrics}
+        fields={conditionFields}
+        currency={totals.currency}
+        locale={locale}
+        window={context.window}
+        editable={editable}
+        target={target}
+      />
       <BlendsSection
-        builder={
-          metrics
-            ? { options: metrics.options, fields: conditionFields, sources: metrics.sources }
-            : undefined
-        }
+        builder={{ options: metrics.options, fields: conditionFields, sources: metrics.sources }}
         data={blends}
         currency={totals.currency}
         locale={locale}
@@ -300,14 +267,12 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
         editable={editable}
         target={target}
       />
-      {sourceFields ? (
-        <SourceFieldsSection
-          cards={sourceFields}
-          editable={editable}
-          removable={removable}
-          target={target}
-        />
-      ) : null}
+      <SourceFieldsSection
+        cards={sourceFields}
+        editable={editable}
+        removable={removable}
+        target={target}
+      />
       {leads ? (
         <section
           id="lead-events"
@@ -378,8 +343,8 @@ function suggestionsFrom(
  * The brand's lookups as the field editor reads fields: each compiled into its rules, so a rule
  * can read it and the preview evaluates it as queries do. An archived one still answers.
  */
-function lookupFields(data: LookupsData | null): FieldView[] {
-  return (data?.lookups ?? []).map((l) => ({
+function lookupFields(data: LookupsData): FieldView[] {
+  return data.lookups.map((l) => ({
     ...compileLookup({
       source: l.source,
       dimension: l.dimension,

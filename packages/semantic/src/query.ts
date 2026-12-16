@@ -24,11 +24,9 @@ import { mappings } from "@backcast/warehouse";
 import {
   BUILT_IN_DIMENSIONS,
   customReads,
-  isIdDimension,
   isPickedDimensionKey,
   providerKeyPart,
   keptFrom,
-  lookupTablesEnabled,
   MAX_QUERY_DAYS,
   MAX_QUERY_ROWS,
   PICKED_FIELDS_STREAM,
@@ -506,7 +504,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // A custom dimension needs what it reads (ADR 0043): a campaign, or the columns it reads.
   const needs = split?.needs ?? [];
   const needsOf = (d: string) => split?.needsOf(d) ?? [d];
-  // With lookup tables on, a field applies to every source (ADR 0043, settled at build): a row
+  // A field applies to every source (ADR 0043, settled at build): a row
   // whose source lacks a read falls through its rules. Built-in dimensions must still be carried.
   const soft = split?.soft ?? null;
   const leftOut = new Set<string>();
@@ -1196,8 +1194,7 @@ interface Split {
    */
   regrouping: string[];
   /**
-   * With lookup tables on (ADR 0043, settled at build), null otherwise: a field applies to every
-   * source, a row lacking one of its reads falling through its rules. `strict`: the built-in
+   * ADR 0043, settled at build: a field applies to every source, a row lacking one of its reads falling through its rules. `strict`: the built-in
    * dimensions, which a binding must carry. `reads`: what the fields read that a binding may.
    */
   soft: {
@@ -1206,7 +1203,7 @@ interface Split {
     custom: string[];
     readsOf(key: string): string[];
     fallbackReadsOf(key: string): string[];
-  } | null;
+  };
   groupBy: string | undefined;
   /**
    * With a lookup among what the query groups or filters by, directly or through a field (ADR
@@ -1308,7 +1305,6 @@ async function campaignSplit(
   const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
   const needsOf = (d: string): string[] => (isOwnDimension(d) ? [d] : fieldNeeds(fields, d));
-  const anySource = lookupTablesEnabled();
   const customKeys = dimensions.filter((d) => !isOwnDimension(d));
   // Each field over a lookup applies to its lookups' sources only; every one the query uses must.
   const scoped = customKeys.flatMap((k) => {
@@ -1326,18 +1322,14 @@ async function campaignSplit(
     needsOf,
     // Distinct counts and stored periods can't be regrouped by a field: one person under two
     // values a field names alike would count twice, and their rows carry no campaign to read.
-    regrouping: anySource
-      ? customKeys
-      : customKeys.filter((d) => needsOf(d).some((n) => isColumnKey(n))),
-    soft: anySource
-      ? {
-          strict: dimensions.filter((d) => isOwnDimension(d)),
-          reads: [...new Set(customKeys.flatMap((k) => fieldReadsOf(fields, k)))],
-          custom: customKeys,
-          readsOf: (k) => fieldReadsOf(fields, k),
-          fallbackReadsOf: (k) => fallbackReadsOf(fields, k),
-        }
-      : null,
+    regrouping: customKeys,
+    soft: {
+      strict: dimensions.filter((d) => isOwnDimension(d)),
+      reads: [...new Set(customKeys.flatMap((k) => fieldReadsOf(fields, k)))],
+      custom: customKeys,
+      readsOf: (k) => fieldReadsOf(fields, k),
+      fallbackReadsOf: (k) => fallbackReadsOf(fields, k),
+    },
     groupBy,
     scope: scoped[0] ? { applies, dimension: scoped[0].key } : null,
     get lookups() {
@@ -1361,25 +1353,23 @@ async function campaignSplit(
       if (!p) {
         const campaign = campaigns(connectionId, campaignId);
         const misses: [string, string][] = [];
-        // With lookup tables on, a read the row's source doesn't carry fails its conditions, and
-        // a lookup isn't read on another source's rows.
+        // A read the row's source doesn't carry fails its conditions, and a lookup isn't read on
+        // another source's rows.
         const values = fieldValues(
           fields,
           campaign,
           dims,
-          anySource
-            ? (f) => {
-                if (f === "campaign_name" || f === "campaign_type") return campaignId !== "";
-                if (isColumnKey(f)) return Object.hasOwn(dims, f);
-                const lookup = fields.get(f)?.lookup;
-                return lookup
-                  ? isOfSource(lookup.source, {
-                      id: connectionId,
-                      provider: providers.get(connectionId) ?? "",
-                    })
-                  : true;
-              }
-            : undefined,
+          (f) => {
+            if (f === "campaign_name" || f === "campaign_type") return campaignId !== "";
+            if (isColumnKey(f)) return Object.hasOwn(dims, f);
+            const lookup = fields.get(f)?.lookup;
+            return lookup
+              ? isOfSource(lookup.source, {
+                  id: connectionId,
+                  provider: providers.get(connectionId) ?? "",
+                })
+              : true;
+          },
           (lookup, raw) => misses.push([lookup, raw]),
         );
         const valueOf = (key: string): string | null => {
@@ -1407,8 +1397,8 @@ async function campaignSplit(
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The brand's fields with each lookup the query's custom keys reach compiled in (ADR 0043), when
- * lookup tables are on: a lookup is read like a field. A field and a lookup can't share a key
+ * The brand's fields with each lookup the query's custom keys reach compiled in (ADR 0043): a
+ * lookup is read like a field. A field and a lookup can't share a key
  * (refused on save); if one ever does, the field answers. Only the lookups reached are read.
  */
 async function withLookups(
@@ -1417,7 +1407,6 @@ async function withLookups(
   fields: Map<string, FieldRules>,
   keys: readonly string[],
 ): Promise<{ fields: FieldSet; lookups: LookupRead[] }> {
-  if (!lookupTablesEnabled()) return { fields, lookups: [] };
   const all = (await listBrandLookups(tx, brandId)).filter((l) => !fields.has(l.key));
   if (all.length === 0) return { fields, lookups: [] };
   const byKey = new Map(all.map((l) => [l.key, l]));
@@ -1747,13 +1736,6 @@ function checkQuery(query: MetricQuery): void {
     if (!isDay(day)) throw new QueryError(`${day} is not a date (YYYY-MM-DD)`);
   }
   if (query.from > query.to) throw new QueryError("from is after to");
-  // The id dimensions (ADR 0043) wait for lookup tables.
-  const byId = [query.groupBy, ...filtersOf(query.filter).map((f) => f.dimension)].find(
-    (d) => d !== undefined && isIdDimension(d),
-  );
-  if (byId && !lookupTablesEnabled()) {
-    throw new QueryError(`${byId} isn't available on this install yet`);
-  }
   if (daysBetween(query.from, query.to) + 1 > MAX_QUERY_DAYS) {
     throw new QueryError(`a query covers at most ${MAX_QUERY_DAYS} days`);
   }

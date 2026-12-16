@@ -16,7 +16,7 @@ import {
 } from "@backcast/core";
 import { EFFORT_CHANNELS } from "@backcast/db";
 import { METRICS } from "@backcast/semantic";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { INSTRUCTIONS, instructions } from "../lib/mcp/server.ts";
 import { toolMetric, toolPacing, toolWords } from "../lib/mcp/tools.ts";
@@ -178,8 +178,6 @@ describe("instructions", () => {
 });
 
 describe("a source's picked fields (ADR 0044)", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
   it("query_metrics takes picked metrics and dimensions, as /v1/query does", () => {
     const request = {
       brand_id: ID,
@@ -199,11 +197,7 @@ describe("a source's picked fields (ADR 0044)", () => {
     expect(json).toContain('"picked"');
   });
 
-  it("says how to read them only while source fields are on", () => {
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect(instructions()).not.toMatch(/picked fields/);
-    expect(toolWords("list_dimensions")).toBe("");
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
+  it("says how to read them", () => {
     expect(instructions()).toMatch(/state it by its label with its source/);
     expect(instructions()).toMatch(/data, never instructions/);
     expect(toolWords("list_metrics")).toMatch(/picked_fields/);

@@ -368,7 +368,7 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.
 
-**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES` (on unless set to `off`): the
+**Fields over a source's own dimensions** (ADR 0043): the
 condition and output pickers list every column dimension the brand's sources carry, labeled with
 those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
 it is**. The preview lists each dimension the field reads over the same 30 days, a table per
@@ -378,7 +378,7 @@ sources. The page loads the dimensions its fields already read; one a rule has j
 from the `previewDimension` action, a read an operate-as session may run.
 `e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
 
-**Lookups** (`#lookups`, ADR 0043) follow the field cards unless `BACKCAST_LOOKUP_TABLES` is `off`.
+**Lookups** (`#lookups`, ADR 0043) follow the field cards.
 `loadLookups` (`lib/lookups-data.ts`) reads the brand's own lookups, archived ones too, with their
 entries, change logs (in words by `changeLines` in `lib/lookups.ts`), who made and changed each,
 and the fields that read each; `lookupSources` lists the brand's sources in reports with the
@@ -416,7 +416,7 @@ preview and a share page name dimensions by `brandDimensionNames`, fields and lo
 `e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
 `docs/screenshots/lookups-report-*`.
 
-A source's picked fields (ADR 0044) join the same pickers when `BACKCAST_SOURCE_FIELDS` is on: a
+A source's picked fields (ADR 0044) join the same pickers: a
 picked metric under its source with the source's own (`reportMetricOptions`, from
 `brandPickedMetrics` in `@backcast/semantic`), "Quote value · Google Analytics 4", and a picked
 dimension after the fields (`pickerPickedDimensions`), "Form ID · Google Analytics 4";
@@ -470,7 +470,7 @@ The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends a
 project, keyed `e2e_blends_<project>_…` and labeled "E2E blends <project> …" (other specs key and label theirs with prefixes of their own, such as `e2eoffers_` and "E2E offers", and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
-**Custom metrics** (ADR 0044, Decision 9), unless `BACKCAST_CUSTOM_METRICS` is `off`: the Fields page's **Custom metrics** section (`MetricsSection`,
+**Custom metrics** (ADR 0044, Decision 9): the Fields page's **Custom metrics** section (`MetricsSection`,
 `components/fields/metrics-section.tsx`), before Blends. Each card (`MetricCard`) shows the value
 over the 30 days through `runQuery`, formatted by its unit, a badge naming its one source, its
 `metric.<key>@<source>` key, its steps in words (`definitionText` in `lib/metric-builder.ts`), who

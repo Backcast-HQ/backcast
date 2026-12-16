@@ -3,11 +3,8 @@
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
 import {
-  customMetricsEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
-  isPickedDimensionKey,
-  sourceFieldsEnabled,
   type QueryBlend,
   type QueryCustomMetric,
   type QueryRequest,
@@ -88,10 +85,6 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
-    /** Whether custom metrics are on (ADR 0044), for tests. Default: BACKCAST_CUSTOM_METRICS. */
-    customMetrics?: boolean;
-    /** Whether picked fields are on (ADR 0044), for tests. Default: BACKCAST_SOURCE_FIELDS. */
-    sourceFields?: boolean;
     /**
      * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
      * one, or for a provider it doesn't know, the provider's key.
@@ -99,15 +92,12 @@ export async function runQuery(
     sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
-  // Picked fields (ADR 0044) are asked for with their source, behind their own flag. Checked first,
-  // so a picked field without its source is told so in its own words.
+  // Picked fields (ADR 0044) are asked for with their source. Checked first, so a picked field
+  // without its source is told so in its own words.
   const picked = request.metrics.filter((key) =>
     isPickedMetricKey(parseSourcedKey(key)?.metric ?? key),
   );
   if (picked.length > 0) {
-    if (!(opts.sourceFields ?? sourceFieldsEnabled())) {
-      throw new QueryError(`picked fields (${picked[0]}) aren't turned on`);
-    }
     const bare = picked.find((key) => !isSourcedKey(key));
     if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
   }
@@ -133,19 +123,8 @@ export async function runQuery(
       sources,
     );
   }
-  // Picked dimensions (ADR 0044) too.
-  const filters = request.filter === undefined ? [] : [request.filter].flat();
-  const byPicked = [request.group_by, ...filters.map((f) => f.dimension)].find(
-    (d) => d !== undefined && isPickedDimensionKey(d),
-  );
-  if (byPicked && !(opts.sourceFields ?? sourceFieldsEnabled())) {
-    throw new QueryError(`picked dimensions (${byPicked}) aren't turned on`);
-  }
-  // Custom metrics (ADR 0044) read sourced keys, so they count as sourced, behind their own flag.
+  // Custom metrics (ADR 0044) read sourced keys, so they count as sourced.
   const own = request.metrics.filter(isCustomMetricQueryKey);
-  if (own.length > 0 && !(opts.customMetrics ?? customMetricsEnabled())) {
-    throw new QueryError(`custom metric keys (${own[0]}) aren't turned on`);
-  }
   const queryMetrics: (
     tx: ScopedTx,
     q: MetricQuery,

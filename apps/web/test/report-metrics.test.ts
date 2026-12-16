@@ -19,7 +19,7 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkDefinition, readDefinition, starterControls } from "@backcast/reporting";
 import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
 import { runReportTab } from "../lib/report-run.ts";
 import { canShare, fileLabel, metricInfo, metricNames } from "../lib/report-view.ts";
@@ -37,7 +37,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   let conn: Connection;
   const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
   const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
-  const customFlag = process.env.BACKCAST_CUSTOM_METRICS;
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_report_metrics");
@@ -112,11 +111,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
       });
     }
   }, 120_000);
-
-  afterEach(() => {
-    if (customFlag === undefined) delete process.env.BACKCAST_CUSTOM_METRICS;
-    else process.env.BACKCAST_CUSTOM_METRICS = customFlag;
-  });
 
   afterAll(async () => {
     await conn?.close();
@@ -234,12 +228,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
       );
     }
     const key = "metric.meta_spend_scaled@meta-ads";
-    // Off, the pickers don't offer them.
-    process.env.BACKCAST_CUSTOM_METRICS = "off";
-    expect((await inA((tx) => reportMetricOptions(tx, brandA))).map((o) => o.key)).not.toContain(
-      key,
-    );
-    process.env.BACKCAST_CUSTOM_METRICS = "on";
     const options = await inA((tx) => reportMetricOptions(tx, brandA));
     expect(options.filter((o) => o.group === CUSTOM_METRICS_GROUP)).toEqual([
       {

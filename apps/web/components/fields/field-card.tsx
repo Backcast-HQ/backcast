@@ -40,7 +40,7 @@ export function FieldCard({
   const [confirming, setConfirming] = useState<"remove" | "share" | null>(null);
   const [pending, startTransition] = useTransition();
   const labels = new Map([
-    ...(context.dimensions?.labels ?? []),
+    ...context.dimensions.labels,
     ...context.fields.map((f) => [f.key, f.label] as const),
   ]);
   const others = new Map(context.fields.filter((f) => f.key !== field.key).map((f) => [f.key, f]));
@@ -125,7 +125,7 @@ export function FieldCard({
         currency={context.currency}
         locale={context.locale}
         window={context.window}
-        {...(context.dimensions ? { dimensions: context.dimensions } : {})}
+        dimensions={context.dimensions}
       />
 
       <details className="group text-sm">

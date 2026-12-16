@@ -10,9 +10,8 @@ import {
 } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
-// "From your sources" on the Fields page (ADR 0044, Decision 11), behind BACKCAST_SOURCE_FIELDS,
-// which the Playwright config turns on. The demo picks GA4's form id and Google Ads' ad network
-// (packages/demo/src/picks.ts). Pausing changes the demo's pick for every project, so only the
+// "From your sources" on the Fields page (ADR 0044, Decision 11). The demo picks GA4's form id and
+// Google Ads' ad network (packages/demo/src/picks.ts). Pausing changes the demo's pick for every project, so only the
 // desktop project pauses, and it resumes the pick before it ends. The catalog is the stand-in's in
 // lib/e2e-google.ts, read through the stand-in login it gives the demo's GA4 property; each project
 // picks and removes a field of its own ("E2E source fields phone" or "… desktop"), whose id says

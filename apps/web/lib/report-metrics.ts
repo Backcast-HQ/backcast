@@ -1,7 +1,7 @@
 // The metrics the report builder offers a brand, read in the caller's transaction (one workspace,
 // under RLS). Every metric is offered with its one source (ADR 0042), by source, then the brand's
 // own custom metrics and blends: nothing offered adds two sources together on its own.
-import { BLEND_KEY_PREFIX, customMetricsEnabled } from "@backcast/core";
+import { BLEND_KEY_PREFIX } from "@backcast/core";
 import { listBlends, listCustomMetrics, type ScopedTx } from "@backcast/db";
 import {
   brandPickedMetrics,
@@ -89,21 +89,19 @@ export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promis
     group: BLENDS_GROUP,
     blend: true,
   }));
-  // A team's custom metrics (ADR 0044), with their flag: each with its one source, as listed.
-  const own: MetricOption[] = customMetricsEnabled()
-    ? (await listCustomMetrics(tx, brandId)).map((m) => {
-        const source = UUID.test(m.source)
-          ? (custom.flatMap((c) => c.connections).find((c) => c.id === m.source)?.name ?? m.source)
-          : providerName(m.source);
-        return {
-          key: m.queryKey,
-          label: `${m.label} · ${source}`,
-          custom: false,
-          unit: m.unit,
-          group: CUSTOM_METRICS_GROUP,
-        };
-      })
-    : [];
+  // A team's custom metrics (ADR 0044): each with its one source, as listed.
+  const own: MetricOption[] = (await listCustomMetrics(tx, brandId)).map((m) => {
+    const source = UUID.test(m.source)
+      ? (custom.flatMap((c) => c.connections).find((c) => c.id === m.source)?.name ?? m.source)
+      : providerName(m.source);
+    return {
+      key: m.queryKey,
+      label: `${m.label} · ${source}`,
+      custom: false,
+      unit: m.unit,
+      group: CUSTOM_METRICS_GROUP,
+    };
+  });
   const groups = [...bySource].sort(([a], [b]) => a.localeCompare(b));
   return [...groups.flatMap(([, list]) => list), ...sheets, ...own, ...blends];
 }

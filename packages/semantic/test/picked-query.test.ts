@@ -29,7 +29,7 @@ const ga4Two = randomUUID();
 const ads = randomUUID();
 const otherGa4 = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
-const on = { now, sourceFields: true };
+const on = { now };
 
 const QUOTE = "customEvent:quote_value";
 const quoteField = {
@@ -283,15 +283,7 @@ describe.runIf(adminUrl)("picked metrics, queried", () => {
     expect(answer.meta.warnings.map((w) => w.code)).toContain("unbound_metric");
   });
 
-  it("refuses picked keys with the flag off, and without a source", async () => {
-    await expect(
-      inA((tx) =>
-        runQuery(tx, request({ metrics: ["field.custom_event.quote_value@ga4"] }), {
-          ...on,
-          sourceFields: false,
-        }),
-      ),
-    ).rejects.toThrow(/aren't turned on/);
+  it("refuses picked keys without a source", async () => {
     await expect(
       inA((tx) => runQuery(tx, request({ metrics: ["field.custom_event.quote_value"] }), on)),
     ).rejects.toThrow(/names no source|sourced|source/);

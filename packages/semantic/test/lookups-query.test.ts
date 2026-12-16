@@ -1,7 +1,7 @@
 // Lookups in queries (ADR 0043, step 4) against a real database: a lookup on Meta's campaign ids
 // names its own source's rows, answers null for another source's, leaves another platform out of
 // a bare key's total with a warning naming it, splits a blend only where every part can, and says
-// what it used in `meta.lookups`. Behind BACKCAST_LOOKUP_TABLES, inside its own workspace.
+// what it used in `meta.lookups`. Inside its own workspace.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
@@ -21,7 +21,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   checkBlend,
   queryBlendedMetrics,
@@ -71,9 +71,6 @@ describe.runIf(adminUrl)("lookups, queried", () => {
     );
   const named = (rows: readonly { dimensions?: Record<string, string | null> }[], key: string) =>
     rows.map((r) => r.dimensions?.[key]);
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_lookups");
@@ -396,13 +393,6 @@ describe.runIf(adminUrl)("lookups, queried", () => {
       ),
     );
     expect(plain.meta.lookups).toBeUndefined();
-  });
-
-  it("waits for lookup tables", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
-    await expect(query({ metrics: ["spend"], groupBy: "meta_campaign" })).rejects.toThrow(
-      /not one of the brand's custom dimensions/,
-    );
   });
 
   it("keeps another workspace out", async () => {

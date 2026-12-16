@@ -31,7 +31,7 @@ const ga4Three = randomUUID();
 const ads = randomUUID();
 const otherGa4 = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
-const on = { now, sourceFields: true };
+const on = { now };
 
 const FORM = "customEvent:form_id";
 const FORM_KEY = "ga4.custom_event.form_id";
@@ -459,17 +459,6 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
     expect(byTier.meta.warnings).toContainEqual(
       expect.objectContaining({ code: "overlapping_values", metric }),
     );
-  });
-
-  it("refuses picked dimensions with the flag off", async () => {
-    await expect(
-      inA((tx) =>
-        runQuery(tx, request({ metrics: ["event_count@ga4"], group_by: FORM_KEY }), {
-          ...on,
-          sourceFields: false,
-        }),
-      ),
-    ).rejects.toThrow(/aren't turned on/);
   });
 
   it("never reads another workspace's picks or rows", async () => {

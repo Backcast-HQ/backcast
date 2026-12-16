@@ -29,7 +29,7 @@ import {
   type StreamState,
   type SyncResult,
 } from "@backcast/connectors-sdk";
-import { sourceFieldsEnabled, type Logger } from "@backcast/core";
+import type { Logger } from "@backcast/core";
 import {
   brands,
   connections,
@@ -64,10 +64,6 @@ export interface SyncDeps {
   http?: (request: Request) => Promise<Response>;
   now?: () => string;
   sleep?: (ms: number) => Promise<void>;
-  /**
-   * Whether picked fields sync (ADR 0044). Defaults to BACKCAST_SOURCE_FIELDS: on unless `off`.
-   */
-  sourceFields?: boolean;
 }
 
 export interface SyncRequest {
@@ -663,8 +659,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
   // Picked fields (ADR 0044), after the standard streams so they never wait on picks: through the
   // login that served the streams, on a run of the connection's own (a requested range reads its
   // standard streams only).
-  const picksOn = deps.sourceFields ?? sourceFieldsEnabled();
-  const picks = picksOn && connector.fields && !req.range ? pickedOf(connection.config) : [];
+  const picks = connector.fields && !req.range ? pickedOf(connection.config) : [];
   if (connector.fields && picks.length > 0 && loginsLeft && quotaUntil === null) {
     ctx.signal.throwIfAborted();
     const previous = states.get(PICKED_STREAM) ?? null;

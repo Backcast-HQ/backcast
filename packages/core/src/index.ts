@@ -111,14 +111,6 @@ export {
   parseCustomMetricQueryKey,
 } from "./metric-key.ts";
 export {
-  CUSTOM_METRICS_SETTING,
-  customMetricsEnabled,
-  LOOKUP_TABLES_SETTING,
-  lookupTablesEnabled,
-  SOURCE_FIELDS_SETTING,
-  sourceFieldsEnabled,
-} from "./flags.ts";
-export {
   OfferPrevious,
   OfferReplaces,
   SourceMigrationSummary,

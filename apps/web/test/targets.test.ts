@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { MetricNames } from "../lib/report-view.ts";
 import type { MetricNode } from "@backcast/core";
 import { isCumulative } from "../lib/target-progress.ts";
@@ -235,13 +235,9 @@ describe("targets on a source or a blend (ADR 0042)", () => {
     expect(targetKeyAllowed("thruplays@google-ads")).toBe(false);
   });
 
-  it("takes a custom metric's key only with custom metrics on (ADR 0044)", () => {
-    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
-    expect(targetKeyAllowed("metric.brand_spend@google-ads")).toBe(false);
-    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
+  it("takes a custom metric's key (ADR 0044)", () => {
     expect(targetKeyAllowed("metric.brand_spend@google-ads")).toBe(true);
     expect(targetKeyAllowed("metric.Brand@google-ads")).toBe(false);
-    vi.unstubAllEnvs();
   });
 
   it("says why a bare key on several sources isn't measured", () => {

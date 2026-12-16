@@ -1,8 +1,7 @@
 "use server";
 
-// Changes to a brand's custom metrics (ADR 0044, Decision 9), behind BACKCAST_CUSTOM_METRICS.
-// Owners and admins only, as with fields and blends, checked in the
-// transaction that makes the change. The builder saves a definition of one source as a custom
+// Changes to a brand's custom metrics (ADR 0044, Decision 9). Owners and admins only, as with
+// fields and blends, checked in the transaction that makes the change. The builder saves a definition of one source as a custom
 // metric, checked by `checkCustomMetric`, and one of more than one source as a calculated blend,
 // checked by `checkBlendDefinition`: which one is the semantic layer's answer (`builtMetricKey`),
 // never the browser's. Archiving hides a metric from pickers and keeps whatever reads it working;
@@ -12,7 +11,6 @@ import {
   CustomMetricDefinition,
   CustomMetricEdit,
   CustomMetricKey,
-  customMetricsEnabled,
   type CustomMetricUnit,
   type MetricNode,
 } from "@backcast/core";
@@ -49,9 +47,6 @@ export type MetricPreview =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GONE = "That metric is gone. Reload the page.";
 const BAD_DRAFT = "That metric can't be saved as it is. Reload the page and try again.";
-const OFF = "Custom metrics aren't turned on for this install.";
-
-const enabled = () => customMetricsEnabled();
 
 /** What the builder sends: a new metric's key, and what an edit sets. */
 const Draft = CustomMetricEdit.extend({ key: CustomMetricKey }).strict();
@@ -59,7 +54,7 @@ type Draft = z.infer<typeof Draft>;
 
 /**
  * Runs one change to a brand's custom metrics. A server action can be called directly, so the
- * flags, the role and the brand are checked here, in the same transaction as the change. A refusal
+ * role and the brand are checked here, in the same transaction as the change. A refusal
  * from the checks comes back as the form's error, after the transaction has rolled back.
  */
 async function changeMetrics(
@@ -67,7 +62,6 @@ async function changeMetrics(
   brandId: string,
   change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
 ): Promise<MetricActionResult> {
-  if (!enabled()) return { error: OFF };
   const ctx = await requireWorkspace(slug);
   if (typeof brandId !== "string" || !UUID.test(brandId)) {
     return { error: "This brand is gone or archived." };
@@ -102,7 +96,6 @@ export const previewMetric = workspaceAction(
     key: string,
     definition: MetricNode,
   ): Promise<MetricPreview> {
-    if (!enabled()) return { problem: OFF };
     const parsed = CustomMetricDefinition.safeParse(definition);
     if (!parsed.success) return { problem: parsed.error.issues[0]?.message ?? BAD_DRAFT };
     const own = CustomMetricKey.safeParse(key).success ? key : "draft";

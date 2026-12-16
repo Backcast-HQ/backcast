@@ -1,6 +1,6 @@
 // The id dimensions (ADR 0043, step 2) against a real database: an ad platform's campaign id,
 // Klaviyo's campaigns and flows by name and id, and Shopify's product id, each read from a column
-// already landed, behind BACKCAST_LOOKUP_TABLES, and inside its own workspace.
+// already landed, and inside its own workspace.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
@@ -19,7 +19,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queryMetrics, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
@@ -80,9 +80,6 @@ describe.runIf(adminUrl)("the id dimensions", () => {
     );
   const split = (rows: readonly { dimensions?: Record<string, string | null> }[], key: string) =>
     rows.map((r) => r.dimensions?.[key]);
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_id_dimensions");
@@ -211,13 +208,6 @@ describe.runIf(adminUrl)("the id dimensions", () => {
         metric: "spend",
         dimension: "product.id",
       }),
-    );
-  });
-
-  it("waits for lookup tables", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
-    await expect(query({ metrics: ["spend"], groupBy: "campaign_id" })).rejects.toThrow(
-      /campaign_id isn't available on this install yet/,
     );
   });
 

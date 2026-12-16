@@ -180,7 +180,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         rules: [],
         fallback: null,
       });
-      // A lookup naming Google Ads' campaign names (ADR 0043), listed while lookups are on.
+      // A lookup naming Google Ads' campaign names (ADR 0043).
       await createLookup(
         tx,
         A,
@@ -576,27 +576,16 @@ describe.runIf(adminUrl)("/mcp", () => {
     it("lists dimensions, engagements, efforts and sync status", async () => {
       const c = await client(keys.scoped);
       const args = { brand_id: brand };
-      vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
-      try {
-        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
-        ]);
-      } finally {
-        vi.unstubAllEnvs();
-      }
-      // On by default.
-      {
-        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
-          {
-            key: "campaign_names",
-            label: "Campaign names",
-            source: "brand",
-            kind: "lookup",
-            lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
-          },
-        ]);
-      }
+      expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
+        { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+        {
+          key: "campaign_names",
+          label: "Campaign names",
+          source: "brand",
+          kind: "lookup",
+          lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
+        },
+      ]);
       expect(
         (await call(c, "list_engagements", args, ListEngagementsOutput)).engagements,
       ).toMatchObject([{ id: spring, name: "Spring", status: "active", efforts: 1 }]);

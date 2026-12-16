@@ -1,17 +1,11 @@
 "use server";
 
-// Changes to a brand's lookups (ADR 0043, Decisions 6 and 7), unless BACKCAST_LOOKUP_TABLES is off.
+// Changes to a brand's lookups (ADR 0043, Decisions 6 and 7).
 // Owners and admins only, checked in the transaction that makes the change; an operate-as session
 // with `write` (ADR 0030) may make and edit a brand's lookups, but never deletes one. The database
 // helpers parse every shape with the core's Zod schemas and refuse what they reject. A lookup is
 // saved whole, so a report never reads a half-typed list.
-import {
-  LookupEdit,
-  LookupEntry,
-  LookupInput,
-  lookupTablesEnabled,
-  MAX_LOOKUP_ENTRIES,
-} from "@backcast/core";
+import { LookupEdit, LookupEntry, LookupInput, MAX_LOOKUP_ENTRIES } from "@backcast/core";
 import {
   createLookup,
   deleteLookup,
@@ -56,7 +50,6 @@ async function changeLookups(
   brandId: string,
   change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
 ): Promise<LookupActionResult> {
-  if (!lookupTablesEnabled()) return { error: "Lookups aren't turned on for this install." };
   const ctx = await requireWorkspace(slug);
   if (typeof brandId !== "string" || !UUID.test(brandId)) {
     return { error: "This brand is gone or archived." };
@@ -194,7 +187,7 @@ export const unnamedLookupValues = workspaceAction(
     brandId: string,
     lookupId: string,
   ): Promise<UnnamedView | null> {
-    if (!lookupTablesEnabled() || typeof brandId !== "string" || !UUID.test(brandId)) return null;
+    if (typeof brandId !== "string" || !UUID.test(brandId)) return null;
     const ctx = await requireWorkspace(slug);
     return inWorkspace(ctx, async (tx) => {
       const brand = await getBrand(tx, brandId);

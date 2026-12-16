@@ -2,9 +2,8 @@ import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A source's picked fields in a report (ADR 0044, step 7), behind BACKCAST_SOURCE_FIELDS, which
-// the Playwright config turns on. The demo picks GA4's form id and an invented quote value
-// (packages/demo/src/picks.ts), so a table of the quote value and event count by form shows the
+// A source's picked fields in a report (ADR 0044, step 7). The demo picks GA4's form id and an
+// invented quote value (packages/demo/src/picks.ts), so a table of the quote value and event count by form shows the
 // platform's labels, never the raw keys, and the builder offers both under their source. One
 // report, by its fixed id and a name of its own, shared by every project.
 const REPORT_ID = "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8e44";
