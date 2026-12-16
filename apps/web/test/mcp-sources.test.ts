@@ -4,11 +4,12 @@
 // blend and each part's value, and says in words why a target on several sources added together
 // isn't judged. With the flag off, both answer as before. Every read stays in its own workspace.
 import { randomUUID } from "node:crypto";
-import { ListMetricsOutput, TargetPacingOutput } from "@backcast/core";
+import { ListDimensionsOutput, ListMetricsOutput, TargetPacingOutput } from "@backcast/core";
 import {
   adCampaignDaily,
   brands,
   connect,
+  connectionFieldPicks,
   connections,
   createBlend,
   createCustomMetric,
@@ -24,7 +25,12 @@ import { createEngagement, createTarget } from "@backcast/goals";
 import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { listMetricsTool, targetPacingTool, type ToolReader } from "../lib/mcp/tools.ts";
+import {
+  listDimensionsTool,
+  listMetricsTool,
+  targetPacingTool,
+  type ToolReader,
+} from "../lib/mcp/tools.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -309,6 +315,96 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         const own = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
         if (!own.ok) throw new Error(own.error.error.message);
         expect(own.result.team_metrics).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("lists a source's picked fields with their flag (ADR 0044), each workspace its own", async () => {
+      const pick = (ws: string, connectionId: string, field: Record<string, string>) => ({
+        workspaceId: ws,
+        connectionId,
+        pickKey: field.id as string,
+        fields: [field] as never,
+        key: field.key as string,
+        familyMetrics: {},
+        status: "live" as const,
+      });
+      await inWs(A, (tx) =>
+        tx.insert(connectionFieldPicks).values([
+          pick(A, google, {
+            id: "metrics.all_conversions_value",
+            kind: "metric",
+            family: "campaign",
+            label: "All conv. value",
+            type: "amount",
+            aggregation: "sum",
+            key: "field.all_conversions_value@google-ads",
+          }),
+          pick(A, google, {
+            id: "segments.ad_network_type",
+            kind: "dimension",
+            family: "campaign",
+            label: "Ad network type",
+            key: "google_ads.segments.ad_network_type",
+          }),
+        ]),
+      );
+      await inWs(B, (tx) =>
+        tx.insert(connectionFieldPicks).values([
+          pick(B, metaB, {
+            id: "publisher_platform",
+            kind: "dimension",
+            family: "ad",
+            label: "Their platform",
+            key: "meta_ads.publisher_platform",
+          }),
+        ]),
+      );
+      const off = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      if (!off.ok) throw new Error(off.error.error.message);
+      expect(off.result.picked_fields).toBeUndefined();
+      const offDims = await listDimensionsTool(deps(true), reader(A), { brand_id: brand });
+      if (!offDims.ok) throw new Error(offDims.error.error.message);
+      expect(offDims.result.dimensions.some((d) => d.kind === "picked")).toBe(false);
+      vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
+      try {
+        const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+        if (!out.ok) throw new Error(out.error.error.message);
+        expect(ListMetricsOutput.parse(out.result).picked_fields).toEqual([
+          {
+            key: "field.all_conversions_value@google-ads",
+            label: "All conv. value",
+            unit: "currency",
+            aggregation: "sum",
+            source: "google-ads",
+            field: "metrics.all_conversions_value",
+          },
+        ]);
+        const dims = await listDimensionsTool(deps(true), reader(A), { brand_id: brand });
+        if (!dims.ok) throw new Error(dims.error.error.message);
+        expect(
+          ListDimensionsOutput.parse(dims.result).dimensions.filter((d) => d.kind === "picked"),
+        ).toEqual([
+          {
+            key: "google_ads.segments.ad_network_type",
+            label: "Ad network type",
+            source: "brand",
+            kind: "picked",
+            picked: { source: "google-ads" },
+          },
+        ]);
+        // Another workspace's brand is never found; its own picks are its own.
+        const theirs = await listDimensionsTool(deps(true), reader(A), { brand_id: brandB });
+        expect(theirs.ok).toBe(false);
+        const own = await listDimensionsTool(deps(true), reader(B), { brand_id: brandB });
+        if (!own.ok) throw new Error(own.error.error.message);
+        expect(own.result.dimensions.filter((d) => d.kind === "picked").map((d) => d.key)).toEqual([
+          "meta_ads.publisher_platform",
+        ]);
+        const ownMetrics = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+        if (!ownMetrics.ok) throw new Error(ownMetrics.error.error.message);
+        expect(ownMetrics.result.picked_fields).toEqual([]);
       } finally {
         vi.unstubAllEnvs();
       }

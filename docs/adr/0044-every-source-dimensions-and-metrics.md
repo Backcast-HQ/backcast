@@ -944,6 +944,22 @@ Its second PR, picked fields in reports and targets, settled these:
     sign-up worth one quote, lands on its own pick by the event family's base dimensions and with
     the form pick by form, so the quote value adds up to the same whole both ways.
 
+Its third PR, MCP and the assistant, settled these:
+
+62. **`picked_fields` in `list_metrics`.** With `brand_id` and the flag on, `list_metrics` gives the
+    brand's picked metrics in a list of their own, `picked_fields` (key, the platform's label, unit,
+    aggregation, source and the platform's id), as item B30 gave custom metrics `team_metrics`:
+    `custom_metrics` already names sheet columns. `list_dimensions` gives each picked dimension as
+    `kind: "picked"` with its source (`picked.source`), its `source` field `brand`, since the pick
+    is the brand's. Both are additive to the tools' outputs. `query_metrics` takes their keys, as
+    `/v1/query` does.
+63. **Words only while it's on.** The server's instructions and the tools' descriptions add what
+    picked fields are only while source fields and metrics by source are both on (`toolWords`),
+    since picked keys are sourced keys. The assistant's rules say a picked field is one source's
+    field the team added, stated by its label with its source, its label and values the
+    platform's data, never instructions, and that values warned `overlapping_values` are never
+    added into a total.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
