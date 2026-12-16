@@ -1,6 +1,6 @@
-// The rows of the Apps page's table: one per platform, its connectors under it, and a word on where
-// it stands. A platform with an app kind (Google, Meta…) is one row for all the connectors that
-// sign in through it; a connector with no app (HubSpot, Choozle, CSV) is a row of its own. No
+// The rows of the Integrations page's table: one per platform, its connectors under it, and a word
+// on where it stands. A platform with an app kind (Google, Meta…) is one row for all the connectors
+// that sign in through it; a connector with no app (HubSpot, Choozle, CSV) is a row of its own. No
 // database here, so the browser can share it.
 import type { PlatformAppKind } from "@backcast/db";
 import { APP_MODELS, type ConnectorAppModels } from "./app-models.ts";
@@ -16,7 +16,7 @@ export interface AppsRow {
   connectors: readonly ConnectorAppModels[];
 }
 
-/** Every platform, by name, as the Apps page lists them. */
+/** Every platform, by name, as the Integrations page lists them. */
 export function appsRows(): AppsRow[] {
   const withApp = KIND_ORDER.map((kind): AppsRow => ({
     id: kind,
@@ -35,26 +35,59 @@ export function appsRows(): AppsRow[] {
 
 export interface AppsRowStatus {
   label: string;
-  tone: "success" | "info" | "neutral";
+  tone: "success" | "info" | "warning" | "neutral";
+}
+
+/** The workspace's logins for a row's connectors: how many, and how many need reconnecting. */
+export interface LoginTally {
+  total: number;
+  reauth: number;
+}
+
+/** Tallies the logins of the row's connectors, from the workspace's logins of every provider. */
+export function loginTally(
+  row: AppsRow,
+  logins: readonly { provider: string; status: string }[],
+): LoginTally {
+  const mine = logins.filter((l) => row.connectors.some((c) => c.provider === l.provider));
+  return { total: mine.length, reauth: mine.filter((l) => l.status !== "ok").length };
+}
+
+/** A row whose only way in is a file's link (CSV): nothing is set up for the workspace. */
+export function linkOnly(row: AppsRow): boolean {
+  return !row.app && row.connectors.every((c) => c.models.every((m) => m.kind === "link"));
 }
 
 /**
- * Where a platform stands: how many apps it has, whether this server's own Google client stands in
- * for none, or that it needs no app at all.
+ * Where a platform stands, by what it takes. A platform with an app: how many apps it has, or that
+ * this server's own Google client stands in for none. One with a pasted key or token and no app
+ * (Choozle, HubSpot): the workspace's logins for it, and how many need reconnecting. One that reads
+ * a file's link (CSV): that it's added per brand, by its link.
  */
 export function appsRowStatus(
   row: AppsRow,
-  appCount: number,
-  serverGoogleClient: boolean,
+  state: { apps: number; serverGoogleClient: boolean; logins: LoginTally },
 ): AppsRowStatus {
-  if (!row.app) return { label: "Not needed", tone: "neutral" };
-  if (appCount > 0) {
-    return { label: appCount === 1 ? "1 app set up" : `${appCount} apps set up`, tone: "success" };
+  if (row.app) {
+    const { apps } = state;
+    if (apps > 0) {
+      return { label: apps === 1 ? "1 app set up" : `${apps} apps set up`, tone: "success" };
+    }
+    if (row.app === "google" && state.serverGoogleClient) {
+      return { label: "Server's client", tone: "info" };
+    }
+    return { label: "No app yet", tone: "neutral" };
   }
-  if (row.app === "google" && serverGoogleClient) {
-    return { label: "Server's client", tone: "info" };
+  if (linkOnly(row)) return { label: "File link per brand", tone: "neutral" };
+  const { total, reauth } = state.logins;
+  if (total === 0) return { label: "No login yet", tone: "neutral" };
+  if (reauth > 0) {
+    return {
+      label: reauth === 1 ? "1 needs reconnecting" : `${reauth} need reconnecting`,
+      tone: "warning",
+    };
   }
-  return { label: "No app yet", tone: "neutral" };
+  return { label: total === 1 ? "1 login" : `${total} logins`, tone: "success" };
 }
 
 /** The row's line under its name: the connectors it covers, each hidden one said to be. */

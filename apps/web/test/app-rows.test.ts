@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { APP_MODELS } from "../lib/app-models.ts";
-import { appsRowDetail, appsRows, appsRowStatus, visibilityNote } from "../lib/app-rows.ts";
+import {
+  appsRowDetail,
+  appsRows,
+  appsRowStatus,
+  linkOnly,
+  loginTally,
+  visibilityNote,
+} from "../lib/app-rows.ts";
 import { ConnectorVisibilityForm, KIND_ORDER } from "../lib/platform-app-forms.ts";
 
-describe("Apps rows", () => {
+describe("Integrations rows", () => {
   it("list every platform once, by name, each kind of app as one row", () => {
     const rows = appsRows();
     expect(rows.map((r) => r.name)).toEqual([
@@ -47,23 +54,67 @@ describe("Apps rows", () => {
       if (!found) throw new Error(id);
       return found;
     };
-    expect(appsRowStatus(row("meta"), 0, false)).toEqual({ label: "No app yet", tone: "neutral" });
-    expect(appsRowStatus(row("meta"), 1, false)).toEqual({
-      label: "1 app set up",
-      tone: "success",
-    });
-    expect(appsRowStatus(row("meta"), 3, true).label).toBe("3 apps set up");
+    const none = { total: 0, reauth: 0 };
+    const status = (id: string, apps: number, serverGoogleClient = false, logins = none) =>
+      appsRowStatus(row(id), { apps, serverGoogleClient, logins });
+    expect(status("meta", 0)).toEqual({ label: "No app yet", tone: "neutral" });
+    expect(status("meta", 1)).toEqual({ label: "1 app set up", tone: "success" });
+    expect(status("meta", 3, true).label).toBe("3 apps set up");
     // The server's own Google client stands in only for Google, and only when there's none.
-    expect(appsRowStatus(row("google"), 0, true)).toEqual({
-      label: "Server's client",
-      tone: "info",
-    });
-    expect(appsRowStatus(row("google"), 2, true).label).toBe("2 apps set up");
-    expect(appsRowStatus(row("meta"), 0, true).label).toBe("No app yet");
-    expect(appsRowStatus(row("hubspot"), 0, true)).toEqual({
-      label: "Not needed",
-      tone: "neutral",
-    });
+    expect(status("google", 0, true)).toEqual({ label: "Server's client", tone: "info" });
+    expect(status("google", 2, true).label).toBe("2 apps set up");
+    expect(status("meta", 0, true).label).toBe("No app yet");
+    // An app platform says where its apps stand, whatever logins it has.
+    expect(status("klaviyo", 0, false, { total: 2, reauth: 1 }).label).toBe("No app yet");
+  });
+
+  it("say what a connector with no app has: its logins, or that a file's link adds it", () => {
+    const row = (id: string) => {
+      const found = appsRows().find((r) => r.id === id);
+      if (!found) throw new Error(id);
+      return found;
+    };
+    const status = (id: string, total: number, reauth = 0) =>
+      appsRowStatus(row(id), { apps: 0, serverGoogleClient: true, logins: { total, reauth } });
+    // Never "Not needed": every row says what it takes and where it stands.
+    for (const r of appsRows()) {
+      for (const n of [0, 1, 2]) {
+        const { label } = appsRowStatus(r, {
+          apps: n,
+          serverGoogleClient: false,
+          logins: { total: n, reauth: 0 },
+        });
+        expect(label).not.toMatch(/not needed/i);
+      }
+    }
+    for (const id of ["choozle", "hubspot"]) {
+      expect(status(id, 0)).toEqual({ label: "No login yet", tone: "neutral" });
+      expect(status(id, 1)).toEqual({ label: "1 login", tone: "success" });
+      expect(status(id, 2)).toEqual({ label: "2 logins", tone: "success" });
+      expect(status(id, 2, 1)).toEqual({ label: "1 needs reconnecting", tone: "warning" });
+      expect(status(id, 3, 3)).toEqual({ label: "3 need reconnecting", tone: "warning" });
+    }
+    // A CSV file is read from its link, added in a brand's Connections: no login to count.
+    expect(status("csv", 0)).toEqual({ label: "File link per brand", tone: "neutral" });
+    expect(status("csv", 4, 1)).toEqual({ label: "File link per brand", tone: "neutral" });
+    expect(linkOnly(row("csv"))).toBe(true);
+    expect(linkOnly(row("choozle"))).toBe(false);
+    expect(linkOnly(row("google"))).toBe(false);
+  });
+
+  it("tally a row's logins from the workspace's logins of every provider", () => {
+    const google = appsRows().find((r) => r.id === "google");
+    const choozle = appsRows().find((r) => r.id === "choozle");
+    if (!google || !choozle) throw new Error("rows");
+    const logins = [
+      { provider: "google-ads", status: "ok" },
+      { provider: "ga4", status: "reauth_required" },
+      { provider: "choozle", status: "ok" },
+      { provider: "meta-ads", status: "reauth_required" },
+    ];
+    expect(loginTally(google, logins)).toEqual({ total: 2, reauth: 1 });
+    expect(loginTally(choozle, logins)).toEqual({ total: 1, reauth: 0 });
+    expect(loginTally(choozle, [])).toEqual({ total: 0, reauth: 0 });
   });
 
   it("name each hidden connector as hidden on its row", () => {

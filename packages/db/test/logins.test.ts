@@ -36,6 +36,7 @@ const ids = {
   loginA: randomUUID(), // a Google login in A
   loginA2: randomUUID(), // a second Google login in A
   loginB: randomUUID(),
+  metaLoginA: randomUUID(), // a Meta login in A, serving nothing
 };
 
 async function failure(promise: Promise<unknown>) {
@@ -206,6 +207,28 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       ]);
     } finally {
       await inA((tx) => tx.update(logins).set({ status: "ok" }).where(eq(logins.id, ids.loginA2)));
+    }
+  });
+
+  it("lists every provider's logins in its own workspace only, when no provider is named", async () => {
+    await inA((tx) =>
+      tx.insert(logins).values(login(A, ids.metaLoginA, "meta-user-1", "meta-ads")),
+    );
+    try {
+      const all = await inA((tx) => listLogins(tx));
+      expect(all.map((l) => [l.provider, l.id]).sort()).toEqual(
+        [
+          ["google-ads", ids.loginA],
+          ["google-ads", ids.loginA2],
+          ["meta-ads", ids.metaLoginA],
+        ].sort(),
+      );
+      expect(all.find((l) => l.id === ids.metaLoginA)?.connections).toBe(0);
+      // B sees only its own, never A's.
+      const inB = await conn.tenant.withWorkspace(B, (tx) => listLogins(tx));
+      expect(inB.map((l) => l.id)).toEqual([ids.loginB]);
+    } finally {
+      await inA((tx) => tx.delete(logins).where(eq(logins.id, ids.metaLoginA)));
     }
   });
 

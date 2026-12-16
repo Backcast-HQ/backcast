@@ -890,7 +890,9 @@ app (Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo), covering every connector
 through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
 is an initials tile, the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
 up" in success, "Server's client" for Google when only this server's own client is there, "No app
-yet", or "Not needed"), with a chevron. The name is an `<h2>` holding a button with
+yet"; for a connector with no app and a pasted key, its workspace logins from `listLogins`: "No
+login yet", "N logins", or "N need reconnecting" in warning when any is `reauth_required`; for CSV,
+"File link per brand"; never "Not needed"), with a chevron. The name is an `<h2>` holding a button with
 `aria-expanded` and `aria-controls`, described by the connectors and the status; its `::after`
 covers the row, so a click anywhere opens it. Its panel is a `region` named by it: the platform's
 apps and **Add a …**, or for a platform with no app, how it connects instead. Any number of rows
