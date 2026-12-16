@@ -218,8 +218,25 @@ export async function removeFieldPick(
 export async function recordPickCatalog(
   tx: ScopedTx,
   connectionId: string,
-  read: { seen: readonly string[]; missing: readonly string[]; at: Date },
+  read: {
+    seen: readonly string[];
+    missing: readonly string[];
+    at: Date;
+    /** Dimension picks' family metrics as the connector now gives them, by pick key. */
+    familyMetrics?: ReadonlyMap<string, Readonly<Record<string, string>>>;
+  },
 ): Promise<void> {
+  for (const [pickKey, familyMetrics] of read.familyMetrics ?? []) {
+    await tx
+      .update(connectionFieldPicks)
+      .set({ familyMetrics: { ...familyMetrics } })
+      .where(
+        and(
+          eq(connectionFieldPicks.connectionId, connectionId),
+          eq(connectionFieldPicks.pickKey, pickKey),
+        ),
+      );
+  }
   if (read.seen.length > 0) {
     await tx
       .update(connectionFieldPicks)
@@ -252,6 +269,22 @@ export async function recordPickCatalog(
         ),
       );
   }
+}
+
+/** A connection's picks as the daily catalog read checks them, paused ones included. */
+export async function connectionPicks(
+  tx: ScopedTx,
+  connectionId: string,
+): Promise<Pick<FieldPick, "pickKey" | "fields" | "lastSeenAt">[]> {
+  return tx
+    .select({
+      pickKey: connectionFieldPicks.pickKey,
+      fields: connectionFieldPicks.fields,
+      lastSeenAt: connectionFieldPicks.lastSeenAt,
+    })
+    .from(connectionFieldPicks)
+    .where(eq(connectionFieldPicks.connectionId, connectionId))
+    .orderBy(asc(connectionFieldPicks.pickKey));
 }
 
 /** Marks backfilling picks live once their history has landed (the picked sync's own state says). */

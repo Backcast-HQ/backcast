@@ -825,6 +825,21 @@ Its second PR (picked dimensions, people counts and overlap in queries) settled 
     dimension joins with the Fields page (step 6), where the editor first lists them; and
     `meta.picked_fields` describes the picked metrics a query reads, not its picked dimensions.
 
+Stack A, step 6 (the Fields page) ships as a stack. Its first PR, the daily catalog read, settled
+these:
+
+46. **The daily catalog read runs in the sync,** not as a job of its own: before a connection's
+    picks are read, if any of them wasn't seen in the last day, the connector's `catalog` is read
+    through the run's own login and context, so it needs no second way to reach a login and
+    spends the same budget. A pick is seen when the catalog offers every one of its fields, under
+    its id or as one an entry `replaces`; otherwise it's missing from that day
+    (`recordPickCatalog`), and a missing one that's back is backfilling again. Paused picks are
+    checked too, keeping their status. A read that fails is logged and fails nothing: the picks
+    are read as they stand, and the next run asks again.
+47. **Family metrics follow the connector.** The same read writes each dimension pick's
+    `family_metrics` from the connector's families, so a key a later release adds (item 38)
+    reaches picks saved before it, and the picks saved before migration 0090 get theirs (item 39).
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

@@ -1039,6 +1039,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
       label: "Form ID",
     };
     let gone: string[] = [];
+    let catalogReads = 0;
     const picking = {
       ...google,
       fields: {
@@ -1049,12 +1050,17 @@ describe.runIf(adminUrl)("syncConnection", () => {
             cutOf: "campaign_performance_daily",
             baseDimensions: ["campaignId"],
             standardMetrics: [
-              { id: "clicks", type: "count" as const, aggregation: "sum" as const },
+              { id: "clicks", type: "count" as const, aggregation: "sum" as const, key: "clicks" },
             ],
             rankBy: "clicks",
           },
         ],
-        catalog: () => Promise.resolve([]),
+        catalog: () => {
+          catalogReads++;
+          return Promise.resolve(
+            gone.includes(formId.id) ? [] : [{ ...formId, origin: "metadata" as const }],
+          );
+        },
         check: () => Promise.resolve({ ok: true as const }),
         read: (_ctx: unknown, request: PickedReadRequest) => {
           const rows: PickedRow[] = [];
@@ -1172,6 +1178,41 @@ describe.runIf(adminUrl)("syncConnection", () => {
       expect(outcome.streams.find((s) => s.stream === "picked_fields")?.status).toBe("ok");
       expect(await pickStatus()).toBe("missing");
       expect(await pickedRows()).toHaveLength(held);
+    });
+
+    it("reads the catalog once a day: a field gone is missing, one back is backfilling again, family metrics written", async () => {
+      catalogReads = 0;
+      await run("incremental");
+      expect(catalogReads).toBe(1);
+      const [pick] = await conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .select()
+          .from(connectionFieldPicks)
+          .where(eq(connectionFieldPicks.connectionId, ids.google)),
+      );
+      expect(pick?.lastSeenAt).not.toBeNull();
+      expect(pick?.familyMetrics).toEqual({ clicks: "clicks" });
+      // Read today already: the next run doesn't ask again.
+      await run("incremental");
+      expect(catalogReads).toBe(1);
+      // A day on, the field's gone from the catalog, then back.
+      const dayAgo = new Date(Date.parse(NOW) - 25 * 3600 * 1000);
+      const age = () =>
+        conn.tenant.withWorkspace(A, (tx) =>
+          tx
+            .update(connectionFieldPicks)
+            .set({ lastSeenAt: dayAgo })
+            .where(eq(connectionFieldPicks.connectionId, ids.google)),
+        );
+      await age();
+      gone = [formId.id];
+      await run("incremental");
+      expect(catalogReads).toBe(2);
+      expect(await pickStatus()).toBe("missing");
+      gone = [];
+      await age();
+      await run("incremental");
+      expect(await pickStatus()).toBe("backfilling");
     });
   });
 

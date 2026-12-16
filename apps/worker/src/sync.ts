@@ -34,6 +34,7 @@ import {
   brands,
   connections,
   credentialStore,
+  connectionPicks,
   linkedLogins,
   markFieldPicksLive,
   markLoginReauth,
@@ -48,6 +49,7 @@ import {
   type Vault,
 } from "@backcast/db";
 import { mappings, pickedDestination, rawDestination } from "@backcast/warehouse";
+import { catalogDue, readPickCatalog } from "./pick-catalog.ts";
 import { planRange } from "./backfill.ts";
 import { connectorHttp } from "./http.ts";
 import { and, eq } from "drizzle-orm";
@@ -678,6 +680,13 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         waitingUntil: waitUntil,
       });
       return { runId, streams };
+    }
+    // Once a day, the catalog says which picked fields the platform still has (Decision 10).
+    const stored = await inWorkspace((tx) => connectionPicks(tx, connectionId));
+    const at = new Date(now());
+    if (catalogDue(stored, at)) {
+      const judged = await readPickCatalog(connector, ctx, stored, (m, f) => log.warn(m, f));
+      if (judged) await inWorkspace((tx) => recordPickCatalog(tx, connectionId, { ...judged, at }));
     }
     const result = await runPickedSync(
       connector,
