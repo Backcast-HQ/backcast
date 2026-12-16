@@ -65,7 +65,7 @@ export interface SyncDeps {
   now?: () => string;
   sleep?: (ms: number) => Promise<void>;
   /**
-   * Whether picked fields sync (ADR 0044). Defaults to BACKCAST_SOURCE_FIELDS: off unless `on`.
+   * Whether picked fields sync (ADR 0044). Defaults to BACKCAST_SOURCE_FIELDS: on unless `off`.
    */
   sourceFields?: boolean;
 }
