@@ -35,12 +35,11 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    const [reports, starters, connections, templates] = await Promise.all([
-      listReports(tx, brandId),
-      starterContext(tx, brand),
-      listBrandConnections(tx, brandId),
-      listReportTemplates(tx),
-    ]);
+    // One after another: a transaction's queries share one connection.
+    const reports = await listReports(tx, brandId);
+    const starters = await starterContext(tx, brand);
+    const connections = await listBrandConnections(tx, brandId);
+    const templates = await listReportTemplates(tx);
     // Links made to the brand's old Report page or its Overview, before links were to saved
     // reports only (ADR 0020): they work until revoked, so they stay listed here, live ones first.
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
