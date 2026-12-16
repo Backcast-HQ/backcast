@@ -6,6 +6,8 @@ import {
   isBlendKey,
   isCustomMetricQueryKey,
   MetricKey,
+  PickedMetricKey,
+  sourceFieldsEnabled,
   sourcedMetricsEnabled,
   type TargetChangeDetail,
 } from "@backcast/core";
@@ -159,6 +161,8 @@ export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled())
   if (isBlendKey(key)) return true;
   // A team's custom metric (ADR 0044), with its flag; the caller checks it's the brand's own.
   if (isCustomMetricQueryKey(key)) return customMetricsEnabled();
+  // A field a connection picked (ADR 0044), with its flag; the caller checks the brand picked it.
+  if (PickedMetricKey.safeParse(key).success) return sourceFieldsEnabled();
   const parsed = parseSourcedKey(key);
   if (!parsed || !MetricKey.safeParse(key).success || sourcedKeyProblem(key) !== null) {
     return false;

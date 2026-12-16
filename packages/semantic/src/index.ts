@@ -20,7 +20,14 @@ export {
   type RowDimensions,
 } from "./fields.ts";
 export { compileLookup, isOfSource, lookupSourcesOf, type LookupSpec } from "./lookups.ts";
-export { pickedMetricInfo, pickedMetricReads, type PickedMetricInfo } from "./picked.ts";
+export {
+  brandPickedMetrics,
+  pickedMetricInfo,
+  pickedMetricReads,
+  pickedMetricUnit,
+  type BrandPickedMetric,
+  type PickedMetricInfo,
+} from "./picked.ts";
 export {
   brandDimensions,
   MAX_RANKED,

@@ -3,7 +3,7 @@
 import { landPickedRows, readUnits } from "@backcast/connectors-sdk";
 import { describe, expect, it } from "vitest";
 import { generateDemo } from "../src/generate.ts";
-import { DEMO_PICKS, formRows, networkRows } from "../src/picks.ts";
+import { DEMO_PICKS, demoFieldPicks, formRows, networkRows, quoteRows } from "../src/picks.ts";
 
 const sum = (values: readonly (string | number)[]) =>
   values.reduce<number>((n, v) => n + Number(v), 0);
@@ -31,14 +31,28 @@ describe("the demo's picks", () => {
     expect(cents).toBe(sum(campaigns.map((c) => Math.round(Number(c.costMicros) / 10_000))));
   });
 
+  it("gives each sign-up a quote, the same total by form as on its own pick", () => {
+    const quote = (rows: readonly { metric: string; value: string }[]) =>
+      Math.round(
+        sum(rows.filter((r) => r.metric === "customEvent:quote_value").map((r) => r.value)) * 100,
+      );
+    const signUps = sum(events.filter((e) => e.eventName === "sign_up").map((e) => e.eventCount));
+    expect(signUps).toBeGreaterThan(0);
+    expect(quote(quoteRows(events))).toBe(signUps * 4_000);
+    expect(quote(formRows(events))).toBe(signUps * 4_000);
+    // Its own rows are by the event family's base dimensions, as a picked metric lands.
+    expect(Object.keys(quoteRows(events)[0]?.dims ?? {}).sort()).toEqual([
+      "eventName",
+      "sessionDefaultChannelGroup",
+    ]);
+  });
+
   it("lands through the SDK's checks", () => {
     for (const [provider, rows] of [
-      ["ga4", formRows(events)],
+      ["ga4", [...formRows(events), ...quoteRows(events)]],
       ["google-ads", networkRows(campaigns)],
     ] as const) {
-      const { family, fields } = DEMO_PICKS[provider];
-      const key = fields.map((f) => f.id).join("|");
-      const units = readUnits([family], [{ key, fields: fields.map(({ key: _k, ...f }) => f) }]);
+      const units = readUnits([DEMO_PICKS[provider].family], demoFieldPicks(provider));
       const dates = rows.map((r) => r.date).sort();
       const window = { from: dates[0] as string, to: dates.at(-1) as string };
       expect(() => landPickedRows(units, window, rows)).not.toThrow();

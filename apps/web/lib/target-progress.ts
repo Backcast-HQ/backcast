@@ -13,6 +13,7 @@ import {
   BLEND_KEY_PREFIX,
   isBlendKey,
   isCustomMetricQueryKey,
+  PickedMetricKey,
   sourcedMetricsEnabled,
   type MetricNode,
 } from "@backcast/core";
@@ -38,6 +39,7 @@ import {
 } from "@backcast/goals";
 import {
   brandBareKeyReads,
+  brandPickedMetrics,
   customMetricSources,
   getMetric,
   isCustomMetricKey,
@@ -49,8 +51,10 @@ import {
   QueryError,
   retentionWarning,
   runQuery,
+  type BrandPickedMetric,
 } from "@backcast/semantic";
 import { blendUnit } from "./blends.ts";
+import { providerName } from "./connections.ts";
 import { EFFORTS_GROUP } from "./effort-note.ts";
 import { BARE_GROUP, reportMetricOptions } from "./report-metrics.ts";
 import { metricInfo, type MetricInfo, type MetricNames } from "./report-view.ts";
@@ -105,23 +109,31 @@ export type ProgressView =
       whole: boolean;
     };
 
+/** How each picked field a target reads adds up (ADR 0044), by its key. */
+export type PickedAggregations = ReadonlyMap<string, "sum" | "distinct">;
+
 /**
  * Whether a metric adds up over days, so its targets are paced: a sourced key as its catalog
- * metric does, and a blend when it's a sum of parts that each do (a ratio never does).
+ * metric does, a blend when it's a sum of parts that each do (a ratio never does), and a picked
+ * field (ADR 0044) when it's a `sum`, never one that counts people per period.
  */
 export function isCumulative(
   metricKey: string,
   blend?: BlendDefinition,
   custom?: ReadonlyMap<string, MetricNode>,
+  picked?: PickedAggregations,
 ): boolean {
   if (blend) {
-    if (blend.kind === "calculated") return stepsCumulative(blend.definition, custom);
-    return blend.kind === "sum" && blend.parts.every((p) => isCumulative(p));
+    if (blend.kind === "calculated") return stepsCumulative(blend.definition, custom, picked);
+    return (
+      blend.kind === "sum" && blend.parts.every((p) => isCumulative(p, undefined, custom, picked))
+    );
   }
   if (isCustomMetricQueryKey(metricKey)) {
     const steps = custom?.get(metricKey);
-    return steps !== undefined && stepsCumulative(steps, custom);
+    return steps !== undefined && stepsCumulative(steps, custom, picked);
   }
+  if (PickedMetricKey.safeParse(metricKey).success) return picked?.get(metricKey) === "sum";
   const m = getMetric(parseSourcedKey(metricKey)?.metric ?? metricKey);
   return m !== undefined && !isRate(m) && m.aggregation === "sum" && m.additive;
 }
@@ -135,28 +147,28 @@ export function isCumulative(
 function stepsCumulative(
   node: MetricNode,
   custom: ReadonlyMap<string, MetricNode> | undefined,
+  picked: PickedAggregations | undefined,
   seen: ReadonlySet<string> = new Set(),
 ): boolean {
+  const steps = (n: MetricNode) => stepsCumulative(n, custom, picked, seen);
   switch (node.kind) {
     case "number":
       return false;
     case "filtered":
-      return stepsCumulative(node.of, custom, seen);
+      return steps(node.of);
     case "calculated": {
       const [l, r] = [node.left, node.right];
-      if (node.op === "add" || node.op === "subtract") {
-        return stepsCumulative(l, custom, seen) && stepsCumulative(r, custom, seen);
-      }
-      if (r.kind === "number") return stepsCumulative(l, custom, seen);
-      if (l.kind === "number" && node.op === "multiply") return stepsCumulative(r, custom, seen);
+      if (node.op === "add" || node.op === "subtract") return steps(l) && steps(r);
+      if (r.kind === "number") return steps(l);
+      if (l.kind === "number" && node.op === "multiply") return steps(r);
       return false;
     }
     case "metric": {
       if (seen.has(node.key)) return false;
       const own = custom?.get(node.key);
-      if (own) return stepsCumulative(own, custom, new Set([...seen, node.key]));
+      if (own) return stepsCumulative(own, custom, picked, new Set([...seen, node.key]));
       if (isBlendKey(node.key) || isCustomMetricQueryKey(node.key)) return false;
-      return isCumulative(node.key);
+      return isCumulative(node.key, undefined, undefined, picked);
     }
   }
 }
@@ -174,6 +186,10 @@ export async function loadTargetNames(
 ): Promise<Map<string, MetricInfo>> {
   const out = new Map<string, MetricInfo>();
   const all = new Set(keys);
+  // A field a connection picked (ADR 0044): by its platform's label, with its one source.
+  if (keys.some(isPickedMetric)) {
+    for (const p of await brandPickedMetrics(tx, brandId)) out.set(p.key, pickedMetricInfo(p));
+  }
   // A team's custom metrics (ADR 0044), archived ones too: by label, with their one source.
   if (keys.some(isCustomMetricQueryKey)) {
     for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
@@ -215,6 +231,21 @@ export async function loadTargetNames(
     });
   }
   return out;
+}
+
+const isPickedMetric = (key: string) => PickedMetricKey.safeParse(key).success;
+
+/** A picked field's name and unit, with its source, as reports name it: "Quote value · GA4". */
+function pickedMetricInfo(p: BrandPickedMetric): MetricInfo {
+  const source = providerName(p.source);
+  return {
+    key: p.key,
+    label: `${p.label} · ${source}`,
+    name: p.label,
+    source,
+    unit: p.unit,
+    direction: "neutral",
+  };
 }
 
 /** A custom metric's name, unit and direction, with its source, as reports name it. */
@@ -323,6 +354,11 @@ export async function loadTargetProgress(
       if (def.kind === "calculated") custom.set(key, def.definition);
     }
   }
+  // How each picked field adds up (ADR 0044): a `sum` is paced, people counted per period aren't.
+  const picked = new Map<string, "sum" | "distinct">();
+  if (targets.some((t) => isPickedMetric(t.metricKey)) || custom.size > 0) {
+    for (const p of await brandPickedMetrics(tx, brandId)) picked.set(p.key, p.aggregation);
+  }
   const out = new Map<string, ProgressView>();
   // The efforts an engagement reads when it reads only its efforts: its active ones.
   const engagementEfforts = new Map<string, string[]>();
@@ -389,12 +425,14 @@ export async function loadTargetProgress(
       ? blend !== undefined
       : isCustomMetricQueryKey(key)
         ? custom.has(key)
-        : getMetric(parseSourcedKey(key)?.metric ?? key) !== undefined;
+        : isPickedMetric(key)
+          ? picked.has(key)
+          : getMetric(parseSourcedKey(key)?.metric ?? key) !== undefined;
     if (!known) {
       out.set(t.id, { kind: "unmeasured", reason: "unanswerable" });
       continue;
     }
-    const cumulative = isCumulative(key, blend, custom);
+    const cumulative = isCumulative(key, blend, custom, picked);
     // The last day that may count: yesterday, or the day asked about if that's earlier.
     const yesterday = asOf ?? addDays(today, -1);
     let actual: string | null = null;

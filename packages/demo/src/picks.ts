@@ -48,35 +48,60 @@ const ADS_CAMPAIGN: FieldFamily = {
 };
 
 const FORM_ID = "customEvent:form_id";
+const QUOTE_VALUE = "customEvent:quote_value";
 const NETWORK = "segments.ad_network_type";
 
-/** The demo's picks: one dimension on each connection, with its Backcast key. */
-export const DEMO_PICKS = {
+/**
+ * The demo's picks, each with its Backcast key: on GA4 a dimension (the form) and a metric (an
+ * invented custom event's quote value, which lands with the form too); on Google Ads a dimension.
+ */
+export const DEMO_PICKS: Record<
+  "ga4" | "google-ads",
+  { family: FieldFamily; picks: readonly FieldPickFields[] }
+> = {
   ga4: {
     family: GA4_EVENT,
-    fields: [
-      {
-        id: FORM_ID,
-        kind: "dimension",
-        family: "event",
-        label: "Form ID",
-        key: "ga4.custom_event.form_id",
-      },
-    ] satisfies FieldPickFields,
+    picks: [
+      [
+        {
+          id: FORM_ID,
+          kind: "dimension",
+          family: "event",
+          label: "Form ID",
+          key: "ga4.custom_event.form_id",
+        },
+      ],
+      [
+        {
+          id: QUOTE_VALUE,
+          kind: "metric",
+          family: "event",
+          label: "Quote value",
+          type: "amount",
+          aggregation: "sum",
+          key: "field.custom_event.quote_value@ga4",
+        },
+      ],
+    ],
   },
   "google-ads": {
     family: ADS_CAMPAIGN,
-    fields: [
-      {
-        id: NETWORK,
-        kind: "dimension",
-        family: "campaign",
-        label: "Ad network type",
-        key: "google_ads.segments.ad_network_type",
-      },
-    ] satisfies FieldPickFields,
+    picks: [
+      [
+        {
+          id: NETWORK,
+          kind: "dimension",
+          family: "campaign",
+          label: "Ad network type",
+          key: "google_ads.segments.ad_network_type",
+        },
+      ],
+    ],
   },
-} as const;
+};
+
+/** What each sign-up asked a quote for, invented, in cents: the quote value's rows. */
+const QUOTE_CENTS = 4_000;
 
 /** Invented forms, and each one's share of the day's sign-ups. */
 const FORMS: readonly [string, number][] = [
@@ -143,15 +168,36 @@ export function formRows(events: readonly EventRow[]): PickedRow[] {
       FORMS.map(([, w]) => w),
     ).forEach((n, i) => {
       const form = FORMS[i]?.[0] as string;
-      // Sign-ups are key events: each form's count is both.
+      // Sign-ups are key events: each form's count is both. The quote value, a picked metric of
+      // the event family, lands with the form too (ADR 0044, Decision 3).
       row(form, "eventCount", String(n));
       row(form, "keyEvents", String(n));
+      if (n > 0) row(form, QUOTE_VALUE, money(n * QUOTE_CENTS), d.currency);
     });
     row(null, "eventCount", String(d.other));
     row(null, "keyEvents", String(d.key));
     row(null, "eventValue", money(d.cents), d.currency);
   }
   return rows;
+}
+
+/**
+ * The quote value pick's rows: by its family's base dimensions (the event and the channel), as a
+ * picked metric lands, each sign-up worth one invented quote.
+ */
+export function quoteRows(events: readonly EventRow[]): PickedRow[] {
+  const pick = pickKey([QUOTE_VALUE]);
+  return events
+    .filter((e) => e.eventName === "sign_up" && e.eventCount > 0)
+    .map((e) => ({
+      pick,
+      date: e.date,
+      period: "day" as const,
+      dims: { eventName: e.eventName, sessionDefaultChannelGroup: e.channelGroup },
+      metric: QUOTE_VALUE,
+      value: money(e.eventCount * QUOTE_CENTS),
+      currency: e.currency,
+    }));
 }
 
 /** The network pick's rows: each day's campaigns, added, split across Google's networks. */
@@ -227,42 +273,58 @@ export async function loadDemoPicks(
   });
   let landed = 0;
   for (const provider of Object.keys(DEMO_PICKS) as (keyof typeof DEMO_PICKS)[]) {
-    const { family, fields } = DEMO_PICKS[provider];
+    const { family } = DEMO_PICKS[provider];
     const connectionId = opts.connections[provider];
-    const key = pickKey(fields.map((f) => f.id));
+    const picks = demoFieldPicks(provider);
+    const keys = picks.map((p) => p.key);
     await db.tenant.withWorkspace(opts.workspaceId, async (tx) => {
       const had = await listFieldPicks(tx, opts.brandId);
-      if (had.some((p) => p.connectionId === connectionId && p.pickKey === key)) return;
-      const saved = await saveFieldPick(
-        tx,
-        opts.brandId,
-        {
-          connectionId,
-          pickKey: key,
-          fields,
-          familyMetrics: Object.fromEntries(
-            family.standardMetrics.flatMap((m) => (m.key ? [[m.key, m.id]] : [])),
-          ),
-          pickedBy: null,
-        },
-        // Only the picked stream: the demo's standard streams stay as loaded.
-        { resetStreams: () => ["picked_fields"] },
-      );
-      if (!saved) throw new Error(`the demo's ${provider} connection is missing`);
+      for (const fields of DEMO_PICKS[provider].picks) {
+        const key = pickKey(fields.map((f) => f.id));
+        if (had.some((p) => p.connectionId === connectionId && p.pickKey === key)) continue;
+        const saved = await saveFieldPick(
+          tx,
+          opts.brandId,
+          {
+            connectionId,
+            pickKey: key,
+            fields,
+            // A metric's rows are its own: only a dimension lands its family's metrics.
+            familyMetrics:
+              fields[0]?.kind === "metric"
+                ? {}
+                : Object.fromEntries(
+                    family.standardMetrics.flatMap((m) => (m.key ? [[m.key, m.id]] : [])),
+                  ),
+            pickedBy: null,
+          },
+          // Only the picked stream: the demo's standard streams stay as loaded.
+          { resetStreams: () => ["picked_fields"] },
+        );
+        if (!saved) throw new Error(`the demo's ${provider} connection is missing`);
+      }
     });
-    const picks: FieldPick[] = [{ key, fields: fields.map(({ key: _key, ...f }) => f) }];
     const units = readUnits([family], picks);
     for (const window of opts.windows) {
       const inWindow = opts.rows[provider].filter(
         (r) => r.date >= window.from && r.date <= window.to,
       );
       const { rows } = landPickedRows(units, window, inWindow);
-      await dest.replacePicked(connectionId, window, [key], rows);
+      await dest.replacePicked(connectionId, window, keys, rows);
       landed += rows.length;
     }
     await db.tenant.withWorkspace(opts.workspaceId, (tx) =>
-      markFieldPicksLive(tx, connectionId, [key]),
+      markFieldPicksLive(tx, connectionId, keys),
     );
   }
   return landed;
+}
+
+/** A provider's demo picks as the SDK reads them: each pick's key and fields, without Backcast's. */
+export function demoFieldPicks(provider: keyof typeof DEMO_PICKS): FieldPick[] {
+  return DEMO_PICKS[provider].picks.map((fields) => ({
+    key: pickKey(fields.map((f) => f.id)),
+    // The SDK's field leaves out what the platform didn't say; the stored one may hold it unset.
+    fields: fields.map(({ key: _key, ...f }) => f as FieldPick["fields"][number]),
+  }));
 }
