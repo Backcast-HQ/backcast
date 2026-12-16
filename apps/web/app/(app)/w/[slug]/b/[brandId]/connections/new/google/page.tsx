@@ -47,7 +47,7 @@ export default async function ConnectGooglePage({
     for (const p of GOOGLE_PRODUCTS) {
       signedIn[p] = (await listLogins(tx, p)).find((l) => l.status === "ok")?.label;
     }
-    // The products the workspace hid on its Apps page aren't offered.
+    // The products the workspace hid on its Integrations page aren't offered.
     const hidden = new Set(await listHiddenConnectors(tx));
     return { brand, signedIn, hidden, choices: await signInChoices(tx, "ga4") };
   });
@@ -132,10 +132,10 @@ export default async function ConnectGooglePage({
           <p className="text-sm text-text-2">
             To sign in with Google, add a Google client in{" "}
             <Link
-              href={workspacePath(ctx.workspace.slug, "/settings/apps")}
+              href={workspacePath(ctx.workspace.slug, "/settings/integrations")}
               className="text-action underline underline-offset-2"
             >
-              Apps
+              Integrations
             </Link>
             .
           </p>

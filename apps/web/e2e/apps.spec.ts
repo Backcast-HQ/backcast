@@ -35,17 +35,28 @@ test.afterAll(async ({}, info) => {
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
 
-test("the workspace's Settings links to its apps", async ({ page }, info) => {
+test("the workspace's Settings links to its integrations", async ({ page }, info) => {
   await page.goto("/w/demo");
   const nav =
     info.project.name === "phone" ? await openMenu(page) : page.getByRole("complementary");
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("link", { name: "Apps", exact: true })
+    .getByRole("link", { name: "Integrations", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Integrations" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Integrations/);
+});
+
+test("the old Apps address opens Integrations, at the row it named", async ({ page }) => {
+  await page.goto("/w/demo/settings/apps#meta");
+  await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}#meta$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Integrations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Meta", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {

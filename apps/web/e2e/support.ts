@@ -202,7 +202,7 @@ export async function screenshot(
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
 
-export const APPS_PAGE = "/w/demo/settings/apps";
+export const APPS_PAGE = "/w/demo/settings/integrations";
 
 /** Opens a platform's row in the Apps table, if it isn't open, and returns its panel. */
 export async function openAppsRow(page: Page, platform: string): Promise<Locator> {
