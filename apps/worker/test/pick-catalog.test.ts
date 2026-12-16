@@ -1,4 +1,4 @@
-// The daily catalog read's judgement of a connection's picks (ADR 0044, Decision 10).
+// The daily catalog read's judgment of a connection's picks (ADR 0044, Decision 10).
 import type { FieldEntry, FieldFamily } from "@backcast/connectors-sdk";
 import { describe, expect, it } from "vitest";
 import { CATALOG_EVERY_MS, catalogDue, judgePicks } from "../src/pick-catalog.ts";
