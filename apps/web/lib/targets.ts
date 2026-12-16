@@ -2,7 +2,9 @@
 // Pure, so it's tested without a database. With sourced metrics on (ADR 0042), a target names its
 // one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
 import {
+  customMetricsEnabled,
   isBlendKey,
+  isCustomMetricQueryKey,
   MetricKey,
   sourcedMetricsEnabled,
   type TargetChangeDetail,
@@ -155,6 +157,8 @@ export const targetValueField = z
 export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled()): boolean {
   if (!sourced) return LISTED_METRICS.some((m) => m.key === key);
   if (isBlendKey(key)) return true;
+  // A team's custom metric (ADR 0044), with its flag; the caller checks it's the brand's own.
+  if (isCustomMetricQueryKey(key)) return customMetricsEnabled();
   const parsed = parseSourcedKey(key);
   if (!parsed || !MetricKey.safeParse(key).success || sourcedKeyProblem(key) !== null) {
     return false;

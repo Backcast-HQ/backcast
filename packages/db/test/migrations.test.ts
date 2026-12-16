@@ -1612,6 +1612,82 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0089 lets a target name a custom metric or a picked field, and its down drops those targets", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0089");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000891";
+    const brand = "00000000-0000-4000-8000-000000000892";
+    const engagement = "00000000-0000-4000-8000-000000000893";
+    const sheet = "00000000-0000-4000-8000-0000000008fe";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0089')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    let n = 0;
+    const target = (key: string) =>
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, $2, $3, $4, $5, 'reach', 'month', 'brand')`,
+        [
+          ws,
+          `00000000-0000-4000-8000-0000000009${String(n++).padStart(2, "0")}`,
+          brand,
+          engagement,
+          key,
+        ],
+      );
+    await target("spend@meta-ads");
+    await expect(target("metric.purchases@ga4")).rejects.toThrow(/targets_metric_key_check/);
+
+    expect(await migrateUp(c)).toContain("0089_target_metric_keys");
+    for (const key of [
+      "metric.purchases@ga4",
+      `metric.calls_doubled@${sheet}`,
+      "field.all_conversions_value@google-ads",
+      "field.custom_event.quote_value@ga4",
+      // 0083's keys still hold.
+      "spend",
+      `custom.calls@${sheet}`,
+      "blend.total_ad_spend",
+    ]) {
+      await target(key);
+    }
+    for (const key of [
+      "metric.purchases",
+      "metric.Purchases@ga4",
+      "metric.purchases@GA4",
+      "field.quote@",
+      "field.Quote@ga4",
+      `field.quote@${sheet}`,
+      "metrics.purchases@ga4",
+    ]) {
+      await expect(target(key), key).rejects.toThrow(/targets_metric_key_check/);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows } = await c.query(
+      "select metric_key from targets where workspace_id = $1 order by metric_key",
+      [ws],
+    );
+    expect(rows.map((r) => r.metric_key)).toEqual([
+      "blend.total_ad_spend",
+      `custom.calls@${sheet}`,
+      "spend",
+      "spend@meta-ads",
+    ]);
+    await expect(target("metric.purchases@ga4")).rejects.toThrow(/targets_metric_key_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0088 gives blends a unit, filled in from their parts, required of a calculated one, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

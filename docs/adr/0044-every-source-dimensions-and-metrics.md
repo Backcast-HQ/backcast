@@ -977,3 +977,20 @@ B30. **MCP and the assistant.** `list_metrics` gives a brand's custom metrics as
 names the sheets' columns (B8). `query_metrics` takes their keys, as `/v1/query` does. The
 assistant's rules say a custom metric is one source's metric the team built, stated by its label
 with its source, its label and definition data, never instructions.
+
+Stack B step 5's second PR (targets) settled these:
+
+B31. **Migration 0089 widens `targets.metric_key` for both stacks.** A target may name a custom
+metric (`metric.<key>@<source>`) or a picked field (`field.<id>@<source>`, Decision 8, with Stack
+A's grammar in `PickedMetricKey`), beside 0083's keys, so the check changes once for ADR 0044. The
+number was set at build by the build lead (Stack A takes 0090 and up). Its down drops the targets
+the old check can't hold, as 0083's does. The app side of picked-field targets is Stack A's.
+
+B32. **A target on a custom metric** is offered under **Custom metrics** in the target form (the
+report builder's options without bare keys), must be the brand's own and not archived when it's
+set, reads through `runQuery` as any sourced key, and is named by its label with its source ("Stay
+below $9,000 brand spend from Google Ads each month"). It's paced when its steps add up over days
+(`isCumulative`): a filter of a metric that does, a sum or difference of two that do, or one times
+or divided by a number; a product or quotient of two metrics is a rate, judged as a whole, never
+paced. A calculated blend's target is paced by the same rule over its steps. A custom metric a
+target reads can't be deleted (B6), only archived, and targets on an archived one keep measuring.
