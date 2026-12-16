@@ -368,6 +368,15 @@ action checks the role and the brand in the transaction that changes the field, 
 The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.
 
+**Field templates** (ADR 0045, amended at build), a secondary button before **New field**, opens
+`FieldTemplates` (`components/fields/field-templates.tsx`): a `Modal` listing `FIELD_TEMPLATES`
+from `@backcast/core/field-templates`, each row its name and what it groups by, with **Use** (named
+"Use <template>"), a `FieldEditor` trigger whose `start` fills in the template's name, key
+(numbered past a key the brand has) and rules; the editor's title is "New field: <template>". The
+editor opens over the list, and the list stays open when it closes (`Modal` ignores a nested
+dialog's `close`). `e2e/field-templates.spec.ts` saves Funnel stage per project, keyed
+`e2e_ftemplates_<project>_funnel`: `docs/screenshots/field-templates-{list,editor}-*`.
+
 **Fields over a source's own dimensions** (ADR 0043): the
 condition and output pickers list every column dimension the brand's sources carry, labeled with
 those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as

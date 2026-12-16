@@ -10,6 +10,7 @@
     "./blends": "./src/blends.ts",
     "./custom-metrics": "./src/custom-metrics.ts",
     "./email": "./src/email.ts",
+    "./field-templates": "./src/field-templates.ts",
     "./fields": "./src/fields.ts",
     "./hosts": "./src/hosts.ts",
     "./lookups": "./src/lookups.ts",

@@ -77,6 +77,23 @@ tried.
 
 A field can read another field, but not itself, even through others.
 
+## Start from a template
+
+**Field templates**, beside **New field**, lists starting rules for the fields teams make most.
+Backcast never adds one for you: it's a list you open and pick from.
+
+| Template      | What its rules start with                                                                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel       | Google Ads Search campaigns are Paid search; Shopping and Performance Max, Shopping; Video, Display and Demand Gen, Video and display; Meta, TikTok and LinkedIn, Paid social; Choozle, Programmatic; the rest Other |
+| Funnel stage  | A campaign name containing "brand" is Brand; "retarget", "remarketing", "rmkt", "cart" or "visitors", Retargeting; "prospect", "lookalike", "broad", "acquisition" or "cold", Prospecting; the rest Other            |
+| Campaign type | Each platform's campaign type or objective in words that match across platforms: Search, Shopping, Performance Max, Video, Display, Sales, Leads, Traffic, Awareness, Engagement; any other as the platform names it |
+
+Select **Use** beside one. The field editor opens with its rules filled in and the preview showing
+what they make of your campaigns: change the name, key and rules to fit how your campaigns are
+named, then select **Save field**. Nothing is saved until you do. Saved, it's your own field, with
+nothing linking it back to the template. Its key is the template's (`channel`, `funnel_stage`,
+`campaign_kind`), numbered if the brand already has a field of that key.
+
 ## Turn a field off
 
 The switch on each field turns it off for reports and the API, without losing its rules. A field

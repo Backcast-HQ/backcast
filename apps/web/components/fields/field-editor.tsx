@@ -18,6 +18,14 @@ import {
 import { FieldPreview, type DimensionPreviews } from "./field-preview.tsx";
 import { RuleEditor } from "./rule-editor.tsx";
 
+/** What a new field starts from. */
+export interface FieldStart {
+  label: string;
+  key: string;
+  rules: readonly FieldRule[];
+  fallback: FieldOutput | null;
+}
+
 export interface EditorContext {
   /** Every field the brand has, this one included when editing. */
   fields: readonly FieldView[];
@@ -39,22 +47,32 @@ export interface EditorContext {
  */
 export function FieldEditor({
   field,
+  start,
   context,
   save,
   trigger,
 }: {
   /** Null to add a field. */
   field: FieldView | null;
+  /** A new field's starting name, key and rules: a template's (ADR 0045, amended at build). */
+  start?: FieldStart;
   context: EditorContext;
   save: (draft: FieldDraft) => Promise<FieldActionResult>;
-  trigger: { label: string; variant: "primary" | "secondary" | "ghost" };
+  trigger: {
+    label: string;
+    variant: "primary" | "secondary" | "ghost";
+    size?: "sm" | "md";
+    /** Names the button when its label alone wouldn't ("Use Channel"). */
+    name?: string;
+  };
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [label, setLabel] = useState(field?.label ?? "");
-  const [key, setKey] = useState(field?.key ?? "");
-  const [keyEdited, setKeyEdited] = useState(field !== null);
-  const [rules, setRules] = useState<FieldRule[]>(field ? [...field.rules] : [emptyRule()]);
-  const [fallback, setFallback] = useState<FieldOutput | null>(field?.fallback ?? null);
+  const initial = field ?? start ?? null;
+  const [label, setLabel] = useState(initial?.label ?? "");
+  const [key, setKey] = useState(initial?.key ?? "");
+  const [keyEdited, setKeyEdited] = useState(initial !== null);
+  const [rules, setRules] = useState<FieldRule[]>(initial ? [...initial.rules] : [emptyRule()]);
+  const [fallback, setFallback] = useState<FieldOutput | null>(initial?.fallback ?? null);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -73,7 +91,7 @@ export function FieldEditor({
           ([path, text]) => path !== "label" && path !== "key" && text !== "can't be empty",
         ),
       );
-  const titleId = `field-editor-${field?.key ?? "new"}`;
+  const titleId = `field-editor-${field?.key ?? (start ? `template-${start.key}` : "new")}`;
   // A problem with a list as a whole (too many rules, or conditions in one) has no control of
   // its own to sit under, so the footer says it.
   // A group's own list has a problem shown in the group, so only a rule's list reaches here.
@@ -85,11 +103,11 @@ export function FieldEditor({
     : null;
 
   const open = () => {
-    setLabel(field?.label ?? "");
-    setKey(field?.key ?? "");
-    setKeyEdited(field !== null);
-    setRules(field ? [...field.rules] : [emptyRule()]);
-    setFallback(field?.fallback ?? null);
+    setLabel(initial?.label ?? "");
+    setKey(initial?.key ?? "");
+    setKeyEdited(initial !== null);
+    setRules(initial ? [...initial.rules] : [emptyRule()]);
+    setFallback(initial?.fallback ?? null);
     setError(null);
     setTouched(false);
     dialog.current?.showModal();
@@ -107,7 +125,13 @@ export function FieldEditor({
 
   return (
     <>
-      <Button variant={trigger.variant} onClick={open} aria-haspopup="dialog">
+      <Button
+        variant={trigger.variant}
+        size={trigger.size ?? "md"}
+        onClick={open}
+        aria-haspopup="dialog"
+        aria-label={trigger.name}
+      >
         {trigger.label}
       </Button>
       <dialog
@@ -124,7 +148,7 @@ export function FieldEditor({
         >
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
             <h2 id={titleId} className="font-display text-lg font-semibold">
-              {field ? `Edit ${field.label}` : "New field"}
+              {field ? `Edit ${field.label}` : start ? `New field: ${start.label}` : "New field"}
             </h2>
             <button
               type="button"
