@@ -361,6 +361,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
           }),
         ]),
       );
+      vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
       const off = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
       if (!off.ok) throw new Error(off.error.error.message);
       expect(off.result.picked_fields).toBeUndefined();
