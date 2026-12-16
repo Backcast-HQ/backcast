@@ -121,7 +121,8 @@ export const STATE_TTL_SECONDS = 600;
 export const oauthState = z.object({
   provider: z.string(),
   workspaceSlug: z.string(),
-  brandId: z.uuid(),
+  /** The brand being connected; absent for a login added on Integrations, mapped to brands after. */
+  brandId: z.uuid().optional(),
   userId: z.string().min(1),
   sessionId: z.string().min(1),
   nonce: z.string().min(16),

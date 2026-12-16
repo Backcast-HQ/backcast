@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
   DEMO_BRAND_ID,
+  deleteGoogleGrant,
   deleteIntegrationsChoozle,
+  googleGrantFixture,
   integrationsChoozleFixture,
   makeDemoAdmin,
 } from "./fixtures.ts";
@@ -19,15 +21,77 @@ import {
 // Nothing reaches Choozle. Each project pastes its own API profile, which reaches accounts no other
 // spec uses, and deletes its login and connections before and after.
 const KEY = "e2e-only-choozle-key";
+/**
+ * The refresh token each project's Google sign-in on Integrations grants, which e2e/fake-youtube.mjs
+ * answers with a channel of its own: no other spec's.
+ */
+const grantToken = (project: string) =>
+  `e2e-fake-youtube-i${project === "phone" ? "phone" : "desktop"}`;
 
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteIntegrationsChoozle(info.project.name);
+  await deleteGoogleGrant(grantToken(info.project.name));
 });
 
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteIntegrationsChoozle(info.project.name);
+  await deleteGoogleGrant(grantToken(info.project.name));
+});
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`a platform with an app signs in on Integrations, with no brand, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    // The e2e app has this server's own Google client, so Google can be signed in to here.
+    const google = await openAppsRow(page, "Google");
+    await google.getByRole("link", { name: "Add a Google Analytics 4 login" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Add a Google Analytics 4 login" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+    await expect(page.getByLabel("Refresh token")).toBeHidden();
+    await expectAccessible(page);
+    await screenshot(page, info, `integrations-sign-in-${theme}`);
+  });
+}
+
+test("a sign-in started on Integrations saves a workspace login and goes on to map it", async ({
+  page,
+  request,
+}, info) => {
+  const start = await request.get(`/api/connect/start/youtube?slug=demo`, { maxRedirects: 0 });
+  expect(start.status()).toBe(307);
+  const state = new URL(start.headers().location ?? "").searchParams.get("state") ?? "";
+  const grant = googleGrantFixture(grantToken(info.project.name));
+  const scopes = [
+    "openid",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+  ];
+  const done = await request.get(
+    `/api/connect/callback/google?code=${grant.code(scopes)}&state=${state}`,
+    { maxRedirects: 0 },
+  );
+  const to = new URL(done.headers().location ?? "", "http://x");
+  expect(to.pathname).toMatch(/^\/w\/demo\/settings\/integrations\/logins\/[0-9a-f-]{36}$/);
+  await page.goto(to.pathname);
+  await expect(page.getByRole("heading", { level: 1, name: "Map YouTube accounts" })).toBeVisible();
+  // Its channel waits on "Don't map", for any brand.
+  const channel = `E2E Integrations ${info.project.name === "phone" ? "phone" : "desktop"} Videos`;
+  await expect(page.getByLabel(channel)).toHaveValue("");
+
+  // "Connect Google", several products at once, is a brand's: never started without one.
+  const several = await request.get(`/api/connect/start/google?slug=demo&product=ga4`, {
+    maxRedirects: 0,
+  });
+  expect(several.status()).toBe(404);
+  // Nor a sheet, which is named per brand by its link.
+  const sheet = await request.get(`/api/connect/start/sheets?slug=demo`, { maxRedirects: 0 });
+  expect(sheet.status()).toBe(404);
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {

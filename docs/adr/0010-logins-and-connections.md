@@ -178,10 +178,15 @@ which EJ asked for.
    login reaches (`listAccounts`) with a brand to choose for each, on "Don't map" until the person
    chooses. Choosing a brand runs the same `connectAccounts` a brand's picker does: a new
    connection, or this login linked to the brand's existing connection to that account. Only owners
-   and admins, and only the workspace's own brands. Signing in through an app from Integrations
-   follows in its own change.
+   and admins, and only the workspace's own brands.
 5. **Removing a login from Integrations** (EJ, 2026-12-16). The login's page ends with **Remove
    login…**, which lists the connections it's the only login of before the person confirms.
    `removeLogin` deletes the login, its credentials and links (they cascade), under a row lock so
    a connect holding it finishes first, and leaves those connections with their history, paused
    until another login is linked. Nothing is revoked at the platform, and the words say so.
+6. **Signing in from Integrations** (EJ, 2026-12-16). Where a platform has an app set up (or, for
+   Google, this server's own client), its row offers **Add a <connector> login** for each
+   connector, which signs in with no brand: the OAuth state's `brandId` is optional, and a
+   sign-in without one saves the login exactly as a brand's does, then goes on to map its accounts
+   instead of picking them for one brand. "Connect Google" (several products at once) and Google
+   Sheets stay a brand's: neither starts without one.

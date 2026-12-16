@@ -25,6 +25,17 @@ const CHANNELS = {
   // "Connect Google"'s (e2e/connect-google.spec.ts), signed in with other Google products.
   gphone: { id: "UCe2eFakeChannelGPhone01", title: "E2E Bakery Videos", handle: "@e2ebakery" },
   gdesktop: { id: "UCe2eFakeChannelGDesk001", title: "E2E Pottery Videos", handle: "@e2epottery" },
+  // e2e/integrations-logins.spec.ts's, signed in on Integrations with no brand.
+  iphone: {
+    id: "UCe2eFakeChannelIPhone01",
+    title: "E2E Integrations phone Videos",
+    handle: "@e2eiphone",
+  },
+  idesktop: {
+    id: "UCe2eFakeChannelIDesk001",
+    title: "E2E Integrations desktop Videos",
+    handle: "@e2eidesk",
+  },
 };
 
 /** The channel a fake login's suffix owns; none for any other suffix. */

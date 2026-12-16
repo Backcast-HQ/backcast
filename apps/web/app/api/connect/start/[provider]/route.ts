@@ -1,10 +1,10 @@
 // Starts signing in with a platform to add a login: checks the person may add connections to the
-// brand, then sends them to the platform with a signed state and a nonce cookie. `google` with
+// brand (or, with no brand, from Integrations: to the workspace, mapped to brands after), then sends them to the platform with a signed state and a nonce cookie. `google` with
 // `product` parameters is "Connect Google": one sign-in for every chosen product's scopes.
 import { getBrand } from "@backcast/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { canManageConnections } from "../../../../../lib/connections.ts";
-import { shopDomain } from "../../../../../lib/connectors.ts";
+import { providerSetup, shopDomain } from "../../../../../lib/connectors.ts";
 import { getAuth } from "../../../../../lib/auth.ts";
 import { getVault } from "../../../../../lib/db.ts";
 import { signInApp } from "../../../../../lib/sign-in-apps.ts";
@@ -49,13 +49,19 @@ export async function GET(
   // "Connect Google": the products chosen, in a fixed order. One that isn't Google's starts nothing.
   const products = provider === "google" ? googleProducts(query.getAll("product")) : null;
   const first = products ? (products[0] ?? "ga4") : provider;
-  if (!OAUTH_PROVIDERS[first] || !slug || !UUID.test(brandId)) return notFound();
+  // No brand: a login added on Integrations, for one product at a time, never a sheet's (named
+  // per brand, by its link).
+  const forBrand = brandId !== "";
+  const brandless = !products && !providerSetup(first)?.source;
+  if (!OAUTH_PROVIDERS[first] || !slug || (forBrand ? !UUID.test(brandId) : !brandless)) {
+    return notFound();
+  }
   if (appId !== undefined && !UUID.test(appId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.redirect(publicUrl("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const app = await inWorkspace(ctx, async (tx, role) =>
-    canManageConnections(role) && (await getBrand(tx, brandId)) !== null
+    canManageConnections(role) && (!forBrand || (await getBrand(tx, brandId)) !== null)
       ? signInApp(tx, getVault(), first, appId)
       : null,
   );
@@ -63,7 +69,12 @@ export async function GET(
   if (products) app.scopes = googleScopes(products);
 
   const back = publicUrl(
-    workspaceUrl(ctx.workspace.slug, `/b/${brandId}/connections/new${products ? "/google" : ""}`),
+    workspaceUrl(
+      ctx.workspace.slug,
+      forBrand
+        ? `/b/${brandId}/connections/new${products ? "/google" : ""}`
+        : "/settings/integrations/logins/new",
+    ),
     request.url,
   );
   if (!products) back.searchParams.set("provider", provider);
@@ -88,7 +99,7 @@ export async function GET(
     {
       provider: first,
       workspaceSlug: ctx.workspace.slug,
-      brandId,
+      ...(forBrand ? { brandId } : {}),
       userId: session.user.id,
       sessionId: session.session.id,
       nonce,

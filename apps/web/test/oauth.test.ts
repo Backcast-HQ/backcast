@@ -203,6 +203,12 @@ describe("oauth state", () => {
     expect(verifyState(token, SECRET, expect_)).toEqual(state());
   });
 
+  it("round-trips with no brand, for a login added on Integrations, but never a bad brand id", () => {
+    const { brandId: _none, ...rest } = state();
+    expect(verifyState(signState(rest, SECRET), SECRET, expect_)).toEqual(rest);
+    expect(() => signState(state({ brandId: "not-a-brand" }), SECRET)).toThrow();
+  });
+
   it("is refused when tampered with, expired, or finished elsewhere", () => {
     const token = signState(state(), SECRET);
     const [payload, sig] = token.split(".");

@@ -936,7 +936,10 @@ server actions check the role on every call and validate with `lib/platform-app-
   owners and admins a **Map accounts** link to `/settings/integrations/logins/<id>`. Rows with no
   app and a pasted key (`pasteLoginProviders`: Choozle, HubSpot) add **Add a <name> login**, which
   opens `/settings/integrations/logins/new?provider=` with the same `CredentialsForm` as a brand's,
-  posting to `addWorkspaceLoginAction` when it has no brand. The login's page, **Map <name>
+  posting to `addWorkspaceLoginAction` when it has no brand. A row with an app set up (or Google
+  with the server's client) adds the same link for each connector but a sheet's; there the page
+  leads with `OAuthSignIn` with no `brandId`, and the paste form waits behind "Paste credentials
+  instead" (ADR 0010, amended at build 6; screens `integrations-sign-in-*`). The login's page, **Map <name>
   accounts**, lists `loginDiscovery`'s accounts (`components/account-mapper.tsx`): each a label
   with its ID and where it's connected (`connectedIn`), and a native select of brands
   (`brandChoices`) starting on "Don't map"; a brand that connects it with this login already is a
