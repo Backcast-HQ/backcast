@@ -370,7 +370,7 @@ function Picker({
           {error}
         </p>
       ) : null}
-      <div className="sticky bottom-0 -mx-5 -mb-5 flex justify-end gap-2 border-t border-border bg-surface px-5 py-3">
+      <div className="sticky -bottom-5 -mx-5 -mb-5 flex justify-end gap-2 border-t border-border bg-surface px-5 py-3">
         <Button type="button" variant="secondary" onClick={close} disabled={pending}>
           {refused.length > 0 ? "Close" : "Cancel"}
         </Button>
