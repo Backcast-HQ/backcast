@@ -12,7 +12,6 @@ export * from "./generate.ts";
 export {
   createDemoCustomMetrics,
   createDemoLookup,
-  DEMO_CALCULATED_BLEND,
   DEMO_CUSTOM_METRICS,
   DEMO_LOOKUP,
   DEMO_WORKSPACE,

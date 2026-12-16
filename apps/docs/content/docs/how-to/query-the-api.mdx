@@ -366,8 +366,11 @@ A **custom metric** is your team's own metric, built from any other: a source's 
 sheet's column, a blend, or another custom metric, to any depth.
 
 Ask for one by its key with `metric.` in front and its source after `@`, such as
-`metric.purchases@ga4`, beside sourced keys and blends. A custom metric reads one source, so it's
-never a blend.
+`metric.purchases@ga4`, beside sourced keys and blends. A custom metric that reads several sources,
+such as ad spend over Shopify orders, has no one source, so ask for it without one:
+`metric.paid_cost_per_order`. It's the only way a number of several sources is made, and only
+your team makes one. One that adds more than one ad platform's own conversions or attributed sales
+carries the `attribution_overlap` warning, since each platform credits itself.
 
 A custom metric is built from steps:
 
@@ -392,7 +395,7 @@ How a row's value is worked out:
   0 there, as any metric is.
 
 **`meta.metrics`** describes each custom metric asked for: its `key`, `label`, `unit`, `direction`,
-`source`, `definition` (its steps, each naming the metrics it reads by key), whether it's archived,
+`source` (`null` when it reads several), `sources` (every source it reads), `definition` (its steps, each naming the metrics it reads by key), whether it's archived,
 and when it was made and last changed. It names no person. An archived custom metric still
 answers. A key that isn't one of the brand's custom metrics, or names another source than the
 metric's own, is a `400`.

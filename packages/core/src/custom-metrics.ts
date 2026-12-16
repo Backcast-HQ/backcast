@@ -15,8 +15,8 @@
  *
  * Whether each metric exists, which sources the tree reads, its units and whether it reads itself
  * need the catalog and the brand's other metrics, so the semantic layer checks those before a
- * custom metric is saved. A tree of one source is a custom metric, `metric.<key>@<source>`; one of
- * several is a blend (ADR 0042), saved as one.
+ * custom metric is saved. A tree of one source is asked for as `metric.<key>@<source>`; one of
+ * several as `metric.<key>` (ADR 0045).
  */
 import { z } from "zod";
 import { FIELD_MATCHES, FieldTest, MAX_CONDITIONS } from "./fields.ts";
@@ -206,8 +206,11 @@ export const CustomMetric = z
     /** Null for a workspace template, which brands copy. */
     brand_id: Id.nullable(),
     key: CustomMetricKey,
-    /** The one source it reads: it's asked for as `metric.<key>@<source>`. */
-    source: MetricSource,
+    /**
+     * The one source it reads, asked for as `metric.<key>@<source>`; null for one that reads
+     * several, asked for as `metric.<key>` (ADR 0045).
+     */
+    source: MetricSource.nullable(),
     label: z.string(),
     unit: CustomMetricUnit,
     direction: Direction,

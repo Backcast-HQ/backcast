@@ -17,8 +17,9 @@ import { brands, memberships, workspaces } from "./tenancy.ts";
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
- * A brand's custom metrics, or a workspace's templates (null `brand_id`). Each reads one source and
- * is asked for as `metric.<key>@<source>`. `definition` holds a CustomMetricDefinition from
+ * A brand's custom metrics, or a workspace's templates (null `brand_id`). One that reads one source
+ * is asked for as `metric.<key>@<source>`; one that reads several has no source and is asked for as
+ * `metric.<key>` (ADR 0045, migration 0091). `definition` holds a CustomMetricDefinition from
  * @backcast/core, written only after that schema and the semantic layer's check accept it.
  */
 export const customMetrics = pgTable(
@@ -31,8 +32,11 @@ export const customMetrics = pgTable(
     /** Null: a workspace template, which brands copy. */
     brandId: uuid("brand_id"),
     key: text("key").notNull(),
-    /** The one source it reads, a provider or a connection's id. It never changes. */
-    source: text("source").notNull(),
+    /**
+     * The one source it reads, a provider or a connection's id, or null when it reads several. It
+     * never changes.
+     */
+    source: text("source"),
     label: text("label").notNull(),
     unit: text("unit").$type<"count" | "currency" | "percent" | "ratio" | "seconds">().notNull(),
     direction: text("direction").$type<"up" | "down" | "neutral">().notNull(),

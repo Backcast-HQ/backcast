@@ -162,14 +162,20 @@ export function metricNames(responses: readonly QueryResponse[]): Map<string, Me
         blend: true,
       });
     }
-    // A team's custom metrics (ADR 0044): its label, unit and direction, and its one source.
+    // A team's custom metrics (ADR 0044): its label, unit and direction, and its one source, or
+    // its own name alone when it reads several (ADR 0045).
     for (const m of r.meta.metrics ?? []) {
-      const source = UUID.test(m.source) ? "a sheet or file" : providerName(m.source);
+      const source =
+        m.source === null
+          ? undefined
+          : UUID.test(m.source)
+            ? "a sheet or file"
+            : providerName(m.source);
       out.set(m.key, {
         key: m.key,
-        label: `${m.label} · ${source}`,
+        label: source === undefined ? m.label : `${m.label} · ${source}`,
         name: m.label,
-        source,
+        ...(source === undefined ? {} : { source }),
         unit: m.unit,
         direction: m.direction,
       });
@@ -643,6 +649,8 @@ export interface Step {
 function sourceName(key: string, names?: MetricNames): string {
   const info = metricInfo(key, undefined, names);
   if (isBlendKey(key)) return info.label;
+  // A custom metric across sources (ADR 0045) is its own: named by its label.
+  if (isCustomMetricQueryKey(key)) return info.source ?? info.label;
   return info.source ?? "every source";
 }
 

@@ -73,7 +73,7 @@ const rate = (of: string): CustomMetricInput => ({
 const edit = ({ key: _key, ...rest }: CustomMetricInput): CustomMetricEdit => rest;
 
 /** The semantic layer's check, which these tests stand in for: every definition reads GA4. */
-const ga4: CustomMetricCheck = async () => ({ source: "ga4" });
+const ga4: CustomMetricCheck = async () => ({ sources: ["ga4"] });
 
 describe.runIf(adminUrl)("custom metrics", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -270,13 +270,31 @@ describe.runIf(adminUrl)("custom metrics", () => {
     expect(await inA((tx) => updateCustomMetric(tx, id, userA2, changed, ga4))).toBe(true);
     expect(await inA((tx) => listCustomMetricChanges(tx, id))).toHaveLength(2);
     // An edit that reads another source would change its key: refused.
-    const meta: CustomMetricCheck = async () => ({ source: "meta-ads" });
+    const meta: CustomMetricCheck = async () => ({ sources: ["meta-ads"] });
     expect(await refused(inA((tx) => updateCustomMetric(tx, id, userA, changed, meta)))).toBe(
       "Conversion rate reads ga4, and this would read meta-ads: make a new metric for it",
+    );
+    const both: CustomMetricCheck = async () => ({ sources: ["ga4", "meta-ads"] });
+    expect(await refused(inA((tx) => updateCustomMetric(tx, id, userA, changed, both)))).toBe(
+      "Conversion rate reads ga4, and this would read ga4 and meta-ads: make a new metric for it",
     );
     expect(await inA((tx) => updateCustomMetric(tx, randomUUID(), userA, changed, ga4))).toBe(
       false,
     );
+  });
+
+  it("keeps a metric of several sources with no source, asked for without one, and lets an edit read any (ADR 0045)", async () => {
+    const both: CustomMetricCheck = async () => ({ sources: ["ga4", "meta-ads"] });
+    const id = await make({ ...purchases, key: "across" }, brandA, both);
+    const made = await inA((tx) => getCustomMetric(tx, id));
+    expect(made).toMatchObject({ source: null, queryKey: "metric.across" });
+    const changed = edit({ ...purchases, label: "Across" });
+    expect(await inA((tx) => updateCustomMetric(tx, id, userA, changed, ga4))).toBe(true);
+    expect(await inA((tx) => getCustomMetric(tx, id))).toMatchObject({
+      source: null,
+      queryKey: "metric.across",
+      label: "Across",
+    });
   });
 
   it("archives a metric out of the list, brings it back, and logs both", async () => {

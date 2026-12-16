@@ -79,9 +79,9 @@ export interface BuilderChoices {
 /**
  * Builds or edits a custom metric (ADR 0044, Decision 9) in a dialog: filter one metric by
  * conditions on its sources' own dimensions, or calculate one metric with another or a number.
- * As it's built, the server says which key it would save as: of one source a custom metric,
- * `metric.<key>@<source>`; the moment a second source is in it, a blend, which the dialog says
- * above the button, now "Save blend".
+ * As it's built, the server says which key it would save as and the sources it reads:
+ * `metric.<key>@<source>` for one source, `metric.<key>` for several (ADR 0045). Either way it's a
+ * custom metric.
  */
 export function MetricBuilder({
   metric,
@@ -206,12 +206,6 @@ function BuilderForm({
     // The draft's key only names the preview; the steps decide it.
   }, [signature, ready, unitChosen]);
 
-  const blend = answer && "blend" in answer ? answer.blend : metric?.kind === "blend";
-  const switched =
-    metric !== null &&
-    answer !== null &&
-    "blend" in answer &&
-    answer.blend !== (metric.kind === "blend");
   const sourceNames = (answer && "sources" in answer ? answer.sources : []).map(
     (s) => sources[s] ?? s,
   );
@@ -221,7 +215,6 @@ function BuilderForm({
     setError(null);
     if (problems.size > 0 || unitProblem || draft.unit === "") return;
     if (answer && "problem" in answer) return;
-    if (switched) return;
     onBusy(true);
     startTransition(async () => {
       let result: MetricActionResult;
@@ -460,25 +453,10 @@ function BuilderForm({
         {answer && "problem" in answer ? (
           <Alert tone="warning">{answer.problem}</Alert>
         ) : answer ? (
-          <>
-            {answer.blend ? (
-              <Alert tone="info">
-                This combines {listText(sourceNames)}, so it will be a blend: shown with each
-                source&apos;s part, never as one number.
-              </Alert>
-            ) : null}
-            {switched ? (
-              <Alert tone="warning">
-                {metric?.kind === "blend"
-                  ? "This reads one source now, so it would be a custom metric, not this blend. Make a new metric for it."
-                  : `This reads ${listText(sourceNames)} now, so it would be a blend, not this metric. Make a new one for it.`}
-              </Alert>
-            ) : null}
-            <p className="text-xs text-muted">
-              Saved as <code className="break-all">{answer.key}</code>
-              {answer.blend ? "" : `, a metric of ${sourceNames[0] ?? "one source"}`}.
-            </p>
-          </>
+          <p className="text-xs text-muted">
+            Saved as <code className="break-all">{answer.key}</code>, a metric of{" "}
+            {listText(sourceNames)}.
+          </p>
         ) : null}
       </div>
 
@@ -488,8 +466,8 @@ function BuilderForm({
         </Alert>
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
-        <Button type="submit" disabled={pending || switched}>
-          {pending ? "Saving…" : blend ? "Save blend" : "Save metric"}
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save metric"}
         </Button>
       </ModalButtons>
     </form>

@@ -303,18 +303,19 @@ The **Custom metrics** section of **Fields** lists the brand's own metrics, and 
 
 A **custom metric** is your team's own metric, built from any metric Backcast has: a source's own
 metric (Sessions · GA4, CTR · Google Ads), a sheet's column, a blend, or another custom metric,
-which may itself be built from custom metrics, to any depth. There's no formula to type: every
+which may itself be built from custom metrics, to any depth, from one source or several. There's no formula to type: every
 custom metric is steps you can read. Each side is added up over the period first, then the
 calculation is done, so a rate is always a ratio of totals, never an average of daily rates.
 
-Each card shows the metric's value over the last 30 complete days, the one source it reads, its key
-(`metric.<key>@<source>`, such as `metric.purchases@ga4`), its steps in words, who made it and last
-changed it, and its **Change log**.
+Each card shows the metric's value over the last 30 complete days, the sources it reads, its key, its
+steps in words, who made it and last changed it, and its **Change log**. A metric of one source is
+asked for with it (`metric.<key>@<source>`, such as `metric.purchases@ga4`); one that reads several
+sources is asked for without one (`metric.<key>`, such as `metric.paid_cost_per_order`).
 
 The demo brand comes with a few to try: **Brand search spend** (Google Ads spend where the
 campaign name contains "brand"), **Brand search share of spend** (that divided by all Google Ads
-spend, times 100), **Meta cost per click**, and a blend, **Paid cost per order** (Google Ads and
-Meta Ads spend over Shopify orders).
+spend, times 100), **Meta cost per click**, and **Paid cost per order** (Google Ads and Meta Ads
+spend over Shopify orders), which reads three sources.
 
 ### Build a custom metric
 
@@ -337,17 +338,18 @@ Owners and admins choose **New metric**, or **Edit** on a custom metric.
    a percent, a ratio or a duration.
 5. Select **Save metric**.
 
-As you build it, the builder says what it saves as. While everything it reads is one source, it's a
-custom metric of that source. The moment it reads a second source, the builder says "This combines
-… so it will be a blend", the key becomes `blend.<key>`, and the button reads **Save blend**: adding
-sources is always your team's choice, and a blend always shows each source's part beside its value.
-Its card is under **Blends**, where **Edit** opens the same builder.
+As you build it, the builder says the key it saves as and the sources it reads. Backcast never adds
+sources together on its own, so a custom metric is the one way to put several sources' numbers in
+one: total ad spend, or ad spend over Shopify orders. A custom metric that adds more than one ad
+platform's own conversions or attributed sales says so wherever it shows, since each platform
+credits itself.
 
 Backcast checks it again when you save. A custom metric can't read itself, directly or through
 others; what it reads must exist, not be archived, and be of a source the brand has; a rate is
-never added to or subtracted from anything; and what's added must share a unit. A saved metric
-keeps its source: an edit that would read another source is refused, since what reads it names it
-by its source. A change applies to every date and is kept in the change log.
+never added to or subtracted from anything; and what's added must share a unit. A saved metric of
+one source keeps its source: an edit that would read another source is refused, since what reads it
+names it by its source. One saved over several sources can be changed to read any. A change
+applies to every date and is kept in the change log.
 
 ### Archive or delete a custom metric
 

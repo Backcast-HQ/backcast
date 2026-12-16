@@ -115,9 +115,14 @@ export const ReportMetricKey = z
     "a metric key",
   );
 
-/** Whether a key names its source, as a sourced key or a blend does (ADR 0042). */
+/**
+ * Whether a key names its source, as a sourced key, a blend (ADR 0042) or a team's custom metric
+ * does: one across sources (`metric.<key>`, ADR 0045) reads sourced keys too.
+ */
 export const namesSource = (key: string): boolean =>
-  key.includes("@") || BlendMetricKey.safeParse(key).success;
+  key.includes("@") ||
+  BlendMetricKey.safeParse(key).success ||
+  CustomMetricQueryKey.safeParse(key).success;
 
 const metricList = (min: number, max: number) =>
   z

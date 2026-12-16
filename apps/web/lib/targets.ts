@@ -60,7 +60,9 @@ export const TARGET_CHOICES = {
  * ("Spend · Meta Ads"), and a blend or a sheet's column is named from `names` (ADR 0042).
  */
 export function metricLabel(key: string, names?: MetricNames): string {
-  if (!isBlendKey(key) && !parseSourcedKey(key)) return getMetric(key)?.label ?? key;
+  if (!isBlendKey(key) && !isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
+    return getMetric(key)?.label ?? key;
+  }
   return metricInfo(key, undefined, names).label;
 }
 
@@ -78,14 +80,16 @@ export const isBlendTarget = (
 
 /** The unit a target's metric is in: a sourced key's catalog metric's, a blend's from its parts. */
 const unitOf = (key: string, names?: MetricNames): ValueUnit =>
-  isBlendKey(key) || parseSourcedKey(key)
+  isBlendKey(key) || isCustomMetricQueryKey(key) || parseSourcedKey(key)
     ? metricInfo(key, undefined, names).unit
     : (getMetric(key)?.unit ?? "count");
 
 /** A target's metric inside a sentence: "revenue", "spend from Meta Ads", or a blend's label. */
 function metricInSentence(key: string, names?: MetricNames): string {
   if (isBlendKey(key)) return metricLabel(key, names);
-  if (!parseSourcedKey(key)) return metricLabel(key).toLowerCase();
+  if (!isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
+    return metricLabel(key).toLowerCase();
+  }
   const m = metricInfo(key, undefined, names);
   return m.source ? `${inSentence(m.name)} from ${m.source}` : m.label;
 }

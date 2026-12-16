@@ -7,7 +7,6 @@ import type { BaseRow } from "@backcast/connectors-sdk";
 import {
   brands,
   connections,
-  createBlend,
   createCustomMetric,
   createLookup,
   effortLinks,
@@ -19,9 +18,9 @@ import {
   workspaces,
   type Connection,
 } from "@backcast/db";
-import type { BlendInput, CustomMetricInput, MetricNode, SourceConditions } from "@backcast/core";
+import type { CustomMetricInput, MetricNode, SourceConditions } from "@backcast/core";
 import { discoverEfforts } from "@backcast/goals";
-import { checkBlendDefinition, checkCustomMetric } from "@backcast/semantic";
+import { checkCustomMetric } from "@backcast/semantic";
 import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mappings, rawDestination } from "@backcast/warehouse";
@@ -289,8 +288,8 @@ const brandCampaigns: SourceConditions = {
 
 /**
  * Invented custom metrics (ADR 0044, Decision 9), so the demo shows each kind: a filtered metric,
- * calculations over one source (one reading another custom metric), and a calculated blend across
- * two sources. In order, since one reads the one before. Made through the same checks as the
+ * calculations over one source (one reading another custom metric), and one across three sources
+ * (ADR 0045). In order, since one reads the one before. Made through the same checks as the
  * builder's.
  */
 export const DEMO_CUSTOM_METRICS: readonly CustomMetricInput[] = [
@@ -330,16 +329,12 @@ export const DEMO_CUSTOM_METRICS: readonly CustomMetricInput[] = [
       right: metric("clicks@meta-ads"),
     },
   },
-];
-
-/** A calculated blend (ADR 0044): Google Ads and Meta Ads spend over Shopify's orders. */
-export const DEMO_CALCULATED_BLEND: BlendInput = {
-  key: "paid_cost_per_order",
-  label: "Paid cost per order",
-  direction: "down",
-  unit: "currency",
-  definition: {
-    kind: "calculated",
+  {
+    // Google Ads and Meta Ads spend over Shopify's orders: asked for as `metric.paid_cost_per_order`.
+    key: "paid_cost_per_order",
+    label: "Paid cost per order",
+    unit: "currency",
+    direction: "down",
     definition: {
       kind: "calculated",
       op: "divide",
@@ -352,25 +347,24 @@ export const DEMO_CALCULATED_BLEND: BlendInput = {
       right: metric("orders@shopify"),
     },
   },
-};
+];
 
 /**
- * Makes the demo's custom metrics and calculated blend, each once: a reload keeps them as the team
- * left them, archived or edited, and never makes one the team deleted twice in one load.
+ * Makes the demo's custom metrics, each once: a reload keeps them as the team left them, archived
+ * or edited, and never makes one the team deleted twice in one load. An earlier demo's blend of the
+ * same key is left as it is.
  */
 export async function createDemoCustomMetrics(db: Connection): Promise<void> {
   await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
     const who = { workspaceId: DEMO_WORKSPACE.id, brandId: DEMO_BRAND_ID, userId: null };
-    const metrics = new Set(
-      (await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => m.key),
-    );
+    const taken = new Set([
+      ...(await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => m.key),
+      ...(await listBlends(tx, DEMO_BRAND_ID, { archived: true })).map((b) => b.key),
+    ]);
     for (const m of DEMO_CUSTOM_METRICS) {
-      if (!metrics.has(m.key))
+      if (!taken.has(m.key)) {
         await createCustomMetric(tx, { ...who, metric: m }, checkCustomMetric);
-    }
-    const blends = await listBlends(tx, DEMO_BRAND_ID, { archived: true });
-    if (!blends.some((b) => b.key === DEMO_CALCULATED_BLEND.key)) {
-      await createBlend(tx, { ...who, blend: DEMO_CALCULATED_BLEND }, checkBlendDefinition);
+      }
     }
   });
 }

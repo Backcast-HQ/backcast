@@ -2,8 +2,8 @@
 // each inside withMember; the caller decides who may change them (owners and admins, as with
 // fields and blends). Every helper that stores a definition takes the semantic layer's check
 // (`checkCustomMetric`): what it reads exists, its units agree, it never reads itself, and which
-// one source it reads. So an invalid custom metric can't be stored, and one that reads several
-// sources isn't stored here: that's a blend (ADR 0042).
+// sources it reads. So an invalid custom metric can't be stored. One that reads several sources is
+// stored with no source and asked for as `metric.<key>` (ADR 0045).
 import {
   CustomMetricChangeDetail,
   CustomMetricEdit,
@@ -31,9 +31,9 @@ export interface CustomMetricRecord extends CustomMetricEdit {
   /** Null for a workspace template. */
   brandId: string | null;
   key: string;
-  /** The one source it reads. */
-  source: string;
-  /** What it's asked for by: `metric.<key>@<source>`. */
+  /** The one source it reads, or null when it reads several (ADR 0045). */
+  source: string | null;
+  /** What it's asked for by: `metric.<key>@<source>`, or `metric.<key>` across sources. */
   queryKey: string;
   archivedAt: Date | null;
   createdBy: string | null;
@@ -61,13 +61,13 @@ export interface CustomMetricCandidate {
 }
 
 /**
- * The semantic layer's check of a definition (`checkCustomMetric`): the one source it reads, or why
+ * The semantic layer's check of a definition (`checkCustomMetric`): the sources it reads, or why
  * it can't be stored.
  */
 export type CustomMetricCheck = (
   tx: ScopedTx,
   metric: CustomMetricCandidate,
-) => Promise<{ source: string } | { problem: string }>;
+) => Promise<{ sources: string[] } | { problem: string }>;
 
 function problem(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
   const issue = error.issues[0];
@@ -78,10 +78,10 @@ async function checked(
   tx: ScopedTx,
   check: CustomMetricCheck,
   candidate: CustomMetricCandidate,
-): Promise<string> {
+): Promise<string[]> {
   const answer = await check(tx, candidate);
   if ("problem" in answer) throw new CustomMetricError(answer.problem);
-  return answer.source;
+  return answer.sources;
 }
 
 function toRecord(row: typeof customMetrics.$inferSelect): CustomMetricRecord {
@@ -186,10 +186,10 @@ export interface NewCustomMetric {
 }
 
 /**
- * Makes a custom metric and logs it, on the one source its definition reads. A key the brand (or
- * the workspace's templates) already has, as a custom metric or a blend, is refused: the builder's
- * key turns from `metric.<key>@<source>` to `blend.<key>` when a second source joins, so the two
- * share their keys.
+ * Makes a custom metric and logs it: on the one source its definition reads, or with no source
+ * when it reads several (ADR 0045). A key the brand (or the workspace's templates) already has, as
+ * a custom metric or a blend, is refused: a blend's key becomes `metric.<key>` when blends become
+ * custom metrics, so the two share their keys.
  */
 export async function createCustomMetric(
   tx: ScopedTx,
@@ -204,13 +204,14 @@ export async function createCustomMetric(
     .from(blends)
     .where(and(ofBrand(blends.brandId, input.brandId), eq(blends.key, metric.key)));
   if (blend) throw new CustomMetricError(`There's already a blend called ${metric.key}`);
-  const source = await checked(tx, check, {
+  const sources = await checked(tx, check, {
     brandId: input.brandId,
     key: metric.key,
     unit: metric.unit,
     definition: metric.definition,
     id: null,
   });
+  const source = sources.length === 1 ? (sources[0] as string) : null;
   const id = randomUUID();
   const rows = await tx
     .insert(customMetrics)
@@ -241,8 +242,9 @@ export async function createCustomMetric(
 
 /**
  * Changes a custom metric's label, unit, direction and definition, and logs what changed. Its key
- * and source stay: an edit that would read another source is refused, since what reads the metric
- * names it by its source. The new definition applies to every date. False when there's no such
+ * and source stay: an edit of a one-source metric that would read another source is refused, since
+ * what reads the metric names it by its source. One with no source (it read several when made) may
+ * read any sources (ADR 0045). The new definition applies to every date. False when there's no such
  * metric; an edit that changes nothing is not logged.
  */
 export async function updateCustomMetric(
@@ -256,16 +258,16 @@ export async function updateCustomMetric(
   if (!row) return false;
   const parsed = CustomMetricEdit.safeParse(edit);
   if (!parsed.success) throw new CustomMetricError(problem(parsed.error));
-  const source = await checked(tx, check, {
+  const sources = await checked(tx, check, {
     brandId: row.brandId,
     key: row.key,
     unit: parsed.data.unit,
     definition: parsed.data.definition,
     id,
   });
-  if (source !== row.source) {
+  if (row.source !== null && (sources.length !== 1 || sources[0] !== row.source)) {
     throw new CustomMetricError(
-      `${row.label} reads ${row.source}, and this would read ${source}: make a new metric for it`,
+      `${row.label} reads ${row.source}, and this would read ${sources.join(" and ")}: make a new metric for it`,
     );
   }
   const changes = diffCustomMetric(toRecord(row), parsed.data);

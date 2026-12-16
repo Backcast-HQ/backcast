@@ -481,14 +481,14 @@ made and changed it, its change log, Archive and Restore, and **Delete metric** 
 and a fieldset of conditions per source the metric reads, all or any) or **Calculate** (first,
 operator, second, each a metric or a number, then a scale). Every change to its steps asks the
 server (`previewMetric`, `builtMetricKey`) what it would save as, after a short pause: the key, its
-sources and what it adds up, which fills the unit until the team picks one. From a second source
-an `info` `Alert` above the buttons says it will be a blend and the button reads **Save blend**;
-`addMetric` saves it in `blends` as a calculated blend, and a blend's **Edit** opens the same
-builder (`editBlendSteps`). An edit that would change a metric into a blend or back is held, with a
-`warning` saying to make a new one. Steps the builder can't take apart (`draftSteps` null) show in
+sources and what it adds up, which fills the unit until the team picks one, in a line under the
+steps: "Saved as `metric.<key>@<source>`, a metric of Google Ads", or `metric.<key>` and every
+source's name once it reads several (ADR 0045). `addMetric` always saves a custom metric; a calculated
+blend made before ADR 0045 still opens in the same builder from its **Edit** (`editBlendSteps`).
+The card's badge names every source it reads. Steps the builder can't take apart (`draftSteps` null) show in
 words, with only the name, unit and direction editable. `e2e/custom-metrics.spec.ts` builds a
-filtered metric and a two-source blend per project, keyed `e2emetrics_<project>_…`:
-`docs/screenshots/custom-metrics-{builder,card,blend}-*`. In reports, the picker lists them under
+filtered metric and one over two sources per project, keyed `e2emetrics_<project>_…`:
+`docs/screenshots/custom-metrics-{builder,card,across-sources}-*`. In reports, the picker lists them under
 **Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
 each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
 `e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:

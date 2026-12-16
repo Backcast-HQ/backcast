@@ -1,10 +1,11 @@
 "use server";
 
 // Changes to a brand's custom metrics (ADR 0044, Decision 9). Owners and admins only, as with
-// fields and blends, checked in the transaction that makes the change. The builder saves a definition of one source as a custom
-// metric, checked by `checkCustomMetric`, and one of more than one source as a calculated blend,
-// checked by `checkBlendDefinition`: which one is the semantic layer's answer (`builtMetricKey`),
-// never the browser's. Archiving hides a metric from pickers and keeps whatever reads it working;
+// fields, checked in the transaction that makes the change. The builder saves a custom metric
+// whatever sources it reads (ADR 0045), checked by `checkCustomMetric`; the key it's asked for by
+// is the semantic layer's answer (`builtMetricKey`), never the browser's. A calculated blend made
+// before ADR 0045 is still edited here, checked by `checkBlendDefinition`, until blends become
+// custom metrics. Archiving hides a metric from pickers and keeps whatever reads it working;
 // deleting is only for one nothing reads.
 import {
   BlendEdit,
@@ -16,7 +17,6 @@ import {
 } from "@backcast/core";
 import {
   BlendError,
-  createBlend,
   createCustomMetric,
   CustomMetricError,
   deleteCustomMetric,
@@ -41,8 +41,7 @@ export interface MetricActionResult {
 
 /** What the builder previews as it's built: the key it would save as, or why it can't. */
 export type MetricPreview =
-  | { key: string; blend: boolean; sources: string[]; unit: CustomMetricUnit | null }
-  | { problem: string };
+  { key: string; sources: string[]; unit: CustomMetricUnit | null } | { problem: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GONE = "That metric is gone. Reload the page.";
@@ -84,9 +83,9 @@ async function changeMetrics(
 }
 
 /**
- * The key a definition being built would save as (ADR 0044): `metric.<key>@<source>` while it
- * reads one source, `blend.<key>` from the second, with the sources it reads, or why it can't be
- * saved. It only reads, so an operate-as session may run it.
+ * The key a definition being built would save as (ADR 0044, 0045): `metric.<key>@<source>` while
+ * it reads one source, `metric.<key>` once it reads several, with the sources it reads, or why it
+ * can't be saved. It only reads, so an operate-as session may run it.
  */
 export const previewMetric = workspaceAction(
   (message: string): MetricPreview => ({ problem: message }),
@@ -109,10 +108,7 @@ export const previewMetric = workspaceAction(
   { operateAs: "read" },
 );
 
-/**
- * Saves a new metric from the builder: of one source a custom metric, of more a calculated blend
- * (ADR 0042: a blend is the team's explicit choice, which the builder's notice says before Save).
- */
+/** Saves a new custom metric from the builder, whatever sources it reads (ADR 0045). */
 export const addMetric = workspaceAction(
   asError,
   async function addMetric(
@@ -124,26 +120,6 @@ export const addMetric = workspaceAction(
     if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
     const { key, label, direction, definition, unit } = parsed.data;
     return changeMetrics(slug, brandId, async (tx, who) => {
-      const built = await builtMetricKey(tx, brandId, key, definition);
-      if ("problem" in built) return built.problem;
-      if (built.blend) {
-        await createBlend(
-          tx,
-          {
-            ...who,
-            brandId,
-            blend: {
-              key,
-              label,
-              direction,
-              unit,
-              definition: { kind: "calculated", definition },
-            },
-          },
-          checkBlendDefinition,
-        );
-        return null;
-      }
       await createCustomMetric(
         tx,
         { ...who, brandId, metric: { key, label, direction, unit, definition } },
@@ -157,7 +133,8 @@ export const addMetric = workspaceAction(
 
 /**
  * Changes the brand's custom metric: its label, unit, direction and steps. Its key and source stay;
- * an edit that would read another source is refused, since what reads it names it by its source.
+ * an edit of a one-source metric that would read another source is refused, since what reads it
+ * names it by its source. One made across sources may read any.
  */
 export const editMetric = workspaceAction(
   asError,
