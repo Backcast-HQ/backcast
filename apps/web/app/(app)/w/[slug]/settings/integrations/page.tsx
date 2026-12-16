@@ -5,8 +5,11 @@ import {
   listPlatformApps,
   type PlatformApp,
   type PlatformAppKind,
+  type SavedLogin,
 } from "@backcast/db";
+import { Badge, Button } from "@backcast/ui";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { AppsTable } from "../../../../../../components/apps-table.tsx";
 import { ConnectorVisibility } from "../../../../../../components/connector-visibility.tsx";
@@ -23,13 +26,16 @@ import {
   appsRowStatus,
   linkOnly,
   loginTally,
+  pasteLoginProviders,
   type AppsRow,
 } from "../../../../../../lib/app-rows.ts";
+import { providerSetup } from "../../../../../../lib/connectors.ts";
 import { redirectUri } from "../../../../../../lib/oauth-server.ts";
 import { googleClient } from "../../../../../../lib/oauth.ts";
 import { APP_KINDS, canManageApps } from "../../../../../../lib/platform-app-forms.ts";
 import { shopifyWebhookUrl } from "../../../../../../lib/shopify-webhooks.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -106,6 +112,14 @@ export default async function IntegrationsPage({
                 ) : (
                   <NoAppPanel row={row} />
                 )}
+                {linkOnly(row) ? null : (
+                  <LoginsPanel
+                    row={row}
+                    logins={logins}
+                    slug={ctx.workspace.slug}
+                    editable={editable}
+                  />
+                )}
                 <div className="border-t border-sunken pt-4">
                   <ConnectorVisibility
                     slug={ctx.workspace.slug}
@@ -124,6 +138,97 @@ export default async function IntegrationsPage({
         })}
       />
     </>
+  );
+}
+
+const serves = (n: number) => (n === 1 ? "Serves 1 connection" : `Serves ${n} connections`);
+
+/**
+ * The workspace's logins for a row's connectors (ADR 0010): each a link to map the accounts it
+ * reaches to brands, with whether it needs reconnecting and how many connections it serves. A
+ * connector pasted once for every brand (Choozle, HubSpot) is added from here too. A sheet's or a
+ * file's login is used per brand, by its link, so it isn't listed.
+ */
+function LoginsPanel({
+  row,
+  logins,
+  slug,
+  editable,
+}: {
+  row: AppsRow;
+  logins: readonly SavedLogin[];
+  slug: string;
+  editable: boolean;
+}) {
+  const connectors = row.connectors.filter((c) => !providerSetup(c.provider)?.source);
+  const mine = logins.filter((l) => connectors.some((c) => c.provider === l.provider));
+  const pasted = connectors.filter((c) => pasteLoginProviders().includes(c.provider));
+  const name = (provider: string) => connectors.find((c) => c.provider === provider)?.name ?? "";
+  const several = connectors.length > 1;
+  return (
+    <section
+      aria-labelledby={`${row.id}-logins`}
+      className="flex flex-col gap-3 border-t border-sunken pt-4"
+    >
+      <h3 id={`${row.id}-logins`} className="text-sm font-semibold">
+        Logins
+      </h3>
+      {mine.length === 0 ? (
+        <p className="text-sm text-text-2">
+          No {row.name} logins yet.{" "}
+          {pasted.length > 0
+            ? "Add one here, once for every brand it reaches, or from a brand's Connections."
+            : "They're added when someone signs in or pastes credentials in a brand's Connections."}
+        </p>
+      ) : (
+        <ul
+          aria-label={`${row.name} logins`}
+          className="flex flex-col divide-y divide-border border-y border-border"
+        >
+          {mine.map((l) => (
+            <li
+              key={l.id}
+              className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium break-words">{l.label}</span>
+                  {l.status === "ok" ? null : <Badge tone="warning">Needs reconnecting</Badge>}
+                </span>
+                <span className="text-xs text-muted">
+                  {several ? `${name(l.provider)} · ` : ""}
+                  {serves(l.connections)}
+                </span>
+              </div>
+              {editable ? (
+                <Button asChild variant="secondary" className="self-start sm:self-auto">
+                  <Link
+                    href={workspacePath(slug, `/settings/integrations/logins/${l.id}`)}
+                    aria-label={`Map accounts for ${l.label}`}
+                  >
+                    Map accounts
+                  </Link>
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable
+        ? pasted.map((c) => (
+            <Button key={c.provider} asChild variant="secondary" className="self-start">
+              <Link
+                href={workspacePath(
+                  slug,
+                  `/settings/integrations/logins/new?provider=${c.provider}`,
+                )}
+              >
+                Add a {c.name} login
+              </Link>
+            </Button>
+          ))
+        : null}
+    </section>
   );
 }
 
@@ -158,7 +263,7 @@ function NoAppPanel({ row }: { row: AppsRow }) {
           <li key={c.provider}>
             {byLink
               ? `${c.name} has no sign-in or API to set up: add a file link in a brand's Connections, under Add a connection, and each file becomes that brand's connection.`
-              : `${c.name} has no app to add: it connects with ${way.charAt(0).toLowerCase() + way.slice(1)}, pasted in a brand's Connections. Each one is saved as a login for the whole workspace, so any brand can use it.`}
+              : `${c.name} has no app to add: it connects with ${way.charAt(0).toLowerCase() + way.slice(1)}, pasted once below or in a brand's Connections. Each one is saved as a login for the whole workspace, and its accounts can be mapped to any brand.`}
           </li>
         );
       })}

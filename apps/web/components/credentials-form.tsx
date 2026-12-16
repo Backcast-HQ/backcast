@@ -6,6 +6,7 @@ import {
   addLoginAction,
   type ConnectFormState,
 } from "../app/(app)/w/[slug]/b/[brandId]/connections/new/actions.ts";
+import { addWorkspaceLoginAction } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import type { CredentialField } from "../lib/connect.ts";
 
 /**
@@ -13,7 +14,8 @@ import type { CredentialField } from "../lib/connect.ts";
  * from the server: after a failed try they're empty again, and only the other fields are refilled.
  * A platform with an older way to connect keeps its fields behind a disclosure: filling them in
  * uses them instead of the main way's. Where the person can sign in instead, the whole form waits
- * behind "Paste credentials instead", opened again by a failed try so its error shows.
+ * behind "Paste credentials instead", opened again by a failed try so its error shows. Without a
+ * brand, it adds a workspace login from Integrations, whose accounts are then mapped to brands.
  */
 export function CredentialsForm({
   slug,
@@ -25,7 +27,8 @@ export function CredentialsForm({
   children,
 }: {
   slug: string;
-  brandId: string;
+  /** The brand being connected; absent on Integrations, which adds a workspace login. */
+  brandId?: string | undefined;
   provider: string;
   fields: readonly CredentialField[];
   olderChoice?: string | undefined;
@@ -34,7 +37,10 @@ export function CredentialsForm({
   /** What to paste and where to find it, shown above the fields. */
   children?: ReactNode;
 }) {
-  const [state, action, pending] = useActionState<ConnectFormState, FormData>(addLoginAction, {});
+  const [state, action, pending] = useActionState<ConnectFormState, FormData>(
+    brandId === undefined ? addWorkspaceLoginAction : addLoginAction,
+    {},
+  );
   const field = (f: CredentialField) => {
     const id = `field-${f.name}`;
     // A field of one of two ways is required only on the server, which knows which way was used.
@@ -72,7 +78,7 @@ export function CredentialsForm({
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="brandId" value={brandId} />
+      {brandId === undefined ? null : <input type="hidden" name="brandId" value={brandId} />}
       <input type="hidden" name="provider" value={provider} />
       {fields.filter((f) => f.choice !== "older").map(field)}
       {older.length > 0 ? (

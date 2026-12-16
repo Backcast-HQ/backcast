@@ -180,12 +180,14 @@ export {
   listLogins,
   loginBrandConnections,
   markLoginReauth,
+  providerConnections,
   recordLinkFailure,
   recordLinkOk,
   saveLogin,
   type LinkedLogin,
   type LoginSummary,
   type NewLogin,
+  type ProviderConnection,
   type SavedLogin,
 } from "./logins.ts";
 export {
