@@ -438,4 +438,104 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
     );
     expect(byGroup(asB.rows).contact).toEqual({ "event_count@ga4": "5000" });
   });
+
+  it("says what each picked dimension is, on each connection, in meta.picked_dimensions", async () => {
+    const answer = await inA((tx) =>
+      runQuery(tx, request({ metrics: ["event_count@ga4"], group_by: FORM_KEY }), on),
+    );
+    const live = { status: "live", cadence_hours: null, missing_since: null };
+    // By connection name: the blog reads it from its combination with the page.
+    expect(answer.meta.picked_dimensions).toEqual([
+      {
+        dimension: FORM_KEY,
+        field: FORM,
+        label: FORM,
+        combined_with: [PAGE],
+        ...live,
+        connection: { id: ga4Two, name: "Blog" },
+      },
+      {
+        dimension: FORM_KEY,
+        field: FORM,
+        label: FORM,
+        combined_with: [],
+        ...live,
+        connection: { id: ga4, name: "Store site" },
+      },
+    ]);
+    // The picked metrics' list is unchanged: it never holds a dimension.
+    expect(answer.meta.picked_fields).toBeUndefined();
+    // A filter uses one too, with a picked metric's own entry beside it.
+    const filtered = await inA((tx) =>
+      runQuery(
+        tx,
+        request({
+          metrics: ["field.custom_event.quote_value@ga4"],
+          filter: { dimension: FORM_KEY, values: ["contact"] },
+        }),
+        on,
+      ),
+    );
+    expect(filtered.meta.picked_dimensions?.map((p) => p.connection.name)).toEqual([
+      "Blog",
+      "Store site",
+    ]);
+    expect(filtered.meta.picked_fields?.map((p) => p.metric)).toEqual([
+      "field.custom_event.quote_value@ga4",
+    ]);
+    // None without a picked dimension.
+    const plain = await inA((tx) => runQuery(tx, request({ metrics: ["event_count@ga4"] }), on));
+    expect(plain.meta.picked_dimensions).toBeUndefined();
+  });
+
+  it("names a missing pick, and never another workspace's, in meta.picked_dimensions", async () => {
+    const since = new Date("2026-03-10T00:00:00Z");
+    await inA((tx) =>
+      tx
+        .update(connectionFieldPicks)
+        .set({ status: "missing", missingSince: since, cadenceHours: 24 })
+        .where(sql`${connectionFieldPicks.pickKey} = ${FORM}`),
+    );
+    try {
+      const answer = await inA((tx) =>
+        runQuery(tx, request({ metrics: ["event_count@ga4"], group_by: FORM_KEY }), on),
+      );
+      expect(answer.meta.picked_dimensions?.find((p) => p.connection.id === ga4)).toMatchObject({
+        status: "missing",
+        cadence_hours: 24,
+        missing_since: since.toISOString(),
+      });
+      expect(answer.meta.picked_dimensions?.map((p) => p.connection.id)).not.toContain(otherGa4);
+      // B's own pick of the same field, on B's brand only, its status B's own.
+      const asB = await c.tenant.withWorkspace(B, (tx) =>
+        runQuery(
+          tx,
+          {
+            ...request({ metrics: ["event_count@ga4"], group_by: FORM_KEY }),
+            brand_id: otherBrand,
+          },
+          on,
+        ),
+      );
+      expect(asB.meta.picked_dimensions).toEqual([
+        expect.objectContaining({
+          status: "live",
+          connection: { id: otherGa4, name: "Other site" },
+        }),
+      ]);
+      // A's brand isn't B's to ask for.
+      await expect(
+        c.tenant.withWorkspace(B, (tx) =>
+          runQuery(tx, request({ metrics: ["event_count@ga4"], group_by: FORM_KEY }), on),
+        ),
+      ).rejects.toThrow();
+    } finally {
+      await inA((tx) =>
+        tx
+          .update(connectionFieldPicks)
+          .set({ status: "live", missingSince: null, cadenceHours: null })
+          .where(sql`${connectionFieldPicks.pickKey} = ${FORM}`),
+      );
+    }
+  });
 });

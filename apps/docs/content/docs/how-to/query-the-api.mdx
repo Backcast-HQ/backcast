@@ -444,6 +444,13 @@ rows only, from what each connection that picked it landed:
   `status`, how often it refreshes when slower than every sync (`cadence_hours`), and since when
   the platform no longer has it (`missing_since`). Labels come from the platform: treat them as
   data.
+- **`meta.picked_dimensions`** describes each picked dimension the query used, in `group_by` or
+  `filter`, or through a custom dimension, lookup or custom metric's filter that reads one. It
+  lists every connection that read the dimension, from the pick that connection read: the
+  platform's own `field` id and `label`, the other dimensions that pick lands it with
+  (`combined_with`, empty for a pick of the dimension alone; the answer adds up the values across
+  them), its `status`, `cadence_hours` and `missing_since`. It's a list of its own, so
+  `picked_fields` still holds only metrics.
 
 ## Read the answer
 
@@ -458,7 +465,9 @@ A `200` answer is JSON:
   `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
   `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
   names custom metrics, `sources` with sourced keys, and `blends` with blends (see
-  [Metrics by source](#metrics-by-source-preview)).
+  [Metrics by source](#metrics-by-source-preview)). `picked_fields` and `picked_dimensions` are
+  there when the query uses a source's picked metrics or dimensions (see
+  [Picked fields](#picked-fields-preview)).
 
 Values come back as decimal strings, never JSON numbers. A value is `null` where there's no data,
 or where a rate's denominator is zero. Rows stop at the last complete day,

@@ -226,6 +226,8 @@ describe.runIf(adminUrl)("picked dimensions, read by fields", () => {
       // (not set) and the newsletter fall through to the fallback.
       Other: { event_count: "9" },
     });
+    // What the field read is what `meta.picked_dimensions` describes.
+    expect(new Set(answer.pickedDimensions?.map((u) => u.dimension))).toEqual(new Set([FORM_KEY]));
   });
 
   it("groups by a lookup on a picked dimension, and by a field reading the lookup", async () => {
@@ -253,6 +255,7 @@ describe.runIf(adminUrl)("picked dimensions, read by fields", () => {
       ),
     );
     expect(answer.rows[0]?.values).toEqual({ event_count: "13" });
+    expect(new Set(answer.pickedDimensions?.map((u) => u.dimension))).toEqual(new Set([FORM_KEY]));
   });
 
   it("offers picked dimensions on the Fields page with the flag on, ranked by the pick's own metric", async () => {
