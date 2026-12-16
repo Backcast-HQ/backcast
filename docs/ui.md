@@ -1164,7 +1164,7 @@ checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in four shards (`--shard=1/4` and
 so on, each running the setup step first), and one part for the create and update specs and the
 email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
 setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only
