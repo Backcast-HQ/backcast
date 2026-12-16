@@ -229,13 +229,15 @@ test("links each platform's connectors to how they connect, in the docs", async 
   // The ways in live in the docs now, not on the page.
   await expect(page.getByRole("heading", { name: "How each connector connects" })).toHaveCount(0);
   const google = await openAppsRow(page, "Google");
-  await expect(google.getByRole("link", { name: "Google Search Console" })).toHaveAttribute(
+  await expect(
+    google.getByRole("link", { name: "Google Search Console", exact: true }),
+  ).toHaveAttribute(
     "href",
     "https://docs.backcasthq.com/connectors/search-console#ways-to-connect",
   );
-  await expect(google.getByRole("link", { name: "YouTube" })).toBeVisible();
+  await expect(google.getByRole("link", { name: "YouTube", exact: true })).toBeVisible();
   const csv = await openAppsRow(page, "CSV file");
-  await expect(csv.getByRole("link", { name: "CSV file" })).toHaveAttribute(
+  await expect(csv.getByRole("link", { name: "CSV file", exact: true })).toHaveAttribute(
     "href",
     "https://docs.backcasthq.com/connectors/csv#ways-to-connect",
   );
