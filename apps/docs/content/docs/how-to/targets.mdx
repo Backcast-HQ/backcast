@@ -115,6 +115,13 @@ team built.
   and the target keeps its metric.
 - **Blends a target reads.** Archiving a blend leaves the targets on it measured. A blend a target
   reads can't be deleted.
+- **Custom metrics.** With [custom metrics](./fields.mdx#custom-metrics-preview) on
+  (`BACKCAST_CUSTOM_METRICS=on`), a target can be set on one of your team's own metrics, listed
+  under **Custom metrics**. It reads "Stay below $9,000 brand spend from Google Ads each month". It
+  is paced through the month when the metric adds up over days (a filtered metric, a sum or
+  difference of metrics that do, or one times or divided by a number), and only judged as a whole
+  when it's a rate, such as one metric divided by another. Archiving a custom metric leaves its
+  targets measured; one a target reads can't be deleted.
 - **Elsewhere.** Reports, share links, the query API and MCP clients show a target by source or
   blend wherever they show the metric it names, shared targets only as before. An MCP client's
   `target_pacing` names each target's source, gives a blend's target its parts with their values,

@@ -15,8 +15,10 @@
   },
   "dependencies": {
     "@backcast/connectors-sdk": "workspace:*",
+    "@backcast/core": "workspace:*",
     "@backcast/db": "workspace:*",
     "@backcast/goals": "workspace:*",
+    "@backcast/semantic": "workspace:*",
     "@backcast/warehouse": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "zod": "^4.6.7"

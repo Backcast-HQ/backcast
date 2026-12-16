@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MetricNames } from "../lib/report-view.ts";
+import type { MetricNode } from "@backcast/core";
 import { isCumulative } from "../lib/target-progress.ts";
 import {
   describeProgress,
@@ -236,6 +237,16 @@ describe("targets on a source or a blend (ADR 0042)", () => {
     expect(targetKeyAllowed("blend.total_ad_spend", false)).toBe(false);
   });
 
+  it("takes a custom metric's key only with custom metrics on (ADR 0044)", () => {
+    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "");
+    expect(targetKeyAllowed("metric.brand_spend@google-ads", true)).toBe(false);
+    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
+    expect(targetKeyAllowed("metric.brand_spend@google-ads", true)).toBe(true);
+    expect(targetKeyAllowed("metric.brand_spend@google-ads", false)).toBe(false);
+    expect(targetKeyAllowed("metric.Brand@google-ads", true)).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
   it("says why a bare key on several sources isn't measured", () => {
     expect(
       describeProgress(
@@ -277,5 +288,82 @@ describe("targets on a source or a blend (ADR 0042)", () => {
         multiplier: 1,
       }),
     ).toBe(false);
+  });
+
+  it("paces a custom metric that adds up over days, never a rate it makes (ADR 0044)", () => {
+    const metric = (key: string): MetricNode => ({ kind: "metric", key });
+    const num = (value: number): MetricNode => ({ kind: "number", value });
+    const filtered: MetricNode = {
+      kind: "filtered",
+      of: metric("spend@google-ads"),
+      where: [
+        {
+          source: "google-ads",
+          match: "all",
+          when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+        },
+      ],
+    };
+    const custom = new Map<string, MetricNode>([
+      ["metric.brand@google-ads", filtered],
+      [
+        "metric.doubled@google-ads",
+        {
+          kind: "calculated",
+          op: "multiply",
+          left: metric("metric.brand@google-ads"),
+          right: num(2),
+        },
+      ],
+      [
+        "metric.cpc@google-ads",
+        {
+          kind: "calculated",
+          op: "divide",
+          left: metric("spend@google-ads"),
+          right: metric("clicks@google-ads"),
+        },
+      ],
+      [
+        "metric.net@google-ads",
+        {
+          kind: "calculated",
+          op: "subtract",
+          left: metric("spend@google-ads"),
+          right: metric("metric.brand@google-ads"),
+        },
+      ],
+      [
+        "metric.loop@google-ads",
+        {
+          kind: "calculated",
+          op: "multiply",
+          left: metric("metric.loop@google-ads"),
+          right: num(1),
+        },
+      ],
+    ]);
+    expect(isCumulative("metric.brand@google-ads", undefined, custom)).toBe(true);
+    expect(isCumulative("metric.doubled@google-ads", undefined, custom)).toBe(true);
+    expect(isCumulative("metric.net@google-ads", undefined, custom)).toBe(true);
+    expect(isCumulative("metric.cpc@google-ads", undefined, custom)).toBe(false);
+    expect(isCumulative("metric.loop@google-ads", undefined, custom)).toBe(false);
+    expect(isCumulative("metric.unknown@google-ads", undefined, custom)).toBe(false);
+    // A calculated blend by its steps, through the custom metrics it reads.
+    expect(
+      isCumulative(
+        "blend.all",
+        {
+          kind: "calculated",
+          definition: {
+            kind: "calculated",
+            op: "add",
+            left: metric("metric.brand@google-ads"),
+            right: metric("spend@meta-ads"),
+          },
+        },
+        custom,
+      ),
+    ).toBe(true);
   });
 });
