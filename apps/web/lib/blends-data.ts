@@ -227,7 +227,10 @@ export async function loadBlends(
   const labels = new Map(options.map((o) => [o.key, o.label]));
   // A calculated blend's parts may be custom metrics and blends (ADR 0044), by their own names.
   for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
-    labels.set(m.queryKey, `${m.label} · ${sourceName(m.source) ?? m.source}`);
+    labels.set(
+      m.queryKey,
+      m.source === null ? m.label : `${m.label} · ${sourceName(m.source) ?? m.source}`,
+    );
   }
   for (const b of blends) labels.set(`${BLEND_KEY_PREFIX}${b.key}`, b.label);
   for (const b of [...blends, ...templates]) {

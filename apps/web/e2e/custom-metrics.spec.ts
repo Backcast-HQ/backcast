@@ -93,7 +93,7 @@ test("a filtered metric counts only the rows its conditions keep, and shows like
   await expect(card.getByText("Change log (3)")).toBeVisible();
 });
 
-test("a calculation over two sources is a blend, which the builder says before saving", async ({
+test("a calculation over two sources is a custom metric too, asked for without a source", async ({
   page,
 }, info) => {
   const label = `E2E metrics ${info.project.name} spend per order`;
@@ -104,29 +104,26 @@ test("a calculation over two sources is a blend, which the builder says before s
   await dialog.getByLabel("Then", { exact: true }).selectOption("divide");
   await dialog.getByLabel("Second").selectOption("orders@google-ads");
   await expect(dialog.getByText(`metric.${key}@google-ads`)).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Save metric" })).toBeVisible();
 
-  // A second source in it turns it into a blend, said above the button.
+  // A second source in it (ADR 0045): still a custom metric, whose key names no one source.
   await dialog.getByLabel("Second").selectOption("orders@shopify");
-  await expect(dialog.getByText(/so it will be a blend/)).toBeVisible();
-  await expect(dialog.getByText(`blend.${key}`)).toBeVisible();
+  await expect(dialog.getByText(`metric.${key}`, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/a metric of Google Ads and Shopify/)).toBeVisible();
   // A quotient's unit is the team's to choose.
   await dialog.getByLabel("Its value is").selectOption("currency");
   await expectAccessible(page);
-  await screenshot(page, info, "custom-metrics-blend-light");
+  await screenshot(page, info, "custom-metrics-across-sources-light");
   await page.evaluate(() => document.documentElement.classList.add("dark"));
   await expectAccessible(page);
-  await screenshot(page, info, "custom-metrics-blend-dark");
+  await screenshot(page, info, "custom-metrics-across-sources-dark");
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
-  await dialog.getByRole("button", { name: "Save blend" }).click();
+  await dialog.getByRole("button", { name: "Save metric" }).click();
   await expect(dialog).toBeHidden();
 
-  // Saved as a blend, with each source's part beside it.
+  // Saved as a custom metric, its badge naming both sources.
   const card = page.getByRole("region", { name: label, exact: true });
-  await expect(card.getByText("Blend", { exact: true })).toBeVisible();
-  await expect(card.getByText(`blend.${key}`)).toBeVisible();
-  const parts = card.getByRole("region", { name: `${label} parts` });
-  await expect(parts.getByRole("rowheader", { name: "Spend · Google Ads" })).toBeVisible();
-  await expect(parts.getByRole("rowheader", { name: "Orders · Shopify" })).toBeVisible();
+  await expect(card.getByText(`metric.${key}`, { exact: true })).toBeVisible();
+  await expect(card.getByText("Reads Google Ads, Shopify", { exact: true })).toBeVisible();
+  await expect(card.getByText("Blend", { exact: true })).toHaveCount(0);
   await expectAccessible(page);
 });

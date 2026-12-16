@@ -6,8 +6,8 @@
  * - **Checked on save** (`checkCustomMetric`): everything it reads exists, isn't archived and has a
  *   source the brand has; it never reads itself, directly or through others; units agree where
  *   they add; a rate is never added to anything; a number only multiplies or divides; a filter names
- *   conditions for each source it reads. Its one source is what it's asked for by,
- *   `metric.<key>@<source>`. One that reads more than one source is a blend (ADR 0042).
+ *   conditions for each source it reads. One that reads one source is asked for by it,
+ *   `metric.<key>@<source>`; one that reads several is `metric.<key>` (ADR 0045).
  * - **Answered** (`queryCustomMetrics`): each tree is unfolded down to sourced keys, a filter's
  *   conditions carried down to the keys of each source. Every sourced key is read once per set of
  *   conditions through the sourced query, so it's summed (amounts converted per row and day) over
@@ -25,6 +25,7 @@ import {
   isBlendKey,
   isCustomMetricQueryKey,
   metricRefs,
+  customMetricQueryKey,
   parseCustomMetricQueryKey,
   type BlendDefinition,
   type Calculation,
@@ -133,7 +134,8 @@ function shaper(defs: Definitions) {
       const seen = done.get(key);
       if (seen) return seen;
       const inner = ofNode(metric.definition, [...stack, shown]);
-      const shape = { ...inner, unit: metric.unit, sources: [metric.source] };
+      const sources = metric.source === null ? inner.sources : [metric.source];
+      const shape = { ...inner, unit: metric.unit, sources };
       done.set(key, shape);
       return shape;
     }
@@ -244,7 +246,8 @@ function blendShape(def: Exclude<BlendDefinition, { kind: "calculated" }>): Shap
 }
 
 /**
- * Why a custom metric can't be stored, or the one source it reads (ADR 0044, Decision 9). Pass it
+ * Why a custom metric can't be stored, or the sources it reads (ADR 0044, Decision 9; ADR 0045: a
+ * custom metric may read any sources the team picks). Pass it
  * to the custom metric helpers of `@backcast/db`, which store nothing it refuses. For a brand's
  * metric, everything it reads directly must be live (not archived) and of a source the brand has a
  * connection of; a workspace template reads the templates' metrics and blends, and no one brand's
@@ -254,25 +257,19 @@ function blendShape(def: Exclude<BlendDefinition, { kind: "calculated" }>): Shap
 export async function checkCustomMetric(
   tx: ScopedTx,
   candidate: CustomMetricCandidate,
-): Promise<{ source: string } | { problem: string }> {
+): Promise<{ sources: string[] } | { problem: string }> {
   const defs = await definitions(tx, candidate.brandId);
   const shaped = shapeOf(defs, candidate.definition, `${CUSTOM_METRIC_KEY_PREFIX}${candidate.key}`);
   if ("problem" in shaped) return shaped;
   const { shape } = shaped;
-  const [source, ...more] = shape.sources;
-  if (source === undefined) return { problem: "Read at least one metric" };
-  if (more.length > 0) {
-    return {
-      problem: `This reads ${shape.sources.join(" and ")}, so it's a blend: Backcast never adds sources on its own, so save a metric of more than one source as a blend (ADR 0042)`,
-    };
-  }
+  if (shape.sources.length === 0) return { problem: "Read at least one metric" };
   const root = candidate.definition;
   const chosen = root.kind === "calculated" && (root.op === "multiply" || root.op === "divide");
   if (!chosen && shape.unit !== null && shape.unit !== candidate.unit) {
     return { problem: `This adds up ${shape.unit}, so its unit is ${shape.unit}` };
   }
   const problem = await referencesProblem(tx, defs, candidate.brandId, root, shape.sources);
-  return problem ? { problem } : { source };
+  return problem ? { problem } : { sources: shape.sources };
 }
 
 /** A tree's shape, or why it can't be stored. `self`: what's being saved, for loops. */
@@ -400,27 +397,23 @@ export function sumOrRatioUnit(def: Exclude<BlendDefinition, { kind: "calculated
 }
 
 /**
- * What the builder would save a definition as (ADR 0044, Decision 9): a custom metric of its one
- * source, `metric.<key>@<source>`, or a blend once it reads a second, `blend.<key>`, with the
- * sources it reads; or why it can't be either. The save itself checks again.
+ * What the builder would save a definition as (ADR 0044, Decision 9; ADR 0045): a custom metric of
+ * its one source, `metric.<key>@<source>`, or of several, `metric.<key>`, with the sources it
+ * reads; or why it can't be saved. The save itself checks again.
  */
 export async function builtMetricKey(
   tx: ScopedTx,
   brandId: string | null,
   key: string,
   definition: MetricNode,
-): Promise<
-  { key: string; blend: boolean; sources: string[]; unit: MetricUnit | null } | { problem: string }
-> {
+): Promise<{ key: string; sources: string[]; unit: MetricUnit | null } | { problem: string }> {
   const shaped = shapeOf(await definitions(tx, brandId), definition, `metric.${key}`);
   if ("problem" in shaped) return shaped;
   // What it adds up, or null where the team chooses (a product or quotient of two metrics).
   const { sources, unit } = shaped.shape;
   const [one, ...more] = sources;
   if (one === undefined) return { problem: "Read at least one metric" };
-  return more.length > 0
-    ? { key: `${BLEND_KEY_PREFIX}${key}`, blend: true, sources, unit }
-    : { key: `${CUSTOM_METRIC_KEY_PREFIX}${key}@${one}`, blend: false, sources, unit };
+  return { key: customMetricQueryKey(key, more.length > 0 ? null : one), sources, unit };
 }
 
 /**
@@ -487,8 +480,11 @@ type Value = Decimal | null | typeof BLOCKED;
 export interface CustomMetricResult extends SourcedResult {
   /** Each blend asked for, in the request's order: archived ones too, which still answer. */
   blends: (BlendRecord & { metric: string })[];
-  /** Each custom metric asked for, in the request's order: archived ones too. */
-  customMetrics: CustomMetricRecord[];
+  /**
+   * Each custom metric asked for, in the request's order: archived ones too, with the sources it
+   * reads, however deep.
+   */
+  customMetrics: (CustomMetricRecord & { sources: string[] })[];
 }
 
 /**
@@ -651,9 +647,19 @@ export async function queryCustomMetrics(
     ...(defs.blends.get(metric.slice(BLEND_KEY_PREFIX.length)) as BlendRecord),
     metric,
   }));
-  const customMetrics = query.metrics
-    .filter(isCustomMetricQueryKey)
-    .map((k) => defs.metrics.get(parseCustomMetricQueryKey(k)?.key ?? "") as CustomMetricRecord);
+  const { ofKey } = shaper(defs);
+  const sourcesOf = (key: string): string[] => {
+    try {
+      return ofKey(key, []).sources;
+    } catch (e) {
+      if (e instanceof Refused) return [];
+      throw e;
+    }
+  };
+  const customMetrics = query.metrics.filter(isCustomMetricQueryKey).map((k) => ({
+    ...(defs.metrics.get(parseCustomMetricQueryKey(k)?.key ?? "") as CustomMetricRecord),
+    sources: sourcesOf(k),
+  }));
 
   // Read each set of conditions' keys, all stopping at the same complete day.
   const ids = [...reads.keys()];
@@ -833,6 +839,11 @@ export async function queryCustomMetrics(
       const providers = blendOverlap(b.definition);
       if (providers.length > 1) add({ code: "attribution_overlap", metric: b.metric, providers });
     }
+    // A custom metric that adds more than one platform's self-credited values (ADR 0045).
+    for (const m of customMetrics) {
+      const providers = blendOverlap({ kind: "calculated", definition: m.definition });
+      if (providers.length > 1) add({ code: "attribution_overlap", metric: m.queryKey, providers });
+    }
     return out;
   }
 
@@ -924,7 +935,7 @@ function mergedSources(results: readonly SourcedResult[]): SourceRead[] {
 
 /**
  * A brand's custom metrics as the catalog lists metrics: each by the key it's asked for, with its
- * label, unit, direction and source, beside the standard ones. Archived ones only with `archived`.
+ * label, unit, direction and source (null across sources), beside the standard ones. Archived ones only with `archived`.
  */
 export async function brandCustomMetrics(
   tx: ScopedTx,
@@ -936,7 +947,8 @@ export async function brandCustomMetrics(
     label: string;
     unit: MetricUnit;
     direction: "up" | "down" | "neutral";
-    source: string;
+    /** Null for one that reads several sources (ADR 0045). */
+    source: string | null;
     archived: boolean;
   }[]
 > {

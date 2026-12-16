@@ -86,7 +86,7 @@ export const QueryRequest = z
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
+          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics, and `metric.<key>` for one that reads several sources (ADR 0045).",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -401,14 +401,16 @@ export type QueryBlend = z.infer<typeof QueryBlend>;
  * was made and last changed. Who made it is on the Fields page: the API names no person.
  */
 export const QueryCustomMetric = z.object({
-  /** As asked for: `metric.`, the metric's own key and its source. */
+  /** As asked for: `metric.`, the metric's own key and its source, if it reads one. */
   key: CustomMetricQueryKey,
   id: Id,
   label: z.string(),
   unit: CustomMetricUnit,
   direction: BlendDirection,
-  /** The one source it reads. */
-  source: MetricSource,
+  /** The one source it reads; null for one that reads several (ADR 0045). */
+  source: MetricSource.nullable(),
+  /** Every source it reads, however deep, sorted. */
+  sources: z.array(MetricSource),
   /** A tree of filtered and calculated steps over other metrics, each named by its key. */
   definition: MetricNode,
   /** Archived custom metrics still answer; they're only left out of pickers. */
@@ -498,7 +500,7 @@ export const QueryResponse = z.object({
     /** With custom metric keys (ADR 0044): each custom metric asked for. */
     metrics: z.array(QueryCustomMetric).optional().meta({
       description:
-        "Present when `metrics` names custom metrics (`metric.<key>@<source>`): each one, in the request's order, with its unit, direction, source, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
+        "Present when `metrics` names custom metrics (`metric.<key>@<source>`, or `metric.<key>` for one across sources): each one, in the request's order, with its unit, direction, source (null when it reads several), every source it reads, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
     }),
     /** With a lookup in `group_by` or `filter` (ADR 0043): each lookup the answer used. */
     lookups: z.array(QueryLookup).optional().meta({

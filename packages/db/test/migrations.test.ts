@@ -1661,7 +1661,6 @@ describe.runIf(adminUrl)("migrations", () => {
       await target(key);
     }
     for (const key of [
-      "metric.purchases",
       "metric.Purchases@ga4",
       "metric.purchases@GA4",
       "field.quote@",
@@ -1764,6 +1763,76 @@ describe.runIf(adminUrl)("migrations", () => {
       "select 1 from information_schema.columns where table_name = 'blends' and column_name = 'unit'",
     );
     expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0091 lets a custom metric and a target read several sources, and its down drops those", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0091");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000911";
+    const brand = "00000000-0000-4000-8000-000000000912";
+    const engagement = "00000000-0000-4000-8000-000000000913";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0091')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    const definition = JSON.stringify({
+      kind: "calculated",
+      op: "divide",
+      left: { kind: "metric", key: "spend@meta-ads" },
+      right: { kind: "metric", key: "orders@shopify" },
+    });
+    const metric = (key: string, source: string | null) =>
+      c.query(
+        `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+         values ($1, gen_random_uuid(), $2, $3, $4, 'M', 'currency', 'down', $5)`,
+        [ws, brand, key, source, definition],
+      );
+    let n = 0;
+    const target = (key: string) =>
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, $2, $3, $4, $5, 'reach', 'month', 'brand')`,
+        [
+          ws,
+          `00000000-0000-4000-8000-0000000009${String(n++).padStart(2, "0")}`,
+          brand,
+          engagement,
+          key,
+        ],
+      );
+    await metric("one", "meta-ads");
+    await expect(metric("several", null)).rejects.toThrow(/null value/);
+    await target("metric.one@meta-ads");
+    await expect(target("metric.several")).rejects.toThrow(/targets_metric_key_check/);
+
+    expect(await migrateUp(c)).toContain("0091_custom_metrics_any_sources");
+    await metric("several", null);
+    await target("metric.several");
+    for (const key of ["metric.Several", "metric.several@", "metric."]) {
+      await expect(target(key), key).rejects.toThrow(/targets_metric_key_check/);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: metrics } = await c.query(
+      "select key from custom_metrics where workspace_id = $1",
+      [ws],
+    );
+    expect(metrics).toEqual([{ key: "one" }]);
+    const { rows: targets } = await c.query(
+      "select metric_key from targets where workspace_id = $1",
+      [ws],
+    );
+    expect(targets).toEqual([{ metric_key: "metric.one@meta-ads" }]);
+    await c.query("delete from workspaces where id = $1", [ws]);
     await migrateUp(c);
   });
 

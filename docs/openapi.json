@@ -103,11 +103,11 @@
                 { "type": "string", "pattern": "^blend\\.[a-z][a-z0-9_]{0,62}$" },
                 {
                   "type": "string",
-                  "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+                  "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
                 }
               ]
             },
-            "description": "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
+            "description": "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics, and `metric.<key>` for one that reads several sources (ADR 0045).",
             "uniqueItems": true
           },
           "from": {
@@ -551,7 +551,7 @@
                 "items": { "$ref": "#/components/schemas/QueryBlend" }
               },
               "metrics": {
-                "description": "Present when `metrics` names custom metrics (`metric.<key>@<source>`): each one, in the request's order, with its unit, direction, source, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
+                "description": "Present when `metrics` names custom metrics (`metric.<key>@<source>`, or `metric.<key>` for one across sources): each one, in the request's order, with its unit, direction, source (null when it reads several), every source it reads, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
                 "type": "array",
                 "items": { "$ref": "#/components/schemas/QueryCustomMetric" }
               },
@@ -1339,7 +1339,7 @@
         "properties": {
           "key": {
             "type": "string",
-            "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+            "pattern": "^metric\\.[a-z][a-z0-9_]{0,62}(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$"
           },
           "id": {
             "type": "string",
@@ -1353,8 +1353,20 @@
           },
           "direction": { "type": "string", "enum": ["up", "down", "neutral"] },
           "source": {
-            "type": "string",
-            "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+            }
           },
           "definition": { "$ref": "#/components/schemas/MetricNode" },
           "archived_at": {
@@ -1385,6 +1397,7 @@
           "unit",
           "direction",
           "source",
+          "sources",
           "definition",
           "archived_at",
           "created_at",

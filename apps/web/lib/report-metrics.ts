@@ -89,14 +89,18 @@ export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promis
     group: BLENDS_GROUP,
     blend: true,
   }));
-  // A team's custom metrics (ADR 0044): each with its one source, as listed.
+  // A team's custom metrics (ADR 0044): each with its one source, as listed, or by its own name
+  // when it reads several (ADR 0045).
   const own: MetricOption[] = (await listCustomMetrics(tx, brandId)).map((m) => {
-    const source = UUID.test(m.source)
-      ? (custom.flatMap((c) => c.connections).find((c) => c.id === m.source)?.name ?? m.source)
-      : providerName(m.source);
+    const source =
+      m.source === null
+        ? null
+        : UUID.test(m.source)
+          ? (custom.flatMap((c) => c.connections).find((c) => c.id === m.source)?.name ?? m.source)
+          : providerName(m.source);
     return {
       key: m.queryKey,
-      label: `${m.label} · ${source}`,
+      label: source === null ? m.label : `${m.label} · ${source}`,
       custom: false,
       unit: m.unit,
       group: CUSTOM_METRICS_GROUP,

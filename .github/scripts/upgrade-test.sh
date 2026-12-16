@@ -44,17 +44,19 @@ demo_month() {
   echo "${to:0:8}01 $to"
 }
 
-# Orders in the demo brand's last month, through POST /v1/query with the test's API key.
+# Orders in the demo brand's last month, through POST /v1/query with the test's API key, under the
+# metric key given: `orders` for a release before metrics by source (0.17), `orders@shopify` after
+# it, which refuses a key without its source (ADR 0042).
 read_orders() {
-  local month from to
+  local key=$1 month from to
   month=$(demo_month)
   from=${month% *}
   to=${month#* }
   curl -fsS "http://localhost:$PORT/v1/query" \
     -H "Authorization: Bearer $(cat "$WORK/key")" \
     -H "Content-Type: application/json" \
-    -d "{\"brand_id\":\"$(cat "$WORK/brand")\",\"metrics\":[\"orders\"],\"from\":\"$from\",\"to\":\"$to\",\"granularity\":\"total\"}" |
-    jq -r '.rows[0].values.orders // "null"'
+    -d "{\"brand_id\":\"$(cat "$WORK/brand")\",\"metrics\":[\"$key\"],\"from\":\"$from\",\"to\":\"$to\",\"granularity\":\"total\"}" |
+    jq -r --arg key "$key" '.rows[0].values[$key] // "null"'
 }
 
 wait_healthy() {
@@ -104,7 +106,7 @@ start() {
   echo "bck_${key_id}_${secret}" > "$WORK/key"
   echo "$brand" > "$WORK/brand"
 
-  read_orders > "$WORK/orders-before"
+  read_orders orders > "$WORK/orders-before"
   case "$(cat "$WORK/orders-before")" in
     null | 0) fail "$tag itself answers no orders for the demo, before any upgrade" ;;
   esac
@@ -147,7 +149,7 @@ upgrade() {
   grep -q "sync dispatcher started" <<< "$worker_logs" ||
     fail "the worker's sync dispatcher didn't start"
 
-  orders=$(read_orders)
+  orders=$(read_orders orders@shopify)
   before=$(cat "$WORK/orders-before")
   log "after the upgrade, orders = $orders"
   [ "$orders" != "null" ] && [ "$orders" != "0" ] || fail "the demo's orders didn't come back"

@@ -49,13 +49,19 @@ const rate: CustomMetricEdit = {
 };
 
 describe("custom metric keys", () => {
-  it("asks for a custom metric as metric.<key>@<source>, apart from a sheet's custom. column", () => {
-    for (const k of ["metric.purchases@ga4", "metric.cpa_2@meta-ads", `metric.calls@${SHEET}`]) {
+  it("asks for a custom metric as metric.<key>@<source>, or metric.<key> across sources, apart from a sheet's custom. column", () => {
+    for (const k of [
+      "metric.purchases@ga4",
+      "metric.cpa_2@meta-ads",
+      `metric.calls@${SHEET}`,
+      "metric.purchases",
+    ]) {
       expect(isCustomMetricQueryKey(k), k).toBe(true);
     }
     for (const k of [
-      "metric.purchases",
       "metric.Purchases@ga4",
+      "metric.purchases@",
+      "metric.",
       "metric.purchases@GA4",
       "metric.purchases@ga4@x",
       "custom.purchases@ga4",
@@ -69,8 +75,13 @@ describe("custom metric keys", () => {
       key: "purchases",
       source: "ga4",
     });
+    expect(parseCustomMetricQueryKey("metric.purchases")).toEqual({
+      key: "purchases",
+      source: null,
+    });
     expect(parseCustomMetricQueryKey("purchases@ga4")).toBeNull();
     expect(customMetricQueryKey("calls", SHEET)).toBe(`metric.calls@${SHEET}`);
+    expect(customMetricQueryKey("paid_cpo", null)).toBe("metric.paid_cpo");
   });
 });
 

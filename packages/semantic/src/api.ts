@@ -12,7 +12,7 @@ import {
   type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
-import type { CustomMetricRecord, ScopedTx } from "@backcast/db";
+import type { ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
@@ -102,9 +102,11 @@ export async function runQuery(
     if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
   }
   // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
-  // is a team's blend, which reads sourced keys (a custom metric's key names its source too). A bare
-  // key is refused, naming the sourced keys the brand has for it.
-  const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isBlendKey(k));
+  // is a team's custom metric (ADR 0045) or blend, which read sourced keys. A bare key is refused,
+  // naming the sourced keys the brand has for it.
+  const bare = request.metrics.filter(
+    (k) => !isSourcedKey(k) && !isBlendKey(k) && !isCustomMetricQueryKey(k),
+  );
   if (bare.length > 0) {
     if (!UUID.test(request.brand_id)) {
       throw new QueryError(`${request.brand_id} is not a brand id`);
@@ -317,7 +319,7 @@ function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
 }
 
 /** A custom metric as `meta.metrics` describes it (ADR 0044): no person, as for blends. */
-function wireCustomMetric(metric: CustomMetricRecord): QueryCustomMetric {
+function wireCustomMetric(metric: CustomMetricResult["customMetrics"][number]): QueryCustomMetric {
   return {
     key: metric.queryKey,
     id: metric.id,
@@ -325,6 +327,7 @@ function wireCustomMetric(metric: CustomMetricRecord): QueryCustomMetric {
     unit: metric.unit,
     direction: metric.direction,
     source: metric.source,
+    sources: metric.sources,
     definition: metric.definition,
     archived_at: metric.archivedAt?.toISOString() ?? null,
     created_at: metric.createdAt.toISOString(),

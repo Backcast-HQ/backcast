@@ -249,12 +249,14 @@ function pickedMetricInfo(p: BrandPickedMetric): MetricInfo {
 
 /** A custom metric's name, unit and direction, with its source, as reports name it. */
 function customMetricInfo(m: CustomMetricRecord): MetricInfo {
-  const source = metricInfo(`spend@${m.source}`).source ?? m.source;
+  // One across sources (ADR 0045) is named by its own name alone.
+  const source =
+    m.source === null ? undefined : (metricInfo(`spend@${m.source}`).source ?? m.source);
   return {
     key: m.queryKey,
-    label: `${m.label} · ${source}`,
+    label: source === undefined ? m.label : `${m.label} · ${source}`,
     name: m.label,
-    source,
+    ...(source === undefined ? {} : { source }),
     unit: m.unit,
     direction: m.direction,
   };
@@ -375,7 +377,12 @@ export async function loadTargetProgress(
     // own (one source as it is, several as the efforts' blend), read through the effort scope and
     // never `runQuery`, so it's never refused as `source_required`.
     let asked = key;
-    if (effortIds === null && !isBlendKey(key) && !parseSourcedKey(key)) {
+    if (
+      effortIds === null &&
+      !isBlendKey(key) &&
+      !isCustomMetricQueryKey(key) &&
+      !parseSourcedKey(key)
+    ) {
       // A bare key adds every source the brand has for it: more than one is a blend no one made.
       const sources = await brandBareKeyReads(tx, brandId, key, t.revenueScope ?? undefined);
       if (sources.length > 1) {

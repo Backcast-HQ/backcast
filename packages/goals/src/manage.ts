@@ -631,8 +631,12 @@ export interface NewTarget {
 
 const DECIMAL = /^-?\d{1,18}(\.\d{1,6})?$/;
 
-/** Whether a target's key names its source or is a team's blend (ADR 0042), by its shape. */
-const namesSource = (key: string) => key.includes("@") || key.startsWith("blend.");
+/**
+ * Whether a target's key names its source or is a team's blend (ADR 0042) or custom metric (ADR
+ * 0045, which may read several sources), by its shape.
+ */
+const namesSource = (key: string) =>
+  key.includes("@") || key.startsWith("blend.") || key.startsWith("metric.");
 
 export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<string> {
   if ((input.engagementId === undefined) === (input.effortId === undefined)) {

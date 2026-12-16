@@ -303,11 +303,11 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       expect(
         await check("x", calc("multiply", metric("metric.brand_cpc@google-ads"), num(2))),
       ).toEqual({
-        source: "google-ads",
+        sources: ["google-ads"],
       });
       expect(await check("y", calc("divide", metric("ctr@google-ads"), num(2)), "percent")).toEqual(
         {
-          source: "google-ads",
+          sources: ["google-ads"],
         },
       );
     });
@@ -370,12 +370,16 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       });
     });
 
-    it("refuses two sources: that's a blend", async () => {
+    it("names every source a metric across sources reads, through the metrics it reads (ADR 0045)", async () => {
       expect(
         await check("x", calc("add", metric("spend@google-ads"), metric("spend@meta-ads"))),
-      ).toMatchObject({
-        problem: expect.stringMatching(/^This reads google-ads and meta-ads, so it's a blend/),
-      });
+      ).toEqual({ sources: ["google-ads", "meta-ads"] });
+      expect(
+        await check(
+          "x",
+          calc("add", metric("metric.brand_spend@google-ads"), metric("spend@meta-ads")),
+        ),
+      ).toEqual({ sources: ["google-ads", "meta-ads"] });
     });
 
     it("adds only what shares a unit, never a rate or a number, and keeps a sum's unit", async () => {
@@ -429,7 +433,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
           "ratio",
         ),
       ).toEqual({
-        source: "google-ads",
+        sources: ["google-ads"],
       });
     });
 
@@ -656,6 +660,40 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       expect(response.meta.metrics?.[0]).not.toHaveProperty("created_by");
       expect(response.meta.blends).toBeUndefined();
     });
+
+    it("answers a custom metric across sources as metric.<key>, with no parts, warning of overlap (ADR 0045)", async () => {
+      await make(
+        input("ads_spend", calc("add", metric("spend@google-ads"), metric("spend@meta-ads"))),
+      );
+      await make(
+        input(
+          "ads_conversions",
+          calc("add", metric("ad_conversions@google-ads"), metric("ad_conversions@meta-ads")),
+          "count",
+        ),
+      );
+      const response = await api(
+        request({ metrics: ["metric.ads_spend", "metric.ads_conversions", "spend@meta-ads"] }),
+      );
+      expect(response.rows[0]?.values).toMatchObject({
+        "metric.ads_spend": "270",
+        "spend@meta-ads": "30",
+      });
+      expect(response.rows[0]).not.toHaveProperty("parts");
+      expect(response.meta.metrics?.[0]).toMatchObject({
+        key: "metric.ads_spend",
+        source: null,
+        sources: ["google-ads", "meta-ads"],
+      });
+      expect(response.meta.warnings).toContainEqual({
+        code: "attribution_overlap",
+        metric: "metric.ads_conversions",
+        providers: ["google-ads", "meta-ads"],
+      });
+      expect(response.meta.warnings).not.toContainEqual(
+        expect.objectContaining({ code: "attribution_overlap", metric: "metric.ads_spend" }),
+      );
+    });
   });
 
   describe("calculated blends (step 3)", () => {
@@ -862,18 +900,16 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       );
     });
 
-    it("says which key the builder would save: one source a metric, a second a blend", async () => {
+    it("says which key the builder would save: one source with it, several without (ADR 0045)", async () => {
       const key = (definition: MetricNode) =>
         inA((tx) => builtMetricKey(tx, brand, "draft", definition));
       expect(await key(calc("multiply", metric("spend@google-ads"), num(2)))).toEqual({
         key: "metric.draft@google-ads",
-        blend: false,
         sources: ["google-ads"],
         unit: "currency",
       });
       expect(await key(calc("add", metric("spend@google-ads"), metric("spend@meta-ads")))).toEqual({
-        key: "blend.draft",
-        blend: true,
+        key: "metric.draft",
         sources: ["google-ads", "meta-ads"],
         unit: "currency",
       });
@@ -882,7 +918,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       });
     });
 
-    it("keeps a blend that another blend reads, and a custom metric can't read a blend", async () => {
+    it("keeps a blend that another blend reads, and a custom metric reads one", async () => {
       expect(await blendRefused(inA((tx) => deleteBlend(tx, brandAllId)))).toMatch(
         /^brand all can't be deleted: the blends “brand share all”, “reads brand all” read it/,
       );
@@ -896,7 +932,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
             id: null,
           }),
         ),
-      ).toMatchObject({ problem: expect.stringMatching(/so it's a blend/) });
+      ).toEqual({ sources: ["google-ads", "meta-ads"] });
     });
   });
 

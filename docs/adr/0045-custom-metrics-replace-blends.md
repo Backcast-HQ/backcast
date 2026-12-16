@@ -141,3 +141,20 @@ refuses the key as #400 does. Nothing rewrites them.
    tables.
 
 ## Amended at build
+
+Step 2 (custom metrics over several sources) settled these:
+
+1. **Migration 0091.** `custom_metrics.source` is nullable, and a target's key may be
+   `metric.<key>` with no source. Its down drops custom metrics with no source, and targets on
+   them, since 0090's column and check can't hold them.
+2. **The check answers the sources.** `checkCustomMetric` (and the db helpers' `CustomMetricCheck`)
+   answers `{ sources }` rather than one source. `createCustomMetric` stores the one source when
+   there's exactly one, and null otherwise. `builtMetricKey` no longer says `blend`.
+3. **Where a key without a source counts as named.** `metric.<key>` is never a bare key: the query
+   API's `source_required` check, the report definition's and the goals package's `namesSource`,
+   and the web app's target labels and checks treat it as they treat a sourced key. A custom metric
+   across sources is labeled by its own name alone, with no "· source".
+4. **Blends stay until step 4.** A calculated blend made before this ADR is still edited in the
+   builder (`editBlendSteps`), and a new custom metric still can't take a key a blend has, so the
+   copy in step 4 never collides. The demo makes **Paid cost per order** as a custom metric unless
+   an earlier load made it a blend.

@@ -29,9 +29,11 @@ import { reportMetricOptions } from "./report-metrics.ts";
 export interface MetricView {
   id: string;
   key: string;
-  /** What it's asked for by: `metric.<key>@<source>`. */
+  /** What it's asked for by: `metric.<key>@<source>`, or `metric.<key>` across sources. */
   queryKey: string;
-  source: string;
+  /** Its one source, or null when it reads several (ADR 0045). */
+  source: string | null;
+  /** The sources it reads, by name: "GA4", or "GA4, Meta Ads". */
   sourceName: string;
   label: string;
   direction: "up" | "down" | "neutral";
@@ -87,8 +89,9 @@ export async function loadCustomMetrics(
   const records = await listCustomMetrics(tx, brandId, { archived: true });
   const offered = await reportMetricOptions(tx, brandId);
   const own = records.filter((m) => m.archivedAt === null);
-  const keys = [...offered.map((o) => o.key), ...own.map((m) => m.queryKey)];
+  const keys = [...offered.map((o) => o.key), ...records.map((m) => m.queryKey)];
   const sources = await metricKeySources(tx, brandId, keys);
+  const nameOf = (s: string) => sourceName(s) ?? opts.connections?.get(s) ?? s;
   const options: MetricOption[] = [
     ...offered.map((o) => ({
       key: o.key,
@@ -99,15 +102,15 @@ export async function loadCustomMetrics(
     })),
     ...own.map((m) => ({
       key: m.queryKey,
-      label: `${m.label} · ${sourceName(m.source) ?? opts.connections?.get(m.source) ?? m.source}`,
+      label: m.source === null ? m.label : `${m.label} · ${nameOf(m.source)}`,
       group: CUSTOM_GROUP,
       unit: m.unit,
-      sources: [m.source],
+      sources: sources.get(m.queryKey) ?? (m.source === null ? [] : [m.source]),
     })),
   ].filter((o) => o.sources.length > 0);
   const sourceNames: Record<string, string> = {};
   for (const s of new Set([...sources.values()].flat())) {
-    sourceNames[s] = sourceName(s) ?? opts.connections?.get(s) ?? s;
+    sourceNames[s] = nameOf(s);
   }
   const metricLabels = new Map(options.map((o) => [o.key, o.label]));
   for (const m of records) {
@@ -148,7 +151,9 @@ export async function loadCustomMetrics(
       key: m.key,
       queryKey: m.queryKey,
       source: m.source,
-      sourceName: sourceNames[m.source] ?? sourceName(m.source) ?? m.source,
+      sourceName: (sources.get(m.queryKey) ?? (m.source === null ? [] : [m.source]))
+        .map(nameOf)
+        .join(", "),
       label: m.label,
       direction: m.direction,
       unit: m.unit,

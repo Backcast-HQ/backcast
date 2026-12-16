@@ -39,29 +39,38 @@ const SOURCE =
 export const MetricSource = z.string().regex(new RegExp(`^${SOURCE}$`), "a source");
 
 /**
- * A custom metric's key as a query asks for it (ADR 0044, Decision 9): `metric.`, the team's own
- * key and the one source it reads, `metric.purchases@ga4`. The prefix keeps a team's key apart from
- * the catalog's, so a metric Backcast adds later never changes what a team's means. A custom metric
- * that reads more than one source is a blend, asked for as `blend.<key>`.
+ * A custom metric's key as a query asks for it (ADR 0044, Decision 9; ADR 0045): `metric.` and the
+ * team's own key, then the one source it reads, `metric.purchases@ga4`, or no source for one that
+ * reads several, `metric.paid_cost_per_order`. The prefix keeps a team's key apart from the
+ * catalog's, so a metric Backcast adds later never changes what a team's means.
  */
 export const CustomMetricQueryKey = z
   .string()
   .regex(
-    new RegExp(`^metric\\.[a-z][a-z0-9_]{0,62}@${SOURCE}$`),
-    "metric., a custom metric's key and its source",
+    new RegExp(`^metric\\.[a-z][a-z0-9_]{0,62}(?:@${SOURCE})?$`),
+    "metric., a custom metric's key and its source, if it reads one",
   );
 
 /** Whether a key asks for a custom metric (not a sheet's `custom.` column, which is ADR 0015's). */
 export const isCustomMetricQueryKey = (key: string): boolean =>
   CustomMetricQueryKey.safeParse(key).success;
 
-/** A custom metric's own key and its source, from its query key; null for any other key. */
-export function parseCustomMetricQueryKey(key: string): { key: string; source: string } | null {
+/**
+ * A custom metric's own key and its source, from its query key; null for any other key. The
+ * source is null for one that reads several sources (ADR 0045).
+ */
+export function parseCustomMetricQueryKey(
+  key: string,
+): { key: string; source: string | null } | null {
   if (!isCustomMetricQueryKey(key)) return null;
   const at = key.lastIndexOf("@");
-  return { key: key.slice(CUSTOM_METRIC_KEY_PREFIX.length, at), source: key.slice(at + 1) };
+  return at === -1
+    ? { key: key.slice(CUSTOM_METRIC_KEY_PREFIX.length), source: null }
+    : { key: key.slice(CUSTOM_METRIC_KEY_PREFIX.length, at), source: key.slice(at + 1) };
 }
 
-/** The query key of a custom metric: `metric.<key>@<source>`. */
-export const customMetricQueryKey = (key: string, source: string): string =>
-  `${CUSTOM_METRIC_KEY_PREFIX}${key}@${source}`;
+/** The query key of a custom metric: `metric.<key>@<source>`, or `metric.<key>` across sources. */
+export const customMetricQueryKey = (key: string, source: string | null): string =>
+  source === null
+    ? `${CUSTOM_METRIC_KEY_PREFIX}${key}`
+    : `${CUSTOM_METRIC_KEY_PREFIX}${key}@${source}`;

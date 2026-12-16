@@ -8,7 +8,6 @@ import {
   efforts,
   engagements,
   emailFlowDaily,
-  listBlends,
   listCustomMetrics,
   listLookupEntries,
   listLookups,
@@ -223,26 +222,21 @@ describe.runIf(adminUrl)("loadDemo", () => {
     expect(await read()).toMatchObject({ label: "Steps", entries: 0 });
   }, 300_000);
 
-  it("makes invented custom metrics and a calculated blend, once, which answer with the flag on and are kept with it off", async () => {
+  it("makes invented custom metrics, one across sources, once, which answer", async () => {
     const read = () =>
-      c.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => ({
-        metrics: (await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => [
+      c.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) =>
+        (await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => [
           m.queryKey,
           m.definition.kind,
         ]),
-        blends: (await listBlends(tx, DEMO_BRAND_ID, { archived: true })).map((b) => [
-          b.key,
-          b.definition.kind,
-          b.unit,
-        ]),
-      }));
+      );
     const made = await read();
-    expect(made.metrics).toEqual([
+    expect(made).toEqual([
       ["metric.brand_search_share@google-ads", "calculated"],
       ["metric.brand_search_spend@google-ads", "filtered"],
       ["metric.meta_cost_per_click@meta-ads", "calculated"],
+      ["metric.paid_cost_per_order", "calculated"],
     ]);
-    expect(made.blends).toEqual([["paid_cost_per_order", "calculated", "currency"]]);
     // Made once: a second run makes nothing new.
     await createDemoCustomMetrics(c);
     expect(await read()).toEqual(made);
@@ -257,7 +251,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
               "metric.brand_search_spend@google-ads",
               "metric.brand_search_share@google-ads",
               "metric.meta_cost_per_click@meta-ads",
-              "blend.paid_cost_per_order",
+              "metric.paid_cost_per_order",
             ],
             from: FROM,
             to: TO,
@@ -273,12 +267,12 @@ describe.runIf(adminUrl)("loadDemo", () => {
     expect(share).toBeGreaterThan(0);
     expect(share).toBeLessThan(100);
     expect(Number(values["metric.meta_cost_per_click@meta-ads"])).toBeGreaterThan(0);
-    expect(Number(values["blend.paid_cost_per_order"])).toBeGreaterThan(0);
-    expect(Object.keys(answer.rows[0]?.parts?.["blend.paid_cost_per_order"] ?? {})).toEqual([
-      "spend@google-ads",
-      "spend@meta-ads",
-      "orders@shopify",
-    ]);
+    expect(Number(values["metric.paid_cost_per_order"])).toBeGreaterThan(0);
+    expect(answer.rows[0]?.parts).toBeUndefined();
+    expect(answer.meta.metrics?.find((m) => m.key === "metric.paid_cost_per_order")).toMatchObject({
+      source: null,
+      sources: ["google-ads", "meta-ads", "shopify"],
+    });
   }, 300_000);
 
   it("changes nothing when loaded again", async () => {

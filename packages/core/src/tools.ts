@@ -119,7 +119,7 @@ export type ToolBlend = z.infer<typeof ToolBlend>;
 
 /**
  * A custom metric (ADR 0044): a metric the team built from others by filtering and calculating,
- * reading one source, read exactly as a connector's metric is.
+ * reading one source or several (ADR 0045), read exactly as a connector's metric is.
  */
 export const ToolCustomMetric = z.object({
   key: CustomMetricQueryKey.meta({ description: "What query_metrics and targets ask for it by." }),
@@ -127,7 +127,9 @@ export const ToolCustomMetric = z.object({
   label: z.string(),
   unit: CustomMetricUnit,
   direction: BlendDirection,
-  source: MetricSource.meta({ description: "The one source it reads." }),
+  source: MetricSource.nullable().meta({
+    description: "The one source it reads; null when it reads several.",
+  }),
   definition: MetricNode.meta({
     description:
       "Its steps: a filter of a metric by conditions on its source's dimensions, or one metric plus, minus, times or divided by another or a number. Every metric it reads is summed over the period first, so a ratio is a ratio of sums.",
