@@ -215,6 +215,7 @@ export {
   PICKS_CONFIG_KEY,
   PickedDimensionKey,
   pickedDimensionKey,
+  isPickedDimensionKey,
   PickedMetricKey,
   pickedMetricKey,
   providerKeyPart,

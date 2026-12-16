@@ -56,6 +56,11 @@ export const PickedDimensionKey = z
     "a built-in dimension's namespace",
   );
 
+/** Whether a dimension key is a picked dimension's, by shape (ADR 0044, Decision 8). */
+export function isPickedDimensionKey(key: string): boolean {
+  return PickedDimensionKey.safeParse(key).success;
+}
+
 /** A picked metric's key, by shape: `field.<name>@<source>`. */
 export const PickedMetricKey = z
   .string()
