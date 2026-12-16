@@ -30,7 +30,11 @@ import {
   dimensionReads,
   lookupTablesEnabled,
   sourcedMetricsEnabled,
+  sourceFieldsEnabled,
 } from "@backcast/core";
+import { SourceFieldsSection } from "../../../../../../../components/fields/source-fields-section.tsx";
+import { currentOperateAs } from "../../../../../../../lib/operate-as.ts";
+import { loadSourceFields } from "../../../../../../../lib/source-fields-data.ts";
 import { MetricsSection } from "../../../../../../../components/fields/metrics-section.tsx";
 import { loadCustomMetrics } from "../../../../../../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../../../../../../lib/metric-builder.ts";
@@ -63,6 +67,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const withMetrics = withBlends && customMetricsEnabled();
   // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
   const withDimensions = lookupTablesEnabled();
+  // Every source's own fields (ADR 0044) only with source fields on.
+  const withSourceFields = sourceFieldsEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -131,7 +137,15 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
         )
       : null;
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
+    const day = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeZone: brand.reportingTimeZone,
+    });
+    const sourceFields = withSourceFields
+      ? await loadSourceFields(tx, brandId, { formatDay: day.format })
+      : null;
     return {
+      sourceFields,
       brand,
       fields,
       totals,
@@ -162,7 +176,10 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     carried,
     metrics,
     conditionFields,
+    sourceFields,
   } = found;
+  // An operate-as session may pick and pause, never remove (ADR 0030).
+  const removable = (await currentOperateAs()) === null;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -281,6 +298,14 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           locale={locale}
           window={context.window}
           editable={editable}
+          target={target}
+        />
+      ) : null}
+      {sourceFields ? (
+        <SourceFieldsSection
+          cards={sourceFields}
+          editable={editable}
+          removable={removable}
           target={target}
         />
       ) : null}

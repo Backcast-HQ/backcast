@@ -184,3 +184,71 @@ export function mismatch(
   }
   return null;
 }
+
+/** A pick's status as stored (Decision 11). */
+export type PickStatusName = "backfilling" | "live" | "paused" | "missing";
+
+/** A pick as the source's card lists it. Labels are the platform's: data, never markup. */
+export interface SourcePickView {
+  connectionId: string;
+  connectionName: string;
+  pickKey: string;
+  /** Its fields' labels, a combination's joined with " × ". */
+  label: string;
+  kind: "dimension" | "combination" | "metric";
+  /** Each field's Backcast key, as reports ask for it. */
+  keys: string[];
+  status: PickStatusName;
+  /** Status and refresh in words: "Live · updates every 4 hours". */
+  statusText: string;
+}
+
+/** One source in reports with fields to pick, its connections and their picks. */
+export interface SourceCardView {
+  provider: string;
+  name: string;
+  connections: { id: string; name: string }[];
+  picks: SourcePickView[];
+}
+
+/** How a pick's refresh reads, when slower than every sync (Decision 6). */
+export function cadenceText(hours: number | null): string | null {
+  if (hours === null) return null;
+  return hours >= 24 ? "updates daily" : `updates every ${hours} hours`;
+}
+
+/**
+ * What a pick's status badge doesn't say, for its card: how often it updates, that it's
+ * backfilling, or that it stopped landing and why, its rows still answering.
+ */
+export function pickStatusText(
+  pick: { status: PickStatusName; cadenceHours: number | null; missingSince: string | null },
+  source: string,
+): string {
+  const cadence = cadenceText(pick.cadenceHours);
+  switch (pick.status) {
+    case "live":
+      return cadence ? cadence[0]?.toUpperCase() + cadence.slice(1) : "Updates with every sync";
+    case "backfilling":
+      return `Backfilling the last year${cadence ? ` · ${cadence}` : ""}`;
+    case "paused":
+      return "Not landing. Its rows still answer.";
+    case "missing":
+      return `${source} no longer has it${pick.missingSince ? ` (since ${pick.missingSince})` : ""}. Its rows still answer.`;
+  }
+}
+
+/** Whether to offer "Pick on every account", on by default: several connections offer the field. */
+export function everyAccountDefault(field: Pick<CatalogField, "connections">): boolean {
+  return field.connections.length > 1;
+}
+
+/** Fields whose label, id or group holds every word of the search, ignoring case. */
+export function filterFields(fields: readonly CatalogField[], query: string): CatalogField[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...fields];
+  return fields.filter((f) => {
+    const text = `${f.label} ${f.id} ${f.group}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}

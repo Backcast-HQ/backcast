@@ -200,6 +200,9 @@ export const sourceCatalog = workspaceAction(
     if (found.length === 0 || !wctx) return { error: "The brand has no account of it in reports." };
     const ctx: WorkspaceContext = wctx;
     const read = await Promise.all(found.map((c) => readCatalog(ctx, setup, c)));
+    // No account's catalog could be read: say why, once.
+    const failed = read.flatMap((r) => ("error" in r ? [r.error] : []));
+    if (failed.length === read.length && failed[0]) return { error: failed[0] };
     return {
       provider,
       name: providerName(provider),

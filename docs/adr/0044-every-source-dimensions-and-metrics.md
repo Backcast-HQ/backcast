@@ -871,6 +871,31 @@ the brand's own fields first, then the page. The first settled these:
     after the built-in ones; its values are ranked by the standard metric its pick lands with
     (sessions, event count, spend, impressions, clicks or orders, the first it has).
 
+The second, the page itself, settled these:
+
+52. **Where it sits.** "From your sources" follows Blends and comes before Lead events, so the page
+    reads as Decision 11 orders it: dimensions, then metrics, then sources. A card is shown for
+    each source in reports whose connector picks fields, even with nothing picked yet. Each pick
+    shows its kind, a status badge (backfilling, live, paused, missing), what the badge doesn't
+    say (its refresh, its backfill, or since when the platform dropped it, its rows still
+    answering), and the keys reports ask for it by.
+53. **The catalog is read when it's opened,** never with the page, since a read spends the
+    platform's allowance. Several fields picked at once save as one pick each, unless "Land these
+    together" (offered for two to four dimensions of one family) makes them one combination.
+    "Pick on every account" shows whenever the brand has several accounts of the source and is on
+    by default; on, each pick is saved on every account whose catalog offers all of its fields,
+    which is the same as defaulting per field.
+54. **Not yet.** A picked dimension's "Name its values" shortcut and its top values with the share
+    "(not set)" (Decision 11) follow; meanwhile its lookup is made from the Lookups section, which
+    offers it. The browser check reads the catalog of a demo account, which has no login, so it
+    checks and shows the dialog saying so; a stand-in for GA4's metadata in the e2e fakes, to show
+    a catalog, is a follow-up.
+55. **The demo picks two fields** (`packages/demo/src/picks.ts`): GA4's form id and Google Ads'
+    ad network type. Their rows are cut from the demo's own standard rows, so a pick's values add
+    up to the standard totals, and land through the SDK's `landPickedRows` and the warehouse's
+    picked destination, as a sync's do. Each is saved once, live, so a reload keeps a pick the team
+    paused. The families are the connectors' own, copied, since the demo doesn't depend on them.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

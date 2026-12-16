@@ -2,13 +2,73 @@
 // something reads can only be paused, never removed, since removing it deletes its rows.
 import { builtInReads } from "@backcast/core";
 import {
+  listBrandConnections,
   listBrandFields,
   listBrandLookups,
+  listFieldPicks,
   readersOfMetric,
   readersText,
   type FieldPick,
   type ScopedTx,
 } from "@backcast/db";
+import { providerName } from "./connections.ts";
+import { providerSetup } from "./connectors.ts";
+import { pickStatusText, type SourceCardView } from "./source-fields.ts";
+
+/**
+ * The Fields page's "From your sources" (ADR 0044, Decision 11): one card per source in reports
+ * whose connector offers fields to pick, by name, each with its connections in reports and every
+ * pick on them, oldest first. A pick on a connection taken out of reports isn't listed.
+ */
+export async function loadSourceFields(
+  tx: ScopedTx,
+  brandId: string,
+  opts: { formatDay: (at: Date) => string },
+): Promise<SourceCardView[]> {
+  const live = (await listBrandConnections(tx, brandId)).filter(
+    (c) => c.inReports && providerSetup(c.provider)?.connector.fields,
+  );
+  const picks = await listFieldPicks(tx, brandId);
+  const cards = new Map<string, SourceCardView>();
+  for (const c of live) {
+    const card = cards.get(c.provider) ?? {
+      provider: c.provider,
+      name: providerName(c.provider),
+      connections: [],
+      picks: [],
+    };
+    card.connections.push({ id: c.id, name: c.name });
+    cards.set(c.provider, card);
+  }
+  for (const p of picks) {
+    const connection = live.find((c) => c.id === p.connectionId);
+    const card = connection ? cards.get(connection.provider) : undefined;
+    if (!connection || !card) continue;
+    card.picks.push({
+      connectionId: p.connectionId,
+      connectionName: connection.name,
+      pickKey: p.pickKey,
+      label: p.fields.map((f) => f.label || f.id).join(" × "),
+      kind:
+        p.fields[0]?.kind === "metric"
+          ? "metric"
+          : p.fields.length > 1
+            ? "combination"
+            : "dimension",
+      keys: p.fields.map((f) => f.key),
+      status: p.status,
+      statusText: pickStatusText(
+        {
+          status: p.status,
+          cadenceHours: p.cadenceHours,
+          missingSince: p.missingSince ? opts.formatDay(p.missingSince) : null,
+        },
+        card.name,
+      ),
+    });
+  }
+  return [...cards.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /**
  * What reads a pick's fields in the brand, in words ("the report “Leads” and the field “Form

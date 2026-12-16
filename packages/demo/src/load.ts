@@ -27,6 +27,7 @@ import { z } from "zod";
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
 import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
+import { formRows, loadDemoPicks, networkRows } from "./picks.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
 import { YOUTUBE_CHANNEL } from "./youtube.ts";
 
@@ -225,6 +226,19 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
   await discoverDemoEfforts(db, to);
   await createDemoLookup(db);
   await createDemoCustomMetrics(db);
+  // Picked fields (ADR 0044) on GA4 and Google Ads, cut from the rows just loaded.
+  loaded += await loadDemoPicks(db, {
+    workspaceId: DEMO_WORKSPACE.id,
+    brandId: DEMO_BRAND_ID,
+    runId,
+    sourceTz: DEMO_BRAND.reportingTimeZone,
+    windows: monthWindows(from, to),
+    connections: { ga4: CONNECTIONS.ga4.id, "google-ads": CONNECTIONS["google-ads"].id },
+    rows: {
+      ga4: formRows(data.streams["ga4/events_daily"]),
+      "google-ads": networkRows(data.streams["google-ads/campaign_performance_daily"]),
+    },
+  });
   return loaded;
 }
 
