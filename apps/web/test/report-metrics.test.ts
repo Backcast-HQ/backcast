@@ -247,7 +247,7 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     }
     const key = "metric.meta_spend_scaled@meta-ads";
     // Off, the pickers don't offer them.
-    delete process.env.BACKCAST_CUSTOM_METRICS;
+    process.env.BACKCAST_CUSTOM_METRICS = "off";
     expect((await inA((tx) => reportMetricOptions(tx, brandA))).map((o) => o.key)).not.toContain(
       key,
     );

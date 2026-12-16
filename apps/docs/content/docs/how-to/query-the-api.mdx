@@ -364,7 +364,7 @@ brand's blends is a `400`.
 
 A **custom metric** is your team's own metric, built from any other: a source's own metric, a
 sheet's column, a blend, or another custom metric, to any depth. It's behind its own setting,
-`BACKCAST_CUSTOM_METRICS=on`, beside `BACKCAST_SOURCED_METRICS=on`; while it's off, a custom metric
+`BACKCAST_SOURCED_METRICS=on`, and on by default with it (`BACKCAST_CUSTOM_METRICS=off` turns them off); while it's off, a custom metric
 key is a `400`.
 
 Ask for one by its key with `metric.` in front and its source after `@`, such as

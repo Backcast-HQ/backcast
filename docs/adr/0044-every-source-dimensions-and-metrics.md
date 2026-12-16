@@ -1185,6 +1185,15 @@ or divided by a number; a product or quotient of two metrics is a rate, judged a
 paced. A calculated blend's target is paced by the same rule over its steps. A custom metric a
 target reads can't be deleted (B6), only archived, and targets on an archived one keep measuring.
 
+Stack B's last PR (the flag on, a draft for the maintainer) settled this:
+
+B33. **The flag goes on by default**, as ADR 0043's did: `BACKCAST_CUSTOM_METRICS` is on unless set
+to `off`. Custom metrics still read sourced keys, so they show and answer only with
+`BACKCAST_SOURCED_METRICS` on, which ADR 0042's step 9 makes the default. Turning the flag off hides
+them and refuses their keys, and keeps every saved custom metric, which comes back when it's on
+again. The demo's custom metrics (B34) are made whatever this flag says, so the demo shows them
+once it's on.
+
 The demo's custom metrics (Build order) settled this:
 
 B34. **The demo makes three custom metrics and a calculated blend** (`createDemoCustomMetrics` in

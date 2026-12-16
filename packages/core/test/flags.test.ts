@@ -22,10 +22,11 @@ describe("feature flags", () => {
     expect(lookupTablesEnabled({ BACKCAST_LOOKUP_TABLES: "off" })).toBe(false);
   });
 
-  it("keeps custom metrics off unless set to on", () => {
-    expect(customMetricsEnabled({})).toBe(false);
-    expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "true" })).toBe(false);
+  it("keeps custom metrics on unless set to off", () => {
+    // On by default since ADR 0044's Stack B shipped; only `off` turns it off.
+    expect(customMetricsEnabled({})).toBe(true);
     expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "on" })).toBe(true);
+    expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "off" })).toBe(false);
   });
 
   it("keeps source fields on unless set to off", () => {
