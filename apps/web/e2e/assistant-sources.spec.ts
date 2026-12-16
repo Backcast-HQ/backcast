@@ -9,7 +9,14 @@ import {
   makeDemoAdmin,
   withAiSettingsLock,
 } from "./fixtures.ts";
-import { expectAccessible, screenshot, toast, useTheme, type Theme } from "./support.ts";
+import {
+  clickUntilShown,
+  expectAccessible,
+  screenshot,
+  toast,
+  useTheme,
+  type Theme,
+} from "./support.ts";
 
 // The assistant with metrics by source (ADR 0042, step 8), behind BACKCAST_SOURCED_METRICS, which
 // the Playwright config turns on. Each Playwright project puts in a blend of the demo brand's ad
@@ -47,7 +54,7 @@ test.beforeEach(async ({}, info) => {
         randomUUID(),
         DEMO_BRAND_ID,
         `${prefix(info)}spend`,
-        `E2E ${project(info)} ad spend`,
+        `E2E assistant ${project(info)} ad spend`,
         { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
       ],
     );
@@ -83,8 +90,9 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await useTheme(page, theme);
       await setUpBlendModel(page);
       await page.goto(BRAND);
-      await page.getByRole("button", { name: "Assistant", exact: true }).click();
       const chat = page.getByRole("dialog", { name: "Assistant" });
+      // A click before the page has hydrated does nothing on `next dev`: click until it opens.
+      await clickUntilShown(page.getByRole("button", { name: "Assistant", exact: true }), chat);
       const asked = fake.systems.length;
       const form = chat.getByRole("form", { name: "Ask the assistant" });
       await form

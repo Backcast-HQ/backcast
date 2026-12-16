@@ -11,7 +11,7 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const prefix = (info: TestInfo) => `e2emig_${project(info)}_`;
 const reportName = (info: TestInfo) => `E2E moved to sources (${project(info)})`;
-const offerLabel = (info: TestInfo) => `E2E ${project(info)} spend, both platforms`;
+const offerLabel = (info: TestInfo) => `E2E migration ${project(info)} spend, both platforms`;
 
 const removeOwn = (info: TestInfo) =>
   inDemo(async (c) => {
