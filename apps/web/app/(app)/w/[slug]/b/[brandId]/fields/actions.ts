@@ -18,13 +18,12 @@ import {
   FieldDefinition,
   FieldKey,
   isSourceDimension,
-  lookupTablesEnabled,
   type FieldOutput,
   type FieldRule,
 } from "@backcast/core";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { dimensionPreviews, previewDays } from "../../../../../../../lib/field-previews.ts";
-import { readsBeyondCampaigns, type DimensionPreview } from "../../../../../../../lib/fields.ts";
+import { type DimensionPreview } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
@@ -83,8 +82,6 @@ function parseDraft(draft: unknown): { key: string; definition: FieldDefinition 
   const k = FieldKey.safeParse(key);
   const d = FieldDefinition.safeParse(rest);
   if (!k.success || !d.success) return null;
-  // Reading a dimension, or answering a field as it is, waits for lookup tables (ADR 0043).
-  if (!lookupTablesEnabled() && readsBeyondCampaigns(d.data)) return null;
   return { key: k.data, definition: d.data };
 }
 
@@ -288,7 +285,7 @@ export const previewDimension = workspaceAction(
     brandId: string,
     dimension: string,
   ): Promise<DimensionPreview[]> {
-    if (!lookupTablesEnabled() || !isSourceDimension(dimension) || !UUID.test(brandId)) return [];
+    if (!isSourceDimension(dimension) || !UUID.test(brandId)) return [];
     const ctx = await requireWorkspace(slug);
     return inWorkspace(ctx, async (tx) => {
       const brand = await getBrand(tx, brandId);

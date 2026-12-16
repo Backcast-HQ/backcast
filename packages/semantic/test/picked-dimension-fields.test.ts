@@ -19,7 +19,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brandDimensions,
   queryMetrics,
@@ -90,11 +90,6 @@ describe.runIf(adminUrl)("picked dimensions, read by fields", () => {
     rows: readonly { dimensions?: Record<string, string | null>; values: object }[],
   ) =>
     Object.fromEntries(rows.map((r) => [String(Object.values(r.dimensions ?? {})[0]), r.values]));
-
-  beforeEach(() => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on");
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-  });
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_picked_fields");
@@ -300,10 +295,6 @@ describe.runIf(adminUrl)("picked dimensions, read by fields", () => {
         { value: "newsletter", total: "4", days: 1 },
       ],
     });
-    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect((await inA((tx) => brandDimensions(tx, brand))).map((d) => d.dimension)).not.toContain(
-      FORM_KEY,
-    );
   });
 
   it("never reads another workspace's picks or rows", async () => {

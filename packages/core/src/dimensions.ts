@@ -83,7 +83,7 @@ const COLUMNS = new Set<string>(COLUMN_DIMENSION_KEYS);
 /** Whether a name is a column dimension, such as `web.page` or `order.utm_source`. */
 export const isColumnDimension = (d: string): d is ColumnDimension => COLUMNS.has(d);
 
-/** The id dimensions (ADR 0043), refused when BACKCAST_LOOKUP_TABLES is off. */
+/** The id dimensions (ADR 0043): a dimension whose values are ids a lookup can name. */
 export const ID_DIMENSIONS = [
   "campaign_id",
   "email.campaign",

@@ -2,12 +2,10 @@
 // Pure, so it's tested without a database. By source (ADR 0042), a target names its
 // one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
 import {
-  customMetricsEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
   MetricKey,
   PickedMetricKey,
-  sourceFieldsEnabled,
   type TargetChangeDetail,
 } from "@backcast/core";
 import {
@@ -156,10 +154,9 @@ export const targetValueField = z
  */
 export function targetKeyAllowed(key: string): boolean {
   if (isBlendKey(key)) return true;
-  // A team's custom metric (ADR 0044), with its flag; the caller checks it's the brand's own.
-  if (isCustomMetricQueryKey(key)) return customMetricsEnabled();
-  // A field a connection picked (ADR 0044), with its flag; the caller checks the brand picked it.
-  if (PickedMetricKey.safeParse(key).success) return sourceFieldsEnabled();
+  // A team's custom metric or a field a connection picked (ADR 0044); the caller checks it's the
+  // brand's own.
+  if (isCustomMetricQueryKey(key) || PickedMetricKey.safeParse(key).success) return true;
   const parsed = parseSourcedKey(key);
   if (!parsed || !MetricKey.safeParse(key).success || sourcedKeyProblem(key) !== null) {
     return false;

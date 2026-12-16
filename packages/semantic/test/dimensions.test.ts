@@ -16,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   campaignTotals,
   queryMetrics,
@@ -184,22 +184,6 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
     ]);
     expect(result.warnings).toEqual([]);
     expect(result.periods).toEqual([{ from: "2026-03-02", to: "2026-03-03" }]);
-  });
-
-  it("answers null for another source by a campaign field with lookup tables off", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
-    try {
-      const result = await query({ metrics: ["spend", "sessions"], groupBy: "channel" });
-      expect(result.rows.every((r) => r.values.sessions === null)).toBe(true);
-      expect(result.warnings).toContainEqual({
-        code: "not_by_dimension",
-        metric: "sessions",
-        input: "sessions",
-        dimension: "channel",
-      });
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   it("gives a group 0 on a day its source reported without it, by day", async () => {

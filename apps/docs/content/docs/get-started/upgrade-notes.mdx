@@ -28,6 +28,10 @@ refused.
   nothing turns metrics by source off. Keep `DATABASE_SYSTEM_URL` on the web app (Compose sets
   it): as it starts, it moves each brand's saved reports, targets and Dashboard to sources once,
   recorded as Backcast's in their history. Back up before you upgrade.
+- **Self-hosters:** remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and
+  `BACKCAST_SOURCE_FIELDS` from `docker/.env` if you set them. They're ignored: lookups, custom
+  metrics and the fields a team picks from its sources are always on, with no setting to turn
+  them off.
 - **After the upgrade:** a total that added several sources shows each source side by side, with
   a blend offered on the Fields page and the Overview to add them back up. A target on such a
   total isn't measured until someone accepts the blend or sets the target on one source. Targets

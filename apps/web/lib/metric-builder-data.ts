@@ -134,7 +134,7 @@ export async function loadCustomMetrics(
       const answer = await runQuery(
         tx,
         { brand_id: brandId, metrics: [m.queryKey], ...days, granularity: "total" },
-        { now: opts.now, customMetrics: true, sourceName },
+        { now: opts.now, sourceName },
       );
       value = answer.rows[0]?.values[m.queryKey] ?? null;
     } catch (error) {

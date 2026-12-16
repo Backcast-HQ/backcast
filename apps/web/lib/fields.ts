@@ -6,8 +6,6 @@ import {
   customReads,
   FieldDefinition,
   FieldKey,
-  fieldReads,
-  isSourceDimension,
   isGroup,
   MAX_PART,
   patternProblem,
@@ -320,18 +318,6 @@ export function preview(
         : b.spend - a.spend || a.value.localeCompare(b.value),
   );
   return { buckets, totalSpend, unconverted };
-}
-
-/**
- * Whether a definition reads a column dimension or answers a field's whole value: what waits for
- * BACKCAST_LOOKUP_TABLES (ADR 0043).
- */
-export function readsBeyondCampaigns(def: FieldRules): boolean {
-  const outputs = [...def.rules.map((r) => r.then), def.fallback];
-  return (
-    fieldReads(def).some(isSourceDimension) ||
-    outputs.some((o) => o !== null && "field" in o && !("part" in o))
-  );
 }
 
 /** A rule's answer, in words, for the card. */

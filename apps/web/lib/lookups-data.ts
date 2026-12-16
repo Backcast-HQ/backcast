@@ -1,7 +1,7 @@
 // The Fields page's lookups, read for one brand (ADR 0043, Decision 7): its own lookups with their
 // entries, change logs and the fields that read them, and the sources and dimensions a new lookup
 // can name values of (the brand's sources in reports, and the dimensions their bindings carry).
-import { customReads, lookupTablesEnabled } from "@backcast/core";
+import { customReads } from "@backcast/core";
 import {
   listBrandConnections,
   listBrandFields,
@@ -121,13 +121,12 @@ export async function lookupSources(tx: ScopedTx, brandId: string): Promise<Look
 /**
  * The lookups a report's breakdown and filter pickers offer (ADR 0043, Decision 8): the brand's
  * own and the workspace's it inherits, not archived, each under its source, "Form name · Google
- * Analytics 4, from Event". None while lookup tables are off.
+ * Analytics 4, from Event".
  */
 export async function pickerLookups(
   tx: ScopedTx,
   brandId: string,
 ): Promise<{ key: string; label: string; name: string }[]> {
-  if (!lookupTablesEnabled()) return [];
   const has = new Set((await lookupSources(tx, brandId)).map((s) => s.source));
   const picked = await pickedDimensionLabels(tx, brandId);
   return (await listBrandLookups(tx, brandId))
@@ -141,7 +140,7 @@ export async function pickerLookups(
 
 /**
  * The labels of the dimensions the brand's connections in reports picked (ADR 0044), by key, as
- * their platforms last gave them. Empty with source fields off.
+ * their platforms last gave them.
  */
 export async function pickedDimensionLabels(
   tx: ScopedTx,
@@ -156,7 +155,7 @@ export async function pickedDimensionLabels(
 
 /**
  * The picked dimensions a report's breakdown and filter pickers offer (ADR 0044), each under its
- * one source: "Form ID · Google Analytics 4". None with source fields off.
+ * one source: "Form ID · Google Analytics 4".
  */
 export async function pickerPickedDimensions(
   tx: ScopedTx,
@@ -182,7 +181,6 @@ export async function brandDimensionNames(
   for (const [key, label] of await pickedDimensionLabels(tx, brandId)) {
     if (!names.has(key)) names.set(key, label);
   }
-  if (!lookupTablesEnabled()) return names;
   for (const l of await listBrandLookups(tx, brandId))
     if (!names.has(l.key)) names.set(l.key, l.label);
   return names;

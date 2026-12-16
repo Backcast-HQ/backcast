@@ -1081,9 +1081,9 @@ describe.runIf(adminUrl)("syncConnection", () => {
         },
       },
     } as ConnectorDefinition<unknown, unknown>;
-    const run = (mode: "incremental" | "backfill", sourceFields = true) =>
+    const run = (mode: "incremental" | "backfill") =>
       syncConnection(
-        { ...deps, sourceFields, connectors: new Map([["google-ads", picking]]) },
+        { ...deps, connectors: new Map([["google-ads", picking]]) },
         { workspaceId: A, connectionId: ids.google, mode },
       );
     const pickedRows = () =>
@@ -1136,13 +1136,6 @@ describe.runIf(adminUrl)("syncConnection", () => {
             and(eq(syncState.connectionId, ids.google), eq(syncState.stream, "picked_fields")),
           );
       });
-    });
-
-    it("reads no picks with the flag off", async () => {
-      const outcome = await run("incremental", false);
-      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
-      expect(outcome.streams.map((s) => s.stream)).toEqual(["campaign_performance_daily"]);
-      expect(await pickedRows()).toEqual([]);
     });
 
     it("lands picks after the standard streams, then backfills them until they're live", async () => {

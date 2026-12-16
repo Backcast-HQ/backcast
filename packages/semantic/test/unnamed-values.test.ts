@@ -13,7 +13,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unnamedValues } from "../src/index.ts";
 
 const A = randomUUID();
@@ -46,9 +46,6 @@ describe.runIf(adminUrl)("unnamedValues", () => {
     dimension: "campaign_id",
     entries: [{ key: " M1", value: "Prospecting" }],
   };
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_unnamed");

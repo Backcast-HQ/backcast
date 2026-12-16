@@ -34,7 +34,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   brandCustomMetrics,
   builtMetricKey,
@@ -148,9 +148,6 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
     granularity: "total",
     ...r,
   });
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_custom_metrics");
@@ -617,13 +614,9 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
   });
 
   describe("through the query API", () => {
-    const api = (r: QueryRequest, opts: { customMetrics?: boolean } = {}) =>
-      inA((tx) => runQuery(tx, r, { now, customMetrics: true, ...opts }));
+    const api = (r: QueryRequest) => inA((tx) => runQuery(tx, r, { now }));
 
-    it("waits for the flag, and takes every key with its source", async () => {
-      await expect(
-        api(request({ metrics: ["metric.brand_cpc@google-ads"] }), { customMetrics: false }),
-      ).rejects.toThrow("custom metric keys (metric.brand_cpc@google-ads) aren't turned on");
+    it("takes every key with its source", async () => {
       await expect(
         api(request({ metrics: ["metric.brand_cpc@google-ads", "spend"] })),
       ).rejects.toThrow(/Every metric names its one source/);
@@ -764,12 +757,9 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       expect(result.rows[0]?.parts).toEqual({
         "blend.brand_share_all": { "blend.brand_all": "190", "blend.every_spend": "270" },
       });
-      // Through the API, with only blend keys: a stored blend answers whatever the flag.
+      // Through the API, with only blend keys.
       const response = await inA((tx) =>
-        runQuery(tx, request({ metrics: ["blend.brand_share_all"] }), {
-          now,
-          customMetrics: false,
-        }),
+        runQuery(tx, request({ metrics: ["blend.brand_share_all"] }), { now }),
       );
       expect(response.rows[0]?.values).toEqual({ "blend.brand_share_all": exact(19000, 270) });
       expect(response.meta.blends?.[0]).toMatchObject({

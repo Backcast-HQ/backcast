@@ -291,7 +291,7 @@ const brandCampaigns: SourceConditions = {
  * Invented custom metrics (ADR 0044, Decision 9), so the demo shows each kind: a filtered metric,
  * calculations over one source (one reading another custom metric), and a calculated blend across
  * two sources. In order, since one reads the one before. Made through the same checks as the
- * builder's, whatever BACKCAST_CUSTOM_METRICS says: with it off they're kept and not shown.
+ * builder's.
  */
 export const DEMO_CUSTOM_METRICS: readonly CustomMetricInput[] = [
   {

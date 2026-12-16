@@ -207,8 +207,8 @@ export function fieldValues(
 }
 
 /**
- * What a binding must carry for a field to split it, as every field worked before lookup tables
- * (ADR 0014): a campaign. Used with BACKCAST_LOOKUP_TABLES off, when no field can read more.
+ * What a binding must carry for a field to split it (ADR 0014, 0043): a campaign, or the column
+ * dimensions it reads.
  */
 export function fieldNeeds(fields: FieldSet, key: string): string[] {
   const reads = builtInReads(fields, key);

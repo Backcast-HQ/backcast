@@ -3,8 +3,6 @@
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import {
   BUILT_IN_DIMENSIONS,
-  isIdDimension,
-  lookupTablesEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
   PickedMetricKey,
@@ -281,9 +279,7 @@ export function isBuiltInDimension(key: string): key is BuiltInDimension {
 }
 
 /** The built-in breakdowns a report module offers, in this order, before custom dimensions. */
-export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS.filter(
-  (d) => lookupTablesEnabled() || !isIdDimension(d),
-);
+export const BUILT_IN_BREAKDOWNS: readonly BuiltInDimension[] = BUILT_IN_DIMENSIONS;
 
 /** A dimension's name for people: the built-ins by name, a custom dimension by its own name. */
 export function dimensionLabel(key: string, names?: ReadonlyMap<string, string>): string {

@@ -24,7 +24,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { runQuery } from "@backcast/semantic";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_FROM } from "../src/calendar.ts";
 import {
   createDemoCustomMetrics,
@@ -247,7 +247,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
     await createDemoCustomMetrics(c);
     expect(await read()).toEqual(made);
 
-    const ask = (customMetrics: boolean) =>
+    const ask = () =>
       c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
         runQuery(
           tx,
@@ -263,10 +263,10 @@ describe.runIf(adminUrl)("loadDemo", () => {
             to: TO,
             granularity: "total",
           },
-          { customMetrics, now: new Date("2026-03-15T12:00:00Z") },
+          { now: new Date("2026-03-15T12:00:00Z") },
         ),
       );
-    const answer = await ask(true);
+    const answer = await ask();
     const values = answer.rows[0]?.values ?? {};
     // The demo's "Search | Brand" campaign is some of Google Ads' spend, never all of it.
     const share = Number(values["metric.brand_search_share@google-ads"]);
@@ -279,12 +279,6 @@ describe.runIf(adminUrl)("loadDemo", () => {
       "spend@meta-ads",
       "orders@shopify",
     ]);
-    // With the flag off they're kept, and their keys refused until it's on again.
-    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
-    await expect(ask(false)).rejects.toThrow(/aren't turned on/);
-    await createDemoCustomMetrics(c);
-    expect(await read()).toEqual(made);
-    vi.unstubAllEnvs();
   }, 300_000);
 
   it("changes nothing when loaded again", async () => {

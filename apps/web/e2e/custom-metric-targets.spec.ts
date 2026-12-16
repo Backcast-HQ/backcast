@@ -3,8 +3,7 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A target on a team's custom metric (ADR 0044), on by default (BACKCAST_CUSTOM_METRICS). Each
-// Playwright project puts in an
+// A target on a team's custom metric (ADR 0044). Each Playwright project puts in an
 // engagement over the demo's November and a custom metric of its own (keyed e2emtarget_<project>_…,
 // a prefix no other spec clears) with a target on it, and takes both out after.
 const ENGAGEMENTS = {

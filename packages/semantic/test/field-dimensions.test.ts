@@ -16,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queryMetrics, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
@@ -59,9 +59,6 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
     );
   const groups = (rows: readonly { dimensions?: Record<string, string | null> | undefined }[]) =>
     rows.map((r) => r.dimensions?.page_kind);
-
-  beforeEach(() => void vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on"));
-  afterEach(() => void vi.unstubAllEnvs());
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_semantic_field_dimensions");
@@ -234,15 +231,6 @@ describe.runIf(adminUrl)("fields that read a source's dimension", () => {
     expect(result.rows.map((r) => [r.dimensions?.lead_page, r.values.spend])).toEqual([
       ["no", "10"],
     ]);
-  });
-
-  it("waits for lookup tables: without them, a field must find all it reads on one source", async () => {
-    vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
-    const result = await query({ metrics: ["page_views"], groupBy: "touch" });
-    expect(result.rows.every((r) => r.values.page_views === null)).toBe(true);
-    expect(result.warnings).toContainEqual(
-      expect.objectContaining({ code: "not_by_dimension", metric: "page_views" }),
-    );
   });
 
   it("keeps another workspace out", async () => {

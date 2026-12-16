@@ -173,11 +173,11 @@ export const ListMetricsOutput = z.object({
   }),
   team_metrics: z.array(ToolCustomMetric).optional().meta({
     description:
-      "With brand_id, while custom metrics are on: the brand's custom metrics (`metric.<key>@<source>`), each built by the team from other metrics and reading one source. Ask for them in query_metrics beside sourced keys and blends.",
+      "With brand_id: the brand's custom metrics (`metric.<key>@<source>`), each built by the team from other metrics and reading one source. Ask for them in query_metrics beside sourced keys and blends.",
   }),
   picked_fields: z.array(ToolPickedMetric).optional().meta({
     description:
-      "With brand_id, while source fields are on: each metric a source offers that the brand's connections picked to land (`field.<field>@<source>`), reading that one source. Ask for them in query_metrics beside sourced keys, blends and custom metrics.",
+      "With brand_id: each metric a source offers that the brand's connections picked to land (`field.<field>@<source>`), reading that one source. Ask for them in query_metrics beside sourced keys, blends and custom metrics.",
   }),
 });
 export type ListMetricsOutput = z.infer<typeof ListMetricsOutput>;

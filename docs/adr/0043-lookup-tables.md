@@ -590,3 +590,7 @@ Turning it on settled these:
     source's metrics under its fallback (item 3), where before they answered null with
     `not_by_dimension`. A field whose fallback is "(not set)" now shows those metrics in the
     "(not set)" group. Nothing is added across sources.
+
+Removing the switch settled this:
+
+46. **No switch.** `BACKCAST_LOOKUP_TABLES` and `lookupTablesEnabled` were removed at EJ's direction on 2026-12-16 ("I don't want a feature switch"): lookups, fields over any dimension and the id dimensions are always on, and the paths for the flag off (items 1, 13 and 43) are gone.

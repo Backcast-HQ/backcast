@@ -15,7 +15,7 @@
  *   is a ratio of sums, never an average of daily ratios, and a rate used as a side is its own
  *   ratio of sums over the same period. Distinct counts are read at the period asked, never summed.
  *
- * Behind the `custom_metrics` flag (BACKCAST_CUSTOM_METRICS), with sourced keys (ADR 0042).
+ * Read with sourced keys (ADR 0042).
  */
 import {
   BLEND_KEY_PREFIX,

@@ -2,10 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
-// Custom metrics on the Fields page (ADR 0044, Decision 9), on by default (BACKCAST_CUSTOM_METRICS).
-// Each Playwright project puts in
-// and takes out its own metrics and blends, keyed e2emetrics_<project>_…, so phone and desktop
-// never change each other's.
+// Custom metrics on the Fields page (ADR 0044, Decision 9). Each Playwright project puts in and
+// takes out its own metrics and blends, keyed e2emetrics_<project>_…, so phone and desktop never
+// change each other's.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const prefix = (project: string) => `e2emetrics_${project}_`;
 
