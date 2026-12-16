@@ -64,10 +64,16 @@ export async function GET(
   if (!state || OAUTH_PROVIDERS[state.provider]?.family !== family) return done("/");
   if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
 
+  // No brand: a login added on Integrations, whose accounts are mapped to brands after.
   const brandPath = (path: string) =>
     publicUrl(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}${path}`), request.url);
   const back = (outcome: string) => {
-    const url = brandPath(`/connections/new${state.products ? "/google" : ""}`);
+    const url = state.brandId
+      ? brandPath(`/connections/new${state.products ? "/google" : ""}`)
+      : publicUrl(
+          workspaceUrl(state.workspaceSlug, "/settings/integrations/logins/new"),
+          request.url,
+        );
     if (state.products) for (const p of state.products) url.searchParams.append("product", p);
     else url.searchParams.set("provider", state.provider);
     url.searchParams.set("oauth", outcome);
@@ -99,7 +105,7 @@ export async function GET(
   }
 
   const deps = connectDeps(ctx);
-  if (state.products) {
+  if (state.products && state.brandId) {
     let granted: Granted;
     try {
       granted = await exchangeCode(deps.http, state.provider, app, code, redirectUri("google"), {});
@@ -166,5 +172,12 @@ export async function GET(
     if (outcome === "failed") logFailure("oauth sign-in", state.provider, error);
     return back(outcome);
   }
-  return done(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new/${loginId}`));
+  return done(
+    workspaceUrl(
+      state.workspaceSlug,
+      state.brandId
+        ? `/b/${state.brandId}/connections/new/${loginId}`
+        : `/settings/integrations/logins/${loginId}`,
+    ),
+  );
 }

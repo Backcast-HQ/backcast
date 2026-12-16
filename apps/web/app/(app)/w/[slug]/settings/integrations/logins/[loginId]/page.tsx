@@ -12,6 +12,8 @@ import { failureMessage, loginDiscovery } from "../../../../../../../../lib/conn
 import { connectDeps, logFailure } from "../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
+import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import { canSignIn, signInChoices } from "../../../../../../../../lib/sign-in-apps.ts";
 import { brandChoices, connectedIn } from "../../../../../../../../lib/login-mapping.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -40,16 +42,20 @@ export default async function LoginPage({
     // One query at a time: they share the transaction's connection.
     const brands = await listBrands(tx);
     const connections = await providerConnections(tx, login.provider, login.id);
-    return { login, brands, connections };
+    const signIn = OAUTH_PROVIDERS[login.provider]
+      ? canSignIn(await signInChoices(tx, login.provider))
+      : false;
+    return { login, brands, connections, signIn };
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   // A spreadsheet's or file's login is used per brand, by its link: nothing to map here.
   if (!found || !setup || setup.source) notFound();
-  const { login, brands, connections } = found;
+  const { login, brands, connections, signIn } = found;
   const integrations = workspacePath(ctx.workspace.slug, `/settings/integrations`);
-  const again = pasteLoginProviders().includes(setup.id)
-    ? workspacePath(ctx.workspace.slug, `/settings/integrations/logins/new?provider=${setup.id}`)
-    : null;
+  const again =
+    signIn || pasteLoginProviders().includes(setup.id)
+      ? workspacePath(ctx.workspace.slug, `/settings/integrations/logins/new?provider=${setup.id}`)
+      : null;
 
   let discovered: DiscoveredAccounts | null = null;
   let error: string | null = null;
@@ -99,7 +105,7 @@ export default async function LoginPage({
             {setup.name} refused this login, so it can&apos;t list accounts or sync.{" "}
             {again ? (
               <Link href={again} className="text-action underline underline-offset-2">
-                Paste its credentials again
+                {signIn ? "Sign in again" : "Paste its credentials again"}
               </Link>
             ) : (
               "Sign in again from a brand's Connections"

@@ -118,6 +118,8 @@ export default async function IntegrationsPage({
                     logins={logins}
                     slug={ctx.workspace.slug}
                     editable={editable}
+                    // Signing in needs an app (or, for Google, this server's own client).
+                    signIn={ofKind.length > 0 || (row.app === "google" && serverGoogle)}
                   />
                 )}
                 <div className="border-t border-sunken pt-4">
@@ -146,7 +148,8 @@ const serves = (n: number) => (n === 1 ? "Serves 1 connection" : `Serves ${n} co
 /**
  * The workspace's logins for a row's connectors (ADR 0010): each a link to map the accounts it
  * reaches to brands, with whether it needs reconnecting and how many connections it serves. A
- * connector pasted once for every brand (Choozle, HubSpot) is added from here too. A sheet's or a
+ * login is added from here too: signed in to where the platform has an app set up, or a key
+ * pasted once for every brand (Choozle, HubSpot). A sheet's or a
  * file's login is used per brand, by its link, so it isn't listed.
  */
 function LoginsPanel({
@@ -154,15 +157,19 @@ function LoginsPanel({
   logins,
   slug,
   editable,
+  signIn,
 }: {
   row: AppsRow;
   logins: readonly SavedLogin[];
   slug: string;
   editable: boolean;
+  /** Whether people can sign in to the row's platform here: it has an app set up. */
+  signIn: boolean;
 }) {
   const connectors = row.connectors.filter((c) => !providerSetup(c.provider)?.source);
   const mine = logins.filter((l) => connectors.some((c) => c.provider === l.provider));
-  const pasted = connectors.filter((c) => pasteLoginProviders().includes(c.provider));
+  // Added here: by signing in where an app is set up, or by a key pasted once (Choozle, HubSpot).
+  const addable = connectors.filter((c) => signIn || pasteLoginProviders().includes(c.provider));
   const name = (provider: string) => connectors.find((c) => c.provider === provider)?.name ?? "";
   const several = connectors.length > 1;
   return (
@@ -176,7 +183,7 @@ function LoginsPanel({
       {mine.length === 0 ? (
         <p className="text-sm text-text-2">
           No {row.name} logins yet.{" "}
-          {pasted.length > 0
+          {addable.length > 0
             ? "Add one here, once for every brand it reaches, or from a brand's Connections."
             : "They're added when someone signs in or pastes credentials in a brand's Connections."}
         </p>
@@ -215,7 +222,7 @@ function LoginsPanel({
         </ul>
       )}
       {editable
-        ? pasted.map((c) => (
+        ? addable.map((c) => (
             <Button key={c.provider} asChild variant="secondary" className="self-start">
               <Link
                 href={workspacePath(
