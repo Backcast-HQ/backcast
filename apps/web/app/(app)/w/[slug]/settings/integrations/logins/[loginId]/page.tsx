@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { AccountMapper } from "../../../../../../../../components/account-mapper.tsx";
 import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
+import { RemoveLogin } from "../../../../../../../../components/remove-login.tsx";
 import { pasteLoginProviders } from "../../../../../../../../lib/app-rows.ts";
 import { failureMessage, loginDiscovery } from "../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../lib/connect-server.ts";
@@ -126,6 +127,18 @@ export default async function LoginPage({
             <AccountMapper slug={ctx.workspace.slug} loginId={login.id} accounts={accounts} />
           </>
         )}
+      </Card>
+      <Card className="flex max-w-3xl flex-col gap-2">
+        <h2 className="font-display text-base font-semibold">Remove this login</h2>
+        <RemoveLogin
+          slug={ctx.workspace.slug}
+          loginId={login.id}
+          label={login.label}
+          platform={setup.name}
+          leftWithout={connections
+            .filter((c) => c.servedByLogin && c.logins === 1)
+            .map((c) => `${c.name} for ${c.brandName}`)}
+        />
       </Card>
     </>
   );

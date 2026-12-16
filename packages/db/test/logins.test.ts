@@ -18,6 +18,7 @@ import {
   providerConnections,
   logins,
   postgresError,
+  removeLogin,
   workspaces,
   type Connection,
 } from "../src/index.ts";
@@ -230,6 +231,69 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       expect(inB.map((l) => l.id)).toEqual([ids.loginB]);
     } finally {
       await inA((tx) => tx.delete(logins).where(eq(logins.id, ids.metaLoginA)));
+    }
+  });
+
+  it("removes a login with its credentials and links, naming the connections left with none", async () => {
+    const only = randomUUID(); // served by the removed login alone
+    const shared = randomUUID(); // served by it and another
+    const gone = randomUUID();
+    const kept = randomUUID();
+    await inA(async (tx) => {
+      await tx
+        .insert(connections)
+        .values([
+          connection(A, ids.brandA, only, "meta-ads"),
+          connection(A, ids.brandA, shared, "meta-ads"),
+        ]);
+      await tx
+        .insert(logins)
+        .values([
+          login(A, gone, "meta-remove-1", "meta-ads"),
+          login(A, kept, "meta-remove-2", "meta-ads"),
+        ]);
+      await tx.insert(loginCredentials).values({ workspaceId: A, loginId: gone, sealed: SEALED });
+      await tx
+        .insert(connectionLogins)
+        .values([
+          link(A, only, gone, 0, "meta-ads"),
+          link(A, shared, gone, 0, "meta-ads"),
+          link(A, shared, kept, 1, "meta-ads"),
+        ]);
+    });
+    try {
+      // Another workspace can't remove it, even by its id.
+      expect(await conn.tenant.withWorkspace(B, (tx) => removeLogin(tx, gone))).toBeNull();
+      expect(await inA((tx) => removeLogin(tx, gone))).toEqual({
+        provider: "meta-ads",
+        leftWithout: [only],
+      });
+      const after = await inA(async (tx) => ({
+        login: (await tx.select().from(logins).where(eq(logins.id, gone))).length,
+        credentials: (
+          await tx.select().from(loginCredentials).where(eq(loginCredentials.loginId, gone))
+        ).length,
+        links: (await tx.select().from(connectionLogins))
+          .filter((l) => l.connectionId === only || l.connectionId === shared)
+          .map((l) => [l.connectionId, l.loginId]),
+        connections: (await tx.select().from(connections))
+          .filter((c) => c.id === only || c.id === shared)
+          .map((c) => c.id)
+          .sort(),
+      }));
+      expect(after).toEqual({
+        login: 0,
+        credentials: 0,
+        links: [[shared, kept]],
+        // The connections stay, with their history.
+        connections: [only, shared].sort(),
+      });
+      expect(await inA((tx) => removeLogin(tx, gone))).toBeNull();
+    } finally {
+      await inA(async (tx) => {
+        await tx.delete(connections).where(sql`${connections.id} in (${only}, ${shared})`);
+        await tx.delete(logins).where(sql`${logins.id} in (${gone}, ${kept})`);
+      });
     }
   });
 

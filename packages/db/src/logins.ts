@@ -295,6 +295,38 @@ export async function recordLinkOk(
     .where(link(workspaceId, connectionId, loginId));
 }
 
+/**
+ * Removes a login (ADR 0010, "Removing a login"): its sealed credentials and its links go with it.
+ * The connections it was the only login of stay, with their history, and pause until another login
+ * is linked; their ids are returned. Locked first, so a connect holding the login (`holdLogin`)
+ * finishes before this, or finds it gone. Null when the workspace has no such login. Nothing is
+ * revoked at the platform.
+ */
+export async function removeLogin(
+  tx: ScopedTx,
+  loginId: string,
+): Promise<{ provider: string; leftWithout: string[] } | null> {
+  const [login] = await tx
+    .select({ id: logins.id, provider: logins.provider })
+    .from(logins)
+    .where(eq(logins.id, loginId))
+    .for("update");
+  if (!login) return null;
+  const rows = await tx.execute<{ connection_id: string }>(sql`
+    select cl.connection_id from connection_logins cl
+    where cl.login_id = ${loginId}
+      and not exists (
+        select 1 from connection_logins other
+        where other.workspace_id = cl.workspace_id
+          and other.connection_id = cl.connection_id
+          and other.login_id <> cl.login_id
+      )
+    order by cl.connection_id`);
+  // Credentials and links cascade with it.
+  await tx.delete(logins).where(eq(logins.id, loginId));
+  return { provider: login.provider, leftWithout: rows.rows.map((r) => r.connection_id) };
+}
+
 export interface ProviderConnection {
   id: string;
   brandId: string;

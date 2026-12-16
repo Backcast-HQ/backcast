@@ -5,6 +5,7 @@ import {
   addPlatformApp,
   getBrand,
   getLogin,
+  removeLogin,
   removePlatformApp,
   setConnectorHidden,
   updatePlatformApp,
@@ -23,6 +24,7 @@ import { connectDeps, ForbiddenError, logFailure } from "../../../../../../lib/c
 import { canManageConnections } from "../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../lib/connectors.ts";
 import { getVault } from "../../../../../../lib/db.ts";
+import { appsRows } from "../../../../../../lib/app-rows.ts";
 import { parseMapping } from "../../../../../../lib/login-mapping.ts";
 import { PASTED_SHOPIFY_APP } from "../../../../../../lib/shopify-webhooks.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
@@ -235,6 +237,37 @@ export const addWorkspaceLoginAction = workspaceAction(
       return { error: failureMessage(error, setup.name), values };
     }
     redirect(workspacePath(slug, `/settings/integrations/logins/${loginId}`));
+  },
+);
+
+export interface RemoveLoginState {
+  error?: string;
+}
+
+/**
+ * Removes a workspace login from Integrations (ADR 0010, "Removing a login"), after the person saw
+ * which connections it would leave with no login and confirmed. Those stay, with their history,
+ * and pause until another login is linked. Nothing is revoked at the platform. Owners and admins
+ * only, checked here on every call.
+ */
+export const removeWorkspaceLoginAction = workspaceAction(
+  asError,
+  async function removeWorkspaceLoginAction(
+    _prev: RemoveLoginState,
+    form: FormData,
+  ): Promise<RemoveLoginState> {
+    const parsed = mapTarget.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { error: "That login wasn't found." };
+    const { slug, loginId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const removed = await inWorkspace(ctx, async (tx, role) =>
+      canManageConnections(role) ? removeLogin(tx, loginId) : ("forbidden" as const),
+    );
+    if (removed === "forbidden") return { error: "Only owners and admins can remove logins." };
+    if (!removed) return { error: "That login wasn't found. It may have been removed already." };
+    revalidatePath(`/w/${slug}/settings/integrations`);
+    const row = appsRows().find((r) => r.connectors.some((c) => c.provider === removed.provider));
+    redirect(workspacePath(slug, `/settings/integrations${row ? `#${row.id}` : ""}`));
   },
 );
 
