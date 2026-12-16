@@ -37,6 +37,7 @@ import {
   type PeriodRow,
   type QueryWarning,
 } from "./query.ts";
+import { inOrder } from "./in-order.ts";
 
 /** Joins a metric to its source: `spend@meta-ads`. */
 export const SOURCE_SEPARATOR = "@";
@@ -301,23 +302,21 @@ export async function querySourcedMetrics(
     return perConnection && ids.length > 0 ? ids.map((id) => read([id], id)) : [read(ids)];
   });
 
-  let results = await Promise.all(reads.map((r) => queryMetrics(tx, r.sub)));
+  let results = await inOrder(reads, (r) => queryMetrics(tx, r.sub));
   // The same complete day for every source, or their rows wouldn't line up.
   const through = results.reduce(
     (min, r) => (r.completeThrough < min ? r.completeThrough : min),
     query.to,
   );
   if (through >= query.from) {
-    results = await Promise.all(
-      reads.map((r, i) => {
-        const done = results[i] as MetricResult;
-        if (done.completeThrough <= through) return done;
-        const periods = query.periods
-          ?.filter((p) => p.from <= through)
-          .map((p) => ({ from: p.from, to: p.to < through ? p.to : through }));
-        return queryMetrics(tx, { ...r.sub, to: through, ...(periods ? { periods } : {}) });
-      }),
-    );
+    results = await inOrder(reads, (r, i) => {
+      const done = results[i] as MetricResult;
+      if (done.completeThrough <= through) return done;
+      const periods = query.periods
+        ?.filter((p) => p.from <= through)
+        .map((p) => ({ from: p.from, to: p.to < through ? p.to : through }));
+      return queryMetrics(tx, { ...r.sub, to: through, ...(periods ? { periods } : {}) });
+    });
   }
   const shape = results.find((r) => r.completeThrough === through) ?? (results[0] as MetricResult);
   const answer = {

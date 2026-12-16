@@ -473,10 +473,8 @@ export const resetDashboardAction = workspaceAction(
     const ctx = await requireWorkspace(slug);
     try {
       const done = await inWorkspace(ctx, async (tx) => {
-        const [brand, report] = await Promise.all([
-          getBrand(tx, brandId),
-          getReport(tx, brandId, reportId),
-        ]);
+        const brand = await getBrand(tx, brandId);
+        const report = await getReport(tx, brandId, reportId);
         if (!brand || !report) return null;
         if (!report.dashboard) return "not";
         const starter = await starterContext(tx, brand);

@@ -46,17 +46,14 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, lookups, metrics, starters, engagements, templates, waiting] = await Promise.all(
-      [
-        listBrandFields(tx, brandId),
-        pickerLookups(tx, brandId),
-        reportMetricOptions(tx, brandId),
-        starterContext(tx, brand),
-        listEngagements(tx, brandId),
-        listReportTemplates(tx),
-        waitingTemplateProposal(tx, brandId, reportId),
-      ],
-    );
+    // One after another: a transaction's queries share one connection.
+    const fields = await listBrandFields(tx, brandId);
+    const lookups = await pickerLookups(tx, brandId);
+    const metrics = await reportMetricOptions(tx, brandId);
+    const starters = await starterContext(tx, brand);
+    const engagements = await listEngagements(tx, brandId);
+    const templates = await listReportTemplates(tx);
+    const waiting = await waitingTemplateProposal(tx, brandId, reportId);
     return {
       brand,
       report,
