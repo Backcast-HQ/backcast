@@ -357,8 +357,8 @@ describe.runIf(adminUrl)("managing goals", () => {
       );
     const first = await target({ isPrimary: true });
     await expect(target()).rejects.toThrow(GoalRuleError);
-    // A source or a blend says whose revenue it reads (ADR 0042): no revenue scope beside it.
-    for (const metricKey of ["revenue@meta-ads", "blend.mer"]) {
+    // A source or a custom metric says whose revenue it reads (ADR 0042): no revenue scope beside it.
+    for (const metricKey of ["revenue@meta-ads", "metric.mer"]) {
       await expect(
         inA((tx) =>
           createTarget(tx, {

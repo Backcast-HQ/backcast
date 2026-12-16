@@ -39,7 +39,7 @@ describe("the move to sources in words", () => {
         },
       }),
     ).toBe(
-      "Backcast found it added Google Ads and Meta Ads together, so it waits for your team to accept a blend or set it on one source.",
+      "Backcast found it added Google Ads and Meta Ads together, so it waits for your team to set it on one source or a custom metric.",
     );
     expect(
       targetChangeText({
@@ -54,7 +54,7 @@ describe("the move to sources in words", () => {
         detail: { action: "effort", metric: "spend", sources: ["google-ads", "meta-ads"] },
       }),
     ).toBe(
-      "Backcast found its effort's campaigns on Google Ads and Meta Ads: the effort is your team's own blend of them.",
+      "Backcast found its effort's campaigns on Google Ads and Meta Ads: the effort adds them together, as your team linked them.",
     );
   });
 

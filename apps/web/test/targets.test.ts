@@ -5,7 +5,6 @@ import { isCumulative } from "../lib/target-progress.ts";
 import {
   describeProgress,
   describeTarget,
-  isBlendTarget,
   newTargetForm,
   partsText,
   targetKeyAllowed,
@@ -189,22 +188,21 @@ describe("describeProgress", () => {
   });
 });
 
-describe("targets on a source or a blend (ADR 0042)", () => {
-  const blend: MetricNames = new Map([
+describe("targets on a source or a custom metric (ADR 0042, 0045)", () => {
+  const custom: MetricNames = new Map([
     [
-      "blend.total_ad_spend",
+      "metric.total_ad_spend",
       {
-        key: "blend.total_ad_spend",
+        key: "metric.total_ad_spend",
         label: "Total ad spend",
         name: "Total ad spend",
         unit: "currency",
         direction: "neutral",
-        blend: true,
       },
     ],
   ]);
 
-  it("names the one source, or the team's blend by its label", () => {
+  it("names the one source, or a custom metric across sources by its label", () => {
     expect(
       describeTarget(
         { metricKey: "spend@meta-ads", rule: "stay_below", period: "month", value: "5000" },
@@ -214,23 +212,22 @@ describe("targets on a source or a blend (ADR 0042)", () => {
     ).toBe("Stay below $5,000 spend from Meta Ads each month");
     expect(
       describeTarget(
-        { metricKey: "blend.total_ad_spend", rule: "stay_below", period: "month", value: "9000" },
+        { metricKey: "metric.total_ad_spend", rule: "stay_below", period: "month", value: "9000" },
         "USD",
         "en-US",
-        blend,
+        custom,
       ),
     ).toBe("Stay below $9,000 Total ad spend each month");
     expect(targetValue("roas@meta-ads", "4", "USD", "en-US")).toBe("4.00×");
-    expect(isBlendTarget("blend.total_ad_spend")).toBe(true);
-    expect(isBlendTarget("spend@meta-ads")).toBe(false);
   });
 
-  it("takes sourced keys and blends, and never a bare key", () => {
+  it("takes sourced keys and custom metrics, and never a bare key or a blend's", () => {
     expect(targetKeyAllowed("spend@meta-ads")).toBe(true);
-    expect(targetKeyAllowed("blend.total_ad_spend")).toBe(true);
+    expect(targetKeyAllowed("metric.total_ad_spend")).toBe(true);
+    expect(targetKeyAllowed("blend.total_ad_spend")).toBe(false);
     expect(targetKeyAllowed(`custom.calls@${ID}`)).toBe(true);
     expect(targetKeyAllowed("spend")).toBe(false);
-    // Ad spend over GA4's leads has no one source: only a blend answers it.
+    // Ad spend over GA4's leads has no one source: only a custom metric answers it.
     expect(targetKeyAllowed("cost_per_lead@google-ads")).toBe(false);
     expect(targetKeyAllowed("thruplays@google-ads")).toBe(false);
   });
@@ -249,11 +246,11 @@ describe("targets on a source or a blend (ADR 0042)", () => {
         "en-US",
       ),
     ).toBe(
-      "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: accept a blend on the Fields page to keep the total, or set this target on one source.",
+      "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: set this target on one source, or on a custom metric your team builds on the Fields page.",
     );
   });
 
-  it("lists a blend's parts with their values, an empty part as no data", () => {
+  it("lists an effort target's parts with their values, an empty part as no data", () => {
     const view = {
       kind: "measured",
       parts: [
@@ -261,7 +258,7 @@ describe("targets on a source or a blend (ADR 0042)", () => {
         { key: "spend@meta-ads", value: null },
       ],
     };
-    expect(partsText(view, "USD", "en-US", blend)).toBe(
+    expect(partsText(view, "USD", "en-US", custom)).toBe(
       "Spend · Google Ads $1,200, Spend · Meta Ads no data",
     );
     expect(partsText({ kind: "measured" }, "USD")).toBeNull();
@@ -270,17 +267,6 @@ describe("targets on a source or a blend (ADR 0042)", () => {
   it("paces a sum of amounts, never a ratio", () => {
     expect(isCumulative("spend@meta-ads")).toBe(true);
     expect(isCumulative("roas@meta-ads")).toBe(false);
-    expect(
-      isCumulative("blend.x", { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] }),
-    ).toBe(true);
-    expect(
-      isCumulative("blend.x", {
-        kind: "ratio",
-        numerator: ["spend@meta-ads"],
-        denominator: ["clicks@meta-ads"],
-        multiplier: 1,
-      }),
-    ).toBe(false);
   });
 
   it("paces a custom metric that adds up over days, never a rate it makes (ADR 0044)", () => {
@@ -336,27 +322,11 @@ describe("targets on a source or a blend (ADR 0042)", () => {
         },
       ],
     ]);
-    expect(isCumulative("metric.brand@google-ads", undefined, custom)).toBe(true);
-    expect(isCumulative("metric.doubled@google-ads", undefined, custom)).toBe(true);
-    expect(isCumulative("metric.net@google-ads", undefined, custom)).toBe(true);
-    expect(isCumulative("metric.cpc@google-ads", undefined, custom)).toBe(false);
-    expect(isCumulative("metric.loop@google-ads", undefined, custom)).toBe(false);
-    expect(isCumulative("metric.unknown@google-ads", undefined, custom)).toBe(false);
-    // A calculated blend by its steps, through the custom metrics it reads.
-    expect(
-      isCumulative(
-        "blend.all",
-        {
-          kind: "calculated",
-          definition: {
-            kind: "calculated",
-            op: "add",
-            left: metric("metric.brand@google-ads"),
-            right: metric("spend@meta-ads"),
-          },
-        },
-        custom,
-      ),
-    ).toBe(true);
+    expect(isCumulative("metric.brand@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.doubled@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.net@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.cpc@google-ads", custom)).toBe(false);
+    expect(isCumulative("metric.loop@google-ads", custom)).toBe(false);
+    expect(isCumulative("metric.unknown@google-ads", custom)).toBe(false);
   });
 });

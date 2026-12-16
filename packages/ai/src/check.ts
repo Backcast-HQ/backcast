@@ -3,19 +3,10 @@
 // Numbers that don't are flagged; the chat shows them, and features that publish text block on them.
 //
 // With metrics by source (ADR 0042), a number that traces is flagged too when it was made by adding
-// sources together, which Backcast never does on its own, or when it's a team's blend and the
-// answer doesn't call it one, by its label, with the sources of its parts.
+// sources together, which Backcast never does on its own.
 import Decimal from "decimal.js";
 import type { ComputeInput } from "./compute.ts";
-import {
-  crosses,
-  namesBlend,
-  readsOf,
-  readsSource,
-  sourceFacts,
-  type ReadValue,
-  type SourceFacts,
-} from "./sources.ts";
+import { crosses, readsOf, readsSource, type ReadValue } from "./sources.ts";
 
 /** A number as the answer states it. */
 export interface StatedNumber {
@@ -52,11 +43,8 @@ export interface CheckInput {
   metricWords?: ReadonlySet<string>;
 }
 
-/**
- * Why a number is flagged, besides not tracing (no reason): it adds sources together, or it's a
- * team's blend the answer doesn't call one, with its parts' sources (ADR 0042).
- */
-export type FlagReason = "adds_sources" | "blend_unnamed";
+/** Why a number is flagged, besides not tracing (no reason): it adds sources together (ADR 0042). */
+export type FlagReason = "adds_sources";
 
 export interface Flag {
   text: string;
@@ -257,24 +245,22 @@ const typedKey = (n: StatedNumber) =>
 
 /**
  * Values in tool results: every number and decimal string, and the ids and names among them. A
- * decimal string under a sourced or blend key (a row's `values` and `parts`), or in an object
- * about one (a target's `metric`, a blend part's `key` beside its `value`), reads what that key
- * reads (ADR 0042).
+ * decimal string under a sourced key (a row's `values`), or in an object about one (a target's
+ * `metric`, a part's `key` beside its `value`), reads what that key reads (ADR 0042).
  */
-function collect(results: readonly unknown[], facts: SourceFacts) {
+function collect(results: readonly unknown[]) {
   const values: ReadValue[] = [];
   const ids = new Set<string>();
   const names = new Set<string>();
   const plain = (value: Decimal): ReadValue => ({
     value,
     reads: null,
-    blend: null,
     crossing: false,
   });
   // A query answers many rows of the same keys: each key's reads are worked out once.
   const known = new Map<string, ReadonlySet<string> | null>();
   const readsFor = (about: string) => {
-    if (!known.has(about)) known.set(about, readsOf(about, facts));
+    if (!known.has(about)) known.set(about, readsOf(about));
     return known.get(about) ?? null;
   };
   const walk = (v: unknown, key: string, about: string | null) => {
@@ -286,7 +272,6 @@ function collect(results: readonly unknown[], facts: SourceFacts) {
         values.push({
           value: new Decimal(v),
           reads: about ? readsFor(about) : null,
-          blend: about?.startsWith("blend.") ? about : null,
           crossing: false,
         });
       }
@@ -326,8 +311,7 @@ function tracesTo(value: Decimal, n: StatedNumber): boolean {
 
 /** Checks an answer's numbers against the turn's results. */
 export function checkNumbers(input: CheckInput): CheckResult {
-  const facts = sourceFacts(input.results);
-  const { values, ids, names } = collect(input.results, facts);
+  const { values, ids, names } = collect(input.results);
   const metricWords = input.metricWords ?? new Set<string>();
 
   // A compute result counts as a value once every input it was given is exactly a value: a result
@@ -371,25 +355,15 @@ export function checkNumbers(input: CheckInput): CheckResult {
       continue;
     }
     // A number Backcast made by adding sources isn't stated, whatever it traces to.
-    const allowed = found.filter((v) => !v.crossing);
-    if (allowed.length === 0) {
-      result.flagged.push({ ...flag, reason: "adds_sources" });
-      continue;
-    }
-    // A blend's number is the team's: the answer calls it a blend and names its parts' sources.
-    if (allowed.some((v) => v.blend === null)) continue;
-    const blends = new Set(allowed.map((v) => v.blend as string));
-    if (![...blends].some((b) => namesBlend(input.text, b, facts))) {
-      result.flagged.push({ ...flag, reason: "blend_unnamed" });
-    }
+    if (found.every((v) => v.crossing)) result.flagged.push({ ...flag, reason: "adds_sources" });
   }
   return result;
 }
 
 /**
  * What a compute result reads, from what its inputs could be (each input may equal several
- * values): the union of what they read, a blend's when every input is one blend's own value, and
- * crossing when the step adds sources together or an input already did.
+ * values): the union of what they read, and crossing when the step adds sources together or an
+ * input already did.
  */
 function computed(op: ComputeInput["op"], ins: readonly ReadValue[][]): Omit<ReadValue, "value"> {
   // An input reads something only when every value it could be does.
@@ -399,13 +373,8 @@ function computed(op: ComputeInput["op"], ins: readonly ReadValue[][]): Omit<Rea
       : null,
   );
   const known = reads.filter((r): r is Set<string> => r !== null);
-  const blends = ins.map((found) =>
-    found.every((v) => v.blend !== null && v.blend === found[0]?.blend) ? found[0]?.blend : null,
-  );
-  const blend = blends.every((b) => b && b === blends[0]) ? (blends[0] ?? null) : null;
   return {
     reads: known.length > 0 ? new Set(known.flatMap((r) => [...r])) : null,
-    blend,
     crossing: ins.some((found) => found.every((v) => v.crossing)) || crosses(op, known),
   };
 }

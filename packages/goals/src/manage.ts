@@ -608,9 +608,9 @@ export interface NewTarget {
   engagementId?: string;
   effortId?: string;
   /**
-   * A sourced key (`spend@meta-ads`, ADR 0042) or a blend's (`blend.total_ad_spend`), or for
-   * efforts a catalog metric key (the efforts' own across their platforms). The caller checks it against the catalog and the brand's
-   * blends.
+   * A sourced key (`spend@meta-ads`, ADR 0042) or a custom metric's (`metric.paid_cpo`, ADR 0045),
+   * or for efforts a catalog metric key (the efforts' own across their platforms). The caller
+   * checks it against the catalog and the brand's custom metrics.
    */
   metricKey: string;
   rule: TargetRule;
@@ -629,11 +629,10 @@ export interface NewTarget {
 const DECIMAL = /^-?\d{1,18}(\.\d{1,6})?$/;
 
 /**
- * Whether a target's key names its source or is a team's blend (ADR 0042) or custom metric (ADR
- * 0045, which may read several sources), by its shape.
+ * Whether a target's key names its source or is a team's custom metric (ADR 0045, which may read
+ * several sources), by its shape.
  */
-const namesSource = (key: string) =>
-  key.includes("@") || key.startsWith("blend.") || key.startsWith("metric.");
+const namesSource = (key: string) => key.includes("@") || key.startsWith("metric.");
 
 export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<string> {
   if ((input.engagementId === undefined) === (input.effortId === undefined)) {
@@ -641,9 +640,9 @@ export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<stri
   }
   if (!DECIMAL.test(input.value)) throw new GoalRuleError(`${input.value} is not a number`);
   checkDates(input.validFrom, null);
-  // A source says whose revenue it is, and a blend's parts each name theirs (ADR 0042).
+  // A source says whose revenue it is, and a custom metric's steps each name theirs (ADR 0042).
   if (input.revenueScope !== undefined && namesSource(input.metricKey)) {
-    throw new GoalRuleError("a target on a source or a blend takes no revenue scope");
+    throw new GoalRuleError("a target on a source or a custom metric takes no revenue scope");
   }
   const shared = input.visibility === "shared";
   if (shared && input.createdBy === undefined) {

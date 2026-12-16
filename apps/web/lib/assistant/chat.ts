@@ -21,11 +21,8 @@ export interface ChatMessage {
   check: ChatCheck | null;
 }
 
-/**
- * Why a number is flagged besides not tracing (ADR 0042): it adds sources together, or it's a
- * team's blend stated without saying so, with its parts' sources.
- */
-export type ChatFlagReason = "adds_sources" | "blend_unnamed";
+/** Why a number is flagged besides not tracing (ADR 0042): it adds sources together. */
+export type ChatFlagReason = "adds_sources";
 
 export interface ChatFlag {
   text: string;
@@ -74,9 +71,9 @@ export function readCheck(checked: Record<string, unknown> | null): ChatCheck | 
     if (!f || typeof f !== "object") return [];
     const { text, start, end, reason } = f as Record<string, unknown>;
     if (typeof text !== "string" || typeof start !== "number" || typeof end !== "number") return [];
-    return reason === "adds_sources" || reason === "blend_unnamed"
-      ? [{ text, start, end, reason }]
-      : [{ text, start, end }];
+    // An answer checked before blends became custom metrics (ADR 0045) may say `blend_unnamed`:
+    // it reads as a number that didn't check.
+    return reason === "adds_sources" ? [{ text, start, end, reason }] : [{ text, start, end }];
   });
   return { checked: checked.checked, flagged, stale: checked.stale === true };
 }
@@ -84,7 +81,6 @@ export function readCheck(checked: Record<string, unknown> | null): ChatCheck | 
 /** What a flagged number says to a screen reader, after it. */
 export function flagWords(reason: ChatFlagReason | undefined): string {
   if (reason === "adds_sources") return "(combines sources)";
-  if (reason === "blend_unnamed") return "(a blend, not named as one)";
   return "(not checked)";
 }
 
@@ -114,7 +110,6 @@ export function checkSummary(check: ChatCheck | null): string | null {
   if (!check) return null;
   const n = check.flagged.filter((f) => !f.reason).length;
   const adds = check.flagged.filter((f) => f.reason === "adds_sources").length;
-  const unnamed = check.flagged.filter((f) => f.reason === "blend_unnamed").length;
   const parts: string[] = [];
   const count = (k: number) => `${k} ${k === 1 ? "number" : "numbers"}`;
   if (n > 0) {
@@ -124,12 +119,7 @@ export function checkSummary(check: ChatCheck | null): string | null {
   }
   if (adds > 0) {
     parts.push(
-      `${count(adds)} ${adds === 1 ? "combines" : "combine"} different sources, which Backcast never does on its own. Use each source's own number, or a blend your team built.`,
-    );
-  }
-  if (unnamed > 0) {
-    parts.push(
-      `${count(unnamed)} ${unnamed === 1 ? "is" : "are"} your team's blend, but the answer doesn't call ${unnamed === 1 ? "it" : "them"} a blend with ${unnamed === 1 ? "its" : "their"} parts' sources.`,
+      `${count(adds)} ${adds === 1 ? "combines" : "combine"} different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.`,
     );
   }
   if (check.flagged.length === 0 && check.checked > 0) {

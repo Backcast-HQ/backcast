@@ -80,7 +80,7 @@ export async function GET(
       columnTotals: found.answers.column_totals?.ok
         ? found.answers.column_totals.response
         : undefined,
-      // Each column says its source, and a blend is named by its answer (ADR 0042).
+      // Each column says its source, and a custom metric is named by its answer (ADR 0042).
       metricLabel: (key) => fileLabel(metricInfo(key, undefined, metricNames(answered))),
       dimensionLabel: (key) => dimensionLabel(key, names),
     });

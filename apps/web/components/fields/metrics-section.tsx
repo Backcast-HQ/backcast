@@ -13,8 +13,8 @@ import { MetricCard } from "./metric-card.tsx";
 /**
  * The Fields page's custom metrics (ADR 0044, Decision 9): a team's own metrics, built from any
  * metric by filtering or calculating, shown like a connector's. Metrics in use first, archived
- * ones under a disclosure. Owners and admins build one with **New metric**, which saves a metric of
- * one source here, or a blend once a second source is in it.
+ * ones under a disclosure. Owners and admins build one with **New metric**, from one source or
+ * several (ADR 0045).
  */
 export function MetricsSection({
   data,
@@ -51,7 +51,6 @@ export function MetricsSection({
       actions={
         <MetricBuilder
           metric={{
-            kind: "metric",
             key: metric.key,
             label: metric.label,
             direction: metric.direction,

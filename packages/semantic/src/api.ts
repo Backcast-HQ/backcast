@@ -3,9 +3,7 @@
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
 import {
-  isBlendKey,
   isCustomMetricQueryKey,
-  type QueryBlend,
   type QueryCustomMetric,
   type QueryRequest,
   type QueryResponse,
@@ -13,7 +11,6 @@ import {
   type QueryWarning as WireWarning,
 } from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
-import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
@@ -102,11 +99,9 @@ export async function runQuery(
     if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
   }
   // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
-  // is a team's custom metric (ADR 0045) or blend, which read sourced keys. A bare key is refused,
+  // is a team's custom metric (ADR 0045), which reads sourced keys. A bare key is refused,
   // naming the sourced keys the brand has for it.
-  const bare = request.metrics.filter(
-    (k) => !isSourcedKey(k) && !isBlendKey(k) && !isCustomMetricQueryKey(k),
-  );
+  const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isCustomMetricQueryKey(k));
   if (bare.length > 0) {
     if (!UUID.test(request.brand_id)) {
       throw new QueryError(`${request.brand_id} is not a brand id`);
@@ -117,10 +112,10 @@ export async function runQuery(
     const words = bare.map((k) =>
       (sources[k] ?? []).length > 0
         ? `${k} as ${(sources[k] ?? []).join(" or ")}`
-        : `${k} only as a blend of your team's (it has no source of its own here)`,
+        : `${k} only as a custom metric your team builds (it has no source of its own here)`,
     );
     throw new QueryError(
-      `Every metric names its one source (<metric>@<source>) or is a blend: ask for ${words.join("; ")}.`,
+      `Every metric names its one source (<metric>@<source>) or is a custom metric: ask for ${words.join("; ")}.`,
       "source_required",
       sources,
     );
@@ -133,15 +128,9 @@ export async function runQuery(
   ) => Promise<
     MetricResult & {
       sources?: SourceRead[];
-      blends?: BlendedResult["blends"];
       customMetrics?: CustomMetricResult["customMetrics"];
     }
-  > =
-    own.length > 0
-      ? queryCustomMetrics
-      : request.metrics.some(isBlendKey)
-        ? queryBlendedMetrics
-        : querySourcedMetrics;
+  > = own.length > 0 ? queryCustomMetrics : querySourcedMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -199,7 +188,6 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
-  if (main.blends && main.blends.length > 0) response.meta.blends = main.blends.map(wireBlend);
   if (main.customMetrics) response.meta.metrics = main.customMetrics.map(wireCustomMetric);
   if (main.lookups) {
     response.meta.lookups = main.lookups.map((l) => ({
@@ -302,23 +290,7 @@ function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
   );
 }
 
-/** A blend as `meta.blends` describes it. */
-function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
-  return {
-    key: blend.metric,
-    id: blend.id,
-    label: blend.label,
-    direction: blend.direction,
-    unit: blend.unit ?? null,
-    definition: blend.definition,
-    template_key: blend.templateKey,
-    archived_at: blend.archivedAt?.toISOString() ?? null,
-    created_at: blend.createdAt.toISOString(),
-    updated_at: blend.updatedAt.toISOString(),
-  };
-}
-
-/** A custom metric as `meta.metrics` describes it (ADR 0044): no person, as for blends. */
+/** A custom metric as `meta.metrics` describes it (ADR 0044): it names no person. */
 function wireCustomMetric(metric: CustomMetricResult["customMetrics"][number]): QueryCustomMetric {
   return {
     key: metric.queryKey,

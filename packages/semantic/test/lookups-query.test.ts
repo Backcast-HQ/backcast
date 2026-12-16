@@ -1,7 +1,7 @@
 // Lookups in queries (ADR 0043, step 4) against a real database: a lookup on Meta's campaign ids
 // names its own source's rows, answers null for another source's, leaves another platform out of
-// a bare key's total with a warning naming it, splits a blend only where every part can, and says
-// what it used in `meta.lookups`. Inside its own workspace.
+// a bare key's total with a warning naming it, splits a custom metric across sources only where
+// every metric it reads can, and says what it used in `meta.lookups`. Inside its own workspace.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
@@ -10,7 +10,7 @@ import {
   brands,
   connect,
   connections,
-  createBlend,
+  createCustomMetric,
   createField,
   createLookup,
   memberships,
@@ -23,8 +23,8 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  checkBlend,
-  queryBlendedMetrics,
+  checkCustomMetric,
+  queryCustomMetrics,
   queryMetrics,
   runQuery,
   type MetricQuery,
@@ -193,20 +193,26 @@ describe.runIf(adminUrl)("lookups, queried", () => {
         ],
         fallback: { value: "Rest" },
       });
-      await createBlend(
+      await createCustomMetric(
         tx,
         {
           workspaceId: A,
           brandId: brand,
           userId: user,
-          blend: {
+          metric: {
             key: "ad_spend",
             label: "Ad spend",
+            unit: "currency",
             direction: "neutral",
-            definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
+            definition: {
+              kind: "calculated",
+              op: "add",
+              left: { kind: "metric", key: "spend@google-ads" },
+              right: { kind: "metric", key: "spend@meta-ads" },
+            },
           },
         },
-        checkBlend,
+        checkCustomMetric,
       );
     });
     await c.tenant.withWorkspace(B, (tx) =>
@@ -333,11 +339,11 @@ describe.runIf(adminUrl)("lookups, queried", () => {
     });
   });
 
-  it("splits a blend only where every part can", async () => {
+  it("splits a custom metric across sources only where every metric it reads can", async () => {
     const result = await inA((tx) =>
-      queryBlendedMetrics(tx, {
+      queryCustomMetrics(tx, {
         brandId: brand,
-        metrics: ["blend.ad_spend"],
+        metrics: ["metric.ad_spend"],
         from: day,
         to: day,
         granularity: "total",
@@ -345,7 +351,7 @@ describe.runIf(adminUrl)("lookups, queried", () => {
         groupBy: "meta_campaign",
       }),
     );
-    expect(result.rows.every((r) => r.values["blend.ad_spend"] === null)).toBe(true);
+    expect(result.rows.every((r) => r.values["metric.ad_spend"] === null)).toBe(true);
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ code: "not_by_dimension", dimension: "meta_campaign" }),
     );

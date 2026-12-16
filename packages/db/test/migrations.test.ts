@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -930,12 +931,14 @@ describe.runIf(adminUrl)("migrations", () => {
     const dashboard = loadMigrations().find((m) => m.id === "0056_dashboard");
     const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
     const noOffers = loadMigrations().find((m) => m.id === "0092_drop_blend_offers");
-    if (!migration || !versions || !lock || !dashboard || !byBackcast || !noOffers) {
+    const noBlends = loadMigrations().find((m) => m.id === "0093_blends_to_custom_metrics");
+    if (!migration || !versions || !lock || !dashboard || !byBackcast || !noOffers || !noBlends) {
       throw new Error("0035, 0044, 0047, 0056 or 0084 is missing");
     }
     // 0044's history and 0047's, 0056's and 0084's columns hang off reports, so they come down
     // first and go back up after.
-    // 0092 dropped tables 0084's down drops, so it comes down first and goes back up after.
+    // 0092 and 0093 dropped tables 0084's down drops, so they come down first and go back up after.
+    await c.query(noBlends.down);
     await c.query(noOffers.down);
     await c.query(byBackcast.down);
     await c.query(dashboard.down);
@@ -949,6 +952,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(dashboard.up);
     await c.query(byBackcast.up);
     await c.query(noOffers.up);
+    await c.query(noBlends.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
@@ -964,11 +968,13 @@ describe.runIf(adminUrl)("migrations", () => {
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
     const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
     const noOffers = loadMigrations().find((m) => m.id === "0092_drop_blend_offers");
-    if (!migration || !lock || !byBackcast || !noOffers) {
-      throw new Error("0044, 0047, 0084 or 0092 is missing");
+    const noBlends = loadMigrations().find((m) => m.id === "0093_blends_to_custom_metrics");
+    if (!migration || !lock || !byBackcast || !noOffers || !noBlends) {
+      throw new Error("0044, 0047, 0084, 0092 or 0093 is missing");
     }
     // 0047 and 0084 add columns to report_versions, so they come down first and go back up after.
-    // 0092 dropped tables 0084's down drops, so it comes down first and goes back up after.
+    // 0092 and 0093 dropped tables 0084's down drops, so they come down first and go back up after.
+    await c.query(noBlends.down);
     await c.query(noOffers.down);
     await c.query(byBackcast.down);
     await c.query(lock.down);
@@ -1024,6 +1030,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(lock.up);
     await c.query(byBackcast.up);
     await c.query(noOffers.up);
+    await c.query(noBlends.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
@@ -1610,7 +1617,8 @@ describe.runIf(adminUrl)("migrations", () => {
     await target("spend");
     await expect(target("spend@meta-ads")).rejects.toThrow(/targets_metric_key_check/);
 
-    expect(await migrateUp(c)).toContain("0083_sourced_targets");
+    // Up to 0092 only: 0093 takes blends out of a target's key (ADR 0045).
+    expect(await migrateUp(c, through("0092"))).toContain("0083_sourced_targets");
     for (const key of ["spend@meta-ads", `custom.calls@${sheet}`, "blend.total_ad_spend"]) {
       await target(key);
     }
@@ -1661,7 +1669,8 @@ describe.runIf(adminUrl)("migrations", () => {
     await target("spend@meta-ads");
     await expect(target("metric.purchases@ga4")).rejects.toThrow(/targets_metric_key_check/);
 
-    expect(await migrateUp(c)).toContain("0089_target_metric_keys");
+    // Up to 0092 only: 0093 takes blends out of a target's key (ADR 0045).
+    expect(await migrateUp(c, through("0092"))).toContain("0089_target_metric_keys");
     for (const key of [
       "metric.purchases@ga4",
       `metric.calls_doubled@${sheet}`,
@@ -1737,7 +1746,8 @@ describe.runIf(adminUrl)("migrations", () => {
         [ws, brand, key, JSON.stringify(definition)],
       );
     }
-    expect(await migrateUp(c)).toContain("0088_blend_units");
+    // Up to 0092 only: 0093 drops the blends (ADR 0045).
+    expect(await migrateUp(c, through("0092"))).toContain("0088_blend_units");
     const { rows } = await c.query<{ key: string; unit: string }>(
       "select key, unit from blends where workspace_id = $1 order by key",
       [ws],
@@ -1777,6 +1787,261 @@ describe.runIf(adminUrl)("migrations", () => {
       "select 1 from information_schema.columns where table_name = 'blends' and column_name = 'unit'",
     );
     expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0093 copies blends into custom metrics, points what read them at those, and drops blends; its down brings the tables back empty", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0093");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000931";
+    const brand = "00000000-0000-4000-8000-000000000932";
+    const engagement = "00000000-0000-4000-8000-000000000933";
+    const report = "00000000-0000-4000-8000-000000000934";
+    const archived = "00000000-0000-4000-8000-000000000935";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0093')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    const metric = (key: string) => ({ kind: "metric", key });
+    const blend = (key: string, definition: object, unit: string | null, id?: string) =>
+      c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, unit, definition, archived_at)
+         values ($1, $2, $3, $4, $5, 'up', $6, $7, $8)`,
+        [
+          ws,
+          id ?? randomUUID(),
+          brand,
+          key,
+          `Blend ${key}`,
+          unit,
+          JSON.stringify(definition),
+          id === archived ? new Date(Date.now() + 60_000) : null,
+        ],
+      );
+    await blend(
+      "spend_all",
+      { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
+      "currency",
+    );
+    await blend(
+      "cpo",
+      {
+        kind: "ratio",
+        numerator: ["spend@meta-ads"],
+        denominator: ["orders@shopify"],
+        multiplier: 1,
+      },
+      "currency",
+    );
+    await blend(
+      "ctr_all",
+      {
+        kind: "ratio",
+        numerator: ["clicks@meta-ads"],
+        denominator: ["impressions@google-ads"],
+        multiplier: 100,
+      },
+      "percent",
+      archived,
+    );
+    await blend("one_part", { kind: "sum", parts: ["spend@meta-ads"] }, "currency");
+    await blend(
+      "calc",
+      {
+        kind: "calculated",
+        definition: {
+          kind: "calculated",
+          op: "divide",
+          left: metric("blend.spend_all"),
+          right: metric("orders@shopify"),
+        },
+      },
+      "currency",
+    );
+    // A custom metric already has this key: the blend isn't copied.
+    await blend("taken", { kind: "sum", parts: ["spend@meta-ads"] }, "currency");
+    const reads = (key: string) =>
+      JSON.stringify({
+        kind: "calculated",
+        op: "multiply",
+        left: metric(key),
+        right: { kind: "number", value: 2 },
+      });
+    for (const [key, definition] of [
+      ["taken", reads("spend@meta-ads")],
+      ["reads_blend", reads("blend.spend_all")],
+    ] as const) {
+      await c.query(
+        `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+         values ($1, gen_random_uuid(), $2, $3, 'meta-ads', 'M', 'currency', 'up', $4)`,
+        [ws, brand, key, definition],
+      );
+    }
+    const kpis = JSON.stringify({
+      tabs: [
+        {
+          modules: [
+            {
+              metrics: ["blend.spend_all", "spend@meta-ads"],
+              directions: { "blend.spend_all": "down" },
+            },
+          ],
+        },
+      ],
+    });
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition) values ($1, $2, $3, 'r', $4)`,
+      [ws, report, brand, kpis],
+    );
+    await c.query(
+      `insert into report_versions (workspace_id, id, report_id, name, definition)
+       values ($1, gen_random_uuid(), $2, 'r', $3)`,
+      [ws, report, kpis],
+    );
+    await c.query(
+      `insert into report_templates (workspace_id, id, kind, name, purpose, definition)
+       values ($1, gen_random_uuid(), 'report', 't-0093', '', $2)`,
+      [ws, kpis],
+    );
+    await c.query(
+      `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+       values ($1, gen_random_uuid(), $2, $3, 'blend.cpo', 'reach', 'month', 'brand')`,
+      [ws, brand, engagement],
+    );
+
+    expect(await migrateUp(c)).toContain("0093_blends_to_custom_metrics");
+    expect(await publicTables(c)).not.toContain("public.blends");
+    expect(await publicTables(c)).not.toContain("public.blend_changes");
+    const { rows: copied } = await c.query<{
+      key: string;
+      source: string | null;
+      unit: string;
+      definition: unknown;
+      archived: boolean;
+    }>(
+      `select key, source, unit, definition, archived_at is not null as archived
+       from custom_metrics where workspace_id = $1 order by key`,
+      [ws],
+    );
+    const byKey = Object.fromEntries(copied.map((r) => [r.key, r]));
+    expect(Object.keys(byKey)).toEqual([
+      "calc",
+      "cpo",
+      "ctr_all",
+      "one_part",
+      "reads_blend",
+      "spend_all",
+      "taken",
+    ]);
+    expect(byKey.spend_all).toMatchObject({
+      source: null,
+      unit: "currency",
+      archived: false,
+      definition: {
+        kind: "calculated",
+        op: "add",
+        left: metric("spend@google-ads"),
+        right: metric("spend@meta-ads"),
+      },
+    });
+    expect(byKey.cpo?.definition).toEqual({
+      kind: "calculated",
+      op: "divide",
+      left: metric("spend@meta-ads"),
+      right: metric("orders@shopify"),
+    });
+    expect(byKey.ctr_all).toMatchObject({
+      unit: "percent",
+      archived: true,
+      definition: {
+        kind: "calculated",
+        op: "multiply",
+        left: {
+          kind: "calculated",
+          op: "divide",
+          left: metric("clicks@meta-ads"),
+          right: metric("impressions@google-ads"),
+        },
+        right: { kind: "number", value: 100 },
+      },
+    });
+    expect(byKey.one_part?.definition).toEqual({
+      kind: "calculated",
+      op: "multiply",
+      left: metric("spend@meta-ads"),
+      right: { kind: "number", value: 1 },
+    });
+    // What read a blend reads the custom metric now: a calculated blend, a custom metric.
+    expect(byKey.calc?.definition).toMatchObject({ left: metric("metric.spend_all") });
+    expect(byKey.reads_blend?.definition).toMatchObject({ left: metric("metric.spend_all") });
+    // The custom metric that held the key first is as it was.
+    expect(byKey.taken).toMatchObject({
+      source: "meta-ads",
+      definition: { left: metric("spend@meta-ads") },
+    });
+    const { rows: changes } = await c.query<{ key: string; action: string }>(
+      `select m.key, ch.action from custom_metric_changes ch
+       join custom_metrics m on m.workspace_id = ch.workspace_id and m.id = ch.custom_metric_id
+       where ch.workspace_id = $1 order by m.key, ch.changed_at`,
+      [ws],
+    );
+    expect(changes).toEqual([
+      { key: "calc", action: "created" },
+      { key: "cpo", action: "created" },
+      { key: "ctr_all", action: "created" },
+      { key: "ctr_all", action: "archived" },
+      { key: "one_part", action: "created" },
+      { key: "spend_all", action: "created" },
+    ]);
+    for (const [table, column] of [
+      ["reports", "definition"],
+      ["report_versions", "definition"],
+      ["report_templates", "definition"],
+    ] as const) {
+      const { rows } = await c.query(
+        `select ${column}::text as d from ${table} where workspace_id = $1`,
+        [ws],
+      );
+      expect(rows.map((r) => r.d).join(), table).not.toContain("blend.");
+      expect(rows.map((r) => r.d).join(), table).toContain('"metric.spend_all"');
+    }
+    const { rows: targets } = await c.query(
+      "select metric_key from targets where workspace_id = $1",
+      [ws],
+    );
+    expect(targets).toEqual([{ metric_key: "metric.cpo" }]);
+    await expect(
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, gen_random_uuid(), $2, $3, 'blend.cpo', 'reach', 'month', 'brand')`,
+        [ws, brand, engagement],
+      ),
+    ).rejects.toThrow(/targets_metric_key_check/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).toEqual(
+      expect.arrayContaining(["public.blends", "public.blend_changes"]),
+    );
+    const { rows: none } = await c.query("select 1 from blends where workspace_id = $1", [ws]);
+    expect(none).toEqual([]);
+    const { rows: kept } = await c.query("select 1 from custom_metrics where workspace_id = $1", [
+      ws,
+    ]);
+    expect(kept).toHaveLength(7);
+    await c.query(
+      `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+       values ($1, gen_random_uuid(), $2, $3, 'blend.cpo', 'reach', 'month', 'brand')`,
+      [ws, brand, engagement],
+    );
+    await c.query("delete from workspaces where id = $1", [ws]);
     await migrateUp(c);
   });
 

@@ -387,11 +387,11 @@ describe.runIf(adminUrl)("sourced metric keys, queried", () => {
         "custom.calls": [sheet1, sheet2]
           .sort((a, b) => a.localeCompare(b))
           .map((id) => `custom.calls@${id}`),
-        // Only a blend can answer it.
+        // Only a custom metric can answer it.
         cost_per_lead: [],
       },
     });
-    expect((bare as Error).message).toMatch(/cost_per_lead only as a blend/);
+    expect((bare as Error).message).toMatch(/cost_per_lead only as a custom metric/);
   });
 
   it("answers null for a source the brand has no connection of, never 0", async () => {

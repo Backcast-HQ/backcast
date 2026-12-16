@@ -57,7 +57,6 @@ export {
   type QueryWarning,
 } from "./query.ts";
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
-export { blendOverlap, checkBlend, queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 export {
   bareKeyReads,
   bindingSources,
@@ -98,11 +97,11 @@ export {
 } from "./metric-templates.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
 export {
-  effortBlend,
+  effortTotal,
   effortProviders,
   loadEffortScope,
   queryEffortMetrics,
-  type EffortBlend,
+  type EffortTotal,
   type EffortResult,
 } from "./efforts.ts";
 export { EFFORT_DIMENSION, type EffortLinkRef, type EffortScope } from "./effort-scope.ts";
@@ -119,8 +118,6 @@ export {
   brandCustomMetrics,
   builtMetricKey,
   metricKeySources,
-  checkBlendDefinition,
-  sumOrRatioUnit,
   checkCustomMetric,
   checkSourcedTree,
   queryCustomMetrics,

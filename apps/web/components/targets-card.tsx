@@ -7,7 +7,6 @@ import type { ProgressView } from "../lib/target-progress.ts";
 import {
   describeProgress,
   describeTarget,
-  isBlendTarget,
   partsText,
   STATUS_LABELS,
   TARGET_CHOICES,
@@ -19,8 +18,8 @@ import { TargetValueForm } from "./target-value-form.tsx";
 
 /**
  * The targets on an engagement or an effort, with the value in force today and each one's history.
- * An internal target says so wherever it shows, and a blend's carries the blend mark and its parts
- * (ADR 0042). Owners and admins add, change, share and delete.
+ * An internal target says so wherever it shows, and one on efforts across platforms shows each
+ * platform's part (ADR 0042). Owners and admins add, change, share and delete.
  */
 export function TargetsCard({
   slug,
@@ -49,7 +48,7 @@ export function TargetsCard({
   today: string;
   currency: string;
   locale?: string | undefined;
-  /** Names of blends and sheets' columns the targets read (`loadTargetNames`). */
+  /** Names of custom metrics and sheets' columns the targets read (`loadTargetNames`). */
   names?: MetricNames | undefined;
   /** The metrics a new target can pick (`targetMetricChoices`). */
   metrics?: Option[];
@@ -76,7 +75,6 @@ export function TargetsCard({
                   <span id={titleId} className="mr-1 text-sm font-medium">
                     {said}
                   </span>
-                  {isBlendTarget(t.metricKey, progress?.get(t.id)) ? <Badge>Blend</Badge> : null}
                   {t.visibility === "internal" ? <Badge>Internal</Badge> : <Badge>Shared</Badge>}
                   {t.isPrimary ? <Badge>Primary</Badge> : null}
                   {t.reads === "efforts" ? <Badge>Its efforts only</Badge> : null}
@@ -189,7 +187,7 @@ export function TargetsCard({
 }
 
 /**
- * A target's status as a badge (icon and word), the numbers behind it, a blend's parts, and a bar
+ * A target's status as a badge (icon and word), the numbers behind it, its parts, and a bar
  * for paced ones.
  */
 function ProgressLine({

@@ -6,8 +6,7 @@
  *
  * A definition is a tree a person can read in the builder, never a formula typed as text:
  * - a **metric**: any metric with its source (`sessions@ga4`, `ctr@google-ads`, a sheet's column,
- *   a picked field), a blend (`blend.total_ad_spend`) or another custom metric
- *   (`metric.purchases@ga4`), which may itself read custom metrics, to any depth;
+ *   a picked field) or another custom metric (`metric.purchases@ga4`, `metric.paid_cpo`), which may itself read custom metrics, to any depth;
  * - a **number**, which only multiplies or divides;
  * - **calculated**: one side plus, minus, times or divided by the other;
  * - **filtered**: what it holds, counting only the rows where conditions hold on each source's own
@@ -20,9 +19,9 @@
  */
 import { z } from "zod";
 import { FIELD_MATCHES, FieldTest, MAX_CONDITIONS } from "./fields.ts";
-import { isBlendKey, isCustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
+import { isCustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
-/** A custom metric's own key, without `metric.` and its source: a blend's grammar. */
+/** A custom metric's own key, without `metric.` and its source. */
 export const CustomMetricKey = z
   .string()
   .regex(
@@ -30,22 +29,22 @@ export const CustomMetricKey = z
     "lowercase letters, numbers and underscores, starting with a letter",
   );
 
-/** Which way is good news: a blend's directions (blends.ts reads this file, not the other way). */
-const Direction = z.enum(["up", "down", "neutral"]);
+/** Which way is good news, as targets and views choose theirs. */
+export const METRIC_DIRECTIONS = ["up", "down", "neutral"] as const;
+export const MetricDirection = z.enum(METRIC_DIRECTIONS);
+export type MetricDirection = z.infer<typeof MetricDirection>;
+const Direction = MetricDirection;
 
 /**
  * What a custom metric can read: a metric with its source (`spend@meta-ads`, a sheet's
- * `custom.<key>@<connection>`), a blend, or another custom metric. Never a bare catalog key, which
- * would add up every source (ADR 0042).
+ * `custom.<key>@<connection>`), or another custom metric. Never a bare catalog key, which would
+ * add up every source (ADR 0042).
  */
 export const MetricRef = z
   .string()
   .refine(
-    (k) =>
-      isCustomMetricQueryKey(k) ||
-      isBlendKey(k) ||
-      (MetricKey.safeParse(k).success && k.includes("@")),
-    "a metric with its source (sessions@ga4), a blend or a custom metric",
+    (k) => isCustomMetricQueryKey(k) || (MetricKey.safeParse(k).success && k.includes("@")),
+    "a metric with its source (sessions@ga4) or a custom metric",
   );
 
 /** What a calculated metric does with its two sides. */

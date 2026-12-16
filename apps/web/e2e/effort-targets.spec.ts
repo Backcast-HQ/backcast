@@ -96,21 +96,19 @@ test.afterEach(async ({}, info) => {
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`efforts across platforms are their blend, with each platform's part, in ${theme} mode`, async ({
+  test(`efforts across platforms add up, with each platform's part, in ${theme} mode`, async ({
     page,
   }, info) => {
     await useTheme(page, theme);
     await page.goto(page_(info));
     const targets = page.getByRole("list", { name: "Targets" });
     const across = targets.getByRole("listitem").filter({ hasText: "Stay below $40,000 spend" });
-    await expect(across.getByText("Blend", { exact: true })).toBeVisible();
     await expect(across.getByText("Its efforts only")).toBeVisible();
     await expect(across).toContainText(/\$[\d,.]+ (of|against) \$40,000/);
     await expect(across).toContainText(/Parts: Spend · Google Ads \$[\d,.]+, Spend · Meta Ads \$/);
 
     const meta = targets.getByRole("listitem").filter({ hasText: "spend from Meta Ads" });
     await expect(meta).toContainText(/\$[\d,.]+ (of|against) \$20,000/);
-    await expect(meta.getByText("Blend", { exact: true })).toHaveCount(0);
 
     const store = targets.getByRole("listitem").filter({ hasText: "gross sales" });
     await expect(store).toContainText("Efforts count only what their own campaigns");

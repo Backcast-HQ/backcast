@@ -4,7 +4,7 @@ import { emailCampaignDaily, emailFlowDaily } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import { effortObjectOf, resolveInput } from "../src/bindings.ts";
 import { scopeBinding } from "../src/effort-scope.ts";
-import { effortBlend, effortSources, QueryError } from "../src/index.ts";
+import { effortTotal, effortSources, QueryError } from "../src/index.ts";
 
 describe("effortSources", () => {
   it("offers what splits by campaign, send or flow", () => {
@@ -35,9 +35,9 @@ describe("effortSources", () => {
   });
 });
 
-describe("effortBlend", () => {
+describe("effortTotal", () => {
   it("reads one platform as that source, a rate included", () => {
-    expect(effortBlend("cost_per_video_view", ["meta-ads"])).toEqual({
+    expect(effortTotal("cost_per_video_view", ["meta-ads"])).toEqual({
       metric: "cost_per_video_view",
       parts: ["cost_per_video_view@meta-ads"],
       definition: { kind: "sum", parts: ["cost_per_video_view@meta-ads"] },
@@ -45,11 +45,11 @@ describe("effortBlend", () => {
   });
 
   it("adds several platforms' parts, and divides a rate's sums", () => {
-    expect(effortBlend("clicks", ["google-ads", "klaviyo", "meta-ads"]).definition).toEqual({
+    expect(effortTotal("clicks", ["google-ads", "klaviyo", "meta-ads"]).definition).toEqual({
       kind: "sum",
       parts: ["clicks@google-ads", "clicks@meta-ads"],
     });
-    expect(effortBlend("roas", ["google-ads", "meta-ads"]).definition).toEqual({
+    expect(effortTotal("roas", ["google-ads", "meta-ads"]).definition).toEqual({
       kind: "ratio",
       numerator: ["revenue@google-ads", "revenue@meta-ads"],
       denominator: ["spend@google-ads", "spend@meta-ads"],
@@ -58,7 +58,7 @@ describe("effortBlend", () => {
   });
 
   it("has no definition where none of the effort's platforms reads it", () => {
-    expect(effortBlend("delivered", ["meta-ads"])).toEqual({
+    expect(effortTotal("delivered", ["meta-ads"])).toEqual({
       metric: "delivered",
       parts: [],
       definition: null,
@@ -66,7 +66,7 @@ describe("effortBlend", () => {
   });
 
   it("refuses a paired rate across platforms", () => {
-    expect(() => effortBlend("cost_per_video_view", ["google-ads", "meta-ads"])).toThrow(
+    expect(() => effortTotal("cost_per_video_view", ["google-ads", "meta-ads"])).toThrow(
       QueryError,
     );
   });

@@ -5,10 +5,8 @@
 // Each function returns the tool's output, or an ApiError body for the caller to send.
 //
 // By source (ADR 0042), list_metrics gives each metric the sources the brand has for it, and the
-// brand's blends with their parts; target_pacing names each target's source, and a blend target's
-// parts. Backcast never adds sources together on its own, and these say so.
-import { BLEND_KEY_PREFIX, isBlendKey } from "@backcast/core";
-import { blendParts } from "@backcast/core/blends";
+// brand's custom metrics; target_pacing names each target's source. Backcast never adds sources
+// together on its own, and these say so: only a team's custom metric does (ADR 0045).
 import type {
   ApiError,
   ListBrandsOutput,
@@ -25,20 +23,17 @@ import type {
   TargetPacingInput,
   TargetPacingOutput,
   QuerySource,
-  ToolBlend,
   ToolMetric,
   ToolTarget,
 } from "@backcast/core";
 import {
   getBrand,
-  listBlends,
   listCustomMetrics,
   listBrandConnections,
   listBrandFields,
   listBrandLookups,
   listEntriesOf,
   listBrands,
-  type BlendRecord,
   type BrandSummary,
   type Connection,
   type ScopedTx,
@@ -72,7 +67,6 @@ import {
 } from "../connections.ts";
 import { providerSetup } from "../connectors.ts";
 import { todayIn } from "../overview.ts";
-import type { MetricNames } from "../report-view.ts";
 import {
   loadTargetNames,
   loadTargetProgress,
@@ -104,18 +98,18 @@ export interface ToolDeps {
  */
 export const SOURCED_WORDS = {
   instructions:
-    'Every metric reads one source, named in its key after `@` (`spend@meta-ads`): name the source of every number you state ("Meta Ads spend was…"). Backcast never adds sources together on its own, and neither should you, by hand or by adding up its numbers. The only total across sources is a blend (`blend.<key>`) the team built: call it the team\'s blend, by its label, and name its parts and their sources.',
+    'Every metric reads one source, named in its key after `@` (`spend@meta-ads`): name the source of every number you state ("Meta Ads spend was…"). Backcast never adds sources together on its own, and neither should you, by hand or by adding up its numbers. The only total across sources is a custom metric the team built (`metric.<key>`): call it the team\'s metric, by its label, and name the sources it reads.',
   list_metrics:
-    " Keys are read for a brand, each with its source: with brand_id each metric lists the sources the brand has for it (ask for it as `<metric>@<source>`), and the brand's sources and its blends, each with its parts, are listed.",
+    " Keys are read for a brand, each with its source: with brand_id each metric lists the sources the brand has for it (ask for it as `<metric>@<source>`), and the brand's sources and its custom metrics are listed.",
   query_metrics:
-    " Every key names its one source (`spend@meta-ads`, `custom.<key>@<connection id>`) or is one of the brand's blends (`blend.<key>`); a key without one is refused with source_required, naming the sourced keys the brand has for it. A blend answers with each part's value in each row's `parts`, and meta.blends and meta.sources say what it is and where each part is from.",
+    " Every key names its one source (`spend@meta-ads`, `custom.<key>@<connection id>`) or is one of the brand's custom metrics (`metric.<key>@<source>`, or `metric.<key>` across sources); a key without one is refused with source_required, naming the sourced keys the brand has for it. meta.metrics says what a custom metric is and which sources it reads, and meta.sources where each sourced key is from.",
   target_pacing:
-    " Each target names what it reads with its source (label), a blend's target comes with the blend and each part's value, and a target set before on a metric that added several sources together isn't judged (source_required), with why in words (message).",
+    " Each target names what it reads with its source (label), and a target set before on a metric that added several sources together isn't judged (source_required), with why in words (message).",
 } as const;
 
 /** What list_metrics says when it isn't given a brand. */
 export const NO_BRAND_NOTE =
-  "These are the catalog's metrics. Every key names its one source (`<metric>@<source>`), and sources are a brand's: call list_metrics with brand_id for the sources and blends each brand has, then ask query_metrics for those keys.";
+  "These are the catalog's metrics. Every key names its one source (`<metric>@<source>`), and sources are a brand's: call list_metrics with brand_id for the sources and custom metrics each brand has, then ask query_metrics for those keys.";
 
 /**
  * What the instructions and descriptions add about a source's picked fields (ADR 0044):
@@ -236,13 +230,6 @@ export async function listMetricsTool(
       brand.id,
       metrics.map((m) => m.key),
     );
-    // As the pickers list them: archived blends still answer, but aren't offered.
-    const blends = await listBlends(tx, brand.id);
-    const names = await loadTargetNames(
-      tx,
-      brand.id,
-      blends.map((b) => `${BLEND_KEY_PREFIX}${b.key}`),
-    );
     return {
       metrics: metrics.map((m) => ({
         ...m,
@@ -250,7 +237,6 @@ export async function listMetricsTool(
       })),
       custom_metrics: custom,
       sources: await brandSources(tx, brand.id),
-      blends: blends.map((b) => toolBlend(b, names)),
       // The team's custom metrics (ADR 0044): archived ones still answer, but aren't offered, as
       // the pickers list them.
       team_metrics: (await listCustomMetrics(tx, brand.id)).map((m) => ({
@@ -295,22 +281,6 @@ async function brandSources(tx: ScopedTx, brandId: string): Promise<QuerySource[
   return [...out.values()].sort(
     (a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key),
   );
-}
-
-/** A blend as the tools give it: its definition, and each part named with its source. */
-function toolBlend(b: BlendRecord, names: MetricNames): ToolBlend {
-  return {
-    key: `${BLEND_KEY_PREFIX}${b.key}`,
-    label: b.label,
-    direction: b.direction,
-    definition: b.definition,
-    template_key: b.templateKey,
-    parts: blendParts(b.definition).map((p) => ({
-      key: p.key,
-      side: p.side,
-      label: targetMetric(p.key, names).label,
-    })),
-  };
 }
 
 export function listDimensionsTool(
@@ -462,17 +432,9 @@ export function targetPacingTool(
       history,
       { today, now },
     );
-    // Each target names its source, and a blend's comes with its parts.
+    // Each target names its source.
     const keys = [...new Set(targets.map((t) => t.metricKey))];
     const names = await loadTargetNames(tx, brand.id, keys);
-    const blends = new Map(
-      keys.some(isBlendKey)
-        ? (await listBlends(tx, brand.id, { archived: true })).map((b) => [
-            `${BLEND_KEY_PREFIX}${b.key}`,
-            toolBlend(b, names),
-          ])
-        : [],
-    );
     return {
       today,
       targets: targets.map((t) => ({
@@ -490,7 +452,6 @@ export function targetPacingTool(
         value: t.value === null ? null : trimDecimal(t.value),
         pacing: toolPacing(progress.get(t.id)),
         label: targetMetric(t.metricKey, names).label,
-        ...(blends.has(t.metricKey) ? { blend: blends.get(t.metricKey) } : {}),
       })),
     };
   });

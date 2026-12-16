@@ -1,7 +1,7 @@
 // Starters from a brand's sources (ADR 0042): Backcast never adds two sources together on its own,
 // so a starter written with catalog metrics is rewritten, module by module, into what each metric
-// is for this brand: its one source, a tile per source where it has several, or the team's blend
-// where the team accepted one. Pure: the caller says what each metric becomes.
+// is for this brand: its one source, or a tile per source where it has several. Pure: the caller
+// says what each metric becomes.
 import { isDataModule, type DataModule, type Module } from "./definition.ts";
 import type { StarterTab } from "./starters.ts";
 
@@ -9,9 +9,8 @@ import type { StarterTab } from "./starters.ts";
 export interface StarterSources {
   /**
    * The keys a catalog metric becomes, in order: its sourced key where the brand has one source of
-   * it, one per source where it has several, a blend's key (`blend.<key>`) where the team accepted
-   * the blend that stands for it, or none: a metric no source of the brand's answers, or one that
-   * only a blend can (cost per lead), which the brand is offered instead.
+   * it, one per source where it has several, or none: a metric no source of the brand's answers,
+   * or one only a team's custom metric can (cost per lead).
    */
   keys: (metric: string) => readonly string[];
   /** A source's name, for a module of one source's metrics ("Meta Ads"). */
@@ -34,7 +33,7 @@ export function maxMetrics(m: DataModule): number {
   }
 }
 
-/** The source a sourced key reads: `meta-ads` for `spend@meta-ads`; null for a blend. */
+/** The source a sourced key reads: `meta-ads` for `spend@meta-ads`; null for any other key. */
 const sourceOf = (key: string): string | null => {
   const at = key.indexOf("@");
   return at > 0 ? key.slice(at + 1) : null;
@@ -130,7 +129,7 @@ export function sourceModule(
     (module.type === "chart" && (!module.breakdown || module.breakdown === "platform")) ||
     breakdown === "platform";
   if (together || split.every((keys) => keys.length <= 1)) {
-    // Shares of one metric across sources are a blend's to draw: as bars, a bar per source.
+    // Shares of one metric across sources are never drawn: as bars, a bar per source.
     const shares =
       module.type === "chart" && module.breakdown && module.chart !== "bar" && all.length > 1;
     const size = shares ? 4 : max;

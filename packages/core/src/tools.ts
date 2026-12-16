@@ -6,9 +6,8 @@
 // Outputs leave values another package owns (a channel, a sync status) as strings, so a new value
 // there isn't a broken answer here.
 import { z } from "zod";
-import { BLEND_SIDES, BlendDefinition, BlendDirection } from "./blends.ts";
-import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
-import { BlendMetricKey, CustomMetricQueryKey, MetricSource } from "./metric-key.ts";
+import { CustomMetricUnit, MetricDirection, MetricNode } from "./custom-metrics.ts";
+import { CustomMetricQueryKey, MetricSource } from "./metric-key.ts";
 import { CustomMetricSources, Day, QuerySource } from "./query.ts";
 import { PickedMetricKey } from "./source-fields.ts";
 
@@ -79,43 +78,10 @@ export const ToolMetric = z.object({
    */
   sources: z.array(z.string()).optional().meta({
     description:
-      "With brand_id: the sources the brand has for this metric, each asked for as `<key>@<source>` (`spend@meta-ads`). Empty when the brand has none, or when no one source answers it (cost per lead divides ad spend by Google Analytics' leads): only a blend the team builds can.",
+      "With brand_id: the sources the brand has for this metric, each asked for as `<key>@<source>` (`spend@meta-ads`). Empty when the brand has none, or when no one source answers it (cost per lead divides ad spend by Google Analytics' leads): only a custom metric the team builds can.",
   }),
 });
 export type ToolMetric = z.infer<typeof ToolMetric>;
-
-/** One part of a blend, named with its source. */
-export const ToolBlendPart = z.object({
-  key: z.string().meta({ description: "One metric on one source, `<metric>@<source>`." }),
-  side: z.enum(BLEND_SIDES).meta({
-    description: "parts for a sum; numerator or denominator for a ratio.",
-  }),
-  /** Data, in part: a sheet's header and name were written by a person. */
-  label: z.string().meta({
-    description:
-      "The metric and its source, such as `Spend · Meta Ads`, or a sheet's column by its header and the sheet's name.",
-  }),
-});
-export type ToolBlendPart = z.infer<typeof ToolBlendPart>;
-
-/**
- * A blend (ADR 0042): a value the team built from parts on several sources. Backcast never adds
- * sources on its own, so a blend is the only total across them, always read with its parts.
- */
-export const ToolBlend = z.object({
-  key: BlendMetricKey.meta({ description: "What query_metrics and targets ask for it by." }),
-  /** Data, written by a person. */
-  label: z.string(),
-  direction: BlendDirection,
-  definition: BlendDefinition.meta({
-    description:
-      "A sum adds its parts; a ratio is the sum of its numerator's parts over its denominator's, times the multiplier, over the period.",
-  }),
-  /** The ready-made blend it was accepted from, if any. */
-  template_key: z.string().nullable(),
-  parts: z.array(ToolBlendPart).meta({ description: "Each part, in order, with its source." }),
-});
-export type ToolBlend = z.infer<typeof ToolBlend>;
 
 /**
  * A custom metric (ADR 0044): a metric the team built from others by filtering and calculating,
@@ -126,7 +92,7 @@ export const ToolCustomMetric = z.object({
   /** Data, written by a person. */
   label: z.string(),
   unit: CustomMetricUnit,
-  direction: BlendDirection,
+  direction: MetricDirection,
   source: MetricSource.nullable().meta({
     description: "The one source it reads; null when it reads several.",
   }),
@@ -169,17 +135,13 @@ export const ListMetricsOutput = z.object({
     description:
       "With brand_id: the brand's sources in reports, each with its name and connections. A platform is one source however many accounts it has; each sheet or file is its own, keyed by its connection's id.",
   }),
-  blends: z.array(ToolBlend).optional().meta({
-    description:
-      "With brand_id: the brand's blends, which the team built. Backcast never adds sources together on its own; a blend is the team's choice to, and always comes with its parts.",
-  }),
   team_metrics: z.array(ToolCustomMetric).optional().meta({
     description:
-      "With brand_id: the brand's custom metrics (`metric.<key>@<source>`), each built by the team from other metrics and reading one source. Ask for them in query_metrics beside sourced keys and blends.",
+      "With brand_id: the brand's custom metrics, each built by the team from other metrics: `metric.<key>@<source>` for one that reads one source, `metric.<key>` for one that reads several. Backcast never adds sources together on its own; a custom metric is the team's choice to. Ask for them in query_metrics beside sourced keys.",
   }),
   picked_fields: z.array(ToolPickedMetric).optional().meta({
     description:
-      "With brand_id: each metric a source offers that the brand's connections picked to land (`field.<field>@<source>`), reading that one source. Ask for them in query_metrics beside sourced keys, blends and custom metrics.",
+      "With brand_id: each metric a source offers that the brand's connections picked to land (`field.<field>@<source>`), reading that one source. Ask for them in query_metrics beside sourced keys and custom metrics.",
   }),
 });
 export type ListMetricsOutput = z.infer<typeof ListMetricsOutput>;
@@ -263,7 +225,7 @@ const Pacing = z.discriminatedUnion("measured", [
       .optional()
       .meta({
         description:
-          "For a blend's target: each part's value over the same days, in order. Null is a part with no data; the blend adds the parts that have data.",
+          "For a target on efforts across platforms: each platform's value over the same days, in order. Null is a part with no data; the value adds the parts that have data.",
       }),
   }),
   z.object({
@@ -280,7 +242,7 @@ const Pacing = z.discriminatedUnion("measured", [
       ])
       .meta({
         description:
-          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged. source_required: the target's metric names no source and reads several (sources), which Backcast never adds together on its own; it's measured once the team accepts a blend or sets it on one source.",
+          "efforts: an effort's target, or one reading only its efforts, isn't judged yet. no_value: no value in force. no_span: no dates to judge over. no_source: no connection feeds the metric. unanswerable: the query was refused. data_retention: the span starts before the first day the install's data retention setting keeps (removed_before), so it can't be judged. source_required: the target's metric names no source and reads several (sources), which Backcast never adds together on its own; it's measured once the team sets it on one source or on a custom metric.",
       }),
     sources: z.array(z.string()).optional().meta({
       description:
@@ -316,11 +278,7 @@ export const ToolTarget = z.object({
   pacing: Pacing,
   label: z.string().optional().meta({
     description:
-      "What the target reads, with its source (`Spend · Meta Ads`), or the blend's label.",
-  }),
-  blend: ToolBlend.optional().meta({
-    description:
-      "For a target on a blend: the blend, with its parts and their sources. Its value is the team's blend, never one Backcast made.",
+      "What the target reads, with its source (`Spend · Meta Ads`), or a custom metric's label.",
   }),
 });
 export type ToolTarget = z.infer<typeof ToolTarget>;

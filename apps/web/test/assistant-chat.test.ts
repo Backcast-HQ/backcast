@@ -59,17 +59,15 @@ describe("checkSummary", () => {
   it("says why a number breaks the rule on sources (ADR 0042)", () => {
     expect(
       checkSummary({
-        checked: 4,
+        checked: 2,
         flagged: [
           { text: "$9", start: 0, end: 2 },
           { text: "$230", start: 5, end: 9, reason: "adds_sources" },
-          { text: "$250", start: 12, end: 16, reason: "blend_unnamed" },
-          { text: "8%", start: 20, end: 22, reason: "blend_unnamed" },
         ],
         stale: false,
       }),
     ).toBe(
-      "1 number couldn't be checked against the data. Check it before you pass it on. 1 number combines different sources, which Backcast never does on its own. Use each source's own number, or a blend your team built. 2 numbers are your team's blend, but the answer doesn't call them a blend with their parts' sources.",
+      "1 number couldn't be checked against the data. Check it before you pass it on. 1 number combines different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.",
     );
   });
 });
@@ -78,7 +76,6 @@ describe("flagWords", () => {
   it("tells a screen reader why a number is marked", () => {
     expect(flagWords(undefined)).toBe("(not checked)");
     expect(flagWords("adds_sources")).toBe("(combines sources)");
-    expect(flagWords("blend_unnamed")).toBe("(a blend, not named as one)");
     expect(flagRuns("$230", [{ start: 0, end: 4, reason: "adds_sources" }])).toEqual([
       { text: "$230", flagged: true, reason: "adds_sources" },
     ]);
@@ -119,20 +116,23 @@ describe("a saved message", () => {
     expect(stopped).toMatchObject({ byModel: false, model: null, check: null });
   });
 
-  it("keeps a flag's reason, and drops one it doesn't know", () => {
+  it("keeps a flag's reason, and drops one it doesn't know or no longer gives", () => {
     expect(
       readCheck({
-        checked: 2,
+        checked: 3,
         flagged: [
-          { text: "$230", start: 0, end: 4, reason: "blend_unnamed" },
+          { text: "$230", start: 0, end: 4, reason: "adds_sources" },
           { text: "$9", start: 6, end: 8, reason: "something_new" },
+          // Checked before blends became custom metrics (ADR 0045).
+          { text: "$7", start: 10, end: 12, reason: "blend_unnamed" },
         ],
       }),
     ).toEqual({
-      checked: 2,
+      checked: 3,
       flagged: [
-        { text: "$230", start: 0, end: 4, reason: "blend_unnamed" },
+        { text: "$230", start: 0, end: 4, reason: "adds_sources" },
         { text: "$9", start: 6, end: 8 },
+        { text: "$7", start: 10, end: 12 },
       ],
       stale: false,
     });

@@ -8,13 +8,11 @@ import type { CustomMetricEdit, CustomMetricInput, SourceConditions } from "@bac
 import {
   brands,
   connect,
-  createBlend,
   createCustomMetric,
   reports,
   CustomMetricError,
   customMetricChanges,
   customMetrics,
-  deleteBlend,
   deleteCustomMetric,
   engagements,
   getCustomMetric,
@@ -22,7 +20,6 @@ import {
   listCustomMetrics,
   memberships,
   readersOfMetric,
-  BlendError,
   setCustomMetricArchived,
   targets,
   updateCustomMetric,
@@ -83,8 +80,7 @@ describe.runIf(adminUrl)("custom metrics", () => {
   const refused = (p: Promise<unknown>) =>
     p.then(
       () => null,
-      (e: unknown) =>
-        e instanceof CustomMetricError || e instanceof BlendError ? e.message : Promise.reject(e),
+      (e: unknown) => (e instanceof CustomMetricError ? e.message : Promise.reject(e)),
     );
   const make = (metric: CustomMetricInput, brandId: string | null = brandA, check = ga4) =>
     inA((tx) => createCustomMetric(tx, { workspaceId: A, brandId, userId: userA, metric }, check));
@@ -147,7 +143,7 @@ describe.runIf(adminUrl)("custom metrics", () => {
     ]);
   });
 
-  it("refuses a key the brand has as a metric or a blend, a bad key, a bare metric and a lone metric", async () => {
+  it("refuses a key the brand has, a bad key, a bare metric and a lone metric", async () => {
     expect(await refused(make(purchases))).toBe("There's already a custom metric called purchases");
     expect(await refused(make({ ...purchases, key: "Purchases!" }))).toMatch(/^key:/);
     expect(
@@ -164,48 +160,6 @@ describe.runIf(adminUrl)("custom metrics", () => {
         make({ ...purchases, key: "alias", definition: { kind: "metric", key: "sessions@ga4" } }),
       ),
     ).toMatch(/^definition: calculate or filter a metric/);
-    // A blend's key is a custom metric's too, and the other way round.
-    await inA((tx) =>
-      createBlend(
-        tx,
-        {
-          workspaceId: A,
-          brandId: brandA,
-          userId: userA,
-          blend: {
-            key: "all_spend",
-            label: "All spend",
-            direction: "neutral",
-            definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
-          },
-        },
-        () => null,
-      ),
-    );
-    expect(await refused(make({ ...purchases, key: "all_spend" }))).toBe(
-      "There's already a blend called all_spend",
-    );
-    expect(
-      await refused(
-        inA((tx) =>
-          createBlend(
-            tx,
-            {
-              workspaceId: A,
-              brandId: brandA,
-              userId: userA,
-              blend: {
-                key: "purchases",
-                label: "P",
-                direction: "up",
-                definition: { kind: "sum", parts: ["key_events@ga4"] },
-              },
-            },
-            () => null,
-          ),
-        ),
-      ),
-    ).toBe("There's already a custom metric called purchases");
     // The same key on another brand, and as a workspace template, is fine.
     await make(purchases, brandA2);
     await make(purchases, null);
@@ -314,7 +268,7 @@ describe.runIf(adminUrl)("custom metrics", () => {
     ).toEqual(["restored", "archived", "created"]);
   });
 
-  it("deletes a metric only while no report, target, custom metric or blend reads it", async () => {
+  it("deletes a metric only while no report, target or custom metric reads it", async () => {
     const kpis = (metrics: string[]) => ({
       version: 1,
       controls: [
@@ -330,7 +284,6 @@ describe.runIf(adminUrl)("custom metrics", () => {
       reports: [],
       targets: [],
       customMetrics: [{ id: reader, key: "reads_base", label: "Purchase rate" }],
-      blends: [],
     });
     expect(await refused(inA((tx) => deleteCustomMetric(tx, base)))).toBe(
       "Purchases can't be deleted: the custom metric “Purchase rate” reads it. Archive it instead.",
@@ -363,7 +316,7 @@ describe.runIf(adminUrl)("custom metrics", () => {
     expect(await inA((tx) => deleteCustomMetric(tx, randomUUID()))).toBe(false);
   });
 
-  it("finds a target set on a key, and keeps a blend a custom metric reads", async () => {
+  it("finds a target set on a key, and keeps a custom metric across sources another reads", async () => {
     const engagement = randomUUID();
     const target = randomUUID();
     await inA(async (tx) => {
@@ -375,33 +328,33 @@ describe.runIf(adminUrl)("custom metrics", () => {
         id: target,
         brandId: brandA2,
         engagementId: engagement,
-        metricKey: "blend.spend_all",
+        metricKey: "metric.spend_all",
         rule: "stay_below",
         period: "month",
         reads: "brand",
       });
     });
-    expect((await inA((tx) => readersOfMetric(tx, brandA2, "blend.spend_all"))).targets).toEqual([
+    expect((await inA((tx) => readersOfMetric(tx, brandA2, "metric.spend_all"))).targets).toEqual([
       { id: target, owner: "Spring" },
     ]);
     await inA((tx) => tx.delete(targets).where(eq(targets.id, target)));
 
-    const blend = await inA((tx) =>
-      createBlend(
-        tx,
-        {
-          workspaceId: A,
-          brandId: brandA2,
-          userId: userA,
-          blend: {
-            key: "spend_all",
-            label: "All spend",
-            direction: "neutral",
-            definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
-          },
+    const both: CustomMetricCheck = async () => ({ sources: ["google-ads", "meta-ads"] });
+    const all = await make(
+      {
+        key: "spend_all",
+        label: "All spend",
+        unit: "currency",
+        direction: "neutral",
+        definition: {
+          kind: "calculated",
+          op: "add",
+          left: { kind: "metric", key: "spend@google-ads" },
+          right: { kind: "metric", key: "spend@meta-ads" },
         },
-        () => null,
-      ),
+      },
+      brandA2,
+      both,
     );
     const reader = await make(
       {
@@ -412,17 +365,18 @@ describe.runIf(adminUrl)("custom metrics", () => {
         definition: {
           kind: "calculated",
           op: "divide",
-          left: { kind: "metric", key: "blend.spend_all" },
+          left: { kind: "metric", key: "metric.spend_all" },
           right: { kind: "number", value: 1000 },
         },
       },
       brandA2,
+      both,
     );
-    expect(await refused(inA((tx) => deleteBlend(tx, blend)))).toBe(
+    expect(await refused(inA((tx) => deleteCustomMetric(tx, all)))).toBe(
       "All spend can't be deleted: the custom metric “Spend (thousands)” reads it. Archive it instead.",
     );
     await inA((tx) => deleteCustomMetric(tx, reader));
-    expect(await inA((tx) => deleteBlend(tx, blend))).toBe(true);
+    expect(await inA((tx) => deleteCustomMetric(tx, all))).toBe(true);
   });
 
   it("keeps each workspace's custom metrics and change logs to itself", async () => {
@@ -450,7 +404,7 @@ describe.runIf(adminUrl)("custom metrics", () => {
       changes: [B],
       brandA: [],
       templates: [],
-      readers: { reports: [], targets: [], customMetrics: [], blends: [] },
+      readers: { reports: [], targets: [], customMetrics: [] },
     });
 
     await inB(async (tx) => {

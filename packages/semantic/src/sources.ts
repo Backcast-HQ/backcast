@@ -114,7 +114,7 @@ function inputSources(input: string): Set<string> {
  * The sources a catalog metric can be asked for with, sorted: for an input, the providers it's
  * bound on; for a rate, those where both its parts (and the input it pairs on) are. Empty for an
  * input with no binding yet, and for a rate whose parts never share a source (cost per lead: ad
- * spend over GA4's leads), which only a team's blend can answer. Generic connectors' sources are
+ * spend over GA4's leads), which only a team's custom metric can answer. Generic connectors' sources are
  * connections, not providers, so they're never listed. Undefined for a key not in the catalog.
  */
 export function metricSources(key: string): string[] | undefined {
@@ -138,7 +138,7 @@ export function metricSources(key: string): string[] | undefined {
  * scope (the bare key's default, the whole store, unless given): each provider any of its bindings
  * reads, every part's for a rate. Empty when a part reads none of them, so the key has no value
  * there. More than one is a total Backcast made of several sources (ADR 0042), which a starter
- * or the migration turns into a key per source, or a blend.
+ * turns into a key per source.
  */
 export function bareKeyReads(
   key: string,
@@ -209,7 +209,7 @@ export function sourcedKeyProblem(key: string): string | null {
     isRate(definition) &&
     inputsOf(definition).every((i) => inputSources(baseInput(i)).size > 0);
   return split
-    ? `${metric} divides one source by another, so only a blend can answer it (ADR 0042)`
+    ? `${metric} divides one source by another, so only a custom metric your team builds can answer it (ADR 0045)`
     : `${metric} has no source yet`;
 }
 
@@ -468,7 +468,7 @@ export function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
  * The sources a bare key reads for a brand now (ADR 0042): `bareKeyReads` over the providers the
  * brand has in reports, under the revenue scope given (the whole store by default), or for a
  * custom metric each sheet or file in reports with rows for it, by connection id. More than one is
- * a total of several sources, which only a team's blend may make: a target on it is unmeasured
+ * a total of several sources, which only a team's custom metric may make: a target on it is unmeasured
  * with `source_required`.
  */
 export async function brandBareKeyReads(
@@ -496,7 +496,7 @@ export async function brandBareKeyReads(
  * The sourced keys the brand has for each bare key (ADR 0042), for the `source_required`
  * warning: a catalog metric on each of its sources the brand has a connection of in reports, and
  * a custom metric on each sheet or file in reports with rows for it. Empty for a metric with no
- * source of its own (cost per lead), which only a blend can answer.
+ * source of its own (cost per lead), which only a custom metric can answer.
  */
 export async function brandSourcedKeys(
   tx: ScopedTx,

@@ -3,8 +3,14 @@
  * to sources that wrote most of them is gone (ADR 0045); the entries it wrote stay readable.
  */
 import { z } from "zod";
-import { BlendKey } from "./blends.ts";
-import { BlendMetricKey, MetricKey } from "./metric-key.ts";
+import { MetricKey } from "./metric-key.ts";
+
+/**
+ * A blend's key, as entries written before blends became custom metrics (ADR 0045) name one:
+ * `blend.total_ad_spend`. History only: nothing reads a blend now.
+ */
+const BlendMetricKey = z.string().regex(/^blend\.[a-z][a-z0-9_]{0,62}$/, "blend. and a key");
+const BlendKey = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/, "a blend's key");
 
 /** A key a target or report reads: sourced, bare, or a blend's. */
 const ReadKey = z.union([MetricKey, BlendMetricKey]);

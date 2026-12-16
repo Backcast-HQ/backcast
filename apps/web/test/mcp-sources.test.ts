@@ -1,8 +1,7 @@
 // MCP's read tools with metrics by source on (ADR 0042, step 8), against a real database:
 // list_metrics gives each metric the sources the brand has for it, the brand's sources and its
-// blends with their parts; target_pacing names each target's source, gives a blend's target its
-// blend and each part's value, and says in words why a target on several sources added together
-// isn't judged. With the flag off, both answer as before. Every read stays in its own workspace.
+// custom metrics, one across sources included (ADR 0045); target_pacing names each target's source
+// and says in words why a target on several sources added together isn't judged. With the flag off, both answer as before. Every read stays in its own workspace.
 import { randomUUID } from "node:crypto";
 import { ListDimensionsOutput, ListMetricsOutput, TargetPacingOutput } from "@backcast/core";
 import {
@@ -11,10 +10,9 @@ import {
   connect,
   connectionFieldPicks,
   connections,
-  createBlend,
   createCustomMetric,
   memberships,
-  setBlendArchived,
+  setCustomMetricArchived,
   users,
   workspaces,
   type Connection,
@@ -22,7 +20,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { createEngagement, createTarget } from "@backcast/goals";
-import { checkBlend, checkCustomMetric } from "@backcast/semantic";
+import { checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -62,8 +60,14 @@ const adRow = (workspaceId: string, connectionId: string, date: string, spend: s
 const totalAdSpend = {
   key: "total_ad_spend",
   label: "Total ad spend",
+  unit: "currency" as const,
   direction: "neutral" as const,
-  definition: { kind: "sum" as const, parts: ["spend@google-ads", "spend@meta-ads"] },
+  definition: {
+    kind: "calculated" as const,
+    op: "add" as const,
+    left: { kind: "metric" as const, key: "spend@google-ads" },
+    right: { kind: "metric" as const, key: "spend@meta-ads" },
+  },
 };
 
 describe.runIf(adminUrl)("MCP tools by source", () => {
@@ -76,7 +80,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
     targets,
   });
   const deps = () => ({ db: c, now: () => NOW });
-  const ids = { sourced: "", blend: "", bare: "" };
+  const ids = { sourced: "", across: "", bare: "" };
 
   beforeAll(async () => {
     db = await migratedDatabase("backcast_web_mcp_sources");
@@ -141,23 +145,23 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
     await inWs(B, (tx) => tx.insert(adCampaignDaily).values(adRow(B, metaB, "2026-11-03", "9")));
 
     await inWs(A, async (tx) => {
-      await createBlend(
+      await createCustomMetric(
         tx,
-        { workspaceId: A, brandId: brand, userId: user, blend: totalAdSpend },
-        checkBlend,
+        { workspaceId: A, brandId: brand, userId: user, metric: totalAdSpend },
+        checkCustomMetric,
       );
       // Archived: it still answers, but isn't offered.
-      const old = await createBlend(
+      const old = await createCustomMetric(
         tx,
         {
           workspaceId: A,
           brandId: brand,
           userId: user,
-          blend: { ...totalAdSpend, key: "old_spend", label: "Old spend" },
+          metric: { ...totalAdSpend, key: "old_spend", label: "Old spend" },
         },
-        checkBlend,
+        checkCustomMetric,
       );
-      await setBlendArchived(tx, old, user, true);
+      await setCustomMetricArchived(tx, old, user, true);
       const engagement = await createEngagement(tx, {
         workspaceId: A,
         brandId: brand,
@@ -180,24 +184,32 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         visibility: "shared",
         createdBy: user,
       });
-      ids.blend = await createTarget(tx, {
+      ids.across = await createTarget(tx, {
         ...target,
-        metricKey: "blend.total_ad_spend",
+        metricKey: "metric.total_ad_spend",
         value: "250",
       });
       ids.bare = await createTarget(tx, { ...target, metricKey: "spend", value: "250" });
     });
-    // Workspace B's blend of the same key adds only its Meta spend.
+    // Workspace B's custom metric of the same key reads only its Meta spend.
     await inWs(B, async (tx) => {
-      await createBlend(
+      await createCustomMetric(
         tx,
         {
           workspaceId: B,
           brandId: brandB,
           userId: user,
-          blend: { ...totalAdSpend, definition: { kind: "sum", parts: ["spend@meta-ads"] } },
+          metric: {
+            ...totalAdSpend,
+            definition: {
+              kind: "calculated",
+              op: "multiply",
+              left: { kind: "metric", key: "spend@meta-ads" },
+              right: { kind: "number", value: 1 },
+            },
+          },
         },
-        checkBlend,
+        checkCustomMetric,
       );
     });
   }, 120_000);
@@ -208,7 +220,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
   });
 
   describe("list_metrics", () => {
-    it("lists each metric with the brand's sources for it, its sources, and its blends with their parts", async () => {
+    it("lists each metric with the brand's sources for it, its sources, and its custom metrics", async () => {
       const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = ListMetricsOutput.parse(out.result);
@@ -218,7 +230,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       expect(sources("revenue")).toEqual(["google-ads", "meta-ads", "shopify"]);
       // No Google Analytics 4 connection: no source of sessions.
       expect(sources("sessions")).toEqual([]);
-      // Ad spend over Google Analytics' leads: no one source answers it, only a blend.
+      // Ad spend over Google Analytics' leads: no one source answers it, only a custom metric.
       expect(sources("cost_per_lead")).toEqual([]);
       expect(result.sources).toEqual([
         {
@@ -235,17 +247,16 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         },
         { key: "shopify", name: "Shopify", connections: [{ id: shop, name: "Store" }] },
       ]);
-      expect(result.blends).toEqual([
+      expect(result).not.toHaveProperty("blends");
+      // Archived ones still answer, but aren't offered.
+      expect(result.team_metrics).toEqual([
         {
-          key: "blend.total_ad_spend",
+          key: "metric.total_ad_spend",
           label: "Total ad spend",
+          unit: "currency",
           direction: "neutral",
+          source: null,
           definition: totalAdSpend.definition,
-          template_key: null,
-          parts: [
-            { key: "spend@google-ads", side: "parts", label: "Spend · Google Ads" },
-            { key: "spend@meta-ads", side: "parts", label: "Spend · Meta Ads" },
-          ],
         },
       ]);
     });
@@ -258,11 +269,11 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       expect(out.result.sources).toBeUndefined();
     });
 
-    it("lists each workspace's own blends, and never another workspace's brand", async () => {
+    it("lists each workspace's own custom metrics, and never another workspace's brand", async () => {
       const own = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
       if (!own.ok) throw new Error(own.error.error.message);
-      expect(own.result.blends?.map((b) => b.parts.map((p) => p.key))).toEqual([
-        ["spend@meta-ads"],
+      expect(own.result.team_metrics?.map((m) => m.key)).toEqual([
+        "metric.total_ad_spend@meta-ads",
       ]);
       expect(own.result.sources?.map((s) => s.key)).toEqual(["meta-ads"]);
       // Workspace A's brand, read from workspace B: row level security finds no brand.
@@ -297,19 +308,19 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       );
       const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
-      expect(ListMetricsOutput.parse(out.result).team_metrics).toEqual([
-        {
-          key: "metric.meta_doubled@meta-ads",
-          label: "Meta doubled",
-          unit: "currency",
-          direction: "neutral",
-          source: "meta-ads",
-          definition,
-        },
-      ]);
+      expect(ListMetricsOutput.parse(out.result).team_metrics).toContainEqual({
+        key: "metric.meta_doubled@meta-ads",
+        label: "Meta doubled",
+        unit: "currency",
+        direction: "neutral",
+        source: "meta-ads",
+        definition,
+      });
       const own = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
       if (!own.ok) throw new Error(own.error.error.message);
-      expect(own.result.team_metrics).toEqual([]);
+      expect(own.result.team_metrics?.map((m) => m.key)).not.toContain(
+        "metric.meta_doubled@meta-ads",
+      );
     });
 
     it("lists a source's picked fields (ADR 0044), each workspace its own", async () => {
@@ -393,7 +404,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
   });
 
   describe("target_pacing", () => {
-    it("names each target's source, gives a blend's its parts, and says why a bare one isn't judged", async () => {
+    it("names each target's source, a custom metric's by its label, and says why a bare one isn't judged", async () => {
       const out = await targetPacingTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = TargetPacingOutput.parse(out.result);
@@ -403,26 +414,12 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         label: "Spend · Meta Ads",
         pacing: { measured: true, actual: "80" },
       });
-      expect(target(ids.sourced)?.blend).toBeUndefined();
-      expect(target(ids.blend)).toMatchObject({
-        metric: "blend.total_ad_spend",
+      expect(target(ids.across)).toMatchObject({
+        metric: "metric.total_ad_spend",
         label: "Total ad spend",
-        blend: {
-          key: "blend.total_ad_spend",
-          parts: [
-            { key: "spend@google-ads", label: "Spend · Google Ads" },
-            { key: "spend@meta-ads", label: "Spend · Meta Ads" },
-          ],
-        },
-        pacing: {
-          measured: true,
-          actual: "230",
-          parts: [
-            { key: "spend@google-ads", value: "150" },
-            { key: "spend@meta-ads", value: "80" },
-          ],
-        },
+        pacing: { measured: true, actual: "230" },
       });
+      expect(target(ids.across)).not.toHaveProperty("blend");
       expect(target(ids.bare)).toMatchObject({
         metric: "spend",
         label: "Spend",

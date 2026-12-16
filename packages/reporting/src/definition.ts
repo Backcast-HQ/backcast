@@ -2,7 +2,6 @@
 // edited and on the server before it's saved. Each module type is its own schema, so a setting can
 // only be stored on a module that uses it. Nothing here touches a database.
 import {
-  BlendMetricKey,
   CustomMetricQueryKey,
   DimensionKey,
   MAX_FILTER_VALUE_LENGTH,
@@ -102,27 +101,22 @@ export type ModuleFilter = z.infer<typeof ModuleFilter>;
 
 /**
  * A metric a module reads: a catalog or custom key, bare or with its one source
- * (`spend@meta-ads`), a team's blend (`blend.total_ad_spend`, ADR 0042), or a team's custom metric
- * (`metric.purchases@ga4`, ADR 0044).
+ * (`spend@meta-ads`), or a team's custom metric (`metric.purchases@ga4`, ADR 0044, or
+ * `metric.paid_cpo` across sources, ADR 0045).
  */
 export const ReportMetricKey = z
   .string()
   .refine(
-    (k) =>
-      MetricKey.safeParse(k).success ||
-      BlendMetricKey.safeParse(k).success ||
-      CustomMetricQueryKey.safeParse(k).success,
+    (k) => MetricKey.safeParse(k).success || CustomMetricQueryKey.safeParse(k).success,
     "a metric key",
   );
 
 /**
- * Whether a key names its source, as a sourced key, a blend (ADR 0042) or a team's custom metric
- * does: one across sources (`metric.<key>`, ADR 0045) reads sourced keys too.
+ * Whether a key names its source, as a sourced key or a team's custom metric does: one across
+ * sources (`metric.<key>`, ADR 0045) reads sourced keys too.
  */
 export const namesSource = (key: string): boolean =>
-  key.includes("@") ||
-  BlendMetricKey.safeParse(key).success ||
-  CustomMetricQueryKey.safeParse(key).success;
+  key.includes("@") || CustomMetricQueryKey.safeParse(key).success;
 
 const metricList = (min: number, max: number) =>
   z

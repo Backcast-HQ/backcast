@@ -268,7 +268,6 @@ describe.runIf(adminUrl)("loadDemo", () => {
     expect(share).toBeLessThan(100);
     expect(Number(values["metric.meta_cost_per_click@meta-ads"])).toBeGreaterThan(0);
     expect(Number(values["metric.paid_cost_per_order"])).toBeGreaterThan(0);
-    expect(answer.rows[0]?.parts).toBeUndefined();
     expect(answer.meta.metrics?.find((m) => m.key === "metric.paid_cost_per_order")).toMatchObject({
       source: null,
       sources: ["google-ads", "meta-ads", "shopify"],

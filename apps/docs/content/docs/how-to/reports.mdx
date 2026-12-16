@@ -99,7 +99,7 @@ report has one or more tabs of modules:
   so there's none from spend to clicks. A share is also only shown between two
   steps from the same source: Google Ads clicks, then Shopify orders, shows both steps with "No
   share between sources" between them, since Backcast never divides one source by another. For a
-  rate across sources, build a ratio blend on the Fields page and add it as a metric of its own. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
+  rate across sources, build a custom metric on the Fields page and add it as a metric of its own. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
   time on one chart, some as bars and some as lines (**Drawn as lines**; the last metric when you
   tick none), like spend as bars with ROAS as a line. Metrics in one unit share an axis, a second
   unit gets the right axis, and a chart has two axes at most, so the builder won't save a combo of
@@ -354,24 +354,19 @@ new sheet. **All pages** works on a share link too, with what the link already s
 
 Backcast never adds two sources together on its own, so each number in a report says where it's
 from, and the only total across sources is one your team built as a
-[blend](./fields.mdx#blends).
+[custom metric](./fields.mdx#custom-metrics-preview).
 
 - **Picking metrics.** The **Metric to add** list in a module's settings groups each metric under
   the source it reads: **Google Ads**, **Meta Ads**, **Shopify**, each sheet or file by its name,
-  then your **Blends**. No metric adds every source together.
-- **Labels.** A metric says its source after its name, such as **Spend · Meta Ads**. A blend is
-  named by its own label and marked **Blend**.
-- **Custom metrics.** With [custom metrics](./fields.mdx#custom-metrics-preview)
-  on, your team's own metrics are listed under **Custom metrics**,
-  after the sources and before the blends, each by its name and its one source, such as
-  **Brand spend · Google Ads**. They're formatted, compared and exported like any metric; a file's
+  then your **Custom metrics**. No metric adds every source together.
+- **Labels.** A metric says its source after its name, such as **Spend · Meta Ads**.
+- **Custom metrics.** Your team's own [custom metrics](./fields.mdx#custom-metrics-preview) are
+  listed under **Custom metrics**, after the sources, each by its name and its one source, such as
+  **Brand spend · Google Ads**, or by its name alone when it reads several sources. They're formatted, compared and exported like any metric; a file's
   column says the source in brackets, "Brand spend (Google Ads)". A custom metric may be a rate,
   so it's never drawn as shares of a whole.
-- **A blend's parts.** A blend never shows without what it adds up. Under a blend's key number,
-  **Parts of …** opens to each part's own value. Under a chart or a table with a blend, **Parts of
-  …** opens to each part row by row, with the table's total last.
 - **Totals.** Each column of a table reads one source, so its totals row is that source's own
-  total. A total across sources is only ever a blend's.
+  total. A total across sources is only ever a custom metric your team built.
 
 #### Reports made before metrics by source
 
@@ -389,8 +384,7 @@ decimals, with no currency symbols. Text that a spreadsheet would read as a form
 campaign name starting with `=`, is written with a leading apostrophe so it stays text.
 
 Each column names its source in brackets,
-such as **Spend (Meta Ads)**. A blend's column is marked **(blend)** and followed by a column for
-each of its parts, so the file never holds a total without what it adds up.
+such as **Spend (Meta Ads)**. A custom metric across sources is named by its label.
 
 ## Map outlines
 

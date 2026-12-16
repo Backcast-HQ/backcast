@@ -8,7 +8,6 @@ import {
   CustomMetricSources,
   EARLIEST_QUERY_DAY,
   MAX_QUERY_DAYS,
-  QueryBlend,
   QueryCustomMetric,
   QueryRequest,
   QueryResponse,
@@ -25,7 +24,6 @@ const RESPONSES = {
   QueryWarning,
   CustomMetricSources,
   QuerySource,
-  QueryBlend,
   QueryCustomMetric,
   // Recursive: a step holds other steps.
   MetricNode,

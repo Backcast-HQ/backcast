@@ -38,11 +38,9 @@ export interface MetricOption {
   unit?: ValueUnit | undefined;
   /**
    * With sourced metrics (ADR 0042): the source it's listed under ("Meta Ads", a sheet's name), or
-   * "Blends" for a team's blend. The picker lists one group per source, then the blends.
+   * "Custom metrics" for a team's own. The picker lists one group per source, then the team's.
    */
   group?: string | undefined;
-  /** A team's blend of sources: its name carries the blend mark. */
-  blend?: boolean | undefined;
 }
 export interface Choice {
   key: string;
@@ -243,7 +241,7 @@ export const TYPE_SETTINGS: Record<ModuleType, TypeSettings> = {
 /** Under each key number, or a scorecard's one number: its trend and its target. */
 /**
  * A funnel's steps from different sources (ADR 0042): there's no share between them, since Backcast
- * never divides one source by another, and only a team's blend combines them.
+ * never divides one source by another, and only a team's custom metric combines them.
  */
 function FunnelSources({ draft, metrics }: Pick<TypeSettingsProps, "draft" | "metrics">) {
   const crossings = funnelCrossings((draft.metrics as string[] | undefined) ?? []);
@@ -260,8 +258,8 @@ function FunnelSources({ draft, metrics }: Pick<TypeSettingsProps, "draft" | "me
           </span>
         ))}
         : they&apos;re from different sources, and Backcast never divides one source by another.
-        Both steps still show. For a rate across sources, build a ratio blend on the Fields page and
-        add it as a metric of its own.
+        Both steps still show. For a rate across sources, build a custom metric on the Fields page
+        and add it as a metric of its own.
       </p>
     </Alert>
   );
@@ -1076,7 +1074,7 @@ export function MetricPicker({
                   .filter((m) => (m.group ?? "") === group)
                   .map((m) => (
                     <option key={m.key} value={m.key}>
-                      {m.blend ? `${m.label} (blend)` : m.label}
+                      {m.label}
                     </option>
                   ))}
               </optgroup>

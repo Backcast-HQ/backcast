@@ -1,6 +1,6 @@
 // Custom metrics (ADR 0044, Decision 9, migration 0086), through the RLS-scoped transaction. Run
 // each inside withMember; the caller decides who may change them (owners and admins, as with
-// fields and blends). Every helper that stores a definition takes the semantic layer's check
+// fields). Every helper that stores a definition takes the semantic layer's check
 // (`checkCustomMetric`): what it reads exists, its units agree, it never reads itself, and which
 // sources it reads. So an invalid custom metric can't be stored. One that reads several sources is
 // stored with no source and asked for as `metric.<key>` (ADR 0045).
@@ -15,7 +15,6 @@ import {
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { blends } from "./schema/blends.ts";
 import { customMetricChanges, customMetrics } from "./schema/custom-metrics.ts";
 import { efforts, engagements, targets } from "./schema/goals.ts";
 import { reportsReadingKey } from "./lookups.ts";
@@ -122,10 +121,8 @@ async function log(
   });
 }
 
-const ofBrand = (
-  column: typeof customMetrics.brandId | typeof blends.brandId,
-  id: string | null,
-) => (id === null ? isNull(column) : eq(column, id));
+const ofBrand = (column: typeof customMetrics.brandId, id: string | null) =>
+  id === null ? isNull(column) : eq(column, id);
 
 /**
  * A brand's custom metrics by key, or the workspace's templates (`brandId` null). Archived ones
@@ -187,9 +184,8 @@ export interface NewCustomMetric {
 
 /**
  * Makes a custom metric and logs it: on the one source its definition reads, or with no source
- * when it reads several (ADR 0045). A key the brand (or the workspace's templates) already has, as
- * a custom metric or a blend, is refused: a blend's key becomes `metric.<key>` when blends become
- * custom metrics, so the two share their keys.
+ * when it reads several (ADR 0045). A key the brand (or the workspace's templates) already has is
+ * refused, whatever its source.
  */
 export async function createCustomMetric(
   tx: ScopedTx,
@@ -199,11 +195,6 @@ export async function createCustomMetric(
   const parsed = CustomMetricInput.safeParse(input.metric);
   if (!parsed.success) throw new CustomMetricError(problem(parsed.error));
   const metric = parsed.data;
-  const [blend] = await tx
-    .select({ id: blends.id })
-    .from(blends)
-    .where(and(ofBrand(blends.brandId, input.brandId), eq(blends.key, metric.key)));
-  if (blend) throw new CustomMetricError(`There's already a blend called ${metric.key}`);
   const sources = await checked(tx, check, {
     brandId: input.brandId,
     key: metric.key,
@@ -305,21 +296,20 @@ export async function setCustomMetricArchived(
   return true;
 }
 
-/** What reads a metric key: the brand's reports, targets, custom metrics and blends. */
+/** What reads a metric key: the brand's reports, targets and custom metrics. */
 export interface MetricReaders {
   reports: { id: string; name: string }[];
   /** Each by id and the name of the engagement or effort it's set on. */
   targets: { id: string; owner: string }[];
   customMetrics: { id: string; key: string; label: string }[];
-  blends: { id: string; key: string; label: string }[];
 }
 
 /**
- * What reads a metric key (`metric.purchases@ga4`, `blend.mer`, `sessions@ga4`) in one brand, or in
- * the workspace's templates (`brandId` null), archived readers included, as they still answer:
+ * What reads a metric key (`metric.purchases@ga4`, `metric.mer`, `sessions@ga4`) in one brand, or
+ * in the workspace's templates (`brandId` null), archived readers included, as they still answer:
  * a report's draft or any saved or published version of it, a target set on it, and a custom
- * metric or blend whose definition names it. `except`: a custom metric or blend not to count, by
- * id (the one being deleted, which may name itself in no way, but is never its own reader).
+ * metric whose definition names it. `except`: a custom metric not to count, by id (the one being
+ * deleted, which may name itself in no way, but is never its own reader).
  */
 export async function readersOfMetric(
   tx: ScopedTx,
@@ -329,7 +319,7 @@ export async function readersOfMetric(
 ): Promise<MetricReaders> {
   // Quoted, so `metric.a@ga4` never matches `metric.a_b@ga4`.
   const needle = JSON.stringify(key);
-  const names = (column: typeof customMetrics.definition | typeof blends.definition) =>
+  const names = (column: typeof customMetrics.definition) =>
     sql`position(${needle} in ${column}::text) > 0`;
   const metrics = await tx
     .select({ id: customMetrics.id, key: customMetrics.key, label: customMetrics.label })
@@ -342,19 +332,7 @@ export async function readersOfMetric(
       ),
     )
     .orderBy(asc(customMetrics.key));
-  const blended = await tx
-    .select({ id: blends.id, key: blends.key, label: blends.label })
-    .from(blends)
-    .where(
-      and(
-        ofBrand(blends.brandId, brandId),
-        names(blends.definition),
-        except ? ne(blends.id, except) : undefined,
-      ),
-    )
-    .orderBy(asc(blends.key));
-  if (brandId === null)
-    return { reports: [], targets: [], customMetrics: metrics, blends: blended };
+  if (brandId === null) return { reports: [], targets: [], customMetrics: metrics };
   const owners = await tx
     .select({ id: targets.id, engagement: engagements.name, effort: efforts.name })
     .from(targets)
@@ -376,13 +354,12 @@ export async function readersOfMetric(
       .map((r) => ({ id: r.id, owner: r.engagement ?? r.effort ?? "" }))
       .sort((a, b) => a.owner.localeCompare(b.owner) || a.id.localeCompare(b.id)),
     customMetrics: metrics,
-    blends: blended,
   };
 }
 
 /** Whether anything reads the key. */
 export const isRead = (r: MetricReaders): boolean =>
-  r.reports.length + r.targets.length + r.customMetrics.length + r.blends.length > 0;
+  r.reports.length + r.targets.length + r.customMetrics.length > 0;
 
 /** "the report “A” and the custom metric “B”": what reads a metric, for a refusal in words. */
 export function readersText(r: MetricReaders): string {
@@ -405,17 +382,12 @@ export function readersText(r: MetricReaders): string {
       "the custom metrics",
       r.customMetrics.map((x) => x.label),
     ),
-    ...list(
-      "the blend",
-      "the blends",
-      r.blends.map((x) => x.label),
-    ),
   ].join(" and ");
 }
 
 /**
- * Deletes a custom metric and its change log. One that a report (or a version of one), a target,
- * another custom metric or a blend reads can't be deleted, only archived (ADR 0044, Decision 9):
+ * Deletes a custom metric and its change log. One that a report (or a version of one), a target
+ * or another custom metric reads can't be deleted, only archived (ADR 0044, Decision 9):
  * that's a `CustomMetricError` naming what reads it, and nothing changes. False when there's no
  * such metric.
  */
@@ -424,11 +396,7 @@ export async function deleteCustomMetric(tx: ScopedTx, id: string): Promise<bool
   if (!metric) return false;
   const readers = await readersOfMetric(tx, metric.brandId, metric.queryKey, id);
   if (isRead(readers)) {
-    const count =
-      readers.reports.length +
-      readers.targets.length +
-      readers.customMetrics.length +
-      readers.blends.length;
+    const count = readers.reports.length + readers.targets.length + readers.customMetrics.length;
     throw new CustomMetricError(
       `${metric.label} can't be deleted: ${readersText(readers)} ${count === 1 ? "reads" : "read"} it. Archive it instead.`,
     );

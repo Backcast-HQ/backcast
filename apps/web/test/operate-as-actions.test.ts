@@ -31,18 +31,16 @@ const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unna
  * The only changes a session started with `write` may make: the brand's own setup and reporting.
  * Adding to this list is a security decision (ADR 0030). Left off on purpose: adding a brand (it
  * can cost the workspace money), a backfill (it spends the platforms' API allowance), sharing a
- * target or field with those reported to, copying fields across brands, saving a blend as a
- * workspace template or copying one into a brand, and detaching a report from its template.
+ * target or field with those reported to, copying fields across brands, and detaching a report
+ * from its template.
  */
 const WRITES = [
-  "addBlend",
   "addEngagement",
   "addField",
   "addLookup",
   "addMetric",
   "addTarget",
   "addTemplateMetric",
-  "archiveBlend",
   "archiveLookup",
   "archiveMetric",
   "changeBrandPart",
@@ -52,8 +50,6 @@ const WRITES = [
   "copyLookup",
   "createReportAction",
   "duplicateReportAction",
-  "editBlend",
-  "editBlendSteps",
   "editEffort",
   "editEngagement",
   "editMetric",

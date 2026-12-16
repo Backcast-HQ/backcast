@@ -9,7 +9,6 @@ import {
 } from "@backcast/reporting";
 import {
   Alert,
-  Badge,
   Card,
   CardTitle,
   ChartLegend,
@@ -56,12 +55,9 @@ import {
   type MapPlace,
   APPROXIMATE_NOTE,
   isApproximate,
-  blendPartsOf,
-  blendRows,
   metricNames,
   type MetricInfo,
   type MetricNames,
-  type PartsRow,
   type Slice,
   type Step,
 } from "../../lib/report-view.ts";
@@ -94,7 +90,7 @@ export interface ViewContext {
   csvHref?: ((moduleId: string) => string) | undefined;
   /** Module titles' heading level, 3 when they sit under a page's own heading. Default 2. */
   titleLevel?: 3 | undefined;
-  /** Blends' and sheets' names, from the module's own answers (`metricNames`). */
+  /** Custom metrics' and sheets' names, from the module's own answers (`metricNames`). */
   metrics?: MetricNames | undefined;
 }
 
@@ -146,7 +142,7 @@ export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: Vie
 /** One module as a report shows it, or why it can't be: the grid's cell, and the builder's. */
 export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
   if (run.kind === "ready") {
-    // A blend or a sheet's column is named by the answers that read it (ADR 0042).
+    // A custom metric or a sheet's column is named by the answers that read it (ADR 0042).
     const answered = Object.values(run.answers).flatMap((a) => (a?.ok ? [a.response] : []));
     return <ModuleCard run={run} ctx={{ ...ctx, metrics: metricNames(answered) }} />;
   }
@@ -333,108 +329,7 @@ function ModuleBody({
           to={compiled.range.to}
         />
       )}
-      {module.type === "kpis" || module.type === "scorecard"
-        ? null
-        : module.metrics
-            .map((key) => metricInfo(key, module.directions, ctx.metrics))
-            .filter((m) => m.blend)
-            .map((m) => (
-              <BlendParts
-                key={m.key}
-                blend={m}
-                parts={blendPartsOf(response, m.key)}
-                rows={blendRows(
-                  module,
-                  response,
-                  m.key,
-                  (r) => periodLabel(r, ctx.locale),
-                  answers.totals?.ok ? answers.totals.response : undefined,
-                )}
-                ctx={ctx}
-              />
-            ))}
     </>
-  );
-}
-
-/**
- * A blend's parts, one step from its value (ADR 0042): a disclosure with each part by its metric
- * and source, for each row the module shows. Backcast never shows a blend without its parts.
- */
-function BlendParts({
-  blend,
-  parts,
-  rows,
-  ctx,
-}: {
-  blend: MetricInfo;
-  parts: readonly string[];
-  rows: readonly PartsRow[];
-  ctx: ViewContext;
-}) {
-  if (parts.length === 0) return null;
-  const info = parts.map((k) => metricInfo(k, undefined, ctx.metrics));
-  const value = (row: PartsRow, m: MetricInfo) =>
-    formatValue(row.parts[m.key] ?? null, {
-      unit: m.unit,
-      currency: ctx.currency,
-      locale: ctx.locale,
-    }) ?? "No data";
-  const [only] = rows;
-  return (
-    <details className="text-xs">
-      <summary className="cursor-pointer text-text-2">
-        Parts of {blend.label}
-        <span className="sr-only">, a blend</span>
-      </summary>
-      {rows.length === 1 && only ? (
-        <dl className="mt-1.5 flex flex-col gap-1">
-          {info.map((m) => (
-            <div key={m.key} className="flex items-baseline justify-between gap-2">
-              <dt className="min-w-0 text-text-2">{m.label}</dt>
-              <dd className="tabular font-mono">{value(only, m)}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <div
-          className="mt-1.5 max-h-80 overflow-auto"
-          role="region"
-          aria-label={`Parts of ${blend.label}`}
-          tabIndex={0}
-        >
-          <table className="w-full text-left">
-            <caption className="sr-only">Each part of {blend.label}, row by row</caption>
-            <thead className="text-muted">
-              <tr>
-                <th scope="col" className="py-1 pr-2 font-medium">
-                  <span className="sr-only">Row</span>
-                </th>
-                {info.map((m) => (
-                  <th key={m.key} scope="col" className="py-1 pl-2 text-right font-medium">
-                    {m.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="tabular font-mono">
-              {rows.map((row, i) => (
-                <tr key={`${row.label}-${i}`} className="border-t border-sunken">
-                  <th scope="row" className="py-1 pr-2 text-left font-sans font-normal">
-                    {row.label}
-                  </th>
-                  {info.map((m) => (
-                    <td key={m.key} className="py-1 pl-2 text-right">
-                      {value(row, m)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </details>
   );
 }
 
@@ -556,7 +451,6 @@ function Scorecard({
     <section aria-label={title} className="flex h-full min-w-0 flex-col break-inside-avoid">
       <KpiTile
         label={title}
-        blend={m.blend}
         unit={m.unit}
         direction={m.direction}
         value={main?.values[key] ?? null}
@@ -575,14 +469,6 @@ function Scorecard({
         {module.subtitle ? <span className="text-xs text-muted">{module.subtitle}</span> : null}
         {path ? <Spark path={path} /> : null}
         {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
-        {m.blend ? (
-          <BlendParts
-            blend={m}
-            parts={blendPartsOf(response, key)}
-            rows={[{ label: m.label, parts: main?.parts?.[key] ?? {} }]}
-            ctx={ctx}
-          />
-        ) : null}
         {/* What any data module says: days not synced yet, a missing rate, retention. */}
         <Notices response={response} ctx={ctx} to={range.to} />
         <span className="mt-auto text-xs text-muted">
@@ -631,7 +517,6 @@ function Kpis({
           <KpiTile
             key={key}
             label={m.label}
-            blend={m.blend}
             unit={m.unit}
             direction={m.direction}
             value={values[key] ?? null}
@@ -648,14 +533,6 @@ function Kpis({
           >
             {path ? <Spark path={path} /> : null}
             {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
-            {m.blend ? (
-              <BlendParts
-                blend={m}
-                parts={blendPartsOf(response, key)}
-                rows={[{ label: m.label, parts: response.rows[0]?.parts?.[key] ?? {} }]}
-                ctx={ctx}
-              />
-            ) : null}
           </KpiTile>
         );
       })}
@@ -1799,12 +1676,6 @@ function Table({
                     title={isApproximate(m.key) ? APPROXIMATE_NOTE : undefined}
                   >
                     {name(m)}
-                    {m.blend ? (
-                      <>
-                        {" "}
-                        <Badge className="ml-1 px-1.5 py-0 align-[1px] text-[11px]">Blend</Badge>
-                      </>
-                    ) : null}
                   </th>
                   {changeColumns ? (
                     <th scope="col" className="py-2 pl-3 text-right font-medium whitespace-nowrap">

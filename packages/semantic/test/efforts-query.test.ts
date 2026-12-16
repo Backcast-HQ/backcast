@@ -1,6 +1,6 @@
 // Metrics for efforts (ADR 0011, 0042) against a real database: only the linked campaigns, sends
-// and flows count; links on one platform read that source, links on several are the effort's
-// blend with a part per platform; store-wide metrics can't be cut to an effort; and tenant
+// and flows count; links on one platform read that source, links on several are added with a
+// part per platform; store-wide metrics can't be cut to an effort; and tenant
 // isolation of the new query path.
 import { randomUUID } from "node:crypto";
 import {
@@ -8,7 +8,6 @@ import {
   brands,
   connect,
   connections,
-  createBlend,
   effortLinks,
   efforts,
   emailCampaignDaily,
@@ -23,13 +22,7 @@ import {
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  checkBlend,
-  queryEffortMetrics,
-  QueryError,
-  queryMetrics,
-  type MetricQuery,
-} from "../src/index.ts";
+import { queryEffortMetrics, QueryError, queryMetrics, type MetricQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -181,21 +174,6 @@ describe.runIf(adminUrl)("metrics for efforts, queried", () => {
     }
     await inA(async (tx) => {
       await tx.insert(memberships).values({ workspaceId: A, userId: userA, role: "admin" });
-      await createBlend(
-        tx,
-        {
-          workspaceId: A,
-          brandId: brand,
-          userId: userA,
-          blend: {
-            key: "paid",
-            label: "Paid spend",
-            direction: "down",
-            definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
-          },
-        },
-        checkBlend,
-      );
       await tx.insert(adCampaignDaily).values([
         ad(A, google, "g1", "2026-03-02", "100", 50),
         ad(A, google, "g1", "2026-03-03", "50", 25),
@@ -238,13 +216,13 @@ describe.runIf(adminUrl)("metrics for efforts, queried", () => {
     expect(result.providers).toEqual(["google-ads", "meta-ads"]);
   });
 
-  it("reads an effort on several platforms as its blend, with a part per platform", async () => {
+  it("reads an effort on several platforms added together, with a part per platform", async () => {
     const result = await forEffort([across], { metrics: ["spend", "clicks", "ctr"] });
     const row = result.rows[0];
     expect(row?.values).toEqual({ spend: "230", clicks: "115", ctr: "10" });
     expect(row?.parts?.spend).toEqual({ "spend@google-ads": "150", "spend@meta-ads": "80" });
     expect(row?.parts?.ctr).toEqual({ "ctr@google-ads": "10", "ctr@meta-ads": "10" });
-    expect(result.effortBlends.find((b) => b.metric === "ctr")?.definition).toEqual({
+    expect(result.effortTotals.find((b) => b.metric === "ctr")?.definition).toEqual({
       kind: "ratio",
       numerator: ["clicks@google-ads", "clicks@meta-ads"],
       denominator: ["impressions@google-ads", "impressions@meta-ads"],
@@ -259,18 +237,9 @@ describe.runIf(adminUrl)("metrics for efforts, queried", () => {
       // Meta reported the day, with no rows for m2: 0, not missing.
       ["2026-03-03", "0", { "spend@meta-ads": "0" }],
     ]);
-    expect(result.effortBlends[0]?.definition).toEqual({
+    expect(result.effortTotals[0]?.definition).toEqual({
       kind: "sum",
       parts: ["spend@meta-ads"],
-    });
-  });
-
-  it("reads a team's blend with its parts cut to the effort's links", async () => {
-    const result = await forEffort([across], { metrics: ["blend.paid"] });
-    expect(result.rows[0]?.values).toEqual({ "blend.paid": "230" });
-    expect(result.rows[0]?.parts?.["blend.paid"]).toEqual({
-      "spend@google-ads": "150",
-      "spend@meta-ads": "80",
     });
   });
 

@@ -43,9 +43,8 @@ import {
 } from "../../lib/metric-builder.ts";
 import { OPERATOR_LABELS } from "../../lib/fields.ts";
 
-/** What the builder edits: nothing yet, a custom metric, or a calculated blend. */
+/** What the builder edits: nothing yet, or a custom metric. */
 export interface BuiltMetric {
-  kind: "metric" | "blend";
   key: string;
   label: string;
   direction: "up" | "down" | "neutral";
@@ -474,7 +473,7 @@ function BuilderForm({
   );
 }
 
-/** A metric picker, grouped by source, then the team's custom metrics and blends. */
+/** A metric picker, grouped by source, then the team's custom metrics. */
 function MetricSelect({
   id,
   value,

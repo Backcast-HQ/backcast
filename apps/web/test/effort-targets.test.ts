@@ -29,12 +29,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EFFORTS_GROUP } from "../lib/effort-note.ts";
 import { effortMetricChoices, loadTargetProgress } from "../lib/target-progress.ts";
-import {
-  describeProgress,
-  effortKeyAllowed,
-  isBlendTarget,
-  newTargetForm,
-} from "../lib/targets.ts";
+import { describeProgress, effortKeyAllowed, newTargetForm } from "../lib/targets.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -295,7 +290,6 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
         { key: "spend@meta-ads", value: "60" },
       ],
     });
-    expect(isBlendTarget("spend", spend)).toBe(true);
     // An engagement counting only its efforts reads their campaigns, not the brand's.
     expect(views.get(ids.engagementClicks ?? "")).toMatchObject({
       kind: "measured",
@@ -359,7 +353,6 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
       parts: [{ key: "spend@meta-ads", value: "7" }],
     });
     // A one-platform effort isn't a blend.
-    expect(isBlendTarget("spend", views.get(ids.b ?? ""))).toBe(false);
     // A's targets aren't B's to read.
     expect([...(await progress(B, brandB)).views.keys()]).toEqual([ids.b]);
   });

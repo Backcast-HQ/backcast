@@ -126,7 +126,7 @@ describe("toolPacing", () => {
     });
   });
 
-  it("says a target on several sources added together needs a source or a blend (ADR 0042)", () => {
+  it("says a target on several sources added together needs a source or a custom metric (ADR 0042)", () => {
     expect(
       pacing(
         toolPacing({
@@ -140,11 +140,11 @@ describe("toolPacing", () => {
       reason: "source_required",
       sources: ["google-ads", "meta-ads"],
       message:
-        "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: accept a blend on the Fields page to keep the total, or set this target on one source.",
+        "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: set this target on one source, or on a custom metric your team builds on the Fields page.",
     });
   });
 
-  it("gives a blend target's parts, each over the same days (ADR 0042)", () => {
+  it("gives an effort target's parts across platforms, each over the same days (ADR 0042)", () => {
     const measured = toolPacing({
       kind: "measured",
       span: { from: "2026-11-01", to: "2026-11-30" },
@@ -173,7 +173,8 @@ describe("instructions", () => {
   it("add what sources mean (ADR 0042)", () => {
     expect(instructions()).toContain(INSTRUCTIONS);
     expect(instructions()).toMatch(/never adds sources together on its own/);
-    expect(instructions()).toMatch(/call it the team's blend, by its label/);
+    expect(instructions()).toMatch(/call it the team's metric, by its label/);
+    expect(instructions()).not.toMatch(/blend/);
   });
 });
 

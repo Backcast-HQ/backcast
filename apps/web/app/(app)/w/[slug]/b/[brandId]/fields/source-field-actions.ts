@@ -438,7 +438,7 @@ export const pausePick = workspaceAction(
 
 /**
  * Removes a pick and deletes its rows from the warehouse (raw keeps them for replay), only while
- * nothing reads it: a pick a report, target, field, lookup, custom metric or blend reads can only
+ * nothing reads it: a pick a report, target, field, lookup or custom metric reads can only
  * be paused (Decision 10). An operate-as session never removes one.
  */
 export const removePick = workspaceAction(
