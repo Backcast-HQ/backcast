@@ -20,6 +20,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 import { LeadEventsForm } from "../../../../../../../components/fields/lead-events-form.tsx";
 import { hasLeads } from "../../../../../../../lib/business-types.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
+import { FieldTemplates } from "../../../../../../../components/fields/field-templates.tsx";
 import { addField, copyFields, previewDimension, saveLeadEvents } from "./actions.ts";
 import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
 import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
@@ -206,6 +207,7 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           copy={copyFields.bind(null, ctx.workspace.slug, brand.id)}
         />
       ) : null}
+      <FieldTemplates context={context} save={addField.bind(null, ctx.workspace.slug, brand.id)} />
       <FieldEditor
         field={null}
         context={context}

@@ -83,6 +83,7 @@ export {
   type FieldOperator,
   type RulesOf,
 } from "./fields.ts";
+export { FIELD_TEMPLATES, type FieldTemplate } from "./field-templates.ts";
 export * from "./tools.ts";
 export {
   keptFrom,

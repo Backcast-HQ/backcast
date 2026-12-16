@@ -197,3 +197,7 @@ and store the data." Built as:
    Variants with no catalog input are left out: no Shopify sessions (Shopify's revenue per session
    and conversion rate read GA4's), no GA4 new customer revenue, and no email metric but
    Klaviyo's.
+4. **Custom dimension templates too.** **Field templates** lists Channel, Funnel stage and
+   Campaign type (`FIELD_TEMPLATES` in `@backcast/core`): ADR 0014 rules over the platform, the
+   campaign type and the campaign name. **Use** opens the field editor with the rules filled in,
+   to change before saving; saved, it's the brand's own field, unlinked from the template.
