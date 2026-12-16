@@ -79,6 +79,18 @@ export const FieldPickField = z
   });
 export type FieldPickField = z.infer<typeof FieldPickField>;
 
+/**
+ * A dimension pick's family metrics: each standard metric its family lands with the pick, by the
+ * Backcast catalog key it lands as in the connector's standard stream, to the platform id its long
+ * rows carry (`{ event_count: "eventCount" }`). A query reads a standard metric grouped by the
+ * pick's dimension through it.
+ */
+export const PickFamilyMetrics = z.record(
+  z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "a catalog key"),
+  z.string().min(1).max(500),
+);
+export type PickFamilyMetrics = z.infer<typeof PickFamilyMetrics>;
+
 /** A pick's fields: one metric, or one to four dimensions of one family (ADR 0044, Decision 3). */
 export const FieldPickFields = z
   .array(FieldPickField)

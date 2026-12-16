@@ -180,6 +180,7 @@ describe.runIf(adminUrl)("picked fields", () => {
             pickKey: "customEvent:form_id",
             fields: formId,
             overlaps: ["sessions"],
+            familyMetrics: { event_count: "eventCount", key_events: "keyEvents" },
             pickedBy: userA,
           },
           { resetStreams: (before, after) => (resets.push(Object.keys(after)), []) },
@@ -211,6 +212,8 @@ describe.runIf(adminUrl)("picked fields", () => {
       status: "backfilling",
       pickedBy: userA,
       cadenceHours: null,
+      // Its family's metrics by their catalog keys, kept for queries, never in the config.
+      familyMetrics: { event_count: "eventCount", key_events: "keyEvents" },
     });
   });
 
@@ -228,6 +231,7 @@ describe.runIf(adminUrl)("picked fields", () => {
     expect(picks.find((p) => p.connectionId === connA2)).toMatchObject({
       key: null,
       cadenceHours: 6,
+      familyMetrics: {},
     });
     expect((await configOf(connA2))?.picks).toEqual([
       expect.objectContaining({ key: "customEvent:form_id|pagePath", cadenceHours: 6 }),

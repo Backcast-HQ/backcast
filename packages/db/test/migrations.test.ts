@@ -1691,6 +1691,50 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0090 keeps a pick's family metrics as an object, empty by default, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0090");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000901";
+    const conn = "00000000-0000-4000-8000-000000000902";
+    const brand = "00000000-0000-4000-8000-000000000903";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0090')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'ga4', '1', 'c')`,
+      [ws, conn, brand],
+    );
+    const pick = (key: string, extra = "", values: unknown[] = []) =>
+      c.query(
+        `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key${extra ? ", family_metrics" : ""})
+         values ($1, $2, $3, '[{"id":"x"}]', 'ga4.x'${extra})`,
+        [ws, conn, key, ...values],
+      );
+    await pick("before");
+    expect(await migrateUp(c)).toContain("0090_pick_family_metrics");
+    const { rows } = await c.query(
+      "select family_metrics from connection_field_picks where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ family_metrics: {} }]);
+    await pick("mapped", ", $4", [JSON.stringify({ event_count: "eventCount" })]);
+    await expect(pick("listed", ", $4", [JSON.stringify(["eventCount"])])).rejects.toThrow(/check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'connection_field_picks' and column_name = 'family_metrics'",
+    );
+    expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0087 adds picked fields and their long tables behind RLS, gone with their connection, and its down drops them", async () => {
     const tables = ["public.connection_field_picks", "wh.picked_daily", "wh.picked_record_fields"];
     const before = loadMigrations()

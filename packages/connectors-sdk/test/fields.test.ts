@@ -7,6 +7,7 @@ import {
   defineStream,
   dimsKey,
   entryProblem,
+  familyMetricKeys,
   fieldKeyName,
   landPickedRows,
   looksLikeEmail,
@@ -335,6 +336,40 @@ describe("defineConnector with fields", () => {
       });
     expect(() => defineConnector(bad({ cutOf: "nope" }))).toThrow(/isn't a stream/);
     expect(() => defineConnector(bad({ rankBy: "sessions" }))).toThrow(/ranks by/);
+  });
+
+  it("maps a family's standard metrics by the catalog key each lands as, refusing bad keys", () => {
+    const keyed: FieldFamily = {
+      ...family,
+      standardMetrics: [
+        { id: "eventCount", type: "count", aggregation: "sum", key: "event_count" },
+        // Landed for the pick's own use only: no key, so never read for the catalog's.
+        { id: "eventValue", type: "amount", aggregation: "sum" },
+      ],
+    };
+    expect(familyMetricKeys(keyed)).toEqual({ event_count: "eventCount" });
+    expect(familyMetricKeys(family)).toEqual({});
+    const withMetrics = (standardMetrics: FieldFamily["standardMetrics"]) =>
+      connector({
+        fields: {
+          ...(connector().fields as NonNullable<ConnectorDefinition["fields"]>),
+          families: [{ ...family, standardMetrics }],
+        },
+      });
+    expect(() => defineConnector(withMetrics(keyed.standardMetrics))).not.toThrow();
+    expect(() =>
+      defineConnector(
+        withMetrics([
+          { id: "eventCount", type: "count", aggregation: "sum", key: "events" },
+          { id: "eventValue", type: "amount", aggregation: "sum", key: "events" },
+        ]),
+      ),
+    ).toThrow(/two metrics as one key/);
+    expect(() =>
+      defineConnector(
+        withMetrics([{ id: "eventCount", type: "count", aggregation: "sum", key: "Event count" }]),
+      ),
+    ).toThrow(/isn't a catalog key/);
   });
 
   it("keeps the picked stream's name and the picks key to the SDK", () => {
