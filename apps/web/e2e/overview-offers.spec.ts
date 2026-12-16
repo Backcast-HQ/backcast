@@ -10,7 +10,7 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 const OVERVIEW = `/w/demo/b/${DEMO_BRAND_ID}`;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const prefix = (info: TestInfo) => `e2eoffers_${project(info)}_`;
-const label = (info: TestInfo) => `E2E ${project(info)} total ad spend`;
+const label = (info: TestInfo) => `E2E offers ${project(info)} total ad spend`;
 
 const removeOwn = (info: TestInfo) =>
   inDemo(async (c) => {

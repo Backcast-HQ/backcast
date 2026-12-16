@@ -3,7 +3,8 @@
 // query it makes is compiled here for the brand in the URL and run through the semantic layer in
 // the caller's transaction, under RLS: a draft can't name another brand, and a brand outside the
 // workspace isn't found.
-import { getBrand, listBrandFields, type BrandSummary, type ScopedTx } from "@backcast/db";
+import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
+import { brandDimensionNames } from "./lookups-data.ts";
 import { readControlValues, readDefinition } from "@backcast/reporting";
 import { todayIn } from "./overview.ts";
 import { runReportTab, type TabRun } from "./report-run.ts";
@@ -35,6 +36,5 @@ export async function previewTab(
     now: opts.now,
     reader: "shared",
   });
-  const fields = await listBrandFields(tx, brand.id);
-  return { ok: true, brand, run, dimensions: new Map(fields.map((f) => [f.key, f.label])) };
+  return { ok: true, brand, run, dimensions: await brandDimensionNames(tx, brand.id) };
 }

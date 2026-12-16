@@ -1,5 +1,4 @@
-// What the starters read for a brand (ADR 0042): with sourced metrics on, each catalog metric a
-// starter names becomes its one source, a key per source where the brand has several, or the
+// What the starters read for a brand (ADR 0042): each catalog metric a starter names becomes its one source, a key per source where the brand has several, or the
 // team's blend where it accepted the ready-made one that stands for it. Never a total Backcast made.
 import { BLEND_KEY_PREFIX, isBlendKey } from "@backcast/core";
 import { listBlends, listBrandConnections, listBrandFields, type ScopedTx } from "@backcast/db";

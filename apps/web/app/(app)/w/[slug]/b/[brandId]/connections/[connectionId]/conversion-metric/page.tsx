@@ -31,10 +31,8 @@ export default async function ConversionMetricPage({
   const ctx = await requireWorkspace(slug);
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;
-    const [brand, connection] = await Promise.all([
-      getBrand(tx, brandId),
-      getConnectionSettings(tx, brandId, connectionId),
-    ]);
+    const brand = await getBrand(tx, brandId);
+    const connection = await getConnectionSettings(tx, brandId, connectionId);
     return brand && connection?.provider === "klaviyo" ? { brand, connection } : null;
   });
   if (!found) notFound();

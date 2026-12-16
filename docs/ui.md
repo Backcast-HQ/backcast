@@ -365,8 +365,66 @@ brand's own field can be removed, and one that overrides a workspace field is re
 action checks the role and the brand in the transaction that changes the field, and a
 `FieldRuleError` comes back as the card's or dialog's error after the rollback.
 
-The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
+The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.
+
+**Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES` (on unless set to `off`): the
+condition and output pickers list every column dimension the brand's sources carry, labeled with
+those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
+it is**. The preview lists each dimension the field reads over the same 30 days, a table per
+dimension and source, each by its own ranking input
+(`rankedValues` in `@backcast/semantic`, through `lib/field-previews.ts`), never added across
+sources. The page loads the dimensions its fields already read; one a rule has just picked comes
+from the `previewDimension` action, a read an operate-as session may run.
+`e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
+
+**Lookups** (`#lookups`, ADR 0043) follow the field cards unless `BACKCAST_LOOKUP_TABLES` is `off`.
+`loadLookups` (`lib/lookups-data.ts`) reads the brand's own lookups, archived ones too, with their
+entries, change logs (in words by `changeLines` in `lib/lookups.ts`), who made and changed each,
+and the fields that read each; `lookupSources` lists the brand's sources in reports with the
+dimensions their bindings carry, and an ad platform's campaign name. **New lookup** is a modal
+`<dialog>` (`lookup-new.tsx`): source, dimension, name, key, and the fallback (`FallbackPicker`).
+Each `LookupCard` edits a draft (name, fallback, entries) saved whole by **Save lookup**: a filter
+box, the entries table (100 rows shown, **Show more**), inside a scrolling region, rows with
+problems marked by `entryProblems`, and **Paste or import a list** (`previewImport`: tab or CSV,
+header skipped, merge or replace, a preview before it touches the draft; 2 MB at most).
+**Download CSV** (`entriesCsv`) guards a cell a spreadsheet would run. The actions
+(`lookup-actions.ts`) check the flag, the role and the brand in the transaction; an operate-as
+session may make and edit, not delete. The card's change log has **Undo** on each change `stateBefore` (`lib/lookups.ts`) can reverse
+(an edit or import, with it and every later change listed in full); `undoLookupChange` saves the
+lookup as it was before it. **Copy to another source** reuses the New lookup dialog (`copyOf`),
+offering the other sources and keeping the dimension where they have it (`copyLookup`). **Save as
+template** (`shareLookup`) copies it to the workspace (null `brand_id`); a brand's inherited
+workspace lookup shows read-only with **Change for this brand** (`overrideLookupTemplate`), and
+an override has **Reset to the workspace's** (`resetLookupToTemplate`, `resetLookup` in
+`@backcast/db`) in place of Delete. The field editor's context gets each lookup compiled
+(`compileLookup`), labeled "(lookup · source)", so a rule reads it and the preview evaluates it
+as queries do.
+
+**Values without a name** (`lookup-unnamed.tsx`) is a `<details>` that, when opened, runs the
+`unnamedLookupValues` action (a read, so an operate-as session may run it): `unnamedValues` in
+`@backcast/semantic` over the last 90 complete days, a table of value, measure and days seen, the
+share unnamed above it, and a name box per value (beside it from `sm`, under it on a phone) that
+adds the value to the draft. **Download unnamed** (`unnamedCsv`) leaves the names blank.
+`e2e/lookups.spec.ts` makes one per project and theme:
+`docs/screenshots/lookups-{new,card,unnamed,log,template}-*`.
+
+In reports, the builder's breakdown and filter pickers list lookups after the fields
+(`pickerLookups` in `lib/lookups-data.ts`: not archived, a workspace one only where the brand has
+its source), labeled "Funnel step · Google Analytics 4, from Event". The report page, its CSV, a
+preview and a share page name dimensions by `brandDimensionNames`, fields and lookups together.
+`e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
+`docs/screenshots/lookups-report-*`.
+
+A source's picked fields (ADR 0044) join the same pickers when `BACKCAST_SOURCE_FIELDS` is on: a
+picked metric under its source with the source's own (`reportMetricOptions`, from
+`brandPickedMetrics` in `@backcast/semantic`), "Quote value · Google Analytics 4", and a picked
+dimension after the fields (`pickerPickedDimensions`), "Form ID · Google Analytics 4";
+`brandDimensionNames` names a picked dimension by its platform's label, and a module's answer
+names a picked metric from `meta.picked_fields`. A module whose answer warns `overlapping_values`
+has no totals (`withoutOverlapTotals` in `lib/report-run.ts`), on the page and in its CSV, and
+`picked_dimension_missing_connection` is a notice naming the account. `e2e/source-field-reports.spec.ts`
+reads the demo's quote value and event count by form: `docs/screenshots/source-fields-report-*`.
 
 **Blends** (`#blends`, ADR 0042) follow the field cards. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each
@@ -409,8 +467,35 @@ decline offers, as with fields; saving a blend as a workspace template and copyi
 refused, as copying fields across brands is.
 
 The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
-project, keyed `e2e_<project>_…` (other specs key theirs `e2eoffers_`, `e2ereport_` and `e2etarget_`, and each clears only its own prefix), and takes them and their templates out after:
+project, keyed `e2e_blends_<project>_…` and labeled "E2E blends <project> …" (other specs key and label theirs with prefixes of their own, such as `e2eoffers_` and "E2E offers", and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
+
+**Custom metrics** (ADR 0044, Decision 9), unless `BACKCAST_CUSTOM_METRICS` is `off`: the Fields page's **Custom metrics** section (`MetricsSection`,
+`components/fields/metrics-section.tsx`), before Blends. Each card (`MetricCard`) shows the value
+over the 30 days through `runQuery`, formatted by its unit, a badge naming its one source, its
+`metric.<key>@<source>` key, its steps in words (`definitionText` in `lib/metric-builder.ts`), who
+made and changed it, its change log, Archive and Restore, and **Delete metric** only while
+`readersOfMetric` finds nothing reading it. **New metric** and **Edit** open `MetricBuilder`
+(`components/fields/metric-builder.tsx`): name and key, direction, **Its value is**, and **How**:
+**Filter a metric** (a metric picker grouped by source, then the team's custom metrics and blends,
+and a fieldset of conditions per source the metric reads, all or any) or **Calculate** (first,
+operator, second, each a metric or a number, then a scale). Every change to its steps asks the
+server (`previewMetric`, `builtMetricKey`) what it would save as, after a short pause: the key, its
+sources and what it adds up, which fills the unit until the team picks one. From a second source
+an `info` `Alert` above the buttons says it will be a blend and the button reads **Save blend**;
+`addMetric` saves it in `blends` as a calculated blend, and a blend's **Edit** opens the same
+builder (`editBlendSteps`). An edit that would change a metric into a blend or back is held, with a
+`warning` saying to make a new one. Steps the builder can't take apart (`draftSteps` null) show in
+words, with only the name, unit and direction editable. `e2e/custom-metrics.spec.ts` builds a
+filtered metric and a two-source blend per project, keyed `e2emetrics_<project>_…`:
+`docs/screenshots/custom-metrics-{builder,card,blend}-*`. In reports, the picker lists them under
+**Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
+each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
+`e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:
+`docs/screenshots/custom-metrics-report-*`. A target on one is offered under the same group,
+named "… from Google Ads" (`customMetricInfo` in `lib/target-progress.ts`), and paced only when
+its steps add up over days (`isCumulative`); `e2e/custom-metric-targets.spec.ts` reads one on an
+engagement: `docs/screenshots/custom-metrics-target-*`.
 
 **Reports with sources and blends** (ADR 0042, step 6), behind the same flag. A report module takes
 sourced keys (`spend@meta-ads`) and blend keys (`blend.<key>`), all of them or none, as one query
@@ -508,6 +593,19 @@ module and the monthly report's Targets card (`RunningTargetsList`) read the sam
 `e2etarget_<project>_…`, a prefix no other spec clears) and takes them
 out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
 ready-made blend stands for, so another spec accepting an offer never moves it.
+
+**Targets on efforts** (ADR 0042, items 60 to 64). In the form, **Counts** comes before
+**Metric**: picking **Only this engagement's efforts** swaps the list for `effortMetricChoices`
+(`lib/target-progress.ts`; the select is remounted so a pick only the other list had isn't kept)
+and puts `EFFORT_METRICS_NOTE` (`lib/effort-note.ts`) under it as the select's description: only
+what the campaigns, sends and flows report, never a store-wide number. The list is each such
+metric per source, then **Across the efforts' platforms, with each one's part**
+(`EFFORTS_GROUP`): the bare keys, which for efforts mean their own blend. `effortKeyAllowed` (`lib/targets.ts`) checks it again on the server.
+A target on efforts across several platforms carries the **Blend** badge (`isBlendTarget` with its
+progress) and "Parts: …", one per platform; one on a store-wide metric says why in words.
+`e2e/effort-targets.spec.ts` puts in an engagement per project and moves two demo efforts (a
+Google Ads and a Meta Ads campaign's, a different pair per project) into it, then puts them back:
+`docs/screenshots/targets-efforts-*` and `targets-efforts-form-*`.
 
 **The move to sources** (ADR 0042, step 9). A module the
 migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
@@ -645,6 +743,17 @@ credentials or its identity key (a Choozle one is an email). Screens:
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
+Every page of the flow has `ConnectHeader` (`components/connect-header.tsx`): "Step N of 3" after
+the brand's connections link, and **Cancel** back to Connections; the page's `<title>` carries the
+step too (`connectStepTitle` in `lib/connect-steps.ts`), so Next's route announcer reads it on
+arriving. The steps are the platform list, `?provider=` or **Connect Google**, then the account
+picker (or the sheet and file wizard). Where signing in is offered, `CredentialsForm` (`collapsed`)
+puts the paste form and its help in a `details` "Paste credentials instead", closed until opened
+or until a try fails; with no way to sign in it's shown open, with no disclosure. Platform rows show
+`PlatformTile` (`lib/platform-tiles.ts`): its initials, except where they'd clash, as "Ads",
+"GA4", "GSC", "Sh" (Sheets), "Shop" and "G" (several Google products); four characters drop a size
+to fit. The account lists grow with the page on a phone and only scroll inside a box of their own
+from `sm` up. Screens: `docs/screenshots/connect-platforms-*`, `oauth-google-*`, `connect-pick-*`.
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
 from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,
@@ -912,7 +1021,7 @@ from the address. Screens: `docs/screenshots/assistant-*`.
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
   screen readers), with a line under the answer saying how many; out-of-date data says so too.
-  With metrics by source on (ADR 0042), a flag can carry a reason (`ChatFlag.reason`): a number
+  By source (ADR 0042), a flag can carry a reason (`ChatFlag.reason`): a number
   that combines sources reads " (combines sources)", and a team's blend not stated as one " (a
   blend, not named as one)" (`flagWords`), and the line says how many of each (`checkSummary`).
   `e2e/assistant-sources.spec.ts` puts in a blend per project (keyed `e2eassist_<project>_…`) for
@@ -1006,6 +1115,12 @@ shot) and width. To refresh it, empty the folder, make a fresh e2e database (bel
 repo root run `SCREENSHOT_DIR=$PWD/docs/screenshots pnpm --filter @backcast/web e2e`: some screens,
 such as the empty workspace list, only appear on a fresh database.
 
+Spec files run in parallel workers on one database, phone and desktop side by side. So everything a
+spec makes is named for that spec and the project: a label such as "E2E offers desktop total ad
+spend", a key prefix such as `e2eoffers_desktop_`, and fixed ids no other spec uses. Each spec
+clears only its own prefix. Two specs sharing a label make a page's names ambiguous; sharing a
+prefix or an id lets one spec delete another's data mid-test.
+
 The app under test needs a database of its own, migrated and with the demo loaded: the setup step
 signs up a test account as the first user (or signs it in on later runs), and the specs expect
 sign-up to be closed after that. To make one:
@@ -1055,7 +1170,7 @@ checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in four shards (`--shard=1/4` and
 so on, each running the setup step first), and one part for the create and update specs and the
 email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
 setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only

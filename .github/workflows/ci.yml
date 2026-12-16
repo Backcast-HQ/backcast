@@ -52,7 +52,7 @@ jobs:
       - run: pnpm api-sunset
 
   # The browser checks run in parallel parts, each with its own app and database: phone and desktop
-  # split in three shards, and one part for the create and update specs (which change the whole
+  # split in four shards, and one part for the create and update specs (which change the whole
   # install, so they run apart) and the email verification pass. "Browser checks (Playwright)"
   # below passes only when every part did.
   e2e-part:
@@ -63,15 +63,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 1/3
+          - name: 1/4
             id: shard-1
-            args: --project=phone --project=desktop --shard=1/3
-          - name: 2/3
+            args: --project=phone --project=desktop --shard=1/4
+          - name: 2/4
             id: shard-2
-            args: --project=phone --project=desktop --shard=2/3
-          - name: 3/3
+            args: --project=phone --project=desktop --shard=2/4
+          - name: 3/4
             id: shard-3
-            args: --project=phone --project=desktop --shard=3/3
+            args: --project=phone --project=desktop --shard=3/4
+          - name: 4/4
+            id: shard-4
+            args: --project=phone --project=desktop --shard=4/4
           - name: create, updates and email verification
             id: last
             args: --project=create-phone --project=create-desktop --project=updates-phone --project=updates-desktop

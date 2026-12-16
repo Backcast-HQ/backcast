@@ -248,6 +248,31 @@ export async function search(
   return rows;
 }
 
+/**
+ * Every GoogleAdsField a field query matches (ADR 0044): the API's own catalog of resources,
+ * attributes, segments and metrics, with what each is selectable with. It names no customer.
+ */
+export async function searchFields(ctx: CallContext, query: string): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = searchPage.parse(
+      await send(
+        ctx,
+        new Request(`${API_BASE}/googleAdsFields:search`, {
+          method: "POST",
+          headers: adsHeaders(ctx),
+          body: JSON.stringify(pageToken ? { query, pageToken } : { query }),
+          signal: ctx.signal,
+        }),
+      ),
+    );
+    rows.push(...(page.results ?? []));
+    pageToken = page.nextPageToken || undefined;
+  } while (pageToken);
+  return rows;
+}
+
 /** The customer ids the login was granted directly, managers among them. */
 export async function accessibleCustomers(ctx: CallContext): Promise<string[]> {
   const body = z.object({ resourceNames: z.array(z.string()).optional() }).parse(

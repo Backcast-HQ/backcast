@@ -12,7 +12,7 @@ const REPORTS = {
 } as const;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const blendKey = (info: TestInfo) => `e2ereport_${project(info)}_ad_spend`;
-const label = (info: TestInfo) => `E2E ${project(info)} ad spend`;
+const label = (info: TestInfo) => `E2E report-sources ${project(info)} ad spend`;
 const reportPath = (info: TestInfo) =>
   `/w/demo/b/${DEMO_BRAND_ID}/reports/${REPORTS[project(info)]}`;
 

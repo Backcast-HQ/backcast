@@ -1,19 +1,47 @@
-import { Badge, Icon } from "@backcast/ui";
+import { Badge, cn, Icon } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { initials } from "../lib/initials.ts";
+import { platformTile } from "../lib/platform-tiles.ts";
 
-/** A neutral initials tile (kit: Sources). */
-export function InitialsTile({ name, size = 32 }: { name: string; size?: number }) {
+/** A neutral initials tile (kit: Sources), or one with a short label of its own. */
+export function InitialsTile({
+  name,
+  label,
+  size = 32,
+}: {
+  name: string;
+  /** Up to four characters in place of the name's initials, such as a platform's "GA4". */
+  label?: string | undefined;
+  size?: number | undefined;
+}) {
+  const text = label ?? initials(name);
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-md bg-sunken font-mono text-xs font-semibold text-text-2"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-md bg-sunken font-mono font-semibold text-text-2",
+        // Four characters fit the smallest tile a size down.
+        Array.from(text).length > 3 ? "text-[10px]" : "text-xs",
+      )}
     >
-      {initials(name)}
+      {text}
     </span>
   );
+}
+
+/** A platform's tile: its short label (lib/platform-tiles.ts), which no other platform shares. */
+export function PlatformTile({
+  provider,
+  name,
+  size,
+}: {
+  provider: string;
+  name: string;
+  size?: number;
+}) {
+  return <InitialsTile name={name} label={platformTile(provider, name)} size={size} />;
 }
 
 /** A card of rows, one per item, each a tile, a name and a line of detail. */

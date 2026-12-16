@@ -1612,6 +1612,500 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0089 lets a target name a custom metric or a picked field, and its down drops those targets", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0089");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000891";
+    const brand = "00000000-0000-4000-8000-000000000892";
+    const engagement = "00000000-0000-4000-8000-000000000893";
+    const sheet = "00000000-0000-4000-8000-0000000008fe";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0089')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into engagements (workspace_id, id, brand_id, name) values ($1, $2, $3, 'e')",
+      [ws, engagement, brand],
+    );
+    let n = 0;
+    const target = (key: string) =>
+      c.query(
+        `insert into targets (workspace_id, id, brand_id, engagement_id, metric_key, rule, period, reads)
+         values ($1, $2, $3, $4, $5, 'reach', 'month', 'brand')`,
+        [
+          ws,
+          `00000000-0000-4000-8000-0000000009${String(n++).padStart(2, "0")}`,
+          brand,
+          engagement,
+          key,
+        ],
+      );
+    await target("spend@meta-ads");
+    await expect(target("metric.purchases@ga4")).rejects.toThrow(/targets_metric_key_check/);
+
+    expect(await migrateUp(c)).toContain("0089_target_metric_keys");
+    for (const key of [
+      "metric.purchases@ga4",
+      `metric.calls_doubled@${sheet}`,
+      "field.all_conversions_value@google-ads",
+      "field.custom_event.quote_value@ga4",
+      // 0083's keys still hold.
+      "spend",
+      `custom.calls@${sheet}`,
+      "blend.total_ad_spend",
+    ]) {
+      await target(key);
+    }
+    for (const key of [
+      "metric.purchases",
+      "metric.Purchases@ga4",
+      "metric.purchases@GA4",
+      "field.quote@",
+      "field.Quote@ga4",
+      `field.quote@${sheet}`,
+      "metrics.purchases@ga4",
+    ]) {
+      await expect(target(key), key).rejects.toThrow(/targets_metric_key_check/);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows } = await c.query(
+      "select metric_key from targets where workspace_id = $1 order by metric_key",
+      [ws],
+    );
+    expect(rows.map((r) => r.metric_key)).toEqual([
+      "blend.total_ad_spend",
+      `custom.calls@${sheet}`,
+      "spend",
+      "spend@meta-ads",
+    ]);
+    await expect(target("metric.purchases@ga4")).rejects.toThrow(/targets_metric_key_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
+  it("0088 gives blends a unit, filled in from their parts, required of a calculated one, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0088");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000881";
+    const brand = "00000000-0000-4000-8000-000000000882";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0088')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const sheet = "6f1c2b4e-1d2a-4f3b-9c8d-0a1b2c3d4e5f";
+    const ratio = (numerator: string, denominator: string, multiplier = 1) => ({
+      kind: "ratio",
+      numerator: [numerator],
+      denominator: [denominator],
+      multiplier,
+    });
+    const made: [string, object][] = [
+      ["spend_all", { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] }],
+      ["clicks_all", { kind: "sum", parts: ["clicks@google-ads", "clicks@meta-ads"] }],
+      ["calls_all", { kind: "sum", parts: [`custom.calls@${sheet}`, "ad_leads@meta-ads"] }],
+      ["seconds_all", { kind: "sum", parts: ["engagement_seconds@ga4"] }],
+      ["cpo", ratio("spend@meta-ads", "orders@shopify")],
+      ["mer", ratio("revenue@shopify", "spend@meta-ads")],
+      ["ctr_all", ratio("clicks@meta-ads", "impressions@google-ads", 100)],
+    ];
+    for (const [key, definition] of made) {
+      await c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, definition)
+         values ($1, gen_random_uuid(), $2, $3, 'B', 'up', $4)`,
+        [ws, brand, key, JSON.stringify(definition)],
+      );
+    }
+    expect(await migrateUp(c)).toContain("0088_blend_units");
+    const { rows } = await c.query<{ key: string; unit: string }>(
+      "select key, unit from blends where workspace_id = $1 order by key",
+      [ws],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.key, r.unit]))).toEqual({
+      spend_all: "currency",
+      clicks_all: "count",
+      calls_all: "count",
+      seconds_all: "seconds",
+      cpo: "currency",
+      mer: "ratio",
+      ctr_all: "percent",
+    });
+    // A calculated blend says what it's in; a unit keeps the catalog's grammar.
+    const calculated = JSON.stringify({
+      kind: "calculated",
+      definition: {
+        kind: "calculated",
+        op: "divide",
+        left: { kind: "metric", key: "spend@google-ads" },
+        right: { kind: "metric", key: "clicks@meta-ads" },
+      },
+    });
+    const insert = (key: string, unit: string | null) =>
+      c.query(
+        `insert into blends (workspace_id, id, brand_id, key, label, direction, unit, definition)
+         values ($1, gen_random_uuid(), $2, $3, 'B', 'up', $4, $5)`,
+        [ws, brand, key, unit, calculated],
+      );
+    await expect(insert("no_unit", null)).rejects.toThrow(/blends_calculated_unit/);
+    await expect(insert("bad_unit", "money")).rejects.toThrow();
+    await insert("cpc_all", "currency");
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'blends' and column_name = 'unit'",
+    );
+    expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0090 keeps a pick's family metrics as an object, empty by default, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0090");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000901";
+    const conn = "00000000-0000-4000-8000-000000000902";
+    const brand = "00000000-0000-4000-8000-000000000903";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0090')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'ga4', '1', 'c')`,
+      [ws, conn, brand],
+    );
+    const pick = (key: string, extra = "", values: unknown[] = []) =>
+      c.query(
+        `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key${extra ? ", family_metrics" : ""})
+         values ($1, $2, $3, '[{"id":"x"}]', 'ga4.x'${extra})`,
+        [ws, conn, key, ...values],
+      );
+    await pick("before");
+    expect(await migrateUp(c)).toContain("0090_pick_family_metrics");
+    const { rows } = await c.query(
+      "select family_metrics from connection_field_picks where workspace_id = $1",
+      [ws],
+    );
+    expect(rows).toEqual([{ family_metrics: {} }]);
+    await pick("mapped", ", $4", [JSON.stringify({ event_count: "eventCount" })]);
+    await expect(pick("listed", ", $4", [JSON.stringify(["eventCount"])])).rejects.toThrow(/check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    const { rows: columns } = await c.query(
+      "select 1 from information_schema.columns where table_name = 'connection_field_picks' and column_name = 'family_metrics'",
+    );
+    expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0087 adds picked fields and their long tables behind RLS, gone with their connection, and its down drops them", async () => {
+    const tables = ["public.connection_field_picks", "wh.picked_daily", "wh.picked_record_fields"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0087");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0087_source_fields");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000871";
+    const brand = "00000000-0000-4000-8000-000000000872";
+    const connection = "00000000-0000-4000-8000-000000000873";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0087')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'ga4', 'p-0087', 'p')`,
+      [ws, connection, brand],
+    );
+    await c.query(
+      `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key)
+       values ($1, $2, 'customEvent:form_id', $3, 'ga4.custom_event.form_id')`,
+      [
+        ws,
+        connection,
+        JSON.stringify([{ id: "customEvent:form_id", kind: "dimension", family: "event" }]),
+      ],
+    );
+    const { rows: made } = await c.query(
+      "select status, overlap_metrics, cadence_hours from connection_field_picks",
+    );
+    expect(made).toEqual([{ status: "backfilling", overlap_metrics: [], cadence_hours: null }]);
+    // A picked metric's key names its one source.
+    await c.query(
+      `insert into connection_field_picks (workspace_id, connection_id, pick_key, fields, key)
+       values ($1, $2, 'quote', '[{}]', 'field.custom_event.quote_value@ga4')`,
+      [ws, connection],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.picked_daily'::regclass, '2026-12-01', '2026-12-31')",
+    );
+    await c.query(
+      `insert into wh.picked_daily (workspace_id, connection_id, date, period, pick_key, dims,
+         dims_key, metric, amount, source_tz, run_id)
+       values ($1, $2, '2026-12-01', 'month', 'quote', '{}', repeat('a', 32), 'activeUsers', 3,
+         'UTC', gen_random_uuid())`,
+      [ws, connection],
+    );
+    await c.query(
+      `insert into wh.picked_record_fields (workspace_id, connection_id, stream, record_id, field,
+         text_value, run_id)
+       values ($1, $2, 'orders', 'o1', 'tags', 'wholesale', gen_random_uuid())`,
+      [ws, connection],
+    );
+    const { rows: policies } = await c.query(
+      `select schemaname || '.' || tablename as t, policyname as policy from pg_policies
+        where tablename in ('connection_field_picks', 'picked_daily', 'picked_record_fields')
+        order by 1, 2`,
+    );
+    expect(policies).toEqual(
+      tables.flatMap((t) => [
+        { t, policy: "system_all" },
+        { t, policy: "workspace_isolation" },
+      ]),
+    );
+    // Gone with their connection.
+    await c.query("delete from connections where id = $1", [connection]);
+    for (const t of tables) {
+      expect((await c.query(`select count(*)::int as n from ${t}`)).rows).toEqual([{ n: 0 }]);
+    }
+    await c.query("delete from workspaces where id = $1", [ws]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
+  it("0086 adds custom metrics and their change log behind RLS, gone with their brand, and its down drops them", async () => {
+    const tables = ["public.custom_metric_changes", "public.custom_metrics"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0086");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0086_custom_metrics");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000861";
+    const brand = "00000000-0000-4000-8000-000000000862";
+    const user = "00000000-0000-4000-8000-000000000863";
+    const metric = "00000000-0000-4000-8000-000000000864";
+    const definition = JSON.stringify({
+      kind: "calculated",
+      op: "divide",
+      left: { kind: "metric", key: "key_events@ga4" },
+      right: { kind: "metric", key: "sessions@ga4" },
+    });
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0086')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'metric-0086@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    await c.query(
+      `insert into custom_metrics
+         (workspace_id, id, brand_id, key, source, label, unit, direction, definition, created_by)
+       values ($1, $2, $3, 'conversion_rate', 'ga4', 'Conversion rate', 'percent', 'up', $4, $5)`,
+      [ws, metric, brand, definition, user],
+    );
+    // One per key per brand, whatever the source; the key, source, label, unit and direction keep
+    // their grammar, and a definition is an object.
+    for (const [key, source, label, unit, direction, def] of [
+      ["conversion_rate", "meta-ads", "C", "percent", "up", definition],
+      ["Rate", "ga4", "C", "percent", "up", definition],
+      ["other", "GA4", "C", "percent", "up", definition],
+      ["other", "ga4-", "C", "percent", "up", definition],
+      ["other", "ga4", " C", "percent", "up", definition],
+      ["other", "ga4", "C", "money", "up", definition],
+      ["other", "ga4", "C", "percent", "sideways", definition],
+      ["other", "ga4", "C", "percent", "up", "[]"],
+    ]) {
+      await expect(
+        c.query(
+          `insert into custom_metrics
+             (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+           values ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7, $8)`,
+          [ws, brand, key, source, label, unit, direction, def],
+        ),
+      ).rejects.toThrow();
+    }
+    // A sheet's source is its connection's id; a template has no brand, one per key.
+    await c.query(
+      `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+       values ($1, gen_random_uuid(), $2, 'calls_doubled', $3, 'Calls', 'count', 'up', $4)`,
+      [ws, brand, "6f1c2b4e-1d2a-4f3b-9c8d-0a1b2c3d4e5f", definition],
+    );
+    const template = `insert into custom_metrics (workspace_id, id, brand_id, key, source, label, unit, direction, definition)
+       values ($1, gen_random_uuid(), null, 'conversion_rate', 'ga4', 'C', 'percent', 'up', $2)`;
+    await c.query(template, [ws, definition]);
+    await expect(c.query(template, [ws, definition])).rejects.toThrow();
+    // A change's detail names its own action.
+    await c.query(
+      `insert into custom_metric_changes (workspace_id, id, custom_metric_id, action, detail, changed_by)
+       values ($1, gen_random_uuid(), $2, 'archived', '{"action":"archived"}', $3)`,
+      [ws, metric, user],
+    );
+    await expect(
+      c.query(
+        `insert into custom_metric_changes (workspace_id, id, custom_metric_id, action, detail)
+         values ($1, gen_random_uuid(), $2, 'restored', '{"action":"archived"}')`,
+        [ws, metric],
+      ),
+    ).rejects.toThrow();
+    // A member leaving keeps what they made, unattributed.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: by } = await c.query(
+      `select m.created_by, ch.changed_by from custom_metrics m, custom_metric_changes ch
+        where m.id = $1 and ch.custom_metric_id = m.id`,
+      [metric],
+    );
+    expect(by).toEqual([{ created_by: null, changed_by: null }]);
+    // Everything of the brand goes with it; the template stays with its workspace.
+    await c.query("delete from brands where id = $1", [brand]);
+    expect((await c.query("select key from custom_metrics")).rows).toEqual([
+      { key: "conversion_rate" },
+    ]);
+    expect((await c.query("select 1 from custom_metric_changes")).rows).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    for (const t of tables) expect((await c.query(`select 1 from ${t}`)).rows, t).toEqual([]);
+    await c.query("delete from users where id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
+  it("0085 adds lookup tables, their entries and change log behind RLS, gone with their brand, and its down drops them", async () => {
+    const tables = ["public.lookup_changes", "public.lookup_entries", "public.lookup_tables"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0085");
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    expect(await migrateUp(c)).toContain("0085_lookup_tables");
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+
+    const ws = "00000000-0000-4000-8000-000000000851";
+    const brand = "00000000-0000-4000-8000-000000000852";
+    const user = "00000000-0000-4000-8000-000000000853";
+    const lookup = "00000000-0000-4000-8000-000000000854";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0085')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'lookup-0085@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'admin')",
+      [ws, user],
+    );
+    await c.query(
+      `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension, created_by)
+       values ($1, $2, $3, 'form_name', 'Form name', 'ga4', 'web.event_name', $4)`,
+      [ws, lookup, brand, user],
+    );
+    const { rows: made } = await c.query("select fallback from lookup_tables where id = $1", [
+      lookup,
+    ]);
+    expect(made).toEqual([{ fallback: { kind: "raw" } }]);
+    // One per key per brand; the key, label, source, dimension and fallback keep their grammar.
+    for (const [key, label, source, dimension, fallback] of [
+      ["form_name", "F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["Form", "F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["other", " F", "ga4", "web.page", '{"kind":"raw"}'],
+      ["other", "F", "GA4!", "web.page", '{"kind":"raw"}'],
+      ["other", "F", "ga4", "platform", '{"kind":"raw"}'],
+      ["other", "F", "ga4", "web.page", '{"kind":"blank"}'],
+    ]) {
+      await expect(
+        c.query(
+          `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension, fallback)
+           values ($1, gen_random_uuid(), $2, $3, $4, $5, $6, $7)`,
+          [ws, brand, key, label, source, dimension, fallback],
+        ),
+      ).rejects.toThrow();
+    }
+    // A generic connector's source is its connection.
+    await c.query(
+      `insert into lookup_tables (workspace_id, id, brand_id, key, label, source, dimension)
+       values ($1, gen_random_uuid(), $2, 'sheet_names', 'S', $3, 'campaign_name')`,
+      [ws, brand, `connection:${brand}`],
+    );
+    // Entries: each match key once, trimmed and never blank.
+    await c.query(
+      `insert into lookup_entries (workspace_id, lookup_table_id, key, match_key, value)
+       values ($1, $2, 'Frm_1', 'frm_1', 'Contact')`,
+      [ws, lookup],
+    );
+    for (const [key, matchKey, value] of [
+      ["FRM_1", "frm_1", "Again"],
+      [" frm_2", "frm_2", "x"],
+      ["frm_3", "frm_3", " x"],
+      ["frm_4", "frm_4", ""],
+    ]) {
+      await expect(
+        c.query(
+          `insert into lookup_entries (workspace_id, lookup_table_id, key, match_key, value)
+           values ($1, $2, $3, $4, $5)`,
+          [ws, lookup, key, matchKey, value],
+        ),
+      ).rejects.toThrow();
+    }
+    // A change's detail names its own action.
+    await c.query(
+      `insert into lookup_changes (workspace_id, id, lookup_table_id, action, detail, changed_by)
+       values ($1, gen_random_uuid(), $2, 'archived', '{"action":"archived"}', $3)`,
+      [ws, lookup, user],
+    );
+    await expect(
+      c.query(
+        `insert into lookup_changes (workspace_id, id, lookup_table_id, action, detail)
+         values ($1, gen_random_uuid(), $2, 'restored', '{"action":"archived"}')`,
+        [ws, lookup],
+      ),
+    ).rejects.toThrow();
+    // A member leaving keeps what they made, unattributed.
+    await c.query("delete from memberships where workspace_id = $1", [ws]);
+    const { rows: by } = await c.query(
+      `select t.created_by, ch.changed_by from lookup_tables t, lookup_changes ch
+        where t.id = $1 and ch.lookup_table_id = t.id`,
+      [lookup],
+    );
+    expect(by).toEqual([{ created_by: null, changed_by: null }]);
+    // Everything goes with the brand.
+    await c.query("delete from brands where id = $1", [brand]);
+    for (const t of tables) expect((await c.query(`select 1 from ${t}`)).rows, t).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    await migrateUp(c);
+  });
+
   it("0084 records what the move to sources changes as Backcast's, and its down drops it", async () => {
     const tables = ["public.source_migrations", "public.target_changes"];
     const before = loadMigrations()

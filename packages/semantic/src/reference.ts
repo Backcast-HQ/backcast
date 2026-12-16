@@ -4,7 +4,7 @@
  * committed pages differ. Everything here is read from the catalog, the bindings and the warehouse
  * mappings; only the area names and the fixed wording for each catalog flag live here.
  */
-import { BUILT_IN_DIMENSIONS } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, isIdDimension } from "@backcast/core";
 import { adReach } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { getTableName } from "drizzle-orm";
@@ -96,7 +96,7 @@ function partTables(part: string): string[] {
 }
 
 /** Each dimension a part splits by, as the query decides it: every binding, or its re-cut. */
-function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
+export function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   if (isPeriodInput(baseInput(part))) {
     const all = uniq(READ_AT_PERIOD.map((m) => m.provider));
@@ -134,6 +134,8 @@ function splitsOf(parts: readonly string[], attributed: boolean, all: readonly s
   return [...(dims[0] ?? new Map<string, string[]>())].flatMap(([key, first]) => {
     const covered = dims.reduce((ps, d) => ps.filter((p) => d.get(key)?.includes(p)), first);
     if (covered.length === 0) return [];
+    // The id dimensions (ADR 0043) are listed once lookup tables are on for every install.
+    if (isIdDimension(key)) return [];
     // Only LinkedIn has campaign groups (bindings.ts campaignGroupOf): without it, all "(not set)".
     if (key === "ad.campaign_group" && !covered.includes("linkedin-ads")) return [];
     return [{ key, only: all.every((p) => covered.includes(p)) ? null : covered }];

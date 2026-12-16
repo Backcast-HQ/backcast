@@ -558,7 +558,8 @@ Step 7 (targets) settled these:
     engagement's efforts, stay unmeasured (`efforts`), as before: the semantic layer doesn't read
     effort links yet. So an effort whose links span platforms has no blend to read; it may still be
     given a target on one source or a blend. Reading an effort's links, and settled answer 4's
-    effort blend, wait for that change and for the migration.
+    effort blend, wait for that change and for the migration. _Closed by items 60 to 65: efforts
+    are measured._
 32. **Accepting points the waiting targets.** Accepting a ready-made offer points the brand's
     targets on the metric its template stands for (item 24) at the new blend, while that bare key
     reads more than one of the brand's sources: engagement targets that read the whole brand, on
@@ -689,6 +690,7 @@ Step 9 (the migration job and the switch) settled these:
     target keeps its bare key, which for an effort means "this effort's campaigns, by source". They
     stay unmeasured (`efforts`) as before ADR 0042 (item 31): reading effort links in the semantic
     layer is its own change, not this migration's, so the effort's blend has no parts to show yet.
+    _Closed by items 60 to 65: the bare key is read as the effort's own._
 51. **The notice and the old value.** A module with `offered_blends` shows the Migration
     section's notice under its numbers, for every reader, published versions included: "This was
     Google Ads and Meta Ads spend added together. Backcast doesn't add sources on its own. Accept
@@ -759,3 +761,88 @@ Closing the gaps the switch found (item 57), before it:
     bare key reads is each brand's, so no one rewrite fits them all. A template saved after the move
     names the sources of the brand it was saved from; another brand without those sources reads
     them as no data with `unbound_metric`, as for any sourced key.
+
+Measuring efforts (items 31 and 50's gap), first the semantic layer:
+
+60. **An internal effort scope.** `queryEffortMetrics` reads metrics for one or more efforts: only
+    the rows of their linked campaigns, sends and flows, on their connections in reports. It's
+    internal to the semantic layer, for targets: `QueryRequest`, `/v1`, the OpenAPI spec and MCP's
+    tools have no effort filter, which can come later as an additive change. Underneath it is
+    `MetricQuery.effort`, the links themselves, which cuts each binding to them; an effort's id
+    that isn't the brand's, in this workspace, is `not_found`.
+61. **What an effort can be measured on.** A source of a metric where every binding it reads there
+    is per campaign, send or flow (`effortSources`): spend, impressions, clicks, a platform's own
+    conversions, leads and revenue (so `revenue` and `orders` for an effort are the platforms'
+    claims, never Shopify's), video counts and search share, and Klaviyo's sends and flows. Not
+    a store's sales or customers, a site's sessions or leads, Search Console, organic social,
+    the CRM, custom data, or reach and frequency (stored per campaign, but never added across
+    campaigns or days). Asked for anyway, it answers null with `not_by_dimension` naming the
+    dimension `effort`, not a store-wide number.
+62. **One platform reads that source; several are the effort's blend.** A sourced key reads its
+    source cut to the links, and null (`unbound_metric`) where the effort has no link on it. A
+    bare key on an effort means "this effort's campaigns, by source" (item 50): a part per
+    platform its links are on that the metric can be read from, under `parts` as a blend's are.
+    With one, the value is that part. With several, it's the effort's blend: a sum adds the
+    parts, a rate divides its inputs' sums (ROAS is the platforms' revenue over their spend, never
+    an average of their ROAS), with the blend rules of Decision 4: a missing rate or a part that
+    can't split nulls the blend, and `attribution_overlap` warns where it adds more than one
+    platform's claims. A paired rate (cost per video view) across platforms is refused, as no
+    blend could give it (item 46); on one platform it reads that source. A team's blend asked
+    for an effort reads its parts cut to the links.
+63. **A day reported is 0.** The effort's cut picks the rows a measure counts, not the days a
+    platform reported, so a day the platform reported without the effort's campaigns is 0, as a
+    filtered day is (ADR 0009). Only an effort with no link on a source has no data there.
+
+Then targets:
+
+64. **Targets on efforts are measured.** A target on an effort reads its links; an engagement's
+    target that reads only its efforts reads the links of its active efforts (`listEfforts`, at
+    most 2,000). Both go through the effort scope (item 60), never `runQuery`, so the query API is
+    unchanged. A bare key on efforts is their own (item 62) with the flag on or off, never
+    `source_required`; its progress lists each platform's part, and with more than one it carries
+    the **Blend** badge. A sourced key reads that source cut to the links, a team's blend its parts
+    cut to them. Two reasons are new in the app: `not_by_effort`, for a metric no campaign, send or
+    flow owns, said in words ("Efforts count only what their own campaigns, sends and flows
+    report…"), and `no_links`, for a metric none of the efforts' links is on. `efforts` is no
+    longer given. MCP's `target_pacing` keeps its shape: `not_by_effort` answers `unanswerable` and
+    `no_links` answers `no_source`, the efforts' parts go in `pacing.parts`, and an effort's target
+    is judged over the effort's dates. The enum and description of `efforts` stay as they are, unused,
+    until a public effort filter changes the tool (item 60).
+65. **What a new target on efforts may pick.** In the form, **Counts** comes first, and choosing
+    the efforts swaps the metric list (`effortMetricChoices`) and says why some metrics aren't
+    there. With the flag on: each metric on each of the brand's sources it can be read from for an
+    effort (item 61), then the bare keys, "Across the efforts' platforms, with each one's part",
+    where the brand has more than one such source, never a paired rate. With it off: the catalog's
+    metrics an effort can be read on. No team blends, since a blend is the brand's and reads
+    campaigns the efforts don't own; one already set on efforts is still measured (item 62).
+    `effortKeyAllowed` checks the key on the server. The list is the brand's sources, not only the
+    platforms the efforts are on today: an engagement gains efforts after its targets are set, and
+    a source none of its links is on reads `no_links` until one is.
+
+The switch, brought up to date with main (lookup tables, effort targets, custom metrics, source
+fields and calculated blends, all built while the flag was still there), settled these:
+
+66. **No flag left to read.** `sourcedMetricsEnabled` and `SOURCED_METRICS_SETTING` leave
+    `@backcast/core`; `flags.ts` stays for ADR 0043's and ADR 0044's flags. Every branch that read
+    the flag after items 52 to 57 were written takes its sourced side: the Fields page's Blends
+    section, its custom metrics (now behind `BACKCAST_CUSTOM_METRICS` alone, ADR 0044 B7 and B33),
+    picked metrics (behind `BACKCAST_SOURCE_FIELDS` alone, ADR 0044 items 33 and 64), the builder's
+    options (`reportMetricOptions`, `loadCustomMetrics`), MCP's and the assistant's words
+    (`toolWords(tool)`, `instructions()`), and targets (`targetKeyAllowed`, `effortKeyAllowed`,
+    `effortMetricChoices`). `runQuery` loses its `sourcedMetrics` option. Tests that only covered
+    the flag being off went; the ones that read both ways now read the one.
+67. **A picked field without its source is named first.** `runQuery` checks picked metric keys
+    before refusing bare keys, so `field.quote_value` alone still says to ask for it with its
+    source, as ADR 0044 item 33 settled, rather than `source_required`. A custom metric's key
+    always names its source, so it's never a bare key.
+68. **Efforts keep their bare keys.** A bare key on an effort, or on an engagement that reads only
+    its efforts, is the efforts' own (items 62 and 64) and is read through `queryEffortMetrics`,
+    never `runQuery`, so the refusal never reaches it. The same bare key on the whole engagement
+    reads the brand, so with several sources it's unmeasured (`source_required`, item 54). The
+    effort form's list is item 65's "flag on" list, the only one now. Tested in
+    `apps/web/test/effort-targets.test.ts`.
+69. **The builder's bare group goes.** "Every source added together (until the switch)"
+    (`BARE_GROUP`) is gone from the report builder, the custom metric builder and the target form:
+    nothing a person picks can add sources together. `custom_metric_mixed_sources` and
+    `source_required` leave the warnings table in the docs; `source_required` is an error now
+    (item 53).

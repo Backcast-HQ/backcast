@@ -137,6 +137,9 @@ export default defineConfig({
               // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
               // spec opens a month before it.
               BACKCAST_WH_RETENTION_MONTHS: "25",
+              // Every source's own fields (ADR 0044), behind their own flag: on so the Fields page's
+              // From your sources section (e2e/source-fields.spec.ts) is there to check.
+              BACKCAST_SOURCE_FIELDS: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",

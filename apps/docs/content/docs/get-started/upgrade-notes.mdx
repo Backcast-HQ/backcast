@@ -13,6 +13,30 @@ later version, as soon as you can. Its GitHub release says so at the top too.
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.17.0
+
+**Action needed:** metrics are by source for everyone, and a metric key without a source is
+refused.
+
+- **API and MCP users:** every key in `POST /v1/query` and MCP's `query_metrics` must name its
+  source (`spend@meta-ads`, `revenue@shopify`) or be one of the brand's blends
+  (`blend.total_ad_spend`). A bare key such as `spend` is a `400` with the code `source_required`,
+  and `sources` lists the keys to ask for instead. Change saved calls, scripts and outside
+  dashboards before you upgrade. `list_metrics` with a `brand_id` lists each brand's keys. See
+  [Metrics by source](../how-to/query-the-api.mdx#metrics-by-source).
+- **Self-hosters:** remove `BACKCAST_SOURCED_METRICS` from `docker/.env`. It's ignored, and
+  nothing turns metrics by source off. Keep `DATABASE_SYSTEM_URL` on the web app (Compose sets
+  it): as it starts, it moves each brand's saved reports, targets and Dashboard to sources once,
+  recorded as Backcast's in their history. Back up before you upgrade.
+- **After the upgrade:** a total that added several sources shows each source side by side, with
+  a blend offered on the Fields page and the Overview to add them back up. A target on such a
+  total isn't measured until someone accepts the blend or sets the target on one source. Targets
+  on efforts keep reading their own campaigns across platforms.
+
+## 0.16.0
+
+**No action needed.**
+
 ## 0.15.0
 
 **Security release.** This version fixes security issues; upgrade as soon as you can.

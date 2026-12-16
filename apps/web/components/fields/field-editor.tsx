@@ -15,7 +15,7 @@ import {
   type FieldView,
   type PreviewCampaign,
 } from "../../lib/fields.ts";
-import { FieldPreview } from "./field-preview.tsx";
+import { FieldPreview, type DimensionPreviews } from "./field-preview.tsx";
 import { RuleEditor } from "./rule-editor.tsx";
 
 export interface EditorContext {
@@ -27,6 +27,11 @@ export interface EditorContext {
   /** The preview's days, in words. */
   window: string;
   suggestions: Partial<Record<string, readonly string[]>>;
+  /**
+   * With lookup tables on (ADR 0043): the dimensions a rule can read, by label, and their values
+   * for the preview. Absent, rules read campaigns and other fields only.
+   */
+  dimensions?: DimensionPreviews;
 }
 
 /**
@@ -192,6 +197,7 @@ export function FieldEditor({
                   setFallback(next.fallback);
                 }}
                 customFields={[...others.values()].map((f) => ({ key: f.key, label: f.label }))}
+                dimensions={context.dimensions ? context.dimensions.offered : []}
                 suggestions={context.suggestions}
                 problems={shown}
               />
@@ -208,6 +214,7 @@ export function FieldEditor({
                 currency={context.currency}
                 locale={context.locale}
                 window={context.window}
+                {...(context.dimensions ? { dimensions: context.dimensions } : {})}
               />
             </section>
           </div>

@@ -5,6 +5,7 @@
 import { BLEND_KEY_PREFIX, MAX_QUERY_METRICS, type QueryResponse } from "@backcast/core";
 import {
   listBlendChanges,
+  listCustomMetrics,
   reportsReadingBlend,
   targetsReadingBlend,
   listBlendOffers,
@@ -224,6 +225,11 @@ export async function loadBlends(
   const templates = await listBlends(tx, null);
   const { options, connections } = await partOptions(tx, brandId);
   const labels = new Map(options.map((o) => [o.key, o.label]));
+  // A calculated blend's parts may be custom metrics and blends (ADR 0044), by their own names.
+  for (const m of await listCustomMetrics(tx, brandId, { archived: true })) {
+    labels.set(m.queryKey, `${m.label} · ${sourceName(m.source) ?? m.source}`);
+  }
+  for (const b of blends) labels.set(`${BLEND_KEY_PREFIX}${b.key}`, b.label);
   for (const b of [...blends, ...templates]) {
     for (const key of partKeys(b.definition)) {
       if (!labels.has(key)) labels.set(key, fallbackLabel(key, connections));
@@ -279,7 +285,7 @@ export async function loadBlends(
       label: b.label,
       direction: b.direction,
       definition: b.definition,
-      unit: blendUnit(b.definition, unitOfKey),
+      unit: blendUnit(b.definition, unitOfKey, b.unit),
       value: withValues ? (row?.values[metric] ?? null) : null,
       parts,
       archived: b.archivedAt !== null,

@@ -46,7 +46,7 @@ export function RunningTargetsList({
                 <span className="mr-1 font-medium">
                   {describeTarget(t, currency, locale, names)}
                 </span>
-                {isBlendTarget(t.metricKey) ? <Badge>Blend</Badge> : null}
+                {isBlendTarget(t.metricKey, p) ? <Badge>Blend</Badge> : null}
                 {t.visibility === "internal" ? <Badge>Internal</Badge> : null}
               </span>
               {p ? (

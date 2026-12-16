@@ -10,12 +10,13 @@ import { adReach, connections, customDaily, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { and, asc, eq } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { resolveInput, type Binding, type BrandChoices } from "./bindings.ts";
+import { effortObjectOf, resolveInput, type Binding, type BrandChoices } from "./bindings.ts";
 import {
   baseInput,
   getMetric,
   inputsOf,
   isCustomMetricKey,
+  isPickedMetricKey,
   isRate,
   REVENUE_SCOPES,
   type RevenueScope,
@@ -25,14 +26,17 @@ import { isPeriodInput } from "./period.ts";
 import {
   cellKey,
   filtersOf,
+  MAX_UNNAMED,
   QueryError,
   queryMetrics,
   UUID,
+  type LookupRead,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
   type QueryWarning,
 } from "./query.ts";
+import { inOrder } from "./in-order.ts";
 
 /** Joins a metric to its source: `spend@meta-ads`. */
 export const SOURCE_SEPARATOR = "@";
@@ -158,6 +162,30 @@ export function bareKeyReads(
   return [...new Set(each.flat())].sort();
 }
 
+/**
+ * The sources a catalog metric can be read from for an effort (ADR 0011, 0042): those of its
+ * sources where every binding of every input it reads there is per campaign, send or flow, so the
+ * effort's links pick its rows. Spend, clicks, a platform's own conversions and revenue, and
+ * Klaviyo's sends and flows can; a store's sales, a site's sessions and a platform's reach can't.
+ * A rate needs both parts (and the input it pairs on) cut on the same source. Sorted; empty for
+ * a metric no effort can read, or one not in the catalog.
+ */
+export function effortSources(key: string): string[] {
+  const metric = getMetric(key);
+  if (!metric) return [];
+  const store = storeSources();
+  return (metricSources(key) ?? []).filter((source) => {
+    const scope: RevenueScope = store.has(source) ? "whole_store" : "attributed";
+    return inputsOf(metric).every((input) => {
+      if (isPeriodInput(input)) return false;
+      const resolved = resolveInput(input, scope, "net", EVERY_CHOICE);
+      if ("unbound" in resolved) return false;
+      const read = resolved.bindings.filter((b) => bindingSources(b).includes(source));
+      return read.length > 0 && read.every((b) => effortObjectOf(b) !== null);
+    });
+  });
+}
+
 /** Why a sourced key can't be asked for, or null when it can. */
 export function sourcedKeyProblem(key: string): string | null {
   const parsed = parseSourcedKey(key);
@@ -165,6 +193,10 @@ export function sourcedKeyProblem(key: string): string | null {
   const { metric, source } = parsed;
   if (isCustomMetricKey(metric)) {
     return UUID.test(source) ? null : `${key}: a custom metric's source is its connection's id`;
+  }
+  // A picked field's source is the provider whose connections picked it (ADR 0044).
+  if (isPickedMetricKey(metric)) {
+    return UUID.test(source) ? `${key}: a picked field's source is its provider` : null;
   }
   const sources = metricSources(metric);
   if (sources === undefined) return `unknown metric ${metric}`;
@@ -269,23 +301,21 @@ export async function querySourcedMetrics(
     return perConnection && ids.length > 0 ? ids.map((id) => read([id], id)) : [read(ids)];
   });
 
-  let results = await Promise.all(reads.map((r) => queryMetrics(tx, r.sub)));
+  let results = await inOrder(reads, (r) => queryMetrics(tx, r.sub));
   // The same complete day for every source, or their rows wouldn't line up.
   const through = results.reduce(
     (min, r) => (r.completeThrough < min ? r.completeThrough : min),
     query.to,
   );
   if (through >= query.from) {
-    results = await Promise.all(
-      reads.map((r, i) => {
-        const done = results[i] as MetricResult;
-        if (done.completeThrough <= through) return done;
-        const periods = query.periods
-          ?.filter((p) => p.from <= through)
-          .map((p) => ({ from: p.from, to: p.to < through ? p.to : through }));
-        return queryMetrics(tx, { ...r.sub, to: through, ...(periods ? { periods } : {}) });
-      }),
-    );
+    results = await inOrder(reads, (r, i) => {
+      const done = results[i] as MetricResult;
+      if (done.completeThrough <= through) return done;
+      const periods = query.periods
+        ?.filter((p) => p.from <= through)
+        .map((p) => ({ from: p.from, to: p.to < through ? p.to : through }));
+      return queryMetrics(tx, { ...r.sub, to: through, ...(periods ? { periods } : {}) });
+    });
   }
   const shape = results.find((r) => r.completeThrough === through) ?? (results[0] as MetricResult);
   const answer = {
@@ -363,7 +393,15 @@ export async function querySourcedMetrics(
       return x.localeCompare(y);
     }),
   );
-  return { ...answer, rows, periods: shape.periods, warnings: merged(), unconverted };
+  const lookups = mergedLookups(results);
+  return {
+    ...answer,
+    rows,
+    periods: shape.periods,
+    warnings: merged(),
+    unconverted,
+    ...(lookups.length > 0 ? { lookups } : {}),
+  };
 
   /** Each source's warnings, naming the sourced key; a source the brand lacks says so. */
   function merged(): QueryWarning[] {
@@ -396,6 +434,19 @@ export async function querySourcedMetrics(
     });
     return out;
   }
+}
+
+/** The lookups each source's answer used, once each, with every unnamed value any had. */
+export function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
+  const byKey = new Map<string, LookupRead>();
+  for (const r of results) {
+    for (const l of r.lookups ?? []) {
+      const seen = byKey.get(l.key);
+      const unnamed = [...new Set([...(seen?.unnamed ?? []), ...l.unnamed])];
+      byKey.set(l.key, { ...l, unnamed: unnamed.sort().slice(0, MAX_UNNAMED) });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /**

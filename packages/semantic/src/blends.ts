@@ -12,7 +12,9 @@ import {
   isBlendKey,
   type BlendDefinition,
   type BlendPartRef,
+  type MetricNode,
 } from "@backcast/core";
+import { queryCustomMetrics } from "./custom-metrics.ts";
 import { brands, listBlends, type BlendRecord, type ScopedTx } from "@backcast/db";
 import Decimal from "decimal.js";
 import { eq } from "drizzle-orm";
@@ -38,6 +40,26 @@ const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
 /** The sums a definition adds: a sum's parts, or a ratio's numerator and denominator. */
 function sums(def: BlendDefinition): { side: BlendPartRef["side"]; parts: readonly string[] }[] {
+  if (def.kind === "calculated") {
+    // Each run of additions in its steps, by the metrics it adds.
+    const out: { side: "parts"; parts: string[] }[] = [];
+    const added = (node: MetricNode): string[] =>
+      node.kind === "metric"
+        ? [node.key]
+        : node.kind === "calculated" && node.op === "add"
+          ? [...added(node.left), ...added(node.right)]
+          : [];
+    const walk = (node: MetricNode, inAdd: boolean): void => {
+      if (node.kind === "calculated") {
+        const isAdd = node.op === "add";
+        if (isAdd && !inAdd) out.push({ side: "parts", parts: added(node) });
+        walk(node.left, isAdd);
+        walk(node.right, isAdd);
+      } else if (node.kind === "filtered") walk(node.of, false);
+    };
+    walk(def.definition, false);
+    return out;
+  }
   return def.kind === "sum"
     ? [{ side: "parts", parts: def.parts }]
     : [
@@ -60,6 +82,8 @@ function unitOf(part: string): MetricUnit | undefined {
  * `@backcast/db`, which store nothing it refuses.
  */
 export function checkBlend(def: BlendDefinition, opts: { template: boolean }): string | null {
+  // A calculated blend reads the brand's other metrics: `checkBlendDefinition` checks it on save.
+  if (def.kind === "calculated") return null;
   for (const { key } of blendParts(def)) {
     const parsed = parseSourcedKey(key);
     if (!parsed) return `${key} names no source: a part is <metric>@<source>`;
@@ -153,6 +177,12 @@ export async function queryBlendedMetrics(
     if (problem) throw new QueryError(`${metric} can't be answered: ${problem}`);
     return { ...blend, metric };
   });
+  // A calculated blend (ADR 0044) reads any metric, custom ones included: the custom metric
+  // query answers it, with its parts.
+  if (blends.some((b) => b.definition.kind === "calculated")) {
+    const { customMetrics: _none, ...answer } = await queryCustomMetrics(tx, query);
+    return answer;
+  }
   const asked = query.metrics.filter((k) => !isBlendKey(k));
   const parts = blends.flatMap((b) => blendParts(b.definition).map((p) => p.key));
   const read = [...new Set([...asked, ...parts])];
@@ -228,8 +258,13 @@ function sumOf(parts: readonly string[], values: Record<string, string | null>):
 }
 
 /** A blend's value in one row, from its parts' values there. */
-function blendValue(def: BlendDefinition, values: Record<string, string | null>): string | null {
+export function blendValue(
+  def: BlendDefinition,
+  values: Record<string, string | null>,
+): string | null {
   if (def.kind === "sum") return sumOf(def.parts, values)?.toFixed() ?? null;
+  // A calculated blend is answered by `queryCustomMetrics`, never from its parts alone.
+  if (def.kind === "calculated") return null;
   const numerator = sumOf(def.numerator, values);
   const denominator = sumOf(def.denominator, values);
   if (numerator === null || denominator === null || denominator.isZero()) return null;

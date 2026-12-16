@@ -233,8 +233,8 @@ export const createReportAction = workspaceAction(
         await moveReportToSources(tx, brandRef(ctx.workspace.id, brand), report.id, appNow());
         return report;
       }
-      // A starter is written for the brand's type and the fields it has (ADR 0019), and with
-      // sourced metrics on, for its sources and blends (ADR 0042).
+      // A starter is written for the brand's type and the fields it has (ADR 0019), and for its
+      // sources and blends (ADR 0042).
       const chosen = startDefinition(start, await starterContext(tx, brand));
       if (!chosen) return null;
       return createReport(tx, {
@@ -473,10 +473,8 @@ export const resetDashboardAction = workspaceAction(
     const ctx = await requireWorkspace(slug);
     try {
       const done = await inWorkspace(ctx, async (tx) => {
-        const [brand, report] = await Promise.all([
-          getBrand(tx, brandId),
-          getReport(tx, brandId, reportId),
-        ]);
+        const brand = await getBrand(tx, brandId);
+        const report = await getReport(tx, brandId, reportId);
         if (!brand || !report) return null;
         if (!report.dashboard) return "not";
         const starter = await starterContext(tx, brand);

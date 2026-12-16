@@ -22,7 +22,7 @@ import {
   listEffortsTool,
   listEngagementsTool,
   listMetricsTool,
-  SOURCED_WORDS,
+  toolWords,
   syncStatusTool,
   targetPacingTool,
   type ToolDeps,
@@ -66,8 +66,9 @@ export function assistantTools(
   reader: ToolReader,
 ): Record<string, DataTool> {
   const tools = { db: deps.db, ...(deps.now ? { now: deps.now } : {}) };
-  /** What a tool's description adds about sources (ADR 0042). */
-  const more = (tool: "list_metrics" | "query_metrics" | "target_pacing") => SOURCED_WORDS[tool];
+  /** What a tool's description adds about sources (ADR 0042) and source fields. */
+  const more = (tool: "list_metrics" | "list_dimensions" | "query_metrics" | "target_pacing") =>
+    toolWords(tool);
   return {
     list_brands: readTool(
       "The brand this conversation is about, with its id, currency, time zone and business type.",
@@ -81,7 +82,8 @@ export function assistantTools(
       async (input) => answer(await listMetricsTool(tools, reader, input)),
     ),
     list_dimensions: readTool(
-      "The brand's custom dimensions, which sort its campaigns into groups; query_metrics can split by one or filter on its values.",
+      "The brand's custom dimensions, which sort its campaigns into groups; query_metrics can split by one or filter on its values." +
+        more("list_dimensions"),
       ListDimensionsInput,
       async (input) => answer(await listDimensionsTool(tools, reader, input)),
     ),

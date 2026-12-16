@@ -11,6 +11,7 @@ import {
   connect,
   connections,
   createBlend,
+  createCustomMetric,
   memberships,
   users,
   workspaces,
@@ -25,9 +26,9 @@ import {
   listTargetVersions,
   type TargetVersion,
 } from "@backcast/goals";
-import { checkBlend } from "@backcast/semantic";
+import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTargetNames, loadTargetProgress } from "../lib/target-progress.ts";
 
 const A = randomUUID();
@@ -297,5 +298,96 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
     expect((await inWs(B, (tx) => loadTargetNames(tx, brand, ["blend.total_ad_spend"]))).size).toBe(
       0,
     );
+  });
+
+  it("measures a target on a custom metric (ADR 0044), paced only when it adds up, each workspace its own", async () => {
+    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
+    try {
+      const metric = (key: string) => ({ kind: "metric" as const, key });
+      const made: Record<string, string> = {};
+      for (const [ws, b, factor] of [
+        [A, brand, 2],
+        [B, brandB, 3],
+      ] as const) {
+        await inWs(ws, async (tx) => {
+          const save = (key: string, unit: "currency" | "ratio", definition: object) =>
+            createCustomMetric(
+              tx,
+              {
+                workspaceId: ws,
+                brandId: b,
+                userId: user,
+                metric: {
+                  key,
+                  label: key.replaceAll("_", " "),
+                  unit,
+                  direction: "neutral",
+                  definition: definition as never,
+                },
+              },
+              checkCustomMetric,
+            );
+          await save("meta_scaled", "currency", {
+            kind: "calculated",
+            op: "multiply",
+            left: metric("spend@meta-ads"),
+            right: { kind: "number", value: factor },
+          });
+          await save("meta_cpc", "ratio", {
+            kind: "calculated",
+            op: "divide",
+            left: metric("spend@meta-ads"),
+            right: metric("clicks@meta-ads"),
+          });
+          const engagement = ws === A ? ids.engagement : ids.engagementB;
+          for (const key of ["metric.meta_scaled@meta-ads", "metric.meta_cpc@meta-ads"]) {
+            made[`${ws}${key}`] = await createTarget(tx, {
+              workspaceId: ws,
+              brandId: b,
+              engagementId: engagement,
+              metricKey: key,
+              rule: "stay_below",
+              period: "month",
+              value: "200",
+              validFrom: "2026-11-01",
+            });
+          }
+        });
+      }
+      const views = await progress(A, brand);
+      // Meta's 80 of spend, doubled: it adds up over days, so it's paced.
+      expect(views.get(made[`${A}metric.meta_scaled@meta-ads`] ?? "")).toMatchObject({
+        kind: "measured",
+        actual: "160",
+        cumulative: true,
+        progress: { status: "met" },
+      });
+      // 80 over 20 clicks is a rate: measured, never paced.
+      expect(views.get(made[`${A}metric.meta_cpc@meta-ads`] ?? "")).toMatchObject({
+        kind: "measured",
+        actual: "4",
+        cumulative: false,
+      });
+      // Named by its label, with its source.
+      const names = await inWs(A, (tx) =>
+        loadTargetNames(tx, brand, ["metric.meta_scaled@meta-ads"]),
+      );
+      expect(names.get("metric.meta_scaled@meta-ads")).toMatchObject({
+        label: "meta scaled · Meta Ads",
+        source: "Meta Ads",
+        unit: "currency",
+      });
+      // Workspace B's metric of the same key triples its own 9.
+      const own = await progress(B, brandB);
+      expect(own.get(made[`${B}metric.meta_scaled@meta-ads`] ?? "")).toMatchObject({
+        kind: "measured",
+        actual: "27",
+      });
+      expect(
+        (await inWs(B, (tx) => loadTargetNames(tx, brand, ["metric.meta_scaled@meta-ads"]))).size,
+      ).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

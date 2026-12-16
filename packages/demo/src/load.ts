@@ -7,18 +7,27 @@ import type { BaseRow } from "@backcast/connectors-sdk";
 import {
   brands,
   connections,
+  createBlend,
+  createCustomMetric,
+  createLookup,
   effortLinks,
+  listBlends,
+  listCustomMetrics,
+  listLookups,
   postgresError,
   syncState,
   workspaces,
   type Connection,
 } from "@backcast/db";
+import type { BlendInput, CustomMetricInput, MetricNode, SourceConditions } from "@backcast/core";
 import { discoverEfforts } from "@backcast/goals";
+import { checkBlendDefinition, checkCustomMetric } from "@backcast/semantic";
 import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mappings, rawDestination } from "@backcast/warehouse";
 import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
 import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
+import { formRows, loadDemoPicks, networkRows, quoteRows } from "./picks.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
 import { YOUTUBE_CHANNEL } from "./youtube.ts";
 
@@ -215,7 +224,155 @@ export async function loadDemo(db: Connection, opts: LoadDemoOptions = {}): Prom
   }
   opts.signal?.throwIfAborted();
   await discoverDemoEfforts(db, to);
+  await createDemoLookup(db);
+  await createDemoCustomMetrics(db);
+  // Picked fields (ADR 0044) on GA4 and Google Ads, cut from the rows just loaded.
+  loaded += await loadDemoPicks(db, {
+    workspaceId: DEMO_WORKSPACE.id,
+    brandId: DEMO_BRAND_ID,
+    runId,
+    sourceTz: DEMO_BRAND.reportingTimeZone,
+    windows: monthWindows(from, to),
+    connections: { ga4: CONNECTIONS.ga4.id, "google-ads": CONNECTIONS["google-ads"].id },
+    rows: {
+      ga4: [
+        ...formRows(data.streams["ga4/events_daily"]),
+        ...quoteRows(data.streams["ga4/events_daily"]),
+      ],
+      "google-ads": networkRows(data.streams["google-ads/campaign_performance_daily"]),
+    },
+  });
   return loaded;
+}
+
+/**
+ * An invented lookup (ADR 0043), so the demo and fixtures show one: the funnel's GA4 event names,
+ * named, with the engagement events left unnamed so the list of values without a name has some.
+ * Made once: a reload keeps it as the team left it.
+ */
+export const DEMO_LOOKUP = {
+  key: "funnel_step",
+  label: "Funnel step",
+  source: "ga4",
+  dimension: "web.event_name",
+  fallback: { kind: "raw" },
+} as const;
+const DEMO_LOOKUP_ENTRIES = [
+  { key: "page_view", value: "Viewed a page" },
+  { key: "view_item", value: "Viewed a product" },
+  { key: "add_to_cart", value: "Added to cart" },
+  { key: "begin_checkout", value: "Started checkout" },
+  { key: "purchase", value: "Bought" },
+];
+
+export async function createDemoLookup(db: Connection): Promise<void> {
+  await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+    const own = await listLookups(tx, DEMO_BRAND_ID, { archived: true });
+    if (own.some((l) => l.key === DEMO_LOOKUP.key)) return;
+    await createLookup(
+      tx,
+      DEMO_WORKSPACE.id,
+      DEMO_BRAND_ID,
+      DEMO_LOOKUP,
+      DEMO_LOOKUP_ENTRIES,
+      null,
+    );
+  });
+}
+
+const metric = (key: string): MetricNode => ({ kind: "metric", key });
+const brandCampaigns: SourceConditions = {
+  source: "google-ads",
+  match: "all",
+  when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+};
+
+/**
+ * Invented custom metrics (ADR 0044, Decision 9), so the demo shows each kind: a filtered metric,
+ * calculations over one source (one reading another custom metric), and a calculated blend across
+ * two sources. In order, since one reads the one before. Made through the same checks as the
+ * builder's, whatever BACKCAST_CUSTOM_METRICS says: with it off they're kept and not shown.
+ */
+export const DEMO_CUSTOM_METRICS: readonly CustomMetricInput[] = [
+  {
+    key: "brand_search_spend",
+    label: "Brand search spend",
+    unit: "currency",
+    direction: "neutral",
+    definition: { kind: "filtered", of: metric("spend@google-ads"), where: [brandCampaigns] },
+  },
+  {
+    key: "brand_search_share",
+    label: "Brand search share of spend",
+    unit: "percent",
+    direction: "neutral",
+    definition: {
+      kind: "calculated",
+      op: "multiply",
+      left: {
+        kind: "calculated",
+        op: "divide",
+        left: metric("metric.brand_search_spend@google-ads"),
+        right: metric("spend@google-ads"),
+      },
+      right: { kind: "number", value: 100 },
+    },
+  },
+  {
+    key: "meta_cost_per_click",
+    label: "Meta cost per click",
+    unit: "currency",
+    direction: "down",
+    definition: {
+      kind: "calculated",
+      op: "divide",
+      left: metric("spend@meta-ads"),
+      right: metric("clicks@meta-ads"),
+    },
+  },
+];
+
+/** A calculated blend (ADR 0044): Google Ads and Meta Ads spend over Shopify's orders. */
+export const DEMO_CALCULATED_BLEND: BlendInput = {
+  key: "paid_cost_per_order",
+  label: "Paid cost per order",
+  direction: "down",
+  unit: "currency",
+  definition: {
+    kind: "calculated",
+    definition: {
+      kind: "calculated",
+      op: "divide",
+      left: {
+        kind: "calculated",
+        op: "add",
+        left: metric("spend@google-ads"),
+        right: metric("spend@meta-ads"),
+      },
+      right: metric("orders@shopify"),
+    },
+  },
+};
+
+/**
+ * Makes the demo's custom metrics and calculated blend, each once: a reload keeps them as the team
+ * left them, archived or edited, and never makes one the team deleted twice in one load.
+ */
+export async function createDemoCustomMetrics(db: Connection): Promise<void> {
+  await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+    const who = { workspaceId: DEMO_WORKSPACE.id, brandId: DEMO_BRAND_ID, userId: null };
+    const metrics = new Set(
+      (await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => m.key),
+    );
+    for (const m of DEMO_CUSTOM_METRICS) {
+      if (!metrics.has(m.key))
+        await createCustomMetric(tx, { ...who, metric: m }, checkCustomMetric);
+    }
+    const blends = await listBlends(tx, DEMO_BRAND_ID, { archived: true });
+    if (!blends.some((b) => b.key === DEMO_CALCULATED_BLEND.key)) {
+      await createBlend(tx, { ...who, blend: DEMO_CALCULATED_BLEND }, checkBlendDefinition);
+    }
+  });
 }
 
 /**

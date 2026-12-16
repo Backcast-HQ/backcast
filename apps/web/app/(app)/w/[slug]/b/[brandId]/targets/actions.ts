@@ -1,8 +1,14 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { BLEND_KEY_PREFIX, isBlendKey } from "@backcast/core";
-import { listBlends } from "@backcast/db";
+import {
+  BLEND_KEY_PREFIX,
+  isBlendKey,
+  isCustomMetricQueryKey,
+  PickedMetricKey,
+} from "@backcast/core";
+import { listBlends, listCustomMetrics } from "@backcast/db";
+import { brandPickedMetrics } from "@backcast/semantic";
 import {
   createTarget,
   deleteTarget,
@@ -35,6 +41,20 @@ export const addTarget = workspaceAction(
       if (isBlendKey(f.metricKey)) {
         const own = await listBlends(tx, f.brandId);
         if (!own.some((b) => `${BLEND_KEY_PREFIX}${b.key}` === f.metricKey)) {
+          throw new GoalRuleError("pick a metric from the list");
+        }
+      }
+      // So must a custom metric (ADR 0044): archived ones leave the pickers too.
+      if (isCustomMetricQueryKey(f.metricKey)) {
+        const own = await listCustomMetrics(tx, f.brandId);
+        if (!own.some((m) => m.queryKey === f.metricKey)) {
+          throw new GoalRuleError("pick a metric from the list");
+        }
+      }
+      // A picked field must be one the brand's connections in reports picked.
+      if (PickedMetricKey.safeParse(f.metricKey).success) {
+        const picked = await brandPickedMetrics(tx, f.brandId);
+        if (!picked.some((p) => p.key === f.metricKey)) {
           throw new GoalRuleError("pick a metric from the list");
         }
       }

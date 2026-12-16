@@ -1,6 +1,6 @@
 {
   "name": "@backcast/core",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Shared domain types and Zod request and response schemas",
   "license": "AGPL-3.0-only",
@@ -8,9 +8,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./blends": "./src/blends.ts",
+    "./custom-metrics": "./src/custom-metrics.ts",
     "./email": "./src/email.ts",
     "./fields": "./src/fields.ts",
     "./hosts": "./src/hosts.ts",
+    "./lookups": "./src/lookups.ts",
     "./query": "./src/query.ts",
     "./signup-source": "./src/signup-source.ts",
     "./updates": "./src/updates.ts"

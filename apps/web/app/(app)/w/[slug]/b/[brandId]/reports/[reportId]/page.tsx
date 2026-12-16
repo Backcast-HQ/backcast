@@ -1,4 +1,5 @@
-import { getBrand, listBrandFields } from "@backcast/db";
+import { getBrand } from "@backcast/db";
+import { brandDimensionNames } from "../../../../../../../../lib/lookups-data.ts";
 import { readControlValues, readDefinition } from "@backcast/reporting";
 import { Alert, Badge, Button } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -54,8 +55,8 @@ export default async function SavedReportPage({
     const report = await shownReport(tx, brandId, reportId);
     if (!report) return null;
     const read = readDefinition(report.definition);
-    const fields = await listBrandFields(tx, brandId);
-    const names = new Map(fields.map((f) => [f.key, f.label] as const));
+    // The brand's fields and lookups by name (ADR 0043).
+    const names = await brandDimensionNames(tx, brandId);
     // This report's share links, as this member may see them (ADR 0020).
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
     const links = await loadShareLinks(tx, who, brandId, now, reportId);

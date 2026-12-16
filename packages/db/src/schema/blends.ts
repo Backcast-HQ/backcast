@@ -11,7 +11,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0079_blends/up.sql and 0084_source_migration (ADR 0042). The drift test fails
+// Mirrors migrations/0079_blends/up.sql, 0084_source_migration (ADR 0042) and 0088_blend_units
+// (ADR 0044). The drift test fails
 // if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -32,6 +33,8 @@ export const blends = pgTable(
     key: text("key").notNull(),
     label: text("label").notNull(),
     direction: text("direction").$type<"up" | "down" | "neutral">().notNull(),
+    /** What its value is in (migration 0088). Null only on a sum or ratio saved without one. */
+    unit: text("unit").$type<"count" | "currency" | "percent" | "ratio" | "seconds">(),
     definition: jsonb("definition").$type<unknown>().notNull(),
     /** The ready-made blend it was accepted from, for the record only. */
     templateKey: text("template_key"),

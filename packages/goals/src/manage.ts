@@ -611,8 +611,8 @@ export interface NewTarget {
   engagementId?: string;
   effortId?: string;
   /**
-   * A catalog metric key, or with sourced metrics on (ADR 0042) a sourced key (`spend@meta-ads`) or
-   * a blend's (`blend.total_ad_spend`). The caller checks it against the catalog and the brand's
+   * A sourced key (`spend@meta-ads`, ADR 0042) or a blend's (`blend.total_ad_spend`), or for
+   * efforts a catalog metric key (the efforts' own across their platforms). The caller checks it against the catalog and the brand's
    * blends.
    */
   metricKey: string;

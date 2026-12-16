@@ -14,10 +14,13 @@ import {
   OfferReplaces,
   type BlendOfferOrigin,
   type BlendOfferStatus,
+  type CustomMetricUnit,
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { readersOfMetric, readersText as metricReadersText } from "./custom-metrics.ts";
 import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import { customMetrics } from "./schema/custom-metrics.ts";
 import { efforts, engagements, targets } from "./schema/goals.ts";
 import { reports, reportVersions } from "./schema/reports.ts";
 import type { ScopedTx } from "./tenant.ts";
@@ -68,26 +71,64 @@ function problem(error: { issues: readonly { path: PropertyKey[]; message: strin
   return `${issue?.path.map(String).join(".") || "Blend"}: ${issue?.message ?? "invalid"}`;
 }
 
+/** What a blend's check is told besides its definition. */
+export interface BlendCheckContext {
+  /** For a workspace template, which no brand's connection can be part of. */
+  template: boolean;
+  /** The transaction the blend is stored in, for a check that reads the brand's other metrics. */
+  tx: ScopedTx;
+  /** Null for a workspace template. */
+  brandId: string | null;
+  key: string;
+  /** The unit the team chose, if any (ADR 0044). */
+  unit?: CustomMetricUnit | undefined;
+}
+
 /**
- * Checks a definition's parts against the metric catalog: the semantic layer's `checkBlend`.
- * Returns why it can't be stored, or null. `template`: for a workspace template, which no brand's
- * connection can be part of.
+ * Checks a definition against the metric catalog: the semantic layer's `checkBlend` for sums and
+ * ratios, or `checkBlendDefinition`, which also checks a calculated blend (ADR 0044) against the
+ * brand's other metrics and says its unit. Returns why it can't be stored, or null or its unit
+ * when it can.
  */
 export type BlendCheck = (
   definition: BlendDefinition,
-  opts: { template: boolean },
-) => string | null;
+  opts: BlendCheckContext,
+) => BlendCheckAnswer | Promise<BlendCheckAnswer>;
 
-function validInput(input: BlendInput, check: BlendCheck, template: boolean): BlendInput {
+/** A refusal in words, or null or the blend's unit when it can be stored. */
+export type BlendCheckAnswer = string | null | { unit: CustomMetricUnit | null };
+
+async function validInput(
+  input: BlendInput,
+  check: BlendCheck,
+  context: Omit<BlendCheckContext, "key" | "unit">,
+): Promise<BlendInput> {
   const parsed = BlendInput.safeParse(input);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
-  checked(parsed.data.definition, check, template);
-  return parsed.data;
+  const unit = await checked(parsed.data.definition, check, {
+    ...context,
+    key: parsed.data.key,
+    unit: parsed.data.unit,
+  });
+  return withUnit(parsed.data, unit);
 }
 
-function checked(definition: BlendDefinition, check: BlendCheck, template: boolean): void {
-  const refused = check(definition, { template });
-  if (refused) throw new BlendError(refused);
+/** The blend with the unit its check gave, else its own. */
+function withUnit<T extends BlendEdit>(blend: T, unit: CustomMetricUnit | null | undefined): T {
+  const { unit: own, ...rest } = blend;
+  const chosen = unit ?? own;
+  return (chosen ? { ...rest, unit: chosen } : rest) as T;
+}
+
+/** Throws the check's refusal; otherwise the unit it gave, if any. */
+async function checked(
+  definition: BlendDefinition,
+  check: BlendCheck,
+  context: BlendCheckContext,
+): Promise<CustomMetricUnit | null> {
+  const answer = await check(definition, context);
+  if (typeof answer === "string") throw new BlendError(answer);
+  return answer?.unit ?? null;
 }
 
 function toRecord(row: typeof blends.$inferSelect): BlendRecord {
@@ -97,6 +138,7 @@ function toRecord(row: typeof blends.$inferSelect): BlendRecord {
     key: row.key,
     label: row.label,
     direction: row.direction,
+    ...(row.unit ? { unit: row.unit } : {}),
     definition: BlendDefinition.parse(row.definition),
     templateKey: row.templateKey,
     archivedAt: row.archivedAt,
@@ -193,8 +235,8 @@ export interface NewBlend {
   workspaceId: string;
   /** Null for a workspace template. */
   brandId: string | null;
-  /** The member making it. */
-  userId: string;
+  /** The member making it, or null for one Backcast made (the demo). */
+  userId: string | null;
   blend: BlendInput;
   /** The ready-made blend it comes from, if any. */
   templateKey?: string | null;
@@ -206,7 +248,25 @@ export async function createBlend(
   input: NewBlend,
   check: BlendCheck,
 ): Promise<string> {
-  const blend = validInput(input.blend, check, input.brandId === null);
+  const blend = await validInput(input.blend, check, {
+    template: input.brandId === null,
+    tx,
+    brandId: input.brandId,
+  });
+  // A custom metric's key and a blend's are one namespace (ADR 0044): the builder turns one into
+  // the other when a second source joins.
+  const [metric] = await tx
+    .select({ id: customMetrics.id })
+    .from(customMetrics)
+    .where(
+      and(
+        input.brandId === null
+          ? isNull(customMetrics.brandId)
+          : eq(customMetrics.brandId, input.brandId),
+        eq(customMetrics.key, blend.key),
+      ),
+    );
+  if (metric) throw new BlendError(`There's already a custom metric called ${blend.key}`);
   const id = randomUUID();
   const rows = await tx
     .insert(blends)
@@ -217,6 +277,7 @@ export async function createBlend(
       key: blend.key,
       label: blend.label,
       direction: blend.direction,
+      unit: blend.unit ?? null,
       definition: blend.definition,
       templateKey: input.templateKey ?? null,
       createdBy: input.userId,
@@ -225,7 +286,12 @@ export async function createBlend(
     .onConflictDoNothing({ target: [blends.workspaceId, blends.brandId, blends.key] })
     .returning({ id: blends.id });
   if (rows.length === 0) throw new BlendError(`There's already a blend called ${blend.key}`);
-  const made = { label: blend.label, direction: blend.direction, definition: blend.definition };
+  const made = {
+    label: blend.label,
+    direction: blend.direction,
+    ...(blend.unit ? { unit: blend.unit } : {}),
+    definition: blend.definition,
+  };
   await log(tx, input.workspaceId, id, input.userId, { action: "created", blend: made });
   return id;
 }
@@ -246,13 +312,21 @@ export async function updateBlend(
   if (!row) return false;
   const parsed = BlendEdit.safeParse(edit);
   if (!parsed.success) throw new BlendError(problem(parsed.error));
-  checked(parsed.data.definition, check, row.brandId === null);
+  const unit = await checked(parsed.data.definition, check, {
+    template: row.brandId === null,
+    tx,
+    brandId: row.brandId,
+    key: row.key,
+    unit: parsed.data.unit,
+  });
   const before = toRecord(row);
-  const changes = diffBlend(before, parsed.data);
+  // A check that gives no unit, and an edit that names none, keep the one it has.
+  const after = withUnit(parsed.data, unit ?? before.unit);
+  const changes = diffBlend(before, after);
   if (!changes) return true;
   await tx
     .update(blends)
-    .set({ ...parsed.data, updatedBy: userId, updatedAt: sql`now()` })
+    .set({ ...after, unit: after.unit ?? null, updatedBy: userId, updatedAt: sql`now()` })
     .where(eq(blends.id, id));
   await log(tx, row.workspaceId, id, userId, { action: "edited", changes });
   return true;
@@ -384,6 +458,15 @@ export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
       );
     }
   }
+  // A custom metric or a calculated blend that reads it (ADR 0044) keeps it too.
+  const readers = await readersOfMetric(tx, blend.brandId, `blend.${blend.key}`, blend.id);
+  const count = readers.customMetrics.length + readers.blends.length;
+  if (count > 0) {
+    const text = metricReadersText({ ...readers, reports: [], targets: [] });
+    throw new BlendError(
+      `${blend.label} can't be deleted: ${text} ${count === 1 ? "reads" : "read"} it. Archive it instead.`,
+    );
+  }
   const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
   return rows.length > 0;
 }
@@ -414,7 +497,11 @@ export async function offerBlend(
   offer: NewBlendOffer,
   check: BlendCheck,
 ): Promise<BlendOfferStatus> {
-  const blend = validInput(offer.blend, check, false);
+  const blend = await validInput(offer.blend, check, {
+    template: false,
+    tx,
+    brandId: offer.brandId,
+  });
   const inserted = await tx
     .insert(blendOffers)
     .values({

@@ -23,6 +23,7 @@ import {
   connections,
   createApiKey,
   createField,
+  createLookup,
   efforts,
   engagements,
   queryLogs,
@@ -179,6 +180,21 @@ describe.runIf(adminUrl)("/mcp", () => {
         rules: [],
         fallback: null,
       });
+      // A lookup naming Google Ads' campaign names (ADR 0043), listed while lookups are on.
+      await createLookup(
+        tx,
+        A,
+        brand,
+        {
+          key: "campaign_names",
+          label: "Campaign names",
+          source: "google-ads",
+          dimension: "campaign_name",
+          fallback: { kind: "raw" },
+        },
+        [{ key: "Brand search", value: "Brand" }],
+        null,
+      );
       keys.all = (await createApiKey(tx, A, { name: "all", brandId: null })).token;
       keys.scoped = (await createApiKey(tx, A, { name: "one", brandId: brand })).token;
       keys.team = (
@@ -225,7 +241,8 @@ describe.runIf(adminUrl)("/mcp", () => {
           .insert(targetVersions)
           .values({ workspaceId: A, targetId: id, validFrom: "2026-03-01", value });
       }
-      // And an internal target on the effort itself, which is listed but not judged yet.
+      // And an internal target on the effort itself. It has no campaigns linked yet, so its
+      // metric has no source among them (ADR 0042, item 64).
       const onEffort = randomUUID();
       await tx.insert(targets).values({
         workspaceId: A,
@@ -479,7 +496,7 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(team.targets.find((t) => t.metric === "clicks")).toMatchObject({
         effort_id: effort,
         value: "40",
-        pacing: { measured: false, reason: "efforts" },
+        pacing: { measured: false, reason: "no_source" },
       });
       const spend = team.targets.find((t) => t.metric === "spend@google-ads");
       expect(spend?.value).toBe("310");
@@ -559,9 +576,27 @@ describe.runIf(adminUrl)("/mcp", () => {
     it("lists dimensions, engagements, efforts and sync status", async () => {
       const c = await client(keys.scoped);
       const args = { brand_id: brand };
-      expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-        { key: "search_type", label: "Search type", source: "brand" },
-      ]);
+      vi.stubEnv("BACKCAST_LOOKUP_TABLES", "off");
+      try {
+        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
+          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      // On by default.
+      {
+        expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
+          { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+          {
+            key: "campaign_names",
+            label: "Campaign names",
+            source: "brand",
+            kind: "lookup",
+            lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
+          },
+        ]);
+      }
       expect(
         (await call(c, "list_engagements", args, ListEngagementsOutput)).engagements,
       ).toMatchObject([{ id: spring, name: "Spring", status: "active", efforts: 1 }]);

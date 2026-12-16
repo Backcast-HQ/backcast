@@ -13,9 +13,11 @@ import {
   freshCredentials,
   loginIdentity,
   PermanentError,
+  PICKS_CONFIG_KEY,
   QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
+  streamsToReset,
   TransientError,
 } from "@backcast/connectors-sdk";
 import { ACCESS_LEVELS_URL, CloudProjectNotApprovedError } from "@backcast/connector-google-ads";
@@ -123,6 +125,15 @@ export interface ConnectDeps {
   http: (request: Request) => Promise<Response>;
   log: (message: string, fields?: Record<string, unknown>) => void;
   now: () => Date;
+  /**
+   * In e2e runs only, a login for a connection that has none (the demo's, which `http`'s stand-in
+   * answers): its credentials, never stored, and the config a sync of it reads. See
+   * `e2eDemoLogin` in lib/e2e-google.ts.
+   */
+  standInLogin?: (
+    provider: string,
+    externalAccountId: string | undefined,
+  ) => { credentials: Record<string, string>; config: Record<string, string> } | null;
 }
 
 /** A failure worded for the person connecting. Its message never holds a credential. */
@@ -589,6 +600,64 @@ export async function withLogin<T>(
   return reauthOnRefusal(deps, loginId, () => fn(accountContext(deps, credentials)));
 }
 
+/**
+ * Runs `fn` as a sync would reach a connected account: through the first of its working logins,
+ * with its config, zone and the workspace's pseudonymizer (ADR 0044: catalog reads and checks of
+ * picked fields). Credentials stay on the server; a refused login is marked for sign-in.
+ */
+export async function withConnection<T>(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  connection: {
+    id: string;
+    config: Record<string, unknown>;
+    accountTimeZone: string | null;
+    loginIds: readonly string[];
+    externalAccountId?: string;
+  },
+  fn: (ctx: ConnectorContext<unknown, unknown>) => Promise<T>,
+): Promise<T> {
+  const [loginId] = connection.loginIds;
+  const standIn = loginId
+    ? null
+    : (deps.standInLogin?.(setup.id, connection.externalAccountId) ?? null);
+  if (!loginId && !standIn) {
+    throw new ConnectError(`No working ${setup.name} login reaches this account. Sign in again.`);
+  }
+  const config = setup.connector.configSchema.safeParse(
+    standIn ? { ...connection.config, ...standIn.config } : connection.config,
+  );
+  if (!config.success) throw new ConnectError(`Backcast can't read this ${setup.name} connection.`);
+  const pseudonymize = await deps.write((tx) => deps.vault.pseudonymizer(tx));
+  const context = (credentials: unknown, id: string) => ({
+    ...accountContext(deps, credentials),
+    connectionId: connection.id,
+    loginId: id,
+    config: config.data,
+    accountTimeZone: connection.accountTimeZone ?? "UTC",
+    pseudonymize,
+  });
+  if (loginId) {
+    const credentials = await loginCredentials(deps, setup, loginId);
+    return reauthOnRefusal(deps, loginId, () => fn(context(credentials, loginId)));
+  }
+  // An e2e stand-in: refreshed as a stored login is, through `http`, and never stored or marked.
+  const stored = standIn?.credentials ?? {};
+  const refresh = setup.connector.refresh;
+  const credentials = refresh
+    ? (
+        await refresh({
+          credentials: stored,
+          loginId: "e2e-stand-in",
+          http: deps.http,
+          log: deps.log,
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+      ).credentials
+    : stored;
+  return fn(context(credentials, "e2e-stand-in"));
+}
+
 interface Checkable {
   brandId: string;
   loginId: string;
@@ -648,9 +717,12 @@ async function checkAndSave(
       config: c.config as Record<string, unknown>,
       accountTimeZone: zone,
       accountCurrency: found.currency ?? account.currency,
-      // A remapped source reads its whole history again under the new mapping.
+      // A remapped source reads its whole history again under the new mapping: the streams
+      // reading what changed.
       resyncOnConfigChange: setup.source !== undefined,
-      ...(setup.keepConfig ? { keepConfig: setup.keepConfig } : {}),
+      resetStreams: (before, after) => streamsToReset(connector, before, after),
+      // The fields a team picked (ADR 0044) stay when the account is connected again.
+      keepConfig: [...(setup.keepConfig ?? []), PICKS_CONFIG_KEY],
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
     await offerSetupBlends(tx, deps.workspaceId, brandId);

@@ -8,19 +8,32 @@ import {
   efforts,
   engagements,
   emailFlowDaily,
+  listBlends,
+  listCustomMetrics,
+  listLookupEntries,
+  listLookups,
   rawRecords,
   searchDeviceDaily,
   shopifyOrders,
   shopifySales,
   syncState,
+  updateLookup,
   workspaces,
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runQuery } from "@backcast/semantic";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEMO_FROM } from "../src/calendar.ts";
-import { DEMO_WORKSPACE, demoLoaded, generateDemo, loadDemo } from "../src/index.ts";
+import {
+  createDemoCustomMetrics,
+  createDemoLookup,
+  DEMO_WORKSPACE,
+  demoLoaded,
+  generateDemo,
+  loadDemo,
+} from "../src/index.ts";
 
 const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 const FROM = "2026-01-01";
@@ -189,6 +202,90 @@ describe.runIf(adminUrl)("loadDemo", () => {
     );
     expect(zones).toEqual([{ tz: "America/Los_Angeles" }]);
   });
+
+  it("makes an invented lookup naming the funnel's GA4 events, once", async () => {
+    const read = () =>
+      c.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
+        const [lookup] = (await listLookups(tx, DEMO_BRAND_ID)).filter(
+          (l) => l.key === "funnel_step",
+        );
+        return lookup
+          ? { ...lookup, entries: (await listLookupEntries(tx, lookup.id)).length }
+          : null;
+      });
+    const made = await read();
+    expect(made).toMatchObject({ source: "ga4", dimension: "web.event_name", entries: 5 });
+    // A team's edit survives a reload: the demo never makes it again.
+    await c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+      updateLookup(tx, made?.id ?? "", { label: "Steps", fallback: { kind: "raw" } }, [], null),
+    );
+    await createDemoLookup(c);
+    expect(await read()).toMatchObject({ label: "Steps", entries: 0 });
+  }, 300_000);
+
+  it("makes invented custom metrics and a calculated blend, once, which answer with the flag on and are kept with it off", async () => {
+    const read = () =>
+      c.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => ({
+        metrics: (await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => [
+          m.queryKey,
+          m.definition.kind,
+        ]),
+        blends: (await listBlends(tx, DEMO_BRAND_ID, { archived: true })).map((b) => [
+          b.key,
+          b.definition.kind,
+          b.unit,
+        ]),
+      }));
+    const made = await read();
+    expect(made.metrics).toEqual([
+      ["metric.brand_search_share@google-ads", "calculated"],
+      ["metric.brand_search_spend@google-ads", "filtered"],
+      ["metric.meta_cost_per_click@meta-ads", "calculated"],
+    ]);
+    expect(made.blends).toEqual([["paid_cost_per_order", "calculated", "currency"]]);
+    // Made once: a second run makes nothing new.
+    await createDemoCustomMetrics(c);
+    expect(await read()).toEqual(made);
+
+    const ask = (customMetrics: boolean) =>
+      c.tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
+        runQuery(
+          tx,
+          {
+            brand_id: DEMO_BRAND_ID,
+            metrics: [
+              "metric.brand_search_spend@google-ads",
+              "metric.brand_search_share@google-ads",
+              "metric.meta_cost_per_click@meta-ads",
+              "blend.paid_cost_per_order",
+            ],
+            from: FROM,
+            to: TO,
+            granularity: "total",
+          },
+          { customMetrics, now: new Date("2026-03-15T12:00:00Z") },
+        ),
+      );
+    const answer = await ask(true);
+    const values = answer.rows[0]?.values ?? {};
+    // The demo's "Search | Brand" campaign is some of Google Ads' spend, never all of it.
+    const share = Number(values["metric.brand_search_share@google-ads"]);
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThan(100);
+    expect(Number(values["metric.meta_cost_per_click@meta-ads"])).toBeGreaterThan(0);
+    expect(Number(values["blend.paid_cost_per_order"])).toBeGreaterThan(0);
+    expect(Object.keys(answer.rows[0]?.parts?.["blend.paid_cost_per_order"] ?? {})).toEqual([
+      "spend@google-ads",
+      "spend@meta-ads",
+      "orders@shopify",
+    ]);
+    // With the flag off they're kept, and their keys refused until it's on again.
+    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
+    await expect(ask(false)).rejects.toThrow(/aren't turned on/);
+    await createDemoCustomMetrics(c);
+    expect(await read()).toEqual(made);
+    vi.unstubAllEnvs();
+  }, 300_000);
 
   it("changes nothing when loaded again", async () => {
     const before = await totals();

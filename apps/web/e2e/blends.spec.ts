@@ -3,12 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
-// Blends on the Fields page (ADR 0042, Decision 4). Each Playwright project puts in and takes out its own blend, keyed
-// e2e_<project>_…, so phone and desktop never change each other's. Other specs that put in blends
-// key theirs with a prefix of their own (e2eoffers_, e2ereport_, e2etarget_), since specs run in
-// parallel workers and each clears only the blends it made.
+// Blends on the Fields page (ADR 0042, Decision 4). Each Playwright project puts in and takes out
+// its own blend, keyed e2e_blends_<project>_… and labeled "E2E blends <project> …", so phone and
+// desktop never change each other's. Other specs that put in blends key and label theirs with a
+// prefix of their own (e2eoffers_, e2ereport_, e2etarget_), since specs run in parallel workers,
+// each clears only the blends it made, and two blends with one label would make a page's name
+// ambiguous.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
-const prefix = (project: string) => `e2e_${project}_`;
+const prefix = (project: string) => `e2e_blends_${project}_`;
 
 /** Takes out this project's blends and offers, so other specs' pages never show them. */
 const removeOwn = (project: string) =>
@@ -86,7 +88,7 @@ test("a blend shows its value with each part, who made it, and its log", async (
   const session = (await (await request.get("/api/auth/get-session")).json()) as {
     user: { id: string };
   };
-  const label = `E2E ${info.project.name} cost per order`;
+  const label = `E2E blends ${info.project.name} cost per order`;
   await addRatio(info.project.name, label, session.user.id);
   await page.goto(FIELDS);
 
@@ -136,7 +138,7 @@ async function addPart(dialog: ReturnType<Page["getByRole"]>, side: string, key:
 }
 
 test("a blend is built from parts, and each edit is logged", async ({ page }, info) => {
-  const label = `E2E ${info.project.name} spend`;
+  const label = `E2E blends ${info.project.name} spend`;
   const dialog = await openNewBlend(page);
   await dialog.getByLabel("Name").fill(label);
   await expect(dialog.getByLabel("Key")).toHaveValue(`${prefix(info.project.name)}spend`);
@@ -187,7 +189,7 @@ test("a blend is built from parts, and each edit is logged", async ({ page }, in
 test("a ratio divides one sum by another, and a template copies into a brand", async ({
   page,
 }, info) => {
-  const label = `E2E ${info.project.name} cost per order`;
+  const label = `E2E blends ${info.project.name} cost per order`;
   const dialog = await openNewBlend(page);
   await dialog.getByLabel("Name").fill(label);
   await dialog.getByLabel("A ratio").check();
@@ -237,8 +239,8 @@ test("a ready-made blend is only offered, with its parts, until someone accepts 
   page,
 }, info) => {
   const project = info.project.name;
-  const accepted = `E2E ${project} total ad spend`;
-  const declined = `E2E ${project} other spend`;
+  const accepted = `E2E blends ${project} total ad spend`;
+  const declined = `E2E blends ${project} other spend`;
   await addOffer(project, "offered_spend", accepted, "total-ad-spend");
   await addOffer(project, "declined_spend", declined, "total-ad-spend");
   await page.goto(FIELDS);
@@ -285,8 +287,8 @@ test("a ready-made blend is only offered, with its parts, until someone accepts 
 
 /** An engagement per project holding a target on a blend, so the blend can't be deleted. */
 const HOLDING = {
-  phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0741",
-  desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0742",
+  phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0761",
+  desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0762",
 } as const;
 const holding = (project: string) => HOLDING[project === "phone" ? "phone" : "desktop"];
 
@@ -294,8 +296,8 @@ test("a blend nothing reads can be deleted, and one a target reads can't", async
   page,
 }, info) => {
   const project = info.project.name;
-  const free = `E2E ${project} spare spend`;
-  const held = `E2E ${project} held spend`;
+  const free = `E2E blends ${project} spare spend`;
+  const held = `E2E blends ${project} held spend`;
   const definition = { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] };
   await inDemo(async (c) => {
     await c.query("delete from engagements where id = $1", [holding(project)]);

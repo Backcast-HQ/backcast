@@ -3,8 +3,9 @@ import { Alert, Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
+import { ConnectHeader } from "../../../../../../../../../components/connect-header.tsx";
 import { Picker } from "../../../../../../../../../components/oauth-sign-in.tsx";
+import { connectStepTitle } from "../../../../../../../../../lib/connect-steps.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
 import { GOOGLE_PRODUCTS, OAUTH_PROVIDERS } from "../../../../../../../../../lib/oauth.ts";
@@ -13,7 +14,7 @@ import { canSignIn, signInChoices } from "../../../../../../../../../lib/sign-in
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
-export const metadata: Metadata = { title: "Connect Google" };
+export const metadata: Metadata = { title: connectStepTitle("Connect Google", 2) };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,14 +62,7 @@ export default async function ConnectGooglePage({
 
   return (
     <>
-      <PageHeader
-        eyebrow={
-          <Link href={base} className="underline-offset-2 hover:underline">
-            {brand.name}: connections
-          </Link>
-        }
-        title="Connect Google"
-      />
+      <ConnectHeader brandName={brand.name} connections={base} step={2} title="Connect Google" />
       <Card className="flex max-w-xl flex-col gap-4">
         {outcome ? (
           <Alert tone="warning" role="status">

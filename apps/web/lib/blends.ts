@@ -10,6 +10,7 @@ import {
   type BlendDirection,
   type BlendPartRef,
 } from "@backcast/core/blends";
+import type { MetricNode } from "@backcast/core/custom-metrics";
 import type { ValueUnit } from "@backcast/ui";
 
 export const DIRECTION_LABELS: Record<BlendDirection, string> = {
@@ -117,10 +118,17 @@ export function partLabel(key: string, labels: ReadonlyMap<string, string>): str
 /**
  * What a blend's value is in: a sum's parts' unit; a ratio with a multiplier of 100 a percent;
  * an amount over anything else (spend over orders) an amount; any other ratio (revenue over
- * spend) a plain ratio. For showing the value only.
+ * spend) a plain ratio. For showing the value only. The unit the blend was saved with (migration
+ * 0088, ADR 0044), when it has one, wins.
  */
-export function blendUnit(def: BlendDefinition, unitOf: (key: string) => ValueUnit): ValueUnit {
+export function blendUnit(
+  def: BlendDefinition,
+  unitOf: (key: string) => ValueUnit,
+  stored?: ValueUnit | null,
+): ValueUnit {
+  if (stored) return stored;
   if (def.kind === "sum") return def.parts[0] ? unitOf(def.parts[0]) : "count";
+  if (def.kind === "calculated") return "ratio";
   if (def.multiplier === 100) return "percent";
   const top = def.numerator[0] ? unitOf(def.numerator[0]) : "count";
   const bottom = def.denominator[0] ? unitOf(def.denominator[0]) : "count";
@@ -133,10 +141,29 @@ const sumText = (parts: readonly string[], labels: ReadonlyMap<string, string>) 
 /** A definition in words: "A + B", or "(A + B) ÷ C × 100". */
 export function formulaText(def: BlendDefinition, labels: ReadonlyMap<string, string>): string {
   if (def.kind === "sum") return sumText(def.parts, labels);
+  if (def.kind === "calculated") return stepsText(def.definition, labels);
   const side = (parts: readonly string[]) =>
     parts.length > 1 ? `(${sumText(parts, labels)})` : sumText(parts, labels);
   const times = def.multiplier === 1 ? "" : ` × ${def.multiplier.toLocaleString("en-US")}`;
   return `${side(def.numerator)} ÷ ${side(def.denominator)}${times}`;
+}
+
+const OPERATORS = { add: "+", subtract: "−", multiply: "×", divide: "÷" } as const;
+
+/** A calculated blend's steps in words (ADR 0044): "(A + B) ÷ C", a filter as "A (filtered)". */
+export function stepsText(node: MetricNode, labels: ReadonlyMap<string, string>): string {
+  const inner = (n: MetricNode) =>
+    n.kind === "calculated" ? `(${stepsText(n, labels)})` : stepsText(n, labels);
+  switch (node.kind) {
+    case "metric":
+      return partLabel(node.key, labels);
+    case "number":
+      return node.value.toLocaleString("en-US");
+    case "filtered":
+      return `${inner(node.of)} (filtered)`;
+    case "calculated":
+      return `${inner(node.left)} ${OPERATORS[node.op]} ${inner(node.right)}`;
+  }
 }
 
 const SIDE_WORDS: Record<BlendPartRef["side"], string> = {
@@ -150,7 +177,8 @@ const FROM_SIDE: Record<BlendPartRef["side"], string> = {
   denominator: " from the denominator",
 };
 
-const kindWord = (kind: BlendDefinition["kind"]) => (kind === "sum" ? "a sum" : "a ratio");
+const kindWord = (kind: BlendDefinition["kind"]) =>
+  kind === "sum" ? "a sum" : kind === "ratio" ? "a ratio" : "calculated steps";
 
 /** One change log entry in words, a line per thing it changed. */
 export function changeLines(
@@ -185,6 +213,8 @@ export function changeLines(
       for (const p of c.removed ?? []) {
         lines.push(`Removed ${partLabel(p.key, labels)}${FROM_SIDE[p.side]}`);
       }
+      if (c.unit) lines.push(`Changed its unit to ${c.unit.to ?? "none"}`);
+      if (c.definition) lines.push(`Changed its steps to ${stepsText(c.definition.to, labels)}`);
       return lines;
     }
   }

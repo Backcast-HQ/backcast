@@ -60,6 +60,26 @@ The current week and month hold reach so far.
   and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 
+## Fields a team picks
+
+Beyond what Backcast loads for every account, a team can pick any other segment, metric or
+campaign and ad group attribute the account offers, such as all-conversions value by conversion
+action or by ad network, on the [Fields page](../how-to/fields.mdx#from-your-sources) (ADR 0044).
+An install started with `BACKCAST_SOURCE_FIELDS=off` turns this off.
+
+- **The catalog** is Google's own, from the Google Ads API's field service, so new fields appear
+  without a Backcast release. Fields Backcast already loads show as already there. Rates Google
+  computes (CTR, average CPC, cost per conversion, impression share) aren't offered: they're built
+  from their parts instead.
+- **Each pick is checked** against what Google says each field can be selected with, before it's
+  saved.
+- **What lands.** A picked segment or attribute lands with whichever of impressions, clicks, cost,
+  conversions, conversion value, all conversions and all conversion value Google reports by it: by
+  conversion action, only the conversion columns. A picked metric lands by campaign, or by campaign
+  and ad group. Unique users land per week and month, never added across them.
+- **Quota.** Picked fields are read after the account's standard reports, one query per pick,
+  within the same daily operations as the rest of the connection.
+
 ## History and syncing
 
 - **History.** A new connection loads the last year, newest first, about three months per sync.
@@ -152,7 +172,7 @@ serves every brand.
      every account its Google account can see, for every brand.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      access as a Google account that can open the brand's accounts.
-   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or open **Paste credentials instead** and fill in its fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      granted to that client with the `openid` and `adwords` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
    a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold

@@ -1,0 +1,264 @@
+"use server";
+
+// Changes to a brand's custom metrics (ADR 0044, Decision 9), behind BACKCAST_CUSTOM_METRICS.
+// Owners and admins only, as with fields and blends, checked in the
+// transaction that makes the change. The builder saves a definition of one source as a custom
+// metric, checked by `checkCustomMetric`, and one of more than one source as a calculated blend,
+// checked by `checkBlendDefinition`: which one is the semantic layer's answer (`builtMetricKey`),
+// never the browser's. Archiving hides a metric from pickers and keeps whatever reads it working;
+// deleting is only for one nothing reads.
+import {
+  BlendEdit,
+  CustomMetricDefinition,
+  CustomMetricEdit,
+  CustomMetricKey,
+  customMetricsEnabled,
+  type CustomMetricUnit,
+  type MetricNode,
+} from "@backcast/core";
+import {
+  BlendError,
+  createBlend,
+  createCustomMetric,
+  CustomMetricError,
+  deleteCustomMetric,
+  getBlend,
+  getBrand,
+  getCustomMetric,
+  setCustomMetricArchived,
+  updateBlend,
+  updateCustomMetric,
+  type ScopedTx,
+} from "@backcast/db";
+import { builtMetricKey, checkBlendDefinition, checkCustomMetric } from "@backcast/semantic";
+import { revalidatePath } from "next/cache";
+import type { z } from "zod";
+import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
+import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+
+export interface MetricActionResult {
+  error?: string;
+}
+
+/** What the builder previews as it's built: the key it would save as, or why it can't. */
+export type MetricPreview =
+  | { key: string; blend: boolean; sources: string[]; unit: CustomMetricUnit | null }
+  | { problem: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GONE = "That metric is gone. Reload the page.";
+const BAD_DRAFT = "That metric can't be saved as it is. Reload the page and try again.";
+const OFF = "Custom metrics aren't turned on for this install.";
+
+const enabled = () => customMetricsEnabled();
+
+/** What the builder sends: a new metric's key, and what an edit sets. */
+const Draft = CustomMetricEdit.extend({ key: CustomMetricKey }).strict();
+type Draft = z.infer<typeof Draft>;
+
+/**
+ * Runs one change to a brand's custom metrics. A server action can be called directly, so the
+ * flags, the role and the brand are checked here, in the same transaction as the change. A refusal
+ * from the checks comes back as the form's error, after the transaction has rolled back.
+ */
+async function changeMetrics(
+  slug: string,
+  brandId: string,
+  change: (tx: ScopedTx, who: { workspaceId: string; userId: string }) => Promise<string | null>,
+): Promise<MetricActionResult> {
+  if (!enabled()) return { error: OFF };
+  const ctx = await requireWorkspace(slug);
+  if (typeof brandId !== "string" || !UUID.test(brandId)) {
+    return { error: "This brand is gone or archived." };
+  }
+  try {
+    const error = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "Only the workspace's owners and admins can change metrics.";
+      if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
+      return change(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id });
+    });
+    if (error) return { error };
+  } catch (error) {
+    if (error instanceof CustomMetricError || error instanceof BlendError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+  revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+  return {};
+}
+
+/**
+ * The key a definition being built would save as (ADR 0044): `metric.<key>@<source>` while it
+ * reads one source, `blend.<key>` from the second, with the sources it reads, or why it can't be
+ * saved. It only reads, so an operate-as session may run it.
+ */
+export const previewMetric = workspaceAction(
+  (message: string): MetricPreview => ({ problem: message }),
+  async function previewMetric(
+    slug: string,
+    brandId: string,
+    key: string,
+    definition: MetricNode,
+  ): Promise<MetricPreview> {
+    if (!enabled()) return { problem: OFF };
+    const parsed = CustomMetricDefinition.safeParse(definition);
+    if (!parsed.success) return { problem: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    const own = CustomMetricKey.safeParse(key).success ? key : "draft";
+    if (typeof brandId !== "string" || !UUID.test(brandId)) return { problem: BAD_DRAFT };
+    const ctx = await requireWorkspace(slug);
+    return inWorkspace(ctx, async (tx) => {
+      if (!(await getBrand(tx, brandId))) return { problem: "This brand is gone or archived." };
+      return builtMetricKey(tx, brandId, own, parsed.data);
+    });
+  },
+  { operateAs: "read" },
+);
+
+/**
+ * Saves a new metric from the builder: of one source a custom metric, of more a calculated blend
+ * (ADR 0042: a blend is the team's explicit choice, which the builder's notice says before Save).
+ */
+export const addMetric = workspaceAction(
+  asError,
+  async function addMetric(
+    slug: string,
+    brandId: string,
+    draft: Draft,
+  ): Promise<MetricActionResult> {
+    const parsed = Draft.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    const { key, label, direction, definition, unit } = parsed.data;
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      const built = await builtMetricKey(tx, brandId, key, definition);
+      if ("problem" in built) return built.problem;
+      if (built.blend) {
+        await createBlend(
+          tx,
+          {
+            ...who,
+            brandId,
+            blend: {
+              key,
+              label,
+              direction,
+              unit,
+              definition: { kind: "calculated", definition },
+            },
+          },
+          checkBlendDefinition,
+        );
+        return null;
+      }
+      await createCustomMetric(
+        tx,
+        { ...who, brandId, metric: { key, label, direction, unit, definition } },
+        checkCustomMetric,
+      );
+      return null;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Changes the brand's custom metric: its label, unit, direction and steps. Its key and source stay;
+ * an edit that would read another source is refused, since what reads it names it by its source.
+ */
+export const editMetric = workspaceAction(
+  asError,
+  async function editMetric(
+    slug: string,
+    brandId: string,
+    metricId: string,
+    draft: Draft,
+  ): Promise<MetricActionResult> {
+    const parsed = Draft.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    const { label, direction, definition, unit } = parsed.data;
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      const metric = await ownMetric(tx, brandId, metricId);
+      if (!metric) return GONE;
+      const edit = { label, direction, definition, unit };
+      return (await updateCustomMetric(tx, metricId, who.userId, edit, checkCustomMetric))
+        ? null
+        : GONE;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/** Changes the brand's calculated blend from the builder: its label, unit, direction and steps. */
+export const editBlendSteps = workspaceAction(
+  asError,
+  async function editBlendSteps(
+    slug: string,
+    brandId: string,
+    blendId: string,
+    draft: Draft,
+  ): Promise<MetricActionResult> {
+    const parsed = Draft.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    const { label, direction, definition, unit } = parsed.data;
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      const blend =
+        typeof blendId === "string" && UUID.test(blendId) ? await getBlend(tx, blendId) : null;
+      if (!blend || blend.brandId !== brandId) return "That blend is gone. Reload the page.";
+      const edit = BlendEdit.parse({
+        label,
+        direction,
+        unit,
+        definition: { kind: "calculated", definition },
+      });
+      return (await updateBlend(tx, blendId, who.userId, edit, checkBlendDefinition))
+        ? null
+        : "That blend is gone. Reload the page.";
+    });
+  },
+  { operateAs: "write" },
+);
+
+/** The brand's own custom metric of that id, or null: never another brand's, nor a template. */
+async function ownMetric(tx: ScopedTx, brandId: string, id: unknown) {
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  const metric = await getCustomMetric(tx, id);
+  return metric?.brandId === brandId ? metric : null;
+}
+
+/** Archives the brand's custom metric, or brings it back. Whatever reads it keeps working. */
+export const archiveMetric = workspaceAction(
+  asError,
+  async function archiveMetric(
+    slug: string,
+    brandId: string,
+    metricId: string,
+    archived: boolean,
+  ): Promise<MetricActionResult> {
+    if (typeof archived !== "boolean") return { error: BAD_DRAFT };
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      if (!(await ownMetric(tx, brandId, metricId))) return GONE;
+      return (await setCustomMetricArchived(tx, metricId, who.userId, archived)) ? null : GONE;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Deletes the brand's custom metric and its change log, only while nothing reads it:
+ * `deleteCustomMetric` refuses otherwise, naming what does. An operate-as session never deletes
+ * (ADR 0030), so it can't run this.
+ */
+export const removeMetric = workspaceAction(
+  asError,
+  async function removeMetric(
+    slug: string,
+    brandId: string,
+    metricId: string,
+  ): Promise<MetricActionResult> {
+    return changeMetrics(slug, brandId, async (tx) => {
+      if (!(await ownMetric(tx, brandId, metricId))) return GONE;
+      return (await deleteCustomMetric(tx, metricId)) ? null : GONE;
+    });
+  },
+);

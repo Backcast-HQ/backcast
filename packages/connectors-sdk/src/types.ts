@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { RefreshContext } from "./credentials.ts";
 import type { DateString, DateWindow } from "./dates.ts";
+import type { FieldSupport } from "./fields.ts";
 
 /**
  * The contract every connector implements. A connector only reads: it declares its
@@ -21,6 +22,12 @@ export interface ConnectorDefinition<Config = unknown, Credentials = unknown> {
   credentialsSchema: z.ZodType<Credentials>;
   rateLimit: RateLimit;
   streams: readonly StreamDefinition<Config, Credentials>[];
+  /**
+   * Every other dimension and metric the platform offers, for a team to pick (ADR 0044): the
+   * account's catalog, which picks can be reported, and a read of what was picked. Optional: a
+   * connector without it offers the fields its streams land, as before.
+   */
+  fields?: FieldSupport<Config, Credentials>;
   /**
    * For expiring tokens: trade the stored credentials for new ones. Return every field, including
    * a rotated refresh token. Throw `ReauthRequiredError` if the platform refuses. The core calls it
@@ -143,6 +150,12 @@ export interface StreamDefinition<
   cutOf?: string;
   /** The platform caps rows and folds the tail into an `(other)` row: never a source of totals. */
   capped?: boolean;
+  /**
+   * The config keys this stream's rows depend on. A config change resets only the streams that
+   * read a changed key (ADR 0044). Absent: every key, as before, except the SDK's own `picks`,
+   * which no stream reads.
+   */
+  readsConfig?: readonly string[];
   /** The row columns that are measures (summable or not), as opposed to dimensions. */
   measures?: readonly string[];
   /**

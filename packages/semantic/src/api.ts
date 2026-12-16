@@ -3,17 +3,23 @@
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
 import {
+  customMetricsEnabled,
   isBlendKey,
+  isCustomMetricQueryKey,
+  isPickedDimensionKey,
+  sourceFieldsEnabled,
   type QueryBlend,
+  type QueryCustomMetric,
   type QueryRequest,
   type QueryResponse,
   type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
-import type { ScopedTx } from "@backcast/db";
+import type { CustomMetricRecord, ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
-import { getMetric, isCustomMetricKey } from "./catalog.ts";
+import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
+import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
 import {
   QueryError,
   UUID,
@@ -29,6 +35,7 @@ import {
   querySourcedMetrics,
   type SourceRead,
 } from "./sources.ts";
+import { pickedMetricInfo } from "./picked.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -81,6 +88,10 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
+    /** Whether custom metrics are on (ADR 0044), for tests. Default: BACKCAST_CUSTOM_METRICS. */
+    customMetrics?: boolean;
+    /** Whether picked fields are on (ADR 0044), for tests. Default: BACKCAST_SOURCE_FIELDS. */
+    sourceFields?: boolean;
     /**
      * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
      * one, or for a provider it doesn't know, the provider's key.
@@ -88,9 +99,21 @@ export async function runQuery(
     sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
+  // Picked fields (ADR 0044) are asked for with their source, behind their own flag. Checked first,
+  // so a picked field without its source is told so in its own words.
+  const picked = request.metrics.filter((key) =>
+    isPickedMetricKey(parseSourcedKey(key)?.metric ?? key),
+  );
+  if (picked.length > 0) {
+    if (!(opts.sourceFields ?? sourceFieldsEnabled())) {
+      throw new QueryError(`picked fields (${picked[0]}) aren't turned on`);
+    }
+    const bare = picked.find((key) => !isSourcedKey(key));
+    if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
+  }
   // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
-  // is a team's blend, which reads sourced keys. A bare key is refused, naming the sourced keys the
-  // brand has for it.
+  // is a team's blend, which reads sourced keys (a custom metric's key names its source too). A bare
+  // key is refused, naming the sourced keys the brand has for it.
   const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isBlendKey(k));
   if (bare.length > 0) {
     if (!UUID.test(request.brand_id)) {
@@ -110,11 +133,34 @@ export async function runQuery(
       sources,
     );
   }
+  // Picked dimensions (ADR 0044) too.
+  const filters = request.filter === undefined ? [] : [request.filter].flat();
+  const byPicked = [request.group_by, ...filters.map((f) => f.dimension)].find(
+    (d) => d !== undefined && isPickedDimensionKey(d),
+  );
+  if (byPicked && !(opts.sourceFields ?? sourceFieldsEnabled())) {
+    throw new QueryError(`picked dimensions (${byPicked}) aren't turned on`);
+  }
+  // Custom metrics (ADR 0044) read sourced keys, so they count as sourced, behind their own flag.
+  const own = request.metrics.filter(isCustomMetricQueryKey);
+  if (own.length > 0 && !(opts.customMetrics ?? customMetricsEnabled())) {
+    throw new QueryError(`custom metric keys (${own[0]}) aren't turned on`);
+  }
   const queryMetrics: (
     tx: ScopedTx,
     q: MetricQuery,
-  ) => Promise<MetricResult & { sources?: SourceRead[]; blends?: BlendedResult["blends"] }> =
-    request.metrics.some(isBlendKey) ? queryBlendedMetrics : querySourcedMetrics;
+  ) => Promise<
+    MetricResult & {
+      sources?: SourceRead[];
+      blends?: BlendedResult["blends"];
+      customMetrics?: CustomMetricResult["customMetrics"];
+    }
+  > =
+    own.length > 0
+      ? queryCustomMetrics
+      : request.metrics.some(isBlendKey)
+        ? queryBlendedMetrics
+        : querySourcedMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -172,7 +218,20 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
-  if (main.blends) response.meta.blends = main.blends.map(wireBlend);
+  if (main.blends && main.blends.length > 0) response.meta.blends = main.blends.map(wireBlend);
+  if (main.customMetrics) response.meta.metrics = main.customMetrics.map(wireCustomMetric);
+  if (main.lookups) {
+    response.meta.lookups = main.lookups.map((l) => ({
+      key: l.key,
+      label: l.label,
+      source: l.source,
+      dimension: l.dimension,
+      fallback: l.fallback,
+      entries: l.entries,
+      updated_at: l.updatedAt.toISOString(),
+      unnamed: l.unnamed,
+    }));
+  }
   if (main.sources) {
     response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
   }
@@ -199,6 +258,32 @@ export async function runQuery(
         .filter((c) => c.inReports && (connection === null || c.id === connection))
         .map(({ id, name, header }) => ({ id, name, header })),
     }));
+  }
+  if (picked.length > 0) {
+    // What each picked field is, on each connection that picked it, and any the platform dropped.
+    const info = await pickedMetricInfo(tx, request.brand_id, picked);
+    response.meta.picked_fields = info.map((p) => ({
+      metric: p.metric,
+      field: p.field,
+      label: p.label,
+      type: p.type,
+      unit: p.unit,
+      aggregation: p.aggregation,
+      status: p.status as "backfilling" | "live" | "paused" | "missing",
+      cadence_hours: p.cadenceHours,
+      missing_since: p.missingSince?.toISOString() ?? null,
+      connection: p.connection,
+    }));
+    for (const p of info) {
+      if (!p.missingSince) continue;
+      response.meta.warnings.push({
+        code: "picked_field_missing",
+        metric: p.metric,
+        field: p.field,
+        connection: p.connection,
+        missing_since: p.missingSince.toISOString(),
+      });
+    }
   }
   if (request.targets) {
     response.targets = await queryTargets(tx, {
@@ -229,11 +314,28 @@ function wireBlend(blend: BlendedResult["blends"][number]): QueryBlend {
     id: blend.id,
     label: blend.label,
     direction: blend.direction,
+    unit: blend.unit ?? null,
     definition: blend.definition,
     template_key: blend.templateKey,
     archived_at: blend.archivedAt?.toISOString() ?? null,
     created_at: blend.createdAt.toISOString(),
     updated_at: blend.updatedAt.toISOString(),
+  };
+}
+
+/** A custom metric as `meta.metrics` describes it (ADR 0044): no person, as for blends. */
+function wireCustomMetric(metric: CustomMetricRecord): QueryCustomMetric {
+  return {
+    key: metric.queryKey,
+    id: metric.id,
+    label: metric.label,
+    unit: metric.unit,
+    direction: metric.direction,
+    source: metric.source,
+    definition: metric.definition,
+    archived_at: metric.archivedAt?.toISOString() ?? null,
+    created_at: metric.createdAt.toISOString(),
+    updated_at: metric.updatedAt.toISOString(),
   };
 }
 

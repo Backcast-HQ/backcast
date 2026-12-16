@@ -6,6 +6,8 @@ import {
   customReads,
   FieldDefinition,
   FieldKey,
+  fieldReads,
+  isSourceDimension,
   isGroup,
   MAX_PART,
   patternProblem,
@@ -18,7 +20,12 @@ import {
   type FieldRule,
   type FieldTest,
 } from "@backcast/core/fields";
-import { fieldValues, type Campaign, type FieldRules } from "@backcast/semantic/fields";
+import {
+  fieldValues,
+  type Campaign,
+  type FieldRules,
+  type RowDimensions,
+} from "@backcast/semantic/fields";
 
 export const CAMPAIGN_FIELD_LABELS: Record<CampaignField, string> = {
   campaign_name: "Campaign name",
@@ -58,12 +65,45 @@ export interface FieldView extends FieldRules {
 /** A campaign as the preview reads it: what rules see, and its last 30 days. */
 export interface PreviewCampaign {
   campaign: Campaign;
+  /**
+   * For a field over a dimension (ADR 0043): the row's value of it. `spend` then holds the
+   * dimension's ranking input and `clicks` is 0.
+   */
+  dims?: RowDimensions;
   /** In the brand's currency; null when a day had no exchange rate. */
   spend: string | null;
   clicks: string;
 }
 
-/** A field's name in words: a campaign field's label, or a custom field's own. */
+/**
+ * One source's values of a dimension over the preview's days, ranked by its own input (ADR 0043,
+ * Decision 5), as the page passes them to the browser.
+ */
+export interface DimensionPreview {
+  platform: string;
+  /** The source's name for people. */
+  source: string;
+  /** The ranking input's label and unit, such as "Page views". */
+  measure: { label: string; unit: "currency" | "count" };
+  rows: readonly { value: string | null; total: string | null }[];
+}
+
+/** A source's ranked values as the preview reads them: one row per value, on that source. */
+export function dimensionRows(dimension: string, set: DimensionPreview): PreviewCampaign[] {
+  return set.rows.map((r) => ({
+    campaign: {
+      campaign_name: null,
+      campaign_type: null,
+      platform: set.platform,
+      account_name: null,
+    },
+    dims: { [dimension]: r.value },
+    spend: r.total,
+    clicks: "0",
+  }));
+}
+
+/** A field's name in words: a campaign field's label, a dimension's, or a custom field's own. */
 export function fieldLabel(field: string, labels: ReadonlyMap<string, string>): string {
   return isCampaignField(field) ? CAMPAIGN_FIELD_LABELS[field] : (labels.get(field) ?? field);
 }
@@ -160,9 +200,13 @@ export function draftProblems(
     for (const issue of parsed.error.issues) {
       let path = issue.path.join(".");
       let message = issue.message;
-      // An output is a union, so a part that isn't a whole number fails both branches and is
-      // reported on the output; the part number is the only control that can cause that.
-      if (issue.code === "invalid_union" && /^(fallback|rules\.\d+\.then)$/.test(path)) {
+      // An output is a union, so a part that isn't a whole number fails every branch, or reads as
+      // a whole value with keys too many, and is reported on the output; the part number is the
+      // only control that can cause that.
+      if (
+        (issue.code === "invalid_union" || issue.code === "unrecognized_keys") &&
+        /^(fallback|rules\.\d+\.then)$/.test(path)
+      ) {
         path = `${path}.part`;
         message = `a whole number from 1 to ${MAX_PART}`;
       }
@@ -235,7 +279,12 @@ export function preview(
   let unconverted = 0;
   try {
     for (const c of campaigns) {
-      const value = fieldValues(fields, c.campaign)(key);
+      // A dimension row carries its one dimension and the platform: nothing of a campaign.
+      const dims = c.dims;
+      const carried = dims
+        ? (f: string) => f === "platform" || f === "account_name" || Object.hasOwn(dims, f)
+        : undefined;
+      const value = fieldValues(fields, c.campaign, dims, carried)(key);
       const bucket = byValue.get(value) ?? {
         value,
         campaigns: 0,
@@ -251,9 +300,9 @@ export function preview(
         bucket.spend += Number(c.spend);
         totalSpend += Number(c.spend);
       }
-      if (bucket.examples.length < 3 && c.campaign.campaign_name) {
-        bucket.examples.push(c.campaign.campaign_name);
-      }
+      // An example is the campaign's name, or the dimension's own value.
+      const example = c.dims ? Object.values(c.dims)[0] : c.campaign.campaign_name;
+      if (bucket.examples.length < 3 && example) bucket.examples.push(example);
     }
   } catch (e) {
     return {
@@ -273,10 +322,23 @@ export function preview(
   return { buckets, totalSpend, unconverted };
 }
 
+/**
+ * Whether a definition reads a column dimension or answers a field's whole value: what waits for
+ * BACKCAST_LOOKUP_TABLES (ADR 0043).
+ */
+export function readsBeyondCampaigns(def: FieldRules): boolean {
+  const outputs = [...def.rules.map((r) => r.then), def.fallback];
+  return (
+    fieldReads(def).some(isSourceDimension) ||
+    outputs.some((o) => o !== null && "field" in o && !("part" in o))
+  );
+}
+
 /** A rule's answer, in words, for the card. */
 export function outputText(o: FieldOutput | null, labels: ReadonlyMap<string, string>): string {
   if (o === null) return "no value";
   if ("value" in o) return `“${o.value}”`;
+  if (!("part" in o)) return `${fieldLabel(o.field, labels)} as it is`;
   return `part ${o.part} of ${fieldLabel(o.field, labels)}, split on “${o.delimiter}”`;
 }
 

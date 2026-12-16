@@ -17,6 +17,7 @@ import { EngagementForm } from "../../../../../../../../components/engagement-fo
 import { EngagementStatusButton } from "../../../../../../../../components/engagement-status-button.tsx";
 import { TargetsCard } from "../../../../../../../../components/targets-card.tsx";
 import {
+  effortMetricChoices,
   loadTargetNames,
   loadTargetProgress,
   targetMetricChoices,
@@ -81,6 +82,7 @@ export default async function EngagementPage({
       targets.map((t) => t.metricKey),
     );
     const metrics = await targetMetricChoices(tx, brandId);
+    const effortMetrics = await effortMetricChoices(tx, brandId);
     // Who changed what each target reads (ADR 0042): Backcast's move to sources, or a member.
     const logs = await listTargetChanges(
       tx,
@@ -108,6 +110,7 @@ export default async function EngagementPage({
       progress,
       names,
       metrics,
+      effortMetrics,
       changes,
     };
   });
@@ -167,6 +170,7 @@ export default async function EngagementPage({
         currency={brand.reportingCurrency}
         names={data.names}
         metrics={data.metrics}
+        effortMetrics={data.effortMetrics}
         changes={data.changes}
         locale={locale}
       />

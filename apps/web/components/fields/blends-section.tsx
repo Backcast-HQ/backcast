@@ -6,6 +6,11 @@ import {
   editBlend,
   shareBlend,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/blend-actions.ts";
+import {
+  editBlendSteps,
+  previewMetric,
+} from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
+import { MetricBuilder, type BuilderChoices } from "./metric-builder.tsx";
 import { BlendOffers } from "./blend-offers.tsx";
 import type { BlendsData } from "../../lib/blends-data.ts";
 import type { BlendView } from "../../lib/blends.ts";
@@ -27,6 +32,7 @@ export function BlendsSection({
   window,
   editable,
   target,
+  builder,
 }: {
   data: BlendsData;
   currency: string;
@@ -34,6 +40,11 @@ export function BlendsSection({
   window: string;
   editable: boolean;
   target: { slug: string; brandId: string };
+  /**
+   * With custom metrics on (ADR 0044): what the metric builder offers, which edits a calculated
+   * blend's steps. Without it, a calculated blend has no Edit.
+   */
+  builder?: BuilderChoices | undefined;
 }) {
   const { blends, templates, options, offers } = data;
   const live = blends.filter((b) => !b.archived);
@@ -51,12 +62,32 @@ export function BlendsSection({
       actions={
         blend.archived ? null : (
           <>
-            <BlendEditor
-              blend={blend}
-              options={options}
-              save={editBlend.bind(null, slug, brandId, blend.id)}
-              trigger={{ label: "Edit", variant: "secondary" }}
-            />
+            {blend.definition.kind !== "calculated" ? (
+              <BlendEditor
+                blend={blend}
+                options={options}
+                save={editBlend.bind(null, slug, brandId, blend.id)}
+                trigger={{ label: "Edit", variant: "secondary" }}
+              />
+            ) : builder ? (
+              <MetricBuilder
+                metric={{
+                  kind: "blend",
+                  key: blend.key,
+                  label: blend.label,
+                  direction: blend.direction,
+                  unit: blend.unit,
+                  definition: blend.definition.definition,
+                }}
+                choices={{
+                  ...builder,
+                  options: builder.options.filter((o) => o.key !== `blend.${blend.key}`),
+                }}
+                save={editBlendSteps.bind(null, slug, brandId, blend.id)}
+                preview={previewMetric.bind(null, slug, brandId)}
+                trigger={{ label: "Edit", variant: "secondary" }}
+              />
+            ) : null}
             <BlendShare
               label={blend.label}
               share={shareBlend.bind(null, slug, brandId, blend.id)}

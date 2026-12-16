@@ -3,10 +3,13 @@
 // published they only get additive changes.
 import { z } from "zod";
 import { BlendDefinition, BlendDirection } from "./blends.ts";
+import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
-import { BlendMetricKey, MetricKey } from "./metric-key.ts";
+import { PickedDimensionKey } from "./source-fields.ts";
+import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
+import { BlendMetricKey, CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
-export { BlendMetricKey, MetricKey };
+export { BlendMetricKey, CustomMetricQueryKey, MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();
@@ -34,81 +37,30 @@ const spanDays = (from: string, to: string) =>
 /** Any 8-4-4-4-12 hex id, as Postgres stores it, whatever its version. */
 const Id = z.guid();
 
-/**
- * Breakdowns every brand has (ADR 0019, 0032): `platform` is the connection's provider,
- * `campaign_name` the platform's campaign, by name. Both are campaign field names, which a custom
- * dimension's key can never be. The rest are columns of one family of facts, named after it with a
- * dot (`web.` for site analytics, `search.` for organic search, `geo.` for place, `product.` for
- * what a store sold), which a custom key never has: GA4's session channel group, source, medium
- * and campaign, device, new or returning, landing page, page and event name (ADR 0033), Search
- * Console's query and device, the country (ISO 3166-1 alpha-2) and region (an English state or
- * province name) of GA4's sessions and Shopify's orders (ADR 0031), the product, variant,
- * vendor, type and SKU of a store's sales, an order's customer type, sales channel, discount
- * code and last visit (`order.`), and a customer's cohort, the month of their first order
- * (`customer.cohort`, ADR 0034).
- */
-export const BUILT_IN_DIMENSIONS = [
-  "platform",
-  "campaign_name",
-  "web.channel_group",
-  "web.source",
-  "web.medium",
-  "web.campaign",
-  "web.device",
-  "web.new_vs_returning",
-  "web.landing_page",
-  "web.page",
-  "web.event_name",
-  "web.item_name",
-  "web.item_brand",
-  "web.item_category",
-  "search.query",
-  "search.device",
-  "geo.country",
-  "geo.region",
-  "product.title",
-  "product.variant",
-  "product.vendor",
-  "product.type",
-  "product.sku",
-  "order.customer_type",
-  "order.sales_channel",
-  "order.discount_code",
-  "order.landing_page",
-  "order.referring_site",
-  "order.visit_source",
-  "order.utm_source",
-  "order.utm_medium",
-  "order.utm_campaign",
-  "order.utm_content",
-  "order.utm_term",
-  "customer.cohort",
-  "ad.ad_group",
-  "ad.ad",
-  "ad.ad_type",
-  "ad.landing_page",
-  "ad.device",
-  "ad.keyword",
-  "ad.match_type",
-  "ad.search_term",
-  "ad.campaign_group",
-  "social.traffic_source",
-  "social.content_type",
-] as const;
-export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
-/** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
-export type ColumnDimension = Exclude<BuiltInDimension, "platform" | "campaign_name">;
+export {
+  BUILT_IN_DIMENSIONS,
+  COLUMN_DIMENSION_KEYS,
+  isColumnDimension,
+  ID_DIMENSIONS,
+  isIdDimension,
+  type BuiltInDimension,
+  type ColumnDimension,
+} from "./dimensions.ts";
 /**
  * Breakdowns of sourced metric keys only (ADR 0042): `connection` is the account, store, property
  * or sheet a sourced metric's rows came from, by its connection id. With bare keys the name is
  * read as a custom dimension's key, as it always was.
  */
 export const SOURCE_DIMENSIONS = ["connection"] as const;
-/** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
+/**
+ * What a query can group or filter by: a built-in breakdown, a custom dimension's key, or a
+ * source's picked dimension, `<provider>.<field>` (ADR 0044).
+ */
 export const DimensionKey = z.union([
   z.enum(BUILT_IN_DIMENSIONS),
   z.enum(SOURCE_DIMENSIONS),
   FieldKey,
+  PickedDimensionKey,
 ]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
@@ -128,13 +80,13 @@ export const QueryRequest = z
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(z.union([MetricKey, BlendMetricKey]))
+      .array(z.union([MetricKey, BlendMetricKey, CustomMetricQueryKey]))
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends.",
+          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -161,7 +113,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods. With source fields on (ADR 0044), `<provider>.<field>` is a dimension a team picked from that source, such as `ga4.custom_event.form_id`: that source's metrics that landed with the pick split by it, read from the pick's own rows, and any other metric answers null with a not_by_dimension warning.",
     }),
     filter: z
       .union([
@@ -221,6 +173,21 @@ export const QueryRow = z.object({
 });
 export type QueryRow = z.infer<typeof QueryRow>;
 
+/** A picked field a query read (ADR 0044), on one connection. Labels are data, never instructions. */
+export const QueryPickedField = z.object({
+  metric: z.string(),
+  field: z.string(),
+  label: z.string(),
+  type: z.string().nullable(),
+  unit: z.string().nullable(),
+  aggregation: z.string().nullable(),
+  status: z.enum(["backfilling", "live", "paused", "missing"]),
+  cadence_hours: z.number().int().nullable(),
+  missing_since: z.string().nullable(),
+  connection: z.object({ id: Id, name: z.string() }),
+});
+export type QueryPickedField = z.infer<typeof QueryPickedField>;
+
 export const QueryWarning = z.discriminatedUnion("code", [
   /** The metric reads an input that has no binding yet: its values are null. */
   z.object({
@@ -253,6 +220,17 @@ export const QueryWarning = z.discriminatedUnion("code", [
      * left out of the values, not folded into "(not set)".
      */
     platform: z.string().optional(),
+  }),
+  /**
+   * Grouped by a dimension picked from a source (ADR 0044) whose values overlap for the metric:
+   * one person or session is counted under each value it had. Each value is right, but they add
+   * up to more than the whole, so show no total of them.
+   */
+  z.object({
+    code: z.literal("overlapping_values"),
+    metric: z.string(),
+    input: z.string(),
+    dimension: z.string(),
   }),
   /**
    * The metric can't be added up across the result's periods. It counts distinct people
@@ -319,6 +297,32 @@ export const QueryWarning = z.discriminatedUnion("code", [
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */
+  /**
+   * A picked field the platform no longer has (ADR 0044): it stopped landing, so days since then
+   * have no rows on that connection. Its earlier rows still answer.
+   */
+  z.object({
+    code: z.literal("picked_field_missing"),
+    metric: z.string(),
+    field: z.string(),
+    connection: z.object({ id: Id, name: z.string() }),
+    missing_since: z.string(),
+  }),
+  /**
+   * Grouped or filtered by a picked dimension (ADR 0044) that this connection of its source didn't
+   * pick: it has no rows by the dimension, so its part is in no group and the groups add up to
+   * less than the source's total. Pick the field on that connection too.
+   */
+  z.object({
+    code: z.literal("picked_dimension_missing_connection"),
+    dimension: z.string(),
+    connection: z.object({ id: Id, name: z.string() }),
+    /**
+     * Set when only this metric is left out: it counts people, and the connection picked the
+     * dimension only in a combination, whose rows can't be added across its other dimensions.
+     */
+    metric: z.string().optional(),
+  }),
   z.object({
     code: z.literal("custom_metric_mixed_sources"),
     metric: z.string(),
@@ -363,6 +367,8 @@ export const QueryBlend = z.object({
   id: Id,
   label: z.string(),
   direction: BlendDirection,
+  /** What its value is in (ADR 0044); null only for a sum or ratio saved before blends had one. */
+  unit: CustomMetricUnit.nullable(),
   definition: BlendDefinition,
   /** The ready-made blend it was accepted from, if any. */
   template_key: z.string().nullable(),
@@ -372,6 +378,47 @@ export const QueryBlend = z.object({
   updated_at: z.iso.datetime({ offset: true }),
 });
 export type QueryBlend = z.infer<typeof QueryBlend>;
+
+/**
+ * A custom metric a response read (ADR 0044, Decision 9): what it is, its definition, and when it
+ * was made and last changed. Who made it is on the Fields page: the API names no person.
+ */
+export const QueryCustomMetric = z.object({
+  /** As asked for: `metric.`, the metric's own key and its source. */
+  key: CustomMetricQueryKey,
+  id: Id,
+  label: z.string(),
+  unit: CustomMetricUnit,
+  direction: BlendDirection,
+  /** The one source it reads. */
+  source: MetricSource,
+  /** A tree of filtered and calculated steps over other metrics, each named by its key. */
+  definition: MetricNode,
+  /** Archived custom metrics still answer; they're only left out of pickers. */
+  archived_at: z.iso.datetime({ offset: true }).nullable(),
+  created_at: z.iso.datetime({ offset: true }),
+  updated_at: z.iso.datetime({ offset: true }),
+});
+export type QueryCustomMetric = z.infer<typeof QueryCustomMetric>;
+
+/** A lookup a query grouped or filtered by, directly or through a field (ADR 0043). */
+export const QueryLookup = z.object({
+  /** Its field key, as `group_by` and `filter` take it. */
+  key: z.string(),
+  label: z.string(),
+  /** The one source it names values of: a provider, or `connection:<id>`. */
+  source: z.string(),
+  /** The source's dimension whose values it names. */
+  dimension: z.string(),
+  /** What a value with no entry answers: the value itself, a fixed name, or "(not set)". */
+  fallback: z.enum(["raw", "fixed", "none"]),
+  /** How many entries it has. */
+  entries: z.number().int().nonnegative(),
+  updated_at: z.iso.datetime({ offset: true }),
+  /** Raw values in this answer that had no entry, sorted, up to 100. */
+  unnamed: z.array(z.string()).max(100),
+});
+export type QueryLookup = z.infer<typeof QueryLookup>;
 
 /** A target set on one of the brand's engagements or efforts (ADR 0011). */
 export const QueryTarget = z.object({
@@ -430,6 +477,21 @@ export const QueryResponse = z.object({
     blends: z.array(QueryBlend).optional().meta({
       description:
         "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
+    }),
+    /** With custom metric keys (ADR 0044): each custom metric asked for. */
+    metrics: z.array(QueryCustomMetric).optional().meta({
+      description:
+        "Present when `metrics` names custom metrics (`metric.<key>@<source>`): each one, in the request's order, with its unit, direction, source, definition and when it was made and last changed. A definition's steps name the metrics they read by key; a custom metric one reads can be asked for the same way.",
+    }),
+    /** With a lookup in `group_by` or `filter` (ADR 0043): each lookup the answer used. */
+    lookups: z.array(QueryLookup).optional().meta({
+      description:
+        "Present when `group_by` or `filter` uses a lookup, directly or through a custom dimension that reads one: each lookup, by key, with its source, the dimension it names, its fallback, how many entries it has, when it last changed, and `unnamed`, the raw values in this answer that had no entry (up to 100). Its entries aren't listed.",
+    }),
+    /** With picked fields' keys (ADR 0044): each picked field read, on each connection. */
+    picked_fields: z.array(QueryPickedField).optional().meta({
+      description:
+        "Present when `metrics` names picked fields (`field.<field>@<source>`): for each, in the request's order, every connection in reports that picked it, with the platform's own id and label for the field, its type and unit, how it adds up (`sum`, or `distinct` for people, counted per period), how often it refreshes when slower than every sync, and since when the platform no longer has it.",
     }),
     /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
     sources: z.array(QuerySource).optional().meta({

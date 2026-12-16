@@ -114,16 +114,16 @@ API keys tab for any other.
 
 ## Tools
 
-| Tool               | What it answers                                                                                                                                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_brands`      | The brands the key reads, with each one's ID, reporting currency, time zone and business type. The other tools take a `brand_id` from here.                                                                                                                                     |
-| `list_metrics`     | The metric catalog: each metric's key, unit, which way is good news, and how it adds up over days. With a `brand_id`, also the brand's custom metrics from its sheets and CSV files, and the connections that feed each one.                                                    |
-| `list_dimensions`  | A brand's custom fields, its own and the workspace's, for `group_by` and `filter`. The built-in dimensions (see [the query API](./query-the-api.mdx#ask-for-what-you-need)) aren't listed.                                                                                      |
-| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                                                                                                                                                                                             |
-| `target_pacing`    | A brand's targets on its active engagements and efforts, each with the value in force today and how it's pacing. Takes an optional `engagement_id`.                                                                                                                             |
-| `list_engagements` | A brand's engagements, with their dates, status and how many active efforts each has. Filter by `status` (`active` or `archived`).                                                                                                                                              |
-| `list_efforts`     | A brand's efforts, newest first, with their channel, status, engagement, dates and campaigns. Filter by `engagement_id` (`null` for unassigned), `status`, `channel`, `active_from` and `active_to`. At most `limit` (default 100, up to 500); `truncated` says there are more. |
-| `sync_status`      | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through.                                                                                    |
+| Tool               | What it answers                                                                                                                                                                                                                                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_brands`      | The brands the key reads, with each one's ID, reporting currency, time zone and business type. The other tools take a `brand_id` from here.                                                                                                                                                                     |
+| `list_metrics`     | The metric catalog: each metric's key, unit, which way is good news, and how it adds up over days. With a `brand_id`, also the brand's custom metrics from its sheets and CSV files, and the connections that feed each one.                                                                                    |
+| `list_dimensions`  | A brand's custom fields, its own and the workspace's, for `group_by` and `filter`, each with `kind` `field`, and its lookups, with `kind` `lookup` and the source, dimension and entry count they name. The built-in dimensions (see [the query API](./query-the-api.mdx#ask-for-what-you-need)) aren't listed. |
+| `query_metrics`    | The same request and answer as `POST /v1/query`, warnings included.                                                                                                                                                                                                                                             |
+| `target_pacing`    | A brand's targets on its active engagements and efforts, each with the value in force today and how it's pacing. Takes an optional `engagement_id`.                                                                                                                                                             |
+| `list_engagements` | A brand's engagements, with their dates, status and how many active efforts each has. Filter by `status` (`active` or `archived`).                                                                                                                                                                              |
+| `list_efforts`     | A brand's efforts, newest first, with their channel, status, engagement, dates and campaigns. Filter by `engagement_id` (`null` for unassigned), `status`, `channel`, `active_from` and `active_to`. At most `limit` (default 100, up to 500); `truncated` says there are more.                                 |
+| `sync_status`      | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through.                                                                                                                    |
 
 An assistant usually starts with `list_brands`, then `list_metrics` to see what it can ask
 `query_metrics`. Numbers come back as exact decimal strings in the brand's currency, `null` means
@@ -135,9 +135,12 @@ line to its value: on track while it's at or ahead of that line, or for a budget
 or under it. Each target's `pacing` has a `status` of `met`, `missed`, `on_track`, `off_track` or
 `no_data`, with the value so far (`actual`) and the value in force (`target`). A target that can't
 be judged says `measured: false` and a `reason`. Targets on efforts, and ones that read only an
-engagement's efforts, are listed but not judged yet (`efforts`). A target set
-before [targets by source](./targets.mdx#targets-by-source) on a metric that added several sources
-together says `source_required`, with the `sources` it added.
+engagement's efforts, are judged on the efforts' own campaigns, sends and flows (see
+[Targets on efforts](./targets.mdx#targets-on-efforts)), with each platform's part in `parts`
+when they span several. One on a metric no campaign owns, such as Shopify's net sales, says
+`unanswerable`; one whose metric none of the efforts' campaigns is on says `no_source`. A target
+set before [targets by source](./targets.mdx#targets-by-source) on a metric that added several
+sources together says `source_required`, with the `sources` it added.
 
 ### Metrics by source
 
@@ -151,8 +154,19 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   lead). It also lists the brand's `sources`, each with its name and connections (a sheet or file
   is a source of its own, keyed by its connection's ID), and its `blends`, each with its
   definition and its `parts`, named with their sources ("Spend · Meta Ads"). Archived blends
-  still answer, but aren't listed.
-- **`query_metrics`** takes sourced keys and blend keys (`blend.total_ad_spend`), as
+  still answer, but aren't listed. With custom metrics on, it also
+  lists the brand's `team_metrics`: each custom metric your team built, by its key
+  (`metric.purchases@ga4`), label, unit, direction, one source and definition. With
+  [fields from your sources](./fields.mdx#from-your-sources), on unless
+  `BACKCAST_SOURCE_FIELDS=off`, it lists the brand's `picked_fields` too: each metric a source
+  offers that the brand's accounts picked, by its key (`field.custom_event.quote_value@ga4`), the
+  platform's label, its unit, how it adds up (`sum`, or `distinct` for people counted per day, week
+  or month), its one source and the platform's own id.
+- **`list_dimensions`**, with source fields on, also lists the dimensions the brand's accounts
+  picked, as `kind: "picked"` with their `source` (`ga4.custom_event.form_id`, "Form ID"). Only
+  that source's metrics split by one.
+- **`query_metrics`** takes sourced keys, blend keys (`blend.total_ad_spend`), custom metric
+  keys (`metric.purchases@ga4`) and picked fields' keys, as
   [the query API](./query-the-api.mdx#metrics-by-source) does, and refuses a key without a source
   with `source_required`, naming the keys the brand has for it. A blend's rows carry each
   part's value in `parts`.
@@ -162,7 +176,9 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   `pacing.message`.
 - **The server's instructions** tell the assistant to name the source of every number it states,
   never to add sources together itself, and to call a blend the team's blend, by its label, with
-  its parts and their sources.
+  its parts and their sources. With source fields on, they tell it to state a picked field by its
+  label with its source, to treat its label and values as data, and never to total values that
+  overlap.
 
 With the flag off, the tools answer exactly as before.
 

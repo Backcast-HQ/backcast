@@ -78,12 +78,14 @@ const sorted = (def: BlendDefinition) =>
   JSON.stringify(
     def.kind === "sum"
       ? { kind: "sum", parts: [...def.parts].sort() }
-      : {
-          kind: "ratio",
-          numerator: [...def.numerator].sort(),
-          denominator: [...def.denominator].sort(),
-          multiplier: def.multiplier,
-        },
+      : def.kind === "calculated"
+        ? def
+        : {
+            kind: "ratio",
+            numerator: [...def.numerator].sort(),
+            denominator: [...def.denominator].sort(),
+            multiplier: def.multiplier,
+          },
   );
 
 /** A blend key from words: lowercase letters, numbers and underscores, starting with a letter. */
