@@ -14,7 +14,7 @@ const REPORTS = {
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const metricKey = (info: TestInfo) => `e2emreport_${project(info)}_brand_spend`;
 const queryKey = (info: TestInfo) => `metric.${metricKey(info)}@google-ads`;
-const label = (info: TestInfo) => `E2E ${project(info)} report spend`;
+const label = (info: TestInfo) => `E2E metric report ${project(info)} spend`;
 const reportPath = (info: TestInfo) =>
   `/w/demo/b/${DEMO_BRAND_ID}/reports/${REPORTS[project(info)]}`;
 

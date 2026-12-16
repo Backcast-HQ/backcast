@@ -9,7 +9,8 @@ import { clickUntilShown, expectAccessible, screenshot, toast, useTheme } from "
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const keyFor = (info: TestInfo, theme: string) => `e2elk_${project(info)}_${theme}`;
-const labelFor = (info: TestInfo, theme: string) => `E2E ${project(info)} ${theme} event name`;
+const labelFor = (info: TestInfo, theme: string) =>
+  `E2E lookups ${project(info)} ${theme} event name`;
 
 const removeOwn = (info: TestInfo) =>
   inDemo((c) =>
@@ -123,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
   }, info) => {
     await useTheme(page, theme);
     const key = `${keyFor(info, theme)}_more`;
-    const label = `E2E ${project(info)} ${theme} forms`;
+    const label = `E2E lookups ${project(info)} ${theme} forms`;
     const card = await makeLookup(page, key, label);
 
     // Rename an entry, then undo that change from the log.

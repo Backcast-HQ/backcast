@@ -8,12 +8,12 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 // engagement over the demo's November and a custom metric of its own (keyed e2emtarget_<project>_…,
 // a prefix no other spec clears) with a target on it, and takes both out after.
 const ENGAGEMENTS = {
-  phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0751",
-  desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0752",
+  phone: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0771",
+  desktop: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e0e2e0772",
 } as const;
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const metricKey = (info: TestInfo) => `e2emtarget_${project(info)}_brand_spend`;
-const label = (info: TestInfo) => `E2E ${project(info)} target spend`;
+const label = (info: TestInfo) => `E2E metric target ${project(info)} spend`;
 const page_ = (info: TestInfo) =>
   `/w/demo/b/${DEMO_BRAND_ID}/engagements/${ENGAGEMENTS[project(info)]}`;
 
