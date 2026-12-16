@@ -11,9 +11,9 @@ import type { AddressInfo } from "node:net";
 // - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
 //   is in the conversation, answers in words with a number no tool returned, which the check flags.
 // - `local-model`: the same, but answers with DOCS_ANSWER, which has no number, for the docs pictures.
-// - `e2e-blend`: reads the brand's blends with `list_metrics`, asks `query_metrics` for the first
-//   whose key starts `blend.e2eassist_` over last month, then states its value as plain ad spend,
-//   without saying it's the team's blend, which the check flags (ADR 0042).
+// - `e2e-sum`: asks `query_metrics` for Google Ads' and Meta Ads' spend over last month, adds the
+//   two with `compute`, and states the sum as ad spend: a number made by adding sources, which the
+//   check flags (ADR 0042).
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -66,10 +66,11 @@ function lastMonth(today: string): { from: string; to: string } {
   return { from: `${to.toISOString().slice(0, 7)}-01`, to: to.toISOString().slice(0, 10) };
 }
 
-/** The `e2e-blend` model's next message, from the tool results so far. */
-function blendStep(req: ChatRequest): Record<string, unknown> {
+/** The `e2e-sum` model's next message, from the tool results so far. */
+function sumStep(req: ChatRequest): Record<string, unknown> {
   const results = (req.messages ?? []).filter((m) => m.role === "tool");
   const brand = brandOf(req);
+  const keys = ["spend@google-ads", "spend@meta-ads"];
   const call = (name: string, args: unknown) => ({
     role: "assistant",
     content: null,
@@ -77,21 +78,23 @@ function blendStep(req: ChatRequest): Record<string, unknown> {
       { id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } },
     ],
   });
-  if (results.length === 0) return call("list_metrics", { brand_id: brand.id });
-  const listed = toolResult(results[0]?.content);
-  const blends = (listed.blends ?? []) as { key: string }[];
-  const key = blends.find((b) => b.key.startsWith("blend.e2eassist_"))?.key ?? "blend.none";
-  if (results.length === 1) {
+  if (results.length === 0) {
     return call("query_metrics", {
       brand_id: brand.id,
-      metrics: [key],
+      metrics: keys,
       ...lastMonth(brand.today),
       granularity: "total",
     });
   }
-  const rows = (toolResult(results[1]?.content).rows ?? []) as { values: Record<string, string> }[];
-  const value = rows[0]?.values[key] ?? "0";
-  return { role: "assistant", content: `You spent $${value} on ads last month.` };
+  if (results.length === 1) {
+    const rows = (toolResult(results[0]?.content).rows ?? []) as {
+      values: Record<string, string>;
+    }[];
+    const values = keys.map((k) => rows[0]?.values[k] ?? "0");
+    return call("compute", { op: "sum", values });
+  }
+  const sum = toolResult(results[1]?.content).result ?? "0";
+  return { role: "assistant", content: `You spent $${String(sum)} on ads last month.` };
 }
 
 function answer(req: ChatRequest, authorization: string): { status: number; body: string } {
@@ -147,8 +150,8 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
       usage,
     });
   }
-  if (req.model === "e2e-blend") {
-    const message = blendStep(req);
+  if (req.model === "e2e-sum") {
+    const message = sumStep(req);
     return json(200, {
       ...base,
       choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],

@@ -76,8 +76,8 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   const overview = page.url();
 
   // A lead generation business starts from leads, with no store tiles. Cost per lead divides ad
-  // spend by GA4's leads, two sources, so with metrics by source on (the Playwright config) it's
-  // a blend the brand is offered, not a tile (ADR 0042).
+  // spend by GA4's leads, two sources, so it's no tile: only a team's custom metric makes one
+  // (ADR 0042, 0045).
   await expect(tiles(page)).toContainText("Leads");
   await expect(tiles(page)).not.toContainText("Revenue");
 

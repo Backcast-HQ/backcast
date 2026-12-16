@@ -32,8 +32,6 @@ import { MetricsSection } from "../../../../../../../components/fields/metrics-s
 import { loadCustomMetrics } from "../../../../../../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../../../../../../lib/metric-builder.ts";
 import { CAMPAIGN_FIELD_LABELS } from "../../../../../../../lib/fields.ts";
-import { BlendsSection } from "../../../../../../../components/fields/blends-section.tsx";
-import { loadBlends } from "../../../../../../../lib/blends-data.ts";
 import { LookupsSection } from "../../../../../../../components/fields/lookups-section.tsx";
 import { loadLookups, type LookupsData } from "../../../../../../../lib/lookups-data.ts";
 import { compileLookup, type FieldRules } from "@backcast/semantic";
@@ -75,13 +73,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       timeStyle: "short",
       timeZone: brand.reportingTimeZone,
     });
-    // Blends (ADR 0042): a team's own totals across sources.
-    const blends = await loadBlends(
-      tx,
-      brandId,
-      { from, to },
-      { now: appNow(), formatTime: time.format },
-    );
     // Lookups (ADR 0043).
     const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
     // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
@@ -134,7 +125,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       to,
       leads,
       otherBrands,
-      blends,
       lookups,
       previews,
       carried,
@@ -151,7 +141,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     to,
     leads,
     otherBrands,
-    blends,
     lookups,
     previews,
     carried,
@@ -254,15 +243,6 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       <MetricsSection
         data={metrics}
         fields={conditionFields}
-        currency={totals.currency}
-        locale={locale}
-        window={context.window}
-        editable={editable}
-        target={target}
-      />
-      <BlendsSection
-        builder={{ options: metrics.options, fields: conditionFields, sources: metrics.sources }}
-        data={blends}
         currency={totals.currency}
         locale={locale}
         window={context.window}

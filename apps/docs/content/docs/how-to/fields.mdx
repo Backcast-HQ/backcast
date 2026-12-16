@@ -226,76 +226,13 @@ that touched more than 1,000 entries, or the making of the lookup, can't be undo
 it back. **Delete lookup** removes it, its entries and its change log, and is offered only while no
 field reads it.
 
-## Blends
-
-Backcast never adds two sources together on its own: Google Ads spend and Meta Ads spend are two
-numbers. A **blend** is the one way to make them one, a total your team builds and names, such as
-total ad spend. The **Blends** section of **Fields** lists the brand's blends. Each one shows:
-
-- its value over the last 30 complete days, with every part's own value beside it. For a ratio,
-  the parts are listed under **Numerator** and **Denominator**. A part with no data in those days
-  says **No data**, and the blend adds the parts that have data.
-- what it's made of, in words, such as `(Spend · Google Ads + Spend · Meta Ads) ÷ Orders · Shopify`.
-- who made it and when, and who last changed it and when.
-- its **Change log**: every change, newest first, with who made it. A blend applies what it's made
-  of now to every date, earlier ones included, so the log is the record of what it used to be.
-
-A blend that adds more than one ad platform's own conversions or attributed sales says so: each
-platform credits itself, so one sale can be counted more than once.
-
-### Build a blend
-
-Owners and admins choose **New blend**, or **Edit** on a blend.
-
-1. Give it a **Name**. The **Key** is made from it, and the API asks for the blend as
-   `blend.<key>`. It can't change once the blend is saved.
-2. Choose which way is good news under **Good news is**: up, down, or neither.
-3. Choose **A sum** or **A ratio**.
-   - A sum adds its **Parts**. Every part counts in the same unit, so once you add an amount (such
-     as Spend · Meta Ads), only amounts are offered.
-   - A ratio divides the sum of its **Numerator** parts by the sum of its **Denominator** parts,
-     then multiplies by what you choose under **Then multiply by**: nothing, 100 for a percentage,
-     or 1,000 for per thousand. It's a ratio of the totals over the period, never an average of
-     daily ratios.
-4. Under each side, pick a part in **add a part** and select **Add part**. Each part is one metric
-   from one source the brand has in reports, such as Spend · Google Ads, or a column of one
-   sheet or file. Remove a part with the **×** beside it.
-5. Select **Save blend**.
-
-Backcast checks the parts again when you save: a rate such as ROAS can't be a part (build it as a
-ratio of its parts instead), and a sheet's or file's columns, which have no currency, only add to
-counts. A change applies to every date and is kept in the change log.
-
-A blend's value is shown in its unit, worked out when it's saved: a sum is in its parts' unit, a
-ratio times 100 is a percent, an amount over anything else (spend over orders) is an amount, and
-any other ratio (revenue over spend) is a plain ratio.
-
-### Share a blend with every brand
-
-**Save as template** on a blend saves a copy as a workspace template. Any brand can then add it with
-**From a template**, beside **New blend**. The copy is that brand's own, which it can change
-without changing the template. A blend with a sheet's or file's column can't be a template, since
-the sheet belongs to one brand.
-
-### Archive a blend
-
-Owners and admins can **Archive** a blend. An archived blend moves under **Archived blends**, and
-whatever reads it keeps working; **Restore** brings it back. To ask for a blend in the API, see
-[Blends](./query-the-api.mdx#blends).
-
-### Delete a blend
-
-A blend nothing reads can be deleted: open **Delete blend** at the bottom of its card and confirm.
-Its change log goes with it. While a report, a saved or published version of one, a target or a
-custom metric reads a blend, its card says which, and it can only be archived.
-
 ## Custom metrics (preview)
 
 The **Custom metrics** section of **Fields** lists the brand's own metrics, and the query API answers them (see
 [Custom metrics](./query-the-api.mdx#custom-metrics-preview)).
 
 A **custom metric** is your team's own metric, built from any metric Backcast has: a source's own
-metric (Sessions · GA4, CTR · Google Ads), a sheet's column, a blend, or another custom metric,
+metric (Sessions · GA4, CTR · Google Ads), a sheet's column, or another custom metric,
 which may itself be built from custom metrics, to any depth, from one source or several. There's no formula to type: every
 custom metric is steps you can read. Each side is added up over the period first, then the
 calculation is done, so a rate is always a ratio of totals, never an average of daily rates.
@@ -379,7 +316,7 @@ average of daily ROAS.
 
 **Archive** keeps a custom metric answering whatever reads it but leaves it out of pickers;
 **Restore** brings it back. A custom metric nothing reads can be deleted with **Delete metric**,
-with its change log. While a report, a target, another custom metric or a blend reads it, its card
+with its change log. While a report, a target or another custom metric reads it, its card
 says which, and it can only be archived.
 
 ## From your sources
@@ -445,7 +382,7 @@ that counts people per day, week or month isn't.
 
 **Pause** stops a pick landing and keeps its rows, which still answer; **Resume** starts it again
 and fills what it missed. **Remove** deletes its rows too, so it's only allowed while nothing reads
-it: while a report, a target, a field, a lookup, a custom metric or a blend does, Backcast names it
+it: while a report, a target, a field, a lookup or a custom metric does, Backcast names it
 and asks you to pause the pick instead.
 
 ## Lead events

@@ -27,34 +27,19 @@ import {
   tableNumbers,
   valueLabel,
   inColumns,
-  blendPartsOf,
-  blendRows,
   fileLabel,
   metricNames,
 } from "../lib/report-view.ts";
 import { funnelCrossings, stepsCrossSources } from "../lib/funnel-sources.ts";
 
 const SHEET = "6f1c2a9e-4b7d-4c1e-9a2b-3d4e5f6a7b8c";
-const MER_DEFINITION = {
-  kind: "ratio" as const,
-  numerator: ["revenue@shopify"],
-  denominator: ["spend@google-ads", "spend@meta-ads"],
-  multiplier: 1,
-};
-/** An answer with a blend and a sheet's column, as the query API gives them (ADR 0042). */
+/** An answer with a custom metric across sources and a sheet's column (ADR 0042, 0045). */
 const sourcedAnswer: QueryResponse = {
   rows: [
     {
       from: "2026-11-01",
       to: "2026-11-30",
-      values: { "blend.mer": "4", [`custom.calls@${SHEET}`]: "12" },
-      parts: {
-        "blend.mer": {
-          "revenue@shopify": "8000",
-          "spend@google-ads": "1500",
-          "spend@meta-ads": "500",
-        },
-      },
+      values: { "metric.mer": "4", [`custom.calls@${SHEET}`]: "12" },
     },
   ],
   meta: {
@@ -62,15 +47,26 @@ const sourcedAnswer: QueryResponse = {
     time_zone: "America/New_York",
     complete_through: "2026-11-30",
     warnings: [],
-    blends: [
+    metrics: [
       {
-        key: "blend.mer",
+        key: "metric.mer",
         id: SHEET,
         label: "Whole-store ROAS (MER)",
-        unit: null,
+        unit: "ratio",
         direction: "up",
-        definition: MER_DEFINITION,
-        template_key: "mer",
+        source: null,
+        sources: ["google-ads", "meta-ads", "shopify"],
+        definition: {
+          kind: "calculated",
+          op: "divide",
+          left: { kind: "metric", key: "revenue@shopify" },
+          right: {
+            kind: "calculated",
+            op: "add",
+            left: { kind: "metric", key: "spend@google-ads" },
+            right: { kind: "metric", key: "spend@meta-ads" },
+          },
+        },
         archived_at: null,
         created_at: "2026-12-01T00:00:00.000Z",
         updated_at: "2026-12-01T00:00:00.000Z",
@@ -182,7 +178,7 @@ describe("labels", () => {
     });
   });
 
-  it("says a sourced key's source after its name, and a blend's name comes from its answer", () => {
+  it("says a sourced key's source after its name, and a custom metric's name comes from its answer", () => {
     expect(metricInfo("spend@meta-ads")).toMatchObject({
       label: "Spend · Meta Ads",
       name: "Spend",
@@ -195,38 +191,29 @@ describe("labels", () => {
       direction: "down",
     });
     expect(fileLabel(metricInfo("spend@meta-ads"))).toBe("Spend (Meta Ads)");
-    // A blend's answer names it; before one, the key's own words, still marked as a blend.
-    expect(metricInfo("blend.total_ad_spend")).toMatchObject({
-      label: "Total ad spend",
-      blend: true,
-    });
+    // A custom metric's answer names it; before one, the key's own words.
+    expect(metricInfo("metric.total_ad_spend")).toMatchObject({ label: "Total ad spend" });
     const names = metricNames([sourcedAnswer]);
-    expect(metricInfo("blend.mer", undefined, names)).toMatchObject({
+    expect(metricInfo("metric.mer", undefined, names)).toEqual({
+      key: "metric.mer",
       label: "Whole-store ROAS (MER)",
+      name: "Whole-store ROAS (MER)",
       unit: "ratio",
       direction: "up",
-      blend: true,
     });
-    expect(metricInfo("blend.mer", { "blend.mer": "neutral" }, names).direction).toBe("neutral");
-    expect(fileLabel(metricInfo("blend.mer", undefined, names))).toBe(
-      "Whole-store ROAS (MER) (blend)",
-    );
+    expect(metricInfo("metric.mer", { "metric.mer": "neutral" }, names).direction).toBe("neutral");
+    expect(fileLabel(metricInfo("metric.mer", undefined, names))).toBe("Whole-store ROAS (MER)");
     expect(metricInfo(`custom.calls@${SHEET}`, undefined, names)).toMatchObject({
       label: "Calls · Call log",
       source: "Call log",
       unit: "count",
     });
-    expect(blendPartsOf(sourcedAnswer, "blend.mer")).toEqual([
-      "revenue@shopify",
-      "spend@google-ads",
-      "spend@meta-ads",
-    ]);
   });
 
-  it("never shows a blend or a rate as shares, whatever its source", () => {
+  it("never shows a custom metric or a rate as shares, whatever its source", () => {
     expect(canShare("spend@meta-ads")).toBe(true);
     expect(canShare("ctr@meta-ads")).toBe(false);
-    expect(canShare("blend.total_ad_spend")).toBe(false);
+    expect(canShare("metric.total_ad_spend")).toBe(false);
   });
 
   it("names dimensions and their values for people", () => {
@@ -535,21 +522,20 @@ describe("funnelSteps", () => {
     expect(steps[2]?.across).toEqual({ from: "a sheet or file", to: "a sheet or file" });
   });
 
-  it("never divides a blend by a source, or a source by a blend", () => {
+  it("never divides a custom metric across sources by a source, or the other way", () => {
     const steps = funnelSteps(
-      total({ "clicks@meta-ads": "300", "blend.total_ad_clicks": "900" }),
-      ["clicks@meta-ads", "blend.total_ad_clicks"],
+      total({ "clicks@meta-ads": "300", "metric.total_ad_clicks": "900" }),
+      ["clicks@meta-ads", "metric.total_ad_clicks"],
       undefined,
       new Map([
         [
-          "blend.total_ad_clicks",
+          "metric.total_ad_clicks",
           {
-            key: "blend.total_ad_clicks",
+            key: "metric.total_ad_clicks",
             label: "Total ad clicks",
             name: "Total ad clicks",
             unit: "count" as const,
             direction: "up" as const,
-            blend: true,
           },
         ],
       ]),
@@ -564,10 +550,10 @@ describe("funnelCrossings", () => {
     expect(
       funnelCrossings(["impressions@google-ads", "clicks@google-ads", "orders@shopify"]),
     ).toEqual([{ from: "clicks@google-ads", to: "orders@shopify" }]);
-    expect(funnelCrossings(["clicks@meta-ads", "blend.total_ad_clicks"])).toEqual([
-      { from: "clicks@meta-ads", to: "blend.total_ad_clicks" },
+    expect(funnelCrossings(["clicks@meta-ads", "metric.total_ad_clicks"])).toEqual([
+      { from: "clicks@meta-ads", to: "metric.total_ad_clicks" },
     ]);
-    expect(funnelCrossings(["blend.ad_clicks", "blend.ad_clicks"])).toEqual([]);
+    expect(funnelCrossings(["metric.ad_clicks", "metric.ad_clicks"])).toEqual([]);
     expect(stepsCrossSources("clicks@google-ads", "clicks@google-ads")).toBe(false);
   });
 });
@@ -802,65 +788,5 @@ describe("isApproximate", () => {
     expect(isApproximate("ctr")).toBe(false);
     expect(isApproximate("spend")).toBe(false);
     expect(isApproximate("custom.score")).toBe(false);
-  });
-});
-
-describe("blendRows", () => {
-  const byPlatform = (platform: string, spend: Record<string, string | null>) => ({
-    from: "2026-11-01",
-    to: "2026-11-30",
-    dimensions: { platform },
-    values: {
-      "blend.total_ad_spend": String(Object.values(spend).reduce((a, v) => a + Number(v ?? 0), 0)),
-    },
-    parts: { "blend.total_ad_spend": spend },
-  });
-  const answer: QueryResponse = {
-    rows: [
-      byPlatform("meta-ads", { "spend@google-ads": null, "spend@meta-ads": "500" }),
-      byPlatform("google-ads", { "spend@google-ads": "1500", "spend@meta-ads": null }),
-    ],
-    meta: sourcedAnswer.meta,
-  };
-
-  it("gives each row the module shows its parts, in the module's order, the total last", () => {
-    const table = {
-      type: "table" as const,
-      id: "t",
-      rows: { breakdown: "platform" },
-      metrics: ["blend.total_ad_spend"],
-    };
-    const totals: QueryResponse = {
-      rows: [
-        {
-          from: "2026-11-01",
-          to: "2026-11-30",
-          values: { "blend.total_ad_spend": "2000" },
-          parts: {
-            "blend.total_ad_spend": { "spend@google-ads": "1500", "spend@meta-ads": "500" },
-          },
-        },
-      ],
-      meta: sourcedAnswer.meta,
-    };
-    expect(
-      blendRows(table, answer, "blend.total_ad_spend", (r) => r.from, totals).map((r) => [
-        r.label,
-        r.parts,
-      ]),
-    ).toEqual([
-      ["Google Ads", { "spend@google-ads": "1500", "spend@meta-ads": null }],
-      ["Meta Ads", { "spend@google-ads": null, "spend@meta-ads": "500" }],
-      ["Total", { "spend@google-ads": "1500", "spend@meta-ads": "500" }],
-    ]);
-    const overTime = {
-      type: "chart" as const,
-      id: "c",
-      chart: "line" as const,
-      metrics: ["blend.total_ad_spend"],
-    };
-    expect(
-      blendRows(overTime, answer, "blend.total_ad_spend", () => "Nov").map((r) => r.label),
-    ).toEqual(["Nov", "Nov"]);
   });
 });

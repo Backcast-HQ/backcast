@@ -1,7 +1,7 @@
 // The Fields page's metric builder (ADR 0044, Decision 9), in words and drafts. No server code:
 // the builder and the cards run these in the browser. A custom metric is built in steps a person
 // can read, never typed as a formula: filter one metric, or calculate one metric with another or
-// with a number. One that reads a second source is a blend, which the server says as it's built.
+// with a number, from one source or several (ADR 0045).
 import type {
   Calculation,
   CustomMetricChangeDetail,
@@ -13,12 +13,12 @@ import type { FieldCondition, FieldMatch } from "@backcast/core/fields";
 import type { ValueUnit } from "@backcast/ui";
 import { CAMPAIGN_FIELD_LABELS, isCampaignField, OPERATOR_LABELS } from "./fields.ts";
 
-/** A metric the builder offers: any metric with its source, a blend, or a custom metric. */
+/** A metric the builder offers: any metric with its source, or a custom metric. */
 export interface MetricOption {
   key: string;
-  /** "Spend · Google Ads", or a blend's or custom metric's own name. */
+  /** "Spend · Google Ads", or a custom metric's own name. */
   label: string;
-  /** The picker's group: a source's name, "Custom metrics" or "Blends". */
+  /** The picker's group: a source's name, or "Custom metrics". */
   group: string;
   unit: ValueUnit;
   /** The sources it reads, by key, sorted: one for a sourced key or custom metric. */

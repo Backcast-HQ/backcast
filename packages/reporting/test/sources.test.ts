@@ -1,5 +1,5 @@
 // Starters from a brand's sources (ADR 0042): every metric becomes its one source, a key per
-// source, or the team's blend; never a total of sources Backcast made on its own.
+// source, never a total of sources Backcast made on its own.
 import { describe, expect, it } from "vitest";
 import {
   checkDefinition,
@@ -16,14 +16,9 @@ const NAMES: Record<string, string> = {
   shopify: "Shopify",
   ga4: "GA4",
 };
-/** A brand with Shopify, GA4, Google Ads and Meta Ads, and maybe some accepted blends. */
-const brand = (blends: string[] = []): StarterSources => ({
+/** A brand with Shopify, GA4, Google Ads and Meta Ads. */
+const brand = (): StarterSources => ({
   keys: (metric) => {
-    if (metric === "spend" && blends.includes("total_ad_spend")) return ["blend.total_ad_spend"];
-    if (metric === "roas") return blends.includes("mer") ? ["blend.mer"] : [];
-    if (metric === "cost_per_order") {
-      return blends.includes("cost_per_order") ? ["blend.cost_per_order"] : [];
-    }
     if (["revenue", "orders", "aov"].includes(metric)) return [`${metric}@shopify`];
     if (["sessions", "leads", "organic_sessions", "page_views"].includes(metric)) {
       return [`${metric}@ga4`];
@@ -64,7 +59,7 @@ describe("sourceTab", () => {
       ["dashboard-numbers-google-ads", ["spend@google-ads", "ctr@google-ads"]],
       ["dashboard-numbers-meta-ads", ["spend@meta-ads", "ctr@meta-ads"]],
       ["dashboard-trend", ["revenue@shopify"]],
-      // Shares of a total are a blend's to draw: until there's one, a bar per source.
+      // Shares of a total across sources are never drawn: a bar per source.
       ["dashboard-spend", ["spend@google-ads", "spend@meta-ads"]],
       [
         "dashboard-campaigns-google-ads",
@@ -88,42 +83,11 @@ describe("sourceTab", () => {
     });
   });
 
-  it("puts an accepted ready-made blend where the total it stands for was", () => {
-    const def = dashboardDefinition({
-      brandType: "online_store",
-      dimensions: [],
-      sources: brand(["total_ad_spend", "mer", "cost_per_order"]),
-    });
-    expect(checkDefinition(def).ok).toBe(true);
-    const modules = def.tabs[0]?.modules ?? [];
-    expect(metricsOf(modules.slice(0, 3))).toEqual([
-      [
-        "dashboard-numbers",
-        [
-          "revenue@shopify",
-          "orders@shopify",
-          "aov@shopify",
-          "sessions@ga4",
-          "blend.total_ad_spend",
-          "blend.mer",
-          "blend.cost_per_order",
-        ],
-      ],
-      ["dashboard-numbers-google-ads", ["ctr@google-ads"]],
-      ["dashboard-numbers-meta-ads", ["ctr@meta-ads"]],
-    ]);
-    // The blend split by platform is its parts: the donut stays a donut.
-    expect(modules.find((m) => m.id === "dashboard-spend")).toMatchObject({
-      chart: "donut",
-      metrics: ["blend.total_ad_spend"],
-    });
-  });
-
   it("drops a module no source answers, and keeps every starter valid", () => {
     const nothing: StarterSources = { keys: () => [], name: (s) => s };
     const def = dashboardDefinition({ brandType: "both", dimensions: [], sources: nothing });
     expect(metricsOf(def.tabs[0]?.modules ?? [])).toEqual([["dashboard-targets", "targets"]]);
-    for (const sources of [brand(), brand(["total_ad_spend", "mer"]), nothing]) {
+    for (const sources of [brand(), nothing]) {
       for (const brandType of ["online_store", "lead_generation", "both"] as const) {
         const all = starterDefinition(STARTERS, { brandType, dimensions: ["channel"], sources });
         const checked = checkDefinition(all);

@@ -3,12 +3,10 @@
 // Changes to a brand's custom metrics (ADR 0044, Decision 9). Owners and admins only, as with
 // fields, checked in the transaction that makes the change. The builder saves a custom metric
 // whatever sources it reads (ADR 0045), checked by `checkCustomMetric`; the key it's asked for by
-// is the semantic layer's answer (`builtMetricKey`), never the browser's. A calculated blend made
-// before ADR 0045 is still edited here, checked by `checkBlendDefinition`, until blends become
-// custom metrics. Archiving hides a metric from pickers and keeps whatever reads it working;
+// is the semantic layer's answer (`builtMetricKey`), never the browser's. Archiving hides a metric
+// from pickers and keeps whatever reads it working;
 // deleting is only for one nothing reads.
 import {
-  BlendEdit,
   CustomMetricDefinition,
   CustomMetricEdit,
   CustomMetricKey,
@@ -16,21 +14,17 @@ import {
   type MetricNode,
 } from "@backcast/core";
 import {
-  BlendError,
   createCustomMetric,
   CustomMetricError,
   deleteCustomMetric,
-  getBlend,
   getBrand,
   getCustomMetric,
   setCustomMetricArchived,
-  updateBlend,
   updateCustomMetric,
   type ScopedTx,
 } from "@backcast/db";
 import {
   builtMetricKey,
-  checkBlendDefinition,
   checkCustomMetric,
   metricTemplate,
   templateMetric,
@@ -79,7 +73,7 @@ async function changeMetrics(
     });
     if (error) return { error };
   } catch (error) {
-    if (error instanceof CustomMetricError || error instanceof BlendError) {
+    if (error instanceof CustomMetricError) {
       return { error: error.message };
     }
     throw error;
@@ -198,36 +192,6 @@ export const editMetric = workspaceAction(
       return (await updateCustomMetric(tx, metricId, who.userId, edit, checkCustomMetric))
         ? null
         : GONE;
-    });
-  },
-  { operateAs: "write" },
-);
-
-/** Changes the brand's calculated blend from the builder: its label, unit, direction and steps. */
-export const editBlendSteps = workspaceAction(
-  asError,
-  async function editBlendSteps(
-    slug: string,
-    brandId: string,
-    blendId: string,
-    draft: Draft,
-  ): Promise<MetricActionResult> {
-    const parsed = Draft.safeParse(draft);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
-    const { label, direction, definition, unit } = parsed.data;
-    return changeMetrics(slug, brandId, async (tx, who) => {
-      const blend =
-        typeof blendId === "string" && UUID.test(blendId) ? await getBlend(tx, blendId) : null;
-      if (!blend || blend.brandId !== brandId) return "That blend is gone. Reload the page.";
-      const edit = BlendEdit.parse({
-        label,
-        direction,
-        unit,
-        definition: { kind: "calculated", definition },
-      });
-      return (await updateBlend(tx, blendId, who.userId, edit, checkBlendDefinition))
-        ? null
-        : "That blend is gone. Reload the page.";
     });
   },
   { operateAs: "write" },

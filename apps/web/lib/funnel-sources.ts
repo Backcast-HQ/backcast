@@ -1,14 +1,15 @@
 // Which steps of a funnel can be divided (ADR 0042): a step is a share of the step before only when
 // both read the same source. Backcast never divides one source by another (Google Ads clicks, then
-// Shopify orders), and only a team's blend combines sources. No imports, so the builder (in the
-// browser) and the report view share it.
+// Shopify orders), and only a team's custom metric combines sources. No imports, so the builder (in
+// the browser) and the report view share it.
 
 /**
  * What a funnel step reads: a sourced key's source (after `@`), or otherwise the key itself, so a
- * team's blend is never divided by anything else (a bare key is refused before it's drawn).
+ * team's custom metric across sources is never divided by anything else (a bare key is refused
+ * before it's drawn).
  */
 function stepSource(key: string): string {
-  const at = key.startsWith("blend.") ? -1 : key.lastIndexOf("@");
+  const at = key.lastIndexOf("@");
   return at < 0 ? key : key.slice(at + 1);
 }
 

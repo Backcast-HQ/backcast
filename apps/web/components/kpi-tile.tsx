@@ -1,12 +1,4 @@
-import {
-  Badge,
-  cn,
-  formatChange,
-  formatValue,
-  Icon,
-  relativeChange,
-  type ValueUnit,
-} from "@backcast/ui";
+import { cn, formatChange, formatValue, Icon, relativeChange, type ValueUnit } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { MetricDirection } from "@backcast/semantic";
@@ -14,8 +6,6 @@ import { changeTone, type ChangeTone } from "../lib/overview.ts";
 
 export interface KpiTileProps {
   label: string;
-  /** A team's blend of sources (ADR 0042): its label carries the blend mark. */
-  blend?: boolean | undefined;
   unit: ValueUnit;
   direction: MetricDirection;
   value: string | null;
@@ -73,15 +63,7 @@ export function KpiTile(props: KpiTileProps) {
   const tone = change === null ? null : changeTone(change, props.direction);
   const body = (
     <>
-      <span className="text-[13px] leading-snug text-text-2">
-        {props.label}
-        {props.blend ? (
-          <>
-            {" "}
-            <Badge className="ml-1 px-1.5 py-0 align-[1px] text-[11px]">Blend</Badge>
-          </>
-        ) : null}
-      </span>
+      <span className="text-[13px] leading-snug text-text-2">{props.label}</span>
       <span
         className={cn(
           "tabular font-mono leading-tight font-medium",

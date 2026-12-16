@@ -1,13 +1,12 @@
-// Reports reading sources and blends against a real database (ADR 0042): what the builder offers a
-// brand, by source then its blends, and a report module's answers with each blend's parts, all
-// under RLS so nothing of another workspace's shows.
+// Reports reading sources and custom metrics against a real database (ADR 0042, 0045): what the
+// builder offers a brand, by source then its custom metrics, and a report module's answers with a
+// custom metric across sources, all under RLS so nothing of another workspace's shows.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
   brands,
   connect,
   connections,
-  createBlend,
   createCustomMetric,
   memberships,
   users,
@@ -17,7 +16,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkDefinition, readDefinition, starterControls } from "@backcast/reporting";
-import { checkBlend, checkCustomMetric } from "@backcast/semantic";
+import { checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
@@ -32,7 +31,7 @@ const userA = randomUUID();
 const userB = randomUUID();
 const now = new Date("2026-04-10T12:00:00Z");
 
-describe.runIf(adminUrl)("reports with sources and blends", () => {
+describe.runIf(adminUrl)("reports with sources and custom metrics", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
@@ -90,23 +89,29 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
             runId: randomUUID(),
           });
         }
-        await createBlend(
+        await createCustomMetric(
           tx,
           {
             workspaceId: ws,
             brandId: brand,
             userId: user,
-            blend: {
+            metric: {
               key: ws === A ? "total_ad_spend" : "b_only",
-              label: ws === A ? "Total ad spend" : "Bravo's blend",
+              label: ws === A ? "Total ad spend" : "Bravo's metric",
+              unit: "currency",
               direction: "neutral",
               definition: {
-                kind: "sum",
-                parts: ws === A ? ["spend@google-ads", "spend@meta-ads"] : ["spend@meta-ads"],
+                kind: "calculated",
+                op: ws === A ? "add" : "multiply",
+                left: { kind: "metric", key: ws === A ? "spend@google-ads" : "spend@meta-ads" },
+                right:
+                  ws === A
+                    ? { kind: "metric", key: "spend@meta-ads" }
+                    : { kind: "number", value: 1 },
               },
             },
           },
-          checkBlend,
+          checkCustomMetric,
         );
       });
     }
@@ -117,24 +122,25 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     await db?.drop();
   });
 
-  it("offers each metric by its source, then the brand's blends, and never a bare key", async () => {
+  it("offers each metric by its source, then the brand's custom metrics, and never a bare key", async () => {
     const options = await inA((tx) => reportMetricOptions(tx, brandA));
-    const named = (o: { key: string }) => o.key.includes("@") || o.key.startsWith("blend.");
+    const named = (o: { key: string }) => o.key.includes("@") || o.key.startsWith("metric.");
     expect(options.every(named)).toBe(true);
     expect(options.find((o) => o.key === "spend@meta-ads")).toMatchObject({
       label: "Spend · Meta Ads",
       group: "Meta Ads",
       unit: "currency",
     });
-    // Sources in name order, each in one run, then the blends last.
+    // Sources in name order, each in one run, then the custom metrics last.
     const groups = options.map((o) => o.group);
-    expect([...new Set(groups)]).toEqual(["Google Ads", "Meta Ads", "Blends"]);
-    expect(options.filter((o) => o.group === "Blends")).toMatchObject([
+    expect([...new Set(groups)]).toEqual(["Google Ads", "Meta Ads", CUSTOM_METRICS_GROUP]);
+    expect(options.filter((o) => o.group === CUSTOM_METRICS_GROUP)).toEqual([
       {
-        key: "blend.total_ad_spend",
+        key: "metric.total_ad_spend",
         label: "Total ad spend",
+        custom: false,
         unit: "currency",
-        blend: true,
+        group: CUSTOM_METRICS_GROUP,
       },
     ]);
   });
@@ -143,12 +149,12 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     const options = await inA((tx) => reportMetricOptions(tx, brandB));
     expect(options).toEqual([]);
     const own = await inB((tx) => reportMetricOptions(tx, brandB));
-    expect(own.map((o) => o.key)).toContain("blend.b_only");
+    expect(own.map((o) => o.key)).toContain("metric.b_only@meta-ads");
     expect(own.map((o) => o.key)).not.toContain("spend@google-ads");
-    expect(own.map((o) => o.key)).not.toContain("blend.total_ad_spend");
+    expect(own.map((o) => o.key)).not.toContain("metric.total_ad_spend");
   });
 
-  it("answers a module of sources and a blend, with the blend's parts and names", async () => {
+  it("answers a module of sources and a custom metric across them, by its name", async () => {
     const read = readDefinition({
       version: 1,
       controls: starterControls(),
@@ -160,7 +166,7 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
             {
               id: "numbers",
               type: "kpis",
-              metrics: ["blend.total_ad_spend", "spend@google-ads", "spend@meta-ads"],
+              metrics: ["metric.total_ad_spend", "spend@google-ads", "spend@meta-ads"],
             },
           ],
         },
@@ -181,18 +187,19 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     if (module?.kind !== "ready" || !module.answers.main?.ok) throw new Error("no answer");
     const answer = module.answers.main.response;
     expect(answer.rows[0]?.values).toEqual({
-      "blend.total_ad_spend": "140.75",
+      "metric.total_ad_spend": "140.75",
       "spend@google-ads": "100.5",
       "spend@meta-ads": "40.25",
     });
-    expect(answer.rows[0]?.parts).toEqual({
-      "blend.total_ad_spend": { "spend@google-ads": "100.5", "spend@meta-ads": "40.25" },
-    });
-    expect(metricInfo("blend.total_ad_spend", undefined, metricNames([answer]))).toMatchObject({
+    expect(answer.rows[0]).not.toHaveProperty("parts");
+    expect(metricInfo("metric.total_ad_spend", undefined, metricNames([answer]))).toEqual({
+      key: "metric.total_ad_spend",
       label: "Total ad spend",
-      blend: true,
+      name: "Total ad spend",
+      unit: "currency",
+      direction: "neutral",
     });
-    // Workspace B has no blend of that key: its module says so, and reads none of A's.
+    // Workspace B has no custom metric of that key: its module says so, and reads none of A's.
     const [other] = (await inB(run(brandB))).modules;
     if (other?.kind !== "ready") throw new Error("not run");
     expect(other.answers.main).toMatchObject({ ok: false });
@@ -229,21 +236,18 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     }
     const key = "metric.meta_spend_scaled@meta-ads";
     const options = await inA((tx) => reportMetricOptions(tx, brandA));
-    expect(options.filter((o) => o.group === CUSTOM_METRICS_GROUP)).toEqual([
-      {
-        key,
-        label: "Meta spend scaled · Meta Ads",
-        custom: false,
-        unit: "currency",
-        group: CUSTOM_METRICS_GROUP,
-      },
-    ]);
-    // Custom metrics sit after the sources and before the blends.
+    expect(options.filter((o) => o.group === CUSTOM_METRICS_GROUP)).toContainEqual({
+      key,
+      label: "Meta spend scaled · Meta Ads",
+      custom: false,
+      unit: "currency",
+      group: CUSTOM_METRICS_GROUP,
+    });
+    // Custom metrics sit after the sources.
     expect([...new Set(options.map((o) => o.group))]).toEqual([
       "Google Ads",
       "Meta Ads",
       CUSTOM_METRICS_GROUP,
-      "Blends",
     ]);
 
     const read = readDefinition({

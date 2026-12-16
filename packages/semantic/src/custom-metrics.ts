@@ -1,7 +1,7 @@
 /**
  * Custom metrics in the semantic layer (ADR 0044, Decision 9): a team's own metric, built by
- * filtering and calculating any metric (a source's own, a sheet's column, a blend, another custom
- * metric), to any depth, and answered exactly as a connector's metric is.
+ * filtering and calculating any metric (a source's own, a sheet's column, another custom metric),
+ * to any depth, and answered exactly as a connector's metric is.
  *
  * - **Checked on save** (`checkCustomMetric`): everything it reads exists, isn't archived and has a
  *   source the brand has; it never reads itself, directly or through others; units agree where
@@ -18,16 +18,11 @@
  * Read with sourced keys (ADR 0042).
  */
 import {
-  BLEND_KEY_PREFIX,
-  blendParts,
-  blendSources,
   CUSTOM_METRIC_KEY_PREFIX,
-  isBlendKey,
   isCustomMetricQueryKey,
   metricRefs,
   customMetricQueryKey,
   parseCustomMetricQueryKey,
-  type BlendDefinition,
   type Calculation,
   type MetricNode,
 } from "@backcast/core";
@@ -35,16 +30,13 @@ import { conditionsOf } from "@backcast/core/fields";
 import {
   brands,
   connections,
-  listBlends,
   listCustomMetrics,
-  type BlendRecord,
   type CustomMetricCandidate,
   type CustomMetricRecord,
   type ScopedTx,
 } from "@backcast/db";
 import Decimal from "decimal.js";
 import { eq } from "drizzle-orm";
-import { blendOverlap, checkBlend } from "./blends.ts";
 import { isRate, metricDefinition, type MetricUnit } from "./catalog.ts";
 import {
   cellKey,
@@ -66,23 +58,18 @@ import {
   type SourceRead,
 } from "./sources.ts";
 import { inOrder } from "./in-order.ts";
+import { addedRuns, overlapOf } from "./overlap.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
-/** A brand's custom metrics and blends by their own keys, archived ones included. */
+/** A brand's custom metrics by their own keys, archived ones included. */
 interface Definitions {
   metrics: ReadonlyMap<string, CustomMetricRecord>;
-  blends: ReadonlyMap<string, BlendRecord>;
 }
 
 async function definitions(tx: ScopedTx, brandId: string | null): Promise<Definitions> {
-  // One after another: a transaction's queries share one connection.
   const metrics = await listCustomMetrics(tx, brandId, { archived: true });
-  const blends = await listBlends(tx, brandId, { archived: true });
-  return {
-    metrics: new Map(metrics.map((m) => [m.key, m])),
-    blends: new Map(blends.map((b) => [b.key, b])),
-  };
+  return { metrics: new Map(metrics.map((m) => [m.key, m])) };
 }
 
 /** Why a definition can't be stored, said once, where it's found. */
@@ -90,7 +77,7 @@ class Refused extends Error {}
 
 /** What a node of a tree is: its unit (null when the team chooses it), whether it's a rate, its sources. */
 interface Shape {
-  /** Null for a product or quotient of two metrics, or a blend's ratio, whose unit is chosen. */
+  /** Null for a product or quotient of two metrics, whose unit is chosen. */
   unit: MetricUnit | null;
   /** A ratio: never added to or subtracted from anything. */
   rate: boolean;
@@ -109,8 +96,7 @@ const named = (node: MetricNode): string =>
 /**
  * Works out what each node of a tree is, refusing what can't be (`Refused`). Custom metrics it
  * reads are worked out through their own definitions, so a loop is found however deep it is.
- * `stack`: the custom metrics and blends being worked out, outermost first, as `metric.<key>` or
- * `blend.<key>`. The two share their keys, so a loop is found through either.
+ * `stack`: the custom metrics being worked out, outermost first, as `metric.<key>`.
  */
 function shaper(defs: Definitions) {
   const done = new Map<string, Shape>();
@@ -138,22 +124,6 @@ function shaper(defs: Definitions) {
       const shape = { ...inner, unit: metric.unit, sources };
       done.set(key, shape);
       return shape;
-    }
-    if (isBlendKey(key)) {
-      loop(stack, key);
-      const blend = defs.blends.get(key.slice(BLEND_KEY_PREFIX.length));
-      if (!blend) throw new Refused(`${key} isn't one of the brand's blends`);
-      const def = blend.definition;
-      if (def.kind === "calculated") {
-        const seen = done.get(key);
-        if (seen) return seen;
-        const shape = ofNode(def.definition, [...stack, key]);
-        done.set(key, shape);
-        return shape;
-      }
-      const problem = checkBlend(def, { template: blend.brandId === null });
-      if (problem) throw new Refused(`${key} can't be read: ${problem}`);
-      return blendShape(def);
     }
     const problem = sourcedKeyProblem(key);
     if (problem) throw new Refused(problem);
@@ -236,21 +206,12 @@ function shaper(defs: Definitions) {
   return { ofKey, ofNode };
 }
 
-/** A blend's shape: a sum is its parts' unit; a ratio is a rate whose unit is the team's. */
-function blendShape(def: Exclude<BlendDefinition, { kind: "calculated" }>): Shape {
-  const sources = blendSources(def);
-  if (def.kind === "ratio") return { unit: null, rate: true, number: false, sources };
-  const first = parseSourcedKey(def.parts[0] ?? "");
-  const unit = first ? (metricDefinition(first.metric)?.unit ?? null) : null;
-  return { unit, rate: false, number: false, sources };
-}
-
 /**
  * Why a custom metric can't be stored, or the sources it reads (ADR 0044, Decision 9; ADR 0045: a
  * custom metric may read any sources the team picks). Pass it
  * to the custom metric helpers of `@backcast/db`, which store nothing it refuses. For a brand's
  * metric, everything it reads directly must be live (not archived) and of a source the brand has a
- * connection of; a workspace template reads the templates' metrics and blends, and no one brand's
+ * connection of; a workspace template reads the templates' metrics, and no one brand's
  * connection. The unit of a sum, a difference or a filter is what it adds up; the unit of a product
  * or quotient is the team's choice.
  */
@@ -278,7 +239,7 @@ export function checkSourcedTree(candidate: {
   unit: MetricUnit;
   definition: MetricNode;
 }): { sources: string[] } | { problem: string } {
-  return checkedTree({ metrics: new Map(), blends: new Map() }, candidate);
+  return checkedTree({ metrics: new Map() }, candidate);
 }
 
 /** A tree's sources, or why it can't be stored as a custom metric of that key and unit. */
@@ -313,7 +274,7 @@ function shapeOf(
 }
 
 /**
- * Why what a tree reads directly can't be built on, or null: an archived custom metric or blend;
+ * Why what a tree reads directly can't be built on, or null: an archived custom metric;
  * for a template, a brand's sheet or file; for a brand, a source it has no connection of.
  */
 async function referencesProblem(
@@ -326,9 +287,6 @@ async function referencesProblem(
   for (const key of metricRefs(root)) {
     const custom = parseCustomMetricQueryKey(key);
     if (custom && defs.metrics.get(custom.key)?.archivedAt) {
-      return `${key} is archived: restore it to build on it`;
-    }
-    if (isBlendKey(key) && defs.blends.get(key.slice(BLEND_KEY_PREFIX.length))?.archivedAt) {
       return `${key} is archived: restore it to build on it`;
     }
   }
@@ -348,78 +306,6 @@ async function referencesProblem(
       ),
   );
   return missing ? `The brand has no ${missing} connection, so nothing would answer this` : null;
-}
-
-/**
- * Why a blend can't be stored, or null (ADR 0042; ADR 0044, Decision 9). A sum or a ratio is
- * checked as `checkBlend` checks it. A calculated blend is checked as a custom metric is (what it
- * reads, loops through custom metrics and blends, units, rates, numbers, filters), and it must read
- * more than one source: one of a single source is a custom metric. Each metric its own steps read
- * is one of its parts, shown beside it, so it reads each under one set of conditions; a metric
- * filtered two ways is built as a custom metric first. Pass it to the blend helpers of
- * `@backcast/db`.
- */
-export async function checkBlendDefinition(
-  definition: BlendDefinition,
-  opts: {
-    template: boolean;
-    tx: ScopedTx;
-    brandId: string | null;
-    key: string;
-    unit?: MetricUnit | undefined;
-  },
-): Promise<string | { unit: MetricUnit }> {
-  if (definition.kind !== "calculated") {
-    const problem = checkBlend(definition, opts);
-    if (problem) return problem;
-    const unit = sumOrRatioUnit(definition);
-    if (definition.kind === "sum" && opts.unit !== undefined && opts.unit !== unit) {
-      return `This adds up ${unit}, so its unit is ${unit}`;
-    }
-    return { unit: definition.kind === "ratio" ? (opts.unit ?? unit) : unit };
-  }
-  const defs = await definitions(opts.tx, opts.brandId);
-  const root = definition.definition;
-  const shaped = shapeOf(defs, root, `${BLEND_KEY_PREFIX}${opts.key}`);
-  if ("problem" in shaped) return shaped.problem;
-  const { sources, unit: adds } = shaped.shape;
-  if (sources.length < 2) {
-    return `This reads only ${sources[0] ?? "numbers"}, so it's a custom metric of that source, not a blend`;
-  }
-  const twice = filteredTwice(root);
-  if (twice) {
-    return `${twice} is read under two different filters: build one of them as its own custom metric, so each part is one metric`;
-  }
-  // As a custom metric's: a sum, a difference or a filter is what it adds up; the rest the team's.
-  const chosen = root.kind === "calculated" && (root.op === "multiply" || root.op === "divide");
-  let unit: MetricUnit | undefined = opts.unit;
-  if (!chosen && adds !== null) {
-    if (unit !== undefined && unit !== adds) return `This adds up ${adds}, so its unit is ${adds}`;
-    unit = adds;
-  }
-  // Times or divided by a number keeps what it is, unless the team chose otherwise.
-  unit ??= adds ?? undefined;
-  if (unit === undefined)
-    return "Choose what its value is in: a count, an amount, a percent, a ratio or a duration";
-  const problem = await referencesProblem(opts.tx, defs, opts.brandId, root, sources);
-  return problem ?? { unit };
-}
-
-/**
- * A sum or ratio blend's unit, as migration 0088 filled in the ones saved before blends had one:
- * a sum's parts' unit; a ratio times 100 a percent; an amount over anything else (spend over
- * orders) an amount; any other ratio (revenue over spend) a plain ratio.
- */
-export function sumOrRatioUnit(def: Exclude<BlendDefinition, { kind: "calculated" }>): MetricUnit {
-  const unitOf = (part: string | undefined) => {
-    const parsed = parseSourcedKey(part ?? "");
-    return (parsed && metricDefinition(parsed.metric)?.unit) ?? "count";
-  };
-  if (def.kind === "sum") return unitOf(def.parts[0]);
-  if (def.multiplier === 100) return "percent";
-  return unitOf(def.numerator[0]) === "currency" && unitOf(def.denominator[0]) !== "currency"
-    ? "currency"
-    : "ratio";
 }
 
 /**
@@ -444,7 +330,7 @@ export async function builtMetricKey(
 
 /**
  * The sources each metric key reads for a brand, sorted (ADR 0044): a sourced key its one, a
- * custom metric its own, a blend every source its parts read, however deep. Empty for a key the
+ * custom metric every source it reads, however deep. Empty for a key the
  * brand can't read. For the builder, which asks for a filter's conditions per source.
  */
 export async function metricKeySources(
@@ -465,28 +351,6 @@ export async function metricKeySources(
   );
 }
 
-/** A metric a tree's own steps read under two different sets of conditions, if any. */
-function filteredTwice(root: MetricNode): string | null {
-  const seen = new Map<string, string>();
-  const walk = (node: MetricNode, under: string): string | null => {
-    switch (node.kind) {
-      case "metric": {
-        const before = seen.get(node.key);
-        if (before !== undefined && before !== under) return node.key;
-        seen.set(node.key, under);
-        return null;
-      }
-      case "number":
-        return null;
-      case "calculated":
-        return walk(node.left, under) ?? walk(node.right, under);
-      case "filtered":
-        return walk(node.of, JSON.stringify([JSON.parse(under), node.where]));
-    }
-  };
-  return walk(root, "[]");
-}
-
 // ---------------------------------------------------------------------------------------------
 // Answering
 
@@ -504,8 +368,6 @@ const BLOCKED = Symbol("blocked");
 type Value = Decimal | null | typeof BLOCKED;
 
 export interface CustomMetricResult extends SourcedResult {
-  /** Each blend asked for, in the request's order: archived ones too, which still answer. */
-  blends: (BlendRecord & { metric: string })[];
   /**
    * Each custom metric asked for, in the request's order: archived ones too, with the sources it
    * reads, however deep.
@@ -514,7 +376,7 @@ export interface CustomMetricResult extends SourcedResult {
 }
 
 /**
- * Answers custom metric keys (`metric.<key>@<source>`) beside sourced keys and blend keys. In each
+ * Answers custom metric keys (`metric.<key>@<source>`, `metric.<key>`) beside sourced keys. In each
  * row, per period and group:
  * - each sourced key the trees read is its sum over the period (a rate its ratio of sums), read
  *   under the conditions of the filters above it; a key under no filter is read once for all;
@@ -523,8 +385,8 @@ export interface CustomMetricResult extends SourcedResult {
  * - a value null for want of an FX rate, or because what it reads can't split by the query's
  *   dimension or add up its period, nulls everything that reads it (`missing_fx_rate`,
  *   `not_by_dimension`, `not_by_period` name the asked key and the key it read).
- * A custom metric reads one source, so it's never a blend; blends asked beside it answer as
- * `queryBlendedMetrics` does, with their parts. Archived metrics answer too.
+ * One that adds more than one platform's own claims warns `attribution_overlap` (ADR 0045).
+ * Archived metrics answer too.
  */
 export async function queryCustomMetrics(
   tx: ScopedTx,
@@ -535,9 +397,7 @@ export async function queryCustomMetrics(
   const known = (key: string) =>
     isCustomMetricQueryKey(key)
       ? defs.metrics.has(parseCustomMetricQueryKey(key)?.key ?? "")
-      : isBlendKey(key)
-        ? defs.blends.has(key.slice(BLEND_KEY_PREFIX.length))
-        : true;
+      : true;
   if (query.metrics.some((k) => !known(k))) {
     // No such brand here is not_found, as for any other query.
     const [brand] = await tx
@@ -551,8 +411,6 @@ export async function queryCustomMetrics(
   const contexts = new Map<string, readonly RowCondition[]>([["[]", []]]);
   const reads = new Map<string, Set<string>>(); // context -> sourced keys
   const unfolded = new Map<string, Expr>();
-  /** Each calculated blend asked for: what each metric its own steps read is, its parts. */
-  const partsOf = new Map<string, Map<string, Expr>>();
   const leavesOf = new Map<string, Set<string>>(); // asked key -> `${context}\u0000${leaf}`
   const contextOf = (conditions: readonly RowCondition[]) => {
     const id = JSON.stringify(conditions);
@@ -580,38 +438,6 @@ export async function queryCustomMetrics(
       unfolded.set(memo, expr);
       return expr;
     }
-    if (isBlendKey(key)) {
-      const blend = defs.blends.get(key.slice(BLEND_KEY_PREFIX.length));
-      if (!blend) throw new QueryError(`${key} isn't one of the brand's blends`);
-      if (blend.definition.kind === "calculated") {
-        if (stack.includes(key)) throw new QueryError(`${key} reads itself`);
-        const seen = unfolded.get(memo);
-        if (seen && key !== asked) {
-          collect(seen, asked);
-          return seen;
-        }
-        // Asked for itself, its own steps' metrics are its parts.
-        const parts = key === asked && stack.length === 0 ? new Map<string, Expr>() : undefined;
-        const expr = unfoldNode(blend.definition.definition, c, [...stack, key], asked, parts);
-        if (parts) partsOf.set(key, parts);
-        unfolded.set(memo, expr);
-        return expr;
-      }
-      const problem = checkBlend(blend.definition, { template: false });
-      if (problem) throw new QueryError(`${key} can't be answered: ${problem}`);
-      const sum = (parts: readonly string[]): Expr =>
-        parts
-          .map((p) => unfoldKey(p, c, stack, asked))
-          .reduce((left, right) => ({ t: "op", op: "add", left, right }));
-      const def = blend.definition;
-      if (def.kind === "sum") return sum(def.parts);
-      return {
-        t: "op",
-        op: "multiply",
-        left: { t: "op", op: "divide", left: sum(def.numerator), right: sum(def.denominator) },
-        right: { t: "number", value: new D(def.multiplier) },
-      };
-    }
     const problem = sourcedKeyProblem(key);
     if (problem) throw new QueryError(problem);
     const { source } = parseSourcedKey(key) as { source: string };
@@ -621,35 +447,30 @@ export async function queryCustomMetrics(
     return { t: "leaf", key, context };
   }
 
-  /** `parts`: told each metric these steps read (not those of metrics they read), for a blend. */
   function unfoldNode(
     node: MetricNode,
     c: Conditions,
     stack: readonly string[],
     asked: string,
-    parts?: Map<string, Expr>,
   ): Expr {
     switch (node.kind) {
-      case "metric": {
-        const expr = unfoldKey(node.key, c, stack, asked);
-        if (parts && !parts.has(node.key)) parts.set(node.key, expr);
-        return expr;
-      }
+      case "metric":
+        return unfoldKey(node.key, c, stack, asked);
       case "number":
         return { t: "number", value: new D(node.value) };
       case "calculated":
         return {
           t: "op",
           op: node.op,
-          left: unfoldNode(node.left, c, stack, asked, parts),
-          right: unfoldNode(node.right, c, stack, asked, parts),
+          left: unfoldNode(node.left, c, stack, asked),
+          right: unfoldNode(node.right, c, stack, asked),
         };
       case "filtered": {
         const inner = new Map(c);
         for (const w of node.where) {
           inner.set(w.source, [...(c.get(w.source) ?? []), { match: w.match, when: w.when }]);
         }
-        return unfoldNode(node.of, inner, stack, asked, parts);
+        return unfoldNode(node.of, inner, stack, asked);
       }
     }
   }
@@ -669,10 +490,6 @@ export async function queryCustomMetrics(
 
   const asked = new Map<string, Expr>();
   for (const key of query.metrics) asked.set(key, unfoldKey(key, new Map(), [], key));
-  const blends = query.metrics.filter(isBlendKey).map((metric) => ({
-    ...(defs.blends.get(metric.slice(BLEND_KEY_PREFIX.length)) as BlendRecord),
-    metric,
-  }));
   const { ofKey } = shaper(defs);
   const sourcesOf = (key: string): string[] => {
     try {
@@ -796,20 +613,6 @@ export async function queryCustomMetrics(
         const v = evaluate(expr);
         line.values[key] = v === null || v === BLOCKED ? null : v.toFixed();
       }
-      if (blends.length > 0) {
-        line.parts = Object.fromEntries(
-          blends.map((b) => [
-            b.metric,
-            Object.fromEntries(
-              blendParts(b.definition).map((p) => {
-                const own = partsOf.get(b.metric)?.get(p.key);
-                const v = own ? evaluate(own) : valueOf({ key: p.key, context: "[]" }, id);
-                return [p.key, v === null || v === BLOCKED ? null : v.toFixed()];
-              }),
-            ),
-          ]),
-        );
-      }
       out.push(line);
     }
   }
@@ -822,7 +625,6 @@ export async function queryCustomMetrics(
     timeZone: shape.timeZone,
     sources: mergedSources(results),
     warnings: warningsOf(),
-    blends,
     customMetrics,
     ...lookupsOf(),
     ...mergedPickedDimensions(results),
@@ -840,10 +642,7 @@ export async function queryCustomMetrics(
       }
     };
     const root = byContext.get("[]");
-    const direct = new Set([
-      ...query.metrics,
-      ...blends.flatMap((b) => blendParts(b.definition).map((p) => p.key)),
-    ]);
+    const direct = new Set(query.metrics);
     for (const { result } of byContext.values()) {
       for (const w of result.warnings) if (!("metric" in w)) add(w);
     }
@@ -851,7 +650,7 @@ export async function queryCustomMetrics(
       if ("metric" in w && direct.has(w.metric)) add(w);
     }
     for (const key of query.metrics) {
-      if (!isCustomMetricQueryKey(key) && !isBlendKey(key)) continue;
+      if (!isCustomMetricQueryKey(key)) continue;
       for (const leaf of leavesOf.get(key) ?? []) {
         const [context, read] = leaf.split("\u0000") as [string, string];
         const where = contexts.get(context) ?? [];
@@ -861,13 +660,9 @@ export async function queryCustomMetrics(
         }
       }
     }
-    for (const b of blends) {
-      const providers = blendOverlap(b.definition);
-      if (providers.length > 1) add({ code: "attribution_overlap", metric: b.metric, providers });
-    }
     // A custom metric that adds more than one platform's self-credited values (ADR 0045).
     for (const m of customMetrics) {
-      const providers = blendOverlap({ kind: "calculated", definition: m.definition });
+      const providers = overlapOf(addedRuns(m.definition));
       if (providers.length > 1) add({ code: "attribution_overlap", metric: m.queryKey, providers });
     }
     return out;

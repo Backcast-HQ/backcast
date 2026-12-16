@@ -89,15 +89,15 @@ const withModule = (m: unknown) => ({
 });
 
 describe("checkDefinition", () => {
-  it("accepts sourced keys and blends (ADR 0042), with their own settings", () => {
+  it("accepts sourced keys and custom metrics (ADR 0042, 0045), with their own settings", () => {
     const table = {
       id: "t",
       type: "table",
       rows: { breakdown: "campaign_name" },
-      metrics: ["blend.total_ad_spend", "spend@meta-ads", "spend@google-ads"],
-      sort: { by: "blend.total_ad_spend", direction: "desc" },
+      metrics: ["metric.total_ad_spend", "spend@meta-ads", "spend@google-ads"],
+      sort: { by: "metric.total_ad_spend", direction: "desc" },
       directions: { "spend@meta-ads": "down" },
-      number_style: { "blend.total_ad_spend": "compact" },
+      number_style: { "metric.total_ad_spend": "compact" },
       totals: true,
     };
     expect(checkDefinition(withModule(table)).ok).toBe(true);
@@ -437,13 +437,13 @@ describe("checkDefinition", () => {
       /pick every metric with its source, or none so/,
     ],
     [
-      "a blend beside a bare key",
-      { id: "k", type: "kpis", metrics: ["blend.total_ad_spend", "revenue"] },
+      "a custom metric beside a bare key",
+      { id: "k", type: "kpis", metrics: ["metric.total_ad_spend", "revenue"] },
       /pick every metric with its source, or none so/,
     ],
     [
-      "a blend key of the wrong shape",
-      { id: "k", type: "kpis", metrics: ["blend.Total"] },
+      "a blend's key, which blends no longer have (ADR 0045)",
+      { id: "k", type: "kpis", metrics: ["blend.total_ad_spend"] },
       /a metric key/,
     ],
   ])("refuses %s, in words", (_, module, message) => {

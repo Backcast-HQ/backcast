@@ -18,7 +18,6 @@ import {
   targets,
 } from "./goals.ts";
 import { customDimensions } from "./fields.ts";
-import { blendChanges, blends } from "./blends.ts";
 import { lookupChanges, lookupEntries, lookupTables } from "./lookups.ts";
 import { connectionFieldPicks, pickedDaily, pickedRecordFields } from "./field-picks.ts";
 import { customMetricChanges, customMetrics } from "./custom-metrics.ts";
@@ -98,7 +97,6 @@ export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
-export * from "./blends.ts";
 export * from "./lookups.ts";
 export * from "./field-picks.ts";
 export * from "./custom-metrics.ts";
@@ -217,8 +215,6 @@ export const allTables = {
   brandPurchaseActions,
   brandLeadActions,
   customDimensions,
-  blends,
-  blendChanges,
   lookupTables,
   lookupEntries,
   lookupChanges,

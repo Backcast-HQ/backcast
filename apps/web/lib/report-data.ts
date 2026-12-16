@@ -40,7 +40,7 @@ export interface ReportData {
     targets: TargetSummary[];
   }[];
   progress: Map<string, ProgressView>;
-  /** Names of the blends and sheets' columns the targets read (ADR 0042). */
+  /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
   names: MetricNames;
 }
 
@@ -48,7 +48,7 @@ export interface RunningTargets {
   /** The engagements that ran during the days, each with its targets, in the engagements' order. */
   engagements: { engagement: EngagementSummary; targets: TargetSummary[] }[];
   progress: Map<string, ProgressView>;
-  /** Names of the blends and sheets' columns the targets read (ADR 0042). */
+  /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
   names: MetricNames;
 }
 

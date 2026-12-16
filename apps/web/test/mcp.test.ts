@@ -556,7 +556,7 @@ describe.runIf(adminUrl)("/mcp", () => {
       // The SDK checks each answer against its output schema: these pass it.
       const metrics = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
       expect(metrics.sources).toBeDefined();
-      expect(metrics.blends).toEqual([]);
+      expect(metrics).not.toHaveProperty("blends");
       const pacing = await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
       for (const t of pacing.targets) expect(t.label, t.metric).toBeDefined();
       // A bare key is refused as the API refuses it, with the sourced keys the brand has.

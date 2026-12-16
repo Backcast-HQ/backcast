@@ -1,38 +1,27 @@
 // The metrics the report builder offers a brand, read in the caller's transaction (one workspace,
 // under RLS). Every metric is offered with its one source (ADR 0042), by source, then the brand's
-// own custom metrics and blends: nothing offered adds two sources together on its own.
-import { BLEND_KEY_PREFIX } from "@backcast/core";
-import { listBlends, listCustomMetrics, type ScopedTx } from "@backcast/db";
+// own custom metrics: nothing offered adds two sources together unless the team built it so.
+import { listCustomMetrics, type ScopedTx } from "@backcast/db";
 import {
   brandPickedMetrics,
   brandSourcedKeys,
   customMetricSources,
   LISTED_METRICS,
-  metricDefinition,
   parseSourcedKey,
 } from "@backcast/semantic";
-import type { ValueUnit } from "@backcast/ui";
 import type { MetricOption } from "../components/reports/module-editor.tsx";
-import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The group the picker lists a team's blends under, after every source. */
-export const BLENDS_GROUP = "Blends";
-/** The group the picker lists a team's custom metrics under (ADR 0044), before its blends. */
+/** The group the picker lists a team's custom metrics under (ADR 0044), after every source. */
 export const CUSTOM_METRICS_GROUP = "Custom metrics";
-
-const unitOf = (key: string): ValueUnit => {
-  const parsed = parseSourcedKey(key);
-  return (parsed && metricDefinition(parsed.metric)?.unit) || "count";
-};
 
 /**
  * The metrics a brand's reports can pick: each catalog metric on each source the brand has in
  * reports, grouped by source, with the fields its connections picked (ADR 0044) under theirs, then
- * each sheet's or file's columns as their own source, then the brand's custom metrics, then its
- * blends that aren't archived.
+ * each sheet's or file's columns as their own source, then the brand's custom metrics that aren't
+ * archived.
  */
 export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promise<MetricOption[]> {
   const custom = await customMetricSources(tx, brandId);
@@ -81,14 +70,6 @@ export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promis
         group: conn.name,
       })),
   );
-  const blends = (await listBlends(tx, brandId)).map((b) => ({
-    key: `${BLEND_KEY_PREFIX}${b.key}`,
-    label: b.label,
-    custom: false,
-    unit: blendUnit(b.definition, unitOf, b.unit),
-    group: BLENDS_GROUP,
-    blend: true,
-  }));
   // A team's custom metrics (ADR 0044): each with its one source, as listed, or by its own name
   // when it reads several (ADR 0045).
   const own: MetricOption[] = (await listCustomMetrics(tx, brandId)).map((m) => {
@@ -107,5 +88,5 @@ export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promis
     };
   });
   const groups = [...bySource].sort(([a], [b]) => a.localeCompare(b));
-  return [...groups.flatMap(([, list]) => list), ...sheets, ...own, ...blends];
+  return [...groups.flatMap(([, list]) => list), ...sheets, ...own];
 }

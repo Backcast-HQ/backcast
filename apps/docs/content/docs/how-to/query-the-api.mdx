@@ -53,7 +53,8 @@ reachable. Find a brand's ID in its address in the app: `/w/<workspace>/b/<brand
   `spend@meta-ads`, a connected sheet's or CSV file's number column on its connection, such as
   `custom.offline_leads@<connection id>` (see
   [Connect a Google Sheet](./connections.mdx#connect-a-google-sheet)), or one of the brand's
-  [blends](#blends), such as `blend.total_ad_spend`. A key without a source is refused. A custom
+  [custom metrics](#custom-metrics-preview), such as `metric.paid_cost_per_order`. A key without a
+  source is refused. A custom
   metric is a plain sum, never converted, and null where its sheet or file has no value; when the
   query names custom metrics, `meta.custom_metrics` lists, for each, its connection (`id`, `name`,
   and the column's `header` there).
@@ -260,7 +261,7 @@ campaign ids or GA4's event names. `group_by` and `filter` take a lookup's key a
 custom dimension's, and nothing else in the request changes.
 
 - **It reads its own source only.** A metric of another source grouped or filtered by it answers
-  `null` with a `not_by_dimension` warning, never an unsplit total. A blend splits by it only where every part can. Stored-period metrics such as reach work the same way.
+  `null` with a `not_by_dimension` warning, never an unsplit total. A custom metric across sources splits by it only where everything it reads can. Stored-period metrics such as reach work the same way.
 - **Matching ignores case and surrounding spaces.** So do custom dimension rules: "is", "is
   not", "is one of" and "is none of" ignore spaces at either end of a value, so `" brand "` matches
   a rule typed `Brand`. A value with no entry answers the lookup's fallback: the value itself (the default), a fixed name, or `null`. A row with no value is `null`
@@ -303,70 +304,25 @@ With sourced keys:
 
 A key without a source, such as `spend`, is refused with a `400` and the code `source_required`.
 The error's `sources` lists, by each such key, the sourced keys the brand has for it, such as
-`{ "spend": ["spend@google-ads", "spend@meta-ads"] }`, or none for a metric only a blend can
-answer.
+`{ "spend": ["spend@google-ads", "spend@meta-ads"] }`, or none for a metric only a custom
+metric can answer.
 
 ### Changed for saved calls
 
 Until this release a bare key, such as `spend`, added up every source the brand had, and a query
 could mix them. `/v1` isn't published yet (releases are 0.x), so this changed without a new
 version. A saved call with bare keys now gets the `source_required` error: ask for each metric on
-its source from the error's `sources`, or for a blend your team made of them. `revenue_scope` is
+its source from the error's `sources`, or for a custom metric your team made of them. `revenue_scope` is
 ignored, and the `custom_metric_mixed_sources` warning is gone, since each sheet's column is its
 own metric.
-
-### Blends
-
-Backcast never adds two sources together on its own. A **blend** is the one way to do it: a total
-your team builds and names, such as total ad spend across Google Ads and Meta Ads. Ask for one by
-its key with `blend.` in front, such as `blend.total_ad_spend`, beside sourced keys.
-
-A blend is one of two kinds:
-
-- **A sum** adds its parts, which all count in the same unit (amounts with amounts, counts with
-  counts).
-- **A ratio** divides the sum of its numerator's parts by the sum of its denominator's, times a
-  multiplier (100 for a percentage). It's a ratio of sums over each row's days, never an average of
-  daily or per-source ratios.
-- **A calculated blend** (with [custom metrics](#custom-metrics-preview)) is built from the same
-  filtered and calculated steps as a custom metric, over any metric of more than one source: a
-  rate, another blend or a custom metric. Its parts are the metrics its own steps read, each with
-  its value under the filters above it, so `parts` might be
-  `{ "blend.brand_share": { "metric.brand_spend@google-ads": "160", "blend.every_spend": "270" } }`.
-  A part that's itself a blend has parts of its own: ask for it to open them.
-
-A blend always comes with its parts:
-
-- Each row's **`parts`** holds every blend's parts, by blend key then part key, such as
-  `{ "blend.total_ad_spend": { "spend@google-ads": "120.50", "spend@meta-ads": "80" } }`.
-- **`meta.blends`** describes each blend asked for: its `label`, `direction`, `unit` (what its value is in), `definition` (its
-  kind and parts), the template it came from, whether it's archived, and when it was made and
-  last changed. Like the rest of the API, it names no person.
-- **`meta.sources`** lists the sources its parts read.
-
-How a row's value is worked out:
-
-- Every part is converted to the brand's currency on each row's own day before anything is added.
-  If an amount in a part has no exchange rate, the blend is `null` with a `missing_fx_rate`
-  warning, never a partly converted total.
-- A part with no data is `null` among the parts, and the blend adds the parts that have data. It's
-  `null` only when no part has data (for a ratio, on either side), or the denominator is zero.
-- `group_by: "platform"` or `"connection"` splits a blend into its parts' rows. With any other
-  breakdown, a part that can't split by it makes the blend `null`, with a `not_by_dimension`
-  warning naming the blend and the part.
-- A blend that adds more than one ad platform's own conversions, leads or attributed sales warns
-  `attribution_overlap`: each platform credits itself, so one sale can be counted twice.
-
-An archived blend still answers; archiving only hides it from pickers. A key that isn't one of the
-brand's blends is a `400`.
 
 ### Custom metrics (preview)
 
 A **custom metric** is your team's own metric, built from any other: a source's own metric, a
-sheet's column, a blend, or another custom metric, to any depth.
+sheet's column, or another custom metric, to any depth.
 
 Ask for one by its key with `metric.` in front and its source after `@`, such as
-`metric.purchases@ga4`, beside sourced keys and blends. A custom metric that reads several sources,
+`metric.purchases@ga4`, beside sourced keys. A custom metric that reads several sources,
 such as ad spend over Shopify orders, has no one source, so ask for it without one:
 `metric.paid_cost_per_order`. It's the only way a number of several sources is made, and only
 your team makes one. One that adds more than one ad platform's own conversions or attributed sales
@@ -464,7 +420,7 @@ A `200` answer is JSON:
 - **`meta`**: `currency` (the brand's reporting currency, which every amount is converted to),
   `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
   `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
-  names custom metrics, `sources` with sourced keys, and `blends` with blends (see
+  names sheets' columns, `metrics` with custom metrics, and `sources` with sourced keys (see
   [Metrics by source](#metrics-by-source)). `picked_fields` and `picked_dimensions` are
   there when the query uses a source's picked metrics or dimensions (see
   [Picked fields](#picked-fields)).
@@ -507,7 +463,7 @@ schema also carries `issues`, each with the `path` and `message` of what's wrong
 | 404    | `not_found`              | The brand isn't in the key's workspace                                                                 |
 | 413    | `payload_too_large`      | The body is over 16 KB                                                                                 |
 | 415    | `unsupported_media_type` | Send `Content-Type: application/json`                                                                  |
-| 400    | `source_required`        | A metric names no source. Ask for one of the keys `sources` lists for it, or a blend                   |
+| 400    | `source_required`        | A metric names no source. Ask for one of the keys `sources` lists for it, or a custom metric           |
 | 500    | `internal`               | Something unexpected. Try again; the error is logged on the server                                     |
 
 `revenue_basis` with `revenue_scope: attributed` is a `400`: an ad platform's attributed revenue
@@ -521,7 +477,7 @@ stay below), its period, whether it's primary, what it's set on, and every value
 those days. A target set on a revenue choice (gross, or attributed) comes back only when the query
 asks for the same one.
 
-A target names its source (`spend@meta-ads`) or a blend (`blend.total_ad_spend`), and comes back
+A target names its source (`spend@meta-ads`) or a custom metric (`metric.paid_cost_per_order`), and comes back
 when the query asks for that same key: a target's `metric` is always the key it was set on.
 
 Targets are **internal**, the team's own, or **shared**, for anyone you report to. A key sees

@@ -1,4 +1,4 @@
-// Metric keys by shape, on their own so the query and blend schemas can both use them.
+// Metric keys by shape, on their own so the query and custom metric schemas can both use them.
 import { z } from "zod";
 
 /**
@@ -13,17 +13,6 @@ export const MetricKey = z
     /^(?:[a-z][a-z0-9_]{0,63}|field\.[a-z0-9_][a-z0-9_.]{0,63}|custom\.[\p{Ll}\p{Lo}\p{Lm}\p{N}](?:[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_]{0,62}[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}])?)(?:@(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/u,
     "a metric key",
   );
-
-/** What a blend's key is asked for by (ADR 0042): `blend.total_ad_spend`. */
-export const BLEND_KEY_PREFIX = "blend.";
-
-/** A blend's key as a query asks for it: `blend.` and the blend's own key. */
-export const BlendMetricKey = z
-  .string()
-  .regex(/^blend\.[a-z][a-z0-9_]{0,62}$/, "blend. and a blend's key");
-
-/** Whether a key asks for a blend. */
-export const isBlendKey = (key: string): boolean => BlendMetricKey.safeParse(key).success;
 
 /** What a custom metric's key is asked for by (ADR 0044, Decision 9): `metric.purchases@ga4`. */
 export const CUSTOM_METRIC_KEY_PREFIX = "metric.";

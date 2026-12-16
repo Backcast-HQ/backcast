@@ -48,7 +48,7 @@ describe("sourced metric keys", () => {
     expect(metricSources("cost_per_order")).toEqual(AD);
     expect(metricSources("units_per_order")).toEqual(["shopify"]);
     expect(metricSources("open_rate")).toEqual(["klaviyo"]);
-    // Ad spend over GA4's leads or Shopify's new customers: only a team's blend.
+    // Ad spend over GA4's leads or Shopify's new customers: only a team's custom metric.
     expect(metricSources("cost_per_lead")).toEqual([]);
     expect(metricSources("cost_per_new_customer")).toEqual([]);
   });
@@ -80,7 +80,7 @@ describe("sourced metric keys", () => {
     expect(sourcedKeyProblem(`custom.calls@${CONNECTION}`)).toBeNull();
     expect(sourcedKeyProblem("spend")).toMatch(/names no source/);
     expect(sourcedKeyProblem("spend@shopify")).toMatch(/has no source shopify: it has choozle/);
-    expect(sourcedKeyProblem("cost_per_lead@ga4")).toMatch(/only a blend/);
+    expect(sourcedKeyProblem("cost_per_lead@ga4")).toMatch(/only a custom metric/);
     expect(sourcedKeyProblem("organic_conversions@ga4")).toMatch(/no source yet/);
     expect(sourcedKeyProblem("custom.calls@sheets")).toMatch(/connection's id/);
     expect(sourcedKeyProblem("nothing@meta-ads")).toMatch(/unknown metric/);

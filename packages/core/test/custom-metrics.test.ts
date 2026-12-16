@@ -86,13 +86,13 @@ describe("custom metric keys", () => {
 });
 
 describe("custom metric definitions", () => {
-  it("filters and calculates over any metric with its source, a blend or a custom metric", () => {
+  it("filters and calculates over any metric with its source or a custom metric, never a blend's key", () => {
     expect(CustomMetricDefinition.parse(purchases)).toEqual(purchases);
     expect(CustomMetricDefinition.parse(rate.definition)).toEqual(rate.definition);
     for (const key of [
       "ctr@google-ads",
       `custom.offline_leads@${SHEET}`,
-      "blend.total_ad_spend",
+      "metric.total_ad_spend",
       "metric.purchases@ga4",
     ]) {
       expect(
@@ -100,10 +100,15 @@ describe("custom metric definitions", () => {
         key,
       ).toBe(true);
     }
-    // A filter over a calculation, and conditions for two sources of a blend.
+    expect(
+      CustomMetricDefinition.safeParse(
+        divide(metric("blend.total_ad_spend"), metric("orders@shopify")),
+      ).success,
+    ).toBe(false);
+    // A filter over a calculation, and conditions for two sources of a custom metric across them.
     const filtered: MetricNode = {
       kind: "filtered",
-      of: divide(metric("blend.total_ad_spend"), metric("orders@shopify")),
+      of: divide(metric("metric.total_ad_spend"), metric("orders@shopify")),
       where: [
         {
           source: "google-ads",

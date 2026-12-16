@@ -1,8 +1,8 @@
 // How targets read (ADR 0011): the rule, the period and the value in words, and the form's checks.
 // Pure, so it's tested without a database. By source (ADR 0042), a target names its
-// one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
+// one source ("spend from Meta Ads") or a team's custom metric, by the names the caller loads for
+// it.
 import {
-  isBlendKey,
   isCustomMetricQueryKey,
   MetricKey,
   PickedMetricKey,
@@ -57,36 +57,23 @@ export const TARGET_CHOICES = {
 
 /**
  * A metric's name, or its key if the catalog has dropped it. A sourced key says its source
- * ("Spend · Meta Ads"), and a blend or a sheet's column is named from `names` (ADR 0042).
+ * ("Spend · Meta Ads"), and a custom metric or a sheet's column is named from `names` (ADR 0042).
  */
 export function metricLabel(key: string, names?: MetricNames): string {
-  if (!isBlendKey(key) && !isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
+  if (!isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
     return getMetric(key)?.label ?? key;
   }
   return metricInfo(key, undefined, names).label;
 }
 
-/**
- * Whether a target reads a blend, which carries the blend mark wherever it shows: a team's, or
- * efforts' own across their platforms (ADR 0042, item 62), a bare key measured with more than one
- * part.
- */
-export const isBlendTarget = (
-  key: string,
-  view?: { kind: string; parts?: readonly unknown[] },
-): boolean =>
-  isBlendKey(key) ||
-  (!parseSourcedKey(key) && view?.kind === "measured" && (view.parts?.length ?? 0) > 1);
-
-/** The unit a target's metric is in: a sourced key's catalog metric's, a blend's from its parts. */
+/** The unit a target's metric is in: a sourced key's catalog metric's, a custom metric's own. */
 const unitOf = (key: string, names?: MetricNames): ValueUnit =>
-  isBlendKey(key) || isCustomMetricQueryKey(key) || parseSourcedKey(key)
+  isCustomMetricQueryKey(key) || parseSourcedKey(key)
     ? metricInfo(key, undefined, names).unit
     : (getMetric(key)?.unit ?? "count");
 
-/** A target's metric inside a sentence: "revenue", "spend from Meta Ads", or a blend's label. */
+/** A target's metric inside a sentence: "revenue", "spend from Meta Ads", or a custom metric's. */
 function metricInSentence(key: string, names?: MetricNames): string {
-  if (isBlendKey(key)) return metricLabel(key, names);
   if (!isCustomMetricQueryKey(key) && !parseSourcedKey(key)) {
     return metricLabel(key).toLowerCase();
   }
@@ -153,11 +140,10 @@ export const targetValueField = z
 
 /**
  * Whether a new target may name this key (ADR 0042): a metric with its one source the catalog has
- * (`spend@meta-ads`, a sheet's column on its connection) or a blend (`blend.<key>`, which the
- * caller checks is the brand's): never a bare key, which adds every source the brand has.
+ * (`spend@meta-ads`, a sheet's column on its connection) or a custom metric (which the caller
+ * checks is the brand's): never a bare key, which adds every source the brand has.
  */
 export function targetKeyAllowed(key: string): boolean {
-  if (isBlendKey(key)) return true;
   // A team's custom metric or a field a connection picked (ADR 0044); the caller checks it's the
   // brand's own.
   if (isCustomMetricQueryKey(key) || PickedMetricKey.safeParse(key).success) return true;
@@ -172,7 +158,7 @@ export function targetKeyAllowed(key: string): boolean {
  * Whether a target on efforts may name this key (ADR 0042, item 64): a metric their campaigns,
  * sends and flows report, on one of the sources it's read from for an effort, or across their
  * platforms, the bare key (the efforts' own, never refused as `source_required`). Never a
- * store-wide metric, and never a team's blend: a blend is the brand's, read from any campaigns.
+ * store-wide metric, and never a team's custom metric: it's the brand's, read from any campaigns.
  */
 export function effortKeyAllowed(key: string): boolean {
   const parsed = parseSourcedKey(key);
@@ -257,7 +243,8 @@ function listWords(items: readonly string[], locale?: string): string {
 
 /**
  * One entry of a target's change log in words (ADR 0042): who changed what it reads, Backcast
- * itself when the move to sources did, or a member when they accepted a blend.
+ * itself when the move to sources did (ADR 0042, gone in ADR 0045), or a member when they accepted
+ * a blend before blends became custom metrics.
  */
 export function targetChangeText(
   change: {
@@ -275,26 +262,27 @@ export function targetChangeText(
     case "source":
       return `${who} set it on the one source it read: ${label(detail.to)}.`;
     case "blend":
-      return `${who} pointed it at the blend ${label(detail.to)}.`;
+      // A blend is a custom metric of the same key now (ADR 0045): named as that.
+      return `${who} pointed it at the blend ${label(detail.to.replace(/^blend\./, "metric."))}.`;
     case "waiting":
-      return `${who} found it added ${listWords([...new Set(detail.sources.map(sourceWords))], locale)} together, so it waits for your team to accept a blend or set it on one source.`;
+      return `${who} found it added ${listWords([...new Set(detail.sources.map(sourceWords))], locale)} together, so it waits for your team to set it on one source or a custom metric.`;
     case "effort":
-      return `${who} found its effort's campaigns on ${listWords(detail.sources.map(sourceWords), locale)}: the effort is your team's own blend of them.`;
+      return `${who} found its effort's campaigns on ${listWords(detail.sources.map(sourceWords), locale)}: the effort adds them together, as your team linked them.`;
   }
 }
 
 /**
  * Why a target on a bare key isn't measured (ADR 0042): it read several
- * sources added together, which only a team's blend may do.
+ * sources added together, which only a team's custom metric may do.
  */
 export function sourceRequiredText(sources: readonly string[], locale?: string): string {
   const names = [...new Set(sources.map(sourceWords))];
-  return `This read ${listWords(names, locale)} added together. Backcast doesn't add sources on its own: accept a blend on the Fields page to keep the total, or set this target on one source.`;
+  return `This read ${listWords(names, locale)} added together. Backcast doesn't add sources on its own: set this target on one source, or on a custom metric your team builds on the Fields page.`;
 }
 
 /**
- * A blend target's parts in words, each with its value over the same days: "Spend · Google Ads
- * $1,200, Spend · Meta Ads no data". Null for a target that isn't a blend's.
+ * A target on efforts across platforms, its parts in words, each with its value over the same
+ * days: "Spend · Google Ads $1,200, Spend · Meta Ads no data". Null for any other target.
  */
 export function partsText(
   view: { kind: string; parts?: readonly { key: string; value: string | null }[] },

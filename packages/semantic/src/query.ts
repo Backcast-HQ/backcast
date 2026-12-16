@@ -244,7 +244,7 @@ export interface PeriodRow {
   dimensions?: Record<string, string | null>;
   /** Exact decimal strings; null where there is no data or a rate's denominator is zero. */
   values: Record<string, string | null>;
-  /** With blends (ADR 0042): each blend's parts in this row, by blend key then part key. */
+  /** For efforts across platforms (ADR 0042): each bare key's part per source in this row. */
   parts?: Record<string, Record<string, string | null>>;
 }
 
@@ -268,7 +268,7 @@ export interface MetricResult {
   warnings: QueryWarning[];
   /**
    * The values that are null because an amount in them had no FX rate (`missing_fx_rate`), not
-   * for want of data, by `cellKey`. A blend is null where any part is (ADR 0042).
+   * for want of data, by `cellKey`. What reads one is null too.
    */
   unconverted?: ReadonlySet<string>;
   /** The lookups the query grouped or filtered by, directly or through a field (ADR 0043). */

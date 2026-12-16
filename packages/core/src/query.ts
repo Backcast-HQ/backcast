@@ -2,14 +2,13 @@
 // contract; the OpenAPI spec, docs, SDKs and MCP tools are generated from them. Once /v1 is
 // published they only get additive changes.
 import { z } from "zod";
-import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
 import { PickedDimensionKey } from "./source-fields.ts";
-import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
-import { BlendMetricKey, CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
+import { CustomMetricUnit, MetricDirection, MetricNode } from "./custom-metrics.ts";
+import { CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
-export { BlendMetricKey, CustomMetricQueryKey, MetricKey };
+export { CustomMetricQueryKey, MetricKey };
 
 /** A calendar day, YYYY-MM-DD, that exists. */
 export const Day = z.iso.date();
@@ -80,13 +79,13 @@ export const QueryRequest = z
     brand_id: Id.meta({ description: "The brand to report on." }),
     /** Catalog metric keys, or `custom.` keys from mapped sheet columns (ADR 0015). */
     metrics: z
-      .array(z.union([MetricKey, BlendMetricKey, CustomMetricQueryKey]))
+      .array(z.union([MetricKey, CustomMetricQueryKey]))
       .min(1)
       .max(MAX_QUERY_METRICS)
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics, and `metric.<key>` for one that reads several sources (ADR 0045).",
+          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is one of the brand's custom metrics: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics, and `metric.<key>` for one that reads several sources (ADR 0045).",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -164,11 +163,6 @@ export const QueryRow = z.object({
   values: z.record(z.string(), DecimalString.nullable()).meta({
     description:
       "Each metric's value as an exact decimal string. Null where there is no data, or a rate's denominator is zero.",
-  }),
-  /** With blend keys (ADR 0042): each blend's parts, by blend key then part key. */
-  parts: z.record(z.string(), z.record(z.string(), DecimalString.nullable())).optional().meta({
-    description:
-      "Present when `metrics` names blends: each blend's parts in this row, by blend key then part key, in the brand's currency. A part with no data is null, and the blend adds the parts that have data.",
   }),
 });
 export type QueryRow = z.infer<typeof QueryRow>;
@@ -375,28 +369,6 @@ export const QuerySource = z.object({
 export type QuerySource = z.infer<typeof QuerySource>;
 
 /**
- * A blend a response read (ADR 0042): what it is, and when it was made and last changed. Who made
- * it is on the Fields page: the API names no person (see the demo's privacy rule).
- */
-export const QueryBlend = z.object({
-  /** As asked for: `blend.` and the blend's own key. */
-  key: BlendMetricKey,
-  id: Id,
-  label: z.string(),
-  direction: BlendDirection,
-  /** What its value is in (ADR 0044); null only for a sum or ratio saved before blends had one. */
-  unit: CustomMetricUnit.nullable(),
-  definition: BlendDefinition,
-  /** The ready-made blend it was accepted from, if any. */
-  template_key: z.string().nullable(),
-  /** Archived blends still answer; they're only left out of pickers. */
-  archived_at: z.iso.datetime({ offset: true }).nullable(),
-  created_at: z.iso.datetime({ offset: true }),
-  updated_at: z.iso.datetime({ offset: true }),
-});
-export type QueryBlend = z.infer<typeof QueryBlend>;
-
-/**
  * A custom metric a response read (ADR 0044, Decision 9): what it is, its definition, and when it
  * was made and last changed. Who made it is on the Fields page: the API names no person.
  */
@@ -406,7 +378,7 @@ export const QueryCustomMetric = z.object({
   id: Id,
   label: z.string(),
   unit: CustomMetricUnit,
-  direction: BlendDirection,
+  direction: MetricDirection,
   /** The one source it reads; null for one that reads several (ADR 0045). */
   source: MetricSource.nullable(),
   /** Every source it reads, however deep, sorted. */
@@ -492,11 +464,6 @@ export const QueryResponse = z.object({
       description:
         "Present when `metrics` names custom metrics: for each, in the request's order, the brand's connections in reports that have loaded rows for it, on any day.",
     }),
-    /** With blend keys (ADR 0042): each blend asked for. */
-    blends: z.array(QueryBlend).optional().meta({
-      description:
-        "Present when `metrics` names blends: each one, in the request's order, with its definition and when it was made and last changed.",
-    }),
     /** With custom metric keys (ADR 0044): each custom metric asked for. */
     metrics: z.array(QueryCustomMetric).optional().meta({
       description:
@@ -540,7 +507,7 @@ export const API_ERROR_CODES = [
 /**
  * Every error the API returns. `issues` lists what failed validation, by field. `sources`, with
  * `source_required` (ADR 0042), lists by each metric asked for without a source the sourced keys
- * the brand has for it; an empty list is a metric only a blend can answer (cost per lead).
+ * the brand has for it; an empty list is a metric only a custom metric can answer (cost per lead).
  */
 export const ApiError = z.object({
   error: z.object({

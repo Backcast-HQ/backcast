@@ -1,8 +1,8 @@
 // The assistant with metrics by source on (ADR 0042, step 8), end to end in process against a fake
-// model and a real database: the prompt's rules on sources, a blend's number checked against the
-// blend and its parts re-run as the person, flagged when it isn't stated as the team's blend, and a
-// number the model made by adding two sources flagged however it's worded. Each workspace reads its
-// own blend of the same key.
+// model and a real database: the prompt's rules on sources, a team's custom metric across sources
+// checked against its number re-run as the person (ADR 0045), and a number the model made by adding
+// two sources flagged however it's worded. Each workspace reads its own custom metric of the same
+// key.
 import { randomBytes, randomUUID } from "node:crypto";
 import { MockLanguageModelV4 } from "ai/test";
 import {
@@ -10,7 +10,7 @@ import {
   brands,
   connect,
   connections,
-  createBlend,
+  createCustomMetric,
   envMasterKeyring,
   memberships,
   saveAiSettings,
@@ -21,7 +21,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { checkBlend } from "@backcast/semantic";
+import { checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ask, type AskDeps } from "../lib/assistant/ask.ts";
@@ -174,26 +174,44 @@ describe.runIf(adminUrl)("the assistant by source", () => {
         .values([adRow(A, google, "2026-11-02", "150"), adRow(A, meta, "2026-11-03", "80")]),
     );
     await inWs(B, (tx) => tx.insert(adCampaignDaily).values(adRow(B, metaB, "2026-11-03", "9")));
-    const blend = {
+    const metric = {
       key: "total_ad_spend",
       label: "Total ad spend",
+      unit: "currency" as const,
       direction: "neutral" as const,
-      definition: { kind: "sum" as const, parts: ["spend@google-ads", "spend@meta-ads"] },
+      definition: {
+        kind: "calculated" as const,
+        op: "add" as const,
+        left: { kind: "metric" as const, key: "spend@google-ads" },
+        right: { kind: "metric" as const, key: "spend@meta-ads" },
+      },
     };
     await inWs(A, (tx) =>
-      createBlend(tx, { workspaceId: A, brandId: brand, userId: user, blend }, checkBlend),
+      createCustomMetric(
+        tx,
+        { workspaceId: A, brandId: brand, userId: user, metric },
+        checkCustomMetric,
+      ),
     );
-    // Workspace B's blend of the same key reads only its Meta spend.
+    // Workspace B's custom metric of the same key reads only its Meta spend.
     await inWs(B, (tx) =>
-      createBlend(
+      createCustomMetric(
         tx,
         {
           workspaceId: B,
           brandId: brandB,
           userId: user,
-          blend: { ...blend, definition: { kind: "sum", parts: ["spend@meta-ads"] } },
+          metric: {
+            ...metric,
+            definition: {
+              kind: "calculated",
+              op: "multiply",
+              left: { kind: "metric", key: "spend@meta-ads" },
+              right: { kind: "number", value: 1 },
+            },
+          },
         },
-        checkBlend,
+        checkCustomMetric,
       ),
     );
   }, 120_000);
@@ -211,34 +229,18 @@ describe.runIf(adminUrl)("the assistant by source", () => {
     expect(JSON.stringify(on.prompts[0])).toContain("never adds sources together on its own");
   });
 
-  it("checks a blend's number against the blend and its parts, run again", async () => {
+  it("checks a custom metric's number across sources, run again, as the team's", async () => {
     const out = await ask(
       deps([
-        { call: november(brand, ["blend.total_ad_spend"]) },
-        {
-          text: 'The team\'s blend "Total ad spend" was $230 in November: Google Ads $150 and Meta Ads $80.',
-        },
+        { call: november(brand, ["metric.total_ad_spend"]) },
+        { text: 'The team\'s "Total ad spend" metric was $230 in November.' },
       ]),
       question(),
     );
     expect(out).toMatchObject({
       ok: true,
       outcome: "answered",
-      check: { checked: 3, flagged: [], stale: false },
-    });
-  });
-
-  it("flags a blend's number stated without saying it's the team's blend", async () => {
-    const out = await ask(
-      deps([
-        { call: november(brand, ["blend.total_ad_spend"]) },
-        { text: "You spent $230 on ads in November." },
-      ]),
-      question(),
-    );
-    expect(out).toMatchObject({
-      ok: true,
-      check: { checked: 1, flagged: [{ text: "$230", reason: "blend_unnamed" }] },
+      check: { checked: 1, flagged: [], stale: false },
     });
   });
 
@@ -257,11 +259,11 @@ describe.runIf(adminUrl)("the assistant by source", () => {
     });
   });
 
-  it("reads each workspace's own blend of the same key", async () => {
+  it("reads each workspace's own custom metric of the same key", async () => {
     const out = await ask(
       deps([
-        { call: november(brandB, ["blend.total_ad_spend"]) },
-        { text: 'The team\'s blend "Total ad spend" was $9, all Meta Ads.' },
+        { call: november(brandB, ["metric.total_ad_spend@meta-ads"]) },
+        { text: 'The team\'s "Total ad spend" metric was $9, all Meta Ads.' },
       ]),
       question(B, brandB),
     );

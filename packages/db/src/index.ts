@@ -369,24 +369,6 @@ export {
   type FieldInput,
 } from "./custom-dimensions.ts";
 export {
-  BlendError,
-  createBlend,
-  deleteBlend,
-  reportsReadingBlend,
-  targetsReadingBlend,
-  getBlend,
-  listBlendChanges,
-  listBlends,
-  setBlendArchived,
-  updateBlend,
-  type BlendChangeRecord,
-  type BlendCheck,
-  type BlendCheckAnswer,
-  type BlendCheckContext,
-  type BlendRecord,
-  type NewBlend,
-} from "./blends.ts";
-export {
   createCustomMetric,
   CustomMetricError,
   deleteCustomMetric,

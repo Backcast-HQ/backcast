@@ -41,6 +41,7 @@ describe("systemPrompt", () => {
     expect(prompt).not.toMatch(/bare key/);
     expect(prompt).toMatch(/Name the source of every number you state/);
     expect(prompt).toMatch(/Backcast never adds sources together on its own, and neither do you/);
-    expect(prompt).toMatch(/say it's the team's blend, by its label, and name each part/);
+    expect(prompt).toMatch(/The only total across sources is one of these/);
+    expect(prompt).not.toMatch(/blend/);
   });
 });

@@ -3,17 +3,15 @@ import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
 // Custom metrics on the Fields page (ADR 0044, Decision 9). Each Playwright project puts in and
-// takes out its own metrics and blends, keyed e2emetrics_<project>_…, so phone and desktop never
-// change each other's.
+// takes out its own metrics, keyed e2emetrics_<project>_…, so phone and desktop never change each
+// other's.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const prefix = (project: string) => `e2emetrics_${project}_`;
 
-/** Takes out this project's custom metrics and blends, so other specs' pages never show them. */
+/** Takes out this project's custom metrics, so other specs' pages never show them. */
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
-    // By the exact prefix: in a like pattern, `_` would match any character. A blend may read a
-    // custom metric, so blends go first.
-    await c.query("delete from blends where starts_with(key, $1)", [prefix(project)]);
+    // By the exact prefix: in a like pattern, `_` would match any character.
     await c.query("delete from custom_metrics where starts_with(key, $1)", [prefix(project)]);
   });
 

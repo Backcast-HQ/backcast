@@ -1,8 +1,8 @@
-// Targets on one source or a team's blend (ADR 0042, step 7), against a real database: a sourced
-// target reads only its source, a blend's reads the blend with its parts, and one still on a bare
-// key that reads several sources isn't measured (`source_required`). Query answers carry sourced
-// and blend targets as they carry others, shared ones only to a shared reader. A blend target
-// reads its own workspace's blend, never another's.
+// Targets on one source or a team's custom metric across sources (ADR 0042, step 7; ADR 0045),
+// against a real database: a sourced target reads only its source, a custom metric's reads the
+// team's metric, and one still on a bare key that read several sources isn't measured. The query
+// API carries sourced and custom metric targets as it carries others, shared ones only to a shared
+// reader. A custom metric target reads its own workspace's metric, never another's.
 import { randomUUID } from "node:crypto";
 import { runQuery } from "@backcast/semantic";
 import {
@@ -10,7 +10,6 @@ import {
   brands,
   connect,
   connections,
-  createBlend,
   createCustomMetric,
   memberships,
   users,
@@ -26,7 +25,7 @@ import {
   listTargetVersions,
   type TargetVersion,
 } from "@backcast/goals";
-import { checkBlend, checkCustomMetric } from "@backcast/semantic";
+import { checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadTargetNames, loadTargetProgress } from "../lib/target-progress.ts";
@@ -58,11 +57,11 @@ const adRow = (workspaceId: string, connectionId: string, date: string, spend: s
   runId: run,
 });
 
-describe.runIf(adminUrl)("targets on a source or a blend", () => {
+describe.runIf(adminUrl)("targets on a source or a custom metric", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
   const inWs = <T>(ws: string, fn: (tx: ScopedTx) => Promise<T>) => c.tenant.withWorkspace(ws, fn);
-  const ids = { engagement: "", engagementB: "", sourced: "", blend: "", bare: "", one: "" };
+  const ids = { engagement: "", engagementB: "", sourced: "", across: "", bare: "", one: "" };
 
   /** Each target of the workspace's brand with its progress, as the engagement page reads them. */
   const progress = (ws: string, brandId: string) =>
@@ -140,14 +139,24 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
     );
     await inWs(B, (tx) => tx.insert(adCampaignDaily).values(adRow(B, metaB, "2026-11-03", "9")));
 
-    const blend = {
+    const total = {
       key: "total_ad_spend",
       label: "Total ad spend",
+      unit: "currency" as const,
       direction: "neutral" as const,
-      definition: { kind: "sum" as const, parts: ["spend@google-ads", "spend@meta-ads"] },
+      definition: {
+        kind: "calculated" as const,
+        op: "add" as const,
+        left: { kind: "metric" as const, key: "spend@google-ads" },
+        right: { kind: "metric" as const, key: "spend@meta-ads" },
+      },
     };
     await inWs(A, async (tx) => {
-      await createBlend(tx, { workspaceId: A, brandId: brand, userId: user, blend }, checkBlend);
+      await createCustomMetric(
+        tx,
+        { workspaceId: A, brandId: brand, userId: user, metric: total },
+        checkCustomMetric,
+      );
       ids.engagement = await createEngagement(tx, {
         workspaceId: A,
         brandId: brand,
@@ -170,25 +179,33 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
         visibility: "shared",
         createdBy: user,
       });
-      ids.blend = await createTarget(tx, {
+      ids.across = await createTarget(tx, {
         ...target,
-        metricKey: "blend.total_ad_spend",
+        metricKey: "metric.total_ad_spend",
         value: "250",
       });
       ids.bare = await createTarget(tx, { ...target, metricKey: "spend", value: "250" });
       ids.one = await createTarget(tx, { ...target, metricKey: "revenue", value: "1000" });
     });
-    // Workspace B's blend of the same key adds only its Meta spend.
+    // Workspace B's custom metric of the same key reads only its Meta spend.
     await inWs(B, async (tx) => {
-      await createBlend(
+      await createCustomMetric(
         tx,
         {
           workspaceId: B,
           brandId: brandB,
           userId: user,
-          blend: { ...blend, definition: { kind: "sum", parts: ["spend@meta-ads"] } },
+          metric: {
+            ...total,
+            definition: {
+              kind: "calculated",
+              op: "multiply",
+              left: { kind: "metric", key: "spend@meta-ads" },
+              right: { kind: "number", value: 1 },
+            },
+          },
         },
-        checkBlend,
+        checkCustomMetric,
       );
       ids.engagementB = await createEngagement(tx, {
         workspaceId: B,
@@ -201,7 +218,7 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
         workspaceId: B,
         brandId: brandB,
         engagementId: ids.engagementB,
-        metricKey: "blend.total_ad_spend",
+        metricKey: "metric.total_ad_spend@meta-ads",
         rule: "stay_below",
         period: "month",
         value: "250",
@@ -227,17 +244,15 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
     expect(view && "parts" in view ? view.parts : undefined).toBeUndefined();
   });
 
-  it("measures a blend target with each part's value", async () => {
-    expect((await progress(A, brand)).get(ids.blend)).toMatchObject({
+  it("measures a target on a custom metric across sources, paced as it adds up", async () => {
+    const view = (await progress(A, brand)).get(ids.across);
+    expect(view).toMatchObject({
       kind: "measured",
       actual: "230",
       cumulative: true,
       progress: { status: "met" },
-      parts: [
-        { key: "spend@google-ads", value: "150" },
-        { key: "spend@meta-ads", value: "80" },
-      ],
     });
+    expect(view && "parts" in view ? view.parts : undefined).toBeUndefined();
   });
 
   it("leaves a bare key on several sources unmeasured, and one source measured", async () => {
@@ -251,26 +266,28 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
     expect(views.get(ids.one)).toMatchObject({ kind: "measured" });
   });
 
-  it("names a blend target by its label, with the blend mark", async () => {
+  it("names a custom metric target across sources by its label alone", async () => {
     const names = await inWs(A, (tx) =>
-      loadTargetNames(tx, brand, ["blend.total_ad_spend", "spend@meta-ads"]),
+      loadTargetNames(tx, brand, ["metric.total_ad_spend", "spend@meta-ads"]),
     );
-    expect(names.get("blend.total_ad_spend")).toMatchObject({
+    expect(names.get("metric.total_ad_spend")).toEqual({
+      key: "metric.total_ad_spend",
       label: "Total ad spend",
+      name: "Total ad spend",
       unit: "currency",
-      blend: true,
+      direction: "neutral",
     });
     expect(names.has("spend@meta-ads")).toBe(false);
   });
 
-  it("gives sourced and blend targets to the query asking for them, shared ones only to a shared reader", async () => {
+  it("gives sourced and custom metric targets to the query asking for them, shared ones only to a shared reader", async () => {
     const ask = (reader: "internal" | "shared") =>
       inWs(A, (tx) =>
         runQuery(
           tx,
           {
             brand_id: brand,
-            metrics: ["spend@meta-ads", "blend.total_ad_spend"],
+            metrics: ["spend@meta-ads", "metric.total_ad_spend"],
             from: "2026-11-01",
             to: "2026-11-30",
             granularity: "total",
@@ -281,23 +298,21 @@ describe.runIf(adminUrl)("targets on a source or a blend", () => {
       );
     const internal = await ask("internal");
     expect(internal.targets?.map((t) => [t.metric, t.visibility]).sort()).toEqual([
-      ["blend.total_ad_spend", "internal"],
+      ["metric.total_ad_spend", "internal"],
       ["spend@meta-ads", "shared"],
     ]);
     const shared = await ask("shared");
     expect(shared.targets?.map((t) => t.metric)).toEqual(["spend@meta-ads"]);
   });
 
-  it("reads each workspace's own blend, and never another workspace's targets or names", async () => {
+  it("reads each workspace's own custom metric, and never another workspace's targets or names", async () => {
     const views = await progress(B, brandB);
-    expect([...views.values()]).toMatchObject([
-      { kind: "measured", actual: "9", parts: [{ key: "spend@meta-ads", value: "9" }] },
-    ]);
+    expect([...views.values()]).toMatchObject([{ kind: "measured", actual: "9" }]);
     // Workspace A's brand, asked from workspace B: row level security leaves nothing.
     expect((await progress(B, brand)).size).toBe(0);
-    expect((await inWs(B, (tx) => loadTargetNames(tx, brand, ["blend.total_ad_spend"]))).size).toBe(
-      0,
-    );
+    expect(
+      (await inWs(B, (tx) => loadTargetNames(tx, brand, ["metric.total_ad_spend"]))).size,
+    ).toBe(0);
   });
 
   it("measures a target on a custom metric (ADR 0044), paced only when it adds up, each workspace its own", async () => {

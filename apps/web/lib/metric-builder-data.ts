@@ -30,8 +30,17 @@ import {
   metricChangeLines,
   type MetricOption,
 } from "./metric-builder.ts";
-import type { ChangeView } from "./blends.ts";
 import { reportMetricOptions } from "./report-metrics.ts";
+
+/** One entry of a change log, as a card shows it. */
+export interface ChangeView {
+  id: string;
+  /** ISO time, and as people read it. */
+  at: string;
+  atText: string;
+  by: string | null;
+  lines: string[];
+}
 
 /** A custom metric as its card shows it. */
 export interface MetricView {
@@ -88,7 +97,7 @@ export interface MetricsData {
   metrics: MetricView[];
   /** Every metric template, in order, whether or not the brand can use it yet. */
   templates: TemplateView[];
-  /** Every metric the builder offers, by source, then the team's custom metrics and blends. */
+  /** Every metric the builder offers, by source, then the team's custom metrics. */
   options: MetricOption[];
   /** Each source's name, by key. */
   sources: Record<string, string>;
@@ -211,7 +220,6 @@ export async function loadCustomMetrics(
         ...readers.reports.map((r) => `the report “${r.name}”`),
         ...[...new Set(readers.targets.map((t) => t.owner))].map((o) => `a target on “${o}”`),
         ...readers.customMetrics.map((c) => `the custom metric “${c.label}”`),
-        ...readers.blends.map((b) => `the blend “${b.label}”`),
       ],
     };
   }

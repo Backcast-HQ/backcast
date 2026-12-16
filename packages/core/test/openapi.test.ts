@@ -37,7 +37,6 @@ describe("OpenAPI document", () => {
       "ApiError",
       "CustomMetricSources",
       "MetricNode",
-      "QueryBlend",
       "QueryCustomMetric",
       "QueryRequest",
       "QueryResponse",

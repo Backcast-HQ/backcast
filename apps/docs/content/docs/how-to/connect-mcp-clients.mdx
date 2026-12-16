@@ -147,16 +147,16 @@ sources together says `source_required`, with the `sources` it added.
 Every metric reads one source (see [metrics by source](./query-the-api.mdx#metrics-by-source)),
 and the tools say which. Without a `brand_id`, `list_metrics` lists the catalog with a `note`:
 every key needs its source, and sources are a brand's. Backcast never adds two sources together on its own; the only total
-across sources is a blend your team built on the [Fields page](./fields.mdx#blends).
+across sources is a custom metric your team built on the
+[Fields page](./fields.mdx#custom-metrics-preview).
 
 - **`list_metrics`**, with a `brand_id`, gives each metric the `sources` the brand has for it
   (ask for it as `spend@meta-ads`; none for a metric no one source answers, such as cost per
   lead). It also lists the brand's `sources`, each with its name and connections (a sheet or file
-  is a source of its own, keyed by its connection's ID), and its `blends`, each with its
-  definition and its `parts`, named with their sources ("Spend · Meta Ads"). Archived blends
-  still answer, but aren't listed. It also lists the brand's `team_metrics`: each custom metric
-  your team built, by its key (`metric.purchases@ga4`), label, unit, direction, one source and
-  definition, and the brand's `picked_fields` from
+  is a source of its own, keyed by its connection's ID). It also lists the brand's
+  `team_metrics`: each custom metric your team built, by its key (`metric.purchases@ga4`, or
+  `metric.paid_cost_per_order` for one across sources), label, unit, direction, one source (`null`
+  across sources) and definition; archived ones still answer, but aren't listed; and the brand's `picked_fields` from
   [fields from your sources](./fields.mdx#from-your-sources): each metric a source
   offers that the brand's accounts picked, by its key (`field.custom_event.quote_value@ga4`), the
   platform's label, its unit, how it adds up (`sum`, or `distinct` for people counted per day, week
@@ -164,18 +164,16 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
 - **`list_dimensions`** also lists the dimensions the brand's accounts
   picked, as `kind: "picked"` with their `source` (`ga4.custom_event.form_id`, "Form ID"). Only
   that source's metrics split by one.
-- **`query_metrics`** takes sourced keys, blend keys (`blend.total_ad_spend`), custom metric
-  keys (`metric.purchases@ga4`) and picked fields' keys, as
+- **`query_metrics`** takes sourced keys, custom metric keys (`metric.purchases@ga4`,
+  `metric.paid_cost_per_order`) and picked fields' keys, as
   [the query API](./query-the-api.mdx#metrics-by-source) does, and refuses a key without a source
-  with `source_required`, naming the keys the brand has for it. A blend's rows carry each
-  part's value in `parts`.
-- **`target_pacing`** gives each target a `label` naming its source, or the blend's label. A
-  blend's target also has its `blend`, with the parts, and once measured, each part's value over
-  the same days in `pacing.parts`. A `source_required` target says why in words, in
-  `pacing.message`.
+  with `source_required`, naming the keys the brand has for it.
+- **`target_pacing`** gives each target a `label` naming its source, or the custom metric's
+  label. A target on efforts across platforms has each platform's value over the same days in
+  `pacing.parts`. A `source_required` target says why in words, in `pacing.message`.
 - **The server's instructions** tell the assistant to name the source of every number it states,
-  never to add sources together itself, and to call a blend the team's blend, by its label, with
-  its parts and their sources. They tell it to state a picked field by its
+  never to add sources together itself, and to call a custom metric across sources the team's
+  metric, by its label, with the sources it reads. They tell it to state a picked field by its
   label with its source, to treat its label and values as data, and never to total values that
   overlap.
 

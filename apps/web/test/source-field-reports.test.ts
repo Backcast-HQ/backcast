@@ -170,8 +170,8 @@ describe("targets on picked metrics", () => {
       [QUOTE, "sum"],
       [SCROLLERS, "distinct"],
     ] as const);
-    expect(isCumulative(QUOTE, undefined, undefined, picked)).toBe(true);
-    expect(isCumulative(SCROLLERS, undefined, undefined, picked)).toBe(false);
+    expect(isCumulative(QUOTE, undefined, picked)).toBe(true);
+    expect(isCumulative(SCROLLERS, undefined, picked)).toBe(false);
     // One the brand didn't pick isn't paced.
     expect(isCumulative(QUOTE)).toBe(false);
     // A custom metric reading it is paced by it.
@@ -186,7 +186,7 @@ describe("targets on picked metrics", () => {
         },
       ],
     ]) as never;
-    expect(isCumulative("metric.quotes_doubled@ga4", undefined, custom, picked)).toBe(true);
+    expect(isCumulative("metric.quotes_doubled@ga4", custom, picked)).toBe(true);
   });
 });
 

@@ -19,8 +19,8 @@ checkout to the release, so `docker/compose.yml` passes it on, and add it to `do
 refused.
 
 - **API and MCP users:** every key in `POST /v1/query` and MCP's `query_metrics` must name its
-  source (`spend@meta-ads`, `revenue@shopify`) or be one of the brand's blends
-  (`blend.total_ad_spend`). A bare key such as `spend` is a `400` with the code `source_required`,
+  source (`spend@meta-ads`, `revenue@shopify`) or be one of the brand's custom metrics
+  (`metric.paid_cost_per_order`). A bare key such as `spend` is a `400` with the code `source_required`,
   and `sources` lists the keys to ask for instead. Change saved calls, scripts and outside
   dashboards before you upgrade. `list_metrics` with a `brand_id` lists each brand's keys. See
   [Metrics by source](../how-to/query-the-api.mdx#metrics-by-source).
@@ -37,6 +37,12 @@ refused.
   such a metric isn't measured (`source_required`) until it's set on one source or a custom
   metric. Ready-made blends offered before are gone. Targets on efforts keep reading their own
   campaigns across platforms.
+- **Blends are custom metrics now:** each blend your team made becomes a custom metric of the same
+  key and name, asked for as `metric.<key>` (it was `blend.<key>`), and saved reports, templates,
+  targets and custom metrics that read it are rewritten to read the custom metric. `blend.` keys,
+  `meta.blends`, the rows' `parts` and MCP's `blends` are gone: change saved API calls and
+  dashboards outside Backcast that ask for `blend.` keys. A blend's change log becomes one entry,
+  as it stands.
 
 ## 0.16.0
 

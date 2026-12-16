@@ -1,18 +1,12 @@
 import { Badge } from "@backcast/ui";
 import { formatSpan } from "../lib/goals.ts";
 import type { RunningTargets } from "../lib/report-data.ts";
-import {
-  describeProgress,
-  describeTarget,
-  isBlendTarget,
-  partsText,
-  STATUS_LABELS,
-} from "../lib/targets.ts";
+import { describeProgress, describeTarget, partsText, STATUS_LABELS } from "../lib/targets.ts";
 
 /**
  * The targets of the engagements that ran in a period, each with its progress: the monthly
- * report's Targets card and a report's targets module. `empty` says why there are none. A blend's
- * target carries the blend mark and its parts (ADR 0042).
+ * report's Targets card and a report's targets module. `empty` says why there are none. A target
+ * on efforts across platforms shows each platform's part (ADR 0042).
  */
 export function RunningTargetsList({
   running,
@@ -46,7 +40,6 @@ export function RunningTargetsList({
                 <span className="mr-1 font-medium">
                   {describeTarget(t, currency, locale, names)}
                 </span>
-                {isBlendTarget(t.metricKey, p) ? <Badge>Blend</Badge> : null}
                 {t.visibility === "internal" ? <Badge>Internal</Badge> : null}
               </span>
               {p ? (

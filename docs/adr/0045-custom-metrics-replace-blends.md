@@ -201,3 +201,19 @@ and store the data." Built as:
    Campaign type (`FIELD_TEMPLATES` in `@backcast/core`): ADR 0014 rules over the platform, the
    campaign type and the campaign name. **Use** opens the field editor with the rules filled in,
    to change before saving; saved, it's the brand's own field, unlinked from the template.
+
+Step 4 (blends become custom metrics) settled these:
+
+1. **Migration 0093** copies blends as Decision 3 says, with each copy's id the blend's, and
+   rewrites every quoted `"blend.<key>"` to `"metric.<key>"` in reports' drafts and locked
+   definitions, report versions and templates, custom metrics' definitions and change logs, and
+   targets' keys. A target's key may no longer be a blend's. A target's change log keeps its old
+   entries as they were: one that pointed a target at a blend names the custom metric of that key.
+2. **Saved `offered_blends` stay readable** (step 3), and so does `blend_unnamed` in an answer the
+   assistant checked before: it reads as a number that didn't check.
+3. **Efforts across platforms** keep adding their links' platforms, with each platform's part, as
+   settled answer 4 of ADR 0042 says, without the blend mark. `@backcast/semantic` has its own
+   small sum and ratio for them in `efforts.ts`, and the overlap warning moves to `overlap.ts`,
+   shared with custom metrics.
+4. **The assistant's check** keeps flagging a number made by adding sources. A custom metric
+   across sources is the team's, so its number is stated as it comes, with no further check.

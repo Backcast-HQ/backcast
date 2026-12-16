@@ -11,7 +11,7 @@ import { useDone } from "../lib/use-done.ts";
 export interface Option {
   value: string;
   label: string;
-  /** With sourced metrics (ADR 0042): the source it's listed under, or "Blends". */
+  /** With sourced metrics (ADR 0042): the source it's listed under, or "Custom metrics". */
   group?: string | undefined;
 }
 

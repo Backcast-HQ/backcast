@@ -72,8 +72,8 @@ export async function loadSourceFields(
 
 /**
  * What reads a pick's fields in the brand, in words ("the report “Leads” and the field “Form
- * kind”"), or null when nothing does: its reports (drafts and versions), targets, custom metrics
- * and blends by each field's key, and for a dimension the brand's fields and lookups that read
+ * kind”"), or null when nothing does: its reports (drafts and versions), targets and custom
+ * metrics by each field's key, and for a dimension the brand's fields and lookups that read
  * it. A field another pick on the same connection still lands (a combination holding the form,
  * the form's own pick) isn't the removed pick's to answer for.
  */

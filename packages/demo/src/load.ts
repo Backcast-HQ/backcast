@@ -10,7 +10,6 @@ import {
   createCustomMetric,
   createLookup,
   effortLinks,
-  listBlends,
   listCustomMetrics,
   listLookups,
   postgresError,
@@ -351,15 +350,13 @@ export const DEMO_CUSTOM_METRICS: readonly CustomMetricInput[] = [
 
 /**
  * Makes the demo's custom metrics, each once: a reload keeps them as the team left them, archived
- * or edited, and never makes one the team deleted twice in one load. An earlier demo's blend of the
- * same key is left as it is.
+ * or edited, and never makes one the team deleted twice in one load.
  */
 export async function createDemoCustomMetrics(db: Connection): Promise<void> {
   await db.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {
     const who = { workspaceId: DEMO_WORKSPACE.id, brandId: DEMO_BRAND_ID, userId: null };
     const taken = new Set([
       ...(await listCustomMetrics(tx, DEMO_BRAND_ID, { archived: true })).map((m) => m.key),
-      ...(await listBlends(tx, DEMO_BRAND_ID, { archived: true })).map((b) => b.key),
     ]);
     for (const m of DEMO_CUSTOM_METRICS) {
       if (!taken.has(m.key)) {
