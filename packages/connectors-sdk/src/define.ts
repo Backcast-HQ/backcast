@@ -220,6 +220,11 @@ function checkFamilies<C, K>(connector: ConnectorDefinition<C, K>): void {
     }
     const metrics = family.standardMetrics.map((m) => m.id);
     if (new Set(metrics).size !== metrics.length) fail(`family ${family.id} lists a metric twice`);
+    const keys = family.standardMetrics.flatMap((m) => (m.key === undefined ? [] : [m.key]));
+    if (new Set(keys).size !== keys.length)
+      fail(`family ${family.id} lands two metrics as one key`);
+    const badKey = keys.find((k) => !/^[a-z][a-z0-9_]{0,63}$/.test(k));
+    if (badKey !== undefined) fail(`family ${family.id}'s key "${badKey}" isn't a catalog key`);
     if (!metrics.includes(family.rankBy)) {
       fail(`family ${family.id} ranks by ${family.rankBy}, not one of its standard metrics`);
     }

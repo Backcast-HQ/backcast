@@ -17,7 +17,7 @@ import { connections } from "./connections.ts";
 import { memberships, workspaces } from "./tenancy.ts";
 import { whSchema } from "./wh.ts";
 
-// Mirrors migrations/0087_source_fields/up.sql (ADR 0044). The drift test fails if the two disagree.
+// Mirrors migrations/0087_source_fields/up.sql and 0090_pick_family_metrics (ADR 0044). The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -39,6 +39,11 @@ export const connectionFieldPicks = pgTable(
     status: text("status").$type<PickStatus>().notNull().default("backfilling"),
     cadenceHours: integer("cadence_hours"),
     overlapMetrics: text("overlap_metrics").array().notNull().default([]),
+    /**
+     * A dimension pick's family metrics, by the Backcast key each lands as in the standard stream
+     * to the platform id its rows carry (migration 0090): what a query regroups by this pick.
+     */
+    familyMetrics: jsonb("family_metrics").$type<Record<string, string>>().notNull().default({}),
     /** A member of this workspace; set null (only that column) when they leave. */
     pickedBy: uuid("picked_by"),
     pickedAt: instant("picked_at").notNull().defaultNow(),

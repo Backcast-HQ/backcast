@@ -6,6 +6,7 @@ import {
   customMetricsEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
+  sourceFieldsEnabled,
   sourcedMetricsEnabled,
   type QueryBlend,
   type QueryCustomMetric,
@@ -16,7 +17,7 @@ import {
 } from "@backcast/core";
 import type { CustomMetricRecord, ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
-import { isCustomMetricKey } from "./catalog.ts";
+import { isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
 import {
@@ -34,6 +35,7 @@ import {
   querySourcedMetrics,
   type SourceRead,
 } from "./sources.ts";
+import { pickedMetricInfo } from "./picked.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -90,6 +92,8 @@ export async function runQuery(
     sourcedMetrics?: boolean;
     /** Whether custom metrics are on (ADR 0044), for tests. Default: BACKCAST_CUSTOM_METRICS. */
     customMetrics?: boolean;
+    /** Whether picked fields are on (ADR 0044), for tests. Default: BACKCAST_SOURCE_FIELDS. */
+    sourceFields?: boolean;
     /**
      * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
      * one, or for a provider it doesn't know, the provider's key.
@@ -113,6 +117,17 @@ export async function runQuery(
         "ask for every metric with its source (<metric>@<source>) or as a blend, or none so",
       );
     }
+  }
+  // Picked fields (ADR 0044) are asked for with their source, behind their own flag.
+  const picked = request.metrics.filter((key) =>
+    isPickedMetricKey(parseSourcedKey(key)?.metric ?? key),
+  );
+  if (picked.length > 0) {
+    if (!(opts.sourceFields ?? sourceFieldsEnabled())) {
+      throw new QueryError(`picked fields (${picked[0]}) aren't turned on`);
+    }
+    const bare = picked.find((key) => !isSourcedKey(key));
+    if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
   }
   // Custom metrics (ADR 0044) read sourced keys, so they count as sourced, behind their own flag.
   const own = request.metrics.filter(isCustomMetricQueryKey);
@@ -238,6 +253,32 @@ export async function runQuery(
         .filter((c) => c.inReports && (connection === null || c.id === connection))
         .map(({ id, name, header }) => ({ id, name, header })),
     }));
+  }
+  if (picked.length > 0) {
+    // What each picked field is, on each connection that picked it, and any the platform dropped.
+    const info = await pickedMetricInfo(tx, request.brand_id, picked);
+    response.meta.picked_fields = info.map((p) => ({
+      metric: p.metric,
+      field: p.field,
+      label: p.label,
+      type: p.type,
+      unit: p.unit,
+      aggregation: p.aggregation,
+      status: p.status as "backfilling" | "live" | "paused" | "missing",
+      cadence_hours: p.cadenceHours,
+      missing_since: p.missingSince?.toISOString() ?? null,
+      connection: p.connection,
+    }));
+    for (const p of info) {
+      if (!p.missingSince) continue;
+      response.meta.warnings.push({
+        code: "picked_field_missing",
+        metric: p.metric,
+        field: p.field,
+        connection: p.connection,
+        missing_since: p.missingSince.toISOString(),
+      });
+    }
   }
   if (request.targets) {
     response.targets = await queryTargets(tx, {

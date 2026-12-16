@@ -3,6 +3,7 @@
 import {
   defineConnector,
   entryProblem,
+  familyMetricKeys,
   pickKey,
   picksOf,
   pickStates,
@@ -66,6 +67,23 @@ describe("ga4 fields", () => {
   it("declares families the SDK accepts", () => {
     expect(() => defineConnector(connector)).not.toThrow();
     expect(support.families.map((f) => f.id)).toEqual(["event", "session", "user", "item"]);
+  });
+
+  it("names the catalog key each family metric lands as in the standard streams", () => {
+    expect(Object.fromEntries(support.families.map((f) => [f.id, familyMetricKeys(f)]))).toEqual({
+      event: { event_count: "eventCount", key_events: "keyEvents", event_value: "eventValue" },
+      session: {
+        sessions: "sessions",
+        engaged_sessions: "engagedSessions",
+        key_events: "keyEvents",
+      },
+      user: { web_users: "activeUsers", new_users: "newUsers" },
+      item: {
+        items_viewed: "itemsViewed",
+        items_purchased: "itemsPurchased",
+        item_revenue: "itemRevenue",
+      },
+    });
   });
 
   it("lists the property's catalog from getMetadata, with what can't be offered and why", async () => {

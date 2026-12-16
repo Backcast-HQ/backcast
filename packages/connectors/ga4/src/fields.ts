@@ -25,11 +25,13 @@ import { DATA_API, readReport, type Period, type Report } from "./report.ts";
 
 type Ctx = ConnectorContext<{ propertyId: string }, GoogleCredentials>;
 
-const metric = (id: string, type: FieldType, aggregation: FamilyMetric["aggregation"]) => ({
-  id,
-  type,
-  aggregation,
-});
+/** A family's standard metric, with the catalog key the standard streams land it as. */
+const metric = (
+  id: string,
+  type: FieldType,
+  aggregation: FamilyMetric["aggregation"],
+  key: string,
+): FamilyMetric => ({ id, type, aggregation, key });
 
 /**
  * GA4's report scopes as families. Event, session and user fields re-cut the sessions report;
@@ -43,9 +45,9 @@ export const GA4_FAMILIES: readonly FieldFamily[] = [
     cutOf: "sessions_by_channel_daily",
     baseDimensions: ["eventName", "sessionDefaultChannelGroup"],
     standardMetrics: [
-      metric("eventCount", "count", "sum"),
-      metric("keyEvents", "number", "sum"),
-      metric("eventValue", "amount", "sum"),
+      metric("eventCount", "count", "sum", "event_count"),
+      metric("keyEvents", "number", "sum", "key_events"),
+      metric("eventValue", "amount", "sum", "event_value"),
     ],
     rankBy: "eventCount",
   },
@@ -55,9 +57,9 @@ export const GA4_FAMILIES: readonly FieldFamily[] = [
     cutOf: "sessions_by_channel_daily",
     baseDimensions: ["sessionDefaultChannelGroup"],
     standardMetrics: [
-      metric("sessions", "count", "sum"),
-      metric("engagedSessions", "count", "sum"),
-      metric("keyEvents", "number", "sum"),
+      metric("sessions", "count", "sum", "sessions"),
+      metric("engagedSessions", "count", "sum", "engaged_sessions"),
+      metric("keyEvents", "number", "sum", "key_events"),
     ],
     rankBy: "sessions",
   },
@@ -67,8 +69,8 @@ export const GA4_FAMILIES: readonly FieldFamily[] = [
     cutOf: "sessions_by_channel_daily",
     baseDimensions: ["sessionDefaultChannelGroup"],
     standardMetrics: [
-      metric("activeUsers", "count", "distinct"),
-      metric("newUsers", "count", "sum"),
+      metric("activeUsers", "count", "distinct", "web_users"),
+      metric("newUsers", "count", "sum", "new_users"),
     ],
     rankBy: "newUsers",
   },
@@ -78,9 +80,9 @@ export const GA4_FAMILIES: readonly FieldFamily[] = [
     cutOf: "items_daily",
     baseDimensions: ["itemId"],
     standardMetrics: [
-      metric("itemsViewed", "count", "sum"),
-      metric("itemsPurchased", "count", "sum"),
-      metric("itemRevenue", "amount", "sum"),
+      metric("itemsViewed", "count", "sum", "items_viewed"),
+      metric("itemsPurchased", "count", "sum", "items_purchased"),
+      metric("itemRevenue", "amount", "sum", "item_revenue"),
     ],
     rankBy: "itemsViewed",
   },

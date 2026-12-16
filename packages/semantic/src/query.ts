@@ -16,6 +16,7 @@ import {
   listBrandFields,
   listBrandLookups,
   listEntriesOf,
+  pickedDaily,
   syncState,
   type ScopedTx,
 } from "@backcast/db";
@@ -28,6 +29,7 @@ import {
   lookupTablesEnabled,
   MAX_QUERY_DAYS,
   MAX_QUERY_ROWS,
+  PICKED_FIELDS_STREAM,
   retentionSettings,
   type ColumnDimension,
 } from "@backcast/core";
@@ -63,11 +65,13 @@ import {
   type EffortScope,
 } from "./effort-scope.ts";
 import { compileLookup, isOfSource, lookupSourcesOf } from "./lookups.ts";
+import { pickedMetricReads } from "./picked.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
   inputsOf,
   isCustomMetricKey,
+  isPickedMetricKey,
   isRate,
   metricDefinition,
   PAIRED,
@@ -330,6 +334,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const leadActions = [...inputs].some((i) => i.split(PAIRED).includes("ad_leads"))
     ? (await getLeadActions(tx, query.brandId)).filter((p) => ids.includes(p.connectionId))
     : [];
+  // Picked fields (ADR 0044): what the connections read picked, each by its own pick.
+  const pickedMetrics = [...inputs].some((i) => isPickedMetricKey(baseInput(i)))
+    ? await pickedMetricReads(tx, ids)
+    : undefined;
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
@@ -338,6 +346,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       leadEvents: brand.leadEvents,
       purchaseActions,
       leadActions,
+      ...(pickedMetrics ? { pickedMetrics } : {}),
     });
     if ("unbound" in resolved) {
       unbound.add(input);
@@ -1486,7 +1495,9 @@ export async function syncedThrough(
   const feeding = mappings.allMappings.filter(
     (m) => tables.has(m.table) && (onlyFor?.get(m.table)?.has(m.provider) ?? true),
   );
-  if (ids.length === 0 || feeding.length === 0) return [];
+  // Picked fields land through the picked stream of whichever connector picked them (ADR 0044).
+  const picked = tables.has(pickedDaily);
+  if (ids.length === 0 || (feeding.length === 0 && !picked)) return [];
   const rows = await tx
     .select({
       connectionId: syncState.connectionId,
@@ -1510,6 +1521,7 @@ export async function syncedThrough(
           ...feeding.map((m) =>
             and(eq(connections.provider, m.provider), eq(syncState.stream, m.stream)),
           ),
+          ...(picked ? [eq(syncState.stream, PICKED_FIELDS_STREAM)] : []),
         ),
       ),
     )

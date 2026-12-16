@@ -9,6 +9,9 @@ import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
  */
 export const PICKS_CONFIG_KEY = "picks";
 
+/** The stream picked fields sync under: the connector SDK's `PICKED_STREAM`, named here too. */
+export const PICKED_FIELDS_STREAM = "picked_fields";
+
 /** A pick's status on the Fields page (Decision 11). Every status but `paused` lands. */
 export const PICK_STATUSES = ["backfilling", "live", "paused", "missing"] as const;
 export type PickStatus = (typeof PICK_STATUSES)[number];
@@ -75,6 +78,18 @@ export const FieldPickField = z
     message: "a metric's key is field.<field>@<source>, a dimension's <provider>.<field>",
   });
 export type FieldPickField = z.infer<typeof FieldPickField>;
+
+/**
+ * A dimension pick's family metrics: each standard metric its family lands with the pick, by the
+ * Backcast catalog key it lands as in the connector's standard stream, to the platform id its long
+ * rows carry (`{ event_count: "eventCount" }`). A query reads a standard metric grouped by the
+ * pick's dimension through it.
+ */
+export const PickFamilyMetrics = z.record(
+  z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "a catalog key"),
+  z.string().min(1).max(500),
+);
+export type PickFamilyMetrics = z.infer<typeof PickFamilyMetrics>;
 
 /** A pick's fields: one metric, or one to four dimensions of one family (ADR 0044, Decision 3). */
 export const FieldPickFields = z

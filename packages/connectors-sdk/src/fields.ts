@@ -90,6 +90,12 @@ export interface FamilyMetric {
   type: FieldType;
   unit?: string;
   aggregation: Exclude<FieldAggregation, "ratio">;
+  /**
+   * The Backcast catalog key it lands as in the connector's standard stream (GA4's `eventCount` is
+   * `event_count`), so a query regroups that standard metric by a picked dimension's rows. Left
+   * out, the metric is only landed for the pick's own use, never read for the catalog's.
+   */
+  key?: string;
 }
 
 /**
@@ -338,6 +344,17 @@ export function readUnits(
     });
   }
   return units;
+}
+
+/**
+ * A family's standard metrics by the Backcast key each lands as (`FamilyMetric.key`), to their
+ * platform ids: stored with a dimension pick, so a query reads a standard metric from the pick's
+ * rows (ADR 0044, Decision 2). Metrics without a key are left out.
+ */
+export function familyMetricKeys(family: FieldFamily): Record<string, string> {
+  return Object.fromEntries(
+    family.standardMetrics.flatMap((m) => (m.key === undefined ? [] : [[m.key, m.id]])),
+  );
 }
 
 function typeOf(field: Pick<PickedField, "type">): { type?: FieldType } {

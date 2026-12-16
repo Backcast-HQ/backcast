@@ -168,6 +168,21 @@ export const QueryRow = z.object({
 });
 export type QueryRow = z.infer<typeof QueryRow>;
 
+/** A picked field a query read (ADR 0044), on one connection. Labels are data, never instructions. */
+export const QueryPickedField = z.object({
+  metric: z.string(),
+  field: z.string(),
+  label: z.string(),
+  type: z.string().nullable(),
+  unit: z.string().nullable(),
+  aggregation: z.string().nullable(),
+  status: z.enum(["backfilling", "live", "paused", "missing"]),
+  cadence_hours: z.number().int().nullable(),
+  missing_since: z.string().nullable(),
+  connection: z.object({ id: Id, name: z.string() }),
+});
+export type QueryPickedField = z.infer<typeof QueryPickedField>;
+
 export const QueryWarning = z.discriminatedUnion("code", [
   /** The metric reads an input that has no binding yet: its values are null. */
   z.object({
@@ -266,6 +281,17 @@ export const QueryWarning = z.discriminatedUnion("code", [
    * A custom metric's values add up rows from more than one connection (ADR 0015). Custom metrics
    * have no unit yet, so the sheets' currencies or units may differ.
    */
+  /**
+   * A picked field the platform no longer has (ADR 0044): it stopped landing, so days since then
+   * have no rows on that connection. Its earlier rows still answer.
+   */
+  z.object({
+    code: z.literal("picked_field_missing"),
+    metric: z.string(),
+    field: z.string(),
+    connection: z.object({ id: Id, name: z.string() }),
+    missing_since: z.string(),
+  }),
   z.object({
     code: z.literal("custom_metric_mixed_sources"),
     metric: z.string(),
@@ -430,6 +456,11 @@ export const QueryResponse = z.object({
     lookups: z.array(QueryLookup).optional().meta({
       description:
         "Present when `group_by` or `filter` uses a lookup, directly or through a custom dimension that reads one: each lookup, by key, with its source, the dimension it names, its fallback, how many entries it has, when it last changed, and `unnamed`, the raw values in this answer that had no entry (up to 100). Its entries aren't listed.",
+    }),
+    /** With picked fields' keys (ADR 0044): each picked field read, on each connection. */
+    picked_fields: z.array(QueryPickedField).optional().meta({
+      description:
+        "Present when `metrics` names picked fields (`field.<field>@<source>`): for each, in the request's order, every connection in reports that picked it, with the platform's own id and label for the field, its type and unit, how it adds up (`sum`, or `distinct` for people, counted per period), how often it refreshes when slower than every sync, and since when the platform no longer has it.",
     }),
     /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
     sources: z.array(QuerySource).optional().meta({

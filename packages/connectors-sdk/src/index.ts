@@ -26,6 +26,7 @@ export { changedConfigKeys, configKeysRead, configReadBy, streamsToReset } from 
 export {
   dimsKey,
   entryProblem,
+  familyMetricKeys,
   fieldKeyName,
   FOLDED_VALUE,
   landPickedRows,

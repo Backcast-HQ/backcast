@@ -19,6 +19,7 @@ import {
   adSearchShareDaily,
   adSearchTermDaily,
   customDaily,
+  pickedDaily,
   crmContactDaily,
   crmDeals,
   emailCampaignDaily,
@@ -56,6 +57,7 @@ import {
   getMetric,
   inputsOf,
   isCustomMetricKey,
+  isPickedMetricKey,
   METRICS,
   isRate,
   PAIRED,
@@ -1495,6 +1497,8 @@ export interface BrandChoices {
   purchaseActions?: readonly { connectionId: string; actionId: string }[];
   /** The Google Ads conversion actions that count as its ad leads, each by its connection. */
   leadActions?: readonly { connectionId: string; actionId: string }[];
+  /** Picked metrics (ADR 0044) by their key without a source, as the brand's connections picked them. */
+  pickedMetrics?: ReadonlyMap<string, PickedMetricRead>;
 }
 
 /**
@@ -1584,6 +1588,36 @@ function customBinding(key: string): Binding {
   };
 }
 
+/** A picked metric as the brand's connections picked it (ADR 0044), for its binding. */
+export interface PickedMetricRead {
+  /** The platform's id for the metric, as wh.picked_daily keys it. */
+  metric: string;
+  /** The brand's connections in reports that picked it. */
+  connectionIds: readonly string[];
+  providers: readonly string[];
+  /** An amount, converted to the brand's currency. */
+  amount: boolean;
+  /** `sum` reads by day; anything else is counted per stored period. */
+  aggregation: "sum" | "distinct";
+}
+
+/**
+ * A picked metric (ADR 0044): its rows in wh.picked_daily under its own pick, by day. A metric
+ * landed with a picked dimension is the same value split another way, so it's never read here.
+ */
+function pickedBinding(read: PickedMetricRead): Binding {
+  return {
+    table: pickedDaily,
+    connectionId: pickedDaily.connectionId,
+    date: pickedDaily.date,
+    measure: sql`${pickedDaily.amount}`,
+    rows: sql`${pickedDaily.pickKey} = ${read.metric} and ${pickedDaily.metric} = ${read.metric} and ${pickedDaily.period} = 'day'`,
+    connectionIds: read.connectionIds,
+    providers: read.providers,
+    ...(read.amount ? { currency: pickedDaily.currency } : {}),
+  };
+}
+
 export function resolveInput(
   input: string,
   scope: RevenueScope,
@@ -1592,6 +1626,18 @@ export function resolveInput(
 ): Resolved {
   if (input.includes(PAIRED)) return resolvePaired(input, scope, basis, brand);
   if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
+  if (isPickedMetricKey(input)) {
+    const read = brand.pickedMetrics?.get(input);
+    if (!read || read.connectionIds.length === 0) {
+      return { unbound: "none of the brand's connections in reports picked it" };
+    }
+    if (read.aggregation !== "sum") {
+      return {
+        unbound: "it counts people, read per stored period, which picked fields don't answer yet",
+      };
+    }
+    return { bindings: [pickedBinding(read)] };
+  }
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
   }

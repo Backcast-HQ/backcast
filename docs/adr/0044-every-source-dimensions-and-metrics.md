@@ -732,6 +732,55 @@ Stack A, step 4 (Google Ads) settled these:
     form, and an amount carries the account's `customer.currency_code`, selected in every picked
     query. A dimension value is Google's text (enums as their names, ids as their digits).
 
+Stack A, step 5 (the semantic layer and the API) ships as two PRs, as the maintainer approved:
+picked metrics first, then picked dimensions with distinct counts and overlap. The first settled
+these:
+
+33. **Picked metric keys in queries.** `MetricKey` takes `field.<name>` before its source,
+    additively. A picked metric is asked for with its source only (`field.<name>@<provider>`, a
+    provider, never a connection id), through the sourced path of ADR 0042, so it needs
+    `BACKCAST_SOURCED_METRICS` as well as `BACKCAST_SOURCE_FIELDS`; a bare `field.` key, or one
+    with the flag off, is a `400`.
+34. **Read from its own pick.** A picked metric reads `wh.picked_daily` rows under its own pick
+    (`pick_key` is the metric's id) at period `day`, on the source's connections in reports that
+    picked it. The rows a picked dimension landed it with are the same value split another way,
+    so they're never added in. Its definition in the catalog is generic (a sum, unit `count`);
+    what it really is comes from the picks, in the answer's `meta.picked_fields`.
+35. **`meta.picked_fields`, not `meta.sources`.** `meta.sources` already lists each source a
+    sourced answer read (ADR 0042), so each picked field read is described in its own list: the
+    field's platform id and label, type, unit, aggregation, status, cadence and `missing_since`,
+    per connection. `picked_field_missing` warns of one the platform dropped; its earlier rows
+    still answer.
+36. **Waiting for picks.** The picked stream records the day every pick has read through
+    (`complete_through`), and a query reading picked rows waits for it as for any stream's, with
+    `sync_behind`. A run that read only some picks (the rest not yet due) moves nothing, and a pick
+    whose field is gone doesn't hold the others back.
+37. **People counts wait for the second PR.** A picked metric that counts people answers null with
+    `unbound_metric` until per-period reads land with picked dimensions.
+
+Step 5's second part, picked dimensions in queries, ships as a stack. Its first PR (the family
+metrics' keys) settled these:
+
+38. **A family metric's catalog key.** `FamilyMetric` gains an optional `key`, the Backcast
+    catalog key the connector's standard stream lands the metric as (GA4's `eventCount` is
+    `event_count`, `activeUsers` is `web_users`; Google Ads' `metrics.cost_micros` is `spend`,
+    `metrics.conversions` is `ad_conversions`). The maintainer approved this as a reading of
+    Decision 2, whose catalog entry carries "the Backcast key it lands as": a family's standard
+    metric is such an entry. GA4 and Google Ads give every standard metric its key. A metric
+    without one is landed for the pick's own use and never read for the catalog's.
+    `defineConnector` refuses two metrics of a family under one key, and a key that isn't a
+    catalog key's shape.
+39. **Stored on the pick, in its own column.** Migration 0090 (0089 is Stack B's) adds
+    `connection_field_picks.family_metrics`, a JSON object from each catalog key to the platform
+    id the pick's rows carry (`familyMetricKeys` in the SDK, `PickFamilyMetrics` in core), written
+    when a pick is saved. It's a column, not part of `fields`, because it belongs to the pick, not
+    to a field: a combination's fields share one family and would each repeat it, and `fields`
+    holds what the platform gave, while this is what Backcast lands. A metric pick has none (`{}`),
+    since its rows are its own metric's. The semantic layer can't read connector packages, so the
+    map is stored rather than looked up at query time. The connection's config doesn't carry it:
+    the connector already knows its families. A pick saved before 0090 (none outside tests, with
+    the flag off) has none until it's saved again or the daily catalog job (step 6) refreshes it.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
@@ -952,5 +1001,5 @@ B33. **The flag goes on by default**, as ADR 0043's did: `BACKCAST_CUSTOM_METRIC
 to `off`. Custom metrics still read sourced keys, so they show and answer only with
 `BACKCAST_SOURCED_METRICS` on, which ADR 0042's step 9 makes the default. Turning the flag off hides
 them and refuses their keys, and keeps every saved custom metric, which comes back when it's on
-again. The demo's invented custom metrics (Build order) are left to a follow-up the maintainer can
-schedule: the e2e specs make their own.
+again. The demo's invented custom metrics (Build order) come in their own PR, so the demo shows
+them whatever this flag says.
