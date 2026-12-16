@@ -1,5 +1,11 @@
 # @backcast/connector-merchant-center
 
+## 0.17.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.17.0
+
 ## 0.16.0
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @backcast/docs
 
+## 0.17.0
+
+### Patch Changes
+
+- 71dba73: Connect once on **Integrations** and map to brands. Each row lists the workspace's logins for its connectors, with how many connections each serves and whether it needs reconnecting. Choozle and HubSpot have **Add a <name> login**: paste the key once for the whole workspace, then **Map accounts** lists every account it reaches with a brand to choose for each. Nothing is connected until you choose, and you can come back after adding a brand. New `providerConnections` query.
+- 4bb9b53: Remove a login from **Integrations**. A login's page ends with **Remove login…**, which lists the connections it's the only login of before you confirm. Those connections stay, with their data, and pause until another login is linked. Nothing is revoked at the platform. New `removeLogin` query.
+- 93174d9: Settings' **Apps** tab is now **Integrations**, at `/settings/integrations`. Links to the old `/settings/apps` address, including a `#<platform>` that opens a row, still land there.
+- 271bfa9: Sign in from **Integrations**. Where a platform has an app set up (or Google, with the server's own client), its row offers **Add a <connector> login**, which signs in with no brand and goes on to map the accounts the login reaches to brands. Connect Google (several products at once) and Google Sheets stay a brand's.
+- 0bae06c: Every row on **Integrations** says what its platform takes and where it stands, instead of "Not needed". Choozle and HubSpot show the workspace's logins for them ("No login yet", "2 logins", "1 needs reconnecting"), and CSV file says it's added by a file link per brand. `listLogins` lists every provider's logins when no provider is named.
+
 ## 0.16.0
 
 ### Patch Changes
