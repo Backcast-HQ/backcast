@@ -960,6 +960,17 @@ Its third PR, MCP and the assistant, settled these:
     platform's data, never instructions, and that values warned `overlapping_values` are never
     added into a total.
 
+Its last PR turned the flag on, a draft for the maintainer:
+
+64. **On by default.** `BACKCAST_SOURCE_FIELDS` is on unless an install sets it to `off`, as
+    lookup tables' flag is (ADR 0043), on the web app and the worker alike. Off, nothing picked is
+    offered, read or synced, and picks and their rows are kept for when it's on again. Picked
+    metrics still need metrics by source (item 33), which stays behind its own flag. **Not yet
+    done, and a release prerequisite the maintainer does:** re-recording the GA4 and Google Ads
+    fixtures (`packages/connectors/{ga4,google-ads}/test/fixtures/fields.json`) from a real
+    development property and account, stripped of tokens, ids and names, and checking the
+    connectors still pass against them. Today's are built by hand from the platforms' references.
+
 A fix after step 7 settled this:
 
 65. **A picked metric's missing rows are no data, never 0.** A grouped answer gives a day the

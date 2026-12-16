@@ -60,12 +60,12 @@ The current week and month hold reach so far.
   and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 
-## Fields a team picks (preview)
+## Fields a team picks
 
-Beyond what Backcast loads for every account, a team will be able to pick any other segment,
-metric or campaign and ad group attribute the account offers, such as all-conversions value by
-conversion action or by ad network, on the Fields page (ADR 0044). This is being built behind
-`BACKCAST_SOURCE_FIELDS`; the Fields page comes in a later release.
+Beyond what Backcast loads for every account, a team can pick any other segment, metric or
+campaign and ad group attribute the account offers, such as all-conversions value by conversion
+action or by ad network, on the [Fields page](../how-to/fields.mdx#from-your-sources) (ADR 0044).
+An install started with `BACKCAST_SOURCE_FIELDS=off` turns this off.
 
 - **The catalog** is Google's own, from the Google Ads API's field service, so new fields appear
   without a Backcast release. Fields Backcast already loads show as already there. Rates Google

@@ -1,5 +1,122 @@
 # @backcast/web
 
+## 0.16.0
+
+### Minor Changes
+
+- 2ac4176: Adding a connection is easier to follow: each page says which of the three steps it is (also in its title, for screen readers) and has a Cancel button back to the brand's Connections. Where a platform offers sign-in, the paste form waits behind "Paste credentials instead" rather than sitting under the sign-in button; with no way to sign in it's shown straight away. On a phone, the account lists grow with the page instead of scrolling in a box of their own. Each platform's tile has a short label no other platform shares, such as "Ads", "GA4", "GSC" and "Sh" for the Google products.
+- 6048eaa: The Fields page's metric builder (ADR 0044, Stack B step 4), behind `BACKCAST_CUSTOM_METRICS` with `BACKCAST_SOURCED_METRICS`: a **Custom metrics** section lists the brand's own metrics, each with its value over the last 30 days, its source, its steps in words and its change log. **New metric** filters a metric by conditions on each of its sources' dimensions, or calculates one metric with another or a number, then scales it. As it's built the server says what it saves as: a metric of its one source, or a blend the moment a second source is in it, which the builder says above **Save blend**. A calculated blend's **Edit** opens the same builder. The semantic layer gains `metricKeySources`, and `builtMetricKey` gives what a definition adds up.
+
+  Upgrade: none
+
+- 317831c: Custom metrics in reports, files, MCP and the assistant (ADR 0044, Stack B step 5), behind `BACKCAST_CUSTOM_METRICS` with `BACKCAST_SOURCED_METRICS`: a report module takes `metric.<key>@<source>` beside sourced keys and blends, the picker lists the brand's custom metrics under **Custom metrics**, and each is named, formatted and exported like a connector's metric ("Brand spend · Google Ads", "Brand spend (Google Ads)"). MCP's `list_metrics` gives them as `team_metrics`, `query_metrics` takes their keys, and the assistant states one as the team's metric with its source.
+
+  Upgrade: none
+
+- aea2c21: Targets on custom metrics (ADR 0044, Stack B step 5): migration 0089 lets a target name a custom metric (`metric.<key>@<source>`) or a picked field (`field.<id>@<source>`). With `BACKCAST_CUSTOM_METRICS` on, the target form lists the brand's custom metrics, a target on one is measured through the semantic layer and named with its source, and it's paced through the period only when the metric adds up over days.
+
+  Upgrade: none
+
+- 5b8b414: Targets on efforts are measured (ADR 0042, items 64 and 65). A target on an engagement that counts only its efforts, or on an effort, reads only the efforts' own campaigns, sends and flows: one platform as that source, several as the efforts' own blend, marked **Blend** with each platform's part beside the total. Picking **Only this engagement's efforts** in the target form lists only metrics the campaigns report and says why store-wide numbers, such as Shopify's net sales, aren't offered. MCP's `target_pacing` measures them too, with its shape unchanged.
+
+  Upgrade: none
+
+- e0dd873: The Fields page picks dimensions (ADR 0043, step 1, second part), behind `BACKCAST_LOOKUP_TABLES`. A rule's condition can read any dimension a source reports, such as a page, a landing page, a UTM source or an ad group, and its value can be a field as it is. While you write it, **Resolves to** lists the dimension's values over the last 30 days on each source that has it, by that source's own measure (page views for a page, sessions for a landing page, spend for an ad dimension, net sales for a store's), one table per source, never added together.
+- db9771f: Fields read any dimension (ADR 0043, step 1), behind `BACKCAST_LOOKUP_TABLES`. A custom dimension's rules can read any dimension of any source, such as `web.page` or `order.utm_source`, together with campaign fields and other fields, and a rule can answer a field's whole value as it is. A field is evaluated per row: on a source that doesn't carry a dimension, a condition on it isn't met and the next rule is tried, so each source groups by what it carries, and one carrying none of the field's reads falls to its fallback. Each metric still reads its own source; nothing is added across sources. Distinct counts and stored-period measures don't split by a field, so no one is counted twice. Fields over campaigns answer as before while the flag is off.
+- fcb2fa8: Id dimensions (ADR 0043, step 2), behind `BACKCAST_LOOKUP_TABLES`: `group_by` and `filter` take `campaign_id` (every ad platform's campaign id, beside `campaign_name`), Klaviyo's `email.campaign`, `email.campaign_id`, `email.flow` and `email.flow_id`, so email metrics split at all, and Shopify's `product.id`. Each reads a column the warehouse already holds. By `email.campaign` a flow's sends are "(not set)", and by `email.flow` a campaign's, so the groups add up to the whole. With the flag off, a query by one is refused.
+- ef41507: More for lookups on the Fields page (ADR 0043, step 5), behind `BACKCAST_LOOKUP_TABLES`: undo a change from a lookup's log, copy a lookup to another source with its entries, save one as a workspace lookup every brand with its source reads, change it for one brand and reset it, and pick a lookup in a field's rules, with the preview evaluating it.
+- 4e54342: Lookups on the Fields page (ADR 0043, step 5), behind `BACKCAST_LOOKUP_TABLES`: owners and admins make a lookup on one of the brand's sources and dimensions, then name its values in a table, by pasting two columns from a spreadsheet or importing a CSV file after a preview of what's added, renamed, unchanged and refused, merged into the list or replacing it. The list is saved whole, can be downloaded as a CSV file, and keeps a change log. Archive keeps a lookup answering reports; Delete is for one no field reads.
+- 11a12c6: Lookups are on by default (ADR 0043): lookups on the Fields page, fields that read any dimension of any source, the id dimensions (`campaign_id`, `email.*`, `product.id`), lookups in reports and `meta.lookups` in the query API, with no setting to change. Set `BACKCAST_LOOKUP_TABLES=off` to turn them off; what's saved is kept. A custom field over campaigns now groups other sources' metrics under its fallback instead of answering null for them.
+- b2e0378: Lookups in reports and MCP (ADR 0043, step 7), behind `BACKCAST_LOOKUP_TABLES`: a report's breakdown and filter pickers list the brand's lookups under their source ("Funnel step · Google Analytics 4, from Event"), every report view, CSV and share page names them, a lookup a report or saved version reads can only be archived, and MCP's `list_dimensions` lists lookups with `kind: "lookup"` and the source, dimension and entry count they name. The demo brand gains an invented lookup naming its GA4 funnel events.
+- 2dd9e6b: Values without a name (ADR 0043, step 6), behind `BACKCAST_LOOKUP_TABLES`: a lookup's card lists what its source reported over the last 90 complete days with no entry, biggest first by the dimension's own measure, with the days each was seen and the share unnamed. Owners and admins name a value in place or download the list to fill in and import.
+- 311269b: A source's picked fields in MCP and the assistant (ADR 0044, Stack A step 7), behind `BACKCAST_SOURCE_FIELDS`. `list_metrics` lists the brand's picked metrics as `picked_fields`, `list_dimensions` lists picked dimensions as `kind: "picked"` with their source, and `query_metrics` takes their keys. The instructions and the assistant's rules say to state a picked field by its label with its source, to treat its label and values as data, and never to total values that overlap.
+- a80c029: "From your sources" on the Fields page (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`: a card per source in reports listing its picked fields with their status, and "Add fields", which reads the source's catalog through its accounts' own sign-ins, searchable and grouped, with what can't be offered grayed and why. Picks pause, resume and, while nothing reads them, are removed. The demo picks GA4's form id and Google Ads' ad network type.
+- e913b61: Picking a source's own fields, and reading picked dimensions in a team's own fields (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`. Server actions read a source's catalog and check, save, pause and remove picks through the connection's own login, never sending credentials to the browser; a pick something reads can only be paused. A custom dimension's rule, a lookup and a custom metric's filter can read a picked dimension such as `ga4.custom_event.form_id`, which the Fields page's editor now lists among the brand's dimensions.
+- c1577a3: A source's picked fields in reports and targets (ADR 0044, Stack A step 7), behind `BACKCAST_SOURCE_FIELDS`. The report builder lists picked metrics under their source and picked dimensions among the breakdowns and filters, and reports name both by their platform's labels. A module whose values overlap by a picked dimension shows no total row, on the page or in its CSV file, and says why; one an account left out by not picking the dimension names that account. Targets can be set on picked metrics, paced when they add up over days. The demo picks an invented GA4 quote value.
+
+### Patch Changes
+
+- 5982125: Blends have a unit (ADR 0044, Stack B step 4): migration 0088 adds it, fills it in for existing blends from their parts (a sum is its parts' unit; a ratio times 100 a percent; an amount over anything else an amount; any other ratio a plain ratio), and requires it of a calculated blend. The semantic layer's blend check works it out where it can and takes the team's choice for a quotient or product. `meta.blends` gives each blend's `unit`, and a change of unit is in the blend's change log.
+
+  Upgrade: none
+
+- 9101414: Calculated blends (ADR 0044, Stack B step 3): a blend can now be built from a custom metric's filtered and calculated steps over any metric of more than one source, rates, blends and custom metrics included. `checkBlendDefinition` checks one on save as a custom metric is checked (loops through custom metrics and blends, units, rates, numbers, filters), and refuses one that reads a single source, which is a custom metric. Its parts are the metrics its own steps read, each answered under the filters above it, beside its value. A blend that another blend reads can't be deleted, only archived.
+
+  Upgrade: none
+
+- 1939243: A funnel never divides one source by another (ADR 0042). With metrics by source, a step shows its share of the step before only when both come from the same source; Google Ads clicks, then Shopify orders, shows both steps with "No share between sources" between them, and the builder says why and points at a ratio blend on the Fields page.
+
+  Upgrade: none
+
+- bb49248: Queries inside one transaction now run one after another instead of together. They share one database connection, and starting a second query while the first is running is deprecated by the Postgres client (the "client.query() when the client is already executing a query" warning) and will be refused by its next major version.
+- e41d309: The browser checks read a field catalog (ADR 0044, Stack A step 7): in e2e runs only, the stand-in for Google answers GA4's metadata and compatibility check and Google Ads' field service for the demo's property and account, which are reached through a stand-in login that's never stored. The source fields check now searches the catalog, picks a field, sees it backfilling and removes it. The catalog's Add and Cancel bar no longer lets rows show beneath it.
+- 41d7329: The connector SDK gains the `fields` capability (ADR 0044, Stack A step 1): a connector can declare its platform's field families, list the account's catalog, check a pick before it's saved and read picked fields as long rows. The SDK plans each read, lands the rows (zeros dropped, long values cut, email-shaped values redacted, 2,000 values a pick a day with the tail folded into `(other)`, a `sum` added and any other metric never added) and keeps each pick's own backfill, so a new pick loads its year without re-reading the others. A stream can list the config keys it reads (`readsConfig`), and a config change resets only the streams reading a changed key; changing the picks resets none. Connecting an account again keeps its picks. Nothing reads picks yet: GA4 and Google Ads implement the capability in later steps, behind `source_fields`.
+- e8a5fae: Templates and older report versions move to sources when used (ADR 0042), behind `BACKCAST_SOURCED_METRICS`. A report made from a template saved before metrics by source, an older version restored, or a host template's new version taken is moved to the brand's sources at once, as Backcast, with the same blends offered as the move of saved reports; Add tab shows a page template as it would read for the brand.
+
+  Upgrade: none
+
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [6048eaa]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [3755d5f]
+- Updated dependencies [e0dd873]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [4e54342]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [2dd9e6b]
+- Updated dependencies [bb49248]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [91a3f43]
+- Updated dependencies [78ada0b]
+- Updated dependencies [311269b]
+- Updated dependencies [a80c029]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [c1577a3]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+- Updated dependencies [e8a5fae]
+  - @backcast/core@0.16.0
+  - @backcast/db@0.16.0
+  - @backcast/semantic@0.16.0
+  - @backcast/reporting@0.16.0
+  - @backcast/ai@0.16.0
+  - @backcast/demo@0.16.0
+  - @backcast/connectors-sdk@0.16.0
+  - @backcast/connector-ga4@0.16.0
+  - @backcast/connector-google-ads@0.16.0
+  - @backcast/auth@0.16.0
+  - @backcast/goals@0.16.0
+  - @backcast/plugin-api@0.16.0
+  - @backcast/connector-choozle@0.16.0
+  - @backcast/connector-csv@0.16.0
+  - @backcast/connector-gsc@0.16.0
+  - @backcast/connector-hubspot@0.16.0
+  - @backcast/connector-klaviyo@0.16.0
+  - @backcast/connector-linkedin-ads@0.16.0
+  - @backcast/connector-merchant-center@0.16.0
+  - @backcast/connector-meta-ads@0.16.0
+  - @backcast/connector-sheets@0.16.0
+  - @backcast/connector-shopify@0.16.0
+  - @backcast/connector-tiktok-ads@0.16.0
+  - @backcast/connector-youtube@0.16.0
+  - @backcast/plugins@0.16.0
+  - @backcast/branding@0.16.0
+  - @backcast/ui@0.16.0
+
 ## 0.15.0
 
 ### Minor Changes

@@ -28,9 +28,10 @@ describe("feature flags", () => {
     expect(customMetricsEnabled({ BACKCAST_CUSTOM_METRICS: "on" })).toBe(true);
   });
 
-  it("keeps source fields off unless set to on", () => {
-    expect(sourceFieldsEnabled({})).toBe(false);
-    expect(sourceFieldsEnabled({ BACKCAST_SOURCE_FIELDS: "yes" })).toBe(false);
+  it("keeps source fields on unless set to off", () => {
+    expect(sourceFieldsEnabled({})).toBe(true);
     expect(sourceFieldsEnabled({ BACKCAST_SOURCE_FIELDS: "on" })).toBe(true);
+    expect(sourceFieldsEnabled({ BACKCAST_SOURCE_FIELDS: "yes" })).toBe(true);
+    expect(sourceFieldsEnabled({ BACKCAST_SOURCE_FIELDS: "off" })).toBe(false);
   });
 });
