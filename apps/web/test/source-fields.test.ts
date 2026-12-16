@@ -17,8 +17,17 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { pickReaders } from "../lib/source-fields-data.ts";
-import { catalogKey, mergeCatalogs, mismatch, planPick } from "../lib/source-fields.ts";
+import { loadSourceFields, pickReaders } from "../lib/source-fields-data.ts";
+import {
+  cadenceText,
+  catalogKey,
+  everyAccountDefault,
+  filterFields,
+  mergeCatalogs,
+  mismatch,
+  pickStatusText,
+  planPick,
+} from "../lib/source-fields.ts";
 
 const event: FieldFamily = {
   id: "event",
@@ -194,6 +203,43 @@ describe("planning a pick", () => {
   });
 });
 
+describe("the picker and the cards", () => {
+  const merged = mergeCatalogs("ga4", [
+    { connectionId: "one", entries: catalog },
+    { connectionId: "two", entries: [FORM] },
+  ]);
+
+  it("finds fields by every word of the search, in label, id or group", () => {
+    expect(filterFields(merged, "form").map((f) => f.id)).toEqual([FORM.id]);
+    expect(filterFields(merged, "CUSTOM value").map((f) => f.id)).toEqual([QUOTE.id]);
+    expect(filterFields(merged, "  ")).toHaveLength(merged.length);
+  });
+
+  it("picks on every account by default only when several offer the field", () => {
+    const by = Object.fromEntries(merged.map((f) => [f.id, f]));
+    expect(everyAccountDefault(by[FORM.id] as (typeof merged)[number])).toBe(true);
+    expect(everyAccountDefault(by[PAGE.id] as (typeof merged)[number])).toBe(false);
+  });
+
+  it("says what a pick's badge doesn't: its refresh, its backfill, or why it stopped", () => {
+    expect(cadenceText(null)).toBeNull();
+    expect(cadenceText(4)).toBe("updates every 4 hours");
+    expect(cadenceText(24)).toBe("updates daily");
+    const text = (
+      status: "live" | "backfilling" | "paused" | "missing",
+      cadenceHours: number | null = null,
+    ) =>
+      pickStatusText({ status, cadenceHours, missingSince: "Dec 3, 2026" }, "Google Analytics 4");
+    expect(text("live")).toBe("Updates with every sync");
+    expect(text("live", 6)).toBe("Updates every 6 hours");
+    expect(text("backfilling", 12)).toBe("Backfilling the last year · updates every 12 hours");
+    expect(text("paused")).toBe("Not landing. Its rows still answer.");
+    expect(text("missing")).toBe(
+      "Google Analytics 4 no longer has it (since Dec 3, 2026). Its rows still answer.",
+    );
+  });
+});
+
 describe.runIf(adminUrl)("what reads a pick", () => {
   const A = randomUUID();
   const B = randomUUID();
@@ -318,6 +364,29 @@ describe.runIf(adminUrl)("what reads a pick", () => {
       return pickReaders(tx, brand, form, picks);
     });
     expect(alone).toBe("the field “Form kind”");
+  });
+
+  it("lists each source in reports with its picks, as the Fields page shows them", async () => {
+    const cards = await c.tenant.withWorkspace(A, (tx) =>
+      loadSourceFields(tx, brand, { formatDay: (d) => d.toISOString().slice(0, 10) }),
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      provider: "ga4",
+      name: "Google Analytics 4",
+      connections: [{ id: site, name: "Site" }],
+    });
+    expect(cards[0]?.picks.map((p) => [p.label, p.kind, p.status, p.statusText])).toEqual([
+      ["customEvent:form_id", "dimension", "backfilling", "Backfilling the last year"],
+      ["customEvent:form_id × pagePath", "combination", "backfilling", "Backfilling the last year"],
+      ["customEvent:plan", "dimension", "backfilling", "Backfilling the last year"],
+      ["customEvent:quotes", "metric", "backfilling", "Backfilling the last year"],
+    ]);
+    // Another workspace's picks are its own.
+    const theirs = await c.tenant.withWorkspace(B, (tx) =>
+      loadSourceFields(tx, brand, { formatDay: String }),
+    );
+    expect(theirs).toEqual([]);
   });
 
   it("never reads another workspace's fields or lookups", async () => {
