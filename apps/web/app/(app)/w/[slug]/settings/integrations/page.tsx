@@ -1,6 +1,7 @@
 import {
   connectionCountsByProvider,
   listHiddenConnectors,
+  listLogins,
   listPlatformApps,
   type PlatformApp,
   type PlatformAppKind,
@@ -20,6 +21,8 @@ import {
   appsRowDetail,
   appsRows,
   appsRowStatus,
+  linkOnly,
+  loginTally,
   type AppsRow,
 } from "../../../../../../lib/app-rows.ts";
 import { redirectUri } from "../../../../../../lib/oauth-server.ts";
@@ -33,7 +36,8 @@ export const metadata: Metadata = { title: "Integrations" };
 /**
  * The workspace's own platform apps: the Google clients, Meta apps and Shopify apps people sign in
  * through, as a table of platforms that each open to their apps. Any number of each, so one app
- * can serve every brand, or each brand its own. Platforms with no app say so. Owners and
+ * can serve every brand, or each brand its own. A platform with no app says what it takes instead:
+ * its workspace logins, or a file's link per brand (`appsRowStatus`). Owners and
  * admins add and remove them; secrets are never shown again. Google Ads signs in through a Google
  * client: Google retired developer tokens, and 0069 dropped the ones added before. Each panel also
  * has a switch per connector that shows or hides it on the workspace's "Add a connection" screens
@@ -45,10 +49,11 @@ export default async function IntegrationsPage({
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
   // One query at a time: they share the transaction's connection.
-  const { apps, hidden, counts, role } = await inWorkspace(ctx, async (tx, role) => ({
+  const { apps, hidden, counts, logins, role } = await inWorkspace(ctx, async (tx, role) => ({
     apps: await listPlatformApps(tx),
     hidden: new Set(await listHiddenConnectors(tx)),
     counts: await connectionCountsByProvider(tx),
+    logins: await listLogins(tx),
     role,
   }));
   const editable = canManageApps(role);
@@ -59,9 +64,9 @@ export default async function IntegrationsPage({
     <>
       <PageHeader eyebrow={ctx.workspace.name} title="Integrations" />
       <p className="max-w-[65ch] text-sm text-text-2">
-        Your own platform apps, so people connect accounts by signing in instead of pasting tokens.
-        Add one for every brand, or one for each: when there&apos;s more than one, people pick which
-        to sign in through.{" "}
+        Every platform Backcast connects to, and where it stands. Add your own platform apps so
+        people connect accounts by signing in instead of pasting tokens: one for every brand, or one
+        for each, and when there&apos;s more than one, people pick which to sign in through.{" "}
         <a
           href="https://docs.backcasthq.com/how-to/add-platform-apps"
           className="text-action underline underline-offset-2"
@@ -81,7 +86,11 @@ export default async function IntegrationsPage({
             id: row.id,
             name: row.name,
             detail: appsRowDetail(row, hidden),
-            status: appsRowStatus(row, ofKind.length, serverGoogle),
+            status: appsRowStatus(row, {
+              apps: ofKind.length,
+              serverGoogleClient: serverGoogle,
+              logins: loginTally(row, logins),
+            }),
             panel: (
               <div className="flex flex-col gap-4">
                 {row.app ? (
@@ -140,14 +149,16 @@ function DocsLinks({ row }: { row: AppsRow }) {
 
 /** A platform with no app: how its connector connects instead. */
 function NoAppPanel({ row }: { row: AppsRow }) {
+  const byLink = linkOnly(row);
   return (
     <ul className="flex flex-col gap-2 text-sm text-text-2">
       {row.connectors.map((c) => {
         const way = c.models[0]?.title ?? "Credentials";
         return (
           <li key={c.provider}>
-            No app needed: {c.name} connects with {way.charAt(0).toLowerCase() + way.slice(1)},
-            pasted on a brand&apos;s connection form.
+            {byLink
+              ? `${c.name} has no sign-in or API to set up: add a file link in a brand's Connections, under Add a connection, and each file becomes that brand's connection.`
+              : `${c.name} has no app to add: it connects with ${way.charAt(0).toLowerCase() + way.slice(1)}, pasted in a brand's Connections. Each one is saved as a login for the whole workspace, so any brand can use it.`}
           </li>
         );
       })}

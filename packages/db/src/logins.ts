@@ -139,10 +139,11 @@ export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSumm
 }
 
 /**
- * The workspace's logins for one provider, without their credentials: working ones first, then the
- * most recently changed. The saved logins a person can connect another account with.
+ * The workspace's logins for one provider, or for every provider when none is named, without their
+ * credentials: working ones first, then the most recently changed. The saved logins a person can
+ * connect another account with, and what Integrations lists for each connector.
  */
-export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedLogin[]> {
+export async function listLogins(tx: ScopedTx, provider?: string): Promise<SavedLogin[]> {
   const rows = await tx
     .select({
       id: logins.id,
@@ -158,7 +159,7 @@ export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedL
       )`,
     })
     .from(logins)
-    .where(eq(logins.provider, provider))
+    .where(provider === undefined ? undefined : eq(logins.provider, provider))
     // Working ones first: marking a login dead stamps updated_at too.
     .orderBy(sql`${logins.status} = 'ok' desc`, desc(logins.updatedAt), asc(logins.id));
   return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
