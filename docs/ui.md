@@ -944,6 +944,10 @@ server actions check the role on every call and validate with `lib/platform-app-
   `mapAccountsAction` (`parseMapping`, at most 50) runs `connectAccounts` per brand and reports
   each account in a `status` list. Screens: `docs/screenshots/integrations-add-login-*`,
   `integrations-map-accounts-*`, `integrations-mapped-*` and `integrations-logins-*`.
+  The page ends with **Remove login…** (`components/remove-login.tsx`, a `<details>` like a
+  connection's Remove…): it lists the connections `providerConnections` says it's the only login
+  of, says nothing is revoked at the platform, and posts to `removeWorkspaceLoginAction`
+  (`removeLogin`), which goes back to the row. Screens: `integrations-remove-login-*`.
 
 ## Assistant
 

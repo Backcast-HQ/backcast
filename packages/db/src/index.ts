@@ -182,6 +182,7 @@ export {
   markLoginReauth,
   providerConnections,
   recordLinkFailure,
+  removeLogin,
   recordLinkOk,
   saveLogin,
   type LinkedLogin,

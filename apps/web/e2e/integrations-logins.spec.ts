@@ -108,6 +108,45 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   });
 }
 
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`removing a login says which connections it leaves with none, and keeps them, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    const { email, label, accounts } = integrationsChoozleFixture(info.project.name);
+    const [first] = accounts;
+    await deleteIntegrationsChoozle(info.project.name);
+    await useTheme(page, theme);
+    await page.goto(`${APPS_PAGE}/logins/new?provider=choozle`);
+    await page.getByLabel("API profile email").fill(email);
+    await page.getByLabel("Secret key").fill(KEY);
+    await page.getByRole("button", { name: "Check and continue" }).click();
+    await page.getByLabel(first.name).selectOption(DEMO_BRAND_ID);
+    await page.getByRole("button", { name: "Map accounts" }).click();
+    await expect(page.getByRole("status")).toContainText("1 of 1 account mapped.");
+
+    await page.getByText("Remove login…").click();
+    const left = page.getByRole("list", { name: "Left with no login" });
+    await expect(left).toContainText(first.name);
+    await expect(page.getByText("doesn't revoke its access at Choozle")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `integrations-remove-login-${theme}`);
+    await page.getByRole("button", { name: "Remove login", exact: true }).click();
+
+    // Back on its row, without it; its connection stays the brand's, waiting for a login.
+    await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}#choozle$`));
+    await expect(
+      page.getByRole("region", { name: "Choozle", exact: true }).getByText(label),
+    ).toHaveCount(0);
+    await page.goto(`/w/demo/b/${DEMO_BRAND_ID}/connections`);
+    await expect(
+      page
+        .getByRole("list", { name: "Connections" })
+        .locator("> li")
+        .filter({ hasText: first.name }),
+    ).toHaveCount(1);
+  });
+}
+
 test("a wrong key says what to check on Integrations, and never echoes it", async ({
   page,
 }, info) => {
