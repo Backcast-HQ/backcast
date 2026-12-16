@@ -32,6 +32,7 @@ import {
   queryMetrics,
   UUID,
   type LookupRead,
+  type PickedDimensionUse,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
@@ -324,6 +325,7 @@ export async function querySourcedMetrics(
     timeZone: shape.timeZone,
     completeThrough: through,
     sources,
+    ...mergedPickedDimensions(results),
   };
   if (through < query.from) return { ...answer, rows: [], periods: [], warnings: merged() };
 
@@ -413,6 +415,19 @@ export async function querySourcedMetrics(
 }
 
 /** The lookups each source's answer used, once each, with every unnamed value any had. */
+/** The picked dimensions several reads used, each connection's pick once (ADR 0044). */
+export function mergedPickedDimensions(results: readonly MetricResult[]): {
+  pickedDimensions?: PickedDimensionUse[];
+} {
+  const byKey = new Map<string, PickedDimensionUse>();
+  for (const r of results) {
+    for (const u of r.pickedDimensions ?? []) {
+      byKey.set(`${u.dimension}\u0000${u.connectionId}`, u);
+    }
+  }
+  return byKey.size > 0 ? { pickedDimensions: [...byKey.values()] } : {};
+}
+
 export function mergedLookups(results: readonly MetricResult[]): LookupRead[] {
   const byKey = new Map<string, LookupRead>();
   for (const r of results) {

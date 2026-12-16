@@ -982,6 +982,20 @@ A fix after step 7 settled this:
     A standard metric keeps ADR 0009's rule, through a pick's re-cut too: `event_count` by form is
     0 on a day GA4 reported events and a form had none, since every event has a count.
 
+A follow-up after step 7 settled this:
+
+66. **`meta.picked_dimensions`** (superseding item 45's second half). An answer describes each
+    picked dimension it used in a list of its own: each dimension in `group_by`, `filter` or read
+    through a custom dimension, lookup or custom metric's filter, on each connection that read
+    it, from the pick that connection read (item 42). An entry gives the platform's id and label,
+    `combined_with` (the other dimensions the pick lands it with, empty for its own pick), status,
+    cadence and `missing_since`. It's a sibling of `picked_fields` rather than entries there with
+    a `kind`. Every `picked_fields` entry names its key in `metric`, and a consumer that doesn't
+    read a new `kind` would take a dimension's key for a metric's. A sibling list keeps
+    `/v1` additive, with no field changing meaning. A missing dimension pick gets no warning of
+    its own, since `picked_field_missing` names a metric. Its entry's `missing_since` says it, and
+    its rows still answer.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

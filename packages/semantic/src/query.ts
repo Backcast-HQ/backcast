@@ -275,6 +275,15 @@ export interface MetricResult {
   unconverted?: ReadonlySet<string>;
   /** The lookups the query grouped or filtered by, directly or through a field (ADR 0043). */
   lookups?: LookupRead[];
+  /** The picked dimensions the query used and the pick each connection read them from (ADR 0044). */
+  pickedDimensions?: PickedDimensionUse[];
+}
+
+/** A picked dimension a query used, and the pick one connection read it from (ADR 0044). */
+export interface PickedDimensionUse {
+  dimension: string;
+  connectionId: string;
+  pickKey: string;
 }
 
 /** A lookup a query used, as `meta.lookups` describes it (ADR 0043, Decision 8). */
@@ -445,8 +454,16 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       ...(split?.needs ?? []),
     ]),
   ].filter((d): d is string => d !== undefined && isPickedDimensionKey(d));
+  // What `meta.picked_dimensions` describes: each picked dimension and the pick each connection
+  // read it from.
+  const pickedUses: PickedDimensionUse[] = [];
   if (pickedDimensions.length > 0) {
     const picks = await pickedDimensionReads(tx, ids, pickedDimensions);
+    for (const dimension of pickedDimensions) {
+      for (const p of picks) {
+        pickedUses.push({ dimension, connectionId: p.connectionId, pickKey: p.pickKey });
+      }
+    }
     // A connection of the dimension's source that didn't pick it has no rows by it: never left
     // out in silence.
     const [dimension] = pickedDimensions as [string];
@@ -783,7 +800,12 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   for (const w of warnings) {
     if (w.code === "sync_behind" && w.completeThrough < to) to = w.completeThrough;
   }
-  const empty = { currency: brand.currency, timeZone: brand.tz, completeThrough: to };
+  const empty = {
+    currency: brand.currency,
+    timeZone: brand.tz,
+    completeThrough: to,
+    ...(pickedUses.length > 0 ? { pickedDimensions: pickedUses } : {}),
+  };
   if (to < query.from) return { ...empty, rows: [], periods: [], warnings };
 
   // group -> input -> day -> currency. Without a group_by, one group holds everything.

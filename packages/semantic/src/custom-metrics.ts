@@ -57,6 +57,7 @@ import {
 } from "./query.ts";
 import {
   mergedLookups,
+  mergedPickedDimensions,
   parseSourcedKey,
   querySourcedMetrics,
   sourcedKeyProblem,
@@ -792,6 +793,7 @@ export async function queryCustomMetrics(
     blends,
     customMetrics,
     ...lookupsOf(),
+    ...mergedPickedDimensions(results),
   };
 
   /** Each read's warnings, said of what was asked: a key a tree read names the asked key. */
