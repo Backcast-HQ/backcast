@@ -108,3 +108,8 @@ A maintainer accepted this ADR on December 9, 2026.
    Desktop (through the local bridge) filled in. **Make a new key** revokes it and makes another that
    reads the same; turning MCP off revokes it. Any other live API key of the workspace still works at
    `/mcp` while MCP is on, as the Decision says, so the manual route stays.
+3. **The bridge isn't published to npm** (EJ, 2026-12-16). `@backcast/mcp` stays `private`,
+   built from the repository for clients that only launch a local command. Clients that connect by
+   URL use `/mcp` directly. If Claude Desktop users need a no-build setup, the path is OAuth on
+   `/mcp`, so they can add it as a remote connector, not an npm package. This replaces the last
+   bullet of Consequences above (#402 closed).
