@@ -1,6 +1,8 @@
 # 0044. Every source's dimensions and metrics on the Fields page
 
 - Status: Accepted (2026-12-15)
+- Amended by: [0045](0045-custom-metrics-replace-blends.md) (blends go; a custom metric may read
+  any sources)
 - Amends: [0002](0002-warehouse.md) (a long table for picked fields, and one for picked record
   attributes), the connector SDK (a connector declares its platform's field catalog, which
   combinations work, and reads what a team picked), [0009](0009-semantic-layer-and-query-api.md)
