@@ -25,17 +25,18 @@ refused.
   dashboards before you upgrade. `list_metrics` with a `brand_id` lists each brand's keys. See
   [Metrics by source](../how-to/query-the-api.mdx#metrics-by-source).
 - **Self-hosters:** remove `BACKCAST_SOURCED_METRICS` from `docker/.env`. It's ignored, and
-  nothing turns metrics by source off. Keep `DATABASE_SYSTEM_URL` on the web app (Compose sets
-  it): as it starts, it moves each brand's saved reports, targets and Dashboard to sources once,
-  recorded as Backcast's in their history. Back up before you upgrade.
+  nothing turns metrics by source off.
 - **Self-hosters:** remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and
   `BACKCAST_SOURCE_FIELDS` from `docker/.env` if you set them. They're ignored: lookups, custom
   metrics and the fields a team picks from its sources are always on, with no setting to turn
   them off.
-- **After the upgrade:** a total that added several sources shows each source side by side, with
-  a blend offered on the Fields page and the Overview to add them back up. A target on such a
-  total isn't measured until someone accepts the blend or sets the target on one source. Targets
-  on efforts keep reading their own campaigns across platforms.
+- **After the upgrade:** Backcast doesn't move saved reports, targets, templates or Dashboards to
+  sources, and offers no blends. A module that still names a metric without its source says to
+  pick a metric; pick it on its source, or build a
+  [custom metric](../how-to/fields.mdx#custom-metrics-preview) over several sources. A target on
+  such a metric isn't measured (`source_required`) until it's set on one source or a custom
+  metric. Ready-made blends offered before are gone. Targets on efforts keep reading their own
+  campaigns across platforms.
 
 ## 0.16.0
 

@@ -1,16 +1,13 @@
 // A brand's Dashboard with sourced metrics on (ADR 0042): made from the brand's sources, a tile per
-// source where it has several, and while nobody has edited it, following the sources it gains and
-// the ready-made blends the team accepts. An edited one is the team's and stays. The Overview's
-// offer card reads the brand's open offers, none of another workspace's.
+// source where it has several, and while nobody has edited it, following the sources it gains. An
+// edited one is the team's and stays.
 import { randomUUID } from "node:crypto";
 import {
-  acceptBlendOffer,
   brands,
   connect,
   connections,
   getPublishedReport,
   getReport,
-  listBlendOffers,
   listReports,
   memberships,
   saveReport,
@@ -20,9 +17,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { checkBlend, offerReadyMadeBlends } from "@backcast/semantic";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadOffers } from "../lib/blends-data.ts";
 import { loadDashboard } from "../lib/dashboard.ts";
 
 const NOW = new Date("2026-12-15T17:00:00Z");
@@ -32,7 +27,6 @@ const growing = randomUUID();
 const edited = randomUUID();
 const other = randomUUID();
 const user = randomUUID();
-const days = { from: "2026-11-01", to: "2026-11-30" };
 
 describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -144,48 +138,6 @@ describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
     // Loaded again with nothing new, it stays as it is.
     await load(A, growing);
     expect((await stored(A, growing)).published?.version).toBe(2);
-  });
-
-  it("shows a ready-made blend once the team accepts it, offered on the Overview until then", async () => {
-    await inWs(A, (tx) =>
-      offerReadyMadeBlends(tx, { workspaceId: A, brandId: growing, origin: "setup" }),
-    );
-    const offers = await inWs(A, (tx) =>
-      loadOffers(tx, growing, days, { now: NOW, formatTime: (d) => d.toISOString() }),
-    );
-    expect(offers.map((o) => o.key).sort()).toEqual(["cost_per_order", "mer", "total_ad_spend"]);
-    expect(offers.find((o) => o.key === "total_ad_spend")?.parts).toMatchObject([
-      { key: "spend@google-ads", label: "Spend · Google Ads", value: null },
-      { key: "spend@meta-ads", label: "Spend · Meta Ads", value: null },
-    ]);
-    // Offered only: the Dashboard has none of them yet.
-    expect(JSON.stringify(await numbers(A, growing))).not.toContain("blend.");
-    // Another workspace sees none of this brand's offers.
-    expect(
-      await inWs(B, (tx) =>
-        loadOffers(tx, growing, days, { now: NOW, formatTime: (d) => d.toISOString() }),
-      ),
-    ).toEqual([]);
-
-    await inWs(A, async (tx) => {
-      const open = await listBlendOffers(tx, growing, "open");
-      const spend = open.find((o) => o.blend.key === "total_ad_spend");
-      await acceptBlendOffer(tx, spend?.id ?? "", user, checkBlend);
-    });
-    expect(await numbers(A, growing)).toEqual([
-      [
-        "",
-        [
-          "revenue@shopify",
-          "orders@shopify",
-          "aov@shopify",
-          "sessions@ga4",
-          "blend.total_ad_spend",
-        ],
-      ],
-      ["Google Ads", ["ctr@google-ads"]],
-      ["Meta Ads", ["ctr@meta-ads"]],
-    ]);
   });
 
   it("leaves a Dashboard the team edited as it is", async () => {

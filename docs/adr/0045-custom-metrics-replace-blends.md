@@ -158,3 +158,20 @@ Step 2 (custom metrics over several sources) settled these:
    builder (`editBlendSteps`), and a new custom metric still can't take a key a blend has, so the
    copy in step 4 never collides. The demo makes **Paid cost per order** as a custom metric unless
    an earlier load made it a blend.
+
+Step 3 (no move to sources, no offers) settled these:
+
+1. **Migration 0092** drops `blend_offers` and `source_migrations`. Its down brings them back
+   empty. A target's change log (`target_changes`) and `report_versions.by_backcast` stay: they're
+   history, and the History screens still name Backcast's entries.
+2. **Saved `offered_blends`.** A module saved by the move to sources may carry `offered_blends`.
+   The report schema still accepts it so the report opens, and nothing reads or shows it.
+3. **"Pick a metric".** A module whose query is refused with `source_required` says "Pick a
+   metric: Spend names no source. Edit the report and pick it on its source, or a custom metric."
+   (`pickAMetric` in `apps/web/lib/report-run.ts`), rather than the API's refusal.
+4. **Starters.** The starters and an unedited Dashboard no longer put an accepted ready-made blend
+   in place of a total: a total no one source answers is left out.
+5. **Removed with it.** `pointTargetsAt` and `linkProviders` (goals), `rewriteReport` (db),
+   `migrateDefinition` and the rest of `@backcast/reporting`'s migrate module, and the core shapes
+   `OfferPrevious`, `OfferReplaces` and `SourceMigrationSummary`. `TargetChangeDetail` moves to
+   `packages/core/src/target-changes.ts`.

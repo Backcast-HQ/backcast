@@ -21,7 +21,6 @@ import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { backfillForm, backfillProblem } from "../../../../../../../lib/backfill.ts";
-import { offerSetupBlends } from "../../../../../../../lib/blend-offers.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { canManageConnections, syncBlocked } from "../../../../../../../lib/connections.ts";
 import { WORKER_PROVIDERS } from "../../../../../../../lib/connectors.ts";
@@ -55,10 +54,6 @@ export const setSwitch = workspaceAction(
         [field]: value === "on",
       });
       if (!found) return "missing" as const;
-      // Back in reports, it's a source the brand's ready-made blend offers can read again.
-      if (field === "inReports" && value === "on") {
-        await offerSetupBlends(tx, ctx.workspace.id, brandId);
-      }
       return "ok" as const;
     });
     if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");

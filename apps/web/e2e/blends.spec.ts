@@ -12,35 +12,12 @@ import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const prefix = (project: string) => `e2e_blends_${project}_`;
 
-/** Takes out this project's blends and offers, so other specs' pages never show them. */
+/** Takes out this project's blends, so other specs' pages never show them. */
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
     // By the exact prefix: in a like pattern, `_` would match any character.
-    await c.query("delete from blend_offers where starts_with(key, $1)", [prefix(project)]);
     await c.query("delete from blends where starts_with(key, $1)", [prefix(project)]);
   });
-
-/**
- * A ready-made blend offered to the demo brand, open, as `offerReadyMadeBlends` stores one: keyed
- * per project so phone and desktop never decide each other's.
- */
-async function addOffer(project: string, key: string, label: string, templateKey: string) {
-  const blend = {
-    key: `${prefix(project)}${key}`,
-    label,
-    direction: "neutral",
-    definition: { kind: "sum", parts: ["spend@google-ads", "spend@meta-ads"] },
-  };
-  await inDemo((c) =>
-    c
-      .query(
-        `insert into blend_offers (workspace_id, id, brand_id, template_key, origin, key, blend)
-         values ($1, $2, $3, $4, 'setup', $5, $6)`,
-        [DEMO_WORKSPACE_ID, randomUUID(), DEMO_BRAND_ID, templateKey, blend.key, blend],
-      )
-      .then(() => undefined),
-  );
-}
 
 /** A ratio blend made by the e2e user, logged as made, as the db helpers would store it. */
 async function addRatio(project: string, label: string, userId: string): Promise<void> {
@@ -233,56 +210,6 @@ test("a ratio divides one sum by another, and a template copies into a brand", a
   await templates.getByRole("button", { name: `Add ${label}` }).click();
   await expect(templates).toBeHidden();
   await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
-});
-
-test("a ready-made blend is only offered, with its parts, until someone accepts or declines it", async ({
-  page,
-}, info) => {
-  const project = info.project.name;
-  const accepted = `E2E blends ${project} total ad spend`;
-  const declined = `E2E blends ${project} other spend`;
-  await addOffer(project, "offered_spend", accepted, "total-ad-spend");
-  await addOffer(project, "declined_spend", declined, "total-ad-spend");
-  await page.goto(FIELDS);
-
-  const offers = page.getByRole("region", { name: "Ready-made blends" });
-  await expect(offers.getByText("Backcast doesn't add sources together on its own.")).toBeVisible();
-  const parts = offers.getByRole("region", { name: `${accepted} parts` });
-  await expect(parts.getByRole("rowheader", { name: "Spend · Google Ads" })).toBeVisible();
-  await expect(parts.getByRole("rowheader", { name: "Spend · Meta Ads" })).toBeVisible();
-  // Offered, it's no blend yet.
-  await expect(page.getByRole("region", { name: accepted, exact: true })).toHaveCount(0);
-
-  await expectAccessible(page);
-  await offers.scrollIntoViewIfNeeded();
-  await screenshot(page, info, "blends-offers-light");
-  await page.evaluate(() => document.documentElement.classList.add("dark"));
-  await expectAccessible(page);
-  await screenshot(page, info, "blends-offers-dark");
-  await page.evaluate(() => document.documentElement.classList.remove("dark"));
-
-  // Declined, it's gone, and recorded.
-  await offers.getByRole("button", { name: `Decline ${declined}` }).click();
-  await expect(page.getByText(`${declined} declined.`)).toBeVisible();
-  await expect(offers.getByRole("button", { name: `Decline ${declined}` })).toHaveCount(0);
-
-  // Accepted, it's the brand's own blend, made by this member, from its template.
-  await offers.getByRole("button", { name: `Accept ${accepted}` }).click();
-  const card = page.getByRole("region", { name: accepted, exact: true });
-  await expect(card.getByText("From the Total ad spend template")).toBeVisible();
-  await expect(card.locator("dl")).toContainText(/Made:.*by E2E Owner/);
-  await expect(card.getByText("Made of: Spend · Google Ads + Spend · Meta Ads")).toBeVisible();
-  await expectAccessible(page);
-
-  const statuses: string[] = [];
-  await inDemo(async (c) => {
-    const { rows } = await c.query<{ key: string; status: string }>(
-      "select key, status from blend_offers where starts_with(key, $1) order by key",
-      [prefix(project)],
-    );
-    statuses.push(...rows.map((r) => `${r.key.slice(prefix(project).length)} ${r.status}`));
-  });
-  expect(statuses).toEqual(["declined_spend declined", "offered_spend accepted"]);
 });
 
 /** An engagement per project holding a target on a blend, so the blend can't be deleted. */

@@ -23,8 +23,8 @@ for (const theme of ["light", "dark"] as const) {
         .locator("svg")
         .first(),
     ).toBeVisible();
-    // With sourced metrics on (the Playwright config), spend is a bar per platform until a
-    // blend is accepted, and the top campaigns are a table per platform (ADR 0042).
+    // Spend is a bar per platform (Backcast never adds sources on its own), and the top
+    // campaigns are a table per platform (ADR 0042).
     await expect(page.getByRole("heading", { name: "Spend by platform" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Top campaigns · Google Ads" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();

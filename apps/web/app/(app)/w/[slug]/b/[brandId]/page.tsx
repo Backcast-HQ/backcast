@@ -5,11 +5,6 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
-import { BlendOffers } from "../../../../../../components/fields/blend-offers.tsx";
-import { loadOffers } from "../../../../../../lib/blends-data.ts";
-import { formatDays } from "../../../../../../lib/overview.ts";
-import { canAddBrands } from "../../../../../../lib/tenancy-forms.ts";
-import { acceptOffer, declineOffer } from "./fields/blend-actions.ts";
 import { ConnectionsDown } from "../../../../../../components/connections-down.tsx";
 import { PrintButton, PrintInLight } from "../../../../../../components/print-button.tsx";
 import { SavedReportBody } from "../../../../../../components/reports/saved-report-body.tsx";
@@ -55,18 +50,7 @@ export default async function OverviewPage({
       reader: internal ? "internal" : "shared",
     });
     if (!dashboard) return null;
-    // The ready-made blends the brand is offered (ADR 0042), over the days the Dashboard shows.
-    const offers = dashboard.ok
-      ? await loadOffers(tx, brandId, dashboard.run.resolved.range.days, {
-          now: appNow(),
-          formatTime: new Intl.DateTimeFormat(locale, {
-            dateStyle: "medium",
-            timeStyle: "short",
-            timeZone: dashboard.brand.reportingTimeZone,
-          }).format,
-        })
-      : [];
-    return { dashboard, offers, connections: await listBrandConnections(tx, brandId) };
+    return { dashboard, connections: await listBrandConnections(tx, brandId) };
   });
   if (!loaded) notFound();
   const { dashboard } = loaded;
@@ -107,25 +91,6 @@ export default async function OverviewPage({
       />
       <ConnectionsDown down={down} connectionsHref={`${base}/connections`} />
       <PrintInLight />
-      {loaded.offers.length > 0 && dashboard.ok ? (
-        <div className="print:hidden">
-          <BlendOffers
-            offers={loaded.offers}
-            currency={brand.reportingCurrency}
-            locale={locale}
-            window={formatDays(
-              dashboard.run.resolved.range.days.from,
-              dashboard.run.resolved.range.days.to,
-              locale,
-            )}
-            editable={make && canAddBrands(ctx.workspace.role)}
-            accept={acceptOffer.bind(null, ctx.workspace.slug, brand.id)}
-            decline={declineOffer.bind(null, ctx.workspace.slug, brand.id)}
-            headingLevel={2}
-            fieldsHref={`${base}/fields`}
-          />
-        </div>
-      ) : null}
       {dashboard.ok ? (
         <SavedReportBody
           brand={brand}

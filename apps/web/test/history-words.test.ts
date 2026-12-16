@@ -1,22 +1,25 @@
-// How the move to sources (ADR 0042) reads: a module's notice where a metric's sources sit side by
-// side, a target's change log, and Backcast's own entries in a report's History.
+// How what the move to sources (ADR 0042) left behind reads: a target's change log, and Backcast's
+// own entries in a report's History.
 import { describe, expect, it } from "vitest";
 import { historyLabel, historyWhen } from "../lib/report-autosave.ts";
-import { offeredBlendText } from "../lib/report-view.ts";
+import { pickAMetric } from "../lib/report-run.ts";
 import { targetChangeText } from "../lib/targets.ts";
 
-describe("the move to sources in words", () => {
-  it("says which sources a metric added together, or that a rate divided one by another", () => {
-    expect(
-      offeredBlendText({ metric: "spend", parts: ["spend@google-ads", "spend@meta-ads"] }),
-    ).toBe(
-      "This was Google Ads and Meta Ads spend added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page to keep the total.",
+describe("a module saved with a metric that names no source (ADR 0045)", () => {
+  it("says to pick a metric, naming it", () => {
+    expect(pickAMetric({ spend: ["spend@google-ads", "spend@meta-ads"] })).toBe(
+      "Pick a metric: Spend names no source. Edit the report and pick it on its source, or a custom metric.",
     );
-    expect(offeredBlendText({ metric: "roas", parts: ["spend@meta-ads"] })).toMatch(
-      /^This was return on ad spend, one source's numbers divided by another's\. /,
+    expect(pickAMetric({ spend: [], roas: [] })).toMatch(
+      /^Pick a metric: Spend and .+ name no source\./,
+    );
+    expect(pickAMetric(undefined)).toBe(
+      "Pick a metric: edit the report and pick each metric on its source.",
     );
   });
+});
 
+describe("the move to sources in words", () => {
   it("names who changed what a target reads", () => {
     const backcast = { byBackcast: true, changedBy: null };
     expect(

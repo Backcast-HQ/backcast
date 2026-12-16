@@ -46,16 +46,15 @@ The Dashboard and the starters are built from the brand's own sources (see
   before, labeled with its source.
 - A number from several sources, such as spend on Google Ads and Meta Ads, is a key number per
   source, under each platform's name, and the top campaigns are a table per platform.
-- A total across sources, such as whole-store ROAS, cost per order or total ad spend, is offered
-  under **Ready-made blends** at the top of the Overview, with each part's value over the days
-  shown. Once an owner or admin accepts one, the Dashboard shows it in place of the parts, marked
-  **Blend**, with its parts a click away. **Decline** keeps the numbers per source.
+- A total across sources, such as whole-store ROAS, cost per order or total ad spend, isn't on
+  the Dashboard: Backcast never makes one. Build it as a
+  [custom metric](./fields.mdx#custom-metrics-preview) and add it to the Dashboard like any metric.
 - A number only one source gives, such as revenue from Shopify, shows **No source yet** until the
   brand has that source. Numbers from ad platforms appear once the brand has one.
 
-While nobody has edited the Dashboard, it follows the brand: a new platform, or a blend accepted,
-shows the next time anyone opens the Overview. Once someone has edited it, it's yours: add a blend
-to it in the builder.
+While nobody has edited the Dashboard, it follows the brand: a new platform shows the next time
+anyone opens the Overview. Once someone has edited it, it's yours: add a custom metric to it in
+the builder.
 
 ## Saved reports
 
@@ -376,34 +375,10 @@ from, and the only total across sources is one your team built as a
 
 #### Reports made before metrics by source
 
-When an install is upgraded to metrics by source, Backcast moves each brand's saved reports over
-once, in the background, as it starts. Each change is in the report's **History** as made by Backcast:
-
-- **A metric that read one source** now names it. A brand whose only ad platform is Meta Ads sees
-  **Spend · Meta Ads** where it saw **Spend**. The number is the same, so the published version
-  changes at once.
-- **A metric that added several sources together** shows each source side by side in its place,
-  in the published version and the draft alike, with a notice saying which sources Backcast used
-  to add together, for everyone who reads the report. Backcast offers the blend that would add them back
-  up on the [Fields page](./fields.mdx#blends) and the Overview, with what the old total
-  was over the last 30 days beside it, so you can see the parts match. **Accept** it and the blend
-  takes the old metric's place in every module it was in; **Decline** it and the sources stay side
-  by side. Whole-store ROAS, cost per order, cost per lead and cost per new customer divide one
-  source by another, so they become an offer the same way, even with one ad platform.
-- **A Dashboard nobody edited** is set to the one Backcast would make for the brand's sources now,
-  as the Overview does. An edited one is moved like any report.
-- **A metric no source of the brand's answers** is taken out of the module, and a module left with
-  nothing goes.
-
-A draft with changes not yet published keeps them: they're moved too, and stay unpublished.
-
-Templates saved before metrics by source, and older versions in a report's History, still name
-metrics without their sources. They're moved the same way when you use them: a report made from
-such a template, an older version you restore, or a template's new version you take is moved to
-the brand's sources straight away, with the same offers, and **History** shows the move as made by
-Backcast after your own change. **Add tab** shows a page template as it would read for the brand.
-Saved templates themselves stay as they were, since one template serves every brand in the
-workspace and each brand has its own sources.
+A report, Dashboard or template saved before metrics by source may still name a metric without
+its source, such as **Spend**. Backcast doesn't rewrite it for you: the module says to pick a
+metric. Open the report in the builder and pick the metric on its source, or a
+[custom metric](./fields.mdx#custom-metrics-preview) your team built over several sources.
 
 ### Download a module as CSV
 

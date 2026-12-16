@@ -69,19 +69,6 @@ export async function register(): Promise<void> {
       console.error(`The plugin ${plugin.name} failed to start:`, error);
     },
   );
-  // The move to sources (ADR 0042, Migration): each brand's saved reports and targets are moved
-  // once, in the background, as Backcast. Web processes starting together each take a brand's lock
-  // in turn, so a brand is moved once.
-  if (process.env.DATABASE_SYSTEM_URL) {
-    const { migrateAllBrands } = await import("./lib/source-migration.ts");
-    void migrateAllBrands({
-      tenant: getDb().tenant,
-      workspaceIds: () => getSystemDb().workspaceIds(),
-    }).catch((error: unknown) => {
-      Sentry?.captureException(error);
-      console.error("The move to sources stopped:", error);
-    });
-  }
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {

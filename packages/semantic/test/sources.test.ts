@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   bareKeyReads,
-  BLEND_TEMPLATES,
   bindingSources,
   catalogInputs,
   genericProviders,
@@ -146,13 +145,5 @@ describe("bareKeyReads", () => {
     expect(bareKeyReads("roas", new Set(["meta-ads"]))).toEqual([]);
     expect(bareKeyReads("search_clicks", has)).toEqual([]);
     expect(bareKeyReads("nope", has)).toEqual([]);
-  });
-
-  it("names the total each ready-made blend stands for", () => {
-    expect(BLEND_TEMPLATES.map((t) => [t.blendKey, t.standsFor])).toEqual([
-      ["total_ad_spend", "spend"],
-      ["mer", "roas"],
-      ["cost_per_order", "cost_per_order"],
-    ]);
   });
 });

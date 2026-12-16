@@ -8,6 +8,9 @@ import { adminUrl, freshDatabase } from "./support.ts";
 const SCHEMAS = ["public", "raw", "wh", "agg"];
 
 /** Tables as schema.name, without the migrations ledger or partitions. */
+/** The migrations up to and including `id`. */
+const through = (id: string) => loadMigrations().filter((m) => m.id <= id);
+
 async function publicTables(c: pg.Client): Promise<string[]> {
   const { rows } = await c.query<{ name: string }>(
     `select n.nspname || '.' || c.relname as name
@@ -926,11 +929,14 @@ describe.runIf(adminUrl)("migrations", () => {
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
     const dashboard = loadMigrations().find((m) => m.id === "0056_dashboard");
     const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
-    if (!migration || !versions || !lock || !dashboard || !byBackcast) {
+    const noOffers = loadMigrations().find((m) => m.id === "0092_drop_blend_offers");
+    if (!migration || !versions || !lock || !dashboard || !byBackcast || !noOffers) {
       throw new Error("0035, 0044, 0047, 0056 or 0084 is missing");
     }
     // 0044's history and 0047's, 0056's and 0084's columns hang off reports, so they come down
     // first and go back up after.
+    // 0092 dropped tables 0084's down drops, so it comes down first and goes back up after.
+    await c.query(noOffers.down);
     await c.query(byBackcast.down);
     await c.query(dashboard.down);
     await c.query(lock.down);
@@ -942,6 +948,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(lock.up);
     await c.query(dashboard.up);
     await c.query(byBackcast.up);
+    await c.query(noOffers.up);
     await insert('{"version": 1}');
     await c.query("delete from brands where id = $1", [brand]);
     const { rows } = await c.query("select 1 from reports where workspace_id = $1", [ws]);
@@ -956,8 +963,13 @@ describe.runIf(adminUrl)("migrations", () => {
     const migration = loadMigrations().find((m) => m.id === "0044_report_versions");
     const lock = loadMigrations().find((m) => m.id === "0047_report_template_lock");
     const byBackcast = loadMigrations().find((m) => m.id === "0084_source_migration");
-    if (!migration || !lock || !byBackcast) throw new Error("0044, 0047 or 0084 is missing");
+    const noOffers = loadMigrations().find((m) => m.id === "0092_drop_blend_offers");
+    if (!migration || !lock || !byBackcast || !noOffers) {
+      throw new Error("0044, 0047, 0084 or 0092 is missing");
+    }
     // 0047 and 0084 add columns to report_versions, so they come down first and go back up after.
+    // 0092 dropped tables 0084's down drops, so it comes down first and goes back up after.
+    await c.query(noOffers.down);
     await c.query(byBackcast.down);
     await c.query(lock.down);
     await c.query(migration.down);
@@ -1011,6 +1023,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query(migration.up);
     await c.query(lock.up);
     await c.query(byBackcast.up);
+    await c.query(noOffers.up);
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
@@ -1375,7 +1388,8 @@ describe.runIf(adminUrl)("migrations", () => {
       .filter((id) => id < "0079");
     await migrateDown(c, before.at(-1) ?? null);
     for (const t of tables) expect(await publicTables(c)).not.toContain(t);
-    expect(await migrateUp(c)).toContain("0079_blends");
+    // Up to 0091 only: 0092 drops the offers (ADR 0045).
+    expect(await migrateUp(c, through("0091"))).toContain("0079_blends");
     expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
 
     const ws = "00000000-0000-4000-8000-000000000791";
@@ -1763,6 +1777,51 @@ describe.runIf(adminUrl)("migrations", () => {
       "select 1 from information_schema.columns where table_name = 'blends' and column_name = 'unit'",
     );
     expect(columns).toEqual([]);
+    await migrateUp(c);
+  });
+
+  it("0092 drops blend offers and the record of brands moved to sources, and its down brings them back empty", async () => {
+    const tables = ["public.blend_offers", "public.source_migrations"];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0092");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+    const ws = "00000000-0000-4000-8000-000000000921";
+    const brand = "00000000-0000-4000-8000-000000000922";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'w-0092')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into blend_offers (workspace_id, id, brand_id, origin, key, blend)
+       values ($1, gen_random_uuid(), $2, 'setup', 'spend', '{"key":"spend"}')`,
+      [ws, brand],
+    );
+    await c.query(
+      "insert into source_migrations (workspace_id, brand_id, summary) values ($1, $2, '{}')",
+      [ws, brand],
+    );
+
+    expect(await migrateUp(c)).toContain("0092_drop_blend_offers");
+    for (const t of tables) expect(await publicTables(c)).not.toContain(t);
+    // A target's change log and Backcast's report history stay.
+    expect(await publicTables(c)).toContain("public.target_changes");
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
+    for (const t of ["blend_offers", "source_migrations"]) {
+      const { rows } = await c.query(`select 1 from ${t} where workspace_id = $1`, [ws]);
+      expect(rows).toEqual([]);
+      const { rows: rls } = await c.query(
+        "select relrowsecurity, relforcerowsecurity from pg_class where relname = $1",
+        [t],
+      );
+      expect(rls).toEqual([{ relrowsecurity: true, relforcerowsecurity: true }]);
+    }
+    await c.query("delete from workspaces where id = $1", [ws]);
     await migrateUp(c);
   });
 
@@ -2182,7 +2241,8 @@ describe.runIf(adminUrl)("migrations", () => {
       .filter((id) => id < "0084");
     await migrateDown(c, before.at(-1) ?? null);
     for (const t of tables) expect(await publicTables(c)).not.toContain(t);
-    expect(await migrateUp(c)).toContain("0084_source_migration");
+    // Up to 0091 only: 0092 drops the record of brands moved (ADR 0045).
+    expect(await migrateUp(c, through("0091"))).toContain("0084_source_migration");
     expect(await publicTables(c)).toEqual(expect.arrayContaining(tables));
 
     const ws = "00000000-0000-4000-8000-000000000841";

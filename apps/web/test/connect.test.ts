@@ -16,7 +16,6 @@ import {
   credentialStore,
   getLogin,
   linkedLogins,
-  listBlendOffers,
   listBrandConnections,
   MasterKeyError,
   Vault,
@@ -852,29 +851,5 @@ describe.runIf(adminUrl)("connecting an account", () => {
         connectAccounts(inB, keyedSetup, brand, keyedLogin, ["acct-1"], { typed }),
       ).rejects.toThrow("That login wasn't found.");
     }
-  });
-
-  it("offers the ready-made blends a brand's sources make", async () => {
-    const offered = async () => {
-      const b = randomUUID();
-      await conn.tenant.withWorkspace(A, (tx) =>
-        tx.insert(brands).values({
-          workspaceId: A,
-          id: b,
-          name: "blends",
-          reportingTimeZone: "UTC",
-          reportingCurrency: "USD",
-        }),
-      );
-      for (const id of ["google-ads", "meta-ads"]) {
-        const setup = { ...keyedSetup, id };
-        const loginId = await addLogin(deps, setup, { apiKey: `${KEY}-${id}-${b}` });
-        await connectAccount(deps, setup, b, loginId, "acct-1");
-      }
-      const offers = await conn.tenant.withWorkspace(A, (tx) => listBlendOffers(tx, b));
-      return offers.map((o) => [o.blend.key, o.status, o.origin]);
-    };
-    // Only offered, never applied: nothing is a blend until someone accepts it.
-    expect(await offered()).toEqual([["total_ad_spend", "open", "setup"]]);
   });
 });

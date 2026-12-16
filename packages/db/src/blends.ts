@@ -2,24 +2,19 @@
 // withMember; the caller decides who may change them (owners and admins, as with fields). Every
 // helper that stores a definition takes the semantic layer's check of its parts against the
 // catalog (`checkBlend`), so an invalid blend can't be stored. Nothing here adds sources: a blend
-// is only ever one a person built or accepted.
+// is only ever one a person built.
 import {
   BlendChangeDetail,
   BlendDefinition,
   BlendEdit,
   BlendInput,
-  blendSources,
   diffBlend,
-  OfferPrevious,
-  OfferReplaces,
-  type BlendOfferOrigin,
-  type BlendOfferStatus,
   type CustomMetricUnit,
 } from "@backcast/core";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { readersOfMetric, readersText as metricReadersText } from "./custom-metrics.ts";
-import { blendChanges, blendOffers, blends } from "./schema/blends.ts";
+import { blendChanges, blends } from "./schema/blends.ts";
 import { customMetrics } from "./schema/custom-metrics.ts";
 import { efforts, engagements, targets } from "./schema/goals.ts";
 import { reports, reportVersions } from "./schema/reports.ts";
@@ -48,22 +43,6 @@ export interface BlendChangeRecord {
   detail: BlendChangeDetail;
   changedBy: string | null;
   changedAt: Date;
-}
-
-export interface BlendOfferRecord {
-  id: string;
-  brandId: string;
-  templateKey: string | null;
-  origin: BlendOfferOrigin;
-  blend: BlendInput;
-  status: BlendOfferStatus;
-  offeredAt: Date;
-  decidedBy: string | null;
-  decidedAt: Date | null;
-  blendId: string | null;
-  /** For an offer the migration built from an old metric: which, and its value then. */
-  replaces: OfferReplaces | null;
-  previous: OfferPrevious | null;
 }
 
 function problem(error: { issues: readonly { path: PropertyKey[]; message: string }[] }): string {
@@ -146,23 +125,6 @@ function toRecord(row: typeof blends.$inferSelect): BlendRecord {
     createdAt: row.createdAt,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
-  };
-}
-
-function toOffer(row: typeof blendOffers.$inferSelect): BlendOfferRecord {
-  return {
-    id: row.id,
-    brandId: row.brandId,
-    templateKey: row.templateKey,
-    origin: row.origin,
-    blend: BlendInput.parse(row.blend),
-    status: row.status,
-    offeredAt: row.offeredAt,
-    decidedBy: row.decidedBy,
-    decidedAt: row.decidedAt,
-    blendId: row.blendId,
-    replaces: row.replaces === null ? null : OfferReplaces.parse(row.replaces),
-    previous: row.previous === null ? null : OfferPrevious.parse(row.previous),
   };
 }
 
@@ -469,156 +431,4 @@ export async function deleteBlend(tx: ScopedTx, id: string): Promise<boolean> {
   }
   const rows = await tx.delete(blends).where(eq(blends.id, id)).returning({ id: blends.id });
   return rows.length > 0;
-}
-
-export interface NewBlendOffer {
-  workspaceId: string;
-  brandId: string;
-  /** The template in code it comes from; null for one built from an old metric's parts. */
-  templateKey: string | null;
-  origin: BlendOfferOrigin;
-  /** The blend it would make, with the parts the brand has now. */
-  blend: BlendInput;
-  /**
-   * From the migration (ADR 0042): the old metric it stands in for, and that metric's value as
-   * Backcast added it up, shown beside the offer. Kept as they were when not given again.
-   */
-  replaces?: OfferReplaces;
-  previous?: OfferPrevious;
-}
-
-/**
- * Offers a ready-made blend to a brand. A new offer is open. An open one takes the parts the brand
- * has now. A declined one stays declined unless the brand gained a source the offer reads, which
- * opens it again. An accepted one stays as it is. Returns the offer's status after.
- */
-export async function offerBlend(
-  tx: ScopedTx,
-  offer: NewBlendOffer,
-  check: BlendCheck,
-): Promise<BlendOfferStatus> {
-  const blend = await validInput(offer.blend, check, {
-    template: false,
-    tx,
-    brandId: offer.brandId,
-  });
-  const inserted = await tx
-    .insert(blendOffers)
-    .values({
-      workspaceId: offer.workspaceId,
-      id: randomUUID(),
-      brandId: offer.brandId,
-      templateKey: offer.templateKey,
-      origin: offer.origin,
-      key: blend.key,
-      blend,
-      replaces: offer.replaces ? OfferReplaces.parse(offer.replaces) : null,
-      previous: offer.previous ? OfferPrevious.parse(offer.previous) : null,
-    })
-    .onConflictDoNothing({
-      target: [blendOffers.workspaceId, blendOffers.brandId, blendOffers.key],
-    })
-    .returning({ id: blendOffers.id });
-  if (inserted.length > 0) return "open";
-
-  const [row] = await tx
-    .select()
-    .from(blendOffers)
-    .where(and(eq(blendOffers.brandId, offer.brandId), eq(blendOffers.key, blend.key)))
-    .for("update");
-  if (!row) throw new BlendError(`No offer of ${blend.key} for this brand`);
-  const existing = toOffer(row);
-  if (existing.status === "accepted") return "accepted";
-  if (existing.status === "declined") {
-    const declined = new Set(blendSources(existing.blend.definition));
-    const gained = blendSources(blend.definition).some((s) => !declined.has(s));
-    if (!gained) return "declined";
-  }
-  await tx
-    .update(blendOffers)
-    .set({
-      templateKey: offer.templateKey,
-      origin: offer.origin,
-      blend,
-      ...(offer.replaces ? { replaces: OfferReplaces.parse(offer.replaces) } : {}),
-      ...(offer.previous ? { previous: OfferPrevious.parse(offer.previous) } : {}),
-      status: "open",
-      offeredAt: sql`now()`,
-      decidedBy: null,
-      decidedAt: null,
-    })
-    .where(eq(blendOffers.id, row.id));
-  return "open";
-}
-
-/** A brand's offers by key, or only those of one status. */
-export async function listBlendOffers(
-  tx: ScopedTx,
-  brandId: string,
-  status?: BlendOfferStatus,
-): Promise<BlendOfferRecord[]> {
-  const rows = await tx
-    .select()
-    .from(blendOffers)
-    .where(
-      and(eq(blendOffers.brandId, brandId), status ? eq(blendOffers.status, status) : undefined),
-    )
-    .orderBy(asc(blendOffers.key));
-  return rows.map(toOffer);
-}
-
-async function openOffer(tx: ScopedTx, id: string) {
-  const [row] = await tx
-    .select()
-    .from(blendOffers)
-    .where(and(eq(blendOffers.id, id), eq(blendOffers.status, "open")))
-    .for("update");
-  return row;
-}
-
-/**
- * Accepts an open offer: the brand gets an ordinary blend, made by the member who accepted and
- * marked as from its template. Returns the blend's id, or null when there's no open offer of
- * that id. Throws BlendError when the brand already has a blend of the offer's key.
- */
-export async function acceptBlendOffer(
-  tx: ScopedTx,
-  id: string,
-  userId: string,
-  check: BlendCheck,
-): Promise<string | null> {
-  const row = await openOffer(tx, id);
-  if (!row) return null;
-  const offer = toOffer(row);
-  const blendId = await createBlend(
-    tx,
-    {
-      workspaceId: row.workspaceId,
-      brandId: offer.brandId,
-      userId,
-      blend: offer.blend,
-      templateKey: offer.templateKey,
-    },
-    check,
-  );
-  await tx
-    .update(blendOffers)
-    .set({ status: "accepted", decidedBy: userId, decidedAt: sql`now()`, blendId })
-    .where(eq(blendOffers.id, id));
-  return blendId;
-}
-
-/** Declines an open offer, and records who and when. False when there's no open offer of that id. */
-export async function declineBlendOffer(
-  tx: ScopedTx,
-  id: string,
-  userId: string,
-): Promise<boolean> {
-  const row = await openOffer(tx, id);
-  if (!row) return false;
-  await tx
-    .update(blendOffers)
-    .set({ status: "declined", decidedBy: userId, decidedAt: sql`now()` })
-    .where(eq(blendOffers.id, id));
-  return true;
 }

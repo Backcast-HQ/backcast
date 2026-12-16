@@ -3,10 +3,9 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A report made from a template saved before metrics by source (ADR 0042, Amended at build item
-// 59): its bare keys, which would be refused, are moved to the demo brand's sources as the report is made, as Backcast. The template reads
-// metrics one source answers (revenue from Shopify, sessions from GA4), so no blend is offered and
-// no other spec's offers change. Each project saves its own template and report, by name.
+// A report made from a template saved before metrics by source: its bare keys, which are refused,
+// stay as they were (ADR 0045: nothing moves them to sources), and its module says to pick a
+// metric. Each project saves its own template and report, by name.
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");
 const templateName = (info: TestInfo) => `E2E bare template (${project(info)})`;
 const reportName = (info: TestInfo) => `E2E from a bare template (${project(info)})`;
@@ -57,7 +56,7 @@ test.afterEach(async ({}, info) => {
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`a report from an old template names its sources, in ${theme} mode`, async ({
+  test(`a report from an old template says to pick a metric, in ${theme} mode`, async ({
     page,
   }, info) => {
     await useTheme(page, theme);
@@ -67,8 +66,9 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Name", { exact: true }).fill(reportName(info));
     await dialog.getByRole("button", { name: templateName(info), exact: true }).click();
     await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}\/edit$/);
-    await expect(page.getByText("Revenue · Shopify").first()).toBeVisible();
-    await expect(page.getByText("Sessions · Google Analytics 4").first()).toBeVisible();
+    await expect(
+      page.getByText(/^Pick a metric: Revenue and Sessions name no source\./).first(),
+    ).toBeVisible();
     let history: { by_backcast: boolean }[] = [];
     await inDemo(async (c) => {
       const { rows } = await c.query<{ by_backcast: boolean }>(
@@ -78,9 +78,9 @@ for (const theme of ["light", "dark"] as const) {
       );
       history = rows;
     });
-    // The member made it; Backcast moved it to sources.
-    expect(history.map((h) => h.by_backcast)).toEqual([true, false]);
+    // The member made it, and nothing moved it.
+    expect(history.map((h) => h.by_backcast)).toEqual([false]);
     await expectAccessible(page);
-    await screenshot(page, info, `template-sources-${theme}`, { fullPage: false });
+    await screenshot(page, info, `template-sources-pick-${theme}`, { fullPage: false });
   });
 }

@@ -153,9 +153,9 @@ const base = {
 };
 
 /**
- * A blend offered in place of a metric that added several sources (ADR 0042, Migration): the
- * blend's key (without `blend.`), the old metric, the keys shown in its place until the team
- * decides, and the module it was in (`module`), so one that was split puts the blend in once.
+ * A blend the move to sources offered in place of a metric that added several sources (ADR 0042,
+ * Migration). The move and its offers are gone (ADR 0045): a module saved with one still opens,
+ * and nothing reads or shows it.
  */
 export const OfferedBlend = z
   .object({
@@ -194,11 +194,7 @@ const data = {
   revenue_basis: z.enum(QUERY_REVENUE_BASES).optional(),
   /** Per metric: which way is good news, overriding the catalog's default. */
   directions: z.record(ReportMetricKey, z.enum(DIRECTIONS)).optional(),
-  /**
-   * Set by the move to sources (ADR 0042, Migration): a metric that added several sources together,
-   * now shown as its parts side by side until the team decides on the blend Backcast offered in
-   * its place. Accepting puts the blend where the metric was; declining keeps the parts.
-   */
+  /** Set by the move to sources (ADR 0042), now gone (ADR 0045): kept so saved modules open. */
   offered_blends: z.array(OfferedBlend).min(1).max(12).optional(),
 };
 

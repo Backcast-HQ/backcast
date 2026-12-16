@@ -78,9 +78,6 @@ export function BlendCard({
             {blend.archived ? <Badge>Archived</Badge> : null}
           </div>
           <code className="text-xs break-all text-muted">blend.{blend.key}</code>
-          {blend.templateLabel ? (
-            <p className="text-xs text-muted">From the {blend.templateLabel} template</p>
-          ) : null}
         </div>
         {editable ? (
           <div className="flex flex-wrap items-center gap-2">

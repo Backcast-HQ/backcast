@@ -16,7 +16,6 @@ import {
   type DataModule,
   type ColumnModule,
   type Module,
-  type OfferedBlend,
   MAX_DONUT_SLICES,
   type ChartModule,
   type DayRange,
@@ -121,28 +120,6 @@ export function metricInfo(
     direction: own ?? "neutral",
     ...(isBlendKey(key) ? { blend: true } : {}),
   };
-}
-
-/**
- * What a module says where the move to sources (ADR 0042, Migration) put a metric's sources side
- * by side, until the team decides on the blend Backcast offered: "This was Google Ads and Meta Ads
- * spend added together. …". A rate divided one source by another, so it says that instead.
- */
-export function offeredBlendText(
-  offered: Pick<OfferedBlend, "metric" | "parts">,
-  names?: MetricNames,
-  locale?: string,
-): string {
-  const metric = getMetric(offered.metric);
-  const label = inSentence(metric?.label ?? keyWords(offered.metric));
-  const sources = [
-    ...new Set(offered.parts.flatMap((k) => metricInfo(k, undefined, names).source ?? [])),
-  ];
-  if (metric?.aggregation === "ratio" || sources.length < 2) {
-    return `This was ${label}, one source's numbers divided by another's. Backcast doesn't combine sources on its own, so it shows what it was made of. Accept the blend on the Fields page to keep it.`;
-  }
-  const list = new Intl.ListFormat(locale ?? "en-US", { type: "conjunction" }).format(sources);
-  return `This was ${list} ${label} added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page to keep the total.`;
 }
 
 /**

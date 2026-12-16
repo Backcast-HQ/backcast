@@ -1,10 +1,9 @@
 // A target's change log (ADR 0042, migration 0084), through the RLS-scoped transaction: what it
 // reads, changed by a member or by Backcast itself. Backcast's entries name no member.
-import { TargetChangeDetail, type SourceMigrationSummary } from "@backcast/core";
+import { TargetChangeDetail } from "@backcast/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { targetChanges, targets } from "./schema/goals.ts";
-import { sourceMigrations } from "./schema/source-migrations.ts";
 import { users } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -78,47 +77,4 @@ export async function listTargetChanges(
     out.set(row.targetId, [...(out.get(row.targetId) ?? []), record]);
   }
   return out;
-}
-
-/** When the move to sources finished for the brand, with what it did; null before it has. */
-export async function sourceMigrationOf(
-  tx: ScopedTx,
-  brandId: string,
-): Promise<{ migratedAt: Date; summary: unknown } | null> {
-  const [row] = await tx
-    .select({ migratedAt: sourceMigrations.migratedAt, summary: sourceMigrations.summary })
-    .from(sourceMigrations)
-    .where(eq(sourceMigrations.brandId, brandId));
-  return row ?? null;
-}
-
-/** The first key of the brand migration's transaction lock: "tipp" in hex, then 4. */
-const SOURCE_MIGRATION_LOCK = 0x7469_7004;
-
-/**
- * Takes the brand's migration lock for the rest of the transaction, without waiting: false when
- * another process is migrating the brand now, so two web processes starting at once never both do.
- */
-export async function tryLockSourceMigration(tx: ScopedTx, brandId: string): Promise<boolean> {
-  const { rows } = await tx.execute<{ locked: boolean }>(
-    sql`select pg_try_advisory_xact_lock(${SOURCE_MIGRATION_LOCK}, hashtext(${brandId})) as locked`,
-  );
-  return rows[0]?.locked === true;
-}
-
-/**
- * Records that the move to sources finished for the brand. False, and nothing written, when it
- * already had: a second run in the same transaction as the first's changes changes nothing.
- */
-export async function recordSourceMigration(
-  tx: ScopedTx,
-  brandId: string,
-  summary: SourceMigrationSummary,
-): Promise<boolean> {
-  const done = await tx
-    .insert(sourceMigrations)
-    .values({ workspaceId: sql`app_workspace_id()`, brandId, summary })
-    .onConflictDoNothing()
-    .returning({ brandId: sourceMigrations.brandId });
-  return done.length > 0;
 }

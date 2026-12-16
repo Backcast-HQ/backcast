@@ -16,7 +16,7 @@ export interface StarterContext {
   dimensions: readonly string[];
   /**
    * What each metric is for the brand (ADR 0042), so a starter reads its
-   * sources and the team's blends, never a total Backcast made. Absent, the starters read catalog
+   * sources, never a total Backcast made. Absent, the starters read catalog
    * metrics as written.
    */
   sources?: StarterSources | undefined;
