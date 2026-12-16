@@ -327,6 +327,37 @@ one source keeps its source: an edit that would read another source is refused, 
 names it by its source. One saved over several sources can be changed to read any. A change
 applies to every date and is kept in the change log.
 
+### Templates
+
+**Metric templates**, beside **New metric**, lists common metrics you can save as your own custom metric
+in a couple of clicks. Backcast never adds one for you or suggests one: it's a list you open and
+pick from. Each template comes in one variant per source it can be worked out from, named by that
+source, since the numbers differ: **ROAS (Shopify sales)** divides Shopify's net sales by ad
+spend, and **ROAS (GA4 sales)** divides GA4's purchase revenue by it.
+
+| Group | Templates                                                                                                                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Paid  | ROAS (Shopify sales, GA4 sales), MER (Shopify total sales, GA4 total revenue), CAC (Shopify new customers, GA4 new users), CPA (Shopify orders, GA4 purchases), CPC, CPM and CTR (ad platforms), cost per lead (GA4 leads, HubSpot new contacts), total ad spend (ad platforms) |
+| Store | AOV (Shopify, GA4), new customer revenue share (Shopify), returning customer rate (Shopify; GA4 returning users), revenue per session (Shopify sales, GA4 sales), conversion rate (Shopify orders, GA4 purchases)                                                               |
+| Email | Revenue per recipient, click rate and placed order rate (Klaviyo)                                                                                                                                                                                                               |
+
+A template whose sources the brand doesn't have is grayed, saying what to connect ("Connect GA4 to
+use"). Shopify's revenue per session and conversion rate read GA4's sessions, since Shopify has
+none.
+
+1. Select **Metric templates**, then **Use** beside one.
+2. Change its **Name** and **Key** if you like. The key is the template's, numbered if the brand
+   already has a metric of that key.
+3. For a template with ad spend, clicks or impressions in it, tick the ad platforms it adds up
+   under **Add up these ad platforms**. Each of the brand's ad platforms is ticked to start with;
+   untick any to leave out. Total ad spend needs two.
+4. Select **Save metric**. Nothing is saved until you do.
+
+It's saved as an ordinary custom metric, stored as its steps, with nothing linking it back to the
+template: rename it, edit its steps or archive it like any other. Each side is added up over the
+period before it's divided, so ROAS is all the sales over all the ticked platforms' spend, never an
+average of daily ROAS.
+
 ### Archive or delete a custom metric
 
 **Archive** keeps a custom metric answering whatever reads it but leaves it out of pickers;

@@ -28,9 +28,15 @@ import {
   updateCustomMetric,
   type ScopedTx,
 } from "@backcast/db";
-import { builtMetricKey, checkBlendDefinition, checkCustomMetric } from "@backcast/semantic";
+import {
+  builtMetricKey,
+  checkBlendDefinition,
+  checkCustomMetric,
+  metricTemplate,
+  templateMetric,
+} from "@backcast/semantic";
 import { revalidatePath } from "next/cache";
-import type { z } from "zod";
+import { z } from "zod";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -125,6 +131,44 @@ export const addMetric = workspaceAction(
         { ...who, brandId, metric: { key, label, direction, unit, definition } },
         checkCustomMetric,
       );
+      return null;
+    });
+  },
+  { operateAs: "write" },
+);
+
+/** What a person sets on a template before saving it: its name, key and the ad platforms ticked. */
+const TemplatePick = z
+  .object({
+    label: z.string().trim().min(1, "can't be empty").max(100),
+    key: CustomMetricKey,
+    platforms: z.array(z.string().max(64)).max(50),
+  })
+  .strict();
+
+/**
+ * Saves a metric template (ADR 0045, amended at build) as the brand's own custom metric, once the
+ * person has named it and ticked its ad platforms. Its formula is built here, from the template in
+ * code, never from the browser, and checked as the builder's are. Nothing links it back to the
+ * template afterwards.
+ */
+export const addTemplateMetric = workspaceAction(
+  asError,
+  async function addTemplateMetric(
+    slug: string,
+    brandId: string,
+    templateId: string,
+    pick: z.infer<typeof TemplatePick>,
+  ): Promise<MetricActionResult> {
+    const template = typeof templateId === "string" ? metricTemplate(templateId) : undefined;
+    if (!template) return { error: "That template is gone. Reload the page." };
+    const parsed = TemplatePick.safeParse(pick);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    const { label, key, platforms } = parsed.data;
+    const built = templateMetric(template, platforms, { label, key });
+    if ("problem" in built) return { error: built.problem };
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      await createCustomMetric(tx, { ...who, brandId, metric: built.metric }, checkCustomMetric);
       return null;
     });
   },

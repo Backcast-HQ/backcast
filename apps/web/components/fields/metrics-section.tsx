@@ -1,8 +1,10 @@
 import {
   addMetric,
+  addTemplateMetric,
   editMetric,
   previewMetric,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/metric-actions.ts";
+import { MetricTemplates } from "./metric-templates.tsx";
 import type { MetricsData, MetricView } from "../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../lib/metric-builder.ts";
 import { MetricBuilder, type BuilderChoices } from "./metric-builder.tsx";
@@ -82,13 +84,19 @@ export function MetricsSection({
           </p>
         </div>
         {editable ? (
-          <MetricBuilder
-            metric={null}
-            choices={choices}
-            save={addMetric.bind(null, slug, brandId)}
-            preview={preview}
-            trigger={{ label: "New metric", variant: "primary" }}
-          />
+          <div className="flex flex-wrap gap-2">
+            <MetricTemplates
+              templates={data.templates}
+              save={addTemplateMetric.bind(null, slug, brandId)}
+            />
+            <MetricBuilder
+              metric={null}
+              choices={choices}
+              save={addMetric.bind(null, slug, brandId)}
+              preview={preview}
+              trigger={{ label: "New metric", variant: "primary" }}
+            />
+          </div>
         ) : null}
       </div>
       {live.length === 0 ? (

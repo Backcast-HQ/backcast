@@ -41,6 +41,7 @@ const WRITES = [
   "addLookup",
   "addMetric",
   "addTarget",
+  "addTemplateMetric",
   "archiveBlend",
   "archiveLookup",
   "archiveMetric",
