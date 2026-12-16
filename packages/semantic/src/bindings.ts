@@ -50,7 +50,7 @@ import {
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import type { ColumnDimension } from "@backcast/core";
+import { isPickedDimensionKey, type ColumnDimension } from "@backcast/core";
 import {
   baseInput,
   CUSTOM_METRIC_PREFIX,
@@ -100,9 +100,10 @@ export interface Binding {
    * The column each built-in dimension of its own family reads (ADR 0032): GA4's channel group,
    * source and medium, Search Console's device. A query by one the binding lacks can't split it.
    * An expression works too, for a dimension looked up rather than stored (a customer's cohort),
-   * with the join it reads from in `joins`.
+   * with the join it reads from in `joins`. A re-cut reading a picked dimension's rows (ADR 0044)
+   * carries it by its key, `<provider>.<field>`.
    */
-  columns?: Partial<Record<ColumnDimension, PgColumn | SQL>>;
+  columns?: Partial<Record<BindingColumn, PgColumn | SQL>>;
   /**
    * A join a column dimension needs, added only when the query uses it: given the brand's
    * connections in reports, so a lookup stays within the brand.
@@ -147,7 +148,16 @@ export interface Binding {
    * `providers`, it changes nothing a query reads.
    */
   sources?: readonly string[];
+  /**
+   * A re-cut by a picked dimension whose values overlap for this measure (ADR 0044, Decision 5):
+   * one person or session counted under several values. Each value is right, but they have no
+   * total, so the values are never added together.
+   */
+  overlaps?: true;
 }
+
+/** A column a binding carries: a built-in column dimension, or a picked one's key (ADR 0044). */
+export type BindingColumn = ColumnDimension | `${string}.${string}`;
 
 /** The periods a distinct count is stored at. */
 export type StoredPeriod = "day" | "week" | "month";
@@ -207,11 +217,18 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
 ]);
 
 /**
+ * A dimension a binding's rows can carry in a column: a built-in column dimension, or a source's
+ * picked dimension (ADR 0044), which only a re-cut reading the pick's rows carries.
+ */
+export const isColumnKey = (d: string): boolean =>
+  COLUMN_DIMENSIONS.has(d) || isPickedDimensionKey(d);
+
+/**
  * What a binding reads for a column dimension: its own column, or for `campaign_id` (ADR 0043)
  * the campaign every binding with a campaign carries.
  */
 export function columnOf(b: Binding, d: string): PgColumn | SQL | undefined {
-  return b.columns?.[d as ColumnDimension] ?? (d === "campaign_id" ? b.campaignId : undefined);
+  return b.columns?.[d as BindingColumn] ?? (d === "campaign_id" ? b.campaignId : undefined);
 }
 
 /**
@@ -222,7 +239,7 @@ export function columnOf(b: Binding, d: string): PgColumn | SQL | undefined {
 export function bindingFor(b: Binding, dimensions: readonly string[]): Binding | null {
   const has = (x: Binding) =>
     dimensions.every((d) =>
-      COLUMN_DIMENSIONS.has(d) ? columnOf(x, d) !== undefined : x.campaignId !== undefined,
+      isColumnKey(d) ? columnOf(x, d) !== undefined : x.campaignId !== undefined,
     );
   if (has(b)) return b;
   return b.recuts?.find(has) ?? null;
@@ -230,7 +247,7 @@ export function bindingFor(b: Binding, dimensions: readonly string[]): Binding |
 
 /** Whether a binding carries a dimension: its column, or a campaign for `campaign_name`. */
 export const carries = (b: Binding, d: string): boolean =>
-  COLUMN_DIMENSIONS.has(d)
+  isColumnKey(d)
     ? columnOf(b, d) !== undefined
     : d === "campaign_name"
       ? b.campaignId !== undefined
@@ -1592,6 +1609,8 @@ function customBinding(key: string): Binding {
 export interface PickedMetricRead {
   /** The platform's id for the metric, as wh.picked_daily keys it. */
   metric: string;
+  /** Its family: it lands with every picked dimension of the same family (ADR 0044, Decision 3). */
+  family: string;
   /** The brand's connections in reports that picked it. */
   connectionIds: readonly string[];
   providers: readonly string[];
@@ -1602,19 +1621,21 @@ export interface PickedMetricRead {
 }
 
 /**
- * A picked metric (ADR 0044): its rows in wh.picked_daily under its own pick, by day. A metric
+ * A picked metric (ADR 0044): its rows in wh.picked_daily under its own pick, by day, or for one
+ * counting people at a stored period (`period`), read only for exactly that period. A metric
  * landed with a picked dimension is the same value split another way, so it's never read here.
  */
-function pickedBinding(read: PickedMetricRead): Binding {
+function pickedBinding(read: PickedMetricRead, period?: StoredPeriod): Binding {
   return {
     table: pickedDaily,
     connectionId: pickedDaily.connectionId,
     date: pickedDaily.date,
     measure: sql`${pickedDaily.amount}`,
-    rows: sql`${pickedDaily.pickKey} = ${read.metric} and ${pickedDaily.metric} = ${read.metric} and ${pickedDaily.period} = 'day'`,
+    rows: sql`${pickedDaily.pickKey} = ${read.metric} and ${pickedDaily.metric} = ${read.metric} and ${pickedDaily.period} = ${period ?? "day"}`,
     connectionIds: read.connectionIds,
     providers: read.providers,
     ...(read.amount ? { currency: pickedDaily.currency } : {}),
+    ...(period ? { period } : {}),
   };
 }
 
@@ -1631,10 +1652,9 @@ export function resolveInput(
     if (!read || read.connectionIds.length === 0) {
       return { unbound: "none of the brand's connections in reports picked it" };
     }
+    // People, at each stored period (day, ISO week, month), never added across them.
     if (read.aggregation !== "sum") {
-      return {
-        unbound: "it counts people, read per stored period, which picked fields don't answer yet",
-      };
+      return { bindings: (["day", "week", "month"] as const).map((p) => pickedBinding(read, p)) };
     }
     return { bindings: [pickedBinding(read)] };
   }

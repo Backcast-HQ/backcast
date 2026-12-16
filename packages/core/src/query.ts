@@ -5,6 +5,7 @@ import { z } from "zod";
 import { BlendDefinition, BlendDirection } from "./blends.ts";
 import { BUILT_IN_DIMENSIONS } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
+import { PickedDimensionKey } from "./source-fields.ts";
 import { CustomMetricUnit, MetricNode } from "./custom-metrics.ts";
 import { BlendMetricKey, CustomMetricQueryKey, MetricKey, MetricSource } from "./metric-key.ts";
 
@@ -51,11 +52,15 @@ export {
  * read as a custom dimension's key, as it always was.
  */
 export const SOURCE_DIMENSIONS = ["connection"] as const;
-/** What a query can group or filter by: a built-in breakdown or a custom dimension's key. */
+/**
+ * What a query can group or filter by: a built-in breakdown, a custom dimension's key, or a
+ * source's picked dimension, `<provider>.<field>` (ADR 0044).
+ */
 export const DimensionKey = z.union([
   z.enum(BUILT_IN_DIMENSIONS),
   z.enum(SOURCE_DIMENSIONS),
   FieldKey,
+  PickedDimensionKey,
 ]);
 /** The most filters one query takes. */
 export const MAX_QUERY_FILTERS = 5;
@@ -108,7 +113,7 @@ export const QueryRequest = z
     }),
     group_by: DimensionKey.optional().meta({
       description:
-        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods.",
+        "Split each period by `platform` (the connection's provider), `connection` (with sourced keys only: the account, store, property or sheet each source's rows came from, by connection id), `campaign_name` (the platform's campaign, by name), one of the brand's custom dimensions by its key, or a source's own breakdown: `web.channel_group`, `web.source`, `web.medium` and `web.campaign` (GA4's session channel group, source, medium and campaign), `web.device`, `web.new_vs_returning`, `web.landing_page`, `web.page` and `web.event_name`, `web.item_name`, `web.item_brand` and `web.item_category` (GA4's items), `search.query` and `search.device` (Search Console's query and device), `geo.country` (an ISO 3166-1 alpha-2 code) and `geo.region` (an English state or province name; read it with a `geo.country` filter, since two countries' regions can share a name), from GA4 sessions and Shopify orders and sales, and `product.title`, `product.variant`, `product.vendor`, `product.type` and `product.sku` (what a Shopify sale line sold), and `order.customer_type` (`new` or `returning`), `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content` and `order.utm_term` (a Shopify order's customer, channel, code and the last visit before it), and `customer.cohort` (the month of a Shopify customer's first order, as YYYY-MM), and the ad platforms' `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, `ad.device`, `ad.keyword`, `ad.match_type`, `ad.search_term` and `ad.campaign_group`. Every metric splits by platform. Only campaign-level metrics (spend, impressions, clicks and the rates built from them) split by campaign or a custom dimension, only site analytics metrics by a `web.` one, only organic search metrics by a `search.` one, only GA4 session metrics and Shopify orders, sales and AOV by a `geo.` one, and only Shopify sales, discounts, returns, taxes, shipping and units by a `product.` one (orders, AOV and units per order can't), and only Shopify order and sales metrics by an `order.` one or `customer.cohort`; a metric whose source lacks the dimension answers null with a not_by_dimension warning, never 0. Ad metrics split by an `ad.` one where the platform reports it; a platform that doesn't is left out of the values with a not_by_dimension warning naming it. Search Console's queries add up to less than its total: it leaves out anonymized queries and the tail past a daily cap. A breakdown by a source's own dimension that would answer more than 100,000 rows (periods times groups) is refused: filter it, or ask for fewer periods. With source fields on (ADR 0044), `<provider>.<field>` is a dimension a team picked from that source, such as `ga4.custom_event.form_id`: that source's metrics that landed with the pick split by it, read from the pick's own rows, and any other metric answers null with a not_by_dimension warning.",
     }),
     filter: z
       .union([
@@ -215,6 +220,17 @@ export const QueryWarning = z.discriminatedUnion("code", [
      * left out of the values, not folded into "(not set)".
      */
     platform: z.string().optional(),
+  }),
+  /**
+   * Grouped by a dimension picked from a source (ADR 0044) whose values overlap for the metric:
+   * one person or session is counted under each value it had. Each value is right, but they add
+   * up to more than the whole, so show no total of them.
+   */
+  z.object({
+    code: z.literal("overlapping_values"),
+    metric: z.string(),
+    input: z.string(),
+    dimension: z.string(),
   }),
   /**
    * The metric can't be added up across the result's periods. It counts distinct people

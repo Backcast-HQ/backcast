@@ -781,6 +781,45 @@ metrics' keys) settled these:
     the connector already knows its families. A pick saved before 0090 (none outside tests, with
     the flag off) has none until it's saved again or the daily catalog job (step 6) refreshes it.
 
+Its second PR (picked dimensions, people counts and overlap in queries) settled these:
+
+40. **Picked dimension keys in queries.** `DimensionKey` takes `<provider>.<field>` in `group_by`
+    and `filter`, additively, behind `BACKCAST_SOURCE_FIELDS` (a `400` with it off), with bare or
+    sourced metric keys. A picked dimension isn't one of the brand's custom dimensions: the
+    grouping code treats it as a source's own, like a built-in one, read from a column of its rows
+    (`isColumnKey`, and `BindingColumn` widens a binding's columns beyond the built-in ones).
+41. **Read as a re-cut of the pick's rows.** Each input a query reads gets a re-cut over
+    `wh.picked_daily` on the binding that reads the dimension's source (a binding naming that
+    provider, or one whose table that provider's streams land in), once per stored period, so a
+    query by the dimension reads it in place of the totals and never with them, as ADR 0032's
+    re-cuts are read. A standard input finds its platform id in the pick's `family_metrics`; a
+    picked metric reads its own id, which lands with every picked dimension of its family
+    (Decision 3). Any other input, and every other source's, has no re-cut, so it answers null
+    with `not_by_dimension`; in a bare query over several sources, the other platforms are left
+    out of the values with that warning naming each, as ADR 0035's re-cuts leave them out.
+42. **Which pick is read.** Each connection reads the pick holding every picked dimension the
+    query uses, the fewest fields first, so a dimension's own pick is read before a combination
+    holding it. A combination's rows are added across its other dimensions' values, except for
+    people (below). A connection of the source that picked none of them has no rows by them, so
+    its part is in no group: a gap, since no warning names it yet. A pick's rows carry only its
+    own dimensions, so a picked dimension can't be crossed with a built-in column dimension in
+    one query. A paused or missing pick answers from the rows it kept (Decision 10).
+43. **People counts** (superseding item 37). A picked `distinct` metric reads its rows at each
+    stored period, a day, ISO week or month, as GA4's users are read (ADR 0033): a row that is
+    exactly one of those answers its own count, any other is null with `not_by_period`, never a
+    sum. GA4's users (`web_users`) by a picked user dimension are read the same way, from the
+    pick's `activeUsers` rows. People are read only from a pick of exactly the query's picked
+    dimensions, since a combination's would add them across its others.
+44. **Overlap.** Grouped by a picked dimension whose pick lists the metric in `overlap_metrics`,
+    the answer warns `overlapping_values` (`metric`, `input`, `dimension`): each value is right,
+    and none adds them. The query API never answers a total row for a grouped query, so "no total
+    row" is the warning's to say to reports and files (step 7). A filter keeping more than one
+    value of it, without grouping by it, would add them, so it answers null with
+    `not_by_dimension`, as a filter keeping two groups' users does (ADR 0033).
+45. **Not yet.** A custom dimension's rule, a lookup or a custom metric's filter reading a picked
+    dimension joins with the Fields page (step 6), where the editor first lists them; and
+    `meta.picked_fields` describes the picked metrics a query reads, not its picked dimensions.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

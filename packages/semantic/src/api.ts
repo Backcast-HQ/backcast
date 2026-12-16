@@ -6,6 +6,7 @@ import {
   customMetricsEnabled,
   isBlendKey,
   isCustomMetricQueryKey,
+  isPickedDimensionKey,
   sourceFieldsEnabled,
   sourcedMetricsEnabled,
   type QueryBlend,
@@ -128,6 +129,14 @@ export async function runQuery(
     }
     const bare = picked.find((key) => !isSourcedKey(key));
     if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
+  }
+  // Picked dimensions (ADR 0044) too.
+  const filters = request.filter === undefined ? [] : [request.filter].flat();
+  const byPicked = [request.group_by, ...filters.map((f) => f.dimension)].find(
+    (d) => d !== undefined && isPickedDimensionKey(d),
+  );
+  if (byPicked && !(opts.sourceFields ?? sourceFieldsEnabled())) {
+    throw new QueryError(`picked dimensions (${byPicked}) aren't turned on`);
   }
   // Custom metrics (ADR 0044) read sourced keys, so they count as sourced, behind their own flag.
   const own = request.metrics.filter(isCustomMetricQueryKey);
