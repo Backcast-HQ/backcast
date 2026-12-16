@@ -1002,10 +1002,14 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // campaigns it holds: a LinkedIn campaign has no ad conversions on a day Google reported some,
   // since LinkedIn reports none (ADR 0032). A filter nothing matched is no data. A group a
   // comparison asks for with none in range takes them from every connection, as before.
+  // A picked metric (ADR 0044) takes none: the platform never gives its zeros and a custom
+  // field may have no value at all for a group ("(not set)" has no quote value), so a group or
+  // day without its rows is no data, as `wh.picked_daily` stores it.
   for (const [group, sums] of groups) {
     const held = perCampaign ? members.get(group) : undefined;
     if (perCampaign && group === ALL && !held) continue;
     for (const [input, days] of sums) {
+      if (isPickedMetricKey(baseInput(input))) continue;
       for (const [connectionId, seen] of reported.get(input) ?? []) {
         const own = split?.source(connectionId).group;
         if (own !== undefined && groupKey(own) !== group) continue;

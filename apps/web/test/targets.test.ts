@@ -238,7 +238,7 @@ describe("targets on a source or a blend (ADR 0042)", () => {
   });
 
   it("takes a custom metric's key only with custom metrics on (ADR 0044)", () => {
-    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "");
+    vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
     expect(targetKeyAllowed("metric.brand_spend@google-ads", true)).toBe(false);
     vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
     expect(targetKeyAllowed("metric.brand_spend@google-ads", true)).toBe(true);

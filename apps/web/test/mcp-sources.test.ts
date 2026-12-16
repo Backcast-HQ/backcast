@@ -295,6 +295,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
           checkCustomMetric,
         ),
       );
+      vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
       const before = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
       if (!before.ok) throw new Error(before.error.error.message);
       expect(before.result.team_metrics).toBeUndefined();
@@ -361,6 +362,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
           }),
         ]),
       );
+      vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
       const off = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
       if (!off.ok) throw new Error(off.error.error.message);
       expect(off.result.picked_fields).toBeUndefined();

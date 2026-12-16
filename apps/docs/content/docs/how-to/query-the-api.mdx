@@ -364,7 +364,7 @@ brand's blends is a `400`.
 
 A **custom metric** is your team's own metric, built from any other: a source's own metric, a
 sheet's column, a blend, or another custom metric, to any depth. It's behind its own setting,
-`BACKCAST_CUSTOM_METRICS=on`, beside `BACKCAST_SOURCED_METRICS=on`; while it's off, a custom metric
+`BACKCAST_SOURCED_METRICS=on`, and on by default with it (`BACKCAST_CUSTOM_METRICS=off` turns them off); while it's off, a custom metric
 key is a `400`.
 
 Ask for one by its key with `metric.` in front and its source after `@`, such as
@@ -399,11 +399,12 @@ and when it was made and last changed. It names no person. An archived custom me
 answers. A key that isn't one of the brand's custom metrics, or names another source than the
 metric's own, is a `400`.
 
-### Picked fields (preview)
+### Picked fields
 
 A team can pick any other field a source offers, beyond the ones Backcast loads for every
-connection (ADR 0044). This is being built behind `BACKCAST_SOURCE_FIELDS=on`, beside
-`BACKCAST_SOURCED_METRICS=on`; while it's off, a picked field's key is a `400`.
+connection (ADR 0044). It's on unless the install sets `BACKCAST_SOURCE_FIELDS=off`, and picked
+metrics need [metrics by source](#metrics-by-source-preview) on too; while either is off, a picked
+metric's key is a `400`, and while source fields are off, so is a picked dimension's.
 
 Ask for a picked metric by `field.`, its name, and its source after `@`, such as
 `field.all_conversions_value@google-ads` or `field.custom_event.quote_value@ga4`. The name is the

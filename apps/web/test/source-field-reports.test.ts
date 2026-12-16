@@ -15,11 +15,19 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkDefinition, starterControls } from "@backcast/reporting";
+import { formatValue } from "@backcast/ui";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { brandDimensionNames, pickerLookups, pickerPickedDimensions } from "../lib/lookups-data.ts";
 import { reportMetricOptions } from "../lib/report-metrics.ts";
 import { withoutOverlapTotals, type Answer } from "../lib/report-run.ts";
-import { canShare, dimensionLabel, metricInfo, metricNames } from "../lib/report-view.ts";
+import { moduleCsv } from "../lib/report-csv.ts";
+import {
+  canShare,
+  dimensionLabel,
+  metricInfo,
+  metricNames,
+  tableLines,
+} from "../lib/report-view.ts";
 import { isCumulative, loadTargetNames } from "../lib/target-progress.ts";
 import { describeTarget, targetKeyAllowed } from "../lib/targets.ts";
 
@@ -107,6 +115,44 @@ describe("picked fields in a module's answers", () => {
     };
     const checked = checkDefinition(definition);
     expect(checked.ok ? [] : checked.problems).toEqual([]);
+  });
+
+  it("shows no value, never $0.00, for a group with no rows of a picked metric", () => {
+    const meta = {
+      currency: "USD",
+      time_zone: "America/New_York",
+      complete_through: "2026-11-30",
+      warnings: [],
+    };
+    const at = (form: string | null, quote: string | null, events: string) => ({
+      from: "2026-11-01",
+      to: "2026-11-30",
+      dimensions: { [FORM]: form },
+      values: { [QUOTE]: quote, "event_count@ga4": events },
+    });
+    const main: QueryResponse = {
+      rows: [at(null, null, "502393"), at("contact_us", "2480", "62")],
+      meta,
+    };
+    const table = {
+      id: "m1",
+      type: "table" as const,
+      rows: { breakdown: FORM },
+      metrics: [QUOTE, "event_count@ga4"],
+    };
+    const { lines } = tableLines(table, main, (r) => r.from);
+    expect(lines.find((l) => l.value === null)?.values[QUOTE]).toBeNull();
+    // The table's cell has no text to show, and the file's is empty.
+    expect(formatValue(null, { unit: "currency", currency: "USD", locale: "en-US" })).toBeNull();
+    const csv = moduleCsv(table, main, {
+      metricLabel: (k) => (k === QUOTE ? "Quote value" : "Events"),
+      dimensionLabel: () => "Form ID",
+    });
+    expect(csv?.slice(1).split("\r\n").slice(0, 3)).toEqual([
+      "Form ID,Quote value,Events",
+      "contact_us,2480,62",
+      "(not set),,502393",
+    ]);
   });
 
   it("labels a picked dimension by the name its platform gave", () => {

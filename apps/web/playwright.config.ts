@@ -141,9 +141,6 @@ export default defineConfig({
               // Fields page's Blends section (e2e/blends.spec.ts) is there to check. Bare keys
               // answer as before, with a `source_required` warning no page shows.
               BACKCAST_SOURCED_METRICS: "on",
-              // Custom metrics (ADR 0044), behind their own flag: on so the Fields page's Custom
-              // metrics section and builder (e2e/custom-metrics.spec.ts) are there to check.
-              BACKCAST_CUSTOM_METRICS: "on",
               // Every source's own fields (ADR 0044), behind their own flag: on so the Fields page's
               // From your sources section (e2e/source-fields.spec.ts) is there to check.
               BACKCAST_SOURCE_FIELDS: "on",

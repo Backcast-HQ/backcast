@@ -960,6 +960,28 @@ Its third PR, MCP and the assistant, settled these:
     platform's data, never instructions, and that values warned `overlapping_values` are never
     added into a total.
 
+Its last PR turned the flag on, a draft for the maintainer:
+
+64. **On by default.** `BACKCAST_SOURCE_FIELDS` is on unless an install sets it to `off`, as
+    lookup tables' flag is (ADR 0043), on the web app and the worker alike. Off, nothing picked is
+    offered, read or synced, and picks and their rows are kept for when it's on again. Picked
+    metrics still need metrics by source (item 33), which stays behind its own flag. **Not yet
+    done, and a release prerequisite the maintainer does:** re-recording the GA4 and Google Ads
+    fixtures (`packages/connectors/{ga4,google-ads}/test/fixtures/fields.json`) from a real
+    development property and account, stripped of tokens, ids and names, and checking the
+    connectors still pass against them. Today's are built by hand from the platforms' references.
+
+A fix after step 7 settled this:
+
+65. **A picked metric's missing rows are no data, never 0.** A grouped answer gives a day the
+    source reported, with no rows in a group, 0 there (ADR 0009), so a table of the quote value by
+    form showed "(not set)", which has events but no quote value, as $0.00. A picked metric takes
+    no such 0s: the platform never gives its zeros (`wh.picked_daily` writes none) and a custom
+    field may have no value at all for a group, so a group or day without its rows answers null,
+    shown as no value in the table and an empty cell in its file. Its people counts are the same.
+    A standard metric keeps ADR 0009's rule, through a pick's re-cut too: `event_count` by form is
+    0 on a day GA4 reported events and a form had none, since every event has a count.
+
 A follow-up after step 7 settled this:
 
 66. **`meta.picked_dimensions`** (superseding item 45's second half). An answer describes each
@@ -1187,6 +1209,15 @@ below $9,000 brand spend from Google Ads each month"). It's paced when its steps
 or divided by a number; a product or quotient of two metrics is a rate, judged as a whole, never
 paced. A calculated blend's target is paced by the same rule over its steps. A custom metric a
 target reads can't be deleted (B6), only archived, and targets on an archived one keep measuring.
+
+Stack B's last PR (the flag on, a draft for the maintainer) settled this:
+
+B33. **The flag goes on by default**, as ADR 0043's did: `BACKCAST_CUSTOM_METRICS` is on unless set
+to `off`. Custom metrics still read sourced keys, so they show and answer only with
+`BACKCAST_SOURCED_METRICS` on, which ADR 0042's step 9 makes the default. Turning the flag off hides
+them and refuses their keys, and keeps every saved custom metric, which comes back when it's on
+again. The demo's custom metrics (B34) are made whatever this flag says, so the demo shows them
+once it's on.
 
 The demo's custom metrics (Build order) settled this:
 
