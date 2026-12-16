@@ -81,6 +81,21 @@ export {
   type CustomMetricSource,
   type CustomMetricSources,
 } from "./custom.ts";
+export {
+  brandMetricTemplates,
+  fitTemplates,
+  METRIC_TEMPLATE_GROUPS,
+  METRIC_TEMPLATES,
+  metricTemplate,
+  minPlatforms,
+  templateMetric,
+  templatePlatforms,
+  templateSources,
+  type MetricTemplate,
+  type MetricTemplateGroup,
+  type TemplateFit,
+  type TemplateTerm,
+} from "./metric-templates.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
 export {
   effortBlend,
@@ -107,6 +122,7 @@ export {
   checkBlendDefinition,
   sumOrRatioUnit,
   checkCustomMetric,
+  checkSourcedTree,
   queryCustomMetrics,
   type CustomMetricResult,
 } from "./custom-metrics.ts";

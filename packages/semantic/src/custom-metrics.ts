@@ -259,6 +259,33 @@ export async function checkCustomMetric(
   candidate: CustomMetricCandidate,
 ): Promise<{ sources: string[] } | { problem: string }> {
   const defs = await definitions(tx, candidate.brandId);
+  const checked = checkedTree(defs, candidate);
+  if ("problem" in checked) return checked;
+  const root = candidate.definition;
+  const problem = await referencesProblem(tx, defs, candidate.brandId, root, checked.sources);
+  return problem ? { problem } : checked;
+}
+
+/**
+ * `checkCustomMetric`'s checks of the tree itself, with no database: what it reads exists in the
+ * catalog, units agree where they add, a rate is never added, a number only multiplies or divides,
+ * a filter names each source it reads, and the unit fits. For a tree that reads only sourced keys
+ * (a metric template, ADR 0045), never another custom metric; whether the brand has its sources is
+ * the save's check.
+ */
+export function checkSourcedTree(candidate: {
+  key: string;
+  unit: MetricUnit;
+  definition: MetricNode;
+}): { sources: string[] } | { problem: string } {
+  return checkedTree({ metrics: new Map(), blends: new Map() }, candidate);
+}
+
+/** A tree's sources, or why it can't be stored as a custom metric of that key and unit. */
+function checkedTree(
+  defs: Definitions,
+  candidate: { key: string; unit: MetricUnit; definition: MetricNode },
+): { sources: string[] } | { problem: string } {
   const shaped = shapeOf(defs, candidate.definition, `${CUSTOM_METRIC_KEY_PREFIX}${candidate.key}`);
   if ("problem" in shaped) return shaped;
   const { shape } = shaped;
@@ -268,8 +295,7 @@ export async function checkCustomMetric(
   if (!chosen && shape.unit !== null && shape.unit !== candidate.unit) {
     return { problem: `This adds up ${shape.unit}, so its unit is ${shape.unit}` };
   }
-  const problem = await referencesProblem(tx, defs, candidate.brandId, root, shape.sources);
-  return problem ? { problem } : { sources: shape.sources };
+  return { sources: shape.sources };
 }
 
 /** A tree's shape, or why it can't be stored. `self`: what's being saved, for loops. */

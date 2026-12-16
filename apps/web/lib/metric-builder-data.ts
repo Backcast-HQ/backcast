@@ -12,7 +12,15 @@ import {
   type CustomMetricRecord,
   type ScopedTx,
 } from "@backcast/db";
-import { metricKeySources, QueryError, runQuery } from "@backcast/semantic";
+import {
+  brandMetricTemplates,
+  metricKeySources,
+  minPlatforms,
+  QueryError,
+  runQuery,
+  type MetricTemplateGroup,
+  type TemplateFit,
+} from "@backcast/semantic";
 import type { ValueUnit } from "@backcast/ui";
 import { providerSetup } from "./connectors.ts";
 import {
@@ -59,8 +67,27 @@ export interface MetricView {
   readers: string[];
 }
 
+/** A metric template (ADR 0045, amended at build) as the template list shows it. */
+export interface TemplateView {
+  id: string;
+  group: MetricTemplateGroup;
+  label: string;
+  /** Its formula in words. */
+  description: string;
+  /** What the brand must connect before it can be used, in words, or null when it can be. */
+  needs: string | null;
+  /** The brand's ad platforms it can add up, each ticked until the person unticks it. */
+  platforms: { key: string; name: string }[];
+  /** The fewest platforms it adds: 0 when it reads none. */
+  minPlatforms: number;
+  /** A key none of the brand's custom metrics has: the template's, or numbered after it. */
+  key: string;
+}
+
 export interface MetricsData {
   metrics: MetricView[];
+  /** Every metric template, in order, whether or not the brand can use it yet. */
+  templates: TemplateView[];
   /** Every metric the builder offers, by source, then the team's custom metrics and blends. */
   options: MetricOption[];
   /** Each source's name, by key. */
@@ -128,7 +155,11 @@ export async function loadCustomMetrics(
   const metrics: MetricView[] = [];
   // One at a time: they share the transaction's connection.
   for (const m of records) metrics.push(await view(m));
-  return { metrics, options, sources: sourceNames };
+  const taken = new Set(records.map((m) => m.key));
+  const templates = (await brandMetricTemplates(tx, brandId)).map((fit) =>
+    templateView(fit, taken, nameOf),
+  );
+  return { metrics, templates, options, sources: sourceNames };
 
   async function view(m: CustomMetricRecord): Promise<MetricView> {
     let value: string | null = null;
@@ -184,4 +215,36 @@ export async function loadCustomMetrics(
       ],
     };
   }
+}
+
+/** A template as the list shows it, for a brand whose custom metrics have the `taken` keys. */
+export function templateView(
+  fit: TemplateFit,
+  taken: ReadonlySet<string>,
+  nameOf: (source: string) => string,
+): TemplateView {
+  const { template, missing, missingPlatforms, platforms } = fit;
+  const lacking = missing.map(nameOf);
+  if (missingPlatforms > 0) {
+    lacking.push(platforms.length === 0 ? "an ad platform" : "another ad platform");
+  }
+  let key = template.id;
+  for (let n = 2; taken.has(key); n++) key = `${template.id}_${n}`;
+  return {
+    id: template.id,
+    group: template.group,
+    label: template.label,
+    description: template.description,
+    needs: lacking.length > 0 ? `Connect ${listText(lacking)} to use` : null,
+    platforms: platforms.map((p) => ({ key: p, name: nameOf(p) })),
+    minPlatforms: minPlatforms(template),
+    key,
+  };
+}
+
+/** "a", "a and b", "a, b and c". */
+function listText(items: readonly string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }

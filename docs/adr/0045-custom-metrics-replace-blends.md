@@ -175,3 +175,25 @@ Step 3 (no move to sources, no offers) settled these:
    `migrateDefinition` and the rest of `@backcast/reporting`'s migrate module, and the core shapes
    `OfferPrevious`, `OfferReplaces` and `SourceMigrationSummary`. `TargetChangeDetail` moves to
    `packages/core/src/target-changes.ts`.
+
+Metric templates, the later change Decision 2 names, were the maintainer's request on December 16,
+2026: "These aren't presets we choose. These are preset templates users can choose to calculate
+and store the data." Built as:
+
+1. **A list a person opens.** **Metric templates** on the Fields page lists them; Backcast never adds,
+   offers or applies one on its own, at brand setup, on a connection or anywhere else. Picking one
+   and saving it makes the team's own ordinary custom metric, stored as its formula (no stored
+   values, no new table) and checked by `checkCustomMetric` as the builder's are. Nothing links it
+   back to the template: it's renamed, edited and archived like any other.
+2. **One variant per source, named by it.** "ROAS (Shopify sales)" is Shopify's net sales over ad
+   spend, "ROAS (GA4 sales)" GA4's purchase revenue over it. A variant whose sources the brand
+   lacks is shown grayed, saying what to connect. Ad spend, clicks and impressions are each ad
+   platform's, added up over the platforms the person ticks: every one the brand has is ticked to
+   start, and nothing is saved until they save.
+3. **Definitions in code.** `METRIC_TEMPLATES` in `@backcast/semantic` (`metric-templates.ts`),
+   each read only from catalog metrics with their sources (never a rate, never an internal input),
+   so a template can't make what a person couldn't build by hand. A template's formula is built on
+   the server from the template and the ticks (`addTemplateMetric`), never sent by the browser.
+   Variants with no catalog input are left out: no Shopify sessions (Shopify's revenue per session
+   and conversion rate read GA4's), no GA4 new customer revenue, and no email metric but
+   Klaviyo's.
