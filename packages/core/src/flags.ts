@@ -43,11 +43,12 @@ export function customMetricsEnabled(env: Env = process.env): boolean {
 
 /**
  * Every source's own fields (ADR 0044, Stack A): fields a team picks beyond each connector's
- * standard ones, synced, landed and read by source. Off by default until Stack A is built.
+ * standard ones, synced, landed and read by source. On by default since Stack A was built for GA4
+ * and Google Ads; an install can still turn them off with `off`.
  */
 export const SOURCE_FIELDS_SETTING = "BACKCAST_SOURCE_FIELDS";
 
 /** Whether picked source fields are on for this install. */
 export function sourceFieldsEnabled(env: Env = process.env): boolean {
-  return env[SOURCE_FIELDS_SETTING] === "on";
+  return env[SOURCE_FIELDS_SETTING] !== "off";
 }

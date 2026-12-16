@@ -635,12 +635,18 @@ importers:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../connectors-sdk
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
       '@backcast/goals':
         specifier: workspace:*
         version: link:../goals
+      '@backcast/semantic':
+        specifier: workspace:*
+        version: link:../semantic
       '@backcast/warehouse':
         specifier: workspace:*
         version: link:../warehouse

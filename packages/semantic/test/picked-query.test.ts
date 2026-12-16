@@ -262,7 +262,7 @@ describe.runIf(adminUrl)("picked metrics, queried", () => {
     }
   });
 
-  it("answers null, never 0, for a source with no pick of it, or a people count", async () => {
+  it("answers null, never 0, for a source with no pick of it, or people over days never stored as one period", async () => {
     const answer = await inA((tx) =>
       runQuery(
         tx,

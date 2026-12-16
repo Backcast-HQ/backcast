@@ -317,6 +317,11 @@ Each card shows the metric's value over the last 30 complete days, the one sourc
 (`metric.<key>@<source>`, such as `metric.purchases@ga4`), its steps in words, who made it and last
 changed it, and its **Change log**.
 
+The demo brand comes with a few to try: **Brand search spend** (Google Ads spend where the
+campaign name contains "brand"), **Brand search share of spend** (that divided by all Google Ads
+spend, times 100), **Meta cost per click**, and a blend, **Paid cost per order** (Google Ads and
+Meta Ads spend over Shopify orders).
+
 ### Build a custom metric
 
 Owners and admins choose **New metric**, or **Edit** on a custom metric.
@@ -356,6 +361,73 @@ by its source. A change applies to every date and is kept in the change log.
 **Restore** brings it back. A custom metric nothing reads can be deleted with **Delete metric**,
 with its change log. While a report, a target, another custom metric or a blend reads it, its card
 says which, and it can only be archived.
+
+## From your sources
+
+The **From your sources** section of **Fields** has a card for each source in reports that offers
+more than what Backcast lands for every brand: Google Analytics 4 and Google Ads for now. An
+install started with `BACKCAST_SOURCE_FIELDS=off` doesn't show it; picks already made are kept.
+
+Each card lists the fields picked on the source's accounts: a **Dimension**, **Dimensions
+together** or a **Metric**, its status, and the key reports and the API ask for it by
+(`ga4.custom_event.form_id` for a dimension, `field.scrolled_users@ga4` for a metric). The status
+is **Backfilling** while its last year lands, **Live** once it has, **Paused**, or **Missing** when
+the platform no longer has it, with the day it went. A pick that doesn't fit the platform's
+allowance beside the standard data says how often it updates, such as every 4 hours.
+
+The demo brand comes with three: GA4's **Form ID** and an invented **Quote value**, and Google
+Ads' **Ad network type**.
+
+### Add fields
+
+Owners and admins choose **Add fields** on a source's card. Backcast reads the source's catalog
+through each account's own sign-in, so it lists what that property or account really has, custom
+fields included. Search it, or browse it by the platform's own groups.
+
+- A field Backcast already lands says **Already in Backcast**.
+- A field that can't be offered is grayed, with the reason: it identifies a person, the sign-in
+  isn't allowed to read it, or it's a rate the platform gives without its parts, which can't be
+  added up honestly.
+- Pick two to four dimensions of one kind and turn on **Land these together** to land them as one
+  combination, so a field's rule or a custom metric can read them side by side.
+- When the brand has several accounts of the source, **Pick on every account** is on: the field is
+  picked on each account that has it, and they stay one source. Turn it off to pick on one.
+
+The platform checks each pick before it's saved. Saving lands the field's last year, without
+reloading anything else. An account that refuses it is named, with its reason, and the others keep
+it.
+
+### Use a picked dimension
+
+A picked dimension is one of its source's dimensions everywhere: a field's rule can read it, a lookup
+can name its values, and a custom metric's filter can count rows by it, as they read Page or Event
+name. It reads its own source only: another source's metric by it has no value, never an unsplit
+total.
+
+### Use picked fields in reports and targets
+
+The report builder lists a picked metric under its source with the source's own metrics, as
+**Quote value · Google Analytics 4**, and a picked dimension among the breakdowns and filters, as
+**Form ID · Google Analytics 4**. Reports show both by the names the platform gives them.
+
+- When an account of the source didn't pick a dimension a module splits by, the module names it:
+  its numbers are in no value, so the values add up to less than the source's whole. Pick the
+  field on that account too.
+- Some dimensions count one session or person under each value it had, such as users by a form
+  they used. Each value is right, but they add up to more than the whole, so the module says so
+  and its table, and the table's CSV file, have no total row.
+- A picked metric is never drawn as shares of a whole, as a donut or pie.
+
+A [target](./targets.mdx) can be set on a picked metric too, named with its source ("Reach $9,000
+quote value from Google Analytics 4 each month"). A metric that adds up over days is paced; one
+that counts people per day, week or month isn't.
+
+### Pause or remove a pick
+
+**Pause** stops a pick landing and keeps its rows, which still answer; **Resume** starts it again
+and fills what it missed. **Remove** deletes its rows too, so it's only allowed while nothing reads
+it: while a report, a target, a field, a lookup, a custom metric or a blend does, Backcast names it
+and asks you to pause the pick instead.
 
 ## Lead events
 

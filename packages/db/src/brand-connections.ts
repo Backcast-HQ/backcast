@@ -204,6 +204,8 @@ export interface ConnectionSettings {
   name: string;
   externalAccountId: string;
   config: Record<string, unknown>;
+  /** The account's IANA time zone, as recorded on the connection. */
+  accountTimeZone: string | null;
   /** Linked logins that still work, in the order a sync tries them. */
   loginIds: string[];
 }
@@ -221,6 +223,7 @@ export async function getConnectionSettings(
       name: connections.name,
       externalAccountId: connections.externalAccountId,
       config: connections.config,
+      accountTimeZone: connections.accountTimeZone,
     })
     .from(connections)
     .where(

@@ -102,6 +102,7 @@ export {
   listFieldPicks,
   markFieldPicksLive,
   recordPickCatalog,
+  connectionPicks,
   removeFieldPick,
   saveFieldPick,
   setFieldPickPaused,

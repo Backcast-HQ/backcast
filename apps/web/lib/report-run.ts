@@ -98,9 +98,30 @@ export async function answerTab(
     }
     const got: Partial<Record<QueryRole, Answer>> = {};
     for (const q of c.queries) got[q.role] = await answer(q.request);
-    runs.push({ kind: "ready", module: read.module, compiled: c, answers: got });
+    runs.push({
+      kind: "ready",
+      module: read.module,
+      compiled: c,
+      answers: withoutOverlapTotals(got),
+    });
   }
   return runs;
+}
+
+/**
+ * A module's answers without its totals when its rows' values overlap (ADR 0044, Decision 5): by
+ * a picked dimension that counts one session or person under each value it had, each value is
+ * right, but none adds them up, so the table, the pivot and the file show no total row.
+ */
+export function withoutOverlapTotals(
+  answers: Partial<Record<QueryRole, Answer>>,
+): Partial<Record<QueryRole, Answer>> {
+  const overlaps = [answers.main, answers.cells].some(
+    (a) => a?.ok && a.response.meta.warnings.some((w) => w.code === "overlapping_values"),
+  );
+  if (!overlaps) return answers;
+  const { totals: _totals, column_totals: _columns, ...rest } = answers;
+  return rest;
 }
 
 /** The most values one filter control offers. */

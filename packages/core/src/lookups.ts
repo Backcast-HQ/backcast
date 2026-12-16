@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { isColumnDimension } from "./dimensions.ts";
 import { FieldKey } from "./fields.ts";
+import { isPickedDimensionKey, providerKeyPart } from "./source-fields.ts";
 
 /** The most lookups one brand may have, archived ones included (workspace ones apart). */
 export const MAX_LOOKUPS_PER_BRAND = 50;
@@ -34,12 +35,16 @@ export const LookupSource = z
   );
 
 /**
- * The dimension it names the values of: a built-in column dimension, or `campaign_name`. Never
- * `platform` or `connection`, which Backcast names itself.
+ * The dimension it names the values of: a built-in column dimension, `campaign_name`, or a
+ * dimension a team picked from the source (ADR 0044). Never `platform` or `connection`, which
+ * Backcast names itself.
  */
 export const LookupDimension = z
   .string()
-  .refine((d) => d === "campaign_name" || isColumnDimension(d), "a source's own dimension");
+  .refine(
+    (d) => d === "campaign_name" || isColumnDimension(d) || isPickedDimensionKey(d),
+    "a source's own dimension",
+  );
 
 /** What a value with no entry answers: itself (the default), a fixed name, or "(not set)". */
 export const LookupFallback = z.discriminatedUnion("kind", [
@@ -95,7 +100,14 @@ export const LookupInput = LookupEdit.extend({
   key: LookupKey,
   source: LookupSource,
   dimension: LookupDimension,
-}).strict();
+})
+  .strict()
+  // A picked dimension names its source (ADR 0044, Decision 8): a lookup on it is that source's.
+  .refine(
+    (l) =>
+      !isPickedDimensionKey(l.dimension) || l.dimension.startsWith(`${providerKeyPart(l.source)}.`),
+    { message: "that dimension is another source's", path: ["dimension"] },
+  );
 export type LookupInput = z.infer<typeof LookupInput>;
 
 export const LOOKUP_CHANGE_ACTIONS = [

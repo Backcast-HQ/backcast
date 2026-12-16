@@ -50,7 +50,8 @@ export default async function PickAccountPage({
   const locale = pickLocale((await headers()).get("accept-language"));
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;
-    const [brand, login] = await Promise.all([getBrand(tx, brandId), getLogin(tx, loginId)]);
+    const brand = await getBrand(tx, brandId);
+    const login = await getLogin(tx, loginId);
     if (!brand || !login) return null;
     // One query at a time: they share the transaction's connection.
     const connections = await listBrandConnections(tx, brandId);

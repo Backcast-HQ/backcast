@@ -17,7 +17,7 @@
  * - A compiled lookup (ADR 0043) answers null for a row with no value at all, whatever its
  *   fallback, and isn't read on another source's rows.
  */
-import { builtInReads, isColumnDimension, isGroup, patternTest } from "@backcast/core/fields";
+import { builtInReads, isGroup, isSourceDimension, patternTest } from "@backcast/core/fields";
 import type {
   CampaignField,
   FieldCondition,
@@ -114,7 +114,7 @@ export function fieldValues(
       const v = campaign[field as CampaignField];
       return v === null || v.trim() === "" ? null : v;
     }
-    if (isColumnDimension(field)) {
+    if (isSourceDimension(field)) {
       if (carried && !carried(field)) return MISSING;
       return dimensionValue(dims[field]);
     }
@@ -212,7 +212,7 @@ export function fieldValues(
  */
 export function fieldNeeds(fields: FieldSet, key: string): string[] {
   const reads = builtInReads(fields, key);
-  const columns = reads.filter(isColumnDimension);
+  const columns = reads.filter(isSourceDimension);
   const campaign =
     columns.length === 0 || reads.includes("campaign_name") || reads.includes("campaign_type");
   return [...(campaign ? ["campaign_name"] : []), ...columns];
@@ -220,7 +220,7 @@ export function fieldNeeds(fields: FieldSet, key: string): string[] {
 
 /** A built-in read as a binding carries it: a campaign's name and type both need a campaign. */
 const asCarried = (read: string): string | null =>
-  isColumnDimension(read)
+  isSourceDimension(read)
     ? read
     : read === "campaign_name" || read === "campaign_type"
       ? "campaign_name"

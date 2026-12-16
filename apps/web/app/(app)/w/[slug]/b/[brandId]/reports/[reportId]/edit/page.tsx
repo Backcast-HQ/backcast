@@ -18,7 +18,10 @@ import { ReportBuilder } from "../../../../../../../../../components/reports/rep
 import { hostReportTemplates } from "../../../../../../../../../lib/plugins.ts";
 import { reportMetricOptions } from "../../../../../../../../../lib/report-metrics.ts";
 import { BUILT_IN_BREAKDOWNS, dimensionLabel } from "../../../../../../../../../lib/report-view.ts";
-import { pickerLookups } from "../../../../../../../../../lib/lookups-data.ts";
+import {
+  pickerLookups,
+  pickerPickedDimensions,
+} from "../../../../../../../../../lib/lookups-data.ts";
 import { starterTabs } from "../../../../../../../../../lib/report-start.ts";
 import { starterContext } from "../../../../../../../../../lib/starter-sources.ts";
 import { templateChoices } from "../../../../../../../../../lib/report-templates.ts";
@@ -46,22 +49,21 @@ export default async function EditReportPage({
     if (!brand) return null;
     const report = await getReport(tx, brandId, reportId);
     if (!report) return null;
-    const [fields, lookups, metrics, starters, engagements, templates, waiting] = await Promise.all(
-      [
-        listBrandFields(tx, brandId),
-        pickerLookups(tx, brandId),
-        reportMetricOptions(tx, brandId),
-        starterContext(tx, brand),
-        listEngagements(tx, brandId),
-        listReportTemplates(tx),
-        waitingTemplateProposal(tx, brandId, reportId),
-      ],
-    );
+    // One after another: a transaction's queries share one connection.
+    const fields = await listBrandFields(tx, brandId);
+    const lookups = await pickerLookups(tx, brandId);
+    const picked = await pickerPickedDimensions(tx, brandId);
+    const metrics = await reportMetricOptions(tx, brandId);
+    const starters = await starterContext(tx, brand);
+    const engagements = await listEngagements(tx, brandId);
+    const templates = await listReportTemplates(tx);
+    const waiting = await waitingTemplateProposal(tx, brandId, reportId);
     return {
       brand,
       report,
       fields,
       lookups,
+      picked,
       metrics,
       starters,
       engagements,
@@ -76,6 +78,7 @@ export default async function EditReportPage({
     report,
     fields,
     lookups,
+    picked,
     metrics,
     starters,
     engagements,
@@ -156,6 +159,8 @@ export default async function EditReportPage({
           dimensions={[
             ...BUILT_IN_BREAKDOWNS.map((key) => ({ key, label: dimensionLabel(key) })),
             ...fields.map((f) => ({ key: f.key, label: dimensionLabel(f.key, names) })),
+            // A source's own picked dimension under it (ADR 0044): "Form ID · Google Analytics 4".
+            ...picked,
             // A lookup under its source (ADR 0043): "Form name · Google Analytics 4, from Event".
             ...lookups.map((l) => ({ key: l.key, label: l.label })),
           ]}

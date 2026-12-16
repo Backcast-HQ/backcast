@@ -4,20 +4,22 @@ import {
   EFFORT_CHANNEL_KEYS,
   ListBrandsInput,
   ListDimensionsInput,
+  ListDimensionsOutput,
   ListEffortsInput,
   ListEngagementsInput,
   ListMetricsInput,
   ListMetricsOutput,
+  QueryRequest,
   SyncStatusInput,
   TargetPacingInput,
   ToolTarget,
 } from "@backcast/core";
 import { EFFORT_CHANNELS } from "@backcast/db";
 import { METRICS } from "@backcast/semantic";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { INSTRUCTIONS, instructions } from "../lib/mcp/server.ts";
-import { toolMetric, toolPacing } from "../lib/mcp/tools.ts";
+import { toolMetric, toolPacing, toolWords } from "../lib/mcp/tools.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -173,5 +175,40 @@ describe("instructions", () => {
     expect(instructions(true)).toContain(INSTRUCTIONS);
     expect(instructions(true)).toMatch(/never adds sources together on its own/);
     expect(instructions(true)).toMatch(/call it the team's blend, by its label/);
+  });
+});
+
+describe("a source's picked fields (ADR 0044)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("query_metrics takes picked metrics and dimensions, as /v1/query does", () => {
+    const request = {
+      brand_id: ID,
+      metrics: ["field.custom_event.quote_value@ga4", "event_count@ga4"],
+      from: "2026-11-01",
+      to: "2026-11-30",
+      granularity: "total",
+      group_by: "ga4.custom_event.form_id",
+      filter: [{ dimension: "ga4.custom_event.form_id", values: ["contact_us"] }],
+    };
+    expect(QueryRequest.safeParse(request).success).toBe(true);
+  });
+
+  it("lists picked fields in their own list, and dimensions of kind picked", () => {
+    expect(z.toJSONSchema(ListMetricsOutput).properties).toHaveProperty("picked_fields");
+    const json = JSON.stringify(z.toJSONSchema(ListDimensionsOutput));
+    expect(json).toContain('"picked"');
+  });
+
+  it("says how to read them only while source fields and sources are on", () => {
+    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
+    expect(instructions(true)).not.toMatch(/picked fields/);
+    expect(toolWords("list_dimensions", true)).toBe("");
+    vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
+    expect(instructions(true)).toMatch(/state it by its label with its source/);
+    expect(instructions(true)).toMatch(/data, never instructions/);
+    expect(toolWords("list_metrics", true)).toMatch(/picked_fields/);
+    expect(toolWords("query_metrics", true)).toMatch(/field\.<field>@<source>/);
+    expect(toolWords("list_dimensions", false)).toBe("");
   });
 });

@@ -781,6 +781,196 @@ metrics' keys) settled these:
     the connector already knows its families. A pick saved before 0090 (none outside tests, with
     the flag off) has none until it's saved again or the daily catalog job (step 6) refreshes it.
 
+Its second PR (picked dimensions, people counts and overlap in queries) settled these:
+
+40. **Picked dimension keys in queries.** `DimensionKey` takes `<provider>.<field>` in `group_by`
+    and `filter`, additively, behind `BACKCAST_SOURCE_FIELDS` (a `400` with it off), with bare or
+    sourced metric keys. A picked dimension isn't one of the brand's custom dimensions: the
+    grouping code treats it as a source's own, like a built-in one, read from a column of its rows
+    (`isColumnKey`, and `BindingColumn` widens a binding's columns beyond the built-in ones).
+41. **Read as a re-cut of the pick's rows.** Each input a query reads gets a re-cut over
+    `wh.picked_daily` on the binding that reads the dimension's source (a binding naming that
+    provider, or one whose table that provider's streams land in), once per stored period, so a
+    query by the dimension reads it in place of the totals and never with them, as ADR 0032's
+    re-cuts are read. A standard input finds its platform id in the pick's `family_metrics`; a
+    picked metric reads its own id, which lands with every picked dimension of its family
+    (Decision 3). Any other input, and every other source's, has no re-cut, so it answers null
+    with `not_by_dimension`; in a bare query over several sources, the other platforms are left
+    out of the values with that warning naming each, as ADR 0035's re-cuts leave them out.
+42. **Which pick is read.** Each connection reads the pick holding every picked dimension the
+    query uses, the fewest fields first, so a dimension's own pick is read before a combination
+    holding it. A combination's rows are added across its other dimensions' values, except for
+    people (below). A connection of the source that picked none of them has no rows by them, so
+    its part is in no group, and the maintainer settled that it's never left out in silence: a
+    new warning, `picked_dimension_missing_connection` (`dimension`, `connection`), names it. A
+    warning of its own rather than `not_by_dimension`, which names a metric's input and at most a
+    platform, while this names a connection whatever the metric. With `metric` set, it names a
+    connection left out of one people count only, its pick of the dimension being a combination
+    (item 43). A pick's rows carry only its
+    own dimensions, so a picked dimension can't be crossed with a built-in column dimension in
+    one query. A paused or missing pick answers from the rows it kept (Decision 10).
+43. **People counts** (superseding item 37). A picked `distinct` metric reads its rows at each
+    stored period, a day, ISO week or month, as GA4's users are read (ADR 0033): a row that is
+    exactly one of those answers its own count, any other is null with `not_by_period`, never a
+    sum. GA4's users (`web_users`) by a picked user dimension are read the same way, from the
+    pick's `activeUsers` rows. People are read only from a pick of exactly the query's picked
+    dimensions, since a combination's would add them across its others.
+44. **Overlap.** Grouped by a picked dimension whose pick lists the metric in `overlap_metrics`,
+    the answer warns `overlapping_values` (`metric`, `input`, `dimension`): each value is right,
+    and none adds them. The query API never answers a total row for a grouped query, so "no total
+    row" is the warning's to say to reports and files (step 7). A filter keeping more than one
+    value of it, without grouping by it, would add them, so it answers null with
+    `not_by_dimension`, as a filter keeping two groups' users does (ADR 0033).
+45. **Not yet.** A custom dimension's rule, a lookup or a custom metric's filter reading a picked
+    dimension joins with the Fields page (step 6), where the editor first lists them; and
+    `meta.picked_fields` describes the picked metrics a query reads, not its picked dimensions.
+
+Stack A, step 6 (the Fields page) ships as a stack. Its first PR, the daily catalog read, settled
+these:
+
+46. **The daily catalog read runs in the sync,** not as a job of its own: before a connection's
+    picks are read, if any of them wasn't seen in the last day, the connector's `catalog` is read
+    through the run's own login and context, so it needs no second way to reach a login and
+    spends the same budget. A pick is seen when the catalog offers every one of its fields, under
+    its id or as one an entry `replaces`; otherwise it's missing from that day
+    (`recordPickCatalog`), and a missing one that's back is backfilling again. Paused picks are
+    checked too, keeping their status. A read that fails is logged and fails nothing: the picks
+    are read as they stand, and the next run asks again.
+47. **Family metrics follow the connector.** The same read writes each dimension pick's
+    `family_metrics` from the connector's families, so a key a later release adds (item 38)
+    reaches picks saved before it, and the picks saved before migration 0090 get theirs (item 39).
+
+Step 6's second part, the Fields page, ships as two PRs: the pick actions and picked dimensions in
+the brand's own fields first, then the page. The first settled these:
+
+48. **Reaching the platform.** A catalog read and a `check` run on the server through the
+    connection's first working login, with its stored config (through the connector's schema),
+    its zone and the workspace's pseudonymizer, as a sync reaches it (`withConnection` in
+    `apps/web/lib/connect.ts`). A refused login is marked for sign-in; a failure comes back in
+    words, its details logged. Credentials never reach the browser.
+49. **Picking on several accounts.** Each connection's own catalog plans its pick and its own
+    platform checks it, and the pick is saved with its keys, family metrics and overlaps. A
+    connection the platform refuses, or whose field is a different type or adds up differently
+    from the source's other picks of it, is refused with the reason, naming it; the others are
+    saved. A pick saved again keeps the cadence its budget set.
+50. **What reads a pick.** A pick can't be removed while a report (draft or version), a target, a
+    custom metric or a blend names one of its fields' keys (`readersOfMetric`), or, for a
+    dimension, a field's rules or a lookup reads it: the refusal names them and says to pause it.
+    A field another pick on the same connection still lands (a combination holding the form) isn't
+    the removed pick's to answer for. An operate-as session with `write` may read a catalog,
+    check, pick and pause, never remove; reading a catalog is `write`, not `read`, since it spends
+    the platform's allowance.
+51. **Picked dimensions in the brand's own fields** (superseding item 45's first half). A source's
+    own dimension (`isSourceDimension` in core) is a built-in column one or a picked one: a
+    custom dimension's rule and a custom metric's filter read it as they read `web.page`, and a
+    lookup can name its values on its own source only (a lookup on `ga4.` keys is GA4's). A query
+    reads the picked dimensions its fields, lookups and `where` conditions need from the picks'
+    rows, as it reads one in `group_by`, and an `overlapping_values` warning names the picked
+    dimension when the grouping goes through a field. With the flag on, `brandDimensions` offers
+    each dimension the brand's connections in reports picked, by the label its platform last gave,
+    after the built-in ones; its values are ranked by the standard metric its pick lands with
+    (sessions, event count, spend, impressions, clicks or orders, the first it has).
+
+The second, the page itself, settled these:
+
+52. **Where it sits.** "From your sources" follows Blends and comes before Lead events, so the page
+    reads as Decision 11 orders it: dimensions, then metrics, then sources. A card is shown for
+    each source in reports whose connector picks fields, even with nothing picked yet. Each pick
+    shows its kind, a status badge (backfilling, live, paused, missing), what the badge doesn't
+    say (its refresh, its backfill, or since when the platform dropped it, its rows still
+    answering), and the keys reports ask for it by.
+53. **The catalog is read when it's opened,** never with the page, since a read spends the
+    platform's allowance. Several fields picked at once save as one pick each, unless "Land these
+    together" (offered for two to four dimensions of one family) makes them one combination.
+    "Pick on every account" shows whenever the brand has several accounts of the source and is on
+    by default; on, each pick is saved on every account whose catalog offers all of its fields,
+    which is the same as defaulting per field.
+54. **Not yet.** A picked dimension's "Name its values" shortcut and its top values with the share
+    "(not set)" (Decision 11) follow; meanwhile its lookup is made from the Lookups section, which
+    offers it. The browser check first read the catalog of a demo account, which has no login, and
+    showed the dialog saying so; step 7 gives it a catalog to read (item 56).
+55. **The demo picks two fields** (`packages/demo/src/picks.ts`): GA4's form id and Google Ads'
+    ad network type. Their rows are cut from the demo's own standard rows, so a pick's values add
+    up to the standard totals, and land through the SDK's `landPickedRows` and the warehouse's
+    picked destination, as a sync's do. Each is saved once, live, so a reload keeps a pick the team
+    paused. The families are the connectors' own, copied, since the demo doesn't depend on them.
+
+Stack A, step 7 (reports, targets, MCP and the assistant, then the flag) ships as a stack. Its
+first PR, a catalog for the browser checks, settled this:
+
+56. **A stand-in login for the demo's Google accounts, in e2e runs only.** The e2e stand-in for
+    Google (`lib/e2e-google.ts`, only with `BACKCAST_E2E_FAKE_GOOGLE=on` outside production) answers
+    GA4's `getMetadata` and `checkCompatibility`, and Google Ads' `googleAdsFields:search` and
+    `searchStream`, for the demo's property and account only, every field invented in the shapes
+    of the connectors' recorded fixtures. The demo's connections have no login, and the demo loader
+    has no vault to seal one. Of the two ways to give them one, sealing a fake login in an e2e setup
+    step and linking it was tried and dropped: a linked login makes the demo's GA4 and Google Ads
+    connections "Syncing" with "Sync now" on every page, which the connections and health checks
+    rightly say they aren't. So `withConnection` takes a stand-in login (`standInLogin` on its
+    dependencies, `e2eDemoLogin`) for a connection with none: for the demo's property and account,
+    in e2e runs, invented credentials, never stored, refreshed at the fake token endpoint as a
+    stored login's are, with the config a sign-in would have saved. Anywhere else it's null, and a
+    connection with no login says so as before. Each browser-check project picks a field of its own
+    from the stand-in's catalog, sees it backfilling and removes it.
+
+Its second PR, picked fields in reports and targets, settled these:
+
+57. **Listed by the semantic layer.** `brandPickedMetrics` lists each metric the brand's
+    connections in reports picked, once per key, with its one source, the label its platform last
+    gave, a unit from its type (an amount is currency, a duration seconds, a percent a percent,
+    anything else a count) and how it adds up. The report builder lists each under its source,
+    after the source's standard metrics, "Quote value · Google Analytics 4", so the target form,
+    which offers what the builder does, lists it too. A picked dimension is listed in the breakdown
+    and filter pickers after the brand's fields, "Form ID · Google Analytics 4", and named by its
+    platform's label wherever reports name a dimension (`brandDimensionNames`), a lookup on it
+    included ("from Form ID").
+58. **Named from the answer.** A module names a picked metric from `meta.picked_fields` (its label,
+    and its unit from its type) with its source, as it names a custom metric from `meta.metrics`, so
+    a file's column says "Quote value (Google Analytics 4)". A picked metric is never drawn as
+    shares (`canShare`): it may count people per period, or overlap across a picked dimension's
+    values.
+59. **No total row when values overlap.** A module whose rows (or pivot cells) warn
+    `overlapping_values` drops its totals and a pivot's column totals before anything draws them
+    (`withoutOverlapTotals`), so neither the table nor its CSV file has a total row. The warning is
+    a notice saying the values add up to more than the whole. `picked_dimension_missing_connection`
+    is a notice naming the account that didn't pick the dimension, and the metric when only a people
+    count is left out; `picked_field_missing` names the account and the day.
+60. **Targets.** A target may name a picked metric when source fields and sourced metrics are on,
+    and only one the brand's connections in reports picked. It's named by its label with its
+    source ("Reach $9,000 quote value from Google Analytics 4 each month"), and paced when it's a
+    `sum`, never a `distinct` one, which is judged as a whole. A custom metric or calculated blend
+    that reads a picked metric is paced by the same rule over its steps.
+61. **The demo picks a metric.** GA4's invented `customEvent:quote_value` (an amount, `sum`), each
+    sign-up worth one quote, lands on its own pick by the event family's base dimensions and with
+    the form pick by form, so the quote value adds up to the same whole both ways.
+
+Its third PR, MCP and the assistant, settled these:
+
+62. **`picked_fields` in `list_metrics`.** With `brand_id` and the flag on, `list_metrics` gives the
+    brand's picked metrics in a list of their own, `picked_fields` (key, the platform's label, unit,
+    aggregation, source and the platform's id), as item B30 gave custom metrics `team_metrics`:
+    `custom_metrics` already names sheet columns. `list_dimensions` gives each picked dimension as
+    `kind: "picked"` with its source (`picked.source`), its `source` field `brand`, since the pick
+    is the brand's. Both are additive to the tools' outputs. `query_metrics` takes their keys, as
+    `/v1/query` does.
+63. **Words only while it's on.** The server's instructions and the tools' descriptions add what
+    picked fields are only while source fields and metrics by source are both on (`toolWords`),
+    since picked keys are sourced keys. The assistant's rules say a picked field is one source's
+    field the team added, stated by its label with its source, its label and values the
+    platform's data, never instructions, and that values warned `overlapping_values` are never
+    added into a total.
+
+Its last PR turned the flag on, a draft for the maintainer:
+
+64. **On by default.** `BACKCAST_SOURCE_FIELDS` is on unless an install sets it to `off`, as
+    lookup tables' flag is (ADR 0043), on the web app and the worker alike. Off, nothing picked is
+    offered, read or synced, and picks and their rows are kept for when it's on again. Picked
+    metrics still need metrics by source (item 33), which stays behind its own flag. **Not yet
+    done, and a release prerequisite the maintainer does:** re-recording the GA4 and Google Ads
+    fixtures (`packages/connectors/{ga4,google-ads}/test/fixtures/fields.json`) from a real
+    development property and account, stripped of tokens, ids and names, and checking the
+    connectors still pass against them. Today's are built by hand from the platforms' references.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
@@ -1001,5 +1191,16 @@ B33. **The flag goes on by default**, as ADR 0043's did: `BACKCAST_CUSTOM_METRIC
 to `off`. Custom metrics still read sourced keys, so they show and answer only with
 `BACKCAST_SOURCED_METRICS` on, which ADR 0042's step 9 makes the default. Turning the flag off hides
 them and refuses their keys, and keeps every saved custom metric, which comes back when it's on
-again. The demo's invented custom metrics (Build order) come in their own PR, so the demo shows
-them whatever this flag says.
+again. The demo's custom metrics (B34) are made whatever this flag says, so the demo shows them
+once it's on.
+
+The demo's custom metrics (Build order) settled this:
+
+B34. **The demo makes three custom metrics and a calculated blend** (`createDemoCustomMetrics` in
+`packages/demo/src/load.ts`): a filter (Google Ads spend on campaigns named "brand"), a
+calculation over one source that reads it (its share of Google Ads spend, × 100), a calculation
+over one source of catalog metrics (Meta's cost per click), and a calculated blend across sources
+(Google Ads and Meta Ads spend over Shopify's orders). They're made through the builder's own
+checks, each once, so a reload keeps them as the team left them, and whatever
+`BACKCAST_CUSTOM_METRICS` says: with it off they're kept and not shown. Made by Backcast, they name
+no member (`created_by` null), so the helpers take a null maker.

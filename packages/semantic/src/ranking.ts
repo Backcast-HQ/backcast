@@ -9,12 +9,19 @@
  * GA4 and Shopify) is ranked by sessions on one and net sales on the other, and never added.
  */
 import type { ScopedTx } from "@backcast/db";
-import { and, eq } from "drizzle-orm";
-import { connections } from "@backcast/db";
-import { matchKey, type LookupEntry } from "@backcast/core";
+import { and, eq, isNull } from "drizzle-orm";
+import { connectionFieldPicks, connections } from "@backcast/db";
+import {
+  isPickedDimensionKey,
+  matchKey,
+  providerKeyPart,
+  sourceFieldsEnabled,
+  type LookupEntry,
+} from "@backcast/core";
 import Decimal from "decimal.js";
 import { COLUMN_DIMENSIONS, catalogInputs } from "./bindings.ts";
 import { getMetric } from "./catalog.ts";
+import { pickedDimensionReads } from "./picked.ts";
 import { queryMetrics } from "./query.ts";
 import { partDimensions } from "./reference.ts";
 
@@ -69,14 +76,21 @@ function dimensionSources(): Map<string, Set<string>> {
   return out;
 }
 
+/** A dimension the Fields page offers, with the sources that carry it. */
+export interface BrandDimension {
+  dimension: string;
+  sources: string[];
+  /** A picked dimension's label, as its platform last gave it (ADR 0044). Data, never markup. */
+  label?: string;
+}
+
 /**
  * The column dimensions a brand's sources in reports carry, each with those sources, sorted, as
- * the Fields page offers them (ADR 0043): every dimension of every source the brand has.
+ * the Fields page offers them (ADR 0043): every dimension of every source the brand has. With
+ * source fields on, then each dimension a connection in reports picked (ADR 0044), under its one
+ * source, by key: every source dimension can be read by a field, a lookup or a custom metric.
  */
-export async function brandDimensions(
-  tx: ScopedTx,
-  brandId: string,
-): Promise<{ dimension: string; sources: string[] }[]> {
+export async function brandDimensions(tx: ScopedTx, brandId: string): Promise<BrandDimension[]> {
   const providers = new Set(
     (
       await tx
@@ -85,10 +99,69 @@ export async function brandDimensions(
         .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
     ).map((c) => c.provider),
   );
-  return [...dimensionSources()].flatMap(([dimension, all]) => {
+  const builtIn = [...dimensionSources()].flatMap(([dimension, all]) => {
     const sources = [...all].filter((p) => providers.has(p)).sort();
     return sources.length > 0 ? [{ dimension, sources }] : [];
   });
+  if (!sourceFieldsEnabled()) return builtIn;
+  return [...builtIn, ...(await pickedDimensions(tx, brandId))];
+}
+
+/** Each dimension the brand's connections in reports picked, by key, labeled as last picked. */
+async function pickedDimensions(tx: ScopedTx, brandId: string): Promise<BrandDimension[]> {
+  const rows = await tx
+    .select({ provider: connections.provider, fields: connectionFieldPicks.fields })
+    .from(connectionFieldPicks)
+    .innerJoin(
+      connections,
+      and(
+        eq(connections.workspaceId, connectionFieldPicks.workspaceId),
+        eq(connections.id, connectionFieldPicks.connectionId),
+      ),
+    )
+    .where(
+      and(
+        eq(connections.brandId, brandId),
+        eq(connections.inReports, true),
+        isNull(connections.removedAt),
+      ),
+    );
+  const out = new Map<string, BrandDimension>();
+  for (const row of rows) {
+    for (const field of row.fields) {
+      // A dimension's key names its source: never offered under another.
+      if (
+        field.kind !== "dimension" ||
+        !field.key.startsWith(`${providerKeyPart(row.provider)}.`)
+      ) {
+        continue;
+      }
+      if (!out.has(field.key)) {
+        out.set(field.key, { dimension: field.key, sources: [row.provider], label: field.label });
+      }
+    }
+  }
+  return [...out.values()].sort((a, b) => a.dimension.localeCompare(b.dimension));
+}
+
+/** A picked dimension's ranking inputs, most fitting first, among what its pick lands with. */
+const PICKED_RANKING = ["sessions", "event_count", "spend", "impressions", "clicks", "orders"];
+
+/**
+ * The metric that ranks a dimension's values on one source: a built-in one's by its family
+ * (`rankingInput`), a picked one's (ADR 0044) by the standard metrics its pick lands with on the
+ * brand's connections of that source.
+ */
+async function rankingInputOn(
+  tx: ScopedTx,
+  connectionIds: readonly string[],
+  dimension: string,
+  provider: string,
+): Promise<string | null> {
+  if (!isPickedDimensionKey(dimension)) return rankingInput(dimension, provider);
+  const [pick] = await pickedDimensionReads(tx, connectionIds, [dimension]);
+  const keys = Object.keys(pick?.familyMetrics ?? {}).filter((k) => getMetric(k));
+  return PICKED_RANKING.find((k) => keys.includes(k)) ?? keys.sort()[0] ?? null;
 }
 
 export interface RankedValues {
@@ -115,19 +188,15 @@ export async function rankedValues(
   to: string,
   now?: Date,
 ): Promise<RankedValues[]> {
-  const providers = [
-    ...new Set(
-      (
-        await tx
-          .select({ provider: connections.provider })
-          .from(connections)
-          .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)))
-      ).map((c) => c.provider),
-    ),
-  ].sort();
+  const accounts = await tx
+    .select({ id: connections.id, provider: connections.provider })
+    .from(connections)
+    .where(and(eq(connections.brandId, brandId), eq(connections.inReports, true)));
+  const providers = [...new Set(accounts.map((c) => c.provider))].sort();
   const out: RankedValues[] = [];
   for (const platform of providers) {
-    const metric = rankingInput(dimension, platform);
+    const ids = accounts.filter((a) => a.provider === platform).map((a) => a.id);
+    const metric = await rankingInputOn(tx, ids, dimension, platform);
     if (!metric || !getMetric(metric)) continue;
     const result = await queryMetrics(tx, {
       brandId,
@@ -192,7 +261,12 @@ export async function unnamedValues(
   );
   const provider = own[0]?.provider;
   if (!provider) return null;
-  const metric = rankingInput(lookup.dimension, provider);
+  const metric = await rankingInputOn(
+    tx,
+    own.map((a) => a.id),
+    lookup.dimension,
+    provider,
+  );
   if (!metric || !getMetric(metric)) return null;
   const base = {
     brandId,

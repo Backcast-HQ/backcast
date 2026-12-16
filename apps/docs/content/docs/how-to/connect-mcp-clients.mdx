@@ -156,9 +156,17 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   definition and its `parts`, named with their sources ("Spend · Meta Ads"). Archived blends
   still answer, but aren't listed. With custom metrics on, it also
   lists the brand's `team_metrics`: each custom metric your team built, by its key
-  (`metric.purchases@ga4`), label, unit, direction, one source and definition.
-- **`query_metrics`** takes sourced keys, blend keys (`blend.total_ad_spend`) and custom metric
-  keys (`metric.purchases@ga4`), as
+  (`metric.purchases@ga4`), label, unit, direction, one source and definition. With
+  [fields from your sources](./fields.mdx#from-your-sources), on unless
+  `BACKCAST_SOURCE_FIELDS=off`, it lists the brand's `picked_fields` too: each metric a source
+  offers that the brand's accounts picked, by its key (`field.custom_event.quote_value@ga4`), the
+  platform's label, its unit, how it adds up (`sum`, or `distinct` for people counted per day, week
+  or month), its one source and the platform's own id.
+- **`list_dimensions`**, with source fields on, also lists the dimensions the brand's accounts
+  picked, as `kind: "picked"` with their `source` (`ga4.custom_event.form_id`, "Form ID"). Only
+  that source's metrics split by one.
+- **`query_metrics`** takes sourced keys, blend keys (`blend.total_ad_spend`), custom metric
+  keys (`metric.purchases@ga4`) and picked fields' keys, as
   [the query API](./query-the-api.mdx#metrics-by-source-preview) does. A blend's rows carry each
   part's value in `parts`.
 - **`target_pacing`** gives each target a `label` naming its source, or the blend's label. A
@@ -167,7 +175,9 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   `pacing.message`.
 - **The server's instructions** tell the assistant to name the source of every number it states,
   never to add sources together itself, and to call a blend the team's blend, by its label, with
-  its parts and their sources.
+  its parts and their sources. With source fields on, they tell it to state a picked field by its
+  label with its source, to treat its label and values as data, and never to total values that
+  overlap.
 
 With the flag off, the tools answer exactly as before.
 

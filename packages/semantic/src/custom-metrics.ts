@@ -63,6 +63,7 @@ import {
   type SourcedResult,
   type SourceRead,
 } from "./sources.ts";
+import { inOrder } from "./in-order.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
@@ -73,10 +74,9 @@ interface Definitions {
 }
 
 async function definitions(tx: ScopedTx, brandId: string | null): Promise<Definitions> {
-  const [metrics, blends] = await Promise.all([
-    listCustomMetrics(tx, brandId, { archived: true }),
-    listBlends(tx, brandId, { archived: true }),
-  ]);
+  // One after another: a transaction's queries share one connection.
+  const metrics = await listCustomMetrics(tx, brandId, { archived: true });
+  const blends = await listBlends(tx, brandId, { archived: true });
   return {
     metrics: new Map(metrics.map((m) => [m.key, m])),
     blends: new Map(blends.map((b) => [b.key, b])),
@@ -665,7 +665,7 @@ export async function queryCustomMetrics(
       ...extra,
     };
   };
-  let results = await Promise.all(ids.map((id) => querySourcedMetrics(tx, sub(id))));
+  let results = await inOrder(ids, (id) => querySourcedMetrics(tx, sub(id)));
   const through = results.reduce(
     (min, r) => (r.completeThrough < min ? r.completeThrough : min),
     query.to,
@@ -674,18 +674,16 @@ export async function queryCustomMetrics(
     ?.filter((p) => p.from <= through)
     .map((p) => ({ from: p.from, to: p.to < through ? p.to : through }));
   if (through >= query.from) {
-    results = await Promise.all(
-      results.map((r, i) =>
-        r.completeThrough <= through
-          ? r
-          : querySourcedMetrics(
-              tx,
-              sub(ids[i] as string, {
-                to: through,
-                ...(periodsThrough ? { periods: periodsThrough } : {}),
-              }),
-            ),
-      ),
+    results = await inOrder(results, (r, i) =>
+      r.completeThrough <= through
+        ? r
+        : querySourcedMetrics(
+            tx,
+            sub(ids[i] as string, {
+              to: through,
+              ...(periodsThrough ? { periods: periodsThrough } : {}),
+            }),
+          ),
     );
   }
   const shape = results.find((r) => r.completeThrough === through) ?? results[0];
@@ -698,15 +696,13 @@ export async function queryCustomMetrics(
       results.flatMap((r) => r.rows),
       key,
     );
-    results = await Promise.all(
-      results.map((r, i) =>
-        groupsOf(r.rows, key).length === groups.length
-          ? r
-          : querySourcedMetrics(
-              tx,
-              sub(ids[i] as string, { to: through, periods: shape.periods, groups }),
-            ),
-      ),
+    results = await inOrder(results, (r, i) =>
+      groupsOf(r.rows, key).length === groups.length
+        ? r
+        : querySourcedMetrics(
+            tx,
+            sub(ids[i] as string, { to: through, periods: shape.periods, groups }),
+          ),
     );
   }
 

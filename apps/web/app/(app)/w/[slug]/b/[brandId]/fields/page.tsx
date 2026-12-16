@@ -30,7 +30,11 @@ import {
   dimensionReads,
   lookupTablesEnabled,
   sourcedMetricsEnabled,
+  sourceFieldsEnabled,
 } from "@backcast/core";
+import { SourceFieldsSection } from "../../../../../../../components/fields/source-fields-section.tsx";
+import { currentOperateAs } from "../../../../../../../lib/operate-as.ts";
+import { loadSourceFields } from "../../../../../../../lib/source-fields-data.ts";
 import { MetricsSection } from "../../../../../../../components/fields/metrics-section.tsx";
 import { loadCustomMetrics } from "../../../../../../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../../../../../../lib/metric-builder.ts";
@@ -63,6 +67,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   const withMetrics = withBlends && customMetricsEnabled();
   // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
   const withDimensions = lookupTablesEnabled();
+  // Every source's own fields (ADR 0044) only with source fields on.
+  const withSourceFields = sourceFieldsEnabled();
   const found = await inWorkspace(ctx, async (tx) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -111,9 +117,9 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     // sources carry, and its own fields and lookups, as a field's rule can (ADR 0043).
     const conditionFields: ConditionField[] = [
       ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
-      ...carried.map(({ dimension, sources }) => ({
+      ...carried.map(({ dimension, sources, label }) => ({
         key: dimension,
-        label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+        label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
       })),
       ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
       ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
@@ -131,7 +137,15 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
         )
       : null;
     for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
+    const day = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeZone: brand.reportingTimeZone,
+    });
+    const sourceFields = withSourceFields
+      ? await loadSourceFields(tx, brandId, { formatDay: day.format })
+      : null;
     return {
+      sourceFields,
       brand,
       fields,
       totals,
@@ -162,7 +176,10 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     carried,
     metrics,
     conditionFields,
+    sourceFields,
   } = found;
+  // An operate-as session may pick and pause, never remove (ADR 0030).
+  const removable = (await currentOperateAs()) === null;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -187,16 +204,16 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     ...(withDimensions
       ? {
           dimensions: {
-            labels: new Map(COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const)),
+            // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
+            labels: new Map([
+              ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
+              ...carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
+            ]),
             offered: [...carried]
-              .sort(
-                (a, b) =>
-                  COLUMN_DIMENSION_KEYS.indexOf(a.dimension as never) -
-                  COLUMN_DIMENSION_KEYS.indexOf(b.dimension as never),
-              )
-              .map(({ dimension, sources }) => ({
+              .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
+              .map(({ dimension, sources, label }) => ({
                 key: dimension,
-                label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+                label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
               })),
             loaded: previews,
             load: previewDimension.bind(null, ctx.workspace.slug, brandId),
@@ -284,6 +301,14 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           target={target}
         />
       ) : null}
+      {sourceFields ? (
+        <SourceFieldsSection
+          cards={sourceFields}
+          editable={editable}
+          removable={removable}
+          target={target}
+        />
+      ) : null}
       {leads ? (
         <section
           id="lead-events"
@@ -322,6 +347,12 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       )}
     </>
   );
+}
+
+/** Built-in dimensions in their own order, then picked ones (already sorted by key). */
+function dimensionRank(dimension: string): number {
+  const at = COLUMN_DIMENSION_KEYS.indexOf(dimension as never);
+  return at === -1 ? COLUMN_DIMENSION_KEYS.length : at;
 }
 
 /** Values seen in each campaign field but the name, offered while typing a condition. */

@@ -207,10 +207,9 @@ async function refreshDashboard(
 ): Promise<boolean> {
   const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
   if (!found) return false;
-  const [draft, published] = await Promise.all([
-    getReport(tx, opts.brandId, found.id),
-    getPublishedReport(tx, opts.brandId, found.id),
-  ]);
+  // One after another: a transaction's queries share one connection.
+  const draft = await getReport(tx, opts.brandId, found.id);
+  const published = await getPublishedReport(tx, opts.brandId, found.id);
   if (!draft || canonical(draft.definition) === canonical(opts.starter)) return false;
   const untouched =
     isStarter(draft.definition, opts.brandType, opts.dimensions) &&
@@ -233,16 +232,12 @@ export async function untouchedDashboard(
   tx: ScopedTx,
   brandId: string,
 ): Promise<{ id: string; starter: unknown } | null> {
-  const [brand, found, fields] = await Promise.all([
-    getBrand(tx, brandId),
-    listReports(tx, brandId).then((all) => all.find((r) => r.dashboard)),
-    listBrandFields(tx, brandId),
-  ]);
+  const brand = await getBrand(tx, brandId);
+  const found = (await listReports(tx, brandId)).find((r) => r.dashboard);
+  const fields = await listBrandFields(tx, brandId);
   if (!brand || !found) return null;
-  const [draft, published] = await Promise.all([
-    getReport(tx, brandId, found.id),
-    getPublishedReport(tx, brandId, found.id),
-  ]);
+  const draft = await getReport(tx, brandId, found.id);
+  const published = await getPublishedReport(tx, brandId, found.id);
   const dimensions = fields.map((f) => f.key);
   const untouched =
     draft !== null &&
@@ -265,11 +260,9 @@ export async function dashboardAfterTypeChange(
 ): Promise<"none" | "reset" | "ask"> {
   const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
   if (!found) return "none";
-  const [draft, published, fields] = await Promise.all([
-    getReport(tx, opts.brandId, found.id),
-    getPublishedReport(tx, opts.brandId, found.id),
-    listBrandFields(tx, opts.brandId),
-  ]);
+  const draft = await getReport(tx, opts.brandId, found.id);
+  const published = await getPublishedReport(tx, opts.brandId, found.id);
+  const fields = await listBrandFields(tx, opts.brandId);
   const dimensions = fields.map((f) => f.key);
   const untouched =
     draft !== null &&
@@ -295,11 +288,9 @@ export async function resetDashboard(
   tx: ScopedTx,
   opts: { brandId: string; userId: string; loadedAt?: Date | undefined },
 ): Promise<boolean> {
-  const [brand, found, fields] = await Promise.all([
-    getBrand(tx, opts.brandId),
-    listReports(tx, opts.brandId).then((all) => all.find((r) => r.dashboard)),
-    listBrandFields(tx, opts.brandId),
-  ]);
+  const brand = await getBrand(tx, opts.brandId);
+  const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
+  const fields = await listBrandFields(tx, opts.brandId);
   if (!brand || !found) return false;
   const sources = sourcedMetricsEnabled() ? await brandStarterSources(tx, brand.id) : undefined;
   // The save changes nothing when it conflicts (a conditional update), so the transaction goes on.

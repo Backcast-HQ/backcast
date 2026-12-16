@@ -141,6 +141,9 @@ export default defineConfig({
               // Fields page's Blends section (e2e/blends.spec.ts) is there to check. Bare keys
               // answer as before, with a `source_required` warning no page shows.
               BACKCAST_SOURCED_METRICS: "on",
+              // Every source's own fields (ADR 0044), behind their own flag: on so the Fields page's
+              // From your sources section (e2e/source-fields.spec.ts) is there to check.
+              BACKCAST_SOURCE_FIELDS: "on",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",

@@ -25,6 +25,8 @@ import {
   BUILT_IN_DIMENSIONS,
   customReads,
   isIdDimension,
+  isPickedDimensionKey,
+  providerKeyPart,
   keptFrom,
   lookupTablesEnabled,
   MAX_QUERY_DAYS,
@@ -44,7 +46,7 @@ import {
   bindingFor,
   carries,
   columnOf as bindingColumn,
-  COLUMN_DIMENSIONS,
+  isColumnKey,
   resolveInput,
   type Binding,
   type StoredPeriod,
@@ -65,7 +67,7 @@ import {
   type EffortScope,
 } from "./effort-scope.ts";
 import { compileLookup, isOfSource, lookupSourcesOf } from "./lookups.ts";
-import { pickedMetricReads } from "./picked.ts";
+import { pickedDimensionReads, pickedMetricReads, withPickedRecuts } from "./picked.ts";
 import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
 import {
   baseInput,
@@ -188,6 +190,27 @@ export type QueryWarning =
    * platform) has no value.
    */
   | { code: "not_by_period"; metric: string; input: string; periods?: ReachPeriod[] }
+  /**
+   * Grouped by a picked dimension whose values overlap for the input (ADR 0044, Decision 5): one
+   * person or session counted under several values. Each value is right; they have no total.
+   */
+  | { code: "overlapping_values"; metric: string; input: string; dimension: string }
+  /**
+   * A connection of a picked dimension's source that didn't pick it (ADR 0044): it has no rows by
+   * the dimension, so its part is in no group.
+   */
+  | {
+      code: "picked_dimension_missing_connection";
+      dimension: string;
+      connection: { id: string; name: string };
+    }
+  /** The same for one metric only: people, which a combination it picked can't answer by it. */
+  | {
+      code: "picked_dimension_missing_connection";
+      dimension: string;
+      connection: { id: string; name: string };
+      metric: string;
+    }
   /**
    * An approximate metric (Google's search impression share, ADR 0035) read a day Google reported
    * only a bound for: a share under 10%, or one lost over 90%. Its value is a bound, not a value.
@@ -338,6 +361,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const pickedMetrics = [...inputs].some((i) => isPickedMetricKey(baseInput(i)))
     ? await pickedMetricReads(tx, ids)
     : undefined;
+  // A picked metric counting people is read at its stored period, as GA4's users are (ADR 0033).
+  const definitionOf = (key: string) => {
+    const metric = metricOf(key);
+    return !isRate(metric) && pickedMetrics?.get(key)?.aggregation === "distinct"
+      ? { ...metric, additive: false, byPeriod: true }
+      : metric;
+  };
   const unbound = new Set<string>();
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
@@ -403,7 +433,56 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // A dimension splits or filters only inputs whose every binding has it, or a re-cut that does:
   // a campaign or custom one needs a campaign (ADR 0014), a `web.` or `search.` one its column
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
+  // A source's picked dimension (ADR 0044) is read from its pick's rows, a re-cut of the inputs
+  // the pick landed, on the connections that picked it.
+  // A custom dimension's rule, a lookup or a `where` condition reading one (ADR 0044, item 45)
+  // reads it the same way: what the fields need.
   const split = await campaignSplit(tx, query, accounts);
+  const pickedDimensions = [
+    ...new Set([
+      query.groupBy,
+      ...filtersOf(query.filter).map((f) => f.dimension),
+      ...(split?.needs ?? []),
+    ]),
+  ].filter((d): d is string => d !== undefined && isPickedDimensionKey(d));
+  if (pickedDimensions.length > 0) {
+    const picks = await pickedDimensionReads(tx, ids, pickedDimensions);
+    // A connection of the dimension's source that didn't pick it has no rows by it: never left
+    // out in silence.
+    const [dimension] = pickedDimensions as [string];
+    const picking = new Set(picks.map((p) => p.connectionId));
+    for (const a of accounts) {
+      if (picking.has(a.id) || !dimension.startsWith(`${providerKeyPart(a.provider)}.`)) continue;
+      warnings.push({
+        code: "picked_dimension_missing_connection",
+        dimension,
+        connection: { id: a.id, name: a.name },
+      });
+    }
+    const readsProvider = (b: Binding, provider: string) =>
+      b.providers
+        ? b.providers.includes(provider)
+        : mappings.allMappings.some((m) => m.table === b.table && m.provider === provider);
+    for (const [input, bindings] of bound) {
+      const picked = isPickedMetricKey(input) ? pickedMetrics?.get(input) : undefined;
+      if (isPickedMetricKey(input) && !picked) continue;
+      bound.set(input, withPickedRecuts(input, bindings, picks, picked, readsProvider));
+      // People can't be read from a combination wider than the query: name each one left out.
+      if (!bindings.some((b) => b.period)) continue;
+      for (const p of picks.filter((x) => x.wider)) {
+        for (const metric of query.metrics) {
+          if (!inputsOf(metricOf(metric)).includes(input)) continue;
+          const name = accounts.find((a) => a.id === p.connectionId)?.name ?? "";
+          warnings.push({
+            code: "picked_dimension_missing_connection",
+            dimension,
+            connection: { id: p.connectionId, name },
+            metric,
+          });
+        }
+      }
+    }
+  }
   const dimensions = split?.dimensions ?? [];
   // A custom dimension needs what it reads (ADR 0043): a campaign, or the columns it reads.
   const needs = split?.needs ?? [];
@@ -505,8 +584,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       // group's users can't add them up (ADR 0033), and nor can a field naming two raw values
       // alike (ADR 0043).
       const counted = bindings.some((b) => b.period || b.distinct);
+      // Nor can values of a picked dimension that overlap for this measure (ADR 0044, Decision 5).
+      const overlapping = read.some((b) => b?.overlaps);
       const merged =
-        (bindings.some((b) => b.period)
+        (bindings.some((b) => b.period) || overlapping
           ? filtersOf(query.filter).find(
               (f) =>
                 f.dimension !== "platform" && f.dimension !== query.groupBy && f.values.length > 1,
@@ -528,6 +609,16 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           covered.push(...(await coveredBy(b, bindings[i] as Binding, input)));
         }
         bound.set(input, covered);
+        // Each value is right, but they have no total: say so, so no total row adds them.
+        // Through a field or lookup reading it, too.
+        const by = dimensions.find((d) => isPickedDimensionKey(d)) ?? pickedDimensions[0];
+        if (overlapping && by !== undefined) {
+          for (const metric of query.metrics) {
+            if (inputsOf(metricOf(metric)).includes(input)) {
+              warnings.push({ code: "overlapping_values", metric, input, dimension: by });
+            }
+          }
+        }
         continue;
       }
       // Named: the first dimension the input lacks on its own, or, when it has each but not
@@ -634,8 +725,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // What rows are read with: each column a dimension or a field's reads name (a row carries only
   // its own binding's), and the campaign when one needs it.
   const reading = soft ? [...soft.strict, ...soft.reads] : needs;
-  const columns = [...new Set(reading.filter((d) => COLUMN_DIMENSIONS.has(d)))];
-  const perCampaign = reading.some((d) => !COLUMN_DIMENSIONS.has(d));
+  const columns = [...new Set(reading.filter((d) => isColumnKey(d)))];
+  const perCampaign = reading.some((d) => !isColumnKey(d));
   // Period measures are stored per campaign and account: no source's own breakdown splits them.
   // A field over one only finds the campaign there, so it groups them like any other source.
   const periodInputs = [...inputs].filter((input) => {
@@ -651,14 +742,11 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       const reads = soft.readsOf(k);
       return (
         reads.length > 0 &&
-        reads.every((d) => COLUMN_DIMENSIONS.has(d)) &&
-        soft.fallbackReadsOf(k).some((d) => COLUMN_DIMENSIONS.has(d))
+        reads.every((d) => isColumnKey(d)) &&
+        soft.fallbackReadsOf(k).some((d) => isColumnKey(d))
       );
     });
-    if (
-      lacking === undefined &&
-      (soft ? soft.strict : columns).every((d) => !COLUMN_DIMENSIONS.has(d))
-    ) {
+    if (lacking === undefined && (soft ? soft.strict : columns).every((d) => !isColumnKey(d))) {
       return true;
     }
     unbound.add(input);
@@ -667,9 +755,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         const dimension =
           lacking ??
           dimensions.find(
-            (d) =>
-              (!soft || soft.strict.includes(d)) &&
-              needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n)),
+            (d) => (!soft || soft.strict.includes(d)) && needsOf(d).some((n) => isColumnKey(n)),
           ) ??
           "";
         warnings.push({ code: "not_by_dimension", metric, input, dimension });
@@ -992,6 +1078,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           unbound,
           (input) => counted.get(group)?.get(input)?.get(index) ?? 0,
           byPeriod.values.get(group)?.get(period.from),
+          definitionOf(key),
         );
         if (value === NO_FX) unconverted.add(cellKey(row, key));
         row.values[key] = value === NO_FX ? null : value;
@@ -1000,7 +1087,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     }),
   );
   for (const metric of query.metrics) {
-    const m = metricOf(metric);
+    const m = definitionOf(metric);
     if (isRate(m) || !m.byPeriod || unbound.has(m.key)) continue;
     // No source reported it at all (no GA4 property): there's nothing a period could add up.
     const fed = [...(reported.get(m.key)?.values() ?? [])].some((days) => days.size > 0);
@@ -1121,6 +1208,11 @@ interface Split {
 }
 
 const BUILT_IN = new Set<string>(BUILT_IN_DIMENSIONS);
+/**
+ * A dimension of the sources' own, not one of the brand's custom dimensions: a built-in one, or a
+ * source's picked one (ADR 0044), read from its rows' own column like a built-in one is.
+ */
+const isOwnDimension = (d: string): boolean => BUILT_IN.has(d) || isPickedDimensionKey(d);
 /** What a `where` condition's field answers for a row that meets it. */
 const HOLDS = "1";
 
@@ -1154,7 +1246,7 @@ async function campaignSplit(
   const filters = [...asked, ...conditions.map(([key]) => ({ dimension: key, values: [HOLDS] }))];
   if (groupBy === undefined && filters.length === 0) return null;
   const keys = [...(groupBy === undefined ? [] : [groupBy]), ...filters.map((f) => f.dimension)];
-  const custom = keys.filter((k) => !BUILT_IN.has(k));
+  const custom = keys.filter((k) => !isOwnDimension(k));
   const dimensions = [...new Set(keys.filter((k) => k !== "platform"))];
   let fields: FieldSet = new Map();
   let lookups: LookupRead[] = [];
@@ -1187,9 +1279,9 @@ async function campaignSplit(
   const wanted = filters.map((f) => ({ key: f.dimension, values: new Set(f.values) }));
   const platformOf = (connectionId: string) => providers.get(connectionId) ?? null;
   const placed = new Map<string, { group: string | null; kept: boolean }>();
-  const needsOf = (d: string): string[] => (BUILT_IN.has(d) ? [d] : fieldNeeds(fields, d));
+  const needsOf = (d: string): string[] => (isOwnDimension(d) ? [d] : fieldNeeds(fields, d));
   const anySource = lookupTablesEnabled();
-  const customKeys = dimensions.filter((d) => !BUILT_IN.has(d));
+  const customKeys = dimensions.filter((d) => !isOwnDimension(d));
   // Each field over a lookup applies to its lookups' sources only; every one the query uses must.
   const scoped = customKeys.flatMap((k) => {
     const sources = lookupSourcesOf(fields, k);
@@ -1208,10 +1300,10 @@ async function campaignSplit(
     // values a field names alike would count twice, and their rows carry no campaign to read.
     regrouping: anySource
       ? customKeys
-      : customKeys.filter((d) => needsOf(d).some((n) => COLUMN_DIMENSIONS.has(n))),
+      : customKeys.filter((d) => needsOf(d).some((n) => isColumnKey(n))),
     soft: anySource
       ? {
-          strict: dimensions.filter((d) => BUILT_IN.has(d)),
+          strict: dimensions.filter((d) => isOwnDimension(d)),
           reads: [...new Set(customKeys.flatMap((k) => fieldReadsOf(fields, k)))],
           custom: customKeys,
           readsOf: (k) => fieldReadsOf(fields, k),
@@ -1250,7 +1342,7 @@ async function campaignSplit(
           anySource
             ? (f) => {
                 if (f === "campaign_name" || f === "campaign_type") return campaignId !== "";
-                if (COLUMN_DIMENSIONS.has(f)) return Object.hasOwn(dims, f);
+                if (isColumnKey(f)) return Object.hasOwn(dims, f);
                 const lookup = fields.get(f)?.lookup;
                 return lookup
                   ? isOfSource(lookup.source, {
@@ -1264,7 +1356,7 @@ async function campaignSplit(
         );
         const valueOf = (key: string): string | null => {
           if (key === "platform") return platformOf(connectionId);
-          if (COLUMN_DIMENSIONS.has(key)) return columnValue(dims[key] ?? null);
+          if (isColumnKey(key)) return columnValue(dims[key] ?? null);
           if (key === "campaign_name") {
             const name = campaign.campaign_name;
             return name === null || name.trim() === "" ? null : name;
@@ -1539,8 +1631,8 @@ function valueFor(
   countOf: (input: string) => number,
   /** The period inputs' values from the one stored row this row covers, if it covers one. */
   stored: Readonly<Record<string, string>> | undefined,
+  metric = metricOf(key),
 ): string | null | typeof NO_FX {
-  const metric = metricOf(key);
   if (!isRate(metric) && metric.byPeriod) {
     // Distinct people: the one stored value for exactly this period, never a sum of others.
     if (unbound.has(metric.key)) return null;
@@ -1771,8 +1863,8 @@ async function readDistinct(
     if (!column) throw new Error(`${d} isn't a column of this binding`);
     return column;
   };
-  const columnFilters = filters.filter((f) => COLUMN_DIMENSIONS.has(f.dimension));
-  const by = groupBy !== undefined && COLUMN_DIMENSIONS.has(groupBy) ? groupBy : undefined;
+  const columnFilters = filters.filter((f) => isColumnKey(f.dimension));
+  const by = groupBy !== undefined && isColumnKey(groupBy) ? groupBy : undefined;
   const used = [...new Set([...(by ? [by] : []), ...columnFilters.map((f) => f.dimension)])];
   const kept = columnFilters.map((f) => {
     const value = normalized(columnOf(f.dimension));

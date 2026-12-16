@@ -365,7 +365,7 @@ brand's own field can be removed, and one that overrides a workspace field is re
 action checks the role and the brand in the transaction that changes the field, and a
 `FieldRuleError` comes back as the card's or dialog's error after the rollback.
 
-The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
+The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.
 
 **Fields over a source's own dimensions** (ADR 0043) come with `BACKCAST_LOOKUP_TABLES` (on unless set to `off`): the
@@ -416,6 +416,16 @@ preview and a share page name dimensions by `brandDimensionNames`, fields and lo
 `e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
 `docs/screenshots/lookups-report-*`.
 
+A source's picked fields (ADR 0044) join the same pickers when `BACKCAST_SOURCE_FIELDS` is on: a
+picked metric under its source with the source's own (`reportMetricOptions`, from
+`brandPickedMetrics` in `@backcast/semantic`), "Quote value · Google Analytics 4", and a picked
+dimension after the fields (`pickerPickedDimensions`), "Form ID · Google Analytics 4";
+`brandDimensionNames` names a picked dimension by its platform's label, and a module's answer
+names a picked metric from `meta.picked_fields`. A module whose answer warns `overlapping_values`
+has no totals (`withoutOverlapTotals` in `lib/report-run.ts`), on the page and in its CSV, and
+`picked_dimension_missing_connection` is a notice naming the account. `e2e/source-field-reports.spec.ts`
+reads the demo's quote value and event count by form: `docs/screenshots/source-fields-report-*`.
+
 **Blends** (`#blends`, ADR 0042) follow the field cards when `BACKCAST_SOURCED_METRICS` is on, and
 aren't there when it's off. `loadBlends` (`lib/blends-data.ts`) reads the brand's blends, archived
 ones too, and the workspace's templates from `@backcast/db`, with who made and last changed each
@@ -458,7 +468,7 @@ decline offers, as with fields; saving a blend as a workspace template and copyi
 refused, as copying fields across brands is.
 
 The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
-project, keyed `e2e_<project>_…` (other specs key theirs `e2eoffers_`, `e2ereport_` and `e2etarget_`, and each clears only its own prefix), and takes them and their templates out after:
+project, keyed `e2e_blends_<project>_…` and labeled "E2E blends <project> …" (other specs key and label theirs with prefixes of their own, such as `e2eoffers_` and "E2E offers", and each clears only its own prefix), and takes them and their templates out after:
 `docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
 
 **Custom metrics** (ADR 0044, Decision 9), behind `BACKCAST_CUSTOM_METRICS` with
@@ -1109,6 +1119,12 @@ shot) and width. To refresh it, empty the folder, make a fresh e2e database (bel
 repo root run `SCREENSHOT_DIR=$PWD/docs/screenshots pnpm --filter @backcast/web e2e`: some screens,
 such as the empty workspace list, only appear on a fresh database.
 
+Spec files run in parallel workers on one database, phone and desktop side by side. So everything a
+spec makes is named for that spec and the project: a label such as "E2E offers desktop total ad
+spend", a key prefix such as `e2eoffers_desktop_`, and fixed ids no other spec uses. Each spec
+clears only its own prefix. Two specs sharing a label make a page's names ambiguous; sharing a
+prefix or an id lets one spec delete another's data mid-test.
+
 The app under test needs a database of its own, migrated and with the demo loaded: the setup step
 signs up a test account as the first user (or signs it in on later runs), and the specs expect
 sign-up to be closed after that. To make one:
@@ -1158,7 +1174,7 @@ checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in four shards (`--shard=1/4` and
 so on, each running the setup step first), and one part for the create and update specs and the
 email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
 setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only

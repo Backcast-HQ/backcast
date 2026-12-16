@@ -520,13 +520,25 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ArrowUp");
     await expect(height).toHaveAttribute("aria-valuetext", "Two rows");
     await expect(form.getByLabel("Height on a wide screen")).toHaveValue("2");
-    // Dragging the right edge to the middle of the grid snaps to half.
-    const grid = await page.getByRole("list", { name: "Modules on Overview" }).boundingBox();
+    // Dragging the right edge to the middle of the grid snaps to half. First the keys' last change
+    // is saved and its preview drawn: a preview that lands later redraws the module at its new size,
+    // which moves the handle, so a drag measured before it can start off the handle and do nothing.
+    // Server actions run one at a time and the preview goes out first, so once the draft is saved
+    // and the canvas isn't busy, nothing more is on its way.
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "On Overview", exact: true })).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    // Hovering waits for the handle to be still and on top, and leaves the pointer on its middle.
+    await width.hover();
     const handle = await width.boundingBox();
+    const grid = await page.getByRole("list", { name: "Modules on Overview" }).boundingBox();
     if (!grid || !handle) throw new Error("no layout");
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(grid.x + grid.width / 2, handle.y + handle.height / 2, { steps: 8 });
+    // The size follows the pointer before it's let go.
+    await expect(width).toHaveAttribute("aria-valuetext", "Half");
     await page.mouse.up();
     await expect(width).toHaveAttribute("aria-valuetext", "Half");
     await expect(form.getByLabel("Width on a wide screen")).toHaveValue("half");

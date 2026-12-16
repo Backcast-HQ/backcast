@@ -1,5 +1,18 @@
 # @backcast/connector-ga4
 
+## 0.16.0
+
+### Minor Changes
+
+- 91a3f43: GA4 implements the connector SDK's `fields` capability (ADR 0044, Stack A step 3), behind `BACKCAST_SOURCE_FIELDS`. Its catalog is the property's own, from the Data API's `getMetadata`, standard and custom fields alike, with rates GA4 gives without their parts, custom fields named for a person's details and revenue or cost metrics the login can't read marked as not offered. Picks are checked with `checkCompatibility`. Picked reads land each dimension with its scope's metrics and each metric by its scope's base dimensions, people counts per day, ISO week and month, fields GA4 renamed under their old ids, and fields it no longer has skipped. Picked reads report the property's hourly tokens and stop for the hour at half of what the standard reports left.
+
+### Patch Changes
+
+- a09cf1f: A field family's standard metrics name the catalog key they land as (ADR 0044, Stack A step 5): `FamilyMetric.key`, such as `event_count` for GA4's `eventCount` or `spend` for Google Ads' `metrics.cost_micros`, filled in for GA4 and Google Ads, with `familyMetricKeys` to map a family's. Migration 0090 stores that map on each dimension pick (`connection_field_picks.family_metrics`), written by `saveFieldPick`, so a query can group a standard metric by a picked dimension. Nothing reads it yet.
+- Updated dependencies [a09cf1f]
+- Updated dependencies [41d7329]
+  - @backcast/connectors-sdk@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

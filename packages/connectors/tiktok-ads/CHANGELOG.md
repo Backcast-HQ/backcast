@@ -1,5 +1,13 @@
 # @backcast/connector-tiktok-ads
 
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [a09cf1f]
+- Updated dependencies [41d7329]
+  - @backcast/connectors-sdk@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes

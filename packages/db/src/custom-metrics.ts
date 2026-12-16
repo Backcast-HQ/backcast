@@ -180,8 +180,8 @@ export interface NewCustomMetric {
   workspaceId: string;
   /** Null for a workspace template. */
   brandId: string | null;
-  /** The member making it. */
-  userId: string;
+  /** The member making it, or null for one Backcast made (the demo). */
+  userId: string | null;
   metric: CustomMetricInput;
 }
 
