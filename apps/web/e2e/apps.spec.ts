@@ -229,7 +229,9 @@ test("links each platform's connectors to how they connect, in the docs", async 
   // The ways in live in the docs now, not on the page.
   await expect(page.getByRole("heading", { name: "How each connector connects" })).toHaveCount(0);
   const google = await openAppsRow(page, "Google");
-  await expect(google.getByRole("link", { name: "Google Search Console", exact: true })).toHaveAttribute(
+  await expect(
+    google.getByRole("link", { name: "Google Search Console", exact: true }),
+  ).toHaveAttribute(
     "href",
     "https://docs.backcasthq.com/connectors/search-console#ways-to-connect",
   );
