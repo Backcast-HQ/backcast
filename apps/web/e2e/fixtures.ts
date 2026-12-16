@@ -34,7 +34,10 @@ export const SYNC_FIXTURE = {
   name: "E2E sync fixture",
 } as const;
 
-function databaseUrl(): string {
+/** The demo's GA4 connection (packages/demo/src/load.ts). */
+export const DEMO_GA4_CONNECTION_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de104";
+
+export function databaseUrl(): string {
   if (!process.env.DATABASE_URL) {
     try {
       // Local runs read the app's own settings; CI sets the variable.

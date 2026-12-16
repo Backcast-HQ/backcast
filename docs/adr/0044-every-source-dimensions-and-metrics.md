@@ -887,14 +887,31 @@ The second, the page itself, settled these:
     which is the same as defaulting per field.
 54. **Not yet.** A picked dimension's "Name its values" shortcut and its top values with the share
     "(not set)" (Decision 11) follow; meanwhile its lookup is made from the Lookups section, which
-    offers it. The browser check reads the catalog of a demo account, which has no login, so it
-    checks and shows the dialog saying so; a stand-in for GA4's metadata in the e2e fakes, to show
-    a catalog, is a follow-up.
+    offers it. The browser check first read the catalog of a demo account, which has no login, and
+    showed the dialog saying so; step 7 gives it a catalog to read (item 56).
 55. **The demo picks two fields** (`packages/demo/src/picks.ts`): GA4's form id and Google Ads'
     ad network type. Their rows are cut from the demo's own standard rows, so a pick's values add
     up to the standard totals, and land through the SDK's `landPickedRows` and the warehouse's
     picked destination, as a sync's do. Each is saved once, live, so a reload keeps a pick the team
     paused. The families are the connectors' own, copied, since the demo doesn't depend on them.
+
+Stack A, step 7 (reports, targets, MCP and the assistant, then the flag) ships as a stack. Its
+first PR, a catalog for the browser checks, settled this:
+
+56. **A stand-in login for the demo's Google accounts, in e2e runs only.** The e2e stand-in for
+    Google (`lib/e2e-google.ts`, only with `BACKCAST_E2E_FAKE_GOOGLE=on` outside production) answers
+    GA4's `getMetadata` and `checkCompatibility`, and Google Ads' `googleAdsFields:search` and
+    `searchStream`, for the demo's property and account only, every field invented in the shapes
+    of the connectors' recorded fixtures. The demo's connections have no login, and the demo loader
+    has no vault to seal one. Of the two ways to give them one, sealing a fake login in an e2e setup
+    step and linking it was tried and dropped: a linked login makes the demo's GA4 and Google Ads
+    connections "Syncing" with "Sync now" on every page, which the connections and health checks
+    rightly say they aren't. So `withConnection` takes a stand-in login (`standInLogin` on its
+    dependencies, `e2eDemoLogin`) for a connection with none: for the demo's property and account,
+    in e2e runs, invented credentials, never stored, refreshed at the fake token endpoint as a
+    stored login's are, with the config a sign-in would have saved. Anywhere else it's null, and a
+    connection with no login says so as before. Each browser-check project picks a field of its own
+    from the stand-in's catalog, sees it backfilling and removes it.
 
 Stack B step 1 (custom metrics in the database) settled these:
 
