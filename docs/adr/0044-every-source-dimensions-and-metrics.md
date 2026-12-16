@@ -994,3 +994,14 @@ below $9,000 brand spend from Google Ads each month"). It's paced when its steps
 or divided by a number; a product or quotient of two metrics is a rate, judged as a whole, never
 paced. A calculated blend's target is paced by the same rule over its steps. A custom metric a
 target reads can't be deleted (B6), only archived, and targets on an archived one keep measuring.
+
+The demo's custom metrics (Build order) settled this:
+
+B34. **The demo makes three custom metrics and a calculated blend** (`createDemoCustomMetrics` in
+`packages/demo/src/load.ts`): a filter (Google Ads spend on campaigns named "brand"), a
+calculation over one source that reads it (its share of Google Ads spend, × 100), a calculation
+over one source of catalog metrics (Meta's cost per click), and a calculated blend across sources
+(Google Ads and Meta Ads spend over Shopify's orders). They're made through the builder's own
+checks, each once, so a reload keeps them as the team left them, and whatever
+`BACKCAST_CUSTOM_METRICS` says: with it off they're kept and not shown. Made by Backcast, they name
+no member (`created_by` null), so the helpers take a null maker.

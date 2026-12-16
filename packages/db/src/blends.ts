@@ -235,8 +235,8 @@ export interface NewBlend {
   workspaceId: string;
   /** Null for a workspace template. */
   brandId: string | null;
-  /** The member making it. */
-  userId: string;
+  /** The member making it, or null for one Backcast made (the demo). */
+  userId: string | null;
   blend: BlendInput;
   /** The ready-made blend it comes from, if any. */
   templateKey?: string | null;
