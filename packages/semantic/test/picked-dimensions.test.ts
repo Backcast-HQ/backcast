@@ -301,6 +301,54 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
     expect(byGroup(answer.rows).contact).toEqual({ "field.custom_event.quote_value@ga4": "250.5" });
   });
 
+  it("answers no value, never 0, for a group or day with no rows of a picked metric", async () => {
+    const quote = "field.custom_event.quote_value@ga4";
+    const total = await inA((tx) =>
+      runQuery(tx, request({ metrics: [quote, "event_count@ga4"], group_by: FORM_KEY }), on),
+    );
+    // "(not set)" and "(other)" have events but no quote value: no data, not $0.
+    expect(byGroup(total.rows)).toEqual({
+      contact: { [quote]: "250.5", "event_count@ga4": "17" },
+      null: { [quote]: null, "event_count@ga4": "5" },
+      "(other)": { [quote]: null, "event_count@ga4": "2" },
+    });
+    const days = await inA((tx) =>
+      runQuery(
+        tx,
+        request({ metrics: [quote, "event_count@ga4"], granularity: "day", group_by: FORM_KEY }),
+        on,
+      ),
+    );
+    const at = (form: string | null, from: string) =>
+      days.rows.find((r) => r.dimensions?.[FORM_KEY] === form && r.from === from)?.values;
+    // A day without the quote's rows is no data, in its own group too.
+    expect(at("contact", "2026-03-03")?.[quote]).toBeNull();
+    expect(at(null, "2026-03-02")?.[quote]).toBeNull();
+    // A standard metric keeps ADR 0009's rule: a day the source reported is 0 where a group has
+    // no rows of it.
+    expect(at(null, "2026-03-02")?.["event_count@ga4"]).toBe("0");
+  });
+
+  it("answers no value for a group with no rows of a picked people count", async () => {
+    const scrolled = "field.scrolled_users@ga4";
+    const answer = await inA((tx) =>
+      runQuery(
+        tx,
+        request({
+          metrics: ["web_users@ga4", scrolled],
+          from: "2026-03-02",
+          to: "2026-03-08",
+          group_by: TIER_KEY,
+        }),
+        on,
+      ),
+    );
+    expect(byGroup(answer.rows)).toEqual({
+      gold: { "web_users@ga4": "12", [scrolled]: "5" },
+      silver: { "web_users@ga4": "4", [scrolled]: null },
+    });
+  });
+
   it("filters by a picked dimension's values", async () => {
     const answer = await inA((tx) =>
       runQuery(

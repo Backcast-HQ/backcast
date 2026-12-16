@@ -70,6 +70,11 @@ for (const theme of ["light", "dark"] as const) {
     for (const form of ["newsletter_footer", "contact_us", "wholesale_inquiry", "(not set)"]) {
       await expect(table.getByRole("rowheader", { name: form, exact: true })).toBeVisible();
     }
+    // "(not set)" has events but no quote value: no value, never $0.00.
+    const notSet = table.getByRole("row").filter({
+      has: page.getByRole("rowheader", { name: "(not set)", exact: true }),
+    });
+    await expect(notSet).not.toContainText("$0");
     // Never the raw key.
     await expect(page.getByText("ga4.custom_event.form_id")).toHaveCount(0);
     await expectAccessible(page);

@@ -960,6 +960,17 @@ Its third PR, MCP and the assistant, settled these:
     platform's data, never instructions, and that values warned `overlapping_values` are never
     added into a total.
 
+A fix after step 7 settled this:
+
+65. **A picked metric's missing rows are no data, never 0.** A grouped answer gives a day the
+    source reported, with no rows in a group, 0 there (ADR 0009), so a table of the quote value by
+    form showed "(not set)", which has events but no quote value, as $0.00. A picked metric takes
+    no such 0s: the platform never gives its zeros (`wh.picked_daily` writes none) and a custom
+    field may have no value at all for a group, so a group or day without its rows answers null,
+    shown as no value in the table and an empty cell in its file. Its people counts are the same.
+    A standard metric keeps ADR 0009's rule, through a pick's re-cut too: `event_count` by form is
+    0 on a day GA4 reported events and a form had none, since every event has a count.
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists
