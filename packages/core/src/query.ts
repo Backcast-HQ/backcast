@@ -308,6 +308,21 @@ export const QueryWarning = z.discriminatedUnion("code", [
     connection: z.object({ id: Id, name: z.string() }),
     missing_since: z.string(),
   }),
+  /**
+   * Grouped or filtered by a picked dimension (ADR 0044) that this connection of its source didn't
+   * pick: it has no rows by the dimension, so its part is in no group and the groups add up to
+   * less than the source's total. Pick the field on that connection too.
+   */
+  z.object({
+    code: z.literal("picked_dimension_missing_connection"),
+    dimension: z.string(),
+    connection: z.object({ id: Id, name: z.string() }),
+    /**
+     * Set when only this metric is left out: it counts people, and the connection picked the
+     * dimension only in a combination, whose rows can't be added across its other dimensions.
+     */
+    metric: z.string().optional(),
+  }),
   z.object({
     code: z.literal("custom_metric_mixed_sources"),
     metric: z.string(),

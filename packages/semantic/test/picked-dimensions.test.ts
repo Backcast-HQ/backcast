@@ -27,6 +27,7 @@ const brand = randomUUID();
 const otherBrand = randomUUID();
 const ga4 = randomUUID();
 const ga4Two = randomUUID();
+const ga4Three = randomUUID();
 const ads = randomUUID();
 const otherGa4 = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
@@ -123,6 +124,7 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
         [
           [ga4, "ga4", "Store site"],
           [ga4Two, "ga4", "Blog"],
+          [ga4Three, "ga4", "Shop"],
           [ads, "google-ads", "Ads"],
         ],
       ],
@@ -278,7 +280,14 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
       null: { "event_count@ga4": "5" },
       "(other)": { "event_count@ga4": "2" },
     });
-    expect(answer.meta.warnings).toEqual([]);
+    // The shop picked nothing: its part is in no group, and the answer says so.
+    expect(answer.meta.warnings).toEqual([
+      {
+        code: "picked_dimension_missing_connection",
+        dimension: FORM_KEY,
+        connection: { id: ga4Three, name: "Shop" },
+      },
+    ]);
   });
 
   it("groups a picked metric of the family by it, from the dimension's rows", async () => {
@@ -340,6 +349,13 @@ describe.runIf(adminUrl)("picked dimensions, queried", () => {
       ),
     );
     expect(byGroup(week.rows).gold).toEqual({ "web_users@ga4": "12" });
+    // The blog's users by tier are only in a combination with the plan: left out, and named.
+    expect(week.meta.warnings).toContainEqual({
+      code: "picked_dimension_missing_connection",
+      dimension: TIER_KEY,
+      connection: { id: ga4Two, name: "Blog" },
+      metric: "web_users@ga4",
+    });
     // A person can have two tiers in a week: each value is right, with no total of them.
     expect(week.meta.warnings).toContainEqual({
       code: "overlapping_values",

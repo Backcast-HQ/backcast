@@ -26,6 +26,7 @@ import {
   customReads,
   isIdDimension,
   isPickedDimensionKey,
+  providerKeyPart,
   keptFrom,
   lookupTablesEnabled,
   MAX_QUERY_DAYS,
@@ -194,6 +195,22 @@ export type QueryWarning =
    * person or session counted under several values. Each value is right; they have no total.
    */
   | { code: "overlapping_values"; metric: string; input: string; dimension: string }
+  /**
+   * A connection of a picked dimension's source that didn't pick it (ADR 0044): it has no rows by
+   * the dimension, so its part is in no group.
+   */
+  | {
+      code: "picked_dimension_missing_connection";
+      dimension: string;
+      connection: { id: string; name: string };
+    }
+  /** The same for one metric only: people, which a combination it picked can't answer by it. */
+  | {
+      code: "picked_dimension_missing_connection";
+      dimension: string;
+      connection: { id: string; name: string };
+      metric: string;
+    }
   /**
    * An approximate metric (Google's search impression share, ADR 0035) read a day Google reported
    * only a bound for: a share under 10%, or one lost over 90%. Its value is a bound, not a value.
@@ -423,6 +440,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   ].filter((d): d is string => d !== undefined && isPickedDimensionKey(d));
   if (pickedDimensions.length > 0) {
     const picks = await pickedDimensionReads(tx, ids, pickedDimensions);
+    // A connection of the dimension's source that didn't pick it has no rows by it: never left
+    // out in silence.
+    const [dimension] = pickedDimensions as [string];
+    const picking = new Set(picks.map((p) => p.connectionId));
+    for (const a of accounts) {
+      if (picking.has(a.id) || !dimension.startsWith(`${providerKeyPart(a.provider)}.`)) continue;
+      warnings.push({
+        code: "picked_dimension_missing_connection",
+        dimension,
+        connection: { id: a.id, name: a.name },
+      });
+    }
     const readsProvider = (b: Binding, provider: string) =>
       b.providers
         ? b.providers.includes(provider)
@@ -431,6 +460,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       const picked = isPickedMetricKey(input) ? pickedMetrics?.get(input) : undefined;
       if (isPickedMetricKey(input) && !picked) continue;
       bound.set(input, withPickedRecuts(input, bindings, picks, picked, readsProvider));
+      // People can't be read from a combination wider than the query: name each one left out.
+      if (!bindings.some((b) => b.period)) continue;
+      for (const p of picks.filter((x) => x.wider)) {
+        for (const metric of query.metrics) {
+          if (!inputsOf(metricOf(metric)).includes(input)) continue;
+          const name = accounts.find((a) => a.id === p.connectionId)?.name ?? "";
+          warnings.push({
+            code: "picked_dimension_missing_connection",
+            dimension,
+            connection: { id: p.connectionId, name },
+            metric,
+          });
+        }
+      }
     }
   }
   const split = await campaignSplit(tx, query, accounts);

@@ -844,6 +844,27 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "picked_dimension_missing_connection" },
+              "dimension": { "type": "string" },
+              "connection": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "name": { "type": "string" }
+                },
+                "required": ["id", "name"]
+              },
+              "metric": { "type": "string" }
+            },
+            "required": ["code", "dimension", "connection"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "custom_metric_mixed_sources" },
               "metric": { "type": "string" },
               "connections": {

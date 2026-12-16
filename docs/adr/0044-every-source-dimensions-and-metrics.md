@@ -801,7 +801,12 @@ Its second PR (picked dimensions, people counts and overlap in queries) settled 
     query uses, the fewest fields first, so a dimension's own pick is read before a combination
     holding it. A combination's rows are added across its other dimensions' values, except for
     people (below). A connection of the source that picked none of them has no rows by them, so
-    its part is in no group: a gap, since no warning names it yet. A pick's rows carry only its
+    its part is in no group, and the maintainer settled that it's never left out in silence: a
+    new warning, `picked_dimension_missing_connection` (`dimension`, `connection`), names it. A
+    warning of its own rather than `not_by_dimension`, which names a metric's input and at most a
+    platform, while this names a connection whatever the metric. With `metric` set, it names a
+    connection left out of one people count only, its pick of the dimension being a combination
+    (item 43). A pick's rows carry only its
     own dimensions, so a picked dimension can't be crossed with a built-in column dimension in
     one query. A paused or missing pick answers from the rows it kept (Decision 10).
 43. **People counts** (superseding item 37). A picked `distinct` metric reads its rows at each
