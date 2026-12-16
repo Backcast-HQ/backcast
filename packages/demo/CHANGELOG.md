@@ -1,5 +1,57 @@
 # @backcast/demo
 
+## 0.16.0
+
+### Minor Changes
+
+- 419f12b: The demo brand comes with custom metrics (ADR 0044): Brand search spend (a filter), Brand search share of spend and Meta cost per click (calculations over one source), and Paid cost per order (a calculated blend across Google Ads, Meta Ads and Shopify). They're made once, through the same checks as the Fields page's builder, and kept whatever `BACKCAST_CUSTOM_METRICS` says. The custom metric and blend helpers take a null maker for what Backcast makes.
+
+  Upgrade: none
+
+- b2e0378: Lookups in reports and MCP (ADR 0043, step 7), behind `BACKCAST_LOOKUP_TABLES`: a report's breakdown and filter pickers list the brand's lookups under their source ("Funnel step · Google Analytics 4, from Event"), every report view, CSV and share page names them, a lookup a report or saved version reads can only be archived, and MCP's `list_dimensions` lists lookups with `kind: "lookup"` and the source, dimension and entry count they name. The demo brand gains an invented lookup naming its GA4 funnel events.
+- a80c029: "From your sources" on the Fields page (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`: a card per source in reports listing its picked fields with their status, and "Add fields", which reads the source's catalog through its accounts' own sign-ins, searchable and grouped, with what can't be offered grayed and why. Picks pause, resume and, while nothing reads them, are removed. The demo picks GA4's form id and Google Ads' ad network type.
+- c1577a3: A source's picked fields in reports and targets (ADR 0044, Stack A step 7), behind `BACKCAST_SOURCE_FIELDS`. The report builder lists picked metrics under their source and picked dimensions among the breakdowns and filters, and reports name both by their platform's labels. A module whose values overlap by a picked dimension shows no total row, on the page or in its CSV file, and says why; one an account left out by not picking the dimension names that account. Targets can be set on picked metrics, paced when they add up over days. The demo picks an invented GA4 quote value.
+
+### Patch Changes
+
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [6048eaa]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [3755d5f]
+- Updated dependencies [e0dd873]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [4e54342]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [2dd9e6b]
+- Updated dependencies [bb49248]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [311269b]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [c1577a3]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+- Updated dependencies [e8a5fae]
+  - @backcast/core@0.16.0
+  - @backcast/db@0.16.0
+  - @backcast/semantic@0.16.0
+  - @backcast/connectors-sdk@0.16.0
+  - @backcast/warehouse@0.16.0
+  - @backcast/goals@0.16.0
+
 ## 0.15.0
 
 ### Patch Changes
