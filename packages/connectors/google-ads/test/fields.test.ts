@@ -3,6 +3,7 @@
 import {
   defineConnector,
   entryProblem,
+  familyMetricKeys,
   fieldKeyName,
   pickKey,
   runPickedSync,
@@ -67,6 +68,19 @@ describe("google ads fields", () => {
   it("declares families the SDK accepts", () => {
     expect(() => defineConnector(connector)).not.toThrow();
     expect(support.families.map((f) => f.id)).toEqual(["campaign", "ad_group"]);
+  });
+
+  it("names the catalog key each core measure lands as in the campaign stream", () => {
+    const core = {
+      impressions: "metrics.impressions",
+      clicks: "metrics.clicks",
+      spend: "metrics.cost_micros",
+      ad_conversions: "metrics.conversions",
+      ad_conversion_value: "metrics.conversions_value",
+      all_conversions: "metrics.all_conversions",
+      all_conversion_value: "metrics.all_conversions_value",
+    };
+    for (const family of support.families) expect(familyMetricKeys(family)).toEqual(core);
   });
 
   it("lists the catalog from GoogleAdsFieldService, with what can't be offered and why", async () => {

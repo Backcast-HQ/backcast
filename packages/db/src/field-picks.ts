@@ -17,6 +17,11 @@ export interface NewFieldPick {
   /** Checked against FieldPickFields from @backcast/core by the caller. */
   fields: FieldPickFields;
   overlaps?: readonly string[];
+  /**
+   * A dimension pick's family metrics (PickFamilyMetrics from @backcast/core, checked by the
+   * caller): from the connector SDK's `familyMetricKeys` of its family. None for a metric pick.
+   */
+  familyMetrics?: Readonly<Record<string, string>>;
   /** Null: every sync. */
   cadenceHours?: number | null;
   /** The member picking it. */
@@ -109,6 +114,7 @@ export async function saveFieldPick(
     fields: pick.fields,
     key: pick.fields.length === 1 ? (pick.fields[0]?.key ?? null) : null,
     overlapMetrics: [...(pick.overlaps ?? [])],
+    familyMetrics: { ...pick.familyMetrics },
     cadenceHours: pick.cadenceHours ?? null,
   };
   await tx
@@ -131,6 +137,7 @@ export async function saveFieldPick(
         fields: sql`excluded.fields`,
         key: sql`excluded.key`,
         overlapMetrics: sql`excluded.overlap_metrics`,
+        familyMetrics: sql`excluded.family_metrics`,
         cadenceHours: sql`excluded.cadence_hours`,
         status: sql`case when ${connectionFieldPicks.status} = 'paused' then 'backfilling' else ${connectionFieldPicks.status} end`,
         updatedAt: new Date(),

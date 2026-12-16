@@ -28,17 +28,23 @@ type Ctx = ConnectorContext<
   Credentials
 >;
 
-const metric = (id: string, type: FieldType): FamilyMetric => ({ id, type, aggregation: "sum" });
+/** A core measure, with the catalog key the campaign stream lands it as. */
+const metric = (id: string, type: FieldType, key: string): FamilyMetric => ({
+  id,
+  type,
+  aggregation: "sum",
+  key,
+});
 
 /** The core measures every picked dimension of a resource lands with. */
 const CORE: FamilyMetric[] = [
-  metric("metrics.impressions", "count"),
-  metric("metrics.clicks", "count"),
-  metric("metrics.cost_micros", "amount"),
-  metric("metrics.conversions", "number"),
-  metric("metrics.conversions_value", "amount"),
-  metric("metrics.all_conversions", "number"),
-  metric("metrics.all_conversions_value", "amount"),
+  metric("metrics.impressions", "count", "impressions"),
+  metric("metrics.clicks", "count", "clicks"),
+  metric("metrics.cost_micros", "amount", "spend"),
+  metric("metrics.conversions", "number", "ad_conversions"),
+  metric("metrics.conversions_value", "amount", "ad_conversion_value"),
+  metric("metrics.all_conversions", "number", "all_conversions"),
+  metric("metrics.all_conversions_value", "amount", "all_conversion_value"),
 ];
 
 /**

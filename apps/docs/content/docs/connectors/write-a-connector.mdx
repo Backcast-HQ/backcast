@@ -252,7 +252,8 @@ fields: {
       label: "Events",
       cutOf: "events_daily", // the standard stream this family re-cuts
       baseDimensions: ["eventName"], // what the standard stream splits by
-      standardMetrics: [{ id: "eventCount", type: "count", aggregation: "sum" }],
+      // `key`: the catalog key your standard stream lands it as
+      standardMetrics: [{ id: "eventCount", type: "count", aggregation: "sum", key: "event_count" }],
       rankBy: "eventCount", // ranks a day's values for the 2,000-row cap
     },
   ],
@@ -264,7 +265,11 @@ fields: {
 
 - **Families.** A family is a platform report or resource whose fields pair with each other (a
   GA4 report scope, a Google Ads resource). It names the standard stream it re-cuts, so a picked
-  row is never summed with its base. Every family's base stream reports in one time zone.
+  row is never summed with its base. Every family's base stream reports in one time zone. Give
+  each standard metric the catalog `key` your standard stream lands it as (`event_count` for
+  GA4's `eventCount`): it's saved with every dimension pick of the family, so a query can group
+  that metric (`event_count@ga4`) by the picked dimension. A metric without a key lands for the
+  pick's own use only.
 - **`catalog`** returns every field the account offers, each with the platform's own `id`, its
   `kind`, `label`, `group` and `family`, and where it came from (`origin`): the platform's
   metadata API where it has one, a list in the connector from the platform's docs where it
