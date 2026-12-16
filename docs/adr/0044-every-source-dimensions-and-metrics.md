@@ -840,6 +840,37 @@ these:
     `family_metrics` from the connector's families, so a key a later release adds (item 38)
     reaches picks saved before it, and the picks saved before migration 0090 get theirs (item 39).
 
+Step 6's second part, the Fields page, ships as two PRs: the pick actions and picked dimensions in
+the brand's own fields first, then the page. The first settled these:
+
+48. **Reaching the platform.** A catalog read and a `check` run on the server through the
+    connection's first working login, with its stored config (through the connector's schema),
+    its zone and the workspace's pseudonymizer, as a sync reaches it (`withConnection` in
+    `apps/web/lib/connect.ts`). A refused login is marked for sign-in; a failure comes back in
+    words, its details logged. Credentials never reach the browser.
+49. **Picking on several accounts.** Each connection's own catalog plans its pick and its own
+    platform checks it, and the pick is saved with its keys, family metrics and overlaps. A
+    connection the platform refuses, or whose field is a different type or adds up differently
+    from the source's other picks of it, is refused with the reason, naming it; the others are
+    saved. A pick saved again keeps the cadence its budget set.
+50. **What reads a pick.** A pick can't be removed while a report (draft or version), a target, a
+    custom metric or a blend names one of its fields' keys (`readersOfMetric`), or, for a
+    dimension, a field's rules or a lookup reads it: the refusal names them and says to pause it.
+    A field another pick on the same connection still lands (a combination holding the form) isn't
+    the removed pick's to answer for. An operate-as session with `write` may read a catalog,
+    check, pick and pause, never remove; reading a catalog is `write`, not `read`, since it spends
+    the platform's allowance.
+51. **Picked dimensions in the brand's own fields** (superseding item 45's first half). A source's
+    own dimension (`isSourceDimension` in core) is a built-in column one or a picked one: a
+    custom dimension's rule and a custom metric's filter read it as they read `web.page`, and a
+    lookup can name its values on its own source only (a lookup on `ga4.` keys is GA4's). A query
+    reads the picked dimensions its fields, lookups and `where` conditions need from the picks'
+    rows, as it reads one in `group_by`, and an `overlapping_values` warning names the picked
+    dimension when the grouping goes through a field. With the flag on, `brandDimensions` offers
+    each dimension the brand's connections in reports picked, by the label its platform last gave,
+    after the built-in ones; its values are ranked by the standard metric its pick lands with
+    (sessions, event count, spend, impressions, clicks or orders, the first it has).
+
 Stack B step 1 (custom metrics in the database) settled these:
 
 B1. **Migration 0086** holds `custom_metrics` and `custom_metric_changes`, as Decision 9 lists

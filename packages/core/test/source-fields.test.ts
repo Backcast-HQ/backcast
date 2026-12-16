@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  dimensionReads,
   FieldPickFields,
+  FieldRule,
+  isSourceDimension,
+  LookupInput,
   PickedDimensionKey,
   pickedDimensionKey,
   PickedMetricKey,
@@ -69,5 +73,36 @@ describe("FieldPickFields", () => {
   it("keys a metric as a metric and a dimension as a dimension", () => {
     expect(FieldPickFields.safeParse([{ ...metric, key: "ga4.event_value" }]).success).toBe(false);
     expect(FieldPickFields.safeParse([{ ...dim("a"), key: "field.a@ga4" }]).success).toBe(false);
+  });
+});
+
+describe("picked dimensions in a team's own fields (ADR 0044, item 45)", () => {
+  const form = "ga4.custom_event.form_id";
+
+  it("lets a rule read one, as it reads a built-in column dimension", () => {
+    expect(isSourceDimension(form)).toBe(true);
+    expect(isSourceDimension("web.page")).toBe(true);
+    expect(isSourceDimension("form_kind")).toBe(false);
+    const rule = FieldRule.parse({
+      when: [{ field: form, op: "is", value: "contact" }],
+      then: { value: "Sales" },
+    });
+    const field = { rules: [rule], fallback: null };
+    expect(dimensionReads(new Map([["form_kind", field]]), "form_kind")).toEqual([form]);
+  });
+
+  it("lets a lookup name its values on its own source only", () => {
+    const lookup = { key: "form_name", label: "Form name", fallback: { kind: "raw" } };
+    expect(LookupInput.safeParse({ ...lookup, source: "ga4", dimension: form }).success).toBe(true);
+    expect(
+      LookupInput.safeParse({ ...lookup, source: "google-ads", dimension: form }).success,
+    ).toBe(false);
+    expect(
+      LookupInput.safeParse({
+        ...lookup,
+        source: "google-ads",
+        dimension: "google_ads.segments.ad_network_type",
+      }).success,
+    ).toBe(true);
   });
 });

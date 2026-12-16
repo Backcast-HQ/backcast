@@ -7,7 +7,7 @@ import {
   FieldDefinition,
   FieldKey,
   fieldReads,
-  isColumnDimension,
+  isSourceDimension,
   isGroup,
   MAX_PART,
   patternProblem,
@@ -329,7 +329,7 @@ export function preview(
 export function readsBeyondCampaigns(def: FieldRules): boolean {
   const outputs = [...def.rules.map((r) => r.then), def.fallback];
   return (
-    fieldReads(def).some(isColumnDimension) ||
+    fieldReads(def).some(isSourceDimension) ||
     outputs.some((o) => o !== null && "field" in o && !("part" in o))
   );
 }
