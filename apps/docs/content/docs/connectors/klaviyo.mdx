@@ -7,7 +7,7 @@ The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo
 (revision 2025-10-15). It only reads. It connects one of two ways:
 
 - **One Klaviyo app for every account (recommended for agencies).** You make one OAuth app in your
-  own Klaviyo account and add it under **Apps** once. Each brand's Klaviyo account installs it when
+  own Klaviyo account and add it under **Integrations** once. Each brand's Klaviyo account installs it when
   someone with access to that account signs in, so one app connects every brand.
 - **A private API key per account.** Someone with access makes a read-only key in the brand's
   Klaviyo account and pastes it. Nothing to set up in Backcast.
@@ -58,7 +58,7 @@ The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo
 
 Klaviyo connects two ways, the recommended one first:
 
-1. **One Klaviyo app for every account** (recommended): Create an OAuth app in your agency's Klaviyo account and add it under Apps once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.
+1. **One Klaviyo app for every account** (recommended): Create an OAuth app in your agency's Klaviyo account and add it under Integrations once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.
 2. **A private API key per account**: Make a read-only private API key in each brand's Klaviyo account and paste it. A key reaches one account.
 
 ## Before you start
@@ -67,7 +67,7 @@ You need:
 
 - **An Owner, Admin or Manager role** in the brand's Klaviyo account: only they can install an app
   or make private API keys.
-- **For the app, an owner or admin of the Backcast workspace** to add it under **Apps** once.
+- **For the app, an owner or admin of the Backcast workspace** to add it under **Integrations** once.
 - **A metric that counts orders.** Backcast uses the account's **Placed Order** metric, which
   Klaviyo's Shopify integration makes. An account without one connects, but can't sync until you
   choose its conversion metric.
@@ -78,7 +78,7 @@ An app is made once, in your agency's own Klaviyo account, and every brand's acc
 From Klaviyo's [Set up OAuth](https://developers.klaviyo.com/en/docs/set_up_oauth), at the time of
 writing:
 
-1. In Backcast, open **Settings** in the workspace's menu, then **Apps**, and copy the redirect URL
+1. In Backcast, open **Settings** in the workspace's menu, then **Integrations**, and copy the redirect URL
    on the **Klaviyo** row. It ends in `/api/connect/callback/klaviyo`.
 2. In Klaviyo, open [Manage apps](https://www.klaviyo.com/manage-apps) and create an app. Name it
    so brands recognize it when they install it, such as your agency's name.

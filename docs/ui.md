@@ -882,9 +882,9 @@ the button. Pages are 25 rows, linked by
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 
-## Apps
+## Integrations
 
-`/w/<slug>/settings/apps`, the **Apps** tab of Settings, is a table of platforms
+`/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms
 (`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
 app (Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo), covering every connector that signs in
 through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
@@ -924,7 +924,7 @@ server actions check the role on every call and validate with `lib/platform-app-
   connection syncing and showing everywhere." before, "Its 1 connection keeps syncing…" after. A
   hidden connector is in `hidden_connectors` (migration 0081; no row means shown), its row's line
   names it "(hidden)" (`appsRowDetail`), and the **Add a connection** picker leaves it out and says
-  "N platforms are hidden in this workspace. Show them again under Apps." `?provider=` still opens
+  "N platforms are hidden in this workspace. Show them again under Integrations." `?provider=` still opens
   it, so a store can be reconnected. Screens: `docs/screenshots/apps-connector-hidden-*` and
   `connect-platforms-hidden-*`. Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
@@ -1125,7 +1125,7 @@ playwright show-trace <file>`.
 ## Settings
 
 **Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
-Members, Apps, API keys, MCP, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+Members, Integrations, API keys, MCP, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
 `components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
 report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
 its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page

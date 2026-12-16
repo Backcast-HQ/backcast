@@ -450,7 +450,7 @@ A connector reaches people once it's registered in the apps:
    `apps/web/lib/connectors.ts`: the fields to paste (matching `credentialsSchema`), the help shown
    beside them, `configFor` to turn a picked account into the connection's config, and what to say
    when no account is listed.
-3. **Ways in.** Every connector needs an entry in `apps/web/lib/app-models.ts`, which the **Apps**
+3. **Ways in.** Every connector needs an entry in `apps/web/lib/app-models.ts`, which the **Integrations**
    page reads, even one people only paste credentials into. That file's table is mirrored in
    [Add platform apps](../how-to/add-platform-apps.mdx): change both together.
 4. **Sign-in.** If people sign in through an app, add the connector's scopes to `OAUTH_PROVIDERS` in

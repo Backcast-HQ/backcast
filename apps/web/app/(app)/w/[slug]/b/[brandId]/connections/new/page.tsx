@@ -47,7 +47,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Add a connection: pick the platform, then sign in or paste its credentials. Owners and admins only; anyone
  * else gets a 404, as for a brand they can't see. The picker leaves out the connectors the
- * workspace hid on its Apps page; a link straight to one (`?provider=`, as reconnecting a store
+ * workspace hid on its Integrations page; a link straight to one (`?provider=`, as reconnecting a store
  * uses) still opens, so its existing connections can be signed in again.
  */
 export default async function NewConnectionPage({
@@ -79,7 +79,7 @@ export default async function NewConnectionPage({
   if (!found) notFound();
   const { brand, choices, saved, platforms, google, googleProducts } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
-  const apps = workspacePath(ctx.workspace.slug, `/settings/apps`);
+  const apps = workspacePath(ctx.workspace.slug, `/settings/integrations`);
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
   const offered = setup ? choices[setup.id] : undefined;
   // Signing in is the way offered first; pasting stays a click away.
@@ -149,7 +149,7 @@ export default async function NewConnectionPage({
               <p className="border-b border-sunken pb-4 text-sm text-text-2">
                 {signInMissing(setup.id, setup.name)}{" "}
                 <Link href={apps} className="text-action underline underline-offset-2">
-                  Apps
+                  Integrations
                 </Link>
                 .
               </p>
@@ -199,7 +199,7 @@ export default async function NewConnectionPage({
             ? "1 platform is hidden in this workspace. Show it again under"
             : `${PROVIDERS.length - platforms.length} platforms are hidden in this workspace. Show them again under`}{" "}
           <Link href={apps} className="text-action underline underline-offset-2">
-            Apps
+            Integrations
           </Link>
           .
         </p>
@@ -208,7 +208,7 @@ export default async function NewConnectionPage({
   );
 }
 
-/** What to add in Apps before people can sign in to this platform instead of pasting. */
+/** What to add in Integrations before people can sign in to this platform instead of pasting. */
 function signInMissing(provider: string, name: string): string {
   return OAUTH_PROVIDERS[provider]?.family === "google"
     ? "To sign in with Google instead of pasting, add a Google client in"

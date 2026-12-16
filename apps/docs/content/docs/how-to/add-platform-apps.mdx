@@ -30,28 +30,28 @@ permissions, and how long the platform takes to approve it. This page covers the
 ## Which way to connect each platform
 
 Most platforms can connect more than one way. Each connector's page lists its ways in under
-**Ways to connect**, the recommended one first, and each row on the Apps page links to those
+**Ways to connect**, the recommended one first, and each row on the Integrations page links to those
 sections. In short:
 
-| Connector           | Recommended                                                                | Also works                                                                                                                                              |
-| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The six Google ones | Sign in through one Google client added under Apps                         | A pasted client ID, secret and refresh token                                                                                                            |
-| Meta Ads            | Sign in through one Meta app added under Apps                              | A pasted system user token, or a long-lived user token                                                                                                  |
-| TikTok Ads          | Sign in through one TikTok app added under Apps                            | A pasted access token, with the app's ID and secret                                                                                                     |
-| LinkedIn Ads        | Sign in through one LinkedIn app added under Apps                          | A pasted client ID, secret and refresh token                                                                                                            |
-| Shopify             | One app with Public distribution, after Shopify's App Store review         | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
-| Klaviyo             | Sign in through one Klaviyo app added under Apps; each account installs it | A read-only private API key per account                                                                                                                 |
-| HubSpot             | A service key per portal                                                   | A private app's token                                                                                                                                   |
-| Choozle             | One API profile, added to every brand's account                            |                                                                                                                                                         |
-| CSV file            | The file's link                                                            |                                                                                                                                                         |
+| Connector           | Recommended                                                                        | Also works                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The six Google ones | Sign in through one Google client added under Integrations                         | A pasted client ID, secret and refresh token                                                                                                            |
+| Meta Ads            | Sign in through one Meta app added under Integrations                              | A pasted system user token, or a long-lived user token                                                                                                  |
+| TikTok Ads          | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
+| LinkedIn Ads        | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
+| Shopify             | One app with Public distribution, after Shopify's App Store review                 | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
+| Klaviyo             | Sign in through one Klaviyo app added under Integrations; each account installs it | A read-only private API key per account                                                                                                                 |
+| HubSpot             | A service key per portal                                                           | A private app's token                                                                                                                                   |
+| Choozle             | One API profile, added to every brand's account                                    |                                                                                                                                                         |
+| CSV file            | The file's link                                                                    |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
-one to choose for an agency. Each platform's row on the Apps page also says which connectors its
+one to choose for an agency. Each platform's row on the Integrations page also says which connectors its
 apps serve.
 
-## Open the Apps page
+## Open the Integrations page
 
-Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It's
+Open your workspace, then **Settings** in the workspace's menu and its **Integrations** tab (`/w/<workspace>/settings/integrations`; links to the old `/settings/apps` address still open it). It's
 a table with a row for each platform, by name: **Choozle**, **CSV file**, **Google**, **HubSpot**,
 **Klaviyo**, **LinkedIn**, **Meta**, **Shopify** and **TikTok**. Each row says which connectors it
 covers and where it stands:
@@ -64,7 +64,7 @@ covers and where it stands:
 
 Select a row to open it: it shows the platform's apps, where to find an app's ID and secret, and
 the button to add one. Open as many rows as you like. A link to the page ending in the platform,
-such as `/settings/apps#meta`, opens that row.
+such as `/settings/integrations#meta`, opens that row.
 
 - **Owners and admins** add, edit and remove apps. Members see the list, and the page says
   "Only owners and admins can add or change apps."
@@ -110,7 +110,7 @@ A workspace that never uses a connector can hide it, so it stops showing wheneve
 connection. An agency with no HubSpot brands, say, hides HubSpot. Every connector shows until
 someone hides it.
 
-1. Open the platform's row on the Apps page.
+1. Open the platform's row on the Integrations page.
 2. Under **Show when adding a connection**, turn the connector's switch **Off**. Turn it **On** to
    show it again.
 
@@ -178,7 +178,7 @@ them of every app created on or after 1 December 2026, and of public apps create
 
 A store signed in before Backcast asked for expiring tokens still holds one that never expires.
 Shopify stops accepting those from public apps on 1 April 2027. The next sync swaps it for an
-expiring pair by itself, as long as the app it was signed in with is still on the Apps page and the
+expiring pair by itself, as long as the app it was signed in with is still on the Integrations page and the
 connection isn't paused. When it can't, because the app was removed, the connection is paused or
 Shopify refused the swap, Connections and Health ask an owner or admin to reconnect the store.
 Reconnecting signs in again with any Shopify app in the workspace and keeps the same connection and

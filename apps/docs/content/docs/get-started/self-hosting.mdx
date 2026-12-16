@@ -298,7 +298,7 @@ Without any platform app, people connect accounts by pasting credentials (see
 [Manage connections](../how-to/connections.mdx)). To let them sign in with the platform instead:
 
 - **Every platform's apps** (Google clients, and Meta, TikTok, LinkedIn, Shopify and Klaviyo apps)
-  are added by each workspace's owners and admins under **Settings**, then **Apps**, any number of
+  are added by each workspace's owners and admins under **Settings**, then **Integrations**, any number of
   each, so one app can serve every brand or each brand its own. Nothing to set on the server. See
   [Add platform apps](../how-to/add-platform-apps.mdx).
 - **The server's Google client** (`BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET`)
@@ -336,7 +336,7 @@ from `docker/.env` if they're there (see the [0.5.0 upgrade notes](./upgrade-not
 
 ### Shopify's privacy webhooks
 
-Every Shopify app must answer them. Each Shopify app under **Settings**, then **Apps**, shows its own address,
+Every Shopify app must answer them. Each Shopify app under **Settings**, then **Integrations**, shows its own address,
 `https://<your domain>/api/shopify/webhooks/<workspace>/<app>`, to set in the app's configuration
 for all three compliance webhooks (customer data request, customer data erasure and shop data
 erasure). Add each Shopify app in one workspace only: Shopify calls one address per app, so a

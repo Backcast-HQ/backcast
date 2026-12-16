@@ -73,7 +73,7 @@ export const addApp = workspaceAction(
         ...typed(),
       };
     }
-    revalidatePath(`/w/${slug}/settings/apps`);
+    revalidatePath(`/w/${slug}/settings/integrations`);
     return { added: label };
   },
 );
@@ -112,7 +112,7 @@ export const editApp = workspaceAction(
     );
     if (outcome === "forbidden") return { error: "Only owners and admins can change apps." };
     if (!outcome) notFound();
-    revalidatePath(`/w/${slug}/settings/apps`);
+    revalidatePath(`/w/${slug}/settings/integrations`);
     return { saved: label };
   },
 );
@@ -129,7 +129,7 @@ export const removeApp = workspaceAction(
       canManageApps(role) ? removePlatformApp(tx, appId) : ("forbidden" as const),
     );
     if (outcome === "forbidden") throw new Error("Only owners and admins can remove apps");
-    revalidatePath(`/w/${slug}/settings/apps`);
+    revalidatePath(`/w/${slug}/settings/integrations`);
   },
 );
 
@@ -152,6 +152,6 @@ export const setConnectorVisibility = workspaceAction(
     });
     if (outcome === "forbidden")
       throw new Error("Only owners and admins can show or hide connectors");
-    revalidatePath(`/w/${slug}/settings/apps`);
+    revalidatePath(`/w/${slug}/settings/integrations`);
   },
 );

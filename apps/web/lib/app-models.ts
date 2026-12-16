@@ -6,7 +6,7 @@
 import type { PlatformAppKind } from "@backcast/db";
 
 /**
- * - `agency-app`: one developer app the workspace adds under Apps, signed in through for every
+ * - `agency-app`: one developer app the workspace adds under Integrations, signed in through for every
  *   brand (each sign-in reaches whatever the signed-in user, or the installing account, can).
  * - `brand-app`: an app made for one brand's own account, signed in through or pasted.
  * - `token`: a token or refresh token pasted on the connection form.
@@ -17,7 +17,7 @@ export type AppModelKind = "agency-app" | "brand-app" | "token" | "key" | "link"
 
 export interface AppModel {
   kind: AppModelKind;
-  /** The workspace app it signs in through, added under Apps; absent where nothing is added. */
+  /** The workspace app it signs in through, added under Integrations; absent where nothing is added. */
   app?: PlatformAppKind;
   /** What it is, in a few words. */
   title: string;
@@ -37,7 +37,7 @@ const googleClient = (reach: string): AppModel => ({
   kind: "agency-app",
   app: "google",
   title: "One Google client for every brand",
-  guidance: `Add a Google client under Apps once, then sign in as a Google user who ${reach}. One client serves every Google connector.`,
+  guidance: `Add a Google client under Integrations once, then sign in as a Google user who ${reach}. One client serves every Google connector.`,
 });
 
 const googleToken: AppModel = {
@@ -92,7 +92,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "meta",
         title: "One Meta app for every brand",
         guidance:
-          "Add your Meta app under Apps once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.",
+          "Add your Meta app under Integrations once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.",
       },
       {
         kind: "token",
@@ -111,7 +111,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "tiktok",
         title: "One TikTok app for every brand",
         guidance:
-          "Add your TikTok for Business developer app under Apps once, then sign in as a user your Business Center assigns the advertisers to.",
+          "Add your TikTok for Business developer app under Integrations once, then sign in as a user your Business Center assigns the advertisers to.",
       },
       {
         kind: "token",
@@ -130,7 +130,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "linkedin",
         title: "One LinkedIn app for every brand",
         guidance:
-          "Add your LinkedIn developer app, with the Advertising API product, under Apps once, then sign in as a member with a role on each brand's ad accounts.",
+          "Add your LinkedIn developer app, with the Advertising API product, under Integrations once, then sign in as a member with a role on each brand's ad accounts.",
       },
       {
         kind: "token",
@@ -149,21 +149,21 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "shopify",
         title: "One public Shopify app for every store",
         guidance:
-          "Make an app with Public distribution in your Dev Dashboard and add it under Apps once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.",
+          "Make an app with Public distribution in your Dev Dashboard and add it under Integrations once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.",
       },
       {
         kind: "brand-app",
         app: "shopify",
         title: "A custom distribution app per store",
         guidance:
-          "For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Apps, and sign in through it.",
+          "For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Integrations, and sign in through it.",
       },
       {
         kind: "brand-app",
         app: "shopify",
         title: "An app in the store's own organization",
         guidance:
-          "For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Apps and sign in.",
+          "For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Integrations and sign in.",
       },
       {
         kind: "token",
@@ -182,7 +182,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "klaviyo",
         title: "One Klaviyo app for every account",
         guidance:
-          "Create an OAuth app in your agency's Klaviyo account and add it under Apps once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.",
+          "Create an OAuth app in your agency's Klaviyo account and add it under Integrations once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.",
       },
       {
         kind: "key",

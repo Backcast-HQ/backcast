@@ -1,4 +1,4 @@
-import { setConnectorVisibility } from "../app/(app)/w/[slug]/settings/apps/actions.ts";
+import { setConnectorVisibility } from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import { visibilityNote } from "../lib/app-rows.ts";
 
 export interface ConnectorVisibilityItem {

@@ -5,7 +5,7 @@ description: The Google Cloud project and OAuth client that Google Ads, Google A
 
 Every Google connector signs in through a **Google client**: an OAuth client ID in a Google Cloud
 project you own. One client serves all six Google connectors and every brand, as long as its
-project has each API turned on. Set it up once, then add it to Backcast under **Apps**.
+project has each API turned on. Set it up once, then add it to Backcast under **Integrations**.
 
 Google Cloud console changes often. These steps match it at the time of writing; Google's own
 guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257).
@@ -16,7 +16,7 @@ guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257
   admin, or anyone your organization lets create projects.
 - **A domain you own** with a homepage and a privacy policy, if people outside your own Google
   Workspace organization will sign in (see [Publish and verify](#4-publish-and-verify)).
-- **Owner or admin in the Backcast workspace**, to add the client under **Apps**.
+- **Owner or admin in the Backcast workspace**, to add the client under **Integrations**.
 
 ## 1. Create a project and turn on the APIs
 
@@ -74,7 +74,7 @@ and select **Get started** if the project has none yet.
 1. In the Google Auth Platform, open **Clients** and select **Create client**.
 2. **Application type**: **Web application**.
 3. **Name**: anything, such as "Backcast".
-4. **Authorized redirect URIs**: add the URL the **Google** row on Backcast's **Apps** page shows
+4. **Authorized redirect URIs**: add the URL the **Google** row on Backcast's **Integrations** page shows
    under **Redirect URL to allow**, exactly:
 
    ```
@@ -110,7 +110,7 @@ used. Google says this takes up to about 10 business days
 
 ## 5. Add the client in Backcast
 
-1. Open **Settings** in the workspace's menu, then **Apps**.
+1. Open **Settings** in the workspace's menu, then **Integrations**.
 2. Under **Google**, select **Add a Google client**.
 3. **Name**: something your team will recognize, such as "Agency Google client".
 4. **Client ID** and **Client secret**: from step 3.
@@ -124,7 +124,7 @@ A self-hosted server can also set one client for every workspace, with `BACKCAST
 and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every Google
 connector offers it as **This server's Google client**, after the workspace's own, and the
-**Google** row on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
+**Google** row on **Integrations** says so. Its Cloud project needs the same APIs, scopes and redirect
 URI.
 
 ## Logins, and pasting instead

@@ -72,7 +72,7 @@ Monday and again on Friday is one person. Backcast reads it as Meta reports it, 
 
 Meta Ads connects two ways, the recommended one first:
 
-1. **One Meta app for every brand** (recommended): Add your Meta app under Apps once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.
+1. **One Meta app for every brand** (recommended): Add your Meta app under Integrations once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.
 2. **A pasted system user token**: Paste a system user token with ads_read from your business portfolio, set never to expire. It isn't tied to a person. A long-lived user token works too.
 
 ## Before you start
@@ -81,7 +81,7 @@ You need:
 
 - **A Meta account with access to the ad accounts.** Whoever signs in must be able to see each ad
   account's performance, through the business portfolio that owns it or directly.
-- **For signing in: a Meta app**, added to the workspace under **Apps**. One app can serve every
+- **For signing in: a Meta app**, added to the workspace under **Integrations**. One app can serve every
   brand. Making one needs a [Meta developer account](https://developers.facebook.com/docs/development/register).
 - **Or, for pasting: a system user token**, made by an admin of the business portfolio that owns
   the ad accounts. That also needs a Meta app, but nobody signs in through it.
@@ -113,7 +113,7 @@ is [Create an app](https://developers.facebook.com/docs/development/create-an-ap
    - Review the requirements, and select **Go to dashboard**.
 2. **Allow Backcast's redirect URL.** Facebook Login for Business comes with the use case. In its
    settings, add this to **Valid OAuth Redirect URIs**, exactly as the **Meta** row on Backcast's
-   Apps page shows it:
+   Integrations page shows it:
 
    ```
    https://<your-host>/api/connect/callback/meta
@@ -170,7 +170,7 @@ system user and one admin system user per portfolio.
 
 Skip this if you'll only paste a system user token.
 
-1. Open **Settings** in the workspace's menu, then **Apps**. Owners and admins can add apps.
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
 2. Under **Meta**, select **Add a Meta app**.
 3. **Name**: something your team will recognize, such as "Agency Meta app".
 4. **App ID** and **App secret**: from the app's **App settings → Basic**.
