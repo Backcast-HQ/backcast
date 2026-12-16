@@ -930,6 +930,20 @@ server actions check the role on every call and validate with `lib/platform-app-
   it, so a store can be reconnected. Screens: `docs/screenshots/apps-connector-hidden-*` and
   `connect-platforms-hidden-*`. Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
+- **Logins** (ADR 0010, amended at build 4). Every panel but CSV's has a **Logins** section
+  (`LoginsPanel`): the workspace's logins for its connectors from `listLogins`, each with its
+  label, "Needs reconnecting" in warning when it isn't `ok`, "Serves N connections", and for
+  owners and admins a **Map accounts** link to `/settings/integrations/logins/<id>`. Rows with no
+  app and a pasted key (`pasteLoginProviders`: Choozle, HubSpot) add **Add a <name> login**, which
+  opens `/settings/integrations/logins/new?provider=` with the same `CredentialsForm` as a brand's,
+  posting to `addWorkspaceLoginAction` when it has no brand. The login's page, **Map <name>
+  accounts**, lists `loginDiscovery`'s accounts (`components/account-mapper.tsx`): each a label
+  with its ID and where it's connected (`connectedIn`), and a native select of brands
+  (`brandChoices`) starting on "Don't map"; a brand that connects it with this login already is a
+  disabled option, and one that connects it with another login says "adds this login".
+  `mapAccountsAction` (`parseMapping`, at most 50) runs `connectAccounts` per brand and reports
+  each account in a `status` list. Screens: `docs/screenshots/integrations-add-login-*`,
+  `integrations-map-accounts-*`, `integrations-mapped-*` and `integrations-logins-*`.
 
 ## Assistant
 

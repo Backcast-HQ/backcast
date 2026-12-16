@@ -171,3 +171,12 @@ which EJ asked for.
 3. **Every product's accounts picked at once.** After a "Connect Google" sign-in, one page lists
    each product's accounts from its own login, and one submission connects each ticked account
    with that product's login, as its own picker would: one product failing stops none.
+4. **Logins added and mapped from Integrations** (EJ, 2026-12-16). A login can be added once for
+   the whole workspace on Settings, **Integrations**, with no brand: pasted for the connectors with
+   no app (Choozle, HubSpot), proven and sealed exactly as on a brand's Add a connection. Each
+   row lists the workspace's logins for its connectors, and **Map accounts** lists the accounts a
+   login reaches (`listAccounts`) with a brand to choose for each, on "Don't map" until the person
+   chooses. Choosing a brand runs the same `connectAccounts` a brand's picker does: a new
+   connection, or this login linked to the brand's existing connection to that account. Only owners
+   and admins, and only the workspace's own brands. Signing in through an app from Integrations,
+   and removing a login there, follow in their own changes.

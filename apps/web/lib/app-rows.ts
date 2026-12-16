@@ -59,6 +59,17 @@ export function linkOnly(row: AppsRow): boolean {
 }
 
 /**
+ * The connectors whose logins are pasted once on Integrations and mapped to brands from there:
+ * those with no app, reached by a key or token (Choozle, HubSpot). A platform with an app is
+ * signed in to; a file's link is added per brand.
+ */
+export function pasteLoginProviders(): string[] {
+  return appsRows()
+    .filter((r) => !r.app && !linkOnly(r))
+    .flatMap((r) => r.connectors.map((c) => c.provider));
+}
+
+/**
  * Where a platform stands, by what it takes. A platform with an app: how many apps it has, or that
  * this server's own Google client stands in for none. One with a pasted key or token and no app
  * (Choozle, HubSpot): the workspace's logins for it, and how many need reconnecting. One that reads

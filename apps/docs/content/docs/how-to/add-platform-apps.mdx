@@ -108,6 +108,23 @@ The app then shows in its row, with its public ID, and the row's status counts i
 workspace's key and never shown again. A **Shopify** app also shows its **Privacy webhooks URL**,
 to set in the app on Shopify's side: see [Shopify](#shopify).
 
+## Logins, and mapping their accounts to brands
+
+Each row lists the workspace's **Logins** for its connectors: every sign-in or pasted key saved
+when someone connected an account, with how many connections each serves and **Needs
+reconnecting** when the platform has refused it since. A login belongs to the whole workspace.
+
+- **Map accounts** beside a login lists every account it reaches, each on **Don't map**. Choose
+  the brand each belongs to and select **Map accounts**: each becomes that brand's connection, or
+  the login is added to the brand's existing connection to it. Nothing is connected until you do,
+  and you can come back after adding a brand. Only owners and admins see it.
+- **Choozle** and **HubSpot**, which have no app, have **Add a Choozle login** and **Add a HubSpot
+  login**: paste the key once here, then map its accounts. An agency's Choozle API profile reaches
+  every account it was added to, so one login connects them all. See
+  [Choozle](../connectors/choozle.mdx#connect-once-for-every-brand).
+
+CSV files have no login to list: each file is added in a brand's **Connections** by its link.
+
 ## Show or hide connectors
 
 A workspace that never uses a connector can hide it, so it stops showing whenever someone adds a

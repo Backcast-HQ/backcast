@@ -15,6 +15,7 @@ import {
   loginBrandConnections,
   markLoginReauth,
   loginCredentials,
+  providerConnections,
   logins,
   postgresError,
   workspaces,
@@ -230,6 +231,39 @@ describe.runIf(adminUrl)("logins and connection links", () => {
     } finally {
       await inA((tx) => tx.delete(logins).where(eq(logins.id, ids.metaLoginA)));
     }
+  });
+
+  it("lists a provider's connections across brands, saying which a login serves", async () => {
+    const pick = (
+      rows: { id: string; brandId: string; servedByLogin: boolean; logins: number }[],
+    ) =>
+      rows
+        .map((r) => ({ id: r.id, brandId: r.brandId, served: r.servedByLogin, logins: r.logins }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+    const byId = <T extends { id: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    expect(pick(await inA((tx) => providerConnections(tx, "google-ads", ids.loginA)))).toEqual(
+      byId([
+        { id: ids.googleA, brandId: ids.brandA, served: true, logins: 2 },
+        { id: ids.googleA2, brandId: ids.brandA2, served: true, logins: 1 },
+      ]),
+    );
+    expect(pick(await inA((tx) => providerConnections(tx, "google-ads", ids.loginA2)))).toEqual(
+      byId([
+        { id: ids.googleA, brandId: ids.brandA, served: true, logins: 2 },
+        { id: ids.googleA2, brandId: ids.brandA2, served: false, logins: 1 },
+      ]),
+    );
+    const [meta] = await inA((tx) => providerConnections(tx, "meta-ads", ids.loginA));
+    expect(meta).toMatchObject({ id: ids.metaA, brandName: "brand", servedByLogin: false });
+    // B sees only its own connections, and A's login serves none of them.
+    expect(
+      pick(
+        await conn.tenant.withWorkspace(B, (tx) =>
+          providerConnections(tx, "google-ads", ids.loginA),
+        ),
+      ),
+    ).toEqual([{ id: ids.googleB, brandId: ids.brandB, served: false, logins: 1 }]);
   });
 
   it("lists the brand's connections a login serves, in its own workspace only", async () => {

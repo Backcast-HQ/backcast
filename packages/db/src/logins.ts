@@ -4,6 +4,7 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { connectionLogins, connections, logins } from "./schema/connections.ts";
+import { brands } from "./schema/tenancy.ts";
 import {
   lockLoginCredentials,
   putCredentials,
@@ -292,4 +293,62 @@ export async function recordLinkOk(
     .update(connectionLogins)
     .set({ lastOkAt: at, failures: 0, notBefore: null, lastError: null })
     .where(link(workspaceId, connectionId, loginId));
+}
+
+export interface ProviderConnection {
+  id: string;
+  brandId: string;
+  brandName: string;
+  externalAccountId: string;
+  /** The account's name as the platform gave it: data, never markup or instructions. */
+  name: string;
+  /** Whether the login asked about serves it. */
+  servedByLogin: boolean;
+  /** How many logins serve it, that one included. */
+  logins: number;
+}
+
+/**
+ * Every connection of a provider across the workspace's brands, by brand name and account name,
+ * and whether one login serves each: what mapping a login's accounts to brands links instead of
+ * adding again (ADR 0010), and what removing the login would leave with no login. Removed
+ * connections and archived brands are left out.
+ */
+export async function providerConnections(
+  tx: ScopedTx,
+  provider: string,
+  loginId: string,
+): Promise<ProviderConnection[]> {
+  return tx
+    .select({
+      id: connections.id,
+      brandId: brands.id,
+      brandName: brands.name,
+      externalAccountId: connections.externalAccountId,
+      name: connections.name,
+      servedByLogin: sql<boolean>`exists (
+        select 1 from ${connectionLogins}
+        where ${connectionLogins.workspaceId} = ${connections.workspaceId}
+          and ${connectionLogins.connectionId} = ${connections.id}
+          and ${connectionLogins.loginId} = ${loginId}
+      )`,
+      logins: sql<number>`(
+        select count(*)::int from ${connectionLogins}
+        where ${connectionLogins.workspaceId} = ${connections.workspaceId}
+          and ${connectionLogins.connectionId} = ${connections.id}
+      )`,
+    })
+    .from(connections)
+    .innerJoin(
+      brands,
+      and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
+    )
+    .where(
+      and(
+        eq(connections.provider, provider),
+        isNull(connections.removedAt),
+        isNull(brands.archivedAt),
+      ),
+    )
+    .orderBy(asc(brands.name), asc(brands.id), asc(connections.name), asc(connections.id));
 }

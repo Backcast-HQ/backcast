@@ -93,7 +93,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await page.keyboard.press("Enter");
     await expect(hubspot).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toContainText(
-      "HubSpot has no app to add: it connects with a service key per portal, pasted in a brand's Connections.",
+      "HubSpot has no app to add: it connects with a service key per portal, pasted once below or in a brand's Connections.",
     );
     const meta = await openAppsRow(page, "Meta");
     await expect(meta.getByRole("button", { name: "Add a Meta app" })).toBeVisible();

@@ -652,6 +652,39 @@ export async function deleteFakeLinkedInConnections(accounts: readonly string[])
   );
 }
 
+/**
+ * The Choozle API profile and accounts one project's Integrations logins spec uses, on the fake
+ * API (e2e/fake-choozle.mjs): no other spec's.
+ */
+export function integrationsChoozleFixture(project: string) {
+  const p = project === "phone" ? "phone" : "desktop";
+  const i = p === "phone" ? 0 : 1;
+  return {
+    email: `e2e-integrations-${p}@example.com`,
+    label: `Choozle (e2e-integrations-${p}@example.com)`,
+    accounts: [
+      { id: `5901${i}1`, name: `E2E Integrations ${p} Roasters` },
+      { id: `5901${i}2`, name: `E2E Integrations ${p} Bakery` },
+    ],
+  } as const;
+}
+
+/** Deletes one project's Integrations Choozle login and the connections it made, in any brand. */
+export async function deleteIntegrationsChoozle(project: string): Promise<void> {
+  const { label, accounts } = integrationsChoozleFixture(project);
+  await inDemo(async (c) => {
+    await c.query(
+      `delete from connections
+       where workspace_id = $1 and provider = 'choozle' and external_account_id = any($2)`,
+      [DEMO_WORKSPACE_ID, accounts.map((a) => a.id)],
+    );
+    await c.query(
+      "delete from logins where workspace_id = $1 and provider = 'choozle' and label = $2",
+      [DEMO_WORKSPACE_ID, label],
+    );
+  });
+}
+
 /** Removes the Choozle connections a run made to the fake API's accounts. */
 export async function deleteFakeChoozleConnections(accounts: readonly string[]): Promise<void> {
   await inDemo((c) =>
