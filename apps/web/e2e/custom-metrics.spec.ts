@@ -44,7 +44,7 @@ const name = (dialog: ReturnType<Page["getByRole"]>, label: string, key: string)
 test("a filtered metric counts only the rows its conditions keep, and shows like any metric", async ({
   page,
 }, info) => {
-  const label = `E2E ${info.project.name} brand spend`;
+  const label = `E2E metrics ${info.project.name} brand spend`;
   const key = `${prefix(info.project.name)}brand_spend`;
   const dialog = await openBuilder(page);
   await name(dialog, label, key);
@@ -97,7 +97,7 @@ test("a filtered metric counts only the rows its conditions keep, and shows like
 test("a calculation over two sources is a blend, which the builder says before saving", async ({
   page,
 }, info) => {
-  const label = `E2E ${info.project.name} spend per order`;
+  const label = `E2E metrics ${info.project.name} spend per order`;
   const key = `${prefix(info.project.name)}spend_per_order`;
   const dialog = await openBuilder(page);
   await name(dialog, label, key);
