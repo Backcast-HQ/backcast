@@ -18,8 +18,20 @@ import {
   type ReadTab,
   type ResolvedControls,
 } from "@backcast/reporting";
-import { QueryError, runQuery } from "@backcast/semantic";
+import { getMetric, QueryError, runQuery } from "@backcast/semantic";
 import { loadRunningTargets, type RunningTargets } from "./report-data.ts";
+
+/**
+ * What a module saved with a metric that names no source says (ADR 0045): pick one. Nothing
+ * rewrites it for the team.
+ */
+export function pickAMetric(sources: Readonly<Record<string, readonly string[]>> | undefined) {
+  const names = Object.keys(sources ?? {}).map((k) => getMetric(k)?.label ?? k);
+  const list = new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
+  return names.length === 0
+    ? "Pick a metric: edit the report and pick each metric on its source."
+    : `Pick a metric: ${list} ${names.length === 1 ? "names" : "name"} no source. Edit the report and pick ${names.length === 1 ? "it" : "each"} on its source, or a custom metric.`;
+}
 
 /** One request's answer, or why there isn't one. */
 export type Answer = { ok: true; response: QueryResponse } | { ok: false; message: string };
@@ -81,7 +93,13 @@ export async function answerTab(
       found = run(request).then(
         (response): Answer => ({ ok: true, response }),
         (error: unknown): Answer => {
-          if (error instanceof QueryError) return { ok: false, message: error.message };
+          if (error instanceof QueryError) {
+            return {
+              ok: false,
+              message:
+                error.reason === "source_required" ? pickAMetric(error.sources) : error.message,
+            };
+          }
           throw error;
         },
       );

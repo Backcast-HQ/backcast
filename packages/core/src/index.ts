@@ -111,13 +111,10 @@ export {
   parseCustomMetricQueryKey,
 } from "./metric-key.ts";
 export {
-  OfferPrevious,
-  OfferReplaces,
-  SourceMigrationSummary,
   TARGET_CHANGE_ACTIONS,
   TargetChangeDetail,
   type TargetChangeAction,
-} from "./source-migration.ts";
+} from "./target-changes.ts";
 export {
   Blend,
   BLEND_CHANGE_ACTIONS,

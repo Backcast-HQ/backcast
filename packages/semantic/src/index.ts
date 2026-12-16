@@ -59,14 +59,6 @@ export {
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
 export { blendOverlap, checkBlend, queryBlendedMetrics, type BlendedResult } from "./blends.ts";
 export {
-  BLEND_TEMPLATES,
-  blendTemplate,
-  offerReadyMadeBlends,
-  readyMadeBlends,
-  type BlendTemplate,
-  type BrandSources,
-} from "./blend-templates.ts";
-export {
   bareKeyReads,
   bindingSources,
   brandBareKeyReads,

@@ -452,23 +452,12 @@ no brand, which `checkBlend` refuses when a part is one brand's sheet. **From a 
 when the workspace has templates, lists them (`BlendTemplates`) with **Add** for each, or says the
 brand has that key already; `copyBlendTemplate` makes the brand its own copy.
 
-**Ready-made blends** (ADR 0042, Decision 5) sit at the top of the section when the brand has open
-offers (`BlendOffers`, `components/fields/blend-offers.tsx`): a dashed card, each offer with its
-formula, an **Offered** badge, and a parts table with each part's own value over the 30 days
-(`runQuery` on the sourced parts; the blend itself has no value until it's accepted). Owners and
-admins **Accept** (`acceptOffer`, which runs `checkBlend` again through `acceptBlendOffer`) or
-**Decline** (`declineOffer`); both check the offer is one of the brand's open ones. An accepted
-blend's card says **From the … template** (`BlendView.templateLabel`). Offers are made by
-`offerSetupBlends` (`lib/blend-offers.ts`) when a connection is saved (`lib/connect.ts`) or put
-back in reports (`setSwitch`), never on a page view.
-
-Operate-as sessions started with `write` (ADR 0030) may add, edit and archive blends and accept or
-decline offers, as with fields; saving a blend as a workspace template and copying one in stay
+Operate-as sessions started with `write` (ADR 0030) may add, edit and archive blends, as with fields; saving a blend as a workspace template and copying one in stay
 refused, as copying fields across brands is.
 
-The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends and offers per
+The Playwright config turns the flag on; `e2e/blends.spec.ts` makes its blends per
 project, keyed `e2e_blends_<project>_…` and labeled "E2E blends <project> …" (other specs key and label theirs with prefixes of their own, such as `e2eoffers_` and "E2E offers", and each clears only its own prefix), and takes them and their templates out after:
-`docs/screenshots/blends-card-*`, `blends-editor-*`, `blends-templates-*` and `blends-offers-*`.
+`docs/screenshots/blends-card-*`, `blends-editor-*`, and `blends-templates-*`.
 
 **Custom metrics** (ADR 0044, Decision 9): the Fields page's **Custom metrics** section (`MetricsSection`,
 `components/fields/metrics-section.tsx`), before Blends. Each card (`MetricCard`) shows the value
@@ -514,10 +503,7 @@ With the flag on, the starters and the Dashboard read the brand's sources: `star
 (`lib/starter-sources.ts`) gives `StarterContext.sources`, and `sourceTab` (`@backcast/reporting`)
 rewrites each starter module from it, a module per source where a metric has several (ADR 0042,
 Amended at build 22 to 24). `loadDashboard` resets an unedited Dashboard to the starter for the
-brand's sources and blends when it's opened (`refreshDashboard`). The Overview puts the open offers
-above the Dashboard with the Fields page's `BlendOffers` card (`headingLevel` 2, a link to Fields).
-`e2e/overview.spec.ts` offers and accepts total ad spend on the demo brand, per project:
-`docs/screenshots/overview-offers-*`.
+brand's sources when it's opened (`refreshDashboard`). Backcast offers no blends (ADR 0045).
 
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
@@ -591,8 +577,7 @@ status: which sources it added, and that a blend or one source measures it. The 
 module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
 `e2e/target-sources.spec.ts` puts in an engagement and a blend per project (keyed
 `e2etarget_<project>_…`, a prefix no other spec clears) and takes them
-out after: `docs/screenshots/targets-sources-*`. Its bare target is on cost per lead, which no
-ready-made blend stands for, so another spec accepting an offer never moves it.
+out after: `docs/screenshots/targets-sources-*`.
 
 **Targets on efforts** (ADR 0042, items 60 to 64). In the form, **Counts** comes before
 **Metric**: picking **Only this engagement's efforts** swaps the list for `effortMetricChoices`
@@ -607,30 +592,15 @@ progress) and "Parts: …", one per platform; one on a store-wide metric says wh
 Google Ads and a Meta Ads campaign's, a different pair per project) into it, then puts them back:
 `docs/screenshots/targets-efforts-*` and `targets-efforts-form-*`.
 
-**The move to sources** (ADR 0042, step 9). A module the
-migration left with a metric's sources side by side (`offered_blends`) ends with an `info` `Alert`
-per offer, in the card (a scorecard with one is drawn as a card): "This was Google Ads and Meta Ads
-spend added together. Backcast doesn't add sources on its own. Accept the blend on the Fields page
-to keep the total." (`offeredBlendText`; a rate says it divided one source by another). Readers of
-a published version see it too. An offer the migration made ends with "Before metrics by source,
-Backcast showed spend as **$43,967** for Nov 1 – 30, 2026, made from these parts." on the Fields
-page and the Overview. History names Backcast's entries "Metrics by source: version 2 published",
-"… by Backcast", and a target's **History** lists its change log after its values, each with its
-day ("Backcast set it on the one source it read: Revenue · Shopify."). `e2e/source-migration.spec.ts`
-puts in a report, published by Backcast, and an offer per project (keyed `e2emig_<project>_…`):
-`docs/screenshots/source-migration-{report,offer}-*`.
-
-A report made from a template saved before metrics by source, a version restored, or a host
-template's new version taken is moved the same way at once (`moveReportToSources` in
-`lib/source-migration.ts`, from the report actions), its History entry Backcast's after the
-member's; Add tab and the proposal preview get templates as they'd read for the brand, with no
-offer made (`sourcedDefinitions`). `e2e/template-sources.spec.ts` saves a template per project
-that reads revenue and sessions bare and makes a report from it:
-`docs/screenshots/template-sources-*`.
-
-Accepting a ready-made offer (`acceptOffer`) points the brand's targets on the total it stands for
-at the new blend while that total adds several sources (`pointTargetsAtAcceptedBlend` in
-`lib/blend-targets.ts`): engagement targets reading the whole brand, on whole-store net sales.
+**What the move to sources left** (ADR 0042, step 9; gone in ADR 0045). Nothing rewrites saved
+reports, templates or targets to sources any more, and no blend is offered in their place. A
+module whose query is refused with `source_required` (a metric saved without its source) says to
+pick a metric (`pickAMetric` in `lib/report-run.ts`): `e2e/template-sources.spec.ts` makes a
+report from a template that reads revenue and sessions bare, per project:
+`docs/screenshots/template-sources-pick-*`. A module saved with `offered_blends` still
+opens, and nothing shows them. History still names Backcast's own entries "… by Backcast", and a
+target's **History** lists its change log after its values ("Backcast set it on the one source it
+read: Revenue · Shopify.").
 
 On the Fields page, a blend's card ends with **Delete blend** (confirmed inline, as a field's
 Remove is) while nothing reads it, and otherwise says what does: `BlendView.readers`, from

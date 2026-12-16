@@ -68,9 +68,8 @@ export interface BlendView {
   value: string | null;
   parts: PartView[];
   archived: boolean;
-  /** The ready-made blend it was accepted from, if any, and that template's name. */
+  /** The ready-made blend it was accepted from, if any. */
   templateKey: string | null;
-  templateLabel: string | null;
   madeBy: string | null;
   madeAt: string;
   madeAtText: string;
@@ -85,29 +84,6 @@ export interface BlendView {
    * anything does, it can be archived but not deleted (ADR 0042). Empty for a template.
    */
   readers: string[];
-}
-
-/**
- * A ready-made blend Backcast offers the brand (ADR 0042, Decision 5): a suggestion, off until a
- * person accepts it, shown with each part and the part's own value. The blend's value comes only
- * once it's accepted, from the semantic layer, as every blend's does.
- */
-export interface OfferView {
-  id: string;
-  key: string;
-  label: string;
-  direction: BlendDirection;
-  definition: BlendDefinition;
-  /** Each part with its value over the card's days. */
-  parts: PartView[];
-  /** ISO time, and as people read it. */
-  offeredAt: string;
-  offeredAtText: string;
-  /**
-   * From the move to sources (ADR 0042): the metric it stands in for and that metric's value when
-   * Backcast added its sources up, over the days it was read, so the team sees the parts match.
-   */
-  previous?: { label: string; value: string | null; unit: ValueUnit; days: string };
 }
 
 /** A part's label: its option's, or the key itself for one the brand no longer offers. */

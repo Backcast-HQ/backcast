@@ -32,7 +32,7 @@ import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
 export const DASHBOARD_NAME = "Dashboard";
 
 /**
- * The Dashboard's starter for a brand: its type, the fields it has, and its sources and blends
+ * The Dashboard's starter for a brand: its type, the fields it has, and its sources
  * (ADR 0042).
  */
 export function dashboardStarter(
@@ -111,8 +111,8 @@ export async function loadDashboard(
     );
   let shown = await findDashboard(tx, brand.id);
   if (shown && opts.make) {
-    // A Dashboard nobody edited follows the brand's sources and blends (ADR 0042): a source added,
-    // or a ready-made blend accepted, since it was made shows here as the starter would have it.
+    // A Dashboard nobody edited follows the brand's sources (ADR 0042): a source added
+    // since it was made shows here as the starter would have it.
     const refreshed = await refreshDashboard(tx, {
       brandId: brand.id,
       brandType: brand.businessType,
@@ -176,7 +176,7 @@ function canonical(value: unknown): string {
 
 /**
  * Whether `stored` is the Dashboard starter for `brandType` exactly, as this build would save it:
- * as written, or for the sources and blends it reads (ADR 0042), read back from it. A Dashboard
+ * as written, or for the sources it reads (ADR 0042), read back from it. A Dashboard
  * made from an older starter compares as edited, so a change of type asks about it: the safe side,
  * as nothing is reset without the person's say.
  */
@@ -189,7 +189,7 @@ function isStarter(stored: unknown, brandType: BrandType, dimensions: readonly s
 }
 
 /**
- * Puts `starter` (the Dashboard starter for the brand's sources and blends now) into a Dashboard
+ * Puts `starter` (the Dashboard starter for the brand's sources now) into a Dashboard
  * nobody edited, and publishes it, when it differs: its draft and its published version are the
  * starter for the sources they read. True when it changed. An edited Dashboard is the team's, and
  * stays as it is.
@@ -222,7 +222,7 @@ async function refreshDashboard(
 }
 
 /**
- * The brand's Dashboard and the starter for its sources and blends now, when nobody edited it
+ * The brand's Dashboard and the starter for its sources now, when nobody edited it
  * (its draft and published version are each a starter): what the move to sources (ADR 0042)
  * resets it to, as the Overview would on its next visit. Null when it has none or it was edited,
  * so it's migrated like any report.

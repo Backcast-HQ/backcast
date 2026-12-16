@@ -35,7 +35,6 @@ const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unna
  * workspace template or copying one into a brand, and detaching a report from its template.
  */
 const WRITES = [
-  "acceptOffer",
   "addBlend",
   "addEngagement",
   "addField",
@@ -51,7 +50,6 @@ const WRITES = [
   "checkPick",
   "copyLookup",
   "createReportAction",
-  "declineOffer",
   "duplicateReportAction",
   "editBlend",
   "editBlendSteps",

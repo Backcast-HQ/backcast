@@ -4,14 +4,11 @@
 import { randomUUID } from "node:crypto";
 import {
   batches,
-  connections,
   effortLinks,
   efforts,
   engagements,
-  recordTargetChange,
   targets,
   targetVersions,
-  type ChangedBy,
   type EffortChannel,
   type GoalStatus,
   type ScopedTx,
@@ -846,103 +843,6 @@ export async function setTargetVisibility(
     .from(targets)
     .where(and(eq(targets.brandId, brandId), eq(targets.id, targetId)));
   if (!exists) throw new GoalNotFoundError("no such target");
-}
-
-/**
- * Points targets at another metric key (ADR 0042): a blend a person accepted in place of the total
- * of several sources the targets added, or the one source a target read, named by the move to
- * sources. Each keeps its rule, period, visibility, values and history; its revenue scope goes,
- * since the new key names its sources. One whose engagement or effort already has a target on that
- * key, period and basis stays as it was. Each move is kept in the target's change log, as the
- * member's (`by`, a user id) or Backcast's (`null`). Returns the ids it moved.
- */
-export async function pointTargetsAt(
-  tx: ScopedTx,
-  brandId: string,
-  targetIds: readonly string[],
-  metricKey: string,
-  by: ChangedBy,
-): Promise<string[]> {
-  const moved: string[] = [];
-  for (const id of new Set(targetIds)) {
-    const [t] = await tx
-      .select({
-        metricKey: targets.metricKey,
-        engagementId: targets.engagementId,
-        effortId: targets.effortId,
-        period: targets.period,
-        revenueBasis: targets.revenueBasis,
-      })
-      .from(targets)
-      .where(and(eq(targets.brandId, brandId), eq(targets.id, id)))
-      .for("update");
-    if (!t) continue;
-    const [taken] = await tx
-      .select({ id: targets.id })
-      .from(targets)
-      .where(
-        and(
-          eq(targets.brandId, brandId),
-          t.engagementId !== null
-            ? eq(targets.engagementId, t.engagementId)
-            : t.effortId !== null
-              ? eq(targets.effortId, t.effortId)
-              : undefined,
-          eq(targets.metricKey, metricKey),
-          eq(targets.period, t.period),
-          isNull(targets.revenueScope),
-          t.revenueBasis === null
-            ? isNull(targets.revenueBasis)
-            : eq(targets.revenueBasis, t.revenueBasis),
-        ),
-      );
-    if (taken) continue;
-    await tx
-      .update(targets)
-      .set({ metricKey, revenueScope: null, updatedAt: new Date() })
-      .where(and(eq(targets.brandId, brandId), eq(targets.id, id)));
-    const detail = metricKey.startsWith("blend.")
-      ? { action: "blend" as const, from: t.metricKey, to: metricKey }
-      : { action: "source" as const, from: t.metricKey, to: metricKey };
-    await recordTargetChange(tx, { targetId: id, detail, by });
-    moved.push(id);
-  }
-  return moved;
-}
-
-/**
- * The providers an effort's links read, or every effort's of an engagement: the sources its
- * targets add up (ADR 0042, settled answer 4: an effort across platforms is the team's own blend).
- * Sorted, each once.
- */
-export async function linkProviders(
-  tx: ScopedTx,
-  brandId: string,
-  of: { effortId: string } | { engagementId: string },
-): Promise<string[]> {
-  const rows = await tx
-    .selectDistinct({ provider: connections.provider })
-    .from(effortLinks)
-    .innerJoin(
-      connections,
-      and(
-        eq(connections.workspaceId, effortLinks.workspaceId),
-        eq(connections.id, effortLinks.connectionId),
-      ),
-    )
-    .innerJoin(
-      efforts,
-      and(eq(efforts.workspaceId, effortLinks.workspaceId), eq(efforts.id, effortLinks.effortId)),
-    )
-    .where(
-      and(
-        eq(effortLinks.brandId, brandId),
-        "effortId" in of
-          ? eq(effortLinks.effortId, of.effortId)
-          : eq(efforts.engagementId, of.engagementId),
-      ),
-    );
-  return rows.map((r) => r.provider).sort();
 }
 
 export async function deleteTarget(tx: ScopedTx, brandId: string, targetId: string) {

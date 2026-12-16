@@ -39,7 +39,6 @@ import {
   type ScopedTx,
   type Vault,
 } from "@backcast/db";
-import { offerSetupBlends } from "./blend-offers.ts";
 
 export interface CredentialField {
   /** The key in the connector's credentials. */
@@ -725,7 +724,6 @@ async function checkAndSave(
       keepConfig: [...(setup.keepConfig ?? []), PICKS_CONFIG_KEY],
     });
     await linkLogin(tx, deps.workspaceId, connectionId, loginId);
-    await offerSetupBlends(tx, deps.workspaceId, brandId);
     return connectionId;
   });
   return { id, name };

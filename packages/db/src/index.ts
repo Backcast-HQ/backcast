@@ -369,28 +369,22 @@ export {
   type FieldInput,
 } from "./custom-dimensions.ts";
 export {
-  acceptBlendOffer,
   BlendError,
   createBlend,
-  declineBlendOffer,
   deleteBlend,
   reportsReadingBlend,
   targetsReadingBlend,
   getBlend,
   listBlendChanges,
-  listBlendOffers,
   listBlends,
-  offerBlend,
   setBlendArchived,
   updateBlend,
   type BlendChangeRecord,
   type BlendCheck,
   type BlendCheckAnswer,
   type BlendCheckContext,
-  type BlendOfferRecord,
   type BlendRecord,
   type NewBlend,
-  type NewBlendOffer,
 } from "./blends.ts";
 export {
   createCustomMetric,
@@ -430,10 +424,7 @@ export {
 } from "./lookups.ts";
 export {
   listTargetChanges,
-  recordSourceMigration,
   recordTargetChange,
-  sourceMigrationOf,
-  tryLockSourceMigration,
   type ChangedBy,
   type TargetChangeRecord,
 } from "./target-changes.ts";
@@ -457,8 +448,6 @@ export {
   ReportConflictError,
   ReportInvalidError,
   restoreReportVersion,
-  rewriteReport,
-  type ReportRewrite,
   saveReport,
   settleTemplateProposal,
   templateReportServices,
