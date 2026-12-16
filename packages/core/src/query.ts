@@ -188,6 +188,23 @@ export const QueryPickedField = z.object({
 });
 export type QueryPickedField = z.infer<typeof QueryPickedField>;
 
+/**
+ * A picked dimension a query used (ADR 0044), on one connection: the pick that connection read it
+ * from. A list of its own beside `picked_fields`, whose entries are metrics. Labels are data.
+ */
+export const QueryPickedDimension = z.object({
+  dimension: z.string(),
+  field: z.string(),
+  label: z.string(),
+  /** The platform ids of the other dimensions the pick lands it with; empty for its own pick. */
+  combined_with: z.array(z.string()),
+  status: z.enum(["backfilling", "live", "paused", "missing"]),
+  cadence_hours: z.number().int().nullable(),
+  missing_since: z.string().nullable(),
+  connection: z.object({ id: Id, name: z.string() }),
+});
+export type QueryPickedDimension = z.infer<typeof QueryPickedDimension>;
+
 export const QueryWarning = z.discriminatedUnion("code", [
   /** The metric reads an input that has no binding yet: its values are null. */
   z.object({
@@ -492,6 +509,11 @@ export const QueryResponse = z.object({
     picked_fields: z.array(QueryPickedField).optional().meta({
       description:
         "Present when `metrics` names picked fields (`field.<field>@<source>`): for each, in the request's order, every connection in reports that picked it, with the platform's own id and label for the field, its type and unit, how it adds up (`sum`, or `distinct` for people, counted per period), how often it refreshes when slower than every sync, and since when the platform no longer has it.",
+    }),
+    /** With picked dimensions (ADR 0044): each one used, on each connection that read it. */
+    picked_dimensions: z.array(QueryPickedDimension).optional().meta({
+      description:
+        "Present when `group_by` or `filter` uses a picked dimension (`<provider>.<field>`), directly or through a custom dimension or lookup that reads one: for each, in the order the query uses them, every connection in reports that read it, with the platform's own id and label for the field, the other dimensions its pick lands it with (`combined_with`, whose values the answer adds up), its status, how often it refreshes when slower than every sync, and since when the platform no longer has it.",
     }),
     /** With sourced keys (ADR 0042): each source read, and the connections that fed it. */
     sources: z.array(QuerySource).optional().meta({

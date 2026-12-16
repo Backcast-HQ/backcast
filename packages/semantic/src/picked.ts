@@ -140,6 +140,76 @@ export async function pickedMetricInfo(
   );
 }
 
+/** One picked dimension a query used, on one connection, as `meta.picked_dimensions` says. */
+export interface PickedDimensionInfo {
+  /** The key the query used: `<provider>.<field>`. */
+  dimension: string;
+  /** The platform's own id and label, as it last gave them. */
+  field: string;
+  label: string;
+  /** The platform ids of the other dimensions its pick lands it with. */
+  combinedWith: string[];
+  status: string;
+  cadenceHours: number | null;
+  missingSince: Date | null;
+  connection: { id: string; name: string };
+}
+
+/**
+ * What each picked dimension a query used is, on each connection, from the pick that connection
+ * read it from: in the query's order of dimensions, then by connection name.
+ */
+export async function pickedDimensionInfo(
+  tx: ScopedTx,
+  uses: readonly { dimension: string; connectionId: string; pickKey: string }[],
+): Promise<PickedDimensionInfo[]> {
+  if (uses.length === 0) return [];
+  const rows = await tx
+    .select({
+      connectionId: connectionFieldPicks.connectionId,
+      pickKey: connectionFieldPicks.pickKey,
+      fields: connectionFieldPicks.fields,
+      status: connectionFieldPicks.status,
+      cadenceHours: connectionFieldPicks.cadenceHours,
+      missingSince: connectionFieldPicks.missingSince,
+      connectionName: connections.name,
+    })
+    .from(connectionFieldPicks)
+    .innerJoin(
+      connections,
+      and(
+        eq(connections.workspaceId, connectionFieldPicks.workspaceId),
+        eq(connections.id, connectionFieldPicks.connectionId),
+      ),
+    )
+    .where(
+      inArray(connectionFieldPicks.connectionId, [...new Set(uses.map((u) => u.connectionId))]),
+    )
+    .orderBy(asc(connections.name), asc(connections.id));
+  const used = new Set(uses.map((u) => JSON.stringify([u.dimension, u.connectionId, u.pickKey])));
+  const dimensions = [...new Set(uses.map((u) => u.dimension))];
+  return dimensions.flatMap((dimension) =>
+    rows.flatMap((r) => {
+      if (!used.has(JSON.stringify([dimension, r.connectionId, r.pickKey]))) return [];
+      const fields = r.fields as StoredField[];
+      const field = fields.find((f) => f.kind === "dimension" && f.key === dimension);
+      if (!field) return [];
+      return [
+        {
+          dimension,
+          field: field.id,
+          label: field.label,
+          combinedWith: fields.filter((f) => f !== field).map((f) => f.id),
+          status: r.status,
+          cadenceHours: r.cadenceHours,
+          missingSince: r.missingSince,
+          connection: { id: r.connectionId, name: r.connectionName },
+        },
+      ];
+    }),
+  );
+}
+
 /** A picked metric a brand's pickers, targets, MCP and the assistant offer (ADR 0044). */
 export interface BrandPickedMetric {
   /** The key it's asked for: `field.<name>@<source>`. */

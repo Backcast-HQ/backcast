@@ -640,6 +640,56 @@
                   ]
                 }
               },
+              "picked_dimensions": {
+                "description": "Present when `group_by` or `filter` uses a picked dimension (`<provider>.<field>`), directly or through a custom dimension or lookup that reads one: for each, in the order the query uses them, every connection in reports that read it, with the platform's own id and label for the field, the other dimensions its pick lands it with (`combined_with`, whose values the answer adds up), its status, how often it refreshes when slower than every sync, and since when the platform no longer has it.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dimension": { "type": "string" },
+                    "field": { "type": "string" },
+                    "label": { "type": "string" },
+                    "combined_with": { "type": "array", "items": { "type": "string" } },
+                    "status": {
+                      "type": "string",
+                      "enum": ["backfilling", "live", "paused", "missing"]
+                    },
+                    "cadence_hours": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "missing_since": { "type": ["string", "null"] },
+                    "connection": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["id", "name"]
+                    }
+                  },
+                  "required": [
+                    "dimension",
+                    "field",
+                    "label",
+                    "combined_with",
+                    "status",
+                    "cadence_hours",
+                    "missing_since",
+                    "connection"
+                  ]
+                }
+              },
               "sources": {
                 "description": "Present when `metrics` are sourced keys (`<metric>@<source>`): each source the answer read, in the request's order, with its name and the brand's connections in reports of it. A source the brand has no connection of lists none.",
                 "type": "array",

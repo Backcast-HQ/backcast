@@ -35,7 +35,7 @@ import {
   querySourcedMetrics,
   type SourceRead,
 } from "./sources.ts";
-import { pickedMetricInfo } from "./picked.ts";
+import { pickedDimensionInfo, pickedMetricInfo } from "./picked.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -284,6 +284,20 @@ export async function runQuery(
         missing_since: p.missingSince.toISOString(),
       });
     }
+  }
+  if (main.pickedDimensions) {
+    // Each picked dimension the answer used, from the pick each connection read it from.
+    const info = await pickedDimensionInfo(tx, main.pickedDimensions);
+    response.meta.picked_dimensions = info.map((p) => ({
+      dimension: p.dimension,
+      field: p.field,
+      label: p.label,
+      combined_with: p.combinedWith,
+      status: p.status as "backfilling" | "live" | "paused" | "missing",
+      cadence_hours: p.cadenceHours,
+      missing_since: p.missingSince?.toISOString() ?? null,
+      connection: p.connection,
+    }));
   }
   if (request.targets) {
     response.targets = await queryTargets(tx, {
