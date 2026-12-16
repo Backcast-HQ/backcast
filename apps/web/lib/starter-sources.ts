@@ -1,11 +1,11 @@
-// What the starters read for a brand (ADR 0042): with sourced metrics on, each catalog metric a
-// starter names becomes its one source, a key per source where the brand has several, or the
+// What the starters read for a brand (ADR 0042): each catalog metric a starter names becomes its one source, a key per source where the brand has several, or the
 // team's blend where it accepted the ready-made one that stands for it. Never a total Backcast made.
-import { BLEND_KEY_PREFIX, isBlendKey, sourcedMetricsEnabled } from "@backcast/core";
+import { BLEND_KEY_PREFIX, isBlendKey } from "@backcast/core";
 import { listBlends, listBrandConnections, listBrandFields, type ScopedTx } from "@backcast/db";
 import type { BrandType, StarterContext, StarterSources } from "@backcast/reporting";
 import { BLEND_TEMPLATES, bareKeyReads, metricSources, parseSourcedKey } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
+import { overviewTiles } from "./overview.ts";
 
 /**
  * Starter metrics for a brand with these providers in reports and these blends (their keys,
@@ -58,6 +58,23 @@ export function sourcesNamed(definition: unknown): StarterSources {
   return starterSources(providers, blends);
 }
 
+/**
+ * The keys the Overview's and the monthly report's tiles read for a brand (ADR 0042): each tile's
+ * metric as the starters read it, a key per source, or the team's blend that stands for it, never
+ * a total Backcast made.
+ */
+export async function brandTiles(
+  tx: ScopedTx,
+  brand: { id: string; businessType: BrandType },
+): Promise<string[]> {
+  const sources = await brandStarterSources(tx, brand.id);
+  return [...new Set(overviewTiles(brand.businessType).flatMap((m) => sources.keys(m)))];
+}
+
+/** The tile a saved choice of the Overview's bare tile names now: its first key. */
+export const tileFor = (tiles: readonly string[], metric: string | null | undefined) =>
+  metric ? tiles.find((t) => t === metric || t.startsWith(`${metric}@`)) : undefined;
+
 /** The brand's sources in reports and its blends, as the starters read them now. */
 export async function brandStarterSources(tx: ScopedTx, brandId: string): Promise<StarterSources> {
   const connections = await listBrandConnections(tx, brandId);
@@ -67,8 +84,8 @@ export async function brandStarterSources(tx: ScopedTx, brandId: string): Promis
 }
 
 /**
- * What the starters are written for, for this brand: its type, its fields, and with sourced
- * metrics on, its sources and blends.
+ * What the starters are written for, for this brand: its type, its fields, its sources and its
+ * blends.
  */
 export async function starterContext(
   tx: ScopedTx,
@@ -78,6 +95,6 @@ export async function starterContext(
   return {
     brandType: brand.businessType,
     dimensions: fields.map((f) => f.key),
-    ...(sourcedMetricsEnabled() ? { sources: await brandStarterSources(tx, brand.id) } : {}),
+    sources: await brandStarterSources(tx, brand.id),
   };
 }

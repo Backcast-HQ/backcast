@@ -4,7 +4,7 @@
  * read through the same sourced query as its parts, so each part is converted to the brand's
  * currency per row and day first. Its value always comes with its parts.
  *
- * Behind the `sourced_metrics` flag (BACKCAST_SOURCED_METRICS), with sourced keys.
+ * Blends read sourced keys.
  */
 import {
   BLEND_KEY_PREFIX,

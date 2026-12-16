@@ -3,8 +3,8 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A report reading a team's custom metric (ADR 0044), behind BACKCAST_CUSTOM_METRICS and
-// BACKCAST_SOURCED_METRICS, which the Playwright config turns on. Each Playwright project puts in
+// A report reading a team's custom metric (ADR 0044), on by default (BACKCAST_CUSTOM_METRICS). Each
+// Playwright project puts in
 // its own custom metric (keyed e2emreport_<project>_…, a prefix no other spec clears) and its own
 // report, and takes both out after, so phone and desktop never read each other's.
 const REPORTS = {

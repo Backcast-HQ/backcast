@@ -107,7 +107,7 @@
                 }
               ]
             },
-            "description": "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
+            "description": "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
             "uniqueItems": true
           },
           "from": {
@@ -1612,7 +1612,8 @@
                   "invalid_request",
                   "payload_too_large",
                   "unsupported_media_type",
-                  "internal"
+                  "internal",
+                  "source_required"
                 ]
               },
               "message": { "type": "string" },
@@ -1623,6 +1624,11 @@
                   "properties": { "path": { "type": "string" }, "message": { "type": "string" } },
                   "required": ["path", "message"]
                 }
+              },
+              "sources": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
               }
             },
             "required": ["code", "message"]

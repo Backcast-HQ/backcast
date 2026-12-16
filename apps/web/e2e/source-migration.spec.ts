@@ -3,8 +3,7 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// The move to sources (ADR 0042, Migration), behind BACKCAST_SOURCED_METRICS, which the Playwright
-// config turns on. Each project gives the demo brand what the job leaves behind for a report that
+// The move to sources (ADR 0042, Migration). Each project gives the demo brand what the job leaves behind for a report that
 // read spend from Google Ads and Meta Ads added together: the report, published by Backcast, with
 // both sources side by side and its notice, and the blend offered with the old total beside it.
 // Keyed e2emig_<project>_…, this spec's own prefix, so specs in parallel never clear each other's.

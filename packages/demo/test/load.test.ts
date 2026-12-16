@@ -263,7 +263,7 @@ describe.runIf(adminUrl)("loadDemo", () => {
             to: TO,
             granularity: "total",
           },
-          { sourcedMetrics: true, customMetrics, now: new Date("2026-03-15T12:00:00Z") },
+          { customMetrics, now: new Date("2026-03-15T12:00:00Z") },
         ),
       );
     const answer = await ask(true);

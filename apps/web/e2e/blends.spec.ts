@@ -3,12 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
 
-// Blends on the Fields page (ADR 0042, Decision 4), behind BACKCAST_SOURCED_METRICS, which the
-// Playwright config turns on. Each Playwright project puts in and takes out its own blend, keyed
-// e2e_blends_<project>_… and labeled "E2E blends <project> …", so phone and desktop never change
-// each other's. Other specs that put in blends key and label theirs with a prefix of their own
-// (e2eoffers_, e2ereport_, e2etarget_), since specs run in parallel workers, each clears only the
-// blends it made, and two blends with one label would make a page's name ambiguous.
+// Blends on the Fields page (ADR 0042, Decision 4). Each Playwright project puts in and takes out
+// its own blend, keyed e2e_blends_<project>_… and labeled "E2E blends <project> …", so phone and
+// desktop never change each other's. Other specs that put in blends key and label theirs with a
+// prefix of their own (e2eoffers_, e2ereport_, e2etarget_), since specs run in parallel workers,
+// each clears only the blends it made, and two blends with one label would make a page's name
+// ambiguous.
 const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 const prefix = (project: string) => `e2e_blends_${project}_`;
 

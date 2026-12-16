@@ -31,7 +31,7 @@ const ga4Three = randomUUID();
 const ads = randomUUID();
 const otherGa4 = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
-const on = { now, sourcedMetrics: true, sourceFields: true };
+const on = { now, sourceFields: true };
 
 const FORM = "customEvent:form_id";
 const FORM_KEY = "ga4.custom_event.form_id";

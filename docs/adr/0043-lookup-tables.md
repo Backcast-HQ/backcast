@@ -387,7 +387,8 @@ answers are written into the Decision above:
 Step 1 (fields read any dimension) settled these:
 
 1. **The flag** is the environment variable `BACKCAST_LOOKUP_TABLES` (`lookupTablesEnabled` in
-   `packages/core/src/flags.ts`), set to `on`, as ADR 0042's `BACKCAST_SOURCED_METRICS` is. With
+   `packages/core/src/flags.ts`), set to `on`, as ADR 0042's `BACKCAST_SOURCED_METRICS` was (its
+   switch removed that flag). With
    it off, the Fields page's save refuses a field that reads a dimension or answers a field as it
    is. A stored field answers queries whatever the flag, since only an install with it on can
    store one.

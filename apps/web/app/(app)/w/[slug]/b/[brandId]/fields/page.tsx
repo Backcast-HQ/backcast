@@ -29,7 +29,6 @@ import {
   customMetricsEnabled,
   dimensionReads,
   lookupTablesEnabled,
-  sourcedMetricsEnabled,
   sourceFieldsEnabled,
 } from "@backcast/core";
 import { SourceFieldsSection } from "../../../../../../../components/fields/source-fields-section.tsx";
@@ -61,10 +60,8 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  // Blends (ADR 0042) only with metrics by source on.
-  const withBlends = sourcedMetricsEnabled();
-  // Custom metrics (ADR 0044) read sourced keys, so only with both flags on.
-  const withMetrics = withBlends && customMetricsEnabled();
+  // Custom metrics (ADR 0044) only with their flag on.
+  const withMetrics = customMetricsEnabled();
   // Rules over a source's own dimensions (ADR 0043) only with lookup tables on.
   const withDimensions = lookupTablesEnabled();
   // Every source's own fields (ADR 0044) only with source fields on.
@@ -90,9 +87,13 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       timeStyle: "short",
       timeZone: brand.reportingTimeZone,
     });
-    const blends = withBlends
-      ? await loadBlends(tx, brandId, { from, to }, { now: appNow(), formatTime: time.format })
-      : null;
+    // Blends (ADR 0042): a team's own totals across sources.
+    const blends = await loadBlends(
+      tx,
+      brandId,
+      { from, to },
+      { now: appNow(), formatTime: time.format },
+    );
     // Lookups (ADR 0043) only with lookup tables on.
     const lookups = withDimensions
       ? await loadLookups(tx, brandId, { formatTime: time.format })
@@ -286,21 +287,19 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
           target={target}
         />
       ) : null}
-      {blends ? (
-        <BlendsSection
-          builder={
-            metrics
-              ? { options: metrics.options, fields: conditionFields, sources: metrics.sources }
-              : undefined
-          }
-          data={blends}
-          currency={totals.currency}
-          locale={locale}
-          window={context.window}
-          editable={editable}
-          target={target}
-        />
-      ) : null}
+      <BlendsSection
+        builder={
+          metrics
+            ? { options: metrics.options, fields: conditionFields, sources: metrics.sources }
+            : undefined
+        }
+        data={blends}
+        currency={totals.currency}
+        locale={locale}
+        window={context.window}
+        editable={editable}
+        target={target}
+      />
       {sourceFields ? (
         <SourceFieldsSection
           cards={sourceFields}

@@ -209,10 +209,7 @@ that touched more than 1,000 entries, or the making of the lookup, can't be undo
 it back. **Delete lookup** removes it, its entries and its change log, and is offered only while no
 field reads it.
 
-## Blends (preview)
-
-Blends are part of metrics by source, which is still a preview: they show only on an install
-started with `BACKCAST_SOURCED_METRICS=on`.
+## Blends
 
 Backcast never adds two sources together on its own: Google Ads spend and Meta Ads spend are two
 numbers. A **blend** is the one way to make them one, a total your team builds and names, such as
@@ -275,7 +272,7 @@ other. Declining is recorded, so it isn't offered again unless the brand gains a
 read, such as another ad platform. A ready-made blend isn't offered over a blend of the brand's
 with the same key.
 
-Accepting one also points the brand's [targets](./targets.mdx#targets-by-source-preview) that were
+Accepting one also points the brand's [targets](./targets.mdx#targets-by-source) that were
 waiting for it at the new blend: those on the total it stands for (spend for **Total ad spend**,
 whole-store ROAS for **Whole-store ROAS (MER)**, cost per order for **Cost per order**), which
 weren't measured because they added several sources. They keep their values and history.
@@ -301,9 +298,7 @@ custom metric reads a blend, its card says which, and it can only be archived.
 
 ## Custom metrics (preview)
 
-Custom metrics are part of metrics by source, so they show only on an install started with
-`BACKCAST_SOURCED_METRICS=on` (an install can turn custom metrics off on their own with
-`BACKCAST_CUSTOM_METRICS=off`). With them on, the **Custom metrics** section of **Fields** lists the
+Custom metrics are on unless an install sets `BACKCAST_CUSTOM_METRICS=off`. With them on, the **Custom metrics** section of **Fields** lists the
 brand's own metrics, and the query API answers them (see
 [Custom metrics](./query-the-api.mdx#custom-metrics-preview)).
 

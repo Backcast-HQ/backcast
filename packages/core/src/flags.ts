@@ -6,17 +6,6 @@
 type Env = Record<string, string | undefined>;
 
 /**
- * Sourced metric keys (ADR 0042): `<metric>@<source>`, such as `spend@meta-ads`, each read from
- * one source only. Off by default until ADR 0042's stack is built; bare keys answer as before.
- */
-export const SOURCED_METRICS_SETTING = "BACKCAST_SOURCED_METRICS";
-
-/** Whether sourced metric keys are on for this install. */
-export function sourcedMetricsEnabled(env: Env = process.env): boolean {
-  return env[SOURCED_METRICS_SETTING] === "on";
-}
-
-/**
  * Lookup tables (ADR 0043): names for any dimension's values, and fields that read any dimension.
  * On by default since ADR 0043's stack was built (the maintainer approved it on 2026-12-15); an
  * install can still turn them off with `off`.
@@ -31,8 +20,8 @@ export function lookupTablesEnabled(env: Env = process.env): boolean {
 /**
  * Custom metrics (ADR 0044, Decision 9): a team's own metrics, built by filtering and calculating
  * any metric, asked for as `metric.<key>@<source>`. On by default since Stack B of ADR 0044 was
- * built; an install can still turn them off with `off`. They read sourced keys, so they show and
- * answer only with BACKCAST_SOURCED_METRICS on too.
+ * built; an install can still turn them off with `off`. Like every metric, each reads one source
+ * (ADR 0042).
  */
 export const CUSTOM_METRICS_SETTING = "BACKCAST_CUSTOM_METRICS";
 

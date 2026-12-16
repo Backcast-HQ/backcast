@@ -86,7 +86,7 @@ export const QueryRequest = z
       .refine((m) => new Set(m).size === m.length, "each metric once")
       .meta({
         description:
-          "Catalog metric keys, each once; unknown ones are refused. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters. It's a sum, with no currency, and null where no sheet has a value. With metrics by source on (ADR 0042), a key names its source after `@` (`spend@meta-ads`), and `blend.<key>` asks for one of the brand's blends. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
+          "Metric keys, each once; unknown ones are refused. Every key names its one source after `@` (`spend@meta-ads`, ADR 0042) or is `blend.<key>`, one of the brand's blends: a key without a source is refused with `source_required`. A key starting `custom.` reads a number column of the brand's connected sheets, named by its header: lowercased, each run of other characters than letters, marks and digits one `_` (`Offline leads` is `custom.offline_leads`), at most 64 characters, with its connection's id as its source. It's a sum, with no currency, and null where no sheet has a value. With custom metrics on (ADR 0044), `metric.<key>@<source>` asks for one of the brand's custom metrics.",
       }),
     /** Inclusive, in the brand's reporting days. */
     from: Day.meta({
@@ -532,14 +532,20 @@ export const API_ERROR_CODES = [
   "payload_too_large",
   "unsupported_media_type",
   "internal",
+  "source_required",
 ] as const;
 
-/** Every error the API returns. `issues` lists what failed validation, by field. */
+/**
+ * Every error the API returns. `issues` lists what failed validation, by field. `sources`, with
+ * `source_required` (ADR 0042), lists by each metric asked for without a source the sourced keys
+ * the brand has for it; an empty list is a metric only a blend can answer (cost per lead).
+ */
 export const ApiError = z.object({
   error: z.object({
     code: z.enum(API_ERROR_CODES),
     message: z.string(),
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    sources: z.record(z.string(), z.array(z.string())).optional(),
   }),
 });
 export type ApiError = z.infer<typeof ApiError>;

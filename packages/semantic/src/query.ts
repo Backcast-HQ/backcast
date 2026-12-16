@@ -315,7 +315,9 @@ export class QueryError extends Error {
   override name = "QueryError";
   constructor(
     message: string,
-    readonly reason: "invalid" | "not_found" = "invalid",
+    readonly reason: "invalid" | "not_found" | "source_required" = "invalid",
+    /** With `source_required` (ADR 0042): the sourced keys the brand has, by bare key asked for. */
+    readonly sources?: Record<string, string[]>,
   ) {
     super(message);
   }

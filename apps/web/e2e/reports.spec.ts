@@ -33,17 +33,19 @@ const definition = {
           id: "headline",
           type: "kpis",
           title: "Headline",
-          metrics: ["revenue", "orders", "spend", "roas"],
+          // Each metric on its one source (ADR 0042).
+          metrics: ["revenue@shopify", "orders@shopify", "spend@google-ads", "spend@meta-ads"],
           targets: true,
           spark: true,
         },
-        { id: "trend", type: "chart", chart: "line", metrics: ["revenue"], width: "half" },
+        { id: "trend", type: "chart", chart: "line", metrics: ["revenue@shopify"], width: "half" },
+        // A row per platform, each column one source's spend: never added together (ADR 0042).
         {
           id: "by-platform",
-          type: "chart",
-          chart: "bar",
-          metrics: ["spend"],
-          breakdown: "platform",
+          type: "table",
+          title: "Spend by platform",
+          rows: { breakdown: "platform" },
+          metrics: ["spend@google-ads", "spend@meta-ads"],
           width: "half",
         },
         {
@@ -63,7 +65,7 @@ const definition = {
           type: "table",
           title: "By platform",
           rows: { breakdown: "platform" },
-          metrics: ["spend", "clicks", "ctr"],
+          metrics: ["spend@google-ads", "spend@meta-ads", "clicks@google-ads", "clicks@meta-ads"],
           totals: true,
         },
         { id: "goals", type: "targets" },
@@ -90,10 +92,10 @@ test("Reports in the brand's menu lists its reports and opens one", async ({ pag
   await page.getByRole("link", { name: new RegExp(NAME) }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(NAME);
   await expect(page.getByRole("heading", { name: "Headline" })).toBeVisible();
-  await expect(page.getByText("Revenue", { exact: true }).first()).toBeVisible();
-  const bars = page.getByRole("list", { name: "Spend by platform" });
-  await expect(bars).toContainText("Google Ads");
-  await expect(bars).toContainText("Meta Ads");
+  await expect(page.getByText("Revenue · Shopify", { exact: true }).first()).toBeVisible();
+  const bars = page.getByRole("region", { name: "Spend by platform" });
+  await expect(bars.getByRole("rowheader", { name: "Google Ads" })).toBeVisible();
+  await expect(bars.getByRole("rowheader", { name: "Meta Ads" })).toBeVisible();
   // Text is text: markup in it is shown, never rendered.
   await expect(page.getByText("<b>Not bold</b>")).toBeVisible();
   // A locked control is a statement, not a picker.
@@ -108,24 +110,30 @@ test("a viewer narrows by platform, and the pick travels in the link", async ({ 
   await page.getByRole("checkbox", { name: "Meta Ads" }).check();
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(/c=/);
-  const bars = page.getByRole("list", { name: "Spend by platform" });
-  await expect(bars).toContainText("Meta Ads");
-  await expect(bars).not.toContainText("Google Ads");
+  const bars = page.getByRole("region", { name: "Spend by platform" });
+  await expect(bars.getByRole("rowheader", { name: "Meta Ads" })).toBeVisible();
+  await expect(bars.getByRole("rowheader", { name: "Google Ads" })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("list", { name: "Spend by platform" })).not.toContainText(
-    "Google Ads",
-  );
+  await expect(
+    page
+      .getByRole("region", { name: "Spend by platform" })
+      .getByRole("rowheader", { name: "Google Ads" }),
+  ).toHaveCount(0);
   // Back to the view before the pick: the controls show it again, not the pick.
   await page.goBack();
-  await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
+  await expect(
+    page
+      .getByRole("region", { name: "Spend by platform" })
+      .getByRole("rowheader", { name: "Google Ads" }),
+  ).toBeVisible();
   await expect(page.getByRole("group", { name: "Platform" })).toContainText("All");
 });
 
 test("a link can't change a locked control", async ({ page }) => {
   const c = encodeURIComponent(JSON.stringify({ campaign: ["nothing like this"] }));
   await page.goto(`${REPORT}?c=${c}`);
-  const bars = page.getByRole("list", { name: "Spend by platform" });
-  await expect(bars).toContainText("Google Ads");
+  const bars = page.getByRole("region", { name: "Spend by platform" });
+  await expect(bars.getByRole("rowheader", { name: "Google Ads" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Fixed for this report" })).toHaveText(
     "Campaign: All",
   );
@@ -152,8 +160,9 @@ test("a module's numbers download as CSV, for the view on screen", async ({ page
   const text = await res.text();
   expect(text.startsWith("\uFEFF")).toBe(true);
   const lines = text.slice(1).trim().split("\r\n");
-  expect(lines[0]).toBe(
-    "Platform,Spend,Clicks,Click-through rate,Spend (compared),Clicks (compared),Click-through rate (compared)",
+  // Each column names its source (ADR 0042).
+  expect(lines[0]).toMatch(
+    /^Platform,Spend \(Google Ads\),Spend \(Meta Ads\),Clicks \(Google Ads\),Clicks \(Meta Ads\),/,
   );
   expect(lines.some((l) => l.startsWith("Google Ads,"))).toBe(true);
   expect(lines.at(-1)).toMatch(/^Total,/);

@@ -1,7 +1,7 @@
 "use server";
 
-// Changes to a brand's custom metrics (ADR 0044, Decision 9), behind BACKCAST_CUSTOM_METRICS and
-// BACKCAST_SOURCED_METRICS. Owners and admins only, as with fields and blends, checked in the
+// Changes to a brand's custom metrics (ADR 0044, Decision 9), behind BACKCAST_CUSTOM_METRICS.
+// Owners and admins only, as with fields and blends, checked in the
 // transaction that makes the change. The builder saves a definition of one source as a custom
 // metric, checked by `checkCustomMetric`, and one of more than one source as a calculated blend,
 // checked by `checkBlendDefinition`: which one is the semantic layer's answer (`builtMetricKey`),
@@ -13,7 +13,6 @@ import {
   CustomMetricEdit,
   CustomMetricKey,
   customMetricsEnabled,
-  sourcedMetricsEnabled,
   type CustomMetricUnit,
   type MetricNode,
 } from "@backcast/core";
@@ -52,7 +51,7 @@ const GONE = "That metric is gone. Reload the page.";
 const BAD_DRAFT = "That metric can't be saved as it is. Reload the page and try again.";
 const OFF = "Custom metrics aren't turned on for this install.";
 
-const enabled = () => customMetricsEnabled() && sourcedMetricsEnabled();
+const enabled = () => customMetricsEnabled();
 
 /** What the builder sends: a new metric's key, and what an edit sets. */
 const Draft = CustomMetricEdit.extend({ key: CustomMetricKey }).strict();

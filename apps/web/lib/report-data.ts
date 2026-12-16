@@ -11,16 +11,18 @@ import {
   type TargetVersion,
 } from "@backcast/goals";
 import { runQuery } from "@backcast/semantic";
-import { overviewTiles, todayIn, type OverviewMetric } from "./overview.ts";
+import { todayIn } from "./overview.ts";
 import { monthLastYear, monthSpan, previousMonth, type ReportView } from "./report.ts";
 import type { MetricNames } from "./report-view.ts";
+import { brandTiles } from "./starter-sources.ts";
 import { loadTargetNames, loadTargetProgress, type ProgressView } from "./target-progress.ts";
 
 export interface ReportData {
   brand: BrandSummary;
   today: string;
   span: { from: string; to: string };
-  tiles: readonly OverviewMetric[];
+  /** The tiles' keys for the brand's sources (ADR 0042). */
+  tiles: readonly string[];
   month: QueryResponse;
   previous: QueryResponse;
   lastYear: QueryResponse;
@@ -30,7 +32,7 @@ export interface ReportData {
   /** Tiles whose metric has no source yet. */
   unbound: Set<string>;
   /** The first tile with a source, by day. */
-  charted: OverviewMetric | undefined;
+  charted: string | undefined;
   series: QueryResponse | null;
   /** The engagements that ran during the month, each with its targets and their progress. */
   engagements: {
@@ -67,7 +69,7 @@ export async function loadReport(
   if (!brand) return null;
   const today = todayIn(brand.reportingTimeZone, now);
   const span = monthSpan(view.month);
-  const tiles = overviewTiles(brand.businessType);
+  const tiles = await brandTiles(tx, brand);
   const reader = view.internal ? "internal" : "shared";
   const totals = (s: { from: string; to: string }) =>
     runQuery(

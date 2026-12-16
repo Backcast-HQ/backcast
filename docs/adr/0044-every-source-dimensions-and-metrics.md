@@ -740,7 +740,8 @@ these:
     additively. A picked metric is asked for with its source only (`field.<name>@<provider>`, a
     provider, never a connection id), through the sourced path of ADR 0042, so it needs
     `BACKCAST_SOURCED_METRICS` as well as `BACKCAST_SOURCE_FIELDS`; a bare `field.` key, or one
-    with the flag off, is a `400`.
+    with the flag off, is a `400`. _ADR 0042's switch (its items 66 and 67) removed
+    `BACKCAST_SOURCED_METRICS`: picked metrics need only `BACKCAST_SOURCE_FIELDS`._
 34. **Read from its own pick.** A picked metric reads `wh.picked_daily` rows under its own pick
     (`pick_key` is the metric's id) at period `day`, on the source's connections in reports that
     picked it. The rows a picked dimension landed it with are the same value split another way,
@@ -965,7 +966,8 @@ Its last PR turned the flag on, a draft for the maintainer:
 64. **On by default.** `BACKCAST_SOURCE_FIELDS` is on unless an install sets it to `off`, as
     lookup tables' flag is (ADR 0043), on the web app and the worker alike. Off, nothing picked is
     offered, read or synced, and picks and their rows are kept for when it's on again. Picked
-    metrics still need metrics by source (item 33), which stays behind its own flag. **Not yet
+    metrics still need metrics by source (item 33), which stays behind its own flag (until ADR
+    0042's switch removed it, its item 66). **Not yet
     done, and a release prerequisite the maintainer does:** re-recording the GA4 and Google Ads
     fixtures (`packages/connectors/{ga4,google-ads}/test/fixtures/fields.json`) from a real
     development property and account, stripped of tokens, ids and names, and checking the
@@ -1037,7 +1039,8 @@ Stack B step 2 (custom metrics in the semantic layer and the API) settled these:
 B7. **The flag** is `BACKCAST_CUSTOM_METRICS` (`customMetricsEnabled` in
 `packages/core/src/flags.ts`), set to `on`. Custom metrics read sourced keys, so they answer only
 with `BACKCAST_SOURCED_METRICS` on too, and a request names a source for every key, a blend, or a
-custom metric, or for none.
+custom metric, or for none. _ADR 0042's switch (its item 66) removed `BACKCAST_SOURCED_METRICS`
+and refuses a bare key: custom metrics need only their own flag._
 
 B8. **`meta.metrics`, not `meta.custom_metrics`.** `meta.custom_metrics` already describes the
 sheets and files feeding `custom.` keys (ADR 0015), so the custom metrics a response read are

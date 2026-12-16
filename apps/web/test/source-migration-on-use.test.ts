@@ -24,7 +24,7 @@ import {
   type ScopedTx,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { moveReportToSources, sourcedDefinitions } from "../lib/source-migration.ts";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -58,7 +58,6 @@ describe.runIf(adminUrl)("bare keys brought back after the move to sources", () 
   const ref = (ws: string, id: string) => ({ workspaceId: ws, id, reportingTimeZone: "UTC" });
 
   beforeAll(async () => {
-    vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
     db = await migratedDatabase("backcast_web_source_migration_on_use");
     c = connect(db.appUrl, { max: 2 });
     const admin = new pg.Client({ connectionString: db.url });
@@ -99,12 +98,7 @@ describe.runIf(adminUrl)("bare keys brought back after the move to sources", () 
     }
   }, 120_000);
 
-  afterEach(() => {
-    vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
-  });
-
   afterAll(async () => {
-    vi.unstubAllEnvs();
     await c?.close();
     await db?.drop();
   });
@@ -244,16 +238,6 @@ describe.runIf(adminUrl)("bare keys brought back after the move to sources", () 
       "revenue@shopify",
     ]);
     expect(await inWs(A, (tx) => listBlendOffers(tx, brand))).toEqual(before);
-  });
-
-  it("leaves everything as it was with sourced metrics off", async () => {
-    vi.stubEnv("BACKCAST_SOURCED_METRICS", "");
-    const made = await fromTemplate(A, brand, "Flag off");
-    expect(await inWs(A, (tx) => moveReportToSources(tx, ref(A, brand), made.id, NOW))).toBe(false);
-    const definitions = [report(BARE)];
-    expect(await inWs(A, (tx) => sourcedDefinitions(tx, ref(A, brand), definitions, NOW))).toEqual(
-      definitions,
-    );
   });
 
   it("never moves another workspace's report", async () => {

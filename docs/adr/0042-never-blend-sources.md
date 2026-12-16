@@ -701,6 +701,37 @@ Step 9 (the migration job and the switch) settled these:
     ("Before metrics by source, Backcast showed spend as $43,967 for Nov 1 – 30, 2026, made from
     these parts"). History calls Backcast's entries "Metrics by source: …" and "by Backcast", and a
     target's History lists its change log after its values.
+52. **The switch removes the flag.** `BACKCAST_SOURCED_METRICS` goes, with every branch that read it:
+    there's no setting that brings back totals Backcast made. The move to sources runs as each web
+    process starts (item 43), on every install that has `DATABASE_SYSTEM_URL`.
+53. **Where a bare key is refused.** `runQuery` refuses one, so `/v1/query`, MCP's `query_metrics`,
+    the assistant, reports, share links and targets all refuse it alike: a `400` with the code
+    `source_required` (new in `API_ERROR_CODES`) and `sources`, by each bare key asked for, the
+    sourced keys the brand has for it (none for a metric only a blend answers). An unknown bare key
+    is still `invalid_request`. The semantic layer still reads a bare key internally (`queryMetrics`),
+    only for an offer's old value (item 46). `revenue_scope` is accepted and ignored for this
+    release, as the Migration section says; `custom_metric_mixed_sources` can't be raised through
+    the API any more, and its schema entry stays for this release beside `revenue_scope`'s.
+54. **What else read bare keys.** The monthly report's headline numbers and the Overview's old share
+    link (`brand_overview`) read the Overview's tile list as bare keys, which steps 6 to 8 didn't
+    reach: they now read each tile as the starters do (`brandTiles`: one source, a key per source,
+    or the accepted blend that stands for it), and a share link's saved tile is the first key of
+    it. A target still on a bare key that reads one source (one the move couldn't rewrite, as its
+    engagement already had a target on that source and period) is measured on that source; one that
+    reads none is unmeasured (`no_source`).
+55. **Comparisons line up.** Answering sourced keys merged their rows by days, so a month-shifted
+    comparison whose days repeat (March 29 to 31 all fall back on February 28) lost rows and no
+    longer lined up with the main rows, as bare keys always had. Each period is now its own slot.
+56. **The words.** MCP's instructions and the tools' descriptions, and the assistant's prompt, say
+    what sources mean without "while metrics by source are on", and drop "never a bare key", since
+    one is refused (`PROMPT_VERSION` `2026-12-4`). `list_metrics` without `brand_id` adds a `note`:
+    every key names its source, and sources are a brand's. `metrics[].sources`, each target's
+    `label` and the Sources rules are always there.
+57. **Gaps found at the switch, closed before it.** A funnel chart showed each step as a share of
+    the step before, so steps from two sources (Google Ads clicks, then Shopify orders) divided one
+    source by another in the browser. Saved report templates and older history entries could still
+    hold bare keys, which would be refused when a template was used or a version restored. Both are
+    closed on main ahead of the switch: items 58 and 59.
 
 Closing the gaps the switch found (item 57), before it:
 
@@ -716,7 +747,7 @@ Closing the gaps the switch found (item 57), before it:
     what the ADR does everywhere (the migration's parts, item 40's comparisons); only the division
     combined them, and only a team's ratio blend may. Refusing would also break funnels already
     saved. The bars still compare each step with the widest of its unit, a comparison and not a
-    value. Two bare keys keep their share until the switch refuses them.
+    value. With bare keys refused (item 53), every step names its source or is a blend.
 59. **Bare keys brought back are moved on use.** Workspace templates (saved or a host's) and older
     history entries can still name bare keys. Using one moves the report at once by the job's own
     rewrite and offers (`moveReportToSources`), recorded as Backcast's after the member's change: a
@@ -787,3 +818,31 @@ Then targets:
     `effortKeyAllowed` checks the key on the server. The list is the brand's sources, not only the
     platforms the efforts are on today: an engagement gains efforts after its targets are set, and
     a source none of its links is on reads `no_links` until one is.
+
+The switch, brought up to date with main (lookup tables, effort targets, custom metrics, source
+fields and calculated blends, all built while the flag was still there), settled these:
+
+66. **No flag left to read.** `sourcedMetricsEnabled` and `SOURCED_METRICS_SETTING` leave
+    `@backcast/core`; `flags.ts` stays for ADR 0043's and ADR 0044's flags. Every branch that read
+    the flag after items 52 to 57 were written takes its sourced side: the Fields page's Blends
+    section, its custom metrics (now behind `BACKCAST_CUSTOM_METRICS` alone, ADR 0044 B7 and B33),
+    picked metrics (behind `BACKCAST_SOURCE_FIELDS` alone, ADR 0044 items 33 and 64), the builder's
+    options (`reportMetricOptions`, `loadCustomMetrics`), MCP's and the assistant's words
+    (`toolWords(tool)`, `instructions()`), and targets (`targetKeyAllowed`, `effortKeyAllowed`,
+    `effortMetricChoices`). `runQuery` loses its `sourcedMetrics` option. Tests that only covered
+    the flag being off went; the ones that read both ways now read the one.
+67. **A picked field without its source is named first.** `runQuery` checks picked metric keys
+    before refusing bare keys, so `field.quote_value` alone still says to ask for it with its
+    source, as ADR 0044 item 33 settled, rather than `source_required`. A custom metric's key
+    always names its source, so it's never a bare key.
+68. **Efforts keep their bare keys.** A bare key on an effort, or on an engagement that reads only
+    its efforts, is the efforts' own (items 62 and 64) and is read through `queryEffortMetrics`,
+    never `runQuery`, so the refusal never reaches it. The same bare key on the whole engagement
+    reads the brand, so with several sources it's unmeasured (`source_required`, item 54). The
+    effort form's list is item 65's "flag on" list, the only one now. Tested in
+    `apps/web/test/effort-targets.test.ts`.
+69. **The builder's bare group goes.** "Every source added together (until the switch)"
+    (`BARE_GROUP`) is gone from the report builder, the custom metric builder and the target form:
+    nothing a person picks can add sources together. `custom_metric_mixed_sources` and
+    `source_required` leave the warnings table in the docs; `source_required` is an error now
+    (item 53).

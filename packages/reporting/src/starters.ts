@@ -15,7 +15,7 @@ export interface StarterContext {
   /** The brand's custom dimension keys. A starter splits by `channel` only when it's here. */
   dimensions: readonly string[];
   /**
-   * With sourced metrics on (ADR 0042): what each metric is for the brand, so a starter reads its
+   * What each metric is for the brand (ADR 0042), so a starter reads its
    * sources and the team's blends, never a total Backcast made. Absent, the starters read catalog
    * metrics as written.
    */

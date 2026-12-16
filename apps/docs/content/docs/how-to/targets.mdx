@@ -74,26 +74,25 @@ itself reads that effort's the same way, and MCP clients' `target_pacing` measur
   platform, as a target on one source does.
 - **Several platforms.** Linking campaigns from several platforms is your team's choice to count
   them together, so a target on the efforts' spend, clicks or conversions adds the platforms up:
-  the efforts' own blend. With metrics by source on, these are listed under **Across the efforts'
-  platforms, with each one's part**. Such a target is marked **Blend**, and its progress always
+  the efforts' own blend. These are listed under **Across the efforts' platforms, with each one's
+  part**. Such a target is marked **Blend**, and its progress always
   lists each platform's part, such as "Parts: Spend · Google Ads $10,782, Spend · Meta Ads $6,869".
   A rate, such as ROAS or click-through rate, divides the platforms' totals, never averages their
-  rates. With metrics by source on you can also set the target on one platform's share of the
-  efforts, such as "spend from Meta Ads".
+  rates. You can also set the target on one platform's share of the efforts, such as "spend from
+  Meta Ads".
 - **What isn't measured.** A target on a store-wide metric, set before, says efforts can't be
   measured on it: set it on the whole brand instead. A target whose metric none of the efforts'
   campaigns, sends or flows is on says so.
 
-## Targets by source (preview)
+## Targets by source
 
-Targets by source are part of the [metrics by source](./reports.mdx#metrics-by-source-preview)
-preview: they show only on an install started with `BACKCAST_SOURCED_METRICS=on`. Backcast never
-adds two sources together on its own, so with them on, a target reads one source or a blend your
-team built.
+Backcast never adds two sources together on its own (see
+[metrics by source](./reports.mdx#metrics-by-source)), so a target reads one source or a blend
+your team built.
 
 - **Picking the metric.** **Metric** lists each metric under the source it reads (**Google Ads**,
   **Meta Ads**, **Shopify**, each sheet or file by its name), then your
-  [**Blends**](./fields.mdx#blends-preview). A new target always names its source or a blend: the
+  [**Blends**](./fields.mdx#blends). A new target always names its source or a blend: the
   metrics that add every source together aren't offered.
 - **How it reads.** A target says its source, such as "Stay below $5,000 spend from Meta Ads each
   month". A blend's target is named by the blend's label and marked **Blend**, and its progress
@@ -105,7 +104,7 @@ team built.
   (**Total ad spend** for spend, **Whole-store ROAS (MER)** for ROAS, **Cost per order**) points it
   at the blend; otherwise add a target on one source, or on a blend of those sources. A target
   whose metric reads one source, such as revenue from Shopify, is measured as before.
-- **When metrics by source turn on.** Backcast moves each brand's targets once, and keeps each
+- **When an install is upgraded to metrics by source.** Backcast moves each brand's targets once, and keeps each
   change in the target's own log, as made by Backcast. A target whose metric read one source is
   set on it ("revenue from Shopify"); its values and history stay, and so does its number. One that
   added several stays unmeasured, and Backcast offers the blend that would add them back up on the
@@ -126,7 +125,7 @@ team built.
   blend wherever they show the metric it names, shared targets only as before. An MCP client's
   `target_pacing` names each target's source, gives a blend's target its parts with their values,
   and says `source_required`, with the sources and why in words, for a target that isn't measured
-  because it added several (see [MCP clients](./connect-mcp-clients.mdx#metrics-by-source-preview)).
+  because it added several (see [MCP clients](./connect-mcp-clients.mdx#metrics-by-source)).
 
 ## Change a target's value
 

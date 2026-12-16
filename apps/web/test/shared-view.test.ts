@@ -237,7 +237,12 @@ describe.runIf(adminUrl)("openShareLink", () => {
     expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.totals.compare_rows).toBe(
       undefined,
     );
-    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).toBe("revenue");
+    // The saved metric is revenue, which reads Shopify (ADR 0042): the brand has no source of it,
+    // and none of its other tiles has data either, so nothing is charted.
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.tiles).toContain(
+      "revenue@shopify",
+    );
+    expect(chosen?.data.kind === "brand_overview" && chosen.data.overview.charted).toBe(undefined);
   });
 
   describe("a saved report's link", () => {

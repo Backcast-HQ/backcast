@@ -1,7 +1,7 @@
 // Reads how each target is doing: its span today, the value so far through the semantic layer, and
 // the judgment from @backcast/goals. Runs in the caller's transaction, inside one workspace.
 //
-// With sourced metrics on (ADR 0042), a target reads one source (`spend@meta-ads`) or a team's
+// A target reads one source (`spend@meta-ads`, ADR 0042) or a team's
 // blend (`blend.total_ad_spend`), and a blend's value comes with each part's. A target still on a
 // bare key that reads more than one source for the brand isn't measured: Backcast never adds
 // sources together on its own, so it waits for the team to accept a blend or pick one source.
@@ -14,7 +14,6 @@ import {
   isBlendKey,
   isCustomMetricQueryKey,
   PickedMetricKey,
-  sourcedMetricsEnabled,
   type MetricNode,
 } from "@backcast/core";
 import { blendParts } from "@backcast/core/blends";
@@ -56,7 +55,7 @@ import {
 import { blendUnit } from "./blends.ts";
 import { providerName } from "./connections.ts";
 import { EFFORTS_GROUP } from "./effort-note.ts";
-import { BARE_GROUP, reportMetricOptions } from "./report-metrics.ts";
+import { reportMetricOptions } from "./report-metrics.ts";
 import { metricInfo, type MetricInfo, type MetricNames } from "./report-view.ts";
 import { effortKeyAllowed, TARGET_CHOICES } from "./targets.ts";
 
@@ -266,45 +265,38 @@ export const targetMetric = (key: string, names?: MetricNames): MetricInfo =>
   metricInfo(key, undefined, names);
 
 /**
- * The metrics a new target can pick for a brand. With sourced metrics off, the catalog's. With them
- * on (ADR 0042), what the report builder offers, each metric on each source the brand has, then
- * its blends, but never a bare key: a new target names its source or a blend.
+ * The metrics a new target can pick for a brand (ADR 0042): what the report builder offers, each
+ * metric on each source the brand has, then its blends. A new target names its source or a blend.
  */
 export async function targetMetricChoices(
   tx: ScopedTx,
   brandId: string,
-  opts: { sourced?: boolean } = {},
 ): Promise<{ value: string; label: string; group?: string }[]> {
-  const sourced = opts.sourced ?? sourcedMetricsEnabled();
-  if (!sourced) return TARGET_CHOICES.metrics;
-  return (await reportMetricOptions(tx, brandId, { sourced }))
-    .filter((o) => o.group !== BARE_GROUP)
-    .map((o) => ({ value: o.key, label: o.label, ...(o.group ? { group: o.group } : {}) }));
+  return (await reportMetricOptions(tx, brandId)).map((o) => ({
+    value: o.key,
+    label: o.label,
+    ...(o.group ? { group: o.group } : {}),
+  }));
 }
 
 /**
  * The metrics a new target on efforts can pick (ADR 0042, item 64): only what their campaigns,
- * sends and flows report. With sourced metrics off, those catalog metrics, each the efforts' own
- * across their platforms. With them on, each on each of the brand's sources it's read from for an
- * effort, then, where the brand has more than one of those, the metric across the efforts'
- * platforms (`EFFORTS_GROUP`), shown with each platform's part. No team blends: a blend is the
- * brand's.
+ * sends and flows report: each on each of the brand's sources it's read from for an effort, then,
+ * where the brand has more than one of those, the metric across the efforts' platforms
+ * (`EFFORTS_GROUP`), shown with each platform's part. No team blends: a blend is the brand's.
  */
 export async function effortMetricChoices(
   tx: ScopedTx,
   brandId: string,
-  opts: { sourced?: boolean } = {},
 ): Promise<{ value: string; label: string; group?: string }[]> {
-  const sourced = opts.sourced ?? sourcedMetricsEnabled();
-  if (!sourced) return TARGET_CHOICES.metrics.filter((m) => effortKeyAllowed(m.value, false));
-  const own = (await reportMetricOptions(tx, brandId, { sourced }))
-    .filter((o) => o.group !== BARE_GROUP && effortKeyAllowed(o.key, true))
+  const own = (await reportMetricOptions(tx, brandId))
+    .filter((o) => effortKeyAllowed(o.key))
     .map((o) => ({ value: o.key, label: o.label, ...(o.group ? { group: o.group } : {}) }));
   const providers = new Set(own.map((o) => parseSourcedKey(o.value)?.source ?? ""));
   const across = TARGET_CHOICES.metrics
     .filter(
       (m) =>
-        effortKeyAllowed(m.value, true) &&
+        effortKeyAllowed(m.value) &&
         effortSources(m.value).filter((p) => providers.has(p)).length > 1,
     )
     .map((m) => ({ ...m, group: EFFORTS_GROUP }));
@@ -318,8 +310,7 @@ export interface OwnerDates {
 
 /**
  * How each target is doing. `today` is in the brand's zone; `asOf`, when given, judges each target
- * as of that day instead (a report for a past month), counting no day after it. `sourced` says
- * whether sourced metrics are on (ADR 0042); by default, BACKCAST_SOURCED_METRICS.
+ * as of that day instead (a report for a past month), counting no day after it.
  */
 export async function loadTargetProgress(
   tx: ScopedTx,
@@ -331,11 +322,9 @@ export async function loadTargetProgress(
     today: string;
     now: Date;
     asOf?: string;
-    sourced?: boolean;
   },
 ): Promise<Map<string, ProgressView>> {
   const { today, now } = opts;
-  const sourced = opts.sourced ?? sourcedMetricsEnabled();
   const asOf = opts.asOf && opts.asOf < today ? opts.asOf : undefined;
   const blends = new Map<string, BlendDefinition>();
   if (targets.some((t) => isBlendKey(t.metricKey))) {
@@ -381,14 +370,23 @@ export async function loadTargetProgress(
     const key = t.metricKey;
     const blend = blends.get(key);
     const effortIds = await effortsOf(t);
-    // A bare key on efforts is their own: one source as it is, several as the efforts' blend.
-    if (sourced && effortIds === null && !isBlendKey(key) && !parseSourcedKey(key)) {
+    // What the query asks for: the target's key, or for a bare key left from before metrics by
+    // source, the one source it reads, so its number is the same. A bare key on efforts is their
+    // own (one source as it is, several as the efforts' blend), read through the effort scope and
+    // never `runQuery`, so it's never refused as `source_required`.
+    let asked = key;
+    if (effortIds === null && !isBlendKey(key) && !parseSourcedKey(key)) {
       // A bare key adds every source the brand has for it: more than one is a blend no one made.
       const sources = await brandBareKeyReads(tx, brandId, key, t.revenueScope ?? undefined);
       if (sources.length > 1) {
         out.set(t.id, { kind: "unmeasured", reason: "source_required", sources });
         continue;
       }
+      if (sources.length === 0) {
+        out.set(t.id, { kind: "unmeasured", reason: "no_source" });
+        continue;
+      }
+      asked = `${key}@${sources[0]}`;
     }
     const owner = ownerOf(t);
     // As of a past day, a run with no end ran through that day: targetSpan ends it the day before
@@ -464,14 +462,14 @@ export async function loadTargetProgress(
           tx,
           {
             brand_id: brandId,
-            metrics: [key],
+            metrics: [asked],
             from: span.from,
             to: yesterday < span.to ? yesterday : span.to,
             granularity: "total",
             ...(t.revenueScope ? { revenue_scope: t.revenueScope } : {}),
             ...(t.revenueBasis ? { revenue_basis: t.revenueBasis } : {}),
           },
-          { now, reader: "internal", sourcedMetrics: sourced },
+          { now, reader: "internal" },
         );
       } catch (error) {
         // One target the query can't answer mustn't take the page down with it.
@@ -480,13 +478,13 @@ export async function loadTargetProgress(
         continue;
       }
       // A blend's part with no source is only an empty part: the blend adds the rest.
-      if (res.meta.warnings.some((w) => w.code === "unbound_metric" && w.metric === key)) {
+      if (res.meta.warnings.some((w) => w.code === "unbound_metric" && w.metric === asked)) {
         out.set(t.id, { kind: "unmeasured", reason: "no_source" });
         continue;
       }
       measured = measuredSpan(span, res.meta.complete_through);
       const row = res.rows[0];
-      actual = measured ? (row?.values[key] ?? null) : null;
+      actual = measured ? (row?.values[asked] ?? null) : null;
       if (blend) {
         const own = measured ? row?.parts?.[key] : undefined;
         parts = [...new Set(blendParts(blend).map((p) => p.key))].map((part) => ({

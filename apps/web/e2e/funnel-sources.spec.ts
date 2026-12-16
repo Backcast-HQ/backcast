@@ -3,8 +3,8 @@ import { expect, test, type TestInfo } from "@playwright/test";
 import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
-// A funnel whose steps read different sources (ADR 0042), behind BACKCAST_SOURCED_METRICS, which
-// the Playwright config turns on: Google Ads impressions and clicks, then Shopify orders. The
+// A funnel whose steps read different sources (ADR 0042): Google Ads impressions and clicks, then
+// Shopify orders. The
 // report shows every step, with a share only between the two Google Ads steps, and the builder
 // says why there's none from clicks to orders. Each project makes its own report, by name.
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");

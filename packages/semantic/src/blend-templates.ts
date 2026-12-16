@@ -3,8 +3,7 @@
  * it actually has, and never applied. An offer is a suggestion until a person accepts it, which
  * makes an ordinary blend of the brand's, marked as from its template. Declining is recorded, and
  * the offer comes back only when the brand gains a source it reads (`offerBlend`'s rules).
- *
- * Behind the `sourced_metrics` flag (BACKCAST_SOURCED_METRICS): the callers check it.
+
  */
 import type {
   BlendDefinition,

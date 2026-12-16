@@ -474,15 +474,15 @@ describe("funnelSteps", () => {
   it("gives each step its share of the step before and a bar against the widest", () => {
     const steps = funnelSteps(
       total(
-        { impressions: "10000", clicks: "250", orders: "10" },
-        { impressions: "8000", clicks: "200", orders: "8" },
+        { "impressions@meta-ads": "10000", "clicks@meta-ads": "250", "orders@meta-ads": "10" },
+        { "impressions@meta-ads": "8000", "clicks@meta-ads": "200", "orders@meta-ads": "8" },
       ),
-      ["impressions", "clicks", "orders"],
+      ["impressions@meta-ads", "clicks@meta-ads", "orders@meta-ads"],
     );
     expect(steps.map((s) => [s.label, s.amount, s.previous, s.rate, s.width])).toEqual([
-      ["Impressions", "10000", "8000", null, 1],
-      ["Clicks", "250", "200", 0.025, 0.025],
-      ["Orders", "10", "8", 0.04, 0.001],
+      ["Impressions · Meta Ads", "10000", "8000", null, 1],
+      ["Clicks · Meta Ads", "250", "200", 0.025, 0.025],
+      ["Orders · Meta Ads", "10", "8", 0.04, 0.001],
     ]);
   });
 
@@ -560,14 +560,14 @@ describe("funnelSteps", () => {
 });
 
 describe("funnelCrossings", () => {
-  it("lists neighboring steps of different sources, and leaves bare keys as they were", () => {
+  it("lists neighboring steps of different sources", () => {
     expect(
       funnelCrossings(["impressions@google-ads", "clicks@google-ads", "orders@shopify"]),
     ).toEqual([{ from: "clicks@google-ads", to: "orders@shopify" }]);
     expect(funnelCrossings(["clicks@meta-ads", "blend.total_ad_clicks"])).toEqual([
       { from: "clicks@meta-ads", to: "blend.total_ad_clicks" },
     ]);
-    expect(funnelCrossings(["impressions", "clicks", "orders"])).toEqual([]);
+    expect(funnelCrossings(["blend.ad_clicks", "blend.ad_clicks"])).toEqual([]);
     expect(stepsCrossSources("clicks@google-ads", "clicks@google-ads")).toBe(false);
   });
 });

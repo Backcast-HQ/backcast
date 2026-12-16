@@ -25,7 +25,6 @@ import {
   type StarterSources,
 } from "@backcast/reporting";
 import { todayIn } from "./overview.ts";
-import { sourcedMetricsEnabled } from "@backcast/core";
 import { brandStarterSources, sourcesNamed } from "./starter-sources.ts";
 import { shownReport, type ShownReport } from "./report-shown.ts";
 import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
@@ -33,8 +32,8 @@ import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
 export const DASHBOARD_NAME = "Dashboard";
 
 /**
- * The Dashboard's starter for a brand: its type, the fields it has, and with sourced metrics on,
- * its sources and blends (ADR 0042).
+ * The Dashboard's starter for a brand: its type, the fields it has, and its sources and blends
+ * (ADR 0042).
  */
 export function dashboardStarter(
   brandType: BrandType,
@@ -103,7 +102,7 @@ export async function loadDashboard(
   const brand = await getBrand(tx, opts.brandId);
   if (!brand) return null;
   const fields = await listBrandFields(tx, brand.id);
-  const sources = sourcedMetricsEnabled() ? await brandStarterSources(tx, brand.id) : undefined;
+  const sources = await brandStarterSources(tx, brand.id);
   const starter = () =>
     dashboardStarter(
       brand.businessType,
@@ -111,7 +110,7 @@ export async function loadDashboard(
       sources,
     );
   let shown = await findDashboard(tx, brand.id);
-  if (shown && sources && opts.make) {
+  if (shown && opts.make) {
     // A Dashboard nobody edited follows the brand's sources and blends (ADR 0042): a source added,
     // or a ready-made blend accepted, since it was made shows here as the starter would have it.
     const refreshed = await refreshDashboard(tx, {
@@ -186,7 +185,7 @@ function isStarter(stored: unknown, brandType: BrandType, dimensions: readonly s
     const starter = checkDefinition(dashboardStarter(brandType, dimensions, sources));
     return starter.ok && canonical(stored) === canonical(starter.definition);
   };
-  return same(undefined) || (sourcedMetricsEnabled() && same(sourcesNamed(stored)));
+  return same(undefined) || same(sourcesNamed(stored));
 }
 
 /**
@@ -292,7 +291,7 @@ export async function resetDashboard(
   const found = (await listReports(tx, opts.brandId)).find((r) => r.dashboard);
   const fields = await listBrandFields(tx, opts.brandId);
   if (!brand || !found) return false;
-  const sources = sourcedMetricsEnabled() ? await brandStarterSources(tx, brand.id) : undefined;
+  const sources = await brandStarterSources(tx, brand.id);
   // The save changes nothing when it conflicts (a conditional update), so the transaction goes on.
   const saved = await saveReport(tx, {
     brandId: brand.id,

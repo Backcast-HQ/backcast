@@ -1,7 +1,7 @@
 // The metrics the report builder offers a brand, read in the caller's transaction (one workspace,
-// under RLS). With sourced metrics on (ADR 0042), every metric is offered with its one source, by
-// source, then the brand's own blends: nothing offered adds two sources together on its own.
-import { BLEND_KEY_PREFIX, customMetricsEnabled, sourcedMetricsEnabled } from "@backcast/core";
+// under RLS). Every metric is offered with its one source (ADR 0042), by source, then the brand's
+// own custom metrics and blends: nothing offered adds two sources together on its own.
+import { BLEND_KEY_PREFIX, customMetricsEnabled } from "@backcast/core";
 import { listBlends, listCustomMetrics, type ScopedTx } from "@backcast/db";
 import {
   brandPickedMetrics,
@@ -22,8 +22,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const BLENDS_GROUP = "Blends";
 /** The group the picker lists a team's custom metrics under (ADR 0044), before its blends. */
 export const CUSTOM_METRICS_GROUP = "Custom metrics";
-/** The group of bare keys, each adding every source the brand has, until the switch. */
-export const BARE_GROUP = "Every source added together (until the switch)";
 
 const unitOf = (key: string): ValueUnit => {
   const parsed = parseSourcedKey(key);
@@ -31,27 +29,13 @@ const unitOf = (key: string): ValueUnit => {
 };
 
 /**
- * The metrics a brand's reports can pick. With the flag off: the catalog's, then the custom
- * metrics from its sheets and files, as bare keys. With it on: each catalog metric on each source
- * the brand has in reports, grouped by source, with the fields its connections picked (ADR 0044)
- * under theirs, then each sheet's or file's columns as their own source, then the brand's blends
- * that aren't archived, then the bare keys until the switch.
+ * The metrics a brand's reports can pick: each catalog metric on each source the brand has in
+ * reports, grouped by source, with the fields its connections picked (ADR 0044) under theirs, then
+ * each sheet's or file's columns as their own source, then the brand's custom metrics, then its
+ * blends that aren't archived.
  */
-export async function reportMetricOptions(
-  tx: ScopedTx,
-  brandId: string,
-  opts: { sourced?: boolean } = {},
-): Promise<MetricOption[]> {
+export async function reportMetricOptions(tx: ScopedTx, brandId: string): Promise<MetricOption[]> {
   const custom = await customMetricSources(tx, brandId);
-  const bare: MetricOption[] = [
-    ...LISTED_METRICS.map((m) => ({ key: m.key, label: m.label, custom: false, unit: m.unit })),
-    ...custom.map((c) => ({
-      key: c.metric,
-      label: c.connections[0]?.header ?? c.metric,
-      custom: true,
-    })),
-  ];
-  if (!(opts.sourced ?? sourcedMetricsEnabled())) return bare;
   const sourced = await brandSourcedKeys(
     tx,
     brandId,
@@ -121,13 +105,5 @@ export async function reportMetricOptions(
       })
     : [];
   const groups = [...bySource].sort(([a], [b]) => a.localeCompare(b));
-  return [
-    ...groups.flatMap(([, list]) => list),
-    ...sheets,
-    ...own,
-    ...blends,
-    // Bare keys still answer until the switch refuses them (ADR 0042, step 9), so a report made
-    // before it can still be edited: listed last, saying what they are.
-    ...bare.map((o) => ({ ...o, group: BARE_GROUP })),
-  ];
+  return [...groups.flatMap(([, list]) => list), ...sheets, ...own, ...blends];
 }

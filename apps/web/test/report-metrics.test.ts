@@ -20,7 +20,7 @@ import { checkDefinition, readDefinition, starterControls } from "@backcast/repo
 import { checkBlend, checkCustomMetric } from "@backcast/semantic";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { BARE_GROUP, CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
+import { CUSTOM_METRICS_GROUP, reportMetricOptions } from "../lib/report-metrics.ts";
 import { runReportTab } from "../lib/report-run.ts";
 import { canShare, fileLabel, metricInfo, metricNames } from "../lib/report-view.ts";
 
@@ -37,7 +37,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   let conn: Connection;
   const inA = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(A, fn);
   const inB = <T>(fn: (tx: ScopedTx) => Promise<T>) => conn.tenant.withWorkspace(B, fn);
-  const flag = process.env.BACKCAST_SOURCED_METRICS;
   const customFlag = process.env.BACKCAST_CUSTOM_METRICS;
 
   beforeAll(async () => {
@@ -115,8 +114,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   }, 120_000);
 
   afterEach(() => {
-    if (flag === undefined) delete process.env.BACKCAST_SOURCED_METRICS;
-    else process.env.BACKCAST_SOURCED_METRICS = flag;
     if (customFlag === undefined) delete process.env.BACKCAST_CUSTOM_METRICS;
     else process.env.BACKCAST_CUSTOM_METRICS = customFlag;
   });
@@ -126,17 +123,10 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     await db?.drop();
   });
 
-  it("offers bare catalog keys with the flag off, as before", async () => {
-    const options = await inA((tx) => reportMetricOptions(tx, brandA, { sourced: false }));
-    expect(options.find((o) => o.key === "spend")).toMatchObject({ label: "Spend" });
-    expect(options.some((o) => o.key.includes("@") || o.key.startsWith("blend."))).toBe(false);
-  });
-
-  it("offers each metric by its source, then the brand's blends, bare keys only last", async () => {
-    const options = await inA((tx) => reportMetricOptions(tx, brandA, { sourced: true }));
+  it("offers each metric by its source, then the brand's blends, and never a bare key", async () => {
+    const options = await inA((tx) => reportMetricOptions(tx, brandA));
     const named = (o: { key: string }) => o.key.includes("@") || o.key.startsWith("blend.");
-    // Bare keys still answer until the switch, so they're listed, last and under their own name.
-    expect(options.filter((o) => !named(o)).every((o) => o.group === BARE_GROUP)).toBe(true);
+    expect(options.every(named)).toBe(true);
     expect(options.find((o) => o.key === "spend@meta-ads")).toMatchObject({
       label: "Spend · Meta Ads",
       group: "Meta Ads",
@@ -144,7 +134,7 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
     });
     // Sources in name order, each in one run, then the blends last.
     const groups = options.map((o) => o.group);
-    expect([...new Set(groups)]).toEqual(["Google Ads", "Meta Ads", "Blends", BARE_GROUP]);
+    expect([...new Set(groups)]).toEqual(["Google Ads", "Meta Ads", "Blends"]);
     expect(options.filter((o) => o.group === "Blends")).toMatchObject([
       {
         key: "blend.total_ad_spend",
@@ -156,16 +146,15 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   });
 
   it("offers nothing of another workspace's, even asked for its brand", async () => {
-    const options = await inA((tx) => reportMetricOptions(tx, brandB, { sourced: true }));
-    expect(options.filter((o) => o.group !== BARE_GROUP)).toEqual([]);
-    const own = await inB((tx) => reportMetricOptions(tx, brandB, { sourced: true }));
+    const options = await inA((tx) => reportMetricOptions(tx, brandB));
+    expect(options).toEqual([]);
+    const own = await inB((tx) => reportMetricOptions(tx, brandB));
     expect(own.map((o) => o.key)).toContain("blend.b_only");
     expect(own.map((o) => o.key)).not.toContain("spend@google-ads");
     expect(own.map((o) => o.key)).not.toContain("blend.total_ad_spend");
   });
 
   it("answers a module of sources and a blend, with the blend's parts and names", async () => {
-    process.env.BACKCAST_SOURCED_METRICS = "on";
     const read = readDefinition({
       version: 1,
       controls: starterControls(),
@@ -216,7 +205,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
   });
 
   it("offers and answers a team's custom metrics (ADR 0044), with their flag, each workspace its own", async () => {
-    process.env.BACKCAST_SOURCED_METRICS = "on";
     for (const [ws, brand, user, factor] of [
       [A, brandA, userA, 2],
       [B, brandB, userB, 3],
@@ -268,7 +256,6 @@ describe.runIf(adminUrl)("reports with sources and blends", () => {
       "Meta Ads",
       CUSTOM_METRICS_GROUP,
       "Blends",
-      BARE_GROUP,
     ]);
 
     const read = readDefinition({

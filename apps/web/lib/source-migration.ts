@@ -9,7 +9,6 @@ import {
   BLEND_KEY_PREFIX,
   blendParts,
   createLogger,
-  sourcedMetricsEnabled,
   isBlendKey,
   type BlendDefinition,
   type BlendInput,
@@ -437,7 +436,7 @@ export async function migrateBrand(
 }
 
 /**
- * Moves every brand not yet moved, one transaction per brand, when sourced metrics are on. Run once
+ * Moves every brand not yet moved, one transaction per brand. Run once
  * as the app starts; a brand that fails is logged and tried again on the next start.
  */
 export async function migrateAllBrands(deps: {
@@ -445,7 +444,6 @@ export async function migrateAllBrands(deps: {
   workspaceIds: () => Promise<string[]>;
   now?: () => Date;
 }): Promise<number> {
-  if (!sourcedMetricsEnabled()) return 0;
   let moved = 0;
   for (const workspaceId of await deps.workspaceIds()) {
     const brands = await deps.tenant.withWorkspace(workspaceId, (tx) => listBrands(tx));
@@ -500,8 +498,7 @@ type BrandRef = { workspaceId: string; id: string; reportingTimeZone: string };
  * 0042, Amended at build item 59): a report made from a saved or host template, an older version
  * restored, or a host template's new version used. The same rewrite the job makes, with its
  * offers, recorded as Backcast's after the member's own. Only the draft: what readers see changes
- * when someone publishes, as after any restore. False when sourced metrics are off, or nothing in
- * the draft is bare.
+ * when someone publishes, as after any restore. False when nothing in the draft is bare.
  */
 export async function moveReportToSources(
   tx: ScopedTx,
@@ -509,7 +506,6 @@ export async function moveReportToSources(
   reportId: string,
   now: Date,
 ): Promise<boolean> {
-  if (!sourcedMetricsEnabled()) return false;
   const wanted = new Map<string, Wanted>();
   const draft = await getReport(tx, brand.id, reportId);
   for (const w of bareMetricsOf(draft?.definition)) wanted.set(`${w.scope} ${w.metric}`, w);
@@ -529,7 +525,7 @@ export async function moveReportToSources(
  * Definitions as they'd read for the brand once moved to sources, for the builder to add from (a
  * template's tab, a host template's new version to review). Read only: a page view makes no offer
  * (item 12), so an offer is noted only where one is already open. Each definition comes back as it
- * was when sourced metrics are off or it has no bare key.
+ * was when it has no bare key.
  */
 export async function sourcedDefinitions(
   tx: ScopedTx,
@@ -537,7 +533,6 @@ export async function sourcedDefinitions(
   definitions: readonly unknown[],
   now: Date,
 ): Promise<unknown[]> {
-  if (!sourcedMetricsEnabled()) return [...definitions];
   const wanted = new Map<string, Wanted>();
   for (const def of definitions) {
     for (const w of bareMetricsOf(def)) wanted.set(`${w.scope} ${w.metric}`, w);

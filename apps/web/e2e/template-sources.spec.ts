@@ -4,8 +4,7 @@ import { DEMO_BRAND_ID, DEMO_WORKSPACE_ID, inDemo, makeDemoAdmin } from "./fixtu
 import { clickUntilShown, expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // A report made from a template saved before metrics by source (ADR 0042, Amended at build item
-// 59), behind BACKCAST_SOURCED_METRICS, which the Playwright config turns on: its bare keys are
-// moved to the demo brand's sources as the report is made, as Backcast. The template reads
+// 59): its bare keys, which would be refused, are moved to the demo brand's sources as the report is made, as Backcast. The template reads
 // metrics one source answers (revenue from Shopify, sessions from GA4), so no blend is offered and
 // no other spec's offers change. Each project saves its own template and report, by name.
 const project = (info: TestInfo) => (info.project.name === "phone" ? "phone" : "desktop");

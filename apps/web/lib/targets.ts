@@ -1,5 +1,5 @@
 // How targets read (ADR 0011): the rule, the period and the value in words, and the form's checks.
-// Pure, so it's tested without a database. With sourced metrics on (ADR 0042), a target names its
+// Pure, so it's tested without a database. By source (ADR 0042), a target names its
 // one source ("spend from Meta Ads") or a team's blend, by the names the caller loads for it.
 import {
   customMetricsEnabled,
@@ -8,7 +8,6 @@ import {
   MetricKey,
   PickedMetricKey,
   sourceFieldsEnabled,
-  sourcedMetricsEnabled,
   type TargetChangeDetail,
 } from "@backcast/core";
 import {
@@ -151,13 +150,11 @@ export const targetValueField = z
   );
 
 /**
- * Whether a new target may name this key. With sourced metrics off, a catalog metric. With them
- * on (ADR 0042), a metric with its one source the catalog has (`spend@meta-ads`, a sheet's column
- * on its connection) or a blend (`blend.<key>`, which the caller checks is the brand's): never a
- * bare key, which adds every source the brand has.
+ * Whether a new target may name this key (ADR 0042): a metric with its one source the catalog has
+ * (`spend@meta-ads`, a sheet's column on its connection) or a blend (`blend.<key>`, which the
+ * caller checks is the brand's): never a bare key, which adds every source the brand has.
  */
-export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled()): boolean {
-  if (!sourced) return LISTED_METRICS.some((m) => m.key === key);
+export function targetKeyAllowed(key: string): boolean {
   if (isBlendKey(key)) return true;
   // A team's custom metric (ADR 0044), with its flag; the caller checks it's the brand's own.
   if (isCustomMetricQueryKey(key)) return customMetricsEnabled();
@@ -172,15 +169,14 @@ export function targetKeyAllowed(key: string, sourced = sourcedMetricsEnabled())
 
 /**
  * Whether a target on efforts may name this key (ADR 0042, item 64): a metric their campaigns,
- * sends and flows report, on one of the sources it's read from for an effort, or with sourced
- * metrics off or across their platforms, the bare key (the efforts' own). Never a store-wide
- * metric, and never a team's blend: a blend is the brand's, read from any campaigns.
+ * sends and flows report, on one of the sources it's read from for an effort, or across their
+ * platforms, the bare key (the efforts' own, never refused as `source_required`). Never a
+ * store-wide metric, and never a team's blend: a blend is the brand's, read from any campaigns.
  */
-export function effortKeyAllowed(key: string, sourced = sourcedMetricsEnabled()): boolean {
+export function effortKeyAllowed(key: string): boolean {
   const parsed = parseSourcedKey(key);
   if (parsed) {
     return (
-      sourced &&
       LISTED_METRICS.some((m) => m.key === parsed.metric) &&
       effortSources(parsed.metric).includes(parsed.source)
     );
@@ -188,7 +184,7 @@ export function effortKeyAllowed(key: string, sourced = sourcedMetricsEnabled())
   const metric = LISTED_METRICS.find((m) => m.key === key);
   if (!metric || effortSources(key).length === 0) return false;
   // Across platforms, a paired rate can't be added up (ADR 0042, item 46).
-  return !sourced || !(isRate(metric) && (metric.pairedOn || metric.pairedRows));
+  return !(isRate(metric) && (metric.pairedOn || metric.pairedRows));
 }
 
 /** The new-target form, checked on the server: the metric must be one a target may name. */
@@ -287,7 +283,7 @@ export function targetChangeText(
 }
 
 /**
- * Why a target on a bare key isn't measured with sourced metrics on (ADR 0042): it read several
+ * Why a target on a bare key isn't measured (ADR 0042): it read several
  * sources added together, which only a team's blend may do.
  */
 export function sourceRequiredText(sources: readonly string[], locale?: string): string {

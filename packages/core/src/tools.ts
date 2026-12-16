@@ -79,7 +79,7 @@ export const ToolMetric = z.object({
    */
   sources: z.array(z.string()).optional().meta({
     description:
-      "With brand_id, while metrics by source are on: the sources the brand has for this metric, each asked for as `<key>@<source>` (`spend@meta-ads`). Empty when the brand has none, or when no one source answers it (cost per lead divides ad spend by Google Analytics' leads): only a blend the team builds can.",
+      "With brand_id: the sources the brand has for this metric, each asked for as `<key>@<source>` (`spend@meta-ads`). Empty when the brand has none, or when no one source answers it (cost per lead divides ad spend by Google Analytics' leads): only a blend the team builds can.",
   }),
 });
 export type ToolMetric = z.infer<typeof ToolMetric>;
@@ -155,17 +155,21 @@ export type ToolPickedMetric = z.infer<typeof ToolPickedMetric>;
 
 export const ListMetricsOutput = z.object({
   metrics: z.array(ToolMetric),
+  note: z.string().optional().meta({
+    description:
+      "Without brand_id: every key names its one source, and sources are a brand's, so call again with brand_id for the keys to ask for.",
+  }),
   custom_metrics: z.array(CustomMetricSources).optional().meta({
     description:
-      "With brand_id: each custom metric (`custom.` key) a connection in reports has loaded, with the connections summed into it. Custom metrics are sums with no currency. While metrics by source are on, each connection is its own source: ask for one connection's column as `<key>@<connection id>`.",
+      "With brand_id: each custom metric (`custom.` key) a connection in reports has loaded,, with the connections that feed it. Custom metrics are sums with no currency. Each connection is its own source: ask for one connection's column as `<key>@<connection id>`.",
   }),
   sources: z.array(QuerySource).optional().meta({
     description:
-      "With brand_id, while metrics by source are on: the brand's sources in reports, each with its name and connections. A platform is one source however many accounts it has; each sheet or file is its own, keyed by its connection's id.",
+      "With brand_id: the brand's sources in reports, each with its name and connections. A platform is one source however many accounts it has; each sheet or file is its own, keyed by its connection's id.",
   }),
   blends: z.array(ToolBlend).optional().meta({
     description:
-      "With brand_id, while metrics by source are on: the brand's blends, which the team built. Backcast never adds sources together on its own; a blend is the team's choice to, and always comes with its parts.",
+      "With brand_id: the brand's blends, which the team built. Backcast never adds sources together on its own; a blend is the team's choice to, and always comes with its parts.",
   }),
   team_metrics: z.array(ToolCustomMetric).optional().meta({
     description:
@@ -310,7 +314,7 @@ export const ToolTarget = z.object({
   pacing: Pacing,
   label: z.string().optional().meta({
     description:
-      "While metrics by source are on: what the target reads, with its source (`Spend · Meta Ads`), or the blend's label.",
+      "What the target reads, with its source (`Spend · Meta Ads`), or the blend's label.",
   }),
   blend: ToolBlend.optional().meta({
     description:

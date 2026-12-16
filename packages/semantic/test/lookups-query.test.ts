@@ -366,7 +366,7 @@ describe.runIf(adminUrl)("lookups, queried", () => {
           granularity: "total",
           group_by: "meta_campaign",
         },
-        { now, sourcedMetrics: true },
+        { now },
       ),
     );
     expect(answer.meta.lookups).toEqual([
@@ -392,7 +392,7 @@ describe.runIf(adminUrl)("lookups, queried", () => {
           granularity: "total",
           group_by: "campaign_name",
         },
-        { now, sourcedMetrics: true },
+        { now },
       ),
     );
     expect(plain.meta.lookups).toBeUndefined();

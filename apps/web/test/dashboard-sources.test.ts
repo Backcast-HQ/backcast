@@ -21,7 +21,7 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { checkBlend, offerReadyMadeBlends } from "@backcast/semantic";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadOffers } from "../lib/blends-data.ts";
 import { loadDashboard } from "../lib/dashboard.ts";
 
@@ -37,7 +37,6 @@ const days = { from: "2026-11-01", to: "2026-11-30" };
 describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
-  const flag = process.env.BACKCAST_SOURCED_METRICS;
   const inWs = <T>(ws: string, fn: (tx: ScopedTx) => Promise<T>) => c.tenant.withWorkspace(ws, fn);
   const load = (ws: string, brandId: string) =>
     inWs(ws, (tx) =>
@@ -112,15 +111,6 @@ describe.runIf(adminUrl)("the Dashboard from a brand's sources", () => {
     await addSource(B, other, "meta-ads");
     await addSource(B, other, "google-ads");
   }, 120_000);
-
-  beforeEach(() => {
-    process.env.BACKCAST_SOURCED_METRICS = "on";
-  });
-
-  afterEach(() => {
-    if (flag === undefined) delete process.env.BACKCAST_SOURCED_METRICS;
-    else process.env.BACKCAST_SOURCED_METRICS = flag;
-  });
 
   afterAll(async () => {
     await c?.close();

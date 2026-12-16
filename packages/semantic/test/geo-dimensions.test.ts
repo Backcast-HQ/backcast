@@ -370,7 +370,7 @@ describe.runIf(adminUrl)("queries by place", () => {
   it("takes the geo keys on the wire, and no other geo key", async () => {
     const request = {
       brand_id: brand,
-      metrics: ["sessions"],
+      metrics: ["sessions@ga4"],
       from: "2026-03-02",
       to: "2026-03-02",
       granularity: "total",

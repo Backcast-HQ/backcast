@@ -344,8 +344,8 @@ describe.runIf(adminUrl)("sourced metric keys, queried", () => {
     ]);
   });
 
-  it("names each source and its connections in meta, and warns on bare keys", async () => {
-    const on = { now, sourcedMetrics: true };
+  it("names each source and its connections in meta, and refuses bare keys", async () => {
+    const on = { now };
     const answer = await inA((tx) =>
       runQuery(
         tx,
@@ -376,27 +376,22 @@ describe.runIf(adminUrl)("sourced metric keys, queried", () => {
     ]);
     expect(answer.meta.warnings.map((w) => w.code)).not.toContain("source_required");
 
-    // Bare keys, with the flag on: each says which sourced keys the brand has for it.
+    // Bare keys are refused (ADR 0042), each with the sourced keys the brand has for it.
     const bare = await inA((tx) =>
       runQuery(tx, request({ metrics: ["spend", "custom.calls", "cost_per_lead"] }), on),
-    );
-    expect(bare.rows[0]?.values.spend).toBe("235");
-    expect(bare.meta.sources).toBeUndefined();
-    expect(bare.meta.warnings.filter((w) => w.code === "source_required")).toEqual([
-      { code: "source_required", metric: "spend", sources: ["spend@google-ads", "spend@meta-ads"] },
-      {
-        code: "source_required",
-        metric: "custom.calls",
-        sources: [sheet1, sheet2]
+    ).catch((e: unknown) => e);
+    expect(bare).toMatchObject({
+      reason: "source_required",
+      sources: {
+        spend: ["spend@google-ads", "spend@meta-ads"],
+        "custom.calls": [sheet1, sheet2]
           .sort((a, b) => a.localeCompare(b))
           .map((id) => `custom.calls@${id}`),
+        // Only a blend can answer it.
+        cost_per_lead: [],
       },
-      // Only a blend can answer it.
-      { code: "source_required", metric: "cost_per_lead", sources: [] },
-    ]);
-    // Flag off: bare keys answer exactly as before.
-    const off = await inA((tx) => runQuery(tx, request({ metrics: ["spend"] }), { now }));
-    expect(off.meta.warnings).toEqual([]);
+    });
+    expect((bare as Error).message).toMatch(/cost_per_lead only as a blend/);
   });
 
   it("answers null for a source the brand has no connection of, never 0", async () => {
@@ -469,24 +464,20 @@ describe.runIf(adminUrl)("sourced metric keys, queried", () => {
     });
   });
 
-  it("answers sourced keys through runQuery only with the flag on, and never mixed", async () => {
+  it("answers sourced keys through runQuery, and refuses a bare key with the brand's sources", async () => {
     const asked = request({ metrics: ["spend@meta-ads"], compare: "previous_period" });
-    await expect(inA((tx) => runQuery(tx, asked, { now }))).rejects.toBeInstanceOf(QueryError);
-    await expect(
-      inA((tx) => runQuery(tx, asked, { now, sourcedMetrics: false })),
-    ).rejects.toBeInstanceOf(QueryError);
-    await expect(
-      inA((tx) =>
-        runQuery(tx, request({ metrics: ["spend@meta-ads", "spend"] }), {
-          now,
-          sourcedMetrics: true,
-        }),
-      ),
-    ).rejects.toThrow(/every metric with its source/);
-    // Bare keys answer as before, flag or not.
-    const bare = await inA((tx) => runQuery(tx, request({ metrics: ["spend"] }), { now }));
-    expect(bare.rows[0]?.values).toEqual({ spend: "235" });
-    const on = await inA((tx) => runQuery(tx, asked, { now, sourcedMetrics: true }));
+    // A bare key adds every source the brand has: refused, naming the sourced keys for it.
+    for (const metrics of [["spend"], ["spend@meta-ads", "spend"]]) {
+      const refused = await inA((tx) => runQuery(tx, request({ metrics }), { now })).catch(
+        (e: unknown) => e,
+      );
+      expect(refused).toBeInstanceOf(QueryError);
+      expect(refused).toMatchObject({
+        reason: "source_required",
+        sources: { spend: ["spend@google-ads", "spend@meta-ads"] },
+      });
+    }
+    const on = await inA((tx) => runQuery(tx, asked, { now }));
     expect(on.rows[0]?.values).toEqual({ "spend@meta-ads": "85" });
     // The period before has no rows: no data, not 0.
     expect(on.compare_rows?.[0]?.values).toEqual({ "spend@meta-ads": null });

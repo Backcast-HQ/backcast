@@ -29,7 +29,7 @@ const ga4Two = randomUUID();
 const ads = randomUUID();
 const otherGa4 = randomUUID();
 const now = new Date("2026-03-20T12:00:00Z");
-const on = { now, sourcedMetrics: true, sourceFields: true };
+const on = { now, sourceFields: true };
 
 const QUOTE = "customEvent:quote_value";
 const quoteField = {

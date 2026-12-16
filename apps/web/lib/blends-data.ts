@@ -133,7 +133,7 @@ async function blendValues(
         ...days,
         granularity: "total",
       },
-      { now, sourcedMetrics: true, sourceName },
+      { now, sourceName },
     );
     rows.push(...answer.rows);
     warnings.push(...answer.meta.warnings);
@@ -163,7 +163,7 @@ async function partValues(
           ...days,
           granularity: "total",
         },
-        { now, sourcedMetrics: true, sourceName },
+        { now, sourceName },
       );
       for (const [key, value] of Object.entries(answer.rows[0]?.values ?? {})) out.set(key, value);
     } catch (error) {

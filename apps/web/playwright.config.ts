@@ -137,10 +137,6 @@ export default defineConfig({
               // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
               // spec opens a month before it.
               BACKCAST_WH_RETENTION_MONTHS: "25",
-              // Metrics by source and blends (ADR 0042), still behind their flag: on here so the
-              // Fields page's Blends section (e2e/blends.spec.ts) is there to check. Bare keys
-              // answer as before, with a `source_required` warning no page shows.
-              BACKCAST_SOURCED_METRICS: "on",
               // Every source's own fields (ADR 0044), behind their own flag: on so the Fields page's
               // From your sources section (e2e/source-fields.spec.ts) is there to check.
               BACKCAST_SOURCE_FIELDS: "on",

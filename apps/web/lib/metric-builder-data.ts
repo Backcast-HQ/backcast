@@ -23,7 +23,7 @@ import {
   type MetricOption,
 } from "./metric-builder.ts";
 import type { ChangeView } from "./blends.ts";
-import { BARE_GROUP, reportMetricOptions } from "./report-metrics.ts";
+import { reportMetricOptions } from "./report-metrics.ts";
 
 /** A custom metric as its card shows it. */
 export interface MetricView {
@@ -85,9 +85,7 @@ export async function loadCustomMetrics(
   },
 ): Promise<MetricsData> {
   const records = await listCustomMetrics(tx, brandId, { archived: true });
-  const offered = (await reportMetricOptions(tx, brandId, { sourced: true })).filter(
-    (o) => o.group !== BARE_GROUP,
-  );
+  const offered = await reportMetricOptions(tx, brandId);
   const own = records.filter((m) => m.archivedAt === null);
   const keys = [...offered.map((o) => o.key), ...own.map((m) => m.queryKey)];
   const sources = await metricKeySources(tx, brandId, keys);
@@ -136,7 +134,7 @@ export async function loadCustomMetrics(
       const answer = await runQuery(
         tx,
         { brand_id: brandId, metrics: [m.queryKey], ...days, granularity: "total" },
-        { now: opts.now, sourcedMetrics: true, customMetrics: true, sourceName },
+        { now: opts.now, customMetrics: true, sourceName },
       );
       value = answer.rows[0]?.values[m.queryKey] ?? null;
     } catch (error) {

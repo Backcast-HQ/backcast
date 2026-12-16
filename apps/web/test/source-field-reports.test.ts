@@ -163,12 +163,11 @@ describe("picked fields in a module's answers", () => {
 describe("targets on picked metrics", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it("may name one with source fields and sourced metrics on", () => {
+  it("may name one with source fields on", () => {
     vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-    expect(targetKeyAllowed(QUOTE, true)).toBe(true);
-    expect(targetKeyAllowed(QUOTE, false)).toBe(false);
+    expect(targetKeyAllowed(QUOTE)).toBe(true);
     vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect(targetKeyAllowed(QUOTE, true)).toBe(false);
+    expect(targetKeyAllowed(QUOTE)).toBe(false);
   });
 
   it("paces a sum, never people counted per period", () => {
@@ -209,7 +208,6 @@ describe.runIf(adminUrl)("picked fields in the builder's pickers", () => {
 
   beforeEach(() => {
     vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-    vi.stubEnv("BACKCAST_SOURCED_METRICS", "on");
     vi.stubEnv("BACKCAST_LOOKUP_TABLES", "on");
   });
   afterEach(() => vi.unstubAllEnvs());

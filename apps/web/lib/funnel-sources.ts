@@ -4,14 +4,12 @@
 // browser) and the report view share it.
 
 /**
- * What a funnel step reads: a sourced key's source (after `@`), a blend's own key (a team's blend
- * is never divided by anything else), or null for a bare key, which reads what it always did until
- * the switch refuses it.
+ * What a funnel step reads: a sourced key's source (after `@`), or otherwise the key itself, so a
+ * team's blend is never divided by anything else (a bare key is refused before it's drawn).
  */
-function stepSource(key: string): string | null {
-  if (key.startsWith("blend.")) return key;
-  const at = key.lastIndexOf("@");
-  return at < 0 ? null : key.slice(at + 1);
+function stepSource(key: string): string {
+  const at = key.startsWith("blend.") ? -1 : key.lastIndexOf("@");
+  return at < 0 ? key : key.slice(at + 1);
 }
 
 /** Whether two neighboring funnel steps read different sources, so neither is a share of the other. */

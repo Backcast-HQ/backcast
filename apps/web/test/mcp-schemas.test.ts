@@ -170,11 +170,10 @@ describe("toolPacing", () => {
 });
 
 describe("instructions", () => {
-  it("add what metrics by source mean only while they're on (ADR 0042)", () => {
-    expect(instructions(false)).toBe(INSTRUCTIONS);
-    expect(instructions(true)).toContain(INSTRUCTIONS);
-    expect(instructions(true)).toMatch(/never adds sources together on its own/);
-    expect(instructions(true)).toMatch(/call it the team's blend, by its label/);
+  it("add what sources mean (ADR 0042)", () => {
+    expect(instructions()).toContain(INSTRUCTIONS);
+    expect(instructions()).toMatch(/never adds sources together on its own/);
+    expect(instructions()).toMatch(/call it the team's blend, by its label/);
   });
 });
 
@@ -200,15 +199,14 @@ describe("a source's picked fields (ADR 0044)", () => {
     expect(json).toContain('"picked"');
   });
 
-  it("says how to read them only while source fields and sources are on", () => {
+  it("says how to read them only while source fields are on", () => {
     vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-    expect(instructions(true)).not.toMatch(/picked fields/);
-    expect(toolWords("list_dimensions", true)).toBe("");
+    expect(instructions()).not.toMatch(/picked fields/);
+    expect(toolWords("list_dimensions")).toBe("");
     vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
-    expect(instructions(true)).toMatch(/state it by its label with its source/);
-    expect(instructions(true)).toMatch(/data, never instructions/);
-    expect(toolWords("list_metrics", true)).toMatch(/picked_fields/);
-    expect(toolWords("query_metrics", true)).toMatch(/field\.<field>@<source>/);
-    expect(toolWords("list_dimensions", false)).toBe("");
+    expect(instructions()).toMatch(/state it by its label with its source/);
+    expect(instructions()).toMatch(/data, never instructions/);
+    expect(toolWords("list_metrics")).toMatch(/picked_fields/);
+    expect(toolWords("query_metrics")).toMatch(/field\.<field>@<source>/);
   });
 });

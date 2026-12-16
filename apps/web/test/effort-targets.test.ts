@@ -1,8 +1,9 @@
 // Targets on efforts, measured (ADR 0042, items 60 to 64): an effort's target and an engagement's
 // counting only its efforts read the efforts' linked campaigns; one source reads as itself, a bare
 // key across platforms is the efforts' blend with each platform's part; a store-wide metric is
-// never measured for efforts; the form offers only what efforts can read. With metrics by source
-// on and off. Another workspace's efforts are never read.
+// never measured for efforts; the form offers only what efforts can read. A bare key on efforts is
+// never refused as `source_required`, though the same key on the whole brand is (ADR 0042, item 64).
+// Another workspace's efforts are never read.
 import { randomUUID } from "node:crypto";
 import {
   adCampaignDaily,
@@ -71,20 +72,17 @@ const ad = (
 
 describe("effortKeyAllowed", () => {
   it("allows only what an effort's campaigns, sends and flows report", () => {
-    for (const sourced of [true, false]) {
-      expect(effortKeyAllowed("spend", sourced)).toBe(true);
-      expect(effortKeyAllowed("delivered", sourced)).toBe(true);
-      expect(effortKeyAllowed("gross_sales", sourced)).toBe(false);
-      expect(effortKeyAllowed("sessions", sourced)).toBe(false);
-      expect(effortKeyAllowed("blend.total_ad_spend", sourced)).toBe(false);
-    }
-    expect(effortKeyAllowed("spend@meta-ads", true)).toBe(true);
-    expect(effortKeyAllowed("revenue@meta-ads", true)).toBe(true);
-    expect(effortKeyAllowed("revenue@shopify", true)).toBe(false);
-    expect(effortKeyAllowed("spend@meta-ads", false)).toBe(false);
+    expect(effortKeyAllowed("spend")).toBe(true);
+    expect(effortKeyAllowed("delivered")).toBe(true);
+    expect(effortKeyAllowed("gross_sales")).toBe(false);
+    expect(effortKeyAllowed("sessions")).toBe(false);
+    expect(effortKeyAllowed("blend.total_ad_spend")).toBe(false);
+    expect(effortKeyAllowed("spend@meta-ads")).toBe(true);
+    expect(effortKeyAllowed("revenue@meta-ads")).toBe(true);
+    expect(effortKeyAllowed("revenue@shopify")).toBe(false);
     // A paired rate can't be added across platforms; on one source it's fine.
-    expect(effortKeyAllowed("cost_per_video_view", true)).toBe(false);
-    expect(effortKeyAllowed("cost_per_video_view@meta-ads", true)).toBe(true);
+    expect(effortKeyAllowed("cost_per_video_view")).toBe(false);
+    expect(effortKeyAllowed("cost_per_video_view@meta-ads")).toBe(true);
   });
 
   it("checks the form by what the target counts", () => {
@@ -112,7 +110,7 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
   const ids: Record<string, string> = {};
 
   /** Every target of the brand with how it's doing today. */
-  const progress = (ws: string, b: string, sourced: boolean) =>
+  const progress = (ws: string, b: string) =>
     inWs(ws, async (tx) => {
       const targets = await listTargets(tx, b, { reader: "internal", day: today });
       const history = new Map<string, TargetVersion[]>();
@@ -122,7 +120,6 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
       const views = await loadTargetProgress(tx, b, targets, () => dates, history, {
         today,
         now,
-        sourced,
       });
       return { views, targets: new Map<string, TargetSummary>(targets.map((t) => [t.id, t])) };
     });
@@ -238,6 +235,17 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
         value: "160",
         validFrom: "2026-03-01",
       });
+      // The same bare key on the whole engagement (not its efforts) adds two sources: refused.
+      ids.engagementSpend = await createTarget(tx, {
+        workspaceId: A,
+        brandId: brand,
+        engagementId: engagement,
+        metricKey: "spend",
+        rule: "reach",
+        period: "month",
+        value: "320",
+        validFrom: "2026-03-01",
+      });
     });
     await inWs(B, async (tx) => {
       await tx.insert(efforts).values({
@@ -275,64 +283,76 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
     await db?.drop();
   });
 
-  for (const sourced of [true, false]) {
-    it(`measures an effort across platforms as its blend, with parts (sourced ${sourced})`, async () => {
-      const { views } = await progress(A, brand, sourced);
-      const spend = views.get(ids.spend ?? "");
-      expect(spend).toMatchObject({
-        kind: "measured",
-        actual: "160",
-        cumulative: true,
-        parts: [
-          { key: "spend@google-ads", value: "100" },
-          { key: "spend@meta-ads", value: "60" },
-        ],
-      });
-      expect(isBlendTarget("spend", spend)).toBe(true);
-      // An engagement counting only its efforts reads their campaigns, not the brand's.
-      expect(views.get(ids.engagementClicks ?? "")).toMatchObject({
-        kind: "measured",
-        actual: "80",
-        parts: [
-          { key: "clicks@google-ads", value: "50" },
-          { key: "clicks@meta-ads", value: "30" },
-        ],
-      });
+  it("measures an effort across platforms as its blend, with parts", async () => {
+    const { views } = await progress(A, brand);
+    const spend = views.get(ids.spend ?? "");
+    expect(spend).toMatchObject({
+      kind: "measured",
+      actual: "160",
+      cumulative: true,
+      parts: [
+        { key: "spend@google-ads", value: "100" },
+        { key: "spend@meta-ads", value: "60" },
+      ],
     });
+    expect(isBlendTarget("spend", spend)).toBe(true);
+    // An engagement counting only its efforts reads their campaigns, not the brand's.
+    expect(views.get(ids.engagementClicks ?? "")).toMatchObject({
+      kind: "measured",
+      actual: "80",
+      parts: [
+        { key: "clicks@google-ads", value: "50" },
+        { key: "clicks@meta-ads", value: "30" },
+      ],
+    });
+  });
 
-    it(`never measures a store-wide metric for efforts (sourced ${sourced})`, async () => {
-      const { views } = await progress(A, brand, sourced);
-      const view = views.get(ids.sessions ?? "");
-      expect(view).toEqual({ kind: "unmeasured", reason: "not_by_effort" });
-      expect(describeProgress(view as never, { metricKey: "sessions" }, "USD")).toMatch(
-        /aren't any campaign's/,
-      );
-      expect(views.get(ids.unlinked ?? "")).toEqual({ kind: "unmeasured", reason: "no_links" });
+  it("never refuses a bare key on efforts as source_required, as it does on the brand", async () => {
+    const { views } = await progress(A, brand);
+    // On efforts, the bare key is the efforts' own, read through the effort scope.
+    for (const id of [ids.spend, ids.engagementClicks]) {
+      const view = views.get(id ?? "");
+      expect(view?.kind).toBe("measured");
+      expect(view).not.toMatchObject({ reason: "source_required" });
+    }
+    // On the whole engagement, the same bare key adds Google Ads and Meta Ads: not measured.
+    expect(views.get(ids.engagementSpend ?? "")).toEqual({
+      kind: "unmeasured",
+      reason: "source_required",
+      sources: ["google-ads", "meta-ads"],
     });
-  }
+  });
+
+  it("never measures a store-wide metric for efforts", async () => {
+    const { views } = await progress(A, brand);
+    const view = views.get(ids.sessions ?? "");
+    expect(view).toEqual({ kind: "unmeasured", reason: "not_by_effort" });
+    expect(describeProgress(view as never, { metricKey: "sessions" }, "USD")).toMatch(
+      /aren't any campaign's/,
+    );
+    expect(views.get(ids.unlinked ?? "")).toEqual({ kind: "unmeasured", reason: "no_links" });
+  });
 
   it("measures an effort's target on one source as that source", async () => {
-    const { views } = await progress(A, brand, true);
+    const { views } = await progress(A, brand);
     const view = views.get(ids.metaSpend ?? "");
     expect(view).toMatchObject({ kind: "measured", actual: "60" });
     expect(view && "parts" in view ? view.parts : undefined).toBeUndefined();
   });
 
   it("offers only what efforts can read, and says so", async () => {
-    const on = await inWs(A, (tx) => effortMetricChoices(tx, brand, { sourced: true }));
-    const keys = on.map((o) => o.value);
+    const choices = await inWs(A, (tx) => effortMetricChoices(tx, brand));
+    const keys = choices.map((o) => o.value);
     expect(keys).toEqual(expect.arrayContaining(["spend@google-ads", "spend@meta-ads", "spend"]));
-    expect(on.find((o) => o.value === "spend")?.group).toBe(EFFORTS_GROUP);
+    expect(choices.find((o) => o.value === "spend")?.group).toBe(EFFORTS_GROUP);
     expect(keys).not.toContain("revenue@shopify");
     expect(keys).not.toContain("sessions");
+    expect(keys).not.toContain("gross_sales");
     expect(keys.some((k) => k.startsWith("blend."))).toBe(false);
-    const off = await inWs(A, (tx) => effortMetricChoices(tx, brand, { sourced: false }));
-    expect(off.map((o) => o.value)).toContain("spend");
-    expect(off.map((o) => o.value)).not.toContain("gross_sales");
   });
 
   it("reads only the workspace's own efforts", async () => {
-    const { views } = await progress(B, brandB, true);
+    const { views } = await progress(B, brandB);
     expect(views.get(ids.b ?? "")).toMatchObject({
       kind: "measured",
       actual: "7",
@@ -341,6 +361,6 @@ describe.runIf(adminUrl)("targets on efforts, measured", () => {
     // A one-platform effort isn't a blend.
     expect(isBlendTarget("spend", views.get(ids.b ?? ""))).toBe(false);
     // A's targets aren't B's to read.
-    expect([...(await progress(B, brandB, true)).views.keys()]).toEqual([ids.b]);
+    expect([...(await progress(B, brandB)).views.keys()]).toEqual([ids.b]);
   });
 });

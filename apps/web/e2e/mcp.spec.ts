@@ -85,7 +85,7 @@ test("an MCP client reads the demo brand through /mcp, as the API does", async (
 
     const query = {
       brand_id: DEMO_BRAND_ID,
-      metrics: ["spend", "revenue", "roas"],
+      metrics: ["spend@meta-ads", "revenue@shopify", "roas@meta-ads"],
       from: "2026-11-01",
       to: "2026-11-30",
       granularity: "week",
@@ -98,23 +98,18 @@ test("an MCP client reads the demo brand through /mcp, as the API does", async (
       data: query,
     });
     expect(viaApi.status()).toBe(200);
-    // With metrics by source on (the Playwright config turns it on), bare keys carry a
-    // `source_required` warning listing the brand's sources at that moment, and other specs add and
-    // take out connections of the demo brand while this one runs. So both answers must have it, and
-    // the rest must match exactly.
-    type Answer = { meta: { warnings: { code: string }[] } };
-    const withoutSources = (a: Answer) => ({
+    // Each key names its source (ADR 0042). meta.sources lists the brand's connections of each at
+    // that moment, and other specs add and take out connections of the demo brand while this one
+    // runs, so both answers must name the same sources, and the rest must match exactly.
+    type Answer = { meta: { sources?: { key: string }[] } };
+    const withoutConnections = (a: Answer) => ({
       ...a,
-      meta: { ...a.meta, warnings: a.meta.warnings.filter((w) => w.code !== "source_required") },
+      meta: { ...a.meta, sources: a.meta.sources?.map((x) => x.key) },
     });
     const mcpAnswer = viaMcp.structuredContent as Answer;
     const apiAnswer = (await viaApi.json()) as Answer;
-    for (const a of [mcpAnswer, apiAnswer]) {
-      expect(a.meta.warnings).toContainEqual(
-        expect.objectContaining({ code: "source_required", metric: "spend" }),
-      );
-    }
-    expect(withoutSources(mcpAnswer)).toEqual(withoutSources(apiAnswer));
+    expect(apiAnswer.meta.sources?.map((x) => x.key)).toEqual(["meta-ads", "shopify"]);
+    expect(withoutConnections(mcpAnswer)).toEqual(withoutConnections(apiAnswer));
     // The text form is marked as data.
     const [text] = viaMcp.content as { type: string; text: string }[];
     expect(text?.text).toMatch(/^<backcast-data tool="query_metrics">\{.*\}<\/backcast-data>$/s);

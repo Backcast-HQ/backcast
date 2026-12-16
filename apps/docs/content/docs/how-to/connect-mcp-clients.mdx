@@ -138,16 +138,16 @@ be judged says `measured: false` and a `reason`. Targets on efforts, and ones th
 engagement's efforts, are judged on the efforts' own campaigns, sends and flows (see
 [Targets on efforts](./targets.mdx#targets-on-efforts)), with each platform's part in `parts`
 when they span several. One on a metric no campaign owns, such as Shopify's net sales, says
-`unanswerable`; one whose metric none of the efforts' campaigns is on says `no_source`. With
-[targets by source](./targets.mdx#targets-by-source-preview) on, a target set on a metric that
-adds several sources together says `source_required`, with the `sources` it added.
+`unanswerable`; one whose metric none of the efforts' campaigns is on says `no_source`. A target
+set before [targets by source](./targets.mdx#targets-by-source) on a metric that added several
+sources together says `source_required`, with the `sources` it added.
 
-### Metrics by source (preview)
+### Metrics by source
 
-On an install started with `BACKCAST_SOURCED_METRICS=on` (see
-[metrics by source](./query-the-api.mdx#metrics-by-source-preview)), every metric reads one source,
-and the tools say which. Backcast never adds two sources together on its own; the only total
-across sources is a blend your team built on the [Fields page](./fields.mdx#blends-preview).
+Every metric reads one source (see [metrics by source](./query-the-api.mdx#metrics-by-source)),
+and the tools say which. Without a `brand_id`, `list_metrics` lists the catalog with a `note`:
+every key needs its source, and sources are a brand's. Backcast never adds two sources together on its own; the only total
+across sources is a blend your team built on the [Fields page](./fields.mdx#blends).
 
 - **`list_metrics`**, with a `brand_id`, gives each metric the `sources` the brand has for it
   (ask for it as `spend@meta-ads`; none for a metric no one source answers, such as cost per
@@ -167,7 +167,8 @@ across sources is a blend your team built on the [Fields page](./fields.mdx#blen
   that source's metrics split by one.
 - **`query_metrics`** takes sourced keys, blend keys (`blend.total_ad_spend`), custom metric
   keys (`metric.purchases@ga4`) and picked fields' keys, as
-  [the query API](./query-the-api.mdx#metrics-by-source-preview) does. A blend's rows carry each
+  [the query API](./query-the-api.mdx#metrics-by-source) does, and refuses a key without a source
+  with `source_required`, naming the keys the brand has for it. A blend's rows carry each
   part's value in `parts`.
 - **`target_pacing`** gives each target a `label` naming its source, or the blend's label. A
   blend's target also has its `blend`, with the parts, and once measured, each part's value over

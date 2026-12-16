@@ -8,7 +8,6 @@ import {
   isCustomMetricQueryKey,
   isPickedDimensionKey,
   sourceFieldsEnabled,
-  sourcedMetricsEnabled,
   type QueryBlend,
   type QueryCustomMetric,
   type QueryRequest,
@@ -18,12 +17,12 @@ import {
 } from "@backcast/core";
 import type { CustomMetricRecord, ScopedTx } from "@backcast/db";
 import { queryBlendedMetrics, type BlendedResult } from "./blends.ts";
-import { isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
+import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
 import {
   QueryError,
-  queryMetrics as queryBareMetrics,
+  UUID,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
@@ -89,8 +88,6 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
-    /** Whether sourced metric keys are on (ADR 0042), for tests. Default: BACKCAST_SOURCED_METRICS. */
-    sourcedMetrics?: boolean;
     /** Whether custom metrics are on (ADR 0044), for tests. Default: BACKCAST_CUSTOM_METRICS. */
     customMetrics?: boolean;
     /** Whether picked fields are on (ADR 0044), for tests. Default: BACKCAST_SOURCE_FIELDS. */
@@ -102,24 +99,8 @@ export async function runQuery(
     sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
-  // Sourced keys (ADR 0042), behind their flag: all of a request's keys or none, so a bare key's
-  // cross-source total never sits beside them.
-  // A blend (ADR 0042) reads sourced keys, so it counts as one.
-  const sourced = request.metrics.filter((k) => isSourcedKey(k) || isBlendKey(k));
-  const flagOn = opts.sourcedMetrics ?? sourcedMetricsEnabled();
-  if (sourced.length > 0) {
-    if (!flagOn) {
-      throw new QueryError(
-        `sourced metric keys (${sourced[0]}) aren't turned on: ask for bare keys`,
-      );
-    }
-    if (sourced.length < request.metrics.length) {
-      throw new QueryError(
-        "ask for every metric with its source (<metric>@<source>) or as a blend, or none so",
-      );
-    }
-  }
-  // Picked fields (ADR 0044) are asked for with their source, behind their own flag.
+  // Picked fields (ADR 0044) are asked for with their source, behind their own flag. Checked first,
+  // so a picked field without its source is told so in its own words.
   const picked = request.metrics.filter((key) =>
     isPickedMetricKey(parseSourcedKey(key)?.metric ?? key),
   );
@@ -129,6 +110,28 @@ export async function runQuery(
     }
     const bare = picked.find((key) => !isSourcedKey(key));
     if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
+  }
+  // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
+  // is a team's blend, which reads sourced keys (a custom metric's key names its source too). A bare
+  // key is refused, naming the sourced keys the brand has for it.
+  const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isBlendKey(k));
+  if (bare.length > 0) {
+    if (!UUID.test(request.brand_id)) {
+      throw new QueryError(`${request.brand_id} is not a brand id`);
+    }
+    const unknown = bare.find((k) => !isCustomMetricKey(k) && getMetric(k) === undefined);
+    if (unknown !== undefined) throw new QueryError(`unknown metric ${unknown}`);
+    const sources = Object.fromEntries(await brandSourcedKeys(tx, request.brand_id, bare));
+    const words = bare.map((k) =>
+      (sources[k] ?? []).length > 0
+        ? `${k} as ${(sources[k] ?? []).join(" or ")}`
+        : `${k} only as a blend of your team's (it has no source of its own here)`,
+    );
+    throw new QueryError(
+      `Every metric names its one source (<metric>@<source>) or is a blend: ask for ${words.join("; ")}.`,
+      "source_required",
+      sources,
+    );
   }
   // Picked dimensions (ADR 0044) too.
   const filters = request.filter === undefined ? [] : [request.filter].flat();
@@ -157,9 +160,7 @@ export async function runQuery(
       ? queryCustomMetrics
       : request.metrics.some(isBlendKey)
         ? queryBlendedMetrics
-        : sourced.length > 0
-          ? querySourcedMetrics
-          : queryBareMetrics;
+        : querySourcedMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -233,11 +234,6 @@ export async function runQuery(
   }
   if (main.sources) {
     response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
-  } else if (flagOn) {
-    // Bare keys add up every source the brand has: say which sourced keys would read each one.
-    for (const [metric, sources] of await brandSourcedKeys(tx, request.brand_id, request.metrics)) {
-      response.meta.warnings.push({ code: "source_required", metric, sources });
-    }
   }
   // A sourced custom key reads its one connection, listed as the bare key's would be.
   const custom = request.metrics.flatMap((key) => {

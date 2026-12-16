@@ -75,7 +75,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
     brandId: null,
     targets,
   });
-  const deps = (sourced: boolean) => ({ db: c, now: () => NOW, sourced });
+  const deps = () => ({ db: c, now: () => NOW });
   const ids = { sourced: "", blend: "", bare: "" };
 
   beforeAll(async () => {
@@ -209,7 +209,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
 
   describe("list_metrics", () => {
     it("lists each metric with the brand's sources for it, its sources, and its blends with their parts", async () => {
-      const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = ListMetricsOutput.parse(out.result);
       const sources = (key: string) => result.metrics.find((m) => m.key === key)?.sources;
@@ -250,23 +250,23 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       ]);
     });
 
-    it("is as before with the flag off: no sources or blends", async () => {
-      const out = await listMetricsTool(deps(false), reader(A), { brand_id: brand });
+    it("says, without a brand, that every key needs a source and a brand", async () => {
+      const out = await listMetricsTool(deps(), reader(A), {});
       if (!out.ok) throw new Error(out.error.error.message);
+      expect(out.result.note).toMatch(/Every key names its one source/);
+      expect(out.result.note).toMatch(/brand_id/);
       expect(out.result.sources).toBeUndefined();
-      expect(out.result.blends).toBeUndefined();
-      expect(out.result.metrics.find((m) => m.key === "spend")?.sources).toBeUndefined();
     });
 
     it("lists each workspace's own blends, and never another workspace's brand", async () => {
-      const own = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+      const own = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
       if (!own.ok) throw new Error(own.error.error.message);
       expect(own.result.blends?.map((b) => b.parts.map((p) => p.key))).toEqual([
         ["spend@meta-ads"],
       ]);
       expect(own.result.sources?.map((s) => s.key)).toEqual(["meta-ads"]);
       // Workspace A's brand, read from workspace B: row level security finds no brand.
-      const other = await listMetricsTool(deps(true), reader(B), { brand_id: brand });
+      const other = await listMetricsTool(deps(), reader(B), { brand_id: brand });
       expect(other).toMatchObject({ ok: false, error: { error: { code: "not_found" } } });
     });
 
@@ -296,12 +296,12 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         ),
       );
       vi.stubEnv("BACKCAST_CUSTOM_METRICS", "off");
-      const before = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      const before = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!before.ok) throw new Error(before.error.error.message);
       expect(before.result.team_metrics).toBeUndefined();
       vi.stubEnv("BACKCAST_CUSTOM_METRICS", "on");
       try {
-        const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+        const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
         if (!out.ok) throw new Error(out.error.error.message);
         expect(ListMetricsOutput.parse(out.result).team_metrics).toEqual([
           {
@@ -313,7 +313,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
             definition,
           },
         ]);
-        const own = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+        const own = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
         if (!own.ok) throw new Error(own.error.error.message);
         expect(own.result.team_metrics).toEqual([]);
       } finally {
@@ -363,15 +363,15 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
         ]),
       );
       vi.stubEnv("BACKCAST_SOURCE_FIELDS", "off");
-      const off = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+      const off = await listMetricsTool(deps(), reader(A), { brand_id: brand });
       if (!off.ok) throw new Error(off.error.error.message);
       expect(off.result.picked_fields).toBeUndefined();
-      const offDims = await listDimensionsTool(deps(true), reader(A), { brand_id: brand });
+      const offDims = await listDimensionsTool(deps(), reader(A), { brand_id: brand });
       if (!offDims.ok) throw new Error(offDims.error.error.message);
       expect(offDims.result.dimensions.some((d) => d.kind === "picked")).toBe(false);
       vi.stubEnv("BACKCAST_SOURCE_FIELDS", "on");
       try {
-        const out = await listMetricsTool(deps(true), reader(A), { brand_id: brand });
+        const out = await listMetricsTool(deps(), reader(A), { brand_id: brand });
         if (!out.ok) throw new Error(out.error.error.message);
         expect(ListMetricsOutput.parse(out.result).picked_fields).toEqual([
           {
@@ -383,7 +383,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
             field: "metrics.all_conversions_value",
           },
         ]);
-        const dims = await listDimensionsTool(deps(true), reader(A), { brand_id: brand });
+        const dims = await listDimensionsTool(deps(), reader(A), { brand_id: brand });
         if (!dims.ok) throw new Error(dims.error.error.message);
         expect(
           ListDimensionsOutput.parse(dims.result).dimensions.filter((d) => d.kind === "picked"),
@@ -397,14 +397,14 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
           },
         ]);
         // Another workspace's brand is never found; its own picks are its own.
-        const theirs = await listDimensionsTool(deps(true), reader(A), { brand_id: brandB });
+        const theirs = await listDimensionsTool(deps(), reader(A), { brand_id: brandB });
         expect(theirs.ok).toBe(false);
-        const own = await listDimensionsTool(deps(true), reader(B), { brand_id: brandB });
+        const own = await listDimensionsTool(deps(), reader(B), { brand_id: brandB });
         if (!own.ok) throw new Error(own.error.error.message);
         expect(own.result.dimensions.filter((d) => d.kind === "picked").map((d) => d.key)).toEqual([
           "meta_ads.publisher_platform",
         ]);
-        const ownMetrics = await listMetricsTool(deps(true), reader(B), { brand_id: brandB });
+        const ownMetrics = await listMetricsTool(deps(), reader(B), { brand_id: brandB });
         if (!ownMetrics.ok) throw new Error(ownMetrics.error.error.message);
         expect(ownMetrics.result.picked_fields).toEqual([]);
       } finally {
@@ -415,7 +415,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
 
   describe("target_pacing", () => {
     it("names each target's source, gives a blend's its parts, and says why a bare one isn't judged", async () => {
-      const out = await targetPacingTool(deps(true), reader(A), { brand_id: brand });
+      const out = await targetPacingTool(deps(), reader(A), { brand_id: brand });
       if (!out.ok) throw new Error(out.error.error.message);
       const result = TargetPacingOutput.parse(out.result);
       const target = (id: string) => result.targets.find((t) => t.id === id);
@@ -456,21 +456,11 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
       });
     });
 
-    it("is as before with the flag off: no labels, blends or parts", async () => {
-      const out = await targetPacingTool(deps(false), reader(A), { brand_id: brand });
-      if (!out.ok) throw new Error(out.error.error.message);
-      for (const t of out.result.targets) {
-        expect(t.label).toBeUndefined();
-        expect(t.blend).toBeUndefined();
-        expect(t.pacing.measured && t.pacing.parts).toBeFalsy();
-      }
-    });
-
     it("gives a shared reader only shared targets, and another workspace nothing", async () => {
-      const shared = await targetPacingTool(deps(true), reader(A, "shared"), { brand_id: brand });
+      const shared = await targetPacingTool(deps(), reader(A, "shared"), { brand_id: brand });
       if (!shared.ok) throw new Error(shared.error.error.message);
       expect(shared.result.targets.map((t) => t.metric)).toEqual(["spend@meta-ads"]);
-      const other = await targetPacingTool(deps(true), reader(B), { brand_id: brand });
+      const other = await targetPacingTool(deps(), reader(B), { brand_id: brand });
       expect(other).toMatchObject({ ok: false, error: { error: { code: "not_found" } } });
     });
   });

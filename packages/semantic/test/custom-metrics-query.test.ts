@@ -618,7 +618,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
 
   describe("through the query API", () => {
     const api = (r: QueryRequest, opts: { customMetrics?: boolean } = {}) =>
-      inA((tx) => runQuery(tx, r, { now, sourcedMetrics: true, customMetrics: true, ...opts }));
+      inA((tx) => runQuery(tx, r, { now, customMetrics: true, ...opts }));
 
     it("waits for the flag, and takes every key with its source", async () => {
       await expect(
@@ -626,7 +626,7 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       ).rejects.toThrow("custom metric keys (metric.brand_cpc@google-ads) aren't turned on");
       await expect(
         api(request({ metrics: ["metric.brand_cpc@google-ads", "spend"] })),
-      ).rejects.toThrow(/ask for every metric with its source/);
+      ).rejects.toThrow(/Every metric names its one source/);
     });
 
     it("describes each custom metric in meta.metrics, and compares periods", async () => {
@@ -768,7 +768,6 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
       const response = await inA((tx) =>
         runQuery(tx, request({ metrics: ["blend.brand_share_all"] }), {
           now,
-          sourcedMetrics: true,
           customMetrics: false,
         }),
       );

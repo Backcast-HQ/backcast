@@ -69,11 +69,10 @@ export async function register(): Promise<void> {
       console.error(`The plugin ${plugin.name} failed to start:`, error);
     },
   );
-  // The move to sources (ADR 0042, Migration): with sourced metrics on, each brand's saved reports
-  // and targets are moved once, in the background, as Backcast. Web processes starting together
-  // each take a brand's lock in turn, so a brand is moved once.
-  const { sourcedMetricsEnabled } = await import("@backcast/core");
-  if (sourcedMetricsEnabled() && process.env.DATABASE_SYSTEM_URL) {
+  // The move to sources (ADR 0042, Migration): each brand's saved reports and targets are moved
+  // once, in the background, as Backcast. Web processes starting together each take a brand's lock
+  // in turn, so a brand is moved once.
+  if (process.env.DATABASE_SYSTEM_URL) {
     const { migrateAllBrands } = await import("./lib/source-migration.ts");
     void migrateAllBrands({
       tenant: getDb().tenant,
