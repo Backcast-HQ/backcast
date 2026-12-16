@@ -435,8 +435,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // (ADR 0032). The others answer null rather than an unsplit total. Every row has a platform.
   // A source's picked dimension (ADR 0044) is read from its pick's rows, a re-cut of the inputs
   // the pick landed, on the connections that picked it.
+  // A custom dimension's rule, a lookup or a `where` condition reading one (ADR 0044, item 45)
+  // reads it the same way: what the fields need.
+  const split = await campaignSplit(tx, query, accounts);
   const pickedDimensions = [
-    ...new Set([query.groupBy, ...filtersOf(query.filter).map((f) => f.dimension)]),
+    ...new Set([
+      query.groupBy,
+      ...filtersOf(query.filter).map((f) => f.dimension),
+      ...(split?.needs ?? []),
+    ]),
   ].filter((d): d is string => d !== undefined && isPickedDimensionKey(d));
   if (pickedDimensions.length > 0) {
     const picks = await pickedDimensionReads(tx, ids, pickedDimensions);
@@ -476,7 +483,6 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       }
     }
   }
-  const split = await campaignSplit(tx, query, accounts);
   const dimensions = split?.dimensions ?? [];
   // A custom dimension needs what it reads (ADR 0043): a campaign, or the columns it reads.
   const needs = split?.needs ?? [];
@@ -604,7 +610,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         }
         bound.set(input, covered);
         // Each value is right, but they have no total: say so, so no total row adds them.
-        const by = dimensions.find((d) => isPickedDimensionKey(d));
+        // Through a field or lookup reading it, too.
+        const by = dimensions.find((d) => isPickedDimensionKey(d)) ?? pickedDimensions[0];
         if (overlapping && by !== undefined) {
           for (const metric of query.metrics) {
             if (inputsOf(metricOf(metric)).includes(input)) {

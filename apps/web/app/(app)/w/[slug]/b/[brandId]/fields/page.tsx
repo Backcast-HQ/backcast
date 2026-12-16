@@ -111,9 +111,9 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     // sources carry, and its own fields and lookups, as a field's rule can (ADR 0043).
     const conditionFields: ConditionField[] = [
       ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
-      ...carried.map(({ dimension, sources }) => ({
+      ...carried.map(({ dimension, sources, label }) => ({
         key: dimension,
-        label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+        label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
       })),
       ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
       ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
@@ -187,16 +187,16 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     ...(withDimensions
       ? {
           dimensions: {
-            labels: new Map(COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const)),
+            // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
+            labels: new Map([
+              ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
+              ...carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
+            ]),
             offered: [...carried]
-              .sort(
-                (a, b) =>
-                  COLUMN_DIMENSION_KEYS.indexOf(a.dimension as never) -
-                  COLUMN_DIMENSION_KEYS.indexOf(b.dimension as never),
-              )
-              .map(({ dimension, sources }) => ({
+              .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
+              .map(({ dimension, sources, label }) => ({
                 key: dimension,
-                label: `${dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+                label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
               })),
             loaded: previews,
             load: previewDimension.bind(null, ctx.workspace.slug, brandId),
@@ -322,6 +322,12 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       )}
     </>
   );
+}
+
+/** Built-in dimensions in their own order, then picked ones (already sorted by key). */
+function dimensionRank(dimension: string): number {
+  const at = COLUMN_DIMENSION_KEYS.indexOf(dimension as never);
+  return at === -1 ? COLUMN_DIMENSION_KEYS.length : at;
 }
 
 /** Values seen in each campaign field but the name, offered while typing a condition. */

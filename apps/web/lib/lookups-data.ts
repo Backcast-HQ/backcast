@@ -96,20 +96,23 @@ export async function loadLookups(
  */
 export async function lookupSources(tx: ScopedTx, brandId: string): Promise<LookupSourceOption[]> {
   const bySource = new Map<string, string[]>();
+  const labels = new Map<string, string>();
   const add = (source: string, dimension: string) =>
     bySource.set(source, [...(bySource.get(source) ?? []), dimension]);
   const providers = new Set(
     (await listBrandConnections(tx, brandId)).filter((c) => c.inReports).map((c) => c.provider),
   );
   for (const p of [...providers].sort()) if (AD_PROVIDERS.includes(p)) add(p, "campaign_name");
-  for (const { dimension, sources } of await brandDimensions(tx, brandId)) {
+  for (const { dimension, sources, label } of await brandDimensions(tx, brandId)) {
+    // A picked dimension (ADR 0044) by the label its platform gave.
+    if (label) labels.set(dimension, label);
     for (const s of sources) add(s, dimension);
   }
   return [...bySource]
     .map(([source, dims]) => ({
       source,
       name: sourceName(source),
-      dimensions: dims.map((key) => ({ key, label: dimensionLabel(key) })),
+      dimensions: dims.map((key) => ({ key, label: labels.get(key) ?? dimensionLabel(key) })),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

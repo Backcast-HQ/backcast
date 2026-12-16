@@ -17,7 +17,7 @@ import {
 import {
   FieldDefinition,
   FieldKey,
-  isColumnDimension,
+  isSourceDimension,
   lookupTablesEnabled,
   type FieldOutput,
   type FieldRule,
@@ -288,7 +288,7 @@ export const previewDimension = workspaceAction(
     brandId: string,
     dimension: string,
   ): Promise<DimensionPreview[]> {
-    if (!lookupTablesEnabled() || !isColumnDimension(dimension) || !UUID.test(brandId)) return [];
+    if (!lookupTablesEnabled() || !isSourceDimension(dimension) || !UUID.test(brandId)) return [];
     const ctx = await requireWorkspace(slug);
     return inWorkspace(ctx, async (tx) => {
       const brand = await getBrand(tx, brandId);

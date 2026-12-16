@@ -591,6 +591,42 @@ export async function withLogin<T>(
   return reauthOnRefusal(deps, loginId, () => fn(accountContext(deps, credentials)));
 }
 
+/**
+ * Runs `fn` as a sync would reach a connected account: through the first of its working logins,
+ * with its config, zone and the workspace's pseudonymizer (ADR 0044: catalog reads and checks of
+ * picked fields). Credentials stay on the server; a refused login is marked for sign-in.
+ */
+export async function withConnection<T>(
+  deps: ConnectDeps,
+  setup: ProviderSetup,
+  connection: {
+    id: string;
+    config: Record<string, unknown>;
+    accountTimeZone: string | null;
+    loginIds: readonly string[];
+  },
+  fn: (ctx: ConnectorContext<unknown, unknown>) => Promise<T>,
+): Promise<T> {
+  const [loginId] = connection.loginIds;
+  if (!loginId) {
+    throw new ConnectError(`No working ${setup.name} login reaches this account. Sign in again.`);
+  }
+  const config = setup.connector.configSchema.safeParse(connection.config);
+  if (!config.success) throw new ConnectError(`Backcast can't read this ${setup.name} connection.`);
+  const credentials = await loginCredentials(deps, setup, loginId);
+  const pseudonymize = await deps.write((tx) => deps.vault.pseudonymizer(tx));
+  return reauthOnRefusal(deps, loginId, () =>
+    fn({
+      ...accountContext(deps, credentials),
+      connectionId: connection.id,
+      loginId,
+      config: config.data,
+      accountTimeZone: connection.accountTimeZone ?? "UTC",
+      pseudonymize,
+    }),
+  );
+}
+
 interface Checkable {
   brandId: string;
   loginId: string;

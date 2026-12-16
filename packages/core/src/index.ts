@@ -61,6 +61,7 @@ export {
   conditionsOf,
   dimensionReads,
   isBuiltInRead,
+  isSourceDimension,
   customReads,
   FIELD_MATCHES,
   FIELD_OPERATORS,
