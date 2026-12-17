@@ -62,7 +62,10 @@ export const FIELD_TEMPLATES: readonly FieldTemplate[] = [
         platformIs("google-ads", "microsoft-ads"),
         typeIs("VIDEO", "DISPLAY", "DEMAND_GEN", "DISCOVERY", "AUDIENCE"),
       ),
-      rule("Paid social", platformIs("meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads")),
+      rule(
+        "Paid social",
+        platformIs("meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads", "snapchat-ads"),
+      ),
       rule("Programmatic", platformIs("choozle")),
       rule("Retail media", platformIs("amazon-ads")),
     ],

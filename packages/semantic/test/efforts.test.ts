@@ -16,6 +16,7 @@ describe("effortSources", () => {
       "meta-ads",
       "microsoft-ads",
       "pinterest-ads",
+      "snapchat-ads",
       "tiktok-ads",
     ]);
     expect(effortSources("delivered")).toEqual(["klaviyo"]);

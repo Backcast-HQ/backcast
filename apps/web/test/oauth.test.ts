@@ -34,6 +34,8 @@ const ENV = {
   LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
   PINTEREST_APP_ID: "1500001",
   PINTEREST_APP_SECRET: "pinterest-secret-not-real",
+  SNAPCHAT_CLIENT_ID: "00000000-0000-4000-8000-0000000005a9",
+  SNAPCHAT_CLIENT_SECRET: "snapchat-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
   MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
@@ -63,6 +65,7 @@ const appFor = (provider: string): SignInApp => {
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
     pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
+    snapchat: [ENV.SNAPCHAT_CLIENT_ID, ENV.SNAPCHAT_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
     microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
@@ -176,6 +179,18 @@ describe("oauth apps", () => {
       state: "st",
       response_type: "code",
       scope: "ads:read,user_accounts:read",
+    });
+  });
+
+  it("asks Snapchat for its Marketing API scope", () => {
+    const url = authorizeUrl("snapchat-ads", appFor("snapchat-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://accounts.snapchat.com/login/oauth2/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.SNAPCHAT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "snapchat-marketing-api",
     });
   });
 
@@ -557,6 +572,58 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("Pinterest sent no refresh token");
+  });
+
+  it("trades Snapchat's code, the app's ID and secret in the form, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "snapchat-access-not-real",
+        refresh_token: "snapchat-refresh-not-real",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: "snapchat-marketing-api",
+      },
+    });
+    const app = appFor("snapchat-ads");
+    const granted = await exchangeCode(
+      http,
+      "snapchat-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.SNAPCHAT_CLIENT_ID,
+        clientSecret: ENV.SNAPCHAT_CLIENT_SECRET,
+        refreshToken: "snapchat-refresh-not-real",
+        accessToken: "snapchat-access-not-real",
+      },
+      expiresAt: "2026-12-07T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://accounts.snapchat.com/login/oauth2/access_token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      client_id: ENV.SNAPCHAT_CLIENT_ID,
+      client_secret: ENV.SNAPCHAT_CLIENT_SECRET,
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "snapchat-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Snapchat sent no refresh token");
   });
 
   it("trades Klaviyo's code with the app's Basic header and the PKCE verifier", async () => {

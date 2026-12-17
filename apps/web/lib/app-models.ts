@@ -190,6 +190,24 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "snapchat-ads",
+    name: "Snapchat Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "snapchat",
+        title: "One Snapchat app for every brand",
+        guidance:
+          "Add your Snap Marketing API app under Integrations once, then sign in as a member of each brand's organization with a role on its ad accounts.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's client ID and secret with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
     provider: "shopify",
     name: "Shopify",
     models: [
@@ -316,6 +334,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   "microsoft-ads": "connectors/microsoft-ads",
   "amazon-ads": "connectors/amazon-ads",
   "pinterest-ads": "connectors/pinterest-ads",
+  "snapchat-ads": "connectors/snapchat-ads",
   youtube: "connectors/youtube",
 };
 

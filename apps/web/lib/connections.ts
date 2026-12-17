@@ -42,6 +42,7 @@ const PROVIDERS: Record<string, string> = {
   "linkedin-ads": "LinkedIn Ads",
   "amazon-ads": "Amazon Ads",
   "pinterest-ads": "Pinterest Ads",
+  "snapchat-ads": "Snapchat Ads",
   choozle: "Choozle",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",

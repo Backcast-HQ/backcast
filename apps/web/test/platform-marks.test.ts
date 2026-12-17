@@ -15,6 +15,7 @@ describe("platform marks", () => {
       "youtube",
       "hubspot",
       "pinterest-ads",
+      "snapchat-ads",
     ]) {
       expect(platformMark(id), id).toBe(MARKS[id]);
     }

@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -18,11 +18,24 @@ import {
   TOKEN_URL as PINTEREST_TOKEN_URL,
 } from "@backcast/connector-pinterest-ads";
 import { expiringToken } from "@backcast/connector-shopify";
+import {
+  AUTHORIZE_URL as SNAPCHAT_AUTHORIZE_URL,
+  SCOPE as SNAPCHAT_SCOPE,
+  TOKEN_URL as SNAPCHAT_TOKEN_URL,
+} from "@backcast/connector-snapchat-ads";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
 export type OAuthFamily =
-  "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "pinterest" | "klaviyo" | "microsoft";
+  | "google"
+  | "meta"
+  | "shopify"
+  | "tiktok"
+  | "linkedin"
+  | "pinterest"
+  | "snapchat"
+  | "klaviyo"
+  | "microsoft";
 
 export interface OAuthApp {
   clientId: string;
@@ -89,6 +102,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
   // Pinterest's ad scope is read-only; user_accounts:read names the user, which keys the login.
   "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
+  // Snap has one scope for the Marketing API; reading is all Backcast does with it.
+  "snapchat-ads": { family: "snapchat", scopes: [SNAPCHAT_SCOPE] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -327,6 +342,15 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "snapchat") {
+    const url = new URL(SNAPCHAT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (app.family === "pinterest") {
     const url = new URL(PINTEREST_AUTHORIZE_URL);
     url.search = new URLSearchParams({
@@ -561,7 +585,8 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs. Pinterest: the same. Microsoft:
+ * access tokens, with the app's ID and secret, which refreshing needs. Pinterest and Snapchat: the
+ * same. Microsoft:
  * a refresh token, with the app's ID, secret and developer token, which the save trades for an
  * access token as LinkedIn's is.
  */
@@ -654,6 +679,32 @@ export async function exchangeCode(
         refreshToken: body.data.refresh_token,
       },
       expiresAt: null,
+    };
+  }
+  if (app.family === "snapchat") {
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        expires_in: z.number().positive(),
+      })
+      .safeParse(
+        await postForm(http, SNAPCHAT_TOKEN_URL, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) throw new TokenExchangeError("Snapchat sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
     };
   }
   if (app.family === "linkedin") {

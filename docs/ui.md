@@ -759,7 +759,7 @@ are logged and worded for people, never shown raw. The master key is read on fir
 server without `BACKCAST_MASTER_KEY` says so then.
 
 When there's an app to sign in through (`lib/sign-in-apps.ts`: one of the workspace's apps from
-**Apps**, a Google client, Meta, Shopify, TikTok, LinkedIn or Pinterest app, or for Google the server's own client,
+**Apps**, a Google client, Meta, Shopify, TikTok, LinkedIn, Pinterest or Snapchat app, or for Google the server's own client,
 `BACKCAST_GOOGLE_CLIENT_ID` and `_SECRET`, offered last), the form offers **Sign in with** that
 platform first (`lib/oauth.ts`), with a **Google client** or **App** picker when there's more than
 one. Google Ads needs no developer token: Google retired them on 2026-09-09, and access belongs to
@@ -910,7 +910,7 @@ sentences and syncs are queued jobs.
 
 `/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms
 (`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
-app (Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo, Microsoft), covering every connector that signs in
+app (Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Klaviyo, Microsoft), covering every connector that signs in
 through it, and one per connector with no app (Amazon Ads, HubSpot, Choozle, CSV file), all by name. Each row
 is a `PlatformTile` (its one connector's, or the app kind's when it covers several), the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
 up" in success, "Server's client" for Google when only this server's own client is there, "No app
@@ -927,14 +927,14 @@ list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
 server actions check the role on every call and validate with `lib/platform-app-forms.ts`.
 
-- Each row shows the name and the public id (Meta's, TikTok's and Pinterest's app ID, Shopify's and LinkedIn's client ID). Secrets are sealed under
+- Each row shows the name and the public id (Meta's, TikTok's and Pinterest's app ID, Shopify's, LinkedIn's and Snapchat's client ID). Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's row shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each panel shows the redirect URL to allow.
 - A Microsoft app's dialogs also take its Microsoft Advertising developer token, sealed with the
   client secret as one value (`lib/platform-app-forms.ts`). Editing replaces both together or
   neither.
-- Adding the same Meta, Shopify, TikTok, LinkedIn or Pinterest app (same client ID) twice in a workspace is refused.
+- Adding the same Meta, Shopify, TikTok, LinkedIn, Pinterest or Snapchat app (same client ID) twice in a workspace is refused.
 - Screens: `docs/screenshots/apps-table-*` (closed) and `apps-table-open-*` (HubSpot and Meta
   open).
 - Each row names the connectors its apps serve, and its panel ends with "Ways to connect,

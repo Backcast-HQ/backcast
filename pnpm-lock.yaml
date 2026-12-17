@@ -147,6 +147,9 @@ importers:
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-snapchat-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/snapchat-ads
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
@@ -307,6 +310,9 @@ importers:
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-snapchat-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/snapchat-ads
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
@@ -589,6 +595,15 @@ importers:
         version: 4.6.7
 
   packages/connectors/shopify:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/snapchat-ads:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

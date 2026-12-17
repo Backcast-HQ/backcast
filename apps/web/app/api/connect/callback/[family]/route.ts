@@ -44,6 +44,7 @@ const FAMILIES = new Set<string>([
   "klaviyo",
   "microsoft",
   "pinterest",
+  "snapchat",
 ]);
 
 export async function GET(

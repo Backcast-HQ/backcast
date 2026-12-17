@@ -869,3 +869,10 @@ fields and calculated blends, all built while the flag was still there), settled
     leads in `ad_leads` (both `SELF_CREDITED`, so a custom metric adding them to another
     platform's carries the overlap warning), and `CONVERSION_PROVIDERS` and
     `PURCHASE_ACTION_PROVIDERS`. The Channel field template counts it as paid social.
+73. **Snapchat Ads is a source** (#334). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group (its ad squads) and ad re-cuts (facts and actions), `REPORTED_BY`
+    for two-second video views (Snap's own video view), its purchases in `ad_conversions` and
+    `ad_conversion_value` (`SELF_CREDITED`, so a custom metric adding them to another platform's
+    carries the overlap warning), and `CONVERSION_PROVIDERS` and `PURCHASE_ACTION_PROVIDERS`.
+    Swipe ups are its clicks; it has no lead or link click of its own, so neither binding lists
+    it. The Channel field template counts it as paid social.

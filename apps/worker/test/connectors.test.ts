@@ -31,6 +31,7 @@ describe("the connector registry", () => {
         "pinterest-ads",
         "sheets",
         "shopify",
+        "snapchat-ads",
         "tiktok-ads",
         "youtube",
       ].sort(),

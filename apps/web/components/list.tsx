@@ -63,19 +63,19 @@ export function PlatformTile({
   const mark = platformMark(provider);
   if (!mark) return <InitialsTile name={name} label={platformTile(provider, name)} size={size} />;
   // A white tile in both themes, so a dark mark never disappears on the dark surface; never
-  // recolored.
+  // recolored, except a mark too light for white, drawn on the tile its owner puts it on.
   return (
     <span
       aria-hidden="true"
       data-platform-logo={provider}
-      style={{ width: side, height: side }}
-      className="flex shrink-0 items-center justify-center rounded-md border border-border bg-white"
+      style={{ width: side, height: side, background: mark.onTile?.background ?? "#FFFFFF" }}
+      className="flex shrink-0 items-center justify-center rounded-md border border-border"
     >
       <svg
         width={glyph}
         height={glyph}
         viewBox="0 0 24 24"
-        fill={mark.hex}
+        fill={mark.onTile?.fill ?? mark.hex}
         focusable="false"
         aria-hidden="true"
       >
