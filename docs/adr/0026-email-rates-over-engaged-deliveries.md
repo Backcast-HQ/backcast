@@ -112,6 +112,30 @@ Nothing new beyond ADR 0042's sourced keys. No new warning: there's no mixed fig
 - The HubSpot connector reads counters only: no recipient lists, no contact data. Email names land
   as text in `wh.email_campaigns` and are data, never instructions (ADR 0024).
 
+## Amended at build
+
+1. **Migration 0101** makes `conversion_metric_id`, `conversions` and `conversion_value` nullable on
+   `wh.email_campaign_daily` and `wh.email_flow_daily`, with the all-or-none check as
+   `<table>_conversions_known`. Its down deletes the rows with null conversions (HubSpot's) before
+   making the columns required again.
+2. **Days are the brand's, not the portal's.** An email is dated the day it was published in the
+   connection's zone, which a HubSpot connection takes from the brand (ADR 0022, amended at build,
+   item 3), as contacts and deals are.
+3. **Conversions are narrowed by source, not left unbound.** The conversion bindings name Klaviyo
+   as their only source (`sources` on the binding, as ADR 0035's columns do), so
+   `email_conversions@hubspot` is refused as a key with no such source ("it has klaviyo"), rather
+   than answering null with `unbound_metric`. Either way HubSpot never answers a conversion; this
+   is the existing path for a column only some sources fill. The metric reference now honors a
+   binding's `sources` too, which also corrects the sources it listed for ADR 0035's ad columns.
+4. **The catalog's description of `opens` and `email_clicks`.** The catalog has no description
+   field, so what each platform counts is said on the connector docs pages (HubSpot's says its
+   counts are its own and undocumented), not in the catalog.
+5. **The fixture is assumed.** No HubSpot portal with Marketing Hub was available, so the contract
+   test's marketing email responses are built from HubSpot's documented shape and listed as
+   assumed in the connector's `test/fixtures/README.md`. The open question below still stands.
+6. **No new blend offers.** Decision 5's ready-made email blends for a brand with both sources
+   aren't built here; a team builds the blend in Fields.
+
 ## Open questions
 
 - **What do HubSpot's opens and clicks count?** Unique recipients or events, and with the portal's

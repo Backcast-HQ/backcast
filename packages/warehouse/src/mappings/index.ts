@@ -36,7 +36,7 @@ import {
 } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
-import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
+import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import {
@@ -159,7 +159,14 @@ export {
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
-export { contactsDaily, dealRecord, hubspotContacts, hubspotDeals } from "./hubspot.ts";
+export {
+  contactsDaily,
+  dealRecord,
+  hubspotContacts,
+  hubspotDeals,
+  hubspotEmails,
+  marketingEmailsDaily,
+} from "./hubspot.ts";
 export {
   adDailyRow,
   adGroupDailyRow,
@@ -459,6 +466,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(youtubeTrafficDaily),
   entry(youtubeChannelSnapshot),
   entry(hubspotContacts),
+  entry(hubspotEmails),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
 ];

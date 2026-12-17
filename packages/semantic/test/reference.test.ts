@@ -44,7 +44,7 @@ describe("metric reference", () => {
   });
 
   it("names the connectors feeding a metric, and those that need the brand's setup", () => {
-    expect(entry("open_rate").sources).toEqual(["klaviyo"]);
+    expect(entry("open_rate").sources).toEqual(["hubspot", "klaviyo"]);
     expect(entry("leads")).toMatchObject({ sources: [], afterSetup: ["ga4"] });
     expect(entry("leads").unbound).toMatch(/no lead events chosen/);
     expect(entry("ad_leads").afterSetup).toEqual(["google-ads"]);

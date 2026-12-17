@@ -672,7 +672,7 @@ export const emailFlows = whSchema.table(
 );
 
 const emailMeasures = () => ({
-  /** Klaviyo's send_channel, lowercased and open: email, sms, mobile_push. */
+  /** Klaviyo's send_channel, lowercased and open: email, sms, mobile_push. HubSpot's is email. */
   sendChannel: text("send_channel").notNull(),
   currency: char("currency", { length: 3 }).notNull(),
   recipients: count("recipients").notNull(),
@@ -682,13 +682,19 @@ const emailMeasures = () => ({
   opens: count("opens").notNull(),
   clicks: count("clicks").notNull(),
   unsubscribes: count("unsubscribes").notNull(),
-  /** The Klaviyo metric the conversions count, so reports filter conversions by type. */
-  conversionMetricId: text("conversion_metric_id").notNull(),
-  conversions: count("conversions").notNull(),
-  conversionValue: money("conversion_value").notNull(),
+  /**
+   * The Klaviyo metric the conversions count, so reports filter conversions by type. The three
+   * are all null where the source attributes no conversions to an email (HubSpot, ADR 0026).
+   */
+  conversionMetricId: text("conversion_metric_id"),
+  conversions: count("conversions"),
+  conversionValue: money("conversion_value"),
 });
 
-/** Klaviyo campaign sends per day and channel. Disjoint from flows, so the two add up. */
+/**
+ * Klaviyo campaign sends per day and channel, and HubSpot marketing emails on the day each was
+ * published (ADR 0026). Disjoint from flows, so the two add up.
+ */
 export const emailCampaignDaily = whSchema.table(
   "email_campaign_daily",
   {

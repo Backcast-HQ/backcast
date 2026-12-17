@@ -21,8 +21,9 @@ describe("effortSources", () => {
       "snapchat-ads",
       "tiktok-ads",
     ]);
-    expect(effortSources("delivered")).toEqual(["klaviyo"]);
-    expect(effortSources("open_rate")).toEqual(["klaviyo"]);
+    expect(effortSources("delivered")).toEqual(["hubspot", "klaviyo"]);
+    expect(effortSources("open_rate")).toEqual(["hubspot", "klaviyo"]);
+    expect(effortSources("email_conversions")).toEqual(["klaviyo"]);
     expect(effortSources("ad_leads")).toEqual([
       "google-ads",
       "linkedin-ads",

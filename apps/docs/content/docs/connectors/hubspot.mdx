@@ -1,18 +1,20 @@
 ---
 title: HubSpot
-description: New contacts, deals and pipeline from HubSpot's CRM.
+description: New contacts, deals and pipeline from HubSpot's CRM, and its marketing emails.
 ---
 
 The HubSpot connector reads a brand's CRM from HubSpot's CRM API (v3), so a lead-gen brand's
-pipeline sits beside its marketing. It only reads. It connects with a service key (or a private
+pipeline sits beside its marketing, and its marketing emails from the Marketing Emails API (v3). It
+only reads. It connects with a service key (or a private
 app's access token), made in the brand's own HubSpot portal.
 
 ## What it loads
 
-| Stream          | What it holds                                                                                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contact_daily` | New contacts per day, by lifecycle stage and original source. Counts, not people: no names, emails or other contact details land in Backcast.                                                        |
-| `deals`         | Each deal, whole: when it was created and closed, its pipeline and stage, whether it was won, its amount and its original source. Replaced whenever it changes; removed when it's deleted or merged. |
+| Stream             | What it holds                                                                                                                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contact_daily`    | New contacts per day, by lifecycle stage and original source. Counts, not people: no names, emails or other contact details land in Backcast.                                                                                          |
+| `deals`            | Each deal, whole: when it was created and closed, its pipeline and stage, whether it was won, its amount and its original source. Replaced whenever it changes; removed when it's deleted or merged.                                   |
+| `marketing_emails` | Each marketing email that has sent, on the day it was published, with its name and its counts so far: sent, delivered, bounced, opens, clicks and unsubscribes. Drafts and scheduled emails wait until they send. Needs Marketing Hub. |
 
 - **Metrics.**
 
@@ -27,6 +29,29 @@ app's access token), made in the brand's own HubSpot portal.
   | **Won revenue**       | The amount of the deals won                              |
   | **Deal win rate**     | Deals won over deals closed                              |
   | **Average deal size** | Won revenue over the won deals that have an amount       |
+
+- **Email metrics.** Each marketing email feeds the email metrics as HubSpot's own source,
+  `delivered@hubspot`, `opens@hubspot`, `open_rate@hubspot` and so on, and never adds into
+  Klaviyo's: Backcast never adds two platforms together. To see every email in one number, build
+  a blend in **Fields**.
+
+  | Metric                                      | From HubSpot                                   |
+  | ------------------------------------------- | ---------------------------------------------- |
+  | **Recipients**                              | The email's sent count                         |
+  | **Delivered**, **Bounces**                  | Its delivered and bounced counts               |
+  | **Opens**, **Email clicks**                 | HubSpot's own open and click counts            |
+  | **Unsubscribes**                            | Its unsubscribed count                         |
+  | **Open rate**, **Click rate**               | Opens and clicks over HubSpot's deliveries     |
+  | **Unsubscribe rate**, **Bounce rate**       | As for Klaviyo, over HubSpot's own counts      |
+  | **Email conversions**, **conversion value** | None: HubSpot attributes no orders to an email |
+
+  Each email also becomes an effort, live and unassigned until a team assigns it, as Klaviyo's
+  campaigns do.
+
+- **What HubSpot's opens and clicks count.** HubSpot doesn't document whether its open and click
+  counts are people or events, or whether they follow the portal's bot filtering setting (on by
+  default, which leaves out Apple Mail Privacy Protection opens and link scanners). They're
+  HubSpot's numbers as its API gives them, and may not match Klaviyo's way of counting.
 
 - **Stages and sources.** A contact's lifecycle stage and source are as they stood when it was last
   read. A deal's pipeline and stage show by the names set in HubSpot.
@@ -44,9 +69,11 @@ app's access token), made in the brand's own HubSpot portal.
   created before that year count only the older deals someone has changed since, so read them for
   the last year.
 - **How often.** About once an hour.
-- **What each sync reads again.** The last 60 days of contacts, as contacts change stage, and every
-  deal changed in the last 60 days. After 60 days a day of contacts keeps what it had; a deal is
-  read again whenever it changes, however old.
+- **What each sync reads again.** The last 60 days of contacts, as contacts change stage, every
+  deal changed in the last 60 days, and every email published in the last 60 days, as opens and
+  clicks keep coming in for days after a send. After 60 days a day of contacts keeps what it had; a deal is
+  read again whenever it changes, however old. An email older than 60 days keeps the counts it had
+  then.
 - **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
   it's made, whatever zone the HubSpot portal is set to, so its days match every other source's.
 - **Rate limits.** Backcast reads one portal a request at a time, at most 240 a minute. HubSpot
@@ -58,14 +85,16 @@ app's access token), made in the brand's own HubSpot portal.
 
 HubSpot connects two ways, the recommended one first:
 
-1. **A service key per portal** (recommended): Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal and paste it.
+1. **A service key per portal** (recommended): Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal, plus content for marketing emails with Marketing Hub, and paste it.
 2. **A private app's token**: A private app's access token in the portal, with the same scopes, works too.
 
 ## Before you start
 
 - **A super admin in the brand's HubSpot portal**, or a user with the **Developer tools** access
   permission. They make the key.
-- **Any HubSpot plan**: the free CRM works.
+- **Any HubSpot plan** for contacts and deals: the free CRM works. Marketing emails need
+  **Marketing Hub** (Starter or above) and the `content` scope. Without them, Backcast reads no
+  emails and contacts and deals carry on.
 - **No workspace app.** HubSpot connects by pasting a key, so there's nothing to
   add under **Integrations**. Signing in through a HubSpot app comes later.
 
@@ -80,6 +109,7 @@ Either way, give it these scopes, read only:
 - `crm.objects.contacts.read`
 - `crm.objects.deals.read`
 - `crm.schemas.deals.read` (pipeline and stage names)
+- `content` (marketing emails; only with Marketing Hub, and leave it out otherwise)
 
 ### A service key (HubSpot's current recommendation)
 
@@ -124,13 +154,15 @@ login** for the workspace's other brands, but it only ever reaches its own porta
 | The same, right after making the key                                                  | A scope is missing: HubSpot refuses with "missing scopes".                                                  | Add the scopes above to the key or private app, then paste it again. Adding scopes can change the token.                  |
 | "The platform didn't answer after several tries", or **Waiting for quota**            | HubSpot's rate limits: a burst limit per app, and a daily limit per portal shared with its other apps.      | Nothing: Backcast waits and tries again, and after a daily limit resumes the next day.                                    |
 | "The platform refused the request." on a connection that worked                       | The key now reaches a different portal than the one connected, so Backcast won't read it.                   | Paste a key made in the connected portal. Backcast never mixes two portals' CRMs.                                         |
+| No marketing emails, while contacts and deals load                                    | The portal has no Marketing Hub, or the key lacks the `content` scope, so HubSpot answers 403.              | Add the `content` scope to the key (with Marketing Hub on the portal), then paste it again as a new login.                |
+| A sync fails saying the stats "came back incomplete"                                  | HubSpot sent thousands of emails delivered and no opens or clicks at all: its stats came back short.        | Check the key has the `content` scope. Backcast stores nothing rather than zeros, and tries again on the next sync.       |
 
 ## Limits
 
-- **Marketing emails aren't loaded yet.** HubSpot doesn't document whether its email opens and
-  clicks count recipients or events, or whether they leave out bot and Apple Mail Privacy opens, so
-  they can't yet sit beside Klaviyo's in the email metrics. They'll load once that's settled: see
-  [#104](https://github.com/Backcast-HQ/backcast/issues/104).
+- **Marketing emails only.** Automated emails sent by workflows, sequences and one-to-one sales
+  emails aren't read, and nor are recipient lists: an email lands as counts only.
+- **An email counts on the day it was published.** Its counts are lifetime totals, all on that
+  day, not spread over the days people opened it.
 - **Deleted deals.** HubSpot lists deleted deals for about 90 days. A deal deleted while syncing was
   off for longer, or deleted permanently, can stay in Backcast until
   [a later change](https://github.com/Backcast-HQ/backcast/issues/98) lands.
@@ -147,7 +179,8 @@ login** for the workspace's other brands, but it only ever reaches its own porta
 ## Privacy
 
 - **Counts only for contacts.** No names, emails or other contact details are read into Backcast's
-  warehouse: contacts land as counts per day, stage and source. Deals keep their id, dates,
+  warehouse: contacts land as counts per day, stage and source. Marketing emails land as counts
+  with the email's name, never who received it. Deals keep their id, dates,
   pipeline, stage, amount and original source.
 - **Read only.** The scopes are all read scopes, and Backcast never changes anything in HubSpot.
 - **Revoke access** at any time by deleting the service key or private app in HubSpot (or rotating

@@ -46,7 +46,13 @@ describe("sourced metric keys", () => {
     expect(metricSources("spend")).toEqual(AD);
     expect(metricSources("sessions")).toEqual(["ga4"]);
     expect(metricSources("leads")).toEqual(["ga4"]);
-    expect(metricSources("delivered")).toEqual(["klaviyo"]);
+    expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo"]);
+    // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's alone.
+    expect(metricSources("email_conversions")).toEqual(["klaviyo"]);
+    expect(metricSources("email_conversion_value")).toEqual(["klaviyo"]);
+    expect(sourcedKeyProblem("email_conversions@hubspot")).toMatch(
+      /has no source hubspot: it has klaviyo/,
+    );
     expect(metricSources("ad_leads")).toEqual([
       "google-ads",
       "linkedin-ads",
@@ -64,7 +70,7 @@ describe("sourced metric keys", () => {
     expect(metricSources("roas")).toEqual(AD);
     expect(metricSources("cost_per_order")).toEqual(AD);
     expect(metricSources("units_per_order")).toEqual(["shopify"]);
-    expect(metricSources("open_rate")).toEqual(["klaviyo"]);
+    expect(metricSources("open_rate")).toEqual(["hubspot", "klaviyo"]);
     // Ad spend over GA4's leads or Shopify's new customers: only a team's custom metric.
     expect(metricSources("cost_per_lead")).toEqual([]);
     expect(metricSources("cost_per_new_customer")).toEqual([]);

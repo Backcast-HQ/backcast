@@ -550,8 +550,8 @@ soon as this ADR is accepted, because both reviews take weeks.
    list on each sync, which keeps about 90 days and omits permanent deletes. Reconciling against
    the full set of live ids is an SDK capability, tracked in
    [#98](https://github.com/Backcast-HQ/backcast/issues/98).
-5. **HubSpot marketing emails not loaded yet.** The HubSpot connector reads contacts and deals
-   only. HubSpot's API doesn't document whether `counters.open` and `counters.click` count
+5. **HubSpot marketing emails not loaded yet** (superseded by item 10). The HubSpot connector
+   read contacts and deals only. HubSpot's API doesn't document whether `counters.open` and `counters.click` count
    recipients or events, or follow the portal's bot filtering, so they can't be summed with
    Klaviyo's, and counting HubSpot's delivered alone would skew open and click rates. Marketing
    emails wait on that definitions question, which ADR 0026 (proposed in
@@ -583,3 +583,10 @@ soon as this ADR is accepted, because both reviews take weeks.
    `social.traffic_source` and `social.content_type` read it for `social_video_views` and
    `social_watch_minutes` (and so `social_average_view_duration`); another platform's accounts
    are left out with a `not_by_dimension` warning naming the platform.
+10. **HubSpot marketing emails load (ADR 0026).** The connector's `marketing_emails` stream reads
+    `GET /marketing/v3/emails?includeStats=true`, every page, and keeps each email with sends,
+    dated the day it was published in the connection's zone, which is the brand's (item 3), not
+    the portal's. It's restated for 60 days. The mapping writes `wh.email_campaigns` and
+    `wh.email_campaign_daily` as `send_channel` `email`, with the three conversion columns null
+    (migration 0101). A 403 (no Marketing Hub, or no `content` scope) reads no emails and leaves
+    contacts and deals healthy; thousands delivered with no opens or clicks fails the read.
