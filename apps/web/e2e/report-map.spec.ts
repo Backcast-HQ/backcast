@@ -25,7 +25,7 @@ const definition = {
           type: "chart",
           chart: "map",
           title: "Sessions by state",
-          metrics: ["sessions"],
+          metrics: ["sessions@ga4"],
           breakdown: "geo.region",
         },
         {
@@ -33,7 +33,7 @@ const definition = {
           type: "chart",
           chart: "map",
           title: "Orders by country",
-          metrics: ["orders"],
+          metrics: ["orders@shopify"],
           breakdown: "geo.country",
         },
       ],
@@ -55,14 +55,14 @@ test.beforeAll(async () => {
 test("a map shades US states and the world, with the top places and a table", async ({ page }) => {
   await page.goto(REPORT);
   const states = page.getByRole("img", {
-    name: /^Sessions by state: Sessions by US state\. Most: /,
+    name: /^Sessions by state: Sessions.* by US state\. Most: /,
   });
   await expect(states.locator("svg path").first()).toBeVisible();
   // The largest states are listed under the map, each with its number.
   const top = page.getByRole("list", { name: "Sessions by state, top US states" });
   await expect(top.getByRole("listitem")).toHaveCount(5);
   await expect(top.getByRole("listitem").first()).toContainText(/California[\s\S]*\d/);
-  const world = page.getByRole("img", { name: /^Orders by country: Orders by country\. Most: / });
+  const world = page.getByRole("img", { name: /^Orders by country: Orders.* by country\. Most: / });
   await expect(world.locator("svg path").first()).toBeVisible();
   // Countries by name, never by code.
   await expect(page.getByRole("list", { name: "Orders by country, top countries" })).toContainText(

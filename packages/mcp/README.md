@@ -4,7 +4,7 @@ A local MCP server for desktop clients that launch a command, such as Claude Des
 every request to your Backcast host's MCP server at `/mcp`, with a workspace API key. It holds no
 tools of its own: it lists and answers exactly what your host does.
 
-Not published to npm yet. Until it is, build it from the Backcast repository:
+It isn't published to npm. Build it from the Backcast repository:
 
 ```sh
 pnpm install

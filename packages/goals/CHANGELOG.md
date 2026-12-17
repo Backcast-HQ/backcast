@@ -1,5 +1,71 @@
 # @backcast/goals
 
+## 0.17.0
+
+### Minor Changes
+
+- f5aee50: No move to sources and no blend offers (ADR 0045). Backcast no longer rewrites saved reports, templates, Dashboards and targets to sources (neither as the web app starts nor when a report is opened, restored or made from a template), and offers no ready-made blends: none at brand setup, on the Overview, on the Fields page or in place of a total. Migration 0092 drops the offers and the record of brands moved. A module that still names a metric without its source says "Pick a metric", naming it. A target's change log and Backcast's own history entries stay. Removed: `offerReadyMadeBlends`, `BLEND_TEMPLATES` and the other ready-made blend exports of `@backcast/semantic`, the offer helpers of `@backcast/db`, `pointTargetsAt` and `linkProviders` of `@backcast/goals`, and `migrateDefinition` and the rest of `@backcast/reporting`'s migrate module.
+
+  Upgrade: nothing moves saved reports, targets or templates to sources any more. A module or target still on a metric without its source (`spend`) shows "Pick a metric" or isn't measured (`source_required`) until someone picks the metric on its source, or a custom metric your team builds over several sources. Open blend offers are dropped.
+
+### Patch Changes
+
+- a498410: Blends become custom metrics (ADR 0045). Migration 0093 copies each blend into a custom metric of the same key and name, across its sources (`metric.<key>`): a sum adds its parts, a ratio divides its sums times its multiplier, a calculated blend keeps its steps. Saved reports, report versions and templates, targets and custom metrics that read `blend.<key>` are rewritten to `metric.<key>`, and the blend tables go. The Blends section of the Fields page, the blend mark, a blend's parts under its number and beside it in CSV files, `blend.` keys, `meta.blends`, the rows' `parts`, MCP's `blends` and a target's `blend`, and the assistant's "blend not named" check are gone. A target on efforts across platforms still shows each platform's part, with no blend mark. Removed exports: the blend schemas of `@backcast/core` (`Blend`, `BlendDefinition`, `isBlendKey`, `QueryBlend`, `ToolBlend` and the rest), the blend helpers of `@backcast/db`, and `checkBlend`, `checkBlendDefinition` and `queryBlendedMetrics` of `@backcast/semantic`.
+
+  Upgrade: blends are custom metrics now, asked for as `metric.<key>` instead of `blend.<key>`. Saved reports, targets and templates are rewritten for you; change saved API calls, MCP prompts and dashboards outside Backcast that ask for `blend.` keys or read `meta.blends` or `parts`. A blend's change log becomes one entry, as it stands. Back up before you upgrade: the down migration brings the blend tables back empty.
+
+- b2947a5: A custom metric may read any sources your team picks (ADR 0045). The builder saves a custom metric whatever it reads: one of one source is still asked for as `metric.<key>@<source>`, and one of several as `metric.<key>`, with no source. There's no "it will be a blend" notice or **Save blend** button any more. In the query API, `meta.metrics` gives each custom metric's `source` (null across sources) and `sources`, every source it reads; one that adds more than one ad platform's own conversions carries `attribution_overlap`. Targets can be set on one. The demo's **Paid cost per order** is now a custom metric.
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [f5aee50]
+  - @backcast/db@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [b2e0378]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [e8a5fae]
+  - @backcast/db@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- eb20048: Blends know the targets that read them (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. Accepting a ready-made blend points the brand's targets that were waiting for it, on the total it stands for, at the blend. A blend a target reads can't be deleted, and the Fields page offers **Delete blend** for one nothing reads.
+- 7e4f378: What the move to sources changes is recorded as Backcast's (ADR 0042, step 9, behind `BACKCAST_SOURCED_METRICS`): a report's history entry can be Backcast's own, targets gain a change log (a target pointed at a blend a person accepted is now logged as theirs), an offer the migration makes keeps the old metric it replaces and that metric's value, and each brand's migration is recorded once it's done. Nothing writes these yet but the acceptance of a blend.
+- 4ed98fa: Targets move to sources (ADR 0042, step 9), behind `BACKCAST_SOURCED_METRICS`. The move that runs when the app starts with it on now takes each brand's targets too, as Backcast, with each change in the target's log: a target that read one source is set on it, one that added several waits for the blend offered for it (cost per lead and cost per new customer included), and an effort's target reads the platforms of its campaigns. Accepting any blend Backcast offered points the targets that waited for it at the blend.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [f08cc25]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

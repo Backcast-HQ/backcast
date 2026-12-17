@@ -55,6 +55,28 @@ site.
   and channel group), by device and new or returning, and by landing page; page views, events, key
   events and engagement time by page; and events, key events and event value by event name.
 
+## Fields a team picks
+
+Beyond what Backcast loads for every property, a team can pick any other dimension or metric the
+property offers, its custom dimensions and metrics included, on the
+[Fields page](../how-to/fields.mdx#from-your-sources) (ADR 0044).
+
+- **The catalog** is the property's own, from GA4's metadata: standard and custom fields, with
+  GA4's names and groups. Fields Backcast already loads show as already there. Rates GA4 computes
+  without their parts (bounce rate, average session duration) aren't offered, nor custom fields
+  whose name says they hold a person's details, nor revenue or cost metrics the login can't read.
+- **Each pick is checked** with GA4's own compatibility check before it's saved.
+- **What lands.** A picked dimension lands with its scope's metrics: an event-scoped one with
+  event count, key events and event value, a session-scoped one with sessions, engaged sessions
+  and key events, a user-scoped one with active and new users, an item-scoped one with items
+  viewed, items purchased and item revenue. A picked metric lands by event name and channel group
+  (event-scoped), by channel group (session- and user-scoped) or by item. Metrics that count people
+  are kept per day, week and month, and never added across them.
+- **"(not set)" is kept,** each pick keeps its top 2,000 values a day with the rest in `(other)`,
+  and a value that looks like an email address is stored as `(redacted)`.
+- **Quota.** Picks are read after the property's standard reports, and stop for the hour once they
+  have used half of the hourly tokens left after them, so the standard reports never wait.
+
 ## History and syncing
 
 - **History.** A new connection loads the last year of every stream, newest first, a few months per
@@ -80,6 +102,13 @@ site.
   protect privacy (thresholding). Backcast reads a sampled range again one day at a time, which
   usually avoids it; anything still sampled or thresholded is loaded as GA4 sent it.
 
+## Ways to connect
+
+Google Analytics 4 connects two ways, the recommended one first:
+
+1. **One Google client for every brand** (recommended): Add a Google client under Integrations once, then sign in as a Google user who has the Viewer role on each brand's properties. One client serves every Google connector.
+2. **A pasted refresh token**: Paste a Google client's ID and secret with a refresh token granted to it, if you'd rather not add the client to Backcast.
+
 ## Before you start
 
 You need:
@@ -87,7 +116,7 @@ You need:
 - **A Google account with at least the Viewer role** on the GA4 property, or on its account. Use a
   role that can see revenue: with **No Revenue Metrics**, revenue may be missing or zero.
 - **A Google client** whose Cloud project has the **Google Analytics Data API** and the **Google
-  Analytics Admin API** enabled, added to the workspace under **Apps**. See
+  Analytics Admin API** enabled, added to the workspace under **Integrations**. See
   [Set up a Google client](./google-client.mdx). The same client serves the other Google
   connectors.
 
@@ -105,7 +134,7 @@ GA4 needs no further approval from Google beyond the consent screen.
 
 ## Add the app in Backcast
 
-Add the Google client under **Apps → Google → Add a Google client**, as
+Add the Google client under **Integrations → Google → Add a Google client**, as
 [Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
 serves every brand.
 
@@ -117,7 +146,7 @@ serves every brand.
    - **Use a saved login**: a login the workspace already made for this connector.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      read-only access to Google Analytics.
-   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or open **Paste credentials instead** and fill in its fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      with the `openid` and `analytics.readonly` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every GA4 property the Google account can view, by name and
    property ID. Tick the brand's properties and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). A property that isn't listed

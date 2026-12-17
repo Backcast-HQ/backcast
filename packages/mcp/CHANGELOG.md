@@ -1,5 +1,19 @@
 # @backcast/mcp
 
+## 0.17.0
+
+### Patch Changes
+
+- 7e7d78e: The README says the bridge isn't published to npm, and is built from the repository.
+
+## 0.16.0
+
+No changes in this release.
+
+## 0.15.0
+
+No changes in this release.
+
 ## 0.14.0
 
 No changes in this release.

@@ -1,10 +1,4 @@
-import {
-  getBrand,
-  listBrandConnections,
-  listBrandFields,
-  listReports,
-  listReportTemplates,
-} from "@backcast/db";
+import { getBrand, listBrandConnections, listReports, listReportTemplates } from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -19,6 +13,7 @@ import { appNow } from "../../../../../../../lib/clock.ts";
 import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { hostReportTemplates } from "../../../../../../../lib/plugins.ts";
+import { starterContext } from "../../../../../../../lib/starter-sources.ts";
 import { startChoices } from "../../../../../../../lib/report-start.ts";
 import { canManageTemplates } from "../../../../../../../lib/report-template-roles.ts";
 import { templateChoices } from "../../../../../../../lib/report-templates.ts";
@@ -40,12 +35,11 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    const [reports, fields, connections, templates] = await Promise.all([
-      listReports(tx, brandId),
-      listBrandFields(tx, brandId),
-      listBrandConnections(tx, brandId),
-      listReportTemplates(tx),
-    ]);
+    // One after another: a transaction's queries share one connection.
+    const reports = await listReports(tx, brandId);
+    const starters = await starterContext(tx, brand);
+    const connections = await listBrandConnections(tx, brandId);
+    const templates = await listReportTemplates(tx);
     // Links made to the brand's old Report page or its Overview, before links were to saved
     // reports only (ADR 0020): they work until revoked, so they stay listed here, live ones first.
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
@@ -57,7 +51,7 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
       role,
       brand,
       reports,
-      fields,
+      starters,
       providers: new Set(connections.filter((c) => c.inReports).map((c) => c.provider)),
       templates,
       canManage: canManageTemplates(role),
@@ -65,14 +59,10 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
     };
   });
   if (!data) notFound();
-  const { brand, reports, fields, providers, templates, canManage, hide, older, role } = data;
+  const { brand, reports, starters, providers, templates, canManage, hide, older, role } = data;
   // Asked outside the transaction: a host may take up to REPORT_TEMPLATES_TIMEOUT_MS.
   const host = await hostReportTemplates(ctx.workspace, brand);
-  const choices = startChoices(
-    { brandType: brand.businessType, dimensions: fields.map((f) => f.key) },
-    providers,
-    templateChoices(templates, host),
-  );
+  const choices = startChoices(starters, providers, templateChoices(templates, host));
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const saved = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
 

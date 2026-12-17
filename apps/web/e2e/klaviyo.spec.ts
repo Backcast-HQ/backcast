@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
-import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { addPlatformApp, expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting Klaviyo through the workspace's Klaviyo app: one app every brand's account installs by
 // signing in. Checked as far as the redirect to Klaviyo, which must carry a PKCE challenge; nothing
@@ -38,10 +38,12 @@ for (const theme of ["light", "dark"] as const) {
       .locator("form")
       .filter({ has: page.getByRole("button", { name: "Sign in with Klaviyo" }) });
     await expect(form).toBeVisible();
-    // Pasting a key stays available beside it.
-    await expect(page.getByLabel("Private API key")).toBeVisible();
+    // Pasting stays a click away, closed while signing in is offered.
+    await expect(page.getByLabel("Private API key")).toBeHidden();
     await expectAccessible(page);
     await screenshot(page, info, `connect-klaviyo-${theme}`);
+    await openPaste(page);
+    await expect(page.getByLabel("Private API key")).toBeVisible();
 
     // Starting sends the person to Klaviyo with the read-only scopes, a bound state and PKCE.
     const picker = form.getByRole("combobox", { name: "App" });

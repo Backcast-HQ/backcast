@@ -1,5 +1,7 @@
 // Query API keys (migration 0012): only a hash is stored, a presented key finds its workspace and
-// brand scope, revoked or wrong keys find nothing, and each workspace sees only its own keys.
+// brand scope, revoked or wrong keys find nothing, and each workspace sees only its own keys. The
+// MCP switch and key (migration 0082): one live MCP key, and turning MCP on and off stays in its
+// workspace.
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import pg from "pg";
@@ -10,10 +12,13 @@ import {
   connect,
   createApiKey,
   listApiKeys,
+  mcpState,
   parseApiKey,
   postgresError,
   revokeApiKey,
   systemDatabase,
+  turnOffMcp,
+  turnOnMcp,
   users,
   workspaces,
   type Connection,
@@ -102,12 +107,14 @@ describe.runIf(adminUrl)("API keys", () => {
       keyId: all.keyId,
       brandId: null,
       targetVisibility: "shared",
+      mcpEnabled: false,
     });
     expect(await system.authenticateApiKey(scoped.token)).toEqual({
       workspaceId: A,
       keyId: scoped.keyId,
       brandId: brandA,
       targetVisibility: "shared",
+      mcpEnabled: false,
     });
     const [used] = await conn.tenant.withWorkspace(A, (tx) => listApiKeys(tx, A));
     expect(used?.lastUsedAt).toBeInstanceOf(Date);
@@ -249,5 +256,92 @@ describe.runIf(adminUrl)("API keys", () => {
       const left = (await tx.select().from(apiKeys)).filter((k) => k.keyId === keyId);
       expect(left).toEqual([]);
     });
+  });
+
+  it("turns MCP on with one live MCP key, regenerates it, and turns it off", async () => {
+    const W = randomUUID();
+    const brandW = randomUUID();
+    await conn.tenant.withWorkspace(W, async (tx) => {
+      await tx.insert(workspaces).values({ id: W, name: "w", slug: `m${W.slice(0, 8)}` });
+      await tx.insert(brands).values({
+        workspaceId: W,
+        id: brandW,
+        name: "brand",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+    });
+    // Off for a new workspace, with no MCP key.
+    expect(await conn.tenant.withWorkspace(W, (tx) => mcpState(tx, W))).toEqual({
+      enabled: false,
+      key: null,
+    });
+    const first = await conn.tenant.withWorkspace(W, (tx) => turnOnMcp(tx, W, { brandId: brandW }));
+    const on = await conn.tenant.withWorkspace(W, (tx) => mcpState(tx, W));
+    expect(on).toMatchObject({
+      enabled: true,
+      key: { keyId: first.keyId, name: "MCP", purpose: "mcp", brandId: brandW },
+    });
+    expect(await system.authenticateApiKey(first.token)).toMatchObject({
+      workspaceId: W,
+      brandId: brandW,
+      mcpEnabled: true,
+    });
+
+    // Regenerating revokes the old key at once.
+    const second = await conn.tenant.withWorkspace(W, (tx) => turnOnMcp(tx, W, { brandId: null }));
+    expect(await system.authenticateApiKey(first.token)).toBeNull();
+    expect(await system.authenticateApiKey(second.token)).toMatchObject({ brandId: null });
+    const keys = await conn.tenant.withWorkspace(W, (tx) => listApiKeys(tx, W));
+    expect(keys.filter((k) => k.purpose === "mcp" && !k.revokedAt).map((k) => k.keyId)).toEqual([
+      second.keyId,
+    ]);
+    // The database holds it to one live MCP key, whoever writes.
+    const twice = await conn.tenant
+      .withWorkspace(W, (tx) => createApiKey(tx, W, { name: "MCP", brandId: null, purpose: "mcp" }))
+      .then(
+        () => undefined,
+        (e: unknown) => postgresError(e),
+      );
+    expect(twice?.code).toBe("23505");
+
+    // Off: the MCP key is revoked; another key still works, but says MCP is off.
+    const other = await conn.tenant.withWorkspace(W, (tx) =>
+      createApiKey(tx, W, { name: "Looker", brandId: null }),
+    );
+    await conn.tenant.withWorkspace(W, (tx) => turnOffMcp(tx, W));
+    expect(await system.authenticateApiKey(second.token)).toBeNull();
+    expect(await system.authenticateApiKey(other.token)).toMatchObject({ mcpEnabled: false });
+    expect(await conn.tenant.withWorkspace(W, (tx) => mcpState(tx, W))).toEqual({
+      enabled: false,
+      key: null,
+    });
+  });
+
+  it("keeps turning MCP on and off to its own workspace", async () => {
+    const theirs = await conn.tenant.withWorkspace(B, (tx) => turnOnMcp(tx, B, { brandId: null }));
+    // A can't turn B's MCP off, see its MCP key, or make one in B.
+    await conn.tenant.withWorkspace(A, (tx) => turnOffMcp(tx, B));
+    expect(await system.authenticateApiKey(theirs.token)).toMatchObject({
+      workspaceId: B,
+      mcpEnabled: true,
+    });
+    expect(await conn.tenant.withWorkspace(A, (tx) => mcpState(tx, B))).toEqual({
+      enabled: false,
+      key: null,
+    });
+    const intoB = await conn.tenant
+      .withWorkspace(A, (tx) => turnOnMcp(tx, B, { brandId: null }))
+      .then(
+        () => undefined,
+        (e: unknown) => postgresError(e),
+      );
+    expect(intoB?.code).toBe("42501");
+    expect(await system.authenticateApiKey(theirs.token)).not.toBeNull();
+    // Nor does turning its own MCP on or off touch B.
+    await conn.tenant.withWorkspace(A, (tx) => turnOnMcp(tx, A, { brandId: null }));
+    await conn.tenant.withWorkspace(A, (tx) => turnOffMcp(tx, A));
+    expect(await system.authenticateApiKey(theirs.token)).toMatchObject({ mcpEnabled: true });
+    await conn.tenant.withWorkspace(B, (tx) => turnOffMcp(tx, B));
   });
 });

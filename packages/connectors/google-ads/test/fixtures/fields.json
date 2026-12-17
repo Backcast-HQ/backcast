@@ -1,0 +1,607 @@
+[
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/googleAdsFields:search",
+    "bodyIncludes": ["WHERE name IN ('campaign', 'ad_group')"],
+    "body": {
+      "results": [
+        {
+          "resourceName": "googleAdsFields/campaign",
+          "name": "campaign",
+          "category": "RESOURCE",
+          "selectable": true,
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device",
+            "customer.currency_code"
+          ],
+          "segments": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ],
+          "metrics": [
+            "metrics.impressions",
+            "metrics.clicks",
+            "metrics.cost_micros",
+            "metrics.conversions",
+            "metrics.conversions_value",
+            "metrics.all_conversions",
+            "metrics.all_conversions_value",
+            "metrics.phone_calls",
+            "metrics.ctr",
+            "metrics.unique_users",
+            "metrics.search_impression_share",
+            "metrics.interaction_event_types",
+            "metrics.retired_metric_x"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/ad_group",
+          "name": "ad_group",
+          "category": "RESOURCE",
+          "selectable": true,
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device",
+            "campaign.id",
+            "customer.currency_code"
+          ],
+          "segments": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ],
+          "metrics": [
+            "metrics.impressions",
+            "metrics.clicks",
+            "metrics.cost_micros",
+            "metrics.conversions",
+            "metrics.conversions_value",
+            "metrics.all_conversions",
+            "metrics.all_conversions_value",
+            "metrics.phone_calls",
+            "metrics.ctr",
+            "metrics.unique_users",
+            "metrics.search_impression_share",
+            "metrics.interaction_event_types",
+            "metrics.retired_metric_x"
+          ]
+        }
+      ],
+      "totalResultsCount": 2
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/googleAdsFields:search",
+    "bodyIncludes": ["category IN ('SEGMENT', 'METRIC')"],
+    "body": {
+      "results": [
+        {
+          "resourceName": "googleAdsFields/segments.date",
+          "name": "segments.date",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "DATE"
+        },
+        {
+          "resourceName": "googleAdsFields/segments.week",
+          "name": "segments.week",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "DATE"
+        },
+        {
+          "resourceName": "googleAdsFields/segments.month",
+          "name": "segments.month",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "DATE"
+        },
+        {
+          "resourceName": "googleAdsFields/segments.ad_network_type",
+          "name": "segments.ad_network_type",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "ENUM",
+          "selectableWith": [
+            "metrics.impressions",
+            "metrics.clicks",
+            "metrics.cost_micros",
+            "metrics.conversions",
+            "metrics.conversions_value",
+            "metrics.all_conversions",
+            "metrics.all_conversions_value"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/segments.conversion_action_name",
+          "name": "segments.conversion_action_name",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "STRING",
+          "selectableWith": [
+            "metrics.conversions",
+            "metrics.conversions_value",
+            "metrics.all_conversions",
+            "metrics.all_conversions_value"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/segments.device",
+          "name": "segments.device",
+          "category": "SEGMENT",
+          "selectable": true,
+          "dataType": "ENUM",
+          "selectableWith": [
+            "metrics.impressions",
+            "metrics.clicks",
+            "metrics.cost_micros",
+            "metrics.conversions",
+            "metrics.conversions_value",
+            "metrics.all_conversions",
+            "metrics.all_conversions_value"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.impressions",
+          "name": "metrics.impressions",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "INT64",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.clicks",
+          "name": "metrics.clicks",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "INT64",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.cost_micros",
+          "name": "metrics.cost_micros",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "INT64",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.conversions",
+          "name": "metrics.conversions",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.conversions_value",
+          "name": "metrics.conversions_value",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.all_conversions",
+          "name": "metrics.all_conversions",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.all_conversions_value",
+          "name": "metrics.all_conversions_value",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.conversion_action_name",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.phone_calls",
+          "name": "metrics.phone_calls",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "INT64",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.ctr",
+          "name": "metrics.ctr",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.unique_users",
+          "name": "metrics.unique_users",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "INT64",
+          "selectableWith": []
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.search_impression_share",
+          "name": "metrics.search_impression_share",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "DOUBLE",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ]
+        },
+        {
+          "resourceName": "googleAdsFields/metrics.interaction_event_types",
+          "name": "metrics.interaction_event_types",
+          "category": "METRIC",
+          "selectable": true,
+          "dataType": "ENUM",
+          "selectableWith": [
+            "segments.date",
+            "segments.week",
+            "segments.month",
+            "segments.ad_network_type",
+            "segments.device"
+          ],
+          "isRepeated": true
+        }
+      ],
+      "totalResultsCount": 18
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/googleAdsFields:search",
+    "bodyIncludes": ["LIKE 'campaign.%'"],
+    "body": {
+      "results": [
+        {
+          "resourceName": "googleAdsFields/campaign.id",
+          "name": "campaign.id",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "INT64"
+        },
+        {
+          "resourceName": "googleAdsFields/campaign.name",
+          "name": "campaign.name",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "STRING"
+        },
+        {
+          "resourceName": "googleAdsFields/campaign.resource_name",
+          "name": "campaign.resource_name",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "RESOURCE_NAME"
+        },
+        {
+          "resourceName": "googleAdsFields/campaign.bidding_strategy_type",
+          "name": "campaign.bidding_strategy_type",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "ENUM"
+        },
+        {
+          "resourceName": "googleAdsFields/campaign.labels",
+          "name": "campaign.labels",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "RESOURCE_NAME",
+          "isRepeated": true
+        }
+      ],
+      "totalResultsCount": 5
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/googleAdsFields:search",
+    "bodyIncludes": ["LIKE 'ad_group.%'"],
+    "body": {
+      "results": [
+        {
+          "resourceName": "googleAdsFields/ad_group.id",
+          "name": "ad_group.id",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "INT64"
+        },
+        {
+          "resourceName": "googleAdsFields/ad_group.name",
+          "name": "ad_group.name",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "STRING"
+        },
+        {
+          "resourceName": "googleAdsFields/ad_group.type",
+          "name": "ad_group.type",
+          "category": "ATTRIBUTE",
+          "selectable": true,
+          "dataType": "ENUM"
+        }
+      ],
+      "totalResultsCount": 3
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["segments.ad_network_type", "BETWEEN '2026-11-01' AND '2026-12-07'"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01",
+              "adNetworkType": "SEARCH"
+            },
+            "metrics": {
+              "impressions": "1200",
+              "clicks": "80",
+              "costMicros": "45670000",
+              "conversions": 3.5,
+              "conversionsValue": 120.25,
+              "allConversions": 4,
+              "allConversionsValue": 130.25
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01",
+              "adNetworkType": "CONTENT"
+            },
+            "metrics": {
+              "impressions": "300",
+              "clicks": "4",
+              "costMicros": "2100000"
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-02",
+              "adNetworkType": "SEARCH"
+            },
+            "metrics": {
+              "impressions": "1100",
+              "clicks": "70",
+              "costMicros": "40000000",
+              "conversions": 2,
+              "conversionsValue": 80
+            }
+          }
+        ],
+        "fieldMask": "",
+        "requestId": "fields-network"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["segments.conversion_action_name"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01",
+              "conversionActionName": "Quote request"
+            },
+            "metrics": {
+              "conversions": 2,
+              "conversionsValue": 100,
+              "allConversions": 2,
+              "allConversionsValue": 100
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01",
+              "conversionActionName": "Phone call lead"
+            },
+            "metrics": {
+              "allConversions": 1.5,
+              "allConversionsValue": 30.5
+            }
+          }
+        ],
+        "fieldMask": "",
+        "requestId": "fields-actions"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.phone_calls"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01"
+            },
+            "metrics": {
+              "phoneCalls": "6"
+            }
+          },
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000002",
+              "id": "20000000002"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "segments": {
+              "date": "2026-12-01"
+            },
+            "metrics": {
+              "phoneCalls": "2"
+            }
+          }
+        ],
+        "fieldMask": "",
+        "requestId": "fields-calls"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["metrics.unique_users"],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000003",
+              "id": "20000000003"
+            },
+            "customer": {
+              "resourceName": "customers/1234567890",
+              "currencyCode": "USD"
+            },
+            "metrics": {
+              "uniqueUsers": "1800"
+            }
+          }
+        ],
+        "fieldMask": "",
+        "requestId": "fields-users"
+      }
+    ]
+  }
+]

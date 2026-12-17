@@ -3,7 +3,7 @@ import { appMenu, expectAccessible, screenshot, useTheme, type Theme } from "./s
 
 // The workspace's Settings: one item in the menu, its pages a row of tabs.
 
-const TABS = ["Members", "Apps", "API keys", "AI", "Notifications"] as const;
+const TABS = ["Members", "Integrations", "API keys", "MCP", "AI", "Notifications"] as const;
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`the workspace menu is Brands, Health and Settings, which opens on Members, in ${theme} mode`, async ({

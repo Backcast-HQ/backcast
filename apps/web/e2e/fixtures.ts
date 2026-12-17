@@ -34,7 +34,10 @@ export const SYNC_FIXTURE = {
   name: "E2E sync fixture",
 } as const;
 
-function databaseUrl(): string {
+/** The demo's GA4 connection (packages/demo/src/load.ts). */
+export const DEMO_GA4_CONNECTION_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de104";
+
+export function databaseUrl(): string {
   if (!process.env.DATABASE_URL) {
     try {
       // Local runs read the app's own settings; CI sets the variable.
@@ -400,6 +403,27 @@ export function fixtureAppPrefix(spec: string, project: string): string {
   return `E2E app (${spec}, ${project})`;
 }
 
+/**
+ * The connector each project's spec hides and shows again. Neither is one another spec picks from
+ * the platform list, so specs running at once never miss it there.
+ */
+export const HIDDEN_FIXTURES = {
+  phone: { provider: "choozle", name: "Choozle", row: "Choozle" },
+  desktop: { provider: "csv", name: "CSV file", row: "CSV file" },
+} as const;
+
+/** Shows the demo workspace's connectors again, as a spec that hid them leaves them. */
+export async function showFixtureConnectors(providers: readonly string[]): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("delete from hidden_connectors where workspace_id = $1 and provider = any($2)", [
+        DEMO_WORKSPACE_ID,
+        providers,
+      ])
+      .then(() => undefined),
+  );
+}
+
 /** Deletes the platform apps one spec file added in one project. */
 export async function deleteFixtureApps(spec: string, project: string): Promise<void> {
   await inDemo((c) =>
@@ -506,6 +530,39 @@ export async function deleteFixtureSheets(project: string): Promise<void> {
   });
 }
 
+/**
+ * A Google sign-in a spec finishes through lib/e2e-google.ts's stand-in, for a refresh token of
+ * its own (one per project): the identity Backcast keys its logins by, and the code the spec's stand-in for Google's
+ * consent screen sends back, granting `scopes` (as e2eGrantCode in lib/e2e-google.ts makes it).
+ */
+export function googleGrantFixture(refreshToken: string) {
+  return {
+    refreshToken,
+    identity: `e2e-${refreshToken}`,
+    code: (scopes: readonly string[]) =>
+      "e2e-grant." +
+      Buffer.from(JSON.stringify({ refreshToken, scope: scopes.join(" ") })).toString("base64url"),
+  };
+}
+
+/** Deletes the logins one Google sign-in fixture made, and the connections they serve. */
+export async function deleteGoogleGrant(refreshToken: string): Promise<void> {
+  const { identity } = googleGrantFixture(refreshToken);
+  await inDemo(async (c) => {
+    await c.query(
+      `delete from connections where workspace_id = $1 and id in (
+         select cl.connection_id from connection_logins cl join logins l
+           on l.workspace_id = cl.workspace_id and l.id = cl.login_id
+         where l.workspace_id = $1 and l.identity_key = $2)`,
+      [DEMO_WORKSPACE_ID, identity],
+    );
+    await c.query("delete from logins where workspace_id = $1 and identity_key = $2", [
+      DEMO_WORKSPACE_ID,
+      identity,
+    ]);
+  });
+}
+
 /** The file link one project's CSV spec connects, on the fake file host in lib/e2e-google.ts. */
 export function csvFixture(project: string) {
   const name = project.replace(/[^a-z]/gi, "");
@@ -554,6 +611,21 @@ export async function deleteFakeMetaConnections(accounts: readonly string[]): Pr
   );
 }
 
+/** Unlinks every login from the demo brand's fake Meta connection, as if another login served it. */
+export async function unlinkFakeMetaConnection(account: string): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query(
+        `delete from connection_logins cl using connections c
+         where cl.workspace_id = c.workspace_id and cl.connection_id = c.id
+           and c.workspace_id = $1 and c.brand_id = $2 and c.provider = 'meta-ads'
+           and c.external_account_id = $3`,
+        [DEMO_WORKSPACE_ID, DEMO_BRAND_ID, account],
+      )
+      .then(() => undefined),
+  );
+}
+
 export async function deleteFakeTikTokConnections(accounts: readonly string[]): Promise<void> {
   await inDemo((c) =>
     c
@@ -578,6 +650,39 @@ export async function deleteFakeLinkedInConnections(accounts: readonly string[])
       )
       .then(() => undefined),
   );
+}
+
+/**
+ * The Choozle API profile and accounts one project's Integrations logins spec uses, on the fake
+ * API (e2e/fake-choozle.mjs): no other spec's.
+ */
+export function integrationsChoozleFixture(project: string) {
+  const p = project === "phone" ? "phone" : "desktop";
+  const i = p === "phone" ? 0 : 1;
+  return {
+    email: `e2e-integrations-${p}@example.com`,
+    label: `Choozle (e2e-integrations-${p}@example.com)`,
+    accounts: [
+      { id: `5901${i}1`, name: `E2E Integrations ${p} Roasters` },
+      { id: `5901${i}2`, name: `E2E Integrations ${p} Bakery` },
+    ],
+  } as const;
+}
+
+/** Deletes one project's Integrations Choozle login and the connections it made, in any brand. */
+export async function deleteIntegrationsChoozle(project: string): Promise<void> {
+  const { label, accounts } = integrationsChoozleFixture(project);
+  await inDemo(async (c) => {
+    await c.query(
+      `delete from connections
+       where workspace_id = $1 and provider = 'choozle' and external_account_id = any($2)`,
+      [DEMO_WORKSPACE_ID, accounts.map((a) => a.id)],
+    );
+    await c.query(
+      "delete from logins where workspace_id = $1 and provider = 'choozle' and label = $2",
+      [DEMO_WORKSPACE_ID, label],
+    );
+  });
 }
 
 /** Removes the Choozle connections a run made to the fake API's accounts. */

@@ -9,7 +9,6 @@ import {
   getReportTemplate,
   MAX_TEMPLATE_PURPOSE,
   updateReportTemplate,
-  listBrandFields,
   deleteReport,
   revokeReportLinks,
   detachReport,
@@ -30,6 +29,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { dashboardStarter } from "../../../../../../../lib/dashboard.ts";
+import { starterContext } from "../../../../../../../lib/starter-sources.ts";
 import { startDefinition, START_BLANK } from "../../../../../../../lib/report-start.ts";
 import {
   canDetachReports,
@@ -100,6 +100,8 @@ export interface HistoryEntryView {
   templateVersion: number | null;
   /** Set on a template's proposal waiting for review. */
   proposedVersion: number | null;
+  /** Written by Backcast itself: the move to sources (ADR 0042). */
+  byBackcast: boolean;
 }
 
 export type ReportHistoryState =
@@ -163,18 +165,19 @@ export const createReportAction = workspaceAction(
       const source = reportTemplatesSource();
       const template =
         choice.kind === "report" && choice.host && source ? { source, ...choice.host } : null;
-      const made = await inWorkspace(ctx, async (tx) =>
-        (await getBrand(tx, brandId))
-          ? createReport(tx, {
-              brandId,
-              name: named(name, choice.name),
-              definition: choice.definition,
-              templateKey: null,
-              template,
-              userId: ctx.user.id,
-            })
-          : null,
-      );
+      const made = await inWorkspace(ctx, async (tx) => {
+        const here = await getBrand(tx, brandId);
+        if (!here) return null;
+        const report = await createReport(tx, {
+          brandId,
+          name: named(name, choice.name),
+          definition: choice.definition,
+          templateKey: null,
+          template,
+          userId: ctx.user.id,
+        });
+        return report;
+      });
       if (!made) notFound();
       revalidatePath(reportsPath(slug, brandId));
       redirect(`${reportsPath(slug, brandId)}/${made.id}/edit`);
@@ -190,20 +193,18 @@ export const createReportAction = workspaceAction(
           : null;
         const choice = template ? templateChoices([template])[0] : undefined;
         if (!choice) return "gone" as const;
-        return createReport(tx, {
+        const report = await createReport(tx, {
           brandId,
           name: named(name, choice.name),
           definition: choice.definition,
           templateKey: null,
           userId: ctx.user.id,
         });
+        return report;
       }
-      // A starter is written for the brand's type and the fields it has (ADR 0019).
-      const fields = await listBrandFields(tx, brandId);
-      const chosen = startDefinition(start, {
-        brandType: brand.businessType,
-        dimensions: fields.map((f) => f.key),
-      });
+      // A starter is written for the brand's type and the fields it has (ADR 0019), and for its
+      // sources (ADR 0042).
+      const chosen = startDefinition(start, await starterContext(tx, brand));
       if (!chosen) return null;
       return createReport(tx, {
         brandId,
@@ -441,21 +442,16 @@ export const resetDashboardAction = workspaceAction(
     const ctx = await requireWorkspace(slug);
     try {
       const done = await inWorkspace(ctx, async (tx) => {
-        const [brand, report, fields] = await Promise.all([
-          getBrand(tx, brandId),
-          getReport(tx, brandId, reportId),
-          listBrandFields(tx, brandId),
-        ]);
+        const brand = await getBrand(tx, brandId);
+        const report = await getReport(tx, brandId, reportId);
         if (!brand || !report) return null;
         if (!report.dashboard) return "not";
+        const starter = await starterContext(tx, brand);
         return saveReport(tx, {
           brandId,
           id: reportId,
           name: report.name,
-          definition: dashboardStarter(
-            brand.businessType,
-            fields.map((f) => f.key),
-          ),
+          definition: dashboardStarter(starter.brandType, starter.dimensions, starter.sources),
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
         });
@@ -512,15 +508,16 @@ export const restoreReportAction = workspaceAction(
     const { slug, brandId, reportId, loadedAt, entryId } = parsed.data;
     const ctx = await requireWorkspace(slug);
     try {
-      const done = await inWorkspace(ctx, (tx) =>
-        restoreReportVersion(tx, {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const restored = await restoreReportVersion(tx, {
           brandId,
           id: reportId,
           entryId,
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
-        }),
-      );
+        });
+        return restored;
+      });
       if (!done) return { error: "That version is no longer kept, or the report was deleted." };
       revalidatePath(reportsPath(slug, brandId));
       revalidatePath(`${reportsPath(slug, brandId)}/${reportId}`);
@@ -555,16 +552,17 @@ export const useTemplateProposalAction = workspaceAction(
     const { slug, brandId, reportId, loadedAt, entryId, startingValues } = parsed.data;
     const ctx = await requireWorkspace(slug);
     try {
-      const done = await inWorkspace(ctx, (tx) =>
-        useTemplateProposal(tx, {
+      const done = await inWorkspace(ctx, async (tx) => {
+        const used = await useTemplateProposal(tx, {
           brandId,
           id: reportId,
           entryId,
           startingValues,
           loadedAt: new Date(loadedAt),
           userId: ctx.user.id,
-        }),
-      );
+        });
+        return used;
+      });
       if (!done) {
         return {
           error:

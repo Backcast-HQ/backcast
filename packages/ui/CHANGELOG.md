@@ -1,5 +1,19 @@
 # @backcast/ui
 
+## 0.17.0
+
+### Patch Changes
+
+- 484b533: Field templates on the Fields page. **Field templates**, beside **New field**, lists starting rules for Channel, Funnel stage and Campaign type. **Use** opens the field editor with the rules filled in and the preview showing what they make of your campaigns; change them to fit your campaign names and save it as your own field. Backcast never adds one on its own. A dialog opened from inside another no longer closes the one beneath it when it closes.
+
+## 0.16.0
+
+No changes in this release.
+
+## 0.15.0
+
+No changes in this release.
+
 ## 0.14.0
 
 No changes in this release.

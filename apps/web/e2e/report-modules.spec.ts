@@ -24,7 +24,7 @@ const definition = {
           type: "chart",
           chart: "combo",
           title: "Spend and ROAS",
-          metrics: ["spend", "roas"],
+          metrics: ["spend@meta-ads", "ctr@meta-ads"],
         },
       ],
     },
@@ -35,18 +35,18 @@ const definition = {
         {
           id: "revenue-card",
           type: "scorecard",
-          metrics: ["revenue"],
+          metrics: ["revenue@shopify"],
           spark: true,
           targets: true,
           width: "third",
         },
-        { id: "orders-card", type: "scorecard", metrics: ["orders"], width: "third" },
+        { id: "orders-card", type: "scorecard", metrics: ["orders@shopify"], width: "third" },
         {
           id: "roas-card",
           type: "scorecard",
           title: "Paid return",
           subtitle: "All ad platforms",
-          metrics: ["roas"],
+          metrics: ["roas@meta-ads"],
           width: "third",
         },
       ],
@@ -60,7 +60,7 @@ const definition = {
           type: "chart",
           chart: "bar",
           title: "Clicks and impressions by platform",
-          metrics: ["clicks", "impressions"],
+          metrics: ["clicks@meta-ads", "impressions@meta-ads"],
           breakdown: "platform",
           stacked: true,
         },
@@ -69,7 +69,7 @@ const definition = {
           type: "chart",
           chart: "bar",
           title: "Spend by platform",
-          metrics: ["spend"],
+          metrics: ["spend@meta-ads"],
           breakdown: "platform",
           vertical: true,
           width: "half",
@@ -79,7 +79,7 @@ const definition = {
           type: "chart",
           chart: "pie",
           title: "Share of spend",
-          metrics: ["spend"],
+          metrics: ["spend@meta-ads"],
           breakdown: "platform",
           width: "half",
         },
@@ -94,15 +94,15 @@ const definition = {
           type: "table",
           title: "Paid by platform",
           rows: { breakdown: "platform" },
-          metrics: ["spend", "clicks", "ctr"],
+          metrics: ["spend@meta-ads", "clicks@meta-ads", "ctr@meta-ads"],
           totals: true,
           shading: true,
           change_columns: true,
           change_as: "difference",
-          sort: { by: "clicks", direction: "desc" },
-          labels: { label: "Channel", spend: "Cost" },
-          number_style: { clicks: "compact" },
-          decimals: { spend: 2 },
+          sort: { by: "clicks@meta-ads", direction: "desc" },
+          labels: { label: "Channel", "spend@meta-ads": "Cost" },
+          number_style: { "clicks@meta-ads": "compact" },
+          decimals: { "spend@meta-ads": 2 },
         },
       ],
     },
@@ -123,20 +123,20 @@ test.beforeAll(async () => {
 test("a combo draws spend as bars and ROAS as a line, on two axes", async ({ page }) => {
   await page.goto(REPORT);
   const chart = page.getByRole("img", {
-    name: "Spend and ROAS: Spend as bars, Return on ad spend as a line.",
+    name: "Spend and ROAS: Spend · Meta Ads as bars, Click-through rate · Meta Ads as a line.",
   });
   await expect(chart.locator("svg")).toBeVisible();
   const legend = page.getByRole("list", { name: "Legend" }).getByRole("listitem");
-  await expect(legend.nth(0)).toHaveText("Spend");
+  await expect(legend.nth(0)).toHaveText("Spend · Meta Ads");
   // The second unit is on the right axis; the lines' compared days are keyed too.
-  await expect(legend.nth(1)).toHaveText("Return on ad spend (right axis)");
+  await expect(legend.nth(1)).toHaveText("Click-through rate · Meta Ads (right axis)");
   await expect(legend.nth(2)).toHaveText("Oct 1 – 31, 2026");
   // Both axes are named by what they measure, and each tick says its unit.
-  await expect(chart.locator("svg text", { hasText: "Return on ad spend" }).first()).toBeAttached();
-  await expect(chart.locator("svg text", { hasText: "×" }).first()).toBeAttached();
+  await expect(chart.locator("svg text", { hasText: "Click-through rate" }).first()).toBeAttached();
+  await expect(chart.locator("svg text", { hasText: "%" }).first()).toBeAttached();
   await page.getByText("Show as a table").click();
   const table = page.getByRole("region", { name: "Spend and ROAS, as a table" });
-  await expect(table.getByRole("columnheader", { name: "Return on ad spend" })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Click-through rate" })).toBeVisible();
 });
 
 test("the editor picks a combo's lines, and refuses a third unit", async ({ page }, info) => {
@@ -146,18 +146,20 @@ test("the editor picks a combo's lines, and refuses a third unit", async ({ page
   await expect(form.getByLabel("Chart", { exact: true })).toHaveValue("combo");
   const lines = form.getByRole("group", { name: "Drawn as lines" });
   // None ticked: the last metric is the line. Ticking one keeps the other as bars.
-  await expect(lines.getByLabel("Return on ad spend")).not.toBeChecked();
-  await lines.getByLabel("Return on ad spend").check();
-  await expect(lines.getByLabel("Spend", { exact: true })).toBeDisabled();
+  await expect(lines.getByLabel("Click-through rate")).not.toBeChecked();
+  await lines.getByLabel("Click-through rate").check();
+  await expect(lines.getByLabel("Spend · Meta Ads", { exact: true })).toBeDisabled();
   await lines.scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await screenshot(page, info, "report-combo-editor", { fullPage: false });
-  await form.getByLabel("Metric to add").selectOption({ label: "Clicks" });
+  await form.getByLabel("Metric to add").selectOption({ label: "Clicks · Meta Ads" });
   await form.getByRole("button", { name: "Add", exact: true }).click();
   // A third unit isn't put on the report: the panel says why and the chart stays as it was.
   await expect(form).toContainText("at most two units");
   await expect(
-    page.getByRole("img", { name: /^Spend and ROAS: Spend as bars, Return on ad spend as a line/ }),
+    page.getByRole("img", {
+      name: /^Spend and ROAS: Spend · Meta Ads as bars, Click-through rate · Meta Ads as a line/,
+    }),
   ).toBeVisible();
 });
 
@@ -226,10 +228,12 @@ test("bars by a breakdown stack two metrics, stand upright, and a pie shows shar
 }, info) => {
   await page.goto(`${REPORT}?tab=shares`);
   const stacked = page.getByRole("img", {
-    name: "Clicks and impressions by platform: Clicks and Impressions by platform, stacked, largest first.",
+    name: "Clicks and impressions by platform: Clicks · Meta Ads and Impressions · Meta Ads by platform, stacked, largest first.",
   });
   await expect(stacked.locator("svg")).toBeVisible();
-  const columns = page.getByRole("img", { name: /^Spend by platform: Spend by platform/ });
+  const columns = page.getByRole("img", {
+    name: /^Spend by platform: Spend · Meta Ads by platform/,
+  });
   await expect(columns.locator("svg")).toBeVisible();
   // The pie names each slice's share; the list beside it gives each value and share.
   const pie = page.getByRole("img", { name: /^Share of spend: .+ \d+%/ });
@@ -253,7 +257,7 @@ test("bars by a breakdown stack two metrics, stand upright, and a pie shows shar
   await form.getByRole("group", { name: "Bars" }).scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await screenshot(page, info, "report-bars-editor", { fullPage: false });
-  await form.getByLabel("Metric to add").selectOption({ label: "Spend" });
+  await form.getByLabel("Metric to add").selectOption({ label: "Spend · Meta Ads" });
   await form.getByRole("button", { name: "Add", exact: true }).click();
   await expect(form).toContainText("in one unit");
 });
@@ -268,7 +272,7 @@ test("a table shades its cells, names its columns and puts the change beside eac
   await expect(head.nth(1)).toHaveText("Cost");
   // The change column is named for its metric, for a screen reader.
   await expect(head.nth(2)).toHaveText("Cost Change");
-  await expect(head.nth(4)).toHaveText("Clicks Change");
+  await expect(head.nth(4)).toHaveText("Clicks · Meta Ads Change");
   const first = table.getByRole("row").nth(1);
   // Cost with two decimals, its change in the same unit and style, clicks short.
   await expect(first.getByRole("cell").nth(0)).toHaveText(/^\$[\d,]+\.\d\d$/);

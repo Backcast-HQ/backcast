@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDateString, isTimeZone } from "./dates.ts";
+import { PICKED_STREAM, PICKS_CONFIG_KEY } from "./fields.ts";
 import type { BaseRow, ConnectorDefinition, StreamDefinition } from "./types.ts";
 
 export const STREAM_DEFAULTS = {
@@ -72,6 +73,7 @@ const metadata = z.object({
           quickWindowDays: z.int().min(1).optional(),
           fullWindowEveryHours: z.int().min(1).max(168).optional(),
           everyHours: z.int().min(1).max(168).optional(),
+          readsConfig: z.array(z.string().min(1)).optional(),
           restatementWindowDays: z.int().min(1).max(366),
           reportingLagDays: z.int().min(0).max(30),
           backfillDays: z.int().min(1).max(3660),
@@ -154,6 +156,16 @@ export function defineConnector<C, K>(
     );
   }
   for (const stream of connector.streams) {
+    if (stream.name === PICKED_STREAM) {
+      throw new Error(
+        `Invalid connector "${connector.id}": ${PICKED_STREAM} is the SDK's own stream`,
+      );
+    }
+    if (stream.readsConfig?.includes(PICKS_CONFIG_KEY)) {
+      throw new Error(
+        `Invalid connector "${connector.id}": ${stream.name} can't read ${PICKS_CONFIG_KEY}, the SDK's own key`,
+      );
+    }
     const columns =
       stream.rowSchema instanceof z.ZodObject ? Object.keys(stream.rowSchema.shape) : null;
     for (const column of [stream.timestampColumn, stream.restateBy]) {
@@ -176,5 +188,46 @@ export function defineConnector<C, K>(
       }
     }
   }
+  if (connector.fields) checkFamilies(connector);
   return connector;
+}
+
+/**
+ * A connector's field families (ADR 0044): unique ids, each re-cutting one of its own streams that
+ * isn't itself a re-cut, all in one time zone (a picked run has one today), and each ranking by
+ * one of its standard metrics.
+ */
+function checkFamilies<C, K>(connector: ConnectorDefinition<C, K>): void {
+  const fail = (message: string): never => {
+    throw new Error(`Invalid connector "${connector.id}": ${message}`);
+  };
+  const families = connector.fields?.families ?? [];
+  if (families.length === 0) fail("fields needs at least one family");
+  const ids = families.map((f) => f.id);
+  if (new Set(ids).size !== ids.length) fail("a field family is listed twice");
+  const zones = new Set<string>();
+  for (const family of families) {
+    if (!/^[a-z][a-z0-9_]{0,60}$/.test(family.id))
+      fail(`family id "${family.id}" isn't snake_case`);
+    const base = connector.streams.find((s) => s.name === family.cutOf);
+    if (!base) fail(`family ${family.id} re-cuts "${family.cutOf}", which isn't a stream`);
+    else {
+      if (base.cutOf !== undefined) fail(`family ${family.id} re-cuts ${base.name}, a re-cut`);
+      if (base.grain === "snapshot" || base.grain === "record") {
+        fail(`family ${family.id} re-cuts ${base.name}, a ${base.grain} stream`);
+      }
+      zones.add(JSON.stringify(base.timeZone));
+    }
+    const metrics = family.standardMetrics.map((m) => m.id);
+    if (new Set(metrics).size !== metrics.length) fail(`family ${family.id} lists a metric twice`);
+    const keys = family.standardMetrics.flatMap((m) => (m.key === undefined ? [] : [m.key]));
+    if (new Set(keys).size !== keys.length)
+      fail(`family ${family.id} lands two metrics as one key`);
+    const badKey = keys.find((k) => !/^[a-z][a-z0-9_]{0,63}$/.test(k));
+    if (badKey !== undefined) fail(`family ${family.id}'s key "${badKey}" isn't a catalog key`);
+    if (!metrics.includes(family.rankBy)) {
+      fail(`family ${family.id} ranks by ${family.rankBy}, not one of its standard metrics`);
+    }
+  }
+  if (zones.size > 1) fail("every field family's base stream must report in one time zone");
 }

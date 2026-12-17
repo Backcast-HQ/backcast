@@ -53,7 +53,8 @@ export const setSwitch = workspaceAction(
       const found = await setConnectionSwitches(tx, brandId, connectionId, {
         [field]: value === "on",
       });
-      return found ? ("ok" as const) : ("missing" as const);
+      if (!found) return "missing" as const;
+      return "ok" as const;
     });
     if (outcome === "forbidden") throw new Error("Only owners and admins can change connections");
     if (outcome === "missing") notFound();

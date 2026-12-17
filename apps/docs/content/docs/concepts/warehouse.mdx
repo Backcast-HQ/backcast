@@ -60,6 +60,22 @@ read than real data, so Backcast holds it back instead of writing it. The stored
 connection says why: "A re-read returned far fewer rows than are stored, so it was held back for
 review."
 
+## Fields a team picks
+
+Each connector lands its platform's standard fields in tables of their own. The other fields a
+team picks on the Fields page (ADR 0044) land in two
+long tables instead, so picking a field never changes the schema:
+
+- `wh.picked_daily` holds one metric's value for a pick's dimension values on a day, as the
+  platform reports it. A metric that counts people is kept per day, ISO week and month, and never
+  summed across them. "(not set)" is kept, and each pick keeps its top 2,000 values a day with the
+  rest folded into `(other)`. A zero isn't stored: no rows means no data.
+- `wh.picked_record_fields` holds picked attributes of individual records, such as an order's
+  tags, placed on the brand's day with the record they belong to.
+
+What each connection has picked, and each pick's status, is kept beside the connection. A picked
+field reads its own source's rows only, and is never summed with the standard table it re-cuts.
+
 ## Rules every report follows
 
 - Rates such as CTR, cost per lead, ROAS and average order value are computed from raw counts and

@@ -17,6 +17,11 @@ export {
   type SyncJobState,
 } from "./sync-runs.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
+export {
+  connectionCountsByProvider,
+  listHiddenConnectors,
+  setConnectorHidden,
+} from "./hidden-connectors.ts";
 export { recordSignupSource, signupSource, type SignupSource } from "./signup-source.ts";
 export {
   aiKeyContext,
@@ -94,6 +99,17 @@ export {
   type SetLeadActionsResult,
 } from "./lead-actions.ts";
 export {
+  listFieldPicks,
+  markFieldPicksLive,
+  recordPickCatalog,
+  connectionPicks,
+  removeFieldPick,
+  saveFieldPick,
+  setFieldPickPaused,
+  type FieldPick,
+  type NewFieldPick,
+} from "./field-picks.ts";
+export {
   listBrandConnections,
   listWorkspaceConnections,
   batches,
@@ -108,6 +124,7 @@ export {
   type BrandConnection,
   type RemovedConnection,
   type NewConnection,
+  type ResetStreams,
   type ConnectionSwitches,
   type StreamHealth,
   type WorkspaceConnection,
@@ -161,13 +178,17 @@ export {
   holdLogin,
   linkLogin,
   listLogins,
+  loginBrandConnections,
   markLoginReauth,
+  providerConnections,
   recordLinkFailure,
+  removeLogin,
   recordLinkOk,
   saveLogin,
   type LinkedLogin,
   type LoginSummary,
   type NewLogin,
+  type ProviderConnection,
   type SavedLogin,
 } from "./logins.ts";
 export {
@@ -198,9 +219,14 @@ export {
   createApiKey,
   hashSecret,
   listApiKeys,
+  MCP_KEY_NAME,
+  mcpState,
   parseApiKey,
   revokeApiKey,
+  turnOffMcp,
+  turnOnMcp,
   type ApiKeySummary,
+  type McpState,
   type NewApiKey,
 } from "./api-keys.ts";
 export {
@@ -346,6 +372,48 @@ export {
   type FieldInput,
 } from "./custom-dimensions.ts";
 export {
+  createCustomMetric,
+  CustomMetricError,
+  deleteCustomMetric,
+  getCustomMetric,
+  isRead,
+  listCustomMetricChanges,
+  listCustomMetrics,
+  readersOfMetric,
+  readersText,
+  setCustomMetricArchived,
+  updateCustomMetric,
+  type CustomMetricCandidate,
+  type CustomMetricChangeRecord,
+  type CustomMetricCheck,
+  type CustomMetricRecord,
+  type MetricReaders,
+  type NewCustomMetric,
+} from "./custom-metrics.ts";
+export {
+  createLookup,
+  deleteLookup,
+  getLookup,
+  listBrandLookups,
+  listEntriesOf,
+  listLookupChanges,
+  listLookupEntries,
+  listLookups,
+  LookupError,
+  reportsReadingKey,
+  resetLookup,
+  setLookupArchived,
+  updateLookup,
+  type LookupChangeRecord,
+  type LookupRecord,
+} from "./lookups.ts";
+export {
+  listTargetChanges,
+  recordTargetChange,
+  type ChangedBy,
+  type TargetChangeRecord,
+} from "./target-changes.ts";
+export {
   COALESCE_MINUTES,
   createReport,
   deleteReport,
@@ -408,3 +476,17 @@ export {
   type Queryable,
   type RetentionCutoffs,
 } from "./retention.ts";
+export {
+  acceptAiDraft,
+  asPerson,
+  createAiDraft,
+  discardAiDraft,
+  getAiDraft,
+  listOpenAiDrafts,
+  MAX_OPEN_AI_DRAFTS,
+  openAiDraft,
+  TooManyAiDraftsError,
+  type AiDraftOrigin,
+  type AiDraftRecord,
+  type NewAiDraft,
+} from "./ai-drafts.ts";

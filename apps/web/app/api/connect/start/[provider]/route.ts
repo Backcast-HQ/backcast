@@ -1,14 +1,17 @@
 // Starts signing in with a platform to add a login: checks the person may add connections to the
-// brand, then sends them to the platform with a signed state and a nonce cookie.
+// brand (or, with no brand, from Integrations: to the workspace, mapped to brands after), then sends them to the platform with a signed state and a nonce cookie. `google` with
+// `product` parameters is "Connect Google": one sign-in for every chosen product's scopes.
 import { getBrand } from "@backcast/db";
 import { NextResponse, type NextRequest } from "next/server";
 import { canManageConnections } from "../../../../../lib/connections.ts";
-import { shopDomain } from "../../../../../lib/connectors.ts";
+import { providerSetup, shopDomain } from "../../../../../lib/connectors.ts";
 import { getAuth } from "../../../../../lib/auth.ts";
 import { getVault } from "../../../../../lib/db.ts";
 import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
   authorizeUrl,
+  googleProducts,
+  googleScopes,
   newNonce,
   OAUTH_PROVIDERS,
   pkceChallenge,
@@ -43,23 +46,43 @@ export async function GET(
   const brandId = query.get("brandId") ?? "";
   // The workspace app to sign in through (absent: the server's own Google client).
   const appId = query.get("app") || undefined;
-  if (!OAUTH_PROVIDERS[provider] || !slug || !UUID.test(brandId)) return notFound();
+  // "Connect Google": the products chosen, in a fixed order. One that isn't Google's starts nothing.
+  const products = provider === "google" ? googleProducts(query.getAll("product")) : null;
+  const first = products ? (products[0] ?? "ga4") : provider;
+  // No brand: a login added on Integrations, for one product at a time, never a sheet's (named
+  // per brand, by its link).
+  const forBrand = brandId !== "";
+  const brandless = !products && !providerSetup(first)?.source;
+  if (!OAUTH_PROVIDERS[first] || !slug || (forBrand ? !UUID.test(brandId) : !brandless)) {
+    return notFound();
+  }
   if (appId !== undefined && !UUID.test(appId)) return notFound();
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (!session) return NextResponse.redirect(publicUrl("/sign-in", request.url));
   const ctx = await requireWorkspace(slug);
   const app = await inWorkspace(ctx, async (tx, role) =>
-    canManageConnections(role) && (await getBrand(tx, brandId)) !== null
-      ? signInApp(tx, getVault(), provider, appId)
+    canManageConnections(role) && (!forBrand || (await getBrand(tx, brandId)) !== null)
+      ? signInApp(tx, getVault(), first, appId)
       : null,
   );
   if (!app) return notFound();
+  if (products) app.scopes = googleScopes(products);
 
   const back = publicUrl(
-    workspaceUrl(ctx.workspace.slug, `/b/${brandId}/connections/new`),
+    workspaceUrl(
+      ctx.workspace.slug,
+      forBrand
+        ? `/b/${brandId}/connections/new${products ? "/google" : ""}`
+        : "/settings/integrations/logins/new",
+    ),
     request.url,
   );
-  back.searchParams.set("provider", provider);
+  if (!products) back.searchParams.set("provider", provider);
+  // Nothing ticked: back to the list, which says so.
+  if (products?.length === 0) {
+    back.searchParams.set("oauth", "none");
+    return NextResponse.redirect(back);
+  }
   // A read-only workspace adds no connections: back to the page, which says why.
   if (await readOnly(ctx.workspace)) {
     back.searchParams.set("oauth", "read_only");
@@ -74,21 +97,22 @@ export async function GET(
   const nonce = newNonce();
   const state = signState(
     {
-      provider,
+      provider: first,
       workspaceSlug: ctx.workspace.slug,
-      brandId,
+      ...(forBrand ? { brandId } : {}),
       userId: session.user.id,
       sessionId: session.session.id,
       nonce,
       expires: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
       ...(shop ? { shop } : {}),
       ...(app.appId ? { app: app.appId } : {}),
+      ...(products ? { products } : {}),
     },
     stateSecret(),
   );
   const response = NextResponse.redirect(
     authorizeUrl(
-      provider,
+      first,
       app,
       redirectUri(app.family),
       state,

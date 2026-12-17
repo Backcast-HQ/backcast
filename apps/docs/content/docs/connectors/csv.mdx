@@ -28,6 +28,12 @@ column is, and each number column becomes a custom metric. It only reads the fil
 - **Rate limits.** One download at a time per connection. A host that answers 429 is retried after
   its Retry-After, or with backoff.
 
+## Ways to connect
+
+A CSV file connects one way:
+
+1. **A file's link**: Paste an https link to the file. For files behind a login, add the Authorization header and the host it's sent to.
+
 ## Before you start
 
 You need:
@@ -40,7 +46,7 @@ You need:
   the first line uses most.
 - **For a file behind a login**: the `Authorization` header that opens it, such as `Bearer` and a
   token, and the host it's on.
-- **No app in Backcast.** There's nothing to add under **Apps**.
+- **No app in Backcast.** There's nothing to add under **Integrations**.
 
 Don't put a token in the link itself: everyone who can see the connection sees its link. Use the
 **Authorization header** field instead.
@@ -48,8 +54,10 @@ Don't put a token in the link itself: everyone who can see the connection sees i
 ### Files on your own network
 
 Backcast checks the address it actually connects to every time it reads a file, including up to
-five redirects, and refuses private, loopback and link-local addresses, so a link can't reach a
-server's internal services. To read files from your own network on a server you host yourself, see
+five redirects, and refuses private, loopback, link-local and cloud metadata addresses, so a link
+can't reach a server's internal services. It's the same check every connector's requests go
+through. To read files from your own network on a server you host yourself, list the server's
+address in `BACKCAST_EGRESS_ALLOW`: see
 [Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
 
 ## Connect a brand

@@ -4,6 +4,7 @@ export { fakeAdsConnector, fakeAdsServer, type FakeAdsRow } from "./fake.ts";
 export {
   MemoryCredentialStore,
   MemoryDestination,
+  MemoryPickedDestination,
   recordedHttp,
   TEST_PSEUDONYM_KEY,
   testContext,

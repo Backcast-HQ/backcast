@@ -2,7 +2,7 @@
 // read; then a fresh server for that key answers the one request, so any app instance can serve
 // any request and nothing is kept between them.
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { authenticate, MAX_BODY_BYTES, type QueryApiDeps } from "../query-api.ts";
+import { authenticate, fail, MAX_BODY_BYTES, type QueryApiDeps } from "../query-api.ts";
 import { buildMcpServer, type McpDeps } from "./server.ts";
 
 /**
@@ -17,6 +17,15 @@ export async function handleMcp(
 ): Promise<Response> {
   const key = await authenticate(request, deps);
   if (key instanceof Response) return key;
+  // MCP is off for the workspace (Settings > MCP): every key is turned away here, even one that
+  // still works with /v1/query.
+  if (!key.mcpEnabled) {
+    return fail(
+      403,
+      "forbidden",
+      "MCP is turned off for this workspace. An owner or admin can turn it on in Settings > MCP.",
+    );
+  }
   const handler = createMcpHandler(() => buildMcpServer(deps, key), {
     // Clients on the 2025 revisions are served too, without sessions; the SDK answers them as a
     // short event stream that ends with the result. 2026-07-28 clients get plain JSON.

@@ -1,6 +1,16 @@
 import type { FieldCondition } from "@backcast/core";
 import { describe, expect, it } from "vitest";
-import { fieldValues, type Campaign, type FieldRules, type FieldSet } from "../src/fields.ts";
+import { bindingCarrying, carries, resolveInput, type Binding } from "../src/bindings.ts";
+import {
+  dimensionValue,
+  fallbackReadsOf,
+  fieldNeeds,
+  fieldReadsOf,
+  fieldValues,
+  type Campaign,
+  type FieldRules,
+  type FieldSet,
+} from "../src/fields.ts";
 
 const campaign = (name: string | null, more: Partial<Campaign> = {}): Campaign => ({
   campaign_name: name,
@@ -190,5 +200,125 @@ describe("fieldValues", () => {
       ],
     ]);
     expect(fieldValues(fields, campaign(name))("market")).toBe("Global");
+  });
+});
+
+describe("fields over a row's dimensions (ADR 0043)", () => {
+  const kind: FieldSet = new Map([
+    [
+      "kind",
+      {
+        rules: [
+          {
+            when: [{ field: "web.page", op: "starts_with", value: "/blog/" }],
+            then: { value: "Blog" },
+          },
+        ],
+        fallback: { field: "web.page" },
+      },
+    ],
+  ]);
+  const value = (page: string | null) =>
+    fieldValues(kind, campaign(null), { "web.page": page })("kind");
+
+  it("reads the row's value, and keeps a raw value with a whole-value fallback", () => {
+    expect(value("/BLOG/one")).toBe("Blog");
+    expect(value("/about")).toBe("/about");
+  });
+
+  it("reads blank and GA4's (not set) as null, so they stay (not set)", () => {
+    expect(value(null)).toBeNull();
+    expect(value("  ")).toBeNull();
+    expect(value("(not set)")).toBeNull();
+    expect(dimensionValue(undefined)).toBeNull();
+  });
+
+  it("tries the next rule when a whole value is empty", () => {
+    const fields: FieldSet = new Map([
+      [
+        "f",
+        {
+          rules: [{ when: [], then: { field: "web.page" } }],
+          fallback: { value: "no page" },
+        },
+      ],
+    ]);
+    expect(fieldValues(fields, campaign(null), {})("f")).toBe("no page");
+  });
+
+  it("reads what a source may carry: its columns, and a campaign for a name or type", () => {
+    const fields: FieldSet = new Map<string, FieldRules>([
+      ...kind,
+      ["channel", { rules: [], fallback: { field: "platform" } }],
+      ["named", { rules: [], fallback: { field: "campaign_name" } }],
+      [
+        "mixed",
+        {
+          rules: [{ when: [{ field: "kind", op: "is", value: "Blog" }], then: { value: "x" } }],
+          fallback: { field: "campaign_type" },
+        },
+      ],
+      [
+        "both",
+        {
+          rules: [{ when: [{ field: "kind", op: "is", value: "Blog" }], then: { value: "x" } }],
+          fallback: { field: "order.utm_source" },
+        },
+      ],
+    ]);
+    // With lookup tables off, every field needs a campaign, as before.
+    expect(fieldNeeds(fields, "channel")).toEqual(["campaign_name"]);
+    // With them on, the platform comes with every row: a field reading only it reads nothing more.
+    expect(fieldReadsOf(fields, "channel")).toEqual([]);
+    expect(fieldReadsOf(fields, "named")).toEqual(["campaign_name"]);
+    expect(fieldReadsOf(fields, "mixed").sort()).toEqual(["campaign_name", "web.page"]);
+    // Any dimensions of any sources together: each source groups by what it carries.
+    expect(fieldReadsOf(fields, "both").sort()).toEqual(["order.utm_source", "web.page"]);
+    expect(fallbackReadsOf(fields, "both")).toEqual(["order.utm_source"]);
+    expect(fallbackReadsOf(fields, "kind")).toEqual(["web.page"]);
+    expect(fallbackReadsOf(fields, "channel")).toEqual([]);
+  });
+});
+
+describe("a field over reads a row's source doesn't carry (ADR 0043, settled at build)", () => {
+  const fields: FieldSet = new Map<string, FieldRules>([
+    [
+      "kind",
+      {
+        rules: [
+          { when: [{ field: "web.page", op: "is_empty" }], then: { value: "No page" } },
+          { when: [{ field: "web.page", op: "is_not", value: "/" }], then: { value: "Page" } },
+          { when: [], then: { field: "order.utm_source" } },
+          { when: [{ field: "platform", op: "is", value: "shopify" }], then: { value: "Store" } },
+        ],
+        fallback: { value: "Other" },
+      },
+    ],
+  ]);
+  const carried = (has: readonly string[]) => (f: string) =>
+    f === "platform" || f === "account_name" || has.includes(f);
+
+  it("doesn't meet a condition on a read the source lacks, whatever its operator", () => {
+    const on = (platform: string, dims: Record<string, string | null>) =>
+      fieldValues(fields, campaign(null, { platform }), dims, carried(Object.keys(dims)))("kind");
+    // GA4 carries the page: an empty one is empty, and "is not" holds.
+    expect(on("ga4", { "web.page": "/blog" })).toBe("Page");
+    expect(on("ga4", { "web.page": null })).toBe("No page");
+    // Shopify lacks the page: neither "is not" nor "is empty" holds, so the rule falls through.
+    expect(on("shopify", { "order.utm_source": "fb" })).toBe("fb");
+    expect(on("shopify", { "order.utm_source": null })).toBe("Store");
+    // A source with none of the reads gets the fallback.
+    expect(on("meta-ads", {})).toBe("Other");
+  });
+
+  it("picks the re-cut carrying the most of a field's reads, never one lacking a dimension asked for", () => {
+    const resolved = resolveInput("page_views", "whole_store");
+    const [views] = "bindings" in resolved ? resolved.bindings : [];
+    const b = views as Binding;
+    const page = bindingCarrying(b, [], ["web.page"]);
+    expect(page && carries(page, "web.page")).toBe(true);
+    // Nothing carries a field's reads: the input is read whole, not refused.
+    expect(bindingCarrying(b, [], ["order.utm_source"])).toBe(b);
+    expect(bindingCarrying(b, ["order.utm_source"], [])).toBeNull();
   });
 });

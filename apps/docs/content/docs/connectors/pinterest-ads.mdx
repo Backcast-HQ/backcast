@@ -50,13 +50,20 @@ API (v5), per day. It only reads: it never changes a campaign, a budget or a Pin
   still doesn't clear, the connection says "The platform didn't answer after several tries." and
   the next sync tries again.
 
+## Ways to connect
+
+Pinterest Ads connects two ways, the recommended one first:
+
+1. **One Pinterest app for every brand** (recommended): Add your Pinterest developer app under Integrations once, then sign in as a person each brand's ad accounts are shared with through Business Access.
+2. **A pasted refresh token**: Paste the app's ID and secret key with a refresh token granted to the app.
+
 ## Before you start
 
 You need:
 
 - **A Pinterest business account with access to the ad accounts**, as their owner or through
   Business Access. The **Analyst** role on an ad account is enough to read it.
-- **A Pinterest app** with Standard access, added to the workspace under **Apps**. One app serves
+- **A Pinterest app** with Standard access, added to the workspace under **Integrations**. One app serves
   every brand.
 
 ## Set up a Pinterest app
@@ -70,8 +77,8 @@ Pinterest's developer site changes from time to time. These steps match it at th
    then submit. Pinterest reviews it and gives the app **Trial** access.
 3. Request **Standard** access from the app's page. Reporting on ad accounts other than your own
    needs it. Pinterest publishes no timeline; it's usually a few business days.
-4. In the app's settings, add the redirect URI the **Pinterest** card on Backcast's Apps page
-   shows, exactly:
+4. In the app's settings, add the redirect URI the **Pinterest** row on Backcast's Integrations
+   page shows, exactly:
 
    ```
    https://<your-host>/api/connect/callback/pinterest
@@ -84,8 +91,8 @@ signed-in person's account, which keys the login.
 
 ## Add the app in Backcast
 
-1. Open **Settings** in the workspace's menu, then **Apps**. Owners and admins can add apps.
-2. Under **Pinterest**, select **Add a Pinterest app**.
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
+2. Open the **Pinterest** row and select **Add a Pinterest app**.
 3. **Name**: something your team will recognize.
 4. **App ID** and **App secret key**: from the app's page on Pinterest Developers.
 5. Select **Add Pinterest app**.
@@ -106,6 +113,11 @@ See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand v
    number in its Ads Manager address.
 
 Each ad account becomes its own connection, and its first sync starts within a few minutes.
+
+To connect several brands' ad accounts with one sign-in, open the **Pinterest** row on
+**Integrations**, select **Add a Pinterest Ads login** and sign in, then choose the brand for each
+ad account the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
 
 ## Troubleshooting
 

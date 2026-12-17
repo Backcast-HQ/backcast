@@ -48,14 +48,18 @@ const definition = (campaignName: string) => ({
           id: "share",
           type: "kpis",
           title: "Search share",
-          metrics: ["search_impression_share", "search_lost_is_budget", "search_lost_is_rank"],
+          metrics: [
+            "search_impression_share@google-ads",
+            "search_lost_is_budget@google-ads",
+            "search_lost_is_rank@google-ads",
+          ],
         },
         {
           id: "campaigns",
           type: "table",
           title: "By campaign",
           rows: { breakdown: "campaign_name" },
-          metrics: ["impressions", "search_impression_share"],
+          metrics: ["impressions@google-ads", "search_impression_share@google-ads"],
         },
       ],
     },
@@ -99,7 +103,7 @@ test("search impression share reads as approximate, with the reason", async ({ p
   const table = page.getByRole("region", { name: "By campaign" });
   // The column says why on hover.
   await expect(
-    table.getByRole("columnheader", { name: "Search impression share" }),
+    table.getByRole("columnheader", { name: "Search impression share · Google Ads" }),
   ).toHaveAttribute("title", /Google estimates/);
   // The share is estimated; impressions are counted, so only one cell reads "≈".
   await expect(table.getByRole("cell", { name: /^≈\d/ })).toHaveCount(1);

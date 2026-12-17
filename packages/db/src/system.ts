@@ -5,7 +5,8 @@ import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { Logger } from "@backcast/core";
+import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
+import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
@@ -66,6 +67,8 @@ export interface ApiKeyIdentity {
   brandId: string | null;
   /** Which targets its queries may return (ADR 0011). */
   targetVisibility: TargetVisibility;
+  /** Whether its workspace has MCP on (migration 0082): /mcp turns every key away while it's off. */
+  mcpEnabled: boolean;
 }
 
 /** What an invitation link leads to, for the page that opens it. */
@@ -146,6 +149,12 @@ export interface SystemDatabase {
    * it, in every workspace. Returns how many.
    */
   sweepSyncRuns(before: Date): Promise<number>;
+  /**
+   * Marks open AI drafts past their time expired, and deletes expired and discarded ones resolved
+   * more than AI_DRAFT_KEEP_DAYS before `now`, in every workspace (ADR 0037). Accepted drafts stay.
+   * Returns how many were expired and how many deleted.
+   */
+  sweepAiDrafts(now: Date): Promise<{ expired: number; deleted: number }>;
   /**
    * Every workspace's id, for the rare task that must look in each one, such as a Shopify store
    * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
@@ -230,6 +239,7 @@ export function systemDatabase(
           targetVisibility: apiKeys.targetVisibility,
           secretHash: apiKeys.secretHash,
           lastUsedAt: apiKeys.lastUsedAt,
+          mcpEnabled: workspaces.mcpEnabled,
         })
         .from(apiKeys)
         .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
@@ -260,6 +270,7 @@ export function systemDatabase(
         keyId: row.keyId,
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
+        mcpEnabled: row.mcpEnabled,
       };
     },
     async shareLinkByToken(token, now = new Date()) {
@@ -583,6 +594,21 @@ export function systemDatabase(
         total += done.rowCount ?? 0;
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
+    },
+    async sweepAiDrafts(now) {
+      const expired = await db
+        .update(aiDrafts)
+        .set({ status: "expired", resolvedAt: now })
+        .where(and(eq(aiDrafts.status, "open"), lt(aiDrafts.expiresAt, now)));
+      const deleted = await db
+        .delete(aiDrafts)
+        .where(
+          and(
+            inArray(aiDrafts.status, ["expired", "discarded"]),
+            lt(aiDrafts.resolvedAt, new Date(now.getTime() - AI_DRAFT_KEEP_DAYS * 86_400_000)),
+          ),
+        );
+      return { expired: expired.rowCount ?? 0, deleted: deleted.rowCount ?? 0 };
     },
     async sweepSyncRuns(before) {
       let total = 0;

@@ -178,14 +178,11 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
       // 60 clicks over 4000 impressions: 1.5%, not the 2% an average of the days' rates gives.
       row({ channel: "Paid search" }, { spend: "60", ctr: "1.5", sessions: null }),
       row({ channel: "Paid social" }, { spend: "40", ctr: "1", sessions: null }),
-      row({ channel: null }, { spend: "5", ctr: "1", sessions: null }),
+      // A field applies to every source (ADR 0043): GA4's sessions carry no campaign, so they
+      // fall to the field's fallback, "(not set)" here. Nothing adds across sources.
+      row({ channel: null }, { spend: "5", ctr: "1", sessions: "100" }),
     ]);
-    expect(result.warnings).toContainEqual({
-      code: "not_by_dimension",
-      metric: "sessions",
-      input: "sessions",
-      dimension: "channel",
-    });
+    expect(result.warnings).toEqual([]);
     expect(result.periods).toEqual([{ from: "2026-03-02", to: "2026-03-03" }]);
   });
 
@@ -300,7 +297,7 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
         tx,
         {
           brand_id: brand,
-          metrics: ["spend"],
+          metrics: ["spend@google-ads", "spend@meta-ads"],
           from: "2026-03-03",
           to: "2026-03-03",
           granularity: "total",
@@ -310,17 +307,23 @@ describe.runIf(adminUrl)("queries by custom dimension", () => {
         { now },
       ),
     );
+    // Each source on its own (ADR 0042), never added: a group a source reported nothing in on a
+    // day it reported is 0, as in a query of its own.
     const groups = (rows: typeof response.rows) =>
-      rows.map((r) => [r.dimensions?.channel, r.values.spend]);
+      rows.map((r) => [
+        r.dimensions?.channel,
+        r.values["spend@google-ads"],
+        r.values["spend@meta-ads"],
+      ]);
     expect(groups(response.rows)).toEqual([
-      ["Paid search", "20"],
-      ["Paid social", "0"], // Meta reported 03-03 (m2), so 0, as in a query of its own
-      [null, "5"],
+      ["Paid search", "20", "0"],
+      ["Paid social", "0", "0"],
+      [null, "0", "5"],
     ]);
     expect(groups(response.compare_rows ?? [])).toEqual([
-      ["Paid search", "40"],
-      ["Paid social", "40"],
-      [null, "0"], // Meta reported 03-02 (m1)
+      ["Paid search", "40", "0"],
+      ["Paid social", "0", "40"],
+      [null, "0", "0"],
     ]);
   });
 

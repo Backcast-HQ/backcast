@@ -56,6 +56,22 @@ export function warningNotices(
             : `${label(w.metric)} isn't read campaign by campaign, so it can't be split or filtered by ${label(w.dimension)} and shows no value here.`,
         );
         break;
+      // A source's own picked fields (ADR 0044).
+      case "overlapping_values":
+        add(
+          `${label(w.metric)} by ${label(w.dimension)} counts each one under every value it had, so the values add up to more than the whole and there's no total.`,
+        );
+        break;
+      case "picked_dimension_missing_connection":
+        add(
+          `${w.connection.name} didn't pick ${label(w.dimension)}, so ${w.metric ? `its ${label(w.metric)}` : "its numbers"} ${w.metric ? "is" : "are"} left out of each value here. Pick the field on that account too.`,
+        );
+        break;
+      case "picked_field_missing":
+        add(
+          `${w.connection.name} no longer has ${label(w.metric)} since ${dayText(w.missing_since.slice(0, 10), locale)}, so later days have no value from it.`,
+        );
+        break;
       case "not_by_period": {
         if (w.periods === undefined) {
           add(

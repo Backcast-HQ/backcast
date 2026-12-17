@@ -64,7 +64,10 @@ describe("metric reference", () => {
     expect(dims("roas")).toEqual([]);
     expect(entry("roas").attributedDimensions.map((d) => d.key)).toContain("campaign_name");
     // A split that leaves out a source added by setup names the ones it covers.
-    expect(dims("ad_leads")).toContainEqual({ key: "ad.ad", only: ["linkedin-ads", "meta-ads"] });
+    expect(dims("ad_leads")).toContainEqual({
+      key: "ad.ad",
+      only: ["linkedin-ads", "meta-ads", "pinterest-ads"],
+    });
     // Campaign groups are LinkedIn's alone.
     expect(dims("ad_conversions").map((d) => d.key)).not.toContain("ad.campaign_group");
   });

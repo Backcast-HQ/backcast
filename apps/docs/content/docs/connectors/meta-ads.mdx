@@ -68,13 +68,20 @@ Monday and again on Friday is one person. Backcast reads it as Meta reports it, 
   A user's own limit (Meta's error 17) moves the read to another login on the same ad account, if
   there is one. A spent budget shows as **Waiting for quota** until it resets.
 
+## Ways to connect
+
+Meta Ads connects two ways, the recommended one first:
+
+1. **One Meta app for every brand** (recommended): Add your Meta app under Integrations once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.
+2. **A pasted system user token**: Paste a system user token with ads_read from your business portfolio, set never to expire. It isn't tied to a person. A long-lived user token works too.
+
 ## Before you start
 
 You need:
 
 - **A Meta account with access to the ad accounts.** Whoever signs in must be able to see each ad
   account's performance, through the business portfolio that owns it or directly.
-- **For signing in: a Meta app**, added to the workspace under **Apps**. One app can serve every
+- **For signing in: a Meta app**, added to the workspace under **Integrations**. One app can serve every
   brand. Making one needs a [Meta developer account](https://developers.facebook.com/docs/development/register).
 - **Or, for pasting: a system user token**, made by an admin of the business portfolio that owns
   the ad accounts. That also needs a Meta app, but nobody signs in through it.
@@ -105,8 +112,8 @@ is [Create an app](https://developers.facebook.com/docs/development/create-an-ap
      portfolio works to start.
    - Review the requirements, and select **Go to dashboard**.
 2. **Allow Backcast's redirect URL.** Facebook Login for Business comes with the use case. In its
-   settings, add this to **Valid OAuth Redirect URIs**, exactly as the **Meta** card on Backcast's
-   Apps page shows it:
+   settings, add this to **Valid OAuth Redirect URIs**, exactly as the **Meta** row on Backcast's
+   Integrations page shows it:
 
    ```
    https://<your-host>/api/connect/callback/meta
@@ -163,7 +170,7 @@ system user and one admin system user per portfolio.
 
 Skip this if you'll only paste a system user token.
 
-1. Open **Settings** in the workspace's menu, then **Apps**. Owners and admins can add apps.
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
 2. Under **Meta**, select **Add a Meta app**.
 3. **Name**: something your team will recognize, such as "Agency Meta app".
 4. **App ID** and **App secret**: from the app's **App settings → Basic**.
@@ -180,7 +187,7 @@ own app; **Add a connection** then asks which **App** to sign in through. See
    - **Use a saved login**: a Meta login the workspace already has, from another brand.
    - **Sign in with Meta**: approve `ads_read` for the Facebook account you sign in as. Backcast
      swaps Meta's short-lived token for a long-lived one and stores it.
-   - Or paste credentials into the form's fields: the **Access token** (a system user token, or a long-lived user token
+   - Or open **Paste credentials instead** and fill in its fields: the **Access token** (a system user token, or a long-lived user token
      with `ads_read`). Fill in **App secret** only if your app requires `appsecret_proof`. Then
      select **Check and continue**.
 3. **Pick accounts.** Backcast lists every ad account the token's user or system user is assigned

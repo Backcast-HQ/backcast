@@ -8,6 +8,7 @@ import { EmptyState } from "../../../../../../components/empty-state.tsx";
 import { canManageApiKeys } from "../../../../../../lib/api-key-forms.ts";
 import { formatKeyTime, loadApiKeys, type ApiKeyRow } from "../../../../../../lib/api-keys.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
+import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { revokeKey } from "./actions.ts";
 
@@ -102,6 +103,7 @@ function KeyCard({
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
           <NewBadge mark={k.keyId} />
+          {k.mcp ? <Badge tone="info">MCP</Badge> : null}
           {k.revokedAt ? (
             <Badge tone="neutral">Revoked</Badge>
           ) : k.stopped ? (
@@ -119,7 +121,18 @@ function KeyCard({
           </div>
         ))}
       </dl>
-      {editable && !k.revokedAt ? (
+      {k.mcp && !k.revokedAt ? (
+        <p className="border-t border-sunken pt-3 text-sm text-text-2">
+          The MCP key. Make a new one or turn MCP off on the{" "}
+          <a
+            href={workspacePath(slug, "/settings/mcp")}
+            className="text-action underline underline-offset-2"
+          >
+            MCP tab
+          </a>
+          .
+        </p>
+      ) : editable && !k.revokedAt ? (
         <details className="group border-t border-sunken pt-3">
           <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-danger hover:bg-danger-bg [&::-webkit-details-marker]:hidden">
             <span className="group-open:hidden">Revoke…</span>
