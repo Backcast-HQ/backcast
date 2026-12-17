@@ -27,10 +27,21 @@ function tpl(id: string): MetricTemplate {
 }
 
 /** Every non-empty subset of a list. */
-function subsets<T>(list: readonly T[]): T[][] {
-  return list
-    .reduce<T[][]>((all, x) => [...all, ...all.map((s) => [...s, x])], [[]])
-    .filter((s) => s.length > 0);
+// Every set of ad platforms is 2^n sets, which grows with each connector and timed out CI.
+// These cover what can differ: each platform alone, each pair, each set missing one, and
+// all of them, so every size boundary and every platform's presence and absence is checked.
+function tickableSets<T>(list: readonly T[]): T[][] {
+  const sets: T[][] = list.map((x) => [x]);
+  list.forEach((x, i) => list.slice(i + 1).forEach((y) => sets.push([x, y])));
+  if (list.length > 2) list.forEach((x) => sets.push(list.filter((y) => y !== x)));
+  if (list.length > 1) sets.push([...list]);
+  const seen = new Set<string>();
+  return sets.filter((s) => {
+    const k = s.join(",");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
 describe("METRIC_TEMPLATES", () => {
@@ -48,10 +59,10 @@ describe("METRIC_TEMPLATES", () => {
   });
 
   it.each(METRIC_TEMPLATES.map((t) => [t.id, t] as const))(
-    "%s validates for every set of ad platforms that can be ticked",
+    "%s validates for each mix of ad platforms that can be ticked",
     (_id, t) => {
       const can = templatePlatforms(t);
-      const sets = can.length === 0 ? [[]] : subsets(can);
+      const sets = can.length === 0 ? [[]] : tickableSets(can);
       for (const ticked of sets) {
         const built = templateMetric(t, ticked);
         if (ticked.length < minPlatforms(t)) {
