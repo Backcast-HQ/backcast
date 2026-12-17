@@ -390,3 +390,38 @@ export function stateBefore(
   }
   return { label, fallback, entries: [...entries.values()] };
 }
+
+/** A number in an AI draft's text that the check couldn't trace (ADR 0024, 0037). */
+export interface DraftFlagView {
+  start: number;
+  end: number;
+  reason?: "adds_sources";
+}
+
+/**
+ * An AI draft of a lookup (ADR 0037) as its card opens it: a new lookup, shown as a card of its
+ * own, or names for one of the brand's lookups, added after its entries.
+ */
+export interface LookupDraftProps {
+  id: string;
+  mode: "new" | "names";
+  /** For a new lookup, the card's lookup as drafted; for names, the lookup they're for. */
+  lookup: LookupView;
+  /** What the card opens with: the drafted entries, or the lookup's with the names added. */
+  entries: LookupEntry[];
+  /** Who made it: "AI draft by" the model. */
+  by: string;
+  /** The model's words, shown as text. */
+  summary: string;
+  summaryFlags: DraftFlagView[];
+  /** How many numbers the check flagged, in all. */
+  flagged: number;
+  /** The values the draft names, by match key: marked in the list. */
+  added: string[];
+  /** Drafted names with a flagged number, as [value's match key, name as drafted]. */
+  flaggedNames: [string, string][];
+  /** A new lookup's name has a flagged number. */
+  labelFlagged: boolean;
+  /** Drafted values someone has named since: they keep that name. */
+  namedSince: number;
+}

@@ -485,7 +485,18 @@ count, **Open** (a small primary link that closes the chat) and **Discard**, whi
 name in an `h3`, `border-warning-border` on `bg-surface`, who drafted it, the summary with flagged
 numbers marked as the chat marks them, and **Discard** and **Review and accept**, which opens
 `MetricBuilder` with `draft` (title "Review the draft", **Accept**, and a checkbox row vouching for
-flagged numbers in the name). A draft that can't be opened is an `info` `Alert`.
+flagged numbers in the name). A draft that can't be opened, of either kind, is one `info`
+`Alert` under the page's intro.
+A lookup draft (`lib/lookup-drafts.ts`) opens in `LookupCard`'s draft mode instead: a new lookup as
+a card of its own above the others, with a **Key** box and no download, copy, archive, history or
+delete; names for a lookup on that lookup's card, put first, its entries then the drafted ones. An
+**AI draft** `warning` badge, a banner (`border-warning-border` on `bg-sunken`) with who drafted it,
+the summary with flagged numbers marked, what it adds and how many it named that someone named
+since, an "AI draft" line under each drafted name (and that its number couldn't be checked, while
+left as drafted), a checkbox row vouching for flagged names, and **Discard draft** and **Accept**
+(`acceptLookupDraft`) in place of Discard and Save lookup. `e2e/lookup-drafts.spec.ts` seeds its
+drafts per project and theme, keyed `e2eld_<project>_<theme>_…`:
+`docs/screenshots/lookup-draft-{new,names}-{light,dark}-*`.
 `e2e/assistant-drafts.spec.ts` drafts with the stand-in `e2e-draft` model per project, keyed
 `e2edrafts_<project>_…`: `docs/screenshots/{assistant-draft-card,fields-metric-draft}-*`.
 

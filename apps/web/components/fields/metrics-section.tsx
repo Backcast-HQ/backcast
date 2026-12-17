@@ -11,7 +11,7 @@ import type { MetricsData, MetricView } from "../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../lib/metric-builder.ts";
 import { MetricBuilder, type BuilderChoices } from "./metric-builder.tsx";
 import { MetricCard } from "./metric-card.tsx";
-import { MetricDraftGone, MetricDraftPanel, type MetricDraftProps } from "./metric-draft.tsx";
+import { MetricDraftPanel, type MetricDraftProps } from "./metric-draft.tsx";
 
 /**
  * The Fields page's custom metrics (ADR 0044, Decision 9): a team's own metrics, built from any
@@ -36,8 +36,8 @@ export function MetricsSection({
   window: string;
   editable: boolean;
   target: { slug: string; brandId: string };
-  /** The person's open AI draft the address names, or `gone` when it can't be opened. */
-  draft?: MetricDraftProps | "gone";
+  /** The person's open AI draft the address names. */
+  draft?: MetricDraftProps;
 }) {
   const { metrics, options, sources } = data;
   const live = metrics.filter((m) => !m.archived);
@@ -104,9 +104,7 @@ export function MetricsSection({
           </div>
         ) : null}
       </div>
-      {draft === "gone" ? (
-        <MetricDraftGone />
-      ) : draft && editable ? (
+      {draft && editable ? (
         <MetricDraftPanel
           draft={draft}
           choices={choices}

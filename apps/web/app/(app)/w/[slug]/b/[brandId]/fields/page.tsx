@@ -36,11 +36,20 @@ import { LookupsSection } from "../../../../../../../components/fields/lookups-s
 import { loadLookups, type LookupsData } from "../../../../../../../lib/lookups-data.ts";
 import { compileLookup, type FieldRules } from "@backcast/semantic";
 import { loadMetricDraft, type MetricDraftView } from "../../../../../../../lib/metric-drafts.ts";
-import type { MetricDraftProps } from "../../../../../../../components/fields/metric-draft.tsx";
+import {
+  MetricDraftGone,
+  type MetricDraftProps,
+} from "../../../../../../../components/fields/metric-draft.tsx";
+import { loadLookupDraft, lookupDraftProps } from "../../../../../../../lib/lookup-drafts.ts";
 
 /** A draft as the panel takes it. */
-const draftProps = (d: MetricDraftView | "gone"): MetricDraftProps | "gone" =>
-  d === "gone" ? d : { id: d.id, metric: d.metric, summary: d.summary, by: d.by, flags: d.flags };
+const draftProps = (d: MetricDraftView): MetricDraftProps => ({
+  id: d.id,
+  metric: d.metric,
+  summary: d.summary,
+  by: d.by,
+  flags: d.flags,
+});
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -58,7 +67,7 @@ export default async function FieldsPage({
   searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/fields">) {
   const { slug, brandId } = await params;
-  // An AI draft of a custom metric to review (ADR 0037), from the assistant's card.
+  // An AI draft of a custom metric or a lookup to review (ADR 0037), from the assistant's card.
   const asked = (await searchParams).draft;
   const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
   if (!UUID.test(brandId)) notFound();
@@ -67,10 +76,14 @@ export default async function FieldsPage({
   const found = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
-    // Only someone who could accept it opens a draft: an owner or admin, as the builder's save asks.
+    // Only someone who could accept it opens a draft: an owner or admin, as the editors' saves ask.
+    const opening = draftId && canAddBrands(role) ? draftId : null;
+    const lookupDraft = opening
+      ? await loadLookupDraft(tx, ctx.user.id, brandId, opening)
+      : undefined;
     const metricDraft =
-      draftId && canAddBrands(role)
-        ? await loadMetricDraft(tx, ctx.user.id, brandId, draftId)
+      opening && lookupDraft === "gone"
+        ? await loadMetricDraft(tx, ctx.user.id, brandId, opening)
         : undefined;
     const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
     const from = addDays(to, -(PREVIEW_DAYS - 1));
@@ -92,6 +105,15 @@ export default async function FieldsPage({
     });
     // Lookups (ADR 0043).
     const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
+    const opened =
+      lookupDraft && lookupDraft !== "gone"
+        ? lookupDraftProps(lookupDraft, lookups, {
+            at: appNow().toISOString(),
+            text: time.format(appNow()),
+          })
+        : undefined;
+    // A draft that can't be opened as either kind says it's gone, once, at the top.
+    const draftGone = opening !== null && (opened ?? metricDraft ?? "gone") === "gone";
     // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
     // lookups it reads too.
     const byKey = new Map<string, FieldRules>([
@@ -147,7 +169,9 @@ export default async function FieldsPage({
       carried,
       metrics,
       conditionFields,
-      metricDraft,
+      metricDraft: metricDraft === "gone" ? undefined : metricDraft,
+      lookupDraft: opened === "gone" ? undefined : opened,
+      draftGone,
     };
   });
   if (!found) notFound();
@@ -166,6 +190,8 @@ export default async function FieldsPage({
     conditionFields,
     sourceFields,
     metricDraft,
+    lookupDraft,
+    draftGone,
   } = found;
   // An operate-as session may pick and pause, never remove (ADR 0030).
   const removable = (await currentOperateAs()) === null;
@@ -232,6 +258,7 @@ export default async function FieldsPage({
         from campaign names, types and accounts by rules you set. Reports and the API can split
         spend, clicks and click-through rate by any field that&apos;s on.
       </p>
+      {draftGone ? <MetricDraftGone /> : null}
       {views.length === 0 ? (
         <EmptyState title="No fields yet">
           {editable
@@ -258,6 +285,7 @@ export default async function FieldsPage({
         target={target}
         currency={totals.currency}
         locale={locale}
+        {...(lookupDraft ? { draft: lookupDraft } : {})}
       />
       <MetricsSection
         data={metrics}

@@ -606,3 +606,7 @@ After the switch, item 44's follow-ups (EJ, 2026-12-16, "just get everything don
 48. **The filter picker's order.** A filter control by a lookup lists its names first, then the
     raw values it has no name for, each alphabetical, the second with the same mark
     (`filterChoices` answers each control's `unnamed` from its query's `meta.lookups`).
+49. **AI drafts of lookups** (ADR 0037, item 10 of its amendments). A lookup card opens an AI draft
+    of a new lookup, or of names for its values with no name yet, in a draft mode: the drafted
+    names marked, and **Accept** running New lookup's or Save lookup's own save. A draft only adds
+    entries; it never renames or removes one.

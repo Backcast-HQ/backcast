@@ -1,4 +1,9 @@
-import { addLookup } from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
+import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
+import {
+  acceptLookupDraft,
+  addLookup,
+} from "../../app/(app)/w/[slug]/b/[brandId]/fields/lookup-actions.ts";
+import type { LookupDraftProps } from "../../lib/lookups.ts";
 import type { LookupsData } from "../../lib/lookups-data.ts";
 import { LookupCard } from "./lookup-card.tsx";
 import { LookupNew } from "./lookup-new.tsx";
@@ -6,7 +11,9 @@ import { LookupNew } from "./lookup-new.tsx";
 /**
  * The Fields page's Lookups (ADR 0043, Decision 7): lists that name the raw values of one
  * source's dimension, such as campaign ids, so reports show names. Lookups in use first, archived
- * ones under a disclosure. Owners and admins make and edit them; members read and download.
+ * ones under a disclosure. Owners and admins make and edit them; members read and download. An AI
+ * draft named in the address (ADR 0037) opens first: a new lookup as a card of its own, or names
+ * added to the lookup they're for, to review, change and accept or discard.
  */
 export function LookupsSection({
   data,
@@ -15,8 +22,11 @@ export function LookupsSection({
   target,
   currency,
   locale,
+  draft,
 }: {
   data: LookupsData;
+  /** The person's open AI draft of a lookup the address names, for an owner or admin. */
+  draft?: LookupDraftProps;
   currency: string;
   locale: string | undefined;
   /** Keys the brand's fields already have, which a lookup can't take. */
@@ -25,8 +35,18 @@ export function LookupsSection({
   target: { slug: string; brandId: string };
 }) {
   const { lookups, sources } = data;
-  const live = lookups.filter((l) => !l.archived);
+  // Names drafted for a lookup open on its card, put first.
+  const namesFor = draft?.mode === "names" && editable ? draft.lookup.id : null;
+  const live = lookups
+    .filter((l) => !l.archived)
+    .sort((a, b) => Number(b.id === namesFor) - Number(a.id === namesFor));
   const archived = lookups.filter((l) => l.archived);
+  const { slug, brandId } = target;
+  const drafting = (d: LookupDraftProps) => ({
+    ...d,
+    accept: acceptLookupDraft.bind(null, slug, brandId, d.id),
+    discard: discardDraftAction.bind(null, slug, brandId, d.id),
+  });
   const card = (lookup: (typeof lookups)[number]) => (
     <LookupCard
       key={`${lookup.id}:${lookup.changedAt}`}
@@ -37,8 +57,23 @@ export function LookupsSection({
       locale={locale}
       sources={sources}
       taken={[...taken, ...lookups.map((l) => l.key)]}
+      {...(draft && lookup.id === namesFor ? { draft: drafting(draft) } : {})}
     />
   );
+  const newDraft =
+    draft?.mode === "new" && editable ? (
+      <LookupCard
+        key={`draft:${draft.id}`}
+        lookup={draft.lookup}
+        editable
+        target={target}
+        currency={currency}
+        locale={locale}
+        sources={sources}
+        taken={[...taken, ...lookups.map((l) => l.key)]}
+        draft={drafting(draft)}
+      />
+    ) : null;
   return (
     <section
       id="lookups"
@@ -64,7 +99,8 @@ export function LookupsSection({
           />
         ) : null}
       </div>
-      {live.length === 0 ? (
+      {newDraft}
+      {live.length === 0 && !newDraft ? (
         <p className="rounded-xl border border-dashed border-border-strong bg-surface px-5 py-6 text-center text-sm text-muted">
           {sources.length === 0
             ? "Connect a source to name its values."
@@ -72,9 +108,9 @@ export function LookupsSection({
               ? "No lookups yet. Make one to name a dimension's values."
               : "No lookups yet. Owners and admins can make them."}
         </p>
-      ) : (
+      ) : live.length > 0 ? (
         <div className="flex flex-col gap-4">{live.map(card)}</div>
-      )}
+      ) : null}
       {archived.length > 0 ? (
         <details>
           <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-action">

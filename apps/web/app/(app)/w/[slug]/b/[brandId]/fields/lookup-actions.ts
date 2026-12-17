@@ -4,9 +4,18 @@
 // Owners and admins only, checked in the transaction that makes the change; an operate-as session
 // with `write` (ADR 0030) may make and edit a brand's lookups, but never deletes one. The database
 // helpers parse every shape with the core's Zod schemas and refuse what they reject. A lookup is
-// saved whole, so a report never reads a half-typed list.
-import { LookupEdit, LookupEntry, LookupInput, MAX_LOOKUP_ENTRIES } from "@backcast/core";
+// saved whole, so a report never reads a half-typed list. An AI draft of a lookup (ADR 0037) is
+// accepted through the same saves, by the person it was drafted for, in the same transaction.
 import {
+  LookupEdit,
+  LookupEntry,
+  LookupInput,
+  LookupKey,
+  MAX_LOOKUP_ENTRIES,
+} from "@backcast/core";
+import {
+  acceptAiDraft,
+  asPerson,
   createLookup,
   deleteLookup,
   getBrand,
@@ -14,6 +23,7 @@ import {
   listLookupChanges,
   listLookupEntries,
   LookupError,
+  openAiDraft,
   resetLookup,
   setLookupArchived,
   updateLookup,
@@ -29,6 +39,7 @@ import { lookupSources } from "../../../../../../../lib/lookups-data.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { stateBefore, UNNAMED_DAYS, type UnnamedView } from "../../../../../../../lib/lookups.ts";
+import { sameLookupState, withDraftedNames } from "../../../../../../../lib/lookup-drafts.ts";
 
 export interface LookupActionResult {
   error?: string;
@@ -362,4 +373,83 @@ export const resetLookupToTemplate = workspaceAction(
         : "There's no workspace lookup to go back to.";
     });
   },
+);
+
+const DRAFT_GONE =
+  "That draft is gone: it was accepted, discarded or expired. Reload the page, or make the change by hand.";
+
+/**
+ * Accepts the person's AI draft of a lookup (ADR 0037), on what they accept after any changes:
+ * a new lookup is made with its entries, as New lookup makes one, on the source and dimension the
+ * draft named; names for a lookup's values are saved with the lookup whole, as Save lookup does.
+ * Every check runs again, and the draft is marked accepted with the lookup it made or changed, all
+ * in one transaction. Only the person it was drafted for may accept it, while it's open.
+ */
+export const acceptLookupDraft = workspaceAction(
+  asError,
+  async function acceptLookupDraft(
+    slug: string,
+    brandId: string,
+    draftId: string,
+    // One plain object: the key only for a new lookup, which the person may change.
+    draft: LookupEdit & { key?: string; entries: LookupEntry[] },
+  ): Promise<LookupActionResult> {
+    if (typeof draft !== "object" || draft === null) return { error: BAD_DRAFT };
+    if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: DRAFT_GONE };
+    const parsedEdit = LookupEdit.safeParse({ label: draft.label, fallback: draft.fallback });
+    if (!parsedEdit.success) return { error: parsedEdit.error.issues[0]?.message ?? BAD_DRAFT };
+    const parsedEntries = Entries.safeParse(draft.entries);
+    if (!parsedEntries.success) return { error: BAD_DRAFT };
+    const edit = parsedEdit.data;
+    const entries = parsedEntries.data;
+    return changeLookups(slug, brandId, async (tx, who) => {
+      const open = await asPerson(tx, who.userId, (p) =>
+        openAiDraft(p, draftId, { userId: who.userId, brandId, kind: "lookup" }),
+      );
+      if (!open) return DRAFT_GONE;
+      const proposed = open.payload;
+      let resultId: string;
+      let edited: boolean;
+      if (proposed.mode === "new") {
+        const key = LookupKey.safeParse(draft.key);
+        if (!key.success) return `Key: ${key.error.issues[0]?.message ?? "invalid"}`;
+        const { source, dimension } = proposed.lookup;
+        const input = LookupInput.safeParse({ ...edit, key: key.data, source, dimension });
+        if (!input.success) return input.error.issues[0]?.message ?? BAD_DRAFT;
+        const offered = await lookupSources(tx, brandId);
+        const has = offered.find((s) => s.source === source);
+        if (!has?.dimensions.some((d) => d.key === dimension)) {
+          return "The brand has no source in reports with that dimension.";
+        }
+        resultId = await createLookup(
+          tx,
+          who.workspaceId,
+          brandId,
+          input.data,
+          entries,
+          who.userId,
+        );
+        edited =
+          key.data !== proposed.lookup.key ||
+          !sameLookupState({ ...proposed.lookup, entries: proposed.entries }, { ...edit, entries });
+      } else {
+        const lookup = await ownLookup(tx, brandId, proposed.lookup_id);
+        if (!lookup || lookup.archivedAt !== null) return GONE;
+        const current = await listLookupEntries(tx, lookup.id);
+        if (!(await updateLookup(tx, lookup.id, edit, entries, who.userId))) return GONE;
+        resultId = lookup.id;
+        edited = !sameLookupState(
+          { ...lookup, entries: withDraftedNames(current, proposed.entries).entries },
+          { ...edit, entries },
+        );
+      }
+      const accepted = await asPerson(tx, who.userId, (p) =>
+        acceptAiDraft(p, draftId, { userId: who.userId, resultId, edited }),
+      );
+      // Thrown, not returned: the lookup just made or saved rolls back with it.
+      if (!accepted) throw new LookupError(DRAFT_GONE);
+      return null;
+    });
+  },
+  { operateAs: "write" },
 );
