@@ -116,6 +116,19 @@ export function wholeCount(value: unknown, field: string): number {
   throw new Error(`Reddit ${field} is not a count: ${String(value)}`);
 }
 
+/** A whole number of 10^-places units as a decimal string, without trailing zeros. No regex. */
+function unitsToDecimal(units: bigint, places: number): string {
+  const negative = units < 0n;
+  const digits = (negative ? -units : units).toString().padStart(places + 1, "0");
+  const whole = digits.slice(0, digits.length - places);
+  let fraction = digits.slice(digits.length - places);
+  let end = fraction.length;
+  while (end > 0 && fraction[end - 1] === "0") end -= 1;
+  fraction = fraction.slice(0, end);
+  const out = fraction ? `${whole}.${fraction}` : whole;
+  return negative && out !== "0" ? `-${out}` : out;
+}
+
 /** A whole amount in units of 10^-places of the currency, as an exact decimal string. */
 function scaled(value: unknown, field: string, places: 2 | 6): string {
   if (value === null || value === undefined) return "0";
@@ -131,13 +144,7 @@ function scaled(value: unknown, field: string, places: 2 | 6): string {
     units = String(rounded);
   }
   if (places === 6) return microsToDecimal(units);
-  const negative = units.startsWith("-");
-  const digits = (negative ? units.slice(1) : units).padStart(3, "0");
-  const out = `${digits.slice(0, -2).replace(/^0+(?=\d)/, "")}.${digits.slice(-2)}`.replace(
-    /\.?0+$/,
-    "",
-  );
-  return negative && out !== "0" ? `-${out}` : out;
+  return unitsToDecimal(BigInt(units), 2);
 }
 
 /** Micro-currency (spend) as an exact decimal: `12345678` is `"12.345678"`. */
@@ -168,9 +175,7 @@ function addDecimals(a: string, b: string): string {
     const [w = "0", f = ""] = s.split(".");
     return BigInt(w + f.padEnd(places, "0"));
   };
-  const sum = (units(a) + units(b)).toString().padStart(places + 1, "0");
-  if (places === 0) return sum;
-  return `${sum.slice(0, -places)}.${sum.slice(-places)}`.replace(/\.?0+$/, "");
+  return unitsToDecimal(units(a) + units(b), places);
 }
 
 function deliveryOf(stats: Record<string, unknown>) {
