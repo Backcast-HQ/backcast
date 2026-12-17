@@ -50,5 +50,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0043](0043-lookup-tables.md)                           | Lookup tables: name any dimension's values                        | Accepted |
 | [0044](0044-every-source-dimensions-and-metrics.md)     | Every source's dimensions and metrics on the Fields page          | Accepted |
 | [0045](0045-custom-metrics-replace-blends.md)           | Custom metrics replace blends                                     | Accepted |
+| [0046](0046-facebook-pages-and-instagram.md)            | Organic Facebook Pages and Instagram                              | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
