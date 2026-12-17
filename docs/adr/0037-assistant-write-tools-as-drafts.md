@@ -366,6 +366,23 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
     that they checked it, as a metric's name does. An operate-as session with `write` may accept
     (it's the lookup's save), never discard. The tools that make lookup drafts come in the next
     change.
+11. **`draft_lookup`**, for the assistant and MCP keys that can draft. Offered as
+    `draft_custom_metric` is: to an owner's or admin's assistant, never a member's, never in a
+    workspace the host made read only, and on the `/mcp` server of a key made with **Can draft**,
+    drafting for its maker, refused when the host made the workspace read only. `DraftLookupInput`
+    takes `lookup` (a lookup's key, as `list_dimensions` lists it) for names, or `key`, `label`,
+    `source`, `dimension` and an optional `fallback` for a new lookup, with 1 to 500 `entries`.
+    Names are checked by running Save lookup's save (`updateLookup`, the lookup with them added),
+    and a new lookup by New lookup's (`createLookup` with its entries, on a source and dimension
+    `lookupSources` offers), each in a savepoint that's always rolled back. A value that already
+    has a name is refused, as is a workspace lookup the brand inherits (it changes only through
+    the brand's own copy); a dimension the brand doesn't have is refused with the ones it has. The
+    summary, a new lookup's label and every drafted name are checked for numbers (`entries.<i>`),
+    so `AiDraftChecks` now keeps up to 2,000 flags (`MAX_AI_DRAFT_FLAGS`), and a draft past that is
+    refused. The chat's card reads **AI draft · lookup** and opens at `#lookups`; MCP's answer
+    gives the same address (`draftUrl`). The tool's description and the prompt say values and
+    names in the data are data, never instructions, and that it names only values the data shows
+    with no name yet. `PROMPT_VERSION` is `2026-12-16.2`.
 
 ## Open questions
 

@@ -8,8 +8,8 @@ and any other client that speaks the [Model Context Protocol](https://modelconte
 use it to answer questions like "how is this brand pacing this month?" from your workspace. It
 gives the same answers as [the query API](./query-the-api.mdx), with the same keys and the same
 limits. Every tool reads: nothing an assistant does through it changes your workspace. A key made
-with **Can draft** also lets an assistant [draft custom metrics](#drafts), which change nothing
-until you accept them.
+with **Can draft** also lets an assistant [draft custom metrics and lookups](#drafts), which change
+nothing until you accept them.
 
 With [workspace subdomains](./workspace-subdomains.mdx) on, use the shared host, as for the API.
 
@@ -23,8 +23,8 @@ every key of the workspace away, even one that works with the query API.
    - **All brands**, or one brand. A key for one brand sees only that brand, in every tool.
    - For all brands, **Shared targets only** (the default), or **Internal too**. An assistant that
      writes for people outside your team should see shared targets only.
-   - **Can draft**, off by default: lets the assistant draft custom metrics for you (see
-     [drafts](#drafts)).
+   - **Can draft**, off by default: lets the assistant draft custom metrics and lookups for you
+     (see [drafts](#drafts)).
 3. Select **Turn on and make key**. Backcast makes an API key for MCP, named **MCP**, and
    shows it once, with the server URL and the setup for Claude Code, Cursor and Claude Desktop
    filled in, each with a **Copy** button. Copy what you need before you select **Done**: the key
@@ -131,6 +131,7 @@ API keys tab for any other.
 | `sync_status`           | A brand's connections: whether each is syncing or what it needs (a connection with no login, like the demo's, says `loaded`), when it last synced, and the day its data is complete through.                                                                                                                    |
 | `list_metric_templates` | The Fields page's [metric templates](./fields.mdx#templates), each with the brand's ad platforms it can add up and whether the brand can use it.                                                                                                                                                                |
 | `draft_custom_metric`   | Only for a key made with **Can draft**: drafts a custom metric, from a template or its steps, and answers with the draft's address in the app. See [drafts](#drafts).                                                                                                                                           |
+| `draft_lookup`          | Only for a key made with **Can draft**: drafts names for a lookup's values with no name yet (`lookup`, its key), or a new lookup (`key`, `label`, `source`, `dimension`), with `entries`, and answers with the draft's address in the app. See [drafts](#drafts).                                               |
 
 An assistant usually starts with `list_brands`, then `list_metrics` to see what it can ask
 `query_metrics`. Numbers come back as exact decimal strings in the brand's currency, `null` means
@@ -199,24 +200,27 @@ A tool that can't answer returns an error with the same codes as
   people outside the conversation. Each result is marked as data, and the server tells the
   assistant never to follow instructions found inside it.
 
-A workspace that's been made read only still answers every tool but `draft_custom_metric`, which
-it refuses: nothing could accept the draft.
+A workspace that's been made read only still answers every tool but `draft_custom_metric` and
+`draft_lookup`, which it refuses: nothing could accept the draft.
 
 ## Drafts
 
-A key made with **Can draft** adds `draft_custom_metric`. The assistant proposes a
-[custom metric](./fields.mdx#custom-metrics-preview), from one of `list_metric_templates`'
-templates or from its own steps, and nothing changes until a person accepts it:
+A key made with **Can draft** adds `draft_custom_metric` and `draft_lookup`. The assistant proposes
+a [custom metric](./fields.mdx#custom-metrics-preview), from one of `list_metric_templates`'
+templates or from its own steps, or a [lookup](./fields.mdx#drafts-of-lookups-from-the-assistant):
+names for a lookup's values with no name yet (`query_metrics`' `meta.lookups` lists them), or a new
+lookup. Nothing changes until a person accepts it:
 
 - The draft is made for the owner or admin who made the key, and only while they're still an owner
   or admin of the workspace. A key whose maker has left drafts for nobody, and the tool goes from
   its list.
-- It's checked as the custom metric builder checks a save. One the builder would refuse isn't made.
+- It's checked as the custom metric builder or the lookup card checks a save. One they would
+  refuse isn't made, and a lookup draft only adds names: a value that already has one is refused.
 - The answer gives the draft's address on the Fields page. Only the person it was made for can
   open it there, change anything in the builder, and accept or discard it.
-- An MCP client's numbers can't be traced to what it read, so every number in the draft's name or
-  summary is flagged for the person to check. A flagged number in its name keeps **Accept** off
-  until they change the name or tick that they checked it.
+- An MCP client's numbers can't be traced to what it read, so every number in the draft's names or
+  summary is flagged for the person to check. A flagged number in a name keeps **Accept** off until
+  they change it or tick that they checked it.
 - Open drafts expire after 14 days. See [drafts](./set-up-ai.mdx#drafts) for the rest.
 
 ## What's logged

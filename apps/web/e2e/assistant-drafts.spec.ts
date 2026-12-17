@@ -17,9 +17,11 @@ const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 const prefix = (project: string) => `e2edrafts_${project}_`;
 let fake: FakeOpenAI;
 
+const lookupKey = (project: string) => `e2eld_${project}_assistant`;
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
     await c.query("delete from custom_metrics where starts_with(key, $1)", [prefix(project)]);
+    await c.query("delete from lookup_tables where key = $1", [lookupKey(project)]);
   });
 
 test.beforeAll(async () => {
@@ -56,12 +58,12 @@ async function setUpDraftModel(page: Page) {
 }
 
 /** Asks the assistant on the brand's page, and waits for the answer. */
-async function askForDraft(page: Page, key: string) {
+async function askForDraft(page: Page, key: string, words = "Draft a cost per click metric as") {
   await page.goto(BRAND);
   const chat = page.getByRole("dialog", { name: "Assistant" });
   await clickUntilShown(page.getByRole("button", { name: "Assistant", exact: true }), chat);
   const form = chat.getByRole("form", { name: "Ask the assistant" });
-  await form.getByRole("textbox").fill(`Draft a cost per click metric as ${key}`);
+  await form.getByRole("textbox").fill(`${words} ${key}`);
   await form.getByRole("button", { name: "Ask" }).click();
   await expect(chat.getByText(DRAFT_ANSWER)).toBeVisible({ timeout: 60_000 });
   return chat;
@@ -118,5 +120,38 @@ test("a discarded draft adds nothing", async ({ page }, info) => {
     await expect(card.getByRole("status")).toHaveText("Discarded.");
     await page.goto(`${BRAND}/fields`);
     await expect(page.getByText(`E2E drafts ${key}`)).toHaveCount(0);
+  });
+});
+
+test("a lookup drafted by the assistant opens in the lookup card, made only once accepted", async ({
+  page,
+}, info) => {
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await setUpDraftModel(page);
+    const key = lookupKey(info.project.name);
+    const label = `E2E drafts ${key}`;
+    const chat = await askForDraft(page, key, "Name the funnel's events in a lookup keyed");
+    const card = chat.getByRole("region", { name: `AI draft: ${label}` });
+    await expect(card).toContainText("AI draft · lookup");
+    await expect(card).toContainText("Names the two events the funnel reads most.");
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-lookup-draft-card-light", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-lookup-draft-card-dark", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await card.getByRole("link", { name: "Open" }).click();
+    await expect(page).toHaveURL(/\/fields\?draft=.*#lookups$/);
+    await expect(chat).toBeHidden();
+    const draft = page.getByRole("region", { name: label, exact: true });
+    await expect(draft).toContainText("AI draft by e2e-draft");
+    await expect(draft.getByLabel("Name, row 1")).toHaveValue("Lead form");
+    await draft.getByRole("button", { name: "Accept" }).click();
+    await expect(toast(page)).toHaveText(`${label} accepted and made.`);
+    await expect(
+      page.getByRole("region", { name: label, exact: true }).getByText("Change log (1)"),
+    ).toBeVisible();
   });
 });

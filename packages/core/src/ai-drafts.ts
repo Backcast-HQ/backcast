@@ -74,9 +74,15 @@ export const AiDraftFlag = z
   .strict();
 export type AiDraftFlag = z.infer<typeof AiDraftFlag>;
 
+/** The most flags one draft keeps: a lookup draft's 500 names can hold several numbers each. */
+export const MAX_AI_DRAFT_FLAGS = 2000;
+
 /** The number check's outcome on a draft's text. */
 export const AiDraftChecks = z
-  .object({ checked: z.number().int().min(0), flagged: z.array(AiDraftFlag).max(200) })
+  .object({
+    checked: z.number().int().min(0),
+    flagged: z.array(AiDraftFlag).max(MAX_AI_DRAFT_FLAGS),
+  })
   .strict();
 export type AiDraftChecks = z.infer<typeof AiDraftChecks>;
 
