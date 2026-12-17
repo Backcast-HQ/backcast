@@ -50,6 +50,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm api-sunset
+      # Builds the docs site, so an MDX page that doesn't compile fails here (CR-21).
+      - run: pnpm --filter @backcast/docs build
 
   # The browser checks run in parallel parts, each with its own app and database: phone and desktop
   # split in four shards, and one part for the create and update specs (which change the whole
