@@ -13,6 +13,7 @@ import {
   targetValue,
 } from "../lib/targets.ts";
 import { GoalActionForm } from "./goal-action-form.tsx";
+import { TargetDraftPanel, TargetDraftGone, type TargetDraftProps } from "./target-draft.tsx";
 import { TargetForm, type Option } from "./target-form.tsx";
 import { TargetValueForm } from "./target-value-form.tsx";
 
@@ -36,6 +37,8 @@ export function TargetsCard({
   metrics = TARGET_CHOICES.metrics,
   effortMetrics,
   changes,
+  draft,
+  draftGone = false,
 }: {
   slug: string;
   brandId: string;
@@ -56,11 +59,27 @@ export function TargetsCard({
   effortMetrics?: Option[];
   /** Each target's change log in words, oldest first (ADR 0042): who changed what it reads. */
   changes?: ReadonlyMap<string, { text: string; at: string; when: string }[]>;
+  /** The person's open AI draft of a target here, to review and accept (ADR 0037). */
+  draft?: TargetDraftProps;
+  /** A draft named in the address that can't be opened here. */
+  draftGone?: boolean;
 }) {
   const fields = { slug, brandId };
+  const choices = { ...TARGET_CHOICES, metrics, ...(effortMetrics ? { effortMetrics } : {}) };
   return (
-    <Card className="flex flex-col gap-3">
+    <Card id="targets" className="flex scroll-mt-4 flex-col gap-3">
       <CardTitle>Targets</CardTitle>
+      {draftGone ? <TargetDraftGone /> : null}
+      {draft && editable ? (
+        <TargetDraftPanel
+          slug={slug}
+          brandId={brandId}
+          owner={owner}
+          today={today}
+          choices={choices}
+          draft={draft}
+        />
+      ) : null}
       {targets.length === 0 ? (
         <p className="text-sm text-text-2">No targets yet.</p>
       ) : (
@@ -177,7 +196,7 @@ export function TargetsCard({
               brandId={brandId}
               owner={owner}
               today={today}
-              choices={{ ...TARGET_CHOICES, metrics, ...(effortMetrics ? { effortMetrics } : {}) }}
+              choices={choices}
             />
           </div>
         </details>

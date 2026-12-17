@@ -193,6 +193,7 @@ export {
   LookupDraft,
   MAX_AI_DRAFT_FLAGS,
   MAX_DRAFT_LOOKUP_ENTRIES,
+  TargetDraft,
   parseAiDraftPayload,
   type AiDraftPayload,
   type AiDraftSource,

@@ -1,7 +1,7 @@
 "use server";
 
-// Discarding an AI draft (ADR 0037), from its card in the assistant or its banner on the Fields
-// page. Only the person it was drafted for can, while it's open; it's kept, discarded, until the
+// Discarding an AI draft (ADR 0037), from its card in the assistant, its banner on the Fields
+// page or its panel on an engagement's targets. Only the person it was drafted for can, while it's open; it's kept, discarded, until the
 // daily sweep deletes it. An operate-as session never discards (ADR 0030): it isn't marked.
 import { asPerson, discardAiDraft, getBrand } from "@backcast/db";
 import { revalidatePath } from "next/cache";
@@ -31,7 +31,7 @@ export const discardDraftAction = workspaceAction(
       return done ? null : "That draft is gone: it was accepted, discarded or expired.";
     });
     if (error) return { error };
-    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}/fields`);
+    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
     return {};
   },
 );

@@ -1,18 +1,12 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { isCustomMetricQueryKey, PickedMetricKey } from "@backcast/core";
-import { listCustomMetrics } from "@backcast/db";
-import { brandPickedMetrics } from "@backcast/semantic";
-import {
-  createTarget,
-  deleteTarget,
-  GoalRuleError,
-  setTargetValue,
-  setTargetVisibility,
-} from "@backcast/goals";
+import { acceptAiDraft, asPerson, openAiDraft } from "@backcast/db";
+import { deleteTarget, GoalRuleError, setTargetValue, setTargetVisibility } from "@backcast/goals";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
+import { sameTargetDraft } from "../../../../../../../lib/target-drafts.ts";
+import { saveNewTarget } from "../../../../../../../lib/target-save.ts";
 import { firstProblem, newTargetForm, targetValueField } from "../../../../../../../lib/targets.ts";
 
 const target = { slug: z.string().min(1), brandId: z.uuid(), targetId: z.uuid() };
@@ -32,35 +26,51 @@ export const addTarget = workspaceAction(
     if (!parsed.success) return { error: firstProblem(parsed.error), values };
     const f = parsed.data;
     const result = await changeGoals(f, async (tx, ctx) => {
-      // A custom metric must be the brand's own and not archived (ADR 0044): archived ones leave
-      // the pickers.
-      if (isCustomMetricQueryKey(f.metricKey)) {
-        const own = await listCustomMetrics(tx, f.brandId);
-        if (!own.some((m) => m.queryKey === f.metricKey)) {
-          throw new GoalRuleError("pick a metric from the list");
-        }
-      }
-      // A picked field must be one the brand's connections in reports picked.
-      if (PickedMetricKey.safeParse(f.metricKey).success) {
-        const picked = await brandPickedMetrics(tx, f.brandId);
-        if (!picked.some((p) => p.key === f.metricKey)) {
-          throw new GoalRuleError("pick a metric from the list");
-        }
-      }
-      await createTarget(tx, {
-        workspaceId: ctx.workspace.id,
-        brandId: f.brandId,
-        ...(f.engagementId ? { engagementId: f.engagementId, reads: f.reads ?? "brand" } : {}),
-        ...(f.effortId ? { effortId: f.effortId } : {}),
-        metricKey: f.metricKey,
-        rule: f.rule,
-        period: f.period,
-        value: f.value,
-        validFrom: f.validFrom,
-        visibility: f.visibility,
-        createdBy: ctx.user.id,
-        isPrimary: f.isPrimary === "yes",
-      });
+      await saveNewTarget(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id }, f);
+      return "Target added.";
+    });
+    return result.error ? { ...result, values } : result;
+  },
+  { operateAs: "write" },
+);
+
+const DRAFT_GONE =
+  "That draft is gone: it was accepted, discarded or expired. Reload the page, or add the target with Add a target.";
+
+/**
+ * Accepts the person's AI draft of a target (ADR 0037): Add target's own save, on what they accept
+ * after any changes, with every check again, and the draft marked accepted with the target it made,
+ * all in one transaction. Only the person it was drafted for may accept it, while it's open. The
+ * engagement is the stored draft's, never the browser's, and a shared target still needs the box
+ * ticked (ADR 0011).
+ */
+export const acceptTargetDraft = workspaceAction(
+  asError,
+  async function acceptTargetDraft(_: GoalFormState, form: FormData): Promise<GoalFormState> {
+    const values = Object.fromEntries(
+      [...form.entries()].filter((e): e is [string, string] => typeof e[1] === "string"),
+    );
+    const draftId = z.uuid().safeParse(values.draftId);
+    if (!draftId.success) return { error: DRAFT_GONE, values };
+    const parsed = newTargetForm.safeParse(values);
+    if (!parsed.success) return { error: firstProblem(parsed.error), values };
+    const sent = parsed.data;
+    const result = await changeGoals(sent, async (tx, ctx) => {
+      const userId = ctx.user.id;
+      const open = await asPerson(tx, userId, (p) =>
+        openAiDraft(p, draftId.data, { userId, brandId: sent.brandId, kind: "target" }),
+      );
+      if (!open) throw new GoalRuleError(DRAFT_GONE);
+      // The draft's engagement, whatever the form sent.
+      const { effortId: _effort, ...rest } = sent;
+      const f = { ...rest, engagementId: open.payload.engagement_id };
+      const id = await saveNewTarget(tx, { workspaceId: ctx.workspace.id, userId }, f);
+      const edited = !sameTargetDraft(open.payload, f);
+      const accepted = await asPerson(tx, userId, (p) =>
+        acceptAiDraft(p, draftId.data, { userId, resultId: id, edited }),
+      );
+      // Thrown, not returned: the target just made rolls back with it.
+      if (!accepted) throw new GoalRuleError(DRAFT_GONE);
       return "Target added.";
     });
     return result.error ? { ...result, values } : result;

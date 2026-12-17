@@ -501,6 +501,16 @@ drafts per project and theme, keyed `e2eld_<project>_<theme>_…`:
 `e2eld_<project>_assistant`: `docs/screenshots/assistant-lookup-draft-card-{light,dark}-*`.
 `e2e/assistant-drafts.spec.ts` drafts with the stand-in `e2e-draft` model per project, keyed
 `e2edrafts_<project>_…`: `docs/screenshots/{assistant-draft-card,fields-metric-draft}-*`.
+A target draft (`lib/target-drafts.ts`) opens on its engagement's page at `?draft=<id>#targets`:
+`TargetDraftPanel` (`components/target-draft.tsx`) at the top of `TargetsCard`, a `section` named
+by the target in words in an `h3`, `border-warning-border` on `bg-surface`, who drafted it, the
+summary with flagged numbers marked, the metric's last complete month or quarter measured as a
+target would be (`lastPeriodText`), whether it was drafted internal or shared, then `TargetForm`
+with `draft` (filled in, ids prefixed `draft-target-`, **Accept** calling `acceptTargetDraft`, which
+toasts and drops `?draft` itself, since accepting re-renders the page without the panel) and
+**Discard draft**. A draft that can't be opened there is an `info` `Alert` under the card's title.
+`e2e/target-drafts.spec.ts` seeds an engagement and its drafts per test, named "E2E target draft
+<project> …": `docs/screenshots/target-draft-{light,dark}-*`.
 
 **Reports with sources and custom metrics** (ADR 0042, step 6; ADR 0045). A report module takes
 sourced keys (`spend@meta-ads`) and custom metric keys (`metric.<key>@<source>`, `metric.<key>`),

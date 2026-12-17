@@ -37,6 +37,7 @@ const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unna
 const WRITES = [
   "acceptLookupDraft",
   "acceptMetricDraft",
+  "acceptTargetDraft",
   "addEngagement",
   "addField",
   "addLookup",
