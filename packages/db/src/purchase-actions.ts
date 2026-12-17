@@ -15,6 +15,7 @@ export const PURCHASE_ACTION_PROVIDERS = [
   "linkedin-ads",
   "choozle",
   "microsoft-ads",
+  "amazon-ads",
 ] as const;
 /** More than any brand needs; it keeps one save bounded. */
 export const MAX_PURCHASE_ACTIONS = 200;

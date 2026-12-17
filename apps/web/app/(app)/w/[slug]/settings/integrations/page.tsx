@@ -231,7 +231,7 @@ function LoginsPanel({
                   `/settings/integrations/logins/new?provider=${c.provider}`,
                 )}
               >
-                Add a {c.name} login
+                Add {/^[AEIOU]/.test(c.name) ? "an" : "a"} {c.name} login
               </Link>
             </Button>
           ))

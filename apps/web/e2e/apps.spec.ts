@@ -64,8 +64,8 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(10);
-    const names = ["Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn", "Meta"];
+    await expect(rows).toHaveCount(11);
+    const names = ["Amazon Ads", "Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn"];
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
     }

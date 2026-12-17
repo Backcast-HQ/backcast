@@ -14,6 +14,7 @@ describe("Integrations rows", () => {
   it("list every platform once, by name, each kind of app as one row", () => {
     const rows = appsRows();
     expect(rows.map((r) => r.name)).toEqual([
+      "Amazon Ads",
       "Choozle",
       "CSV file",
       "Google",

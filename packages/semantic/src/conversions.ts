@@ -37,6 +37,7 @@ export const CONVERSION_PROVIDERS = [
   "linkedin-ads",
   "choozle",
   "microsoft-ads",
+  "amazon-ads",
 ] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 
@@ -65,6 +66,7 @@ const DISJOINT_ACTIONS: ReadonlySet<string> = new Set([
   "linkedin-ads",
   "choozle",
   "microsoft-ads",
+  "amazon-ads",
 ]);
 
 /**

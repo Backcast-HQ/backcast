@@ -57,7 +57,7 @@ describe("metric reference", () => {
     const dims = (key: string) => entry(key).dimensions;
     expect(dims("spend")).toContainEqual({
       key: "ad.keyword",
-      only: ["google-ads", "microsoft-ads"],
+      only: ["amazon-ads", "google-ads", "microsoft-ads"],
     });
     expect(dims("spend")).toContainEqual({ key: "campaign_name", only: null });
     expect(dims("orders").map((d) => d.key)).not.toContain("campaign_name");

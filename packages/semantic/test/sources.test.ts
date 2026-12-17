@@ -15,7 +15,15 @@ import {
   type Binding,
 } from "../src/index.ts";
 
-const AD = ["choozle", "google-ads", "linkedin-ads", "meta-ads", "microsoft-ads", "tiktok-ads"];
+const AD = [
+  "amazon-ads",
+  "choozle",
+  "google-ads",
+  "linkedin-ads",
+  "meta-ads",
+  "microsoft-ads",
+  "tiktok-ads",
+];
 const CONNECTION = "00000000-0000-4000-8000-0000000000aa";
 
 describe("sourced metric keys", () => {
@@ -64,10 +72,10 @@ describe("sourced metric keys", () => {
     expect(metricSources("paid_engagements")).toEqual(["google-ads", "linkedin-ads"]);
     expect(metricSources("likes")).toEqual(["linkedin-ads", "tiktok-ads"]);
     expect(metricSources("video_views")).toEqual(
-      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads"),
+      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads" && p !== "amazon-ads"),
     );
     expect(metricSources("video_completions")).toEqual(
-      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads"),
+      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads" && p !== "amazon-ads"),
     );
     // ThruPlays are Meta's alone: Google's would always be no data, so it's refused.
     expect(sourcedKeyProblem("thruplays@google-ads")).toMatch(
@@ -83,7 +91,9 @@ describe("sourced metric keys", () => {
     expect(sourcedKeyProblem("revenue@shopify")).toBeNull();
     expect(sourcedKeyProblem(`custom.calls@${CONNECTION}`)).toBeNull();
     expect(sourcedKeyProblem("spend")).toMatch(/names no source/);
-    expect(sourcedKeyProblem("spend@shopify")).toMatch(/has no source shopify: it has choozle/);
+    expect(sourcedKeyProblem("spend@shopify")).toMatch(
+      /has no source shopify: it has amazon-ads, choozle/,
+    );
     expect(sourcedKeyProblem("cost_per_lead@ga4")).toMatch(/only a custom metric/);
     expect(sourcedKeyProblem("organic_conversions@ga4")).toMatch(/no source yet/);
     expect(sourcedKeyProblem("custom.calls@sheets")).toMatch(/connection's id/);
