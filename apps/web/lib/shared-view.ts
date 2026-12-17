@@ -16,7 +16,13 @@ import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
-import { asksAllPages, filterChoices, runReportPages, type TabRun } from "./report-run.ts";
+import {
+  asksAllPages,
+  filterChoices,
+  type FilterChoice,
+  runReportPages,
+  type TabRun,
+} from "./report-run.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
@@ -40,7 +46,7 @@ export type SharedData =
       pages: [TabRun, ...TabRun[]];
       all: boolean;
       /** Each filter control's values to pick from, under the report's fixed filters. */
-      choices: Record<string, (string | null)[]>;
+      choices: Record<string, FilterChoice>;
       /** Custom dimensions' names, by key. */
       dimensions: ReadonlyMap<string, string>;
       /** The reader's picks, as the `c` parameter carried them, to keep across pages. */

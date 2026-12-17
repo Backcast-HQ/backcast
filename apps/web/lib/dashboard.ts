@@ -27,7 +27,7 @@ import {
 import { todayIn } from "./overview.ts";
 import { brandStarterSources, sourcesNamed } from "./starter-sources.ts";
 import { shownReport, type ShownReport } from "./report-shown.ts";
-import { filterChoices, runReportTab, type TabRun } from "./report-run.ts";
+import { filterChoices, type FilterChoice, runReportTab, type TabRun } from "./report-run.ts";
 
 export const DASHBOARD_NAME = "Dashboard";
 
@@ -52,7 +52,7 @@ export type LoadedDashboard =
       report: Shown | null;
       definition: ReadDefinition;
       run: TabRun;
-      choices: Record<string, (string | null)[]>;
+      choices: Record<string, FilterChoice>;
       dimensions: ReadonlyMap<string, string>;
     };
 type Brand = NonNullable<Awaited<ReturnType<typeof getBrand>>>;

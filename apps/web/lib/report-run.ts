@@ -170,9 +170,19 @@ export function pickChoices(
 }
 
 /**
+ * A filter control's values, and for a lookup (ADR 0043) the raw values among them with no name
+ * yet, which the picker lists after the names.
+ */
+export interface FilterChoice {
+  values: (string | null)[];
+  unnamed: string[];
+}
+
+/**
  * The values each interactive filter control offers: what the brand's data has for its dimension
  * in the report's days, read with the report's metrics and under its locked filters, so a picker
  * never lists a value they keep out (ADR 0019). A dimension the brand has turned off offers none.
+ * By a lookup, the raw values it has no name for are `unnamed` (its answer's `meta.lookups`).
  */
 export async function filterChoices(
   tx: ScopedTx,
@@ -182,14 +192,14 @@ export async function filterChoices(
     resolved: ResolvedControls;
     now: Date;
   },
-): Promise<Record<string, (string | null)[]>> {
+): Promise<Record<string, FilterChoice>> {
   const { brandId, definition, resolved, now } = opts;
   const metrics = metricsOf(definition).slice(0, MAX_QUERY_METRICS);
-  const out: Record<string, (string | null)[]> = {};
+  const out: Record<string, FilterChoice> = {};
   for (const c of definition.controls) {
     if (c.type !== "filter" || !c.interactive) continue;
     if (metrics.length === 0) {
-      out[c.id] = [];
+      out[c.id] = { values: [], unnamed: [] };
       continue;
     }
     const locked = pickerFilters(definition.controls, c.id).filter(
@@ -210,10 +220,16 @@ export async function filterChoices(
         // Which targets a reader may see doesn't matter here: none are asked for.
         { now, reader: "shared" },
       );
-      out[c.id] = pickChoices(answer.rows, metrics, c.dimension);
+      const values = pickChoices(answer.rows, metrics, c.dimension);
+      const lookup = answer.meta.lookups?.find((l) => l.key === c.dimension);
+      const unnamed = new Set(lookup?.unnamed ?? []);
+      out[c.id] = {
+        values,
+        unnamed: values.filter((v): v is string => v !== null && unnamed.has(v)),
+      };
     } catch (error) {
       if (!(error instanceof QueryError)) throw error;
-      out[c.id] = [];
+      out[c.id] = { values: [], unnamed: [] };
     }
   }
   return out;

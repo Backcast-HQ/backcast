@@ -359,6 +359,16 @@ export interface Bar {
   label: string;
   amount: string | null;
   previous?: string | null | undefined;
+  /** A raw value the breakdown's lookup has no name for yet (ADR 0043). */
+  unnamed?: true;
+}
+
+/**
+ * The raw values a lookup had no name for in this answer (ADR 0043, `meta.lookups`), when the
+ * dimension is a lookup: they show as they are, with a "no name yet" mark.
+ */
+export function unnamedIn(response: QueryResponse, dimension: string): ReadonlySet<string> {
+  return new Set(response.meta.lookups?.find((l) => l.key === dimension)?.unnamed ?? []);
 }
 
 /**
@@ -372,12 +382,17 @@ export function breakdownBars(
   limit: number | undefined,
 ): { bars: Bar[]; more: number } {
   const compare = response.compare_rows;
-  const all = response.rows.map((row, i) => ({
-    value: groupOf(row, dimension),
-    label: valueLabel(dimension, groupOf(row, dimension)),
-    amount: row.values[metric] ?? null,
-    previous: compare ? (compare[i]?.values[metric] ?? null) : undefined,
-  }));
+  const unnamed = unnamedIn(response, dimension);
+  const all = response.rows.map((row, i): Bar => {
+    const value = groupOf(row, dimension);
+    return {
+      value,
+      label: valueLabel(dimension, value),
+      amount: row.values[metric] ?? null,
+      previous: compare ? (compare[i]?.values[metric] ?? null) : undefined,
+      ...(value !== null && unnamed.has(value) ? { unnamed: true as const } : {}),
+    };
+  });
   all.sort((a, b) => {
     const x = num(a.amount);
     const y = num(b.amount);
@@ -662,6 +677,8 @@ export interface TableLine {
   label: string;
   /** By a breakdown: the row's value, null for "(not set)". */
   value?: string | null | undefined;
+  /** A raw value the breakdown's lookup has no name for yet (ADR 0043). */
+  unnamed?: true;
   key: string;
   /** The row's days. */
   from: string;
@@ -683,11 +700,13 @@ export function tableLines(
 ): { lines: TableLine[]; more: number } {
   const compare = response.compare_rows;
   const byBreakdown = "breakdown" in module.rows ? module.rows.breakdown : null;
+  const unnamed = byBreakdown ? unnamedIn(response, byBreakdown) : new Set<string>();
   const lines = response.rows.map((row, i): TableLine => {
     const value = byBreakdown ? groupOf(row, byBreakdown) : null;
     return {
       label: byBreakdown ? valueLabel(byBreakdown, value) : periodLabel(row),
       ...(byBreakdown ? { value } : {}),
+      ...(value !== null && unnamed.has(value) ? { unnamed: true as const } : {}),
       key: byBreakdown ? `v:${value ?? ""}:${i}` : row.from,
       from: row.from,
       to: row.to,

@@ -422,8 +422,15 @@ In reports, the builder's breakdown and filter pickers list lookups after the fi
 (`pickerLookups` in `lib/lookups-data.ts`: not archived, a workspace one only where the brand has
 its source), labeled "Funnel step · Google Analytics 4, from Event". The report page, its CSV, a
 preview and a share page name dimensions by `brandDimensionNames`, fields and lookups together.
-`e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
-`docs/screenshots/lookups-report-*`.
+A raw value a lookup has no name for (`meta.lookups[].unnamed`, `unnamedIn` in
+`lib/report-view.ts`) keeps its value and gets a "no name yet" mark after it in a breakdown's bars
+and a table's row header (`NoName` in `components/reports/report-modules.tsx`), after a real space
+so it reads as its own words: a `text-action` link to the Fields page's `#lookups` for an owner or
+admin (`ViewContext.unnamedHref`, set on the report page and the Overview), muted text for everyone
+else and on a share link. A filter control by a lookup lists its names first, then its unnamed
+values, each alphabetical, with the same muted mark (`FilterChoice.unnamed` from `filterChoices`).
+`e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup, and its filter:
+`docs/screenshots/lookups-{report,filter-unnamed}-*`.
 
 A source's picked fields (ADR 0044) join the same pickers: a
 picked metric under its source with the source's own (`reportMetricOptions`, from

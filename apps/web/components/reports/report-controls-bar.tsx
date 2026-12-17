@@ -27,6 +27,8 @@ export const COMPARE_LABELS: Record<Compare, string> = {
 export interface FilterOption {
   value: string | null;
   label: string;
+  /** A raw value a lookup has no name for yet (ADR 0043), listed after the names. */
+  unnamed?: boolean;
 }
 
 export interface ControlsBarProps {
@@ -249,7 +251,12 @@ function FilterControl({
                     )
                   }
                 />
-                {o.label}
+                <span className="min-w-0 break-words">
+                  {o.label}
+                  {"unnamed" in o && o.unnamed ? (
+                    <span className="text-xs text-muted"> no name yet</span>
+                  ) : null}
+                </span>
               </label>
             ))
           )}

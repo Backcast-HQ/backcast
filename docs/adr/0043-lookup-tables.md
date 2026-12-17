@@ -594,3 +594,15 @@ Turning it on settled these:
 Removing the switch settled this:
 
 46. **No switch.** `BACKCAST_LOOKUP_TABLES` and `lookupTablesEnabled` were removed at EJ's direction on 2026-12-16 ("I don't want a feature switch"): lookups, fields over any dimension and the id dimensions are always on, and the paths for the flag off (items 1, 13 and 43) are gone.
+
+After the switch, item 44's follow-ups (EJ, 2026-12-16, "just get everything done"):
+
+47. **The "no name yet" mark.** A raw value a lookup has no name for (`meta.lookups[].unnamed` of
+    the module's own answer) keeps its value and gets "no name yet" after it, in a breakdown's bars
+    and a table's rows: a link to the Fields page's lookups for an owner or admin, plain words for
+    a member and on a share link. Charts drawn on ECharts (pie, combo, bars by several metrics),
+    donuts, maps, funnels and pivots show the value without the mark: their labels are drawn, and
+    the table under **Show as a table** is where a raw value is read. A CSV has no mark.
+48. **The filter picker's order.** A filter control by a lookup lists its names first, then the
+    raw values it has no name for, each alphabetical, the second with the same mark
+    (`filterChoices` answers each control's `unnamed` from its query's `meta.lookups`).

@@ -24,6 +24,7 @@ import {
   shade,
   sparkPaths,
   tableLines,
+  unnamedIn,
   tableNumbers,
   valueLabel,
   inColumns,
@@ -605,6 +606,67 @@ describe("pivotGrid", () => {
     };
     const grid = pivotGrid(pivot, byPlatform, cells, (r) => r.from);
     expect(grid.columns.map((c) => c.from)).toEqual(["2026-11-23", "2026-11-30"]);
+  });
+});
+
+describe("values a lookup has no name for (ADR 0043)", () => {
+  const byLookup: QueryResponse = {
+    rows: [
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: "Contact form" },
+        values: { leads: "9" },
+      },
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: "f_77" },
+        values: { leads: "4" },
+      },
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: null },
+        values: { leads: "1" },
+      },
+    ],
+    meta: {
+      ...meta,
+      lookups: [
+        {
+          key: "form_name",
+          label: "Form name",
+          source: "ga4",
+          dimension: "web.event_name",
+          fallback: "raw",
+          entries: 1,
+          updated_at: "2026-11-01T00:00:00Z",
+          unnamed: ["f_77"],
+        },
+      ],
+    },
+  };
+
+  it("are read from the answer's lookups, only for that dimension", () => {
+    expect([...unnamedIn(byLookup, "form_name")]).toEqual(["f_77"]);
+    expect([...unnamedIn(byLookup, "platform")]).toEqual([]);
+    expect([...unnamedIn(byPlatform, "form_name")]).toEqual([]);
+  });
+
+  it("are marked in a breakdown's bars and a table's rows, never a name or (not set)", () => {
+    const { bars } = breakdownBars(byLookup, "form_name", "leads", undefined);
+    expect(bars.map((b) => [b.label, b.unnamed ?? false])).toEqual([
+      ["Contact form", false],
+      ["f_77", true],
+      ["(not set)", false],
+    ]);
+    const { lines } = tableLines(
+      { rows: { breakdown: "form_name" }, metrics: ["leads"] },
+      byLookup,
+      () => "",
+    );
+    expect(lines.filter((l) => l.unnamed).map((l) => l.label)).toEqual(["f_77"]);
   });
 });
 

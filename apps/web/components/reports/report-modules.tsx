@@ -92,6 +92,31 @@ export interface ViewContext {
   titleLevel?: 3 | undefined;
   /** Custom metrics' and sheets' names, from the module's own answers (`metricNames`). */
   metrics?: MetricNames | undefined;
+  /** Where an owner or admin names a lookup's values: the "no name yet" mark links there. */
+  unnamedHref?: string | undefined;
+}
+
+/**
+ * The mark after a raw value a lookup has no name for yet (ADR 0043): a link to the Fields page's
+ * lookups for an owner or admin, plain words for everyone else.
+ */
+function NoName({ ctx }: { ctx: ViewContext }) {
+  // The space keeps the mark a word of its own, for a screen reader as for the eye.
+  return (
+    <>
+      {" "}
+      {ctx.unnamedHref ? (
+        <a
+          href={ctx.unnamedHref}
+          className="text-xs whitespace-nowrap text-action underline underline-offset-2 print:no-underline"
+        >
+          no name yet
+        </a>
+      ) : (
+        <span className="text-xs whitespace-nowrap text-muted">no name yet</span>
+      )}
+    </>
+  );
 }
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
@@ -1412,7 +1437,10 @@ function Bars({
           return (
             <li key={`${b.value ?? ""}-${i}`} className="flex flex-col gap-1">
               <span className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">{b.label}</span>
+                <span className="min-w-0 truncate">
+                  {b.label}
+                  {b.unnamed ? <NoName ctx={ctx} /> : null}
+                </span>
                 <span className="tabular shrink-0 font-mono">
                   {formatValue(b.amount, opts) ?? <span className="text-muted">No data</span>}
                   {b.previous !== undefined && noChange === undefined ? (
@@ -1707,6 +1735,7 @@ function Table({
                   <tr key={line.key} className="border-t border-sunken align-top">
                     <th scope="row" className="max-w-56 py-2 font-normal break-words">
                       {line.label}
+                      {line.unnamed ? <NoName ctx={ctx} /> : null}
                       {caveat ? <span className="block text-xs text-muted">{caveat}</span> : null}
                     </th>
                     {gone ? (
