@@ -3,9 +3,33 @@
 // the person accepts, with every check again; nothing trusts a stored payload.
 import { z } from "zod";
 import { CustomMetricInput } from "./custom-metrics.ts";
+import { LookupEntries, LookupInput } from "./lookups.ts";
+
+/** The most entries one lookup draft may hold: names a person reads through before accepting. */
+export const MAX_DRAFT_LOOKUP_ENTRIES = 500;
+
+const DraftEntries = LookupEntries.check(
+  z.maxLength(MAX_DRAFT_LOOKUP_ENTRIES, `A draft names at most ${MAX_DRAFT_LOOKUP_ENTRIES} values`),
+);
+
+/**
+ * A lookup draft (ADR 0043): a new lookup with its entries, as New lookup and the card's save make
+ * it, or names for an existing lookup's values with no name yet, which only adds entries.
+ */
+export const LookupDraft = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("new"), lookup: LookupInput, entries: DraftEntries }).strict(),
+  z
+    .object({
+      mode: z.literal("names"),
+      lookup_id: z.guid(),
+      entries: DraftEntries.check(z.minLength(1, "Name at least one value")),
+    })
+    .strict(),
+]);
+export type LookupDraft = z.infer<typeof LookupDraft>;
 
 /** The kinds of draft, each opened in its own editor. */
-export const AI_DRAFT_KINDS = ["custom_metric"] as const;
+export const AI_DRAFT_KINDS = ["custom_metric", "lookup"] as const;
 export const AiDraftKind = z.enum(AI_DRAFT_KINDS);
 export type AiDraftKind = z.infer<typeof AiDraftKind>;
 
@@ -13,6 +37,8 @@ export type AiDraftKind = z.infer<typeof AiDraftKind>;
 export const AI_DRAFT_PAYLOADS = {
   /** A new custom metric of the brand (ADR 0044, 0045), opened in the Fields page's builder. */
   custom_metric: CustomMetricInput,
+  /** A new lookup, or names for a lookup's unnamed values, opened in the Fields page's card. */
+  lookup: LookupDraft,
 } as const satisfies Record<AiDraftKind, z.ZodType>;
 
 export type AiDraftPayload<K extends AiDraftKind = AiDraftKind> = z.infer<

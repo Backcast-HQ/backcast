@@ -1,7 +1,13 @@
 "use client";
 
 import { Alert, Badge, Button, Card, cn, Icon, Input, useToast } from "@backcast/ui";
-import { matchKey, type LookupEntry, type LookupFallback } from "@backcast/core/lookups";
+import {
+  LookupKey,
+  matchKey,
+  type LookupEdit,
+  type LookupEntry,
+  type LookupFallback,
+} from "@backcast/core/lookups";
 import { useId, useRef, useState, useTransition } from "react";
 import {
   archiveLookup,
@@ -24,9 +30,11 @@ import {
   previewImport,
   REFUSAL_TEXT,
   type ImportPreview,
+  type LookupDraftProps,
   type LookupSourceOption,
   type LookupView,
 } from "../../lib/lookups.ts";
+import { flagRuns, flagWords } from "../../lib/assistant/chat.ts";
 import { FallbackPicker } from "./lookup-fallback.tsx";
 import { LookupNew } from "./lookup-new.tsx";
 import { LookupUnnamed } from "./lookup-unnamed.tsx";
@@ -45,6 +53,12 @@ interface Row extends LookupEntry {
  * half-typed list: its name, what a value with no entry shows as, and its entries, typed, pasted
  * from a spreadsheet or imported from a CSV file after a preview. Anyone can download the list.
  * Archive hides it from pickers and keeps it answering; Delete is for a lookup no field reads.
+ *
+ * With an AI draft (ADR 0037) it opens in draft mode: who drafted it and why, the drafted names
+ * marked in the list, and **Accept** and **Discard draft** in place of Save and Discard. A new
+ * lookup's draft is a card of its own, with its key to change and nothing else to do until it's
+ * accepted. A drafted name with a number the check couldn't trace keeps Accept off until it's
+ * changed or the person ticks that they checked it.
  */
 export function LookupCard({
   lookup,
@@ -54,6 +68,7 @@ export function LookupCard({
   locale,
   sources,
   taken,
+  draft,
 }: {
   lookup: LookupView;
   editable: boolean;
@@ -64,6 +79,13 @@ export function LookupCard({
   /** For Copy to another source: the sources a lookup can name, and the keys already taken. */
   sources: readonly LookupSourceOption[];
   taken: readonly string[];
+  /** The person's open AI draft for this lookup, or of it when it's new. */
+  draft?: LookupDraftProps & {
+    accept: (
+      state: LookupEdit & { key?: string; entries: LookupEntry[] },
+    ) => Promise<LookupActionResult>;
+    discard: () => Promise<{ error?: string }>;
+  };
 }) {
   const id = useId();
   const toast = useToast();
@@ -72,7 +94,14 @@ export function LookupCard({
     entries.map((e) => ({ ...e, rid: next.current++ }));
   const [label, setLabel] = useState(lookup.label);
   const [fallback, setFallback] = useState<LookupFallback>(lookup.fallback);
-  const [rows, setRows] = useState<Row[]>(() => rowsOf(lookup.entries));
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(draft?.entries ?? lookup.entries));
+  // Draft mode, until the draft is discarded; a new lookup's card then goes.
+  const [drafting, setDrafting] = useState(draft !== undefined);
+  const [gone, setGone] = useState(false);
+  const [key, setKey] = useState(lookup.key);
+  const [vouched, setVouched] = useState(false);
+  const active = drafting ? draft : undefined;
+  const isNew = active?.mode === "new";
   const [imported, setImported] = useState(false);
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -98,7 +127,25 @@ export function LookupCard({
     fallback.kind === "fixed" && fallback.value.trim() === ""
       ? "Give the name values with no entry get."
       : null;
-  const blocked = problems.size > 0 || labelProblem !== null || fallbackProblem !== null;
+  const keyChecked = LookupKey.safeParse(key);
+  const keyProblem = !isNew
+    ? null
+    : !keyChecked.success
+      ? `Key: ${keyChecked.error.issues[0]?.message ?? "invalid"}.`
+      : taken.includes(key)
+        ? `There's already a field or lookup called ${key}.`
+        : null;
+  const blocked =
+    problems.size > 0 || labelProblem !== null || fallbackProblem !== null || keyProblem !== null;
+  // Drafted names, and a new lookup's name, with a number the check couldn't trace, while left as
+  // drafted: Accept waits for a change or a tick.
+  const drafted = new Set(active?.added ?? []);
+  const flaggedNames = new Map(active?.flaggedNames ?? []);
+  const stillFlagged = [
+    ...rows.filter((r) => flaggedNames.get(matchKey(r.key)) === r.value).map((r) => r.value),
+    ...(active?.labelFlagged && label === lookup.label ? [label] : []),
+  ];
+  const unvouched = stillFlagged.length > 0 && !vouched;
 
   const needle = filter.trim().toLowerCase();
   const matching = rows
@@ -138,6 +185,35 @@ export function LookupCard({
       toast(`${label.trim()} saved.`);
     });
   };
+  const accept = () => {
+    setTouched(true);
+    setError(null);
+    if (!active || blocked || unvouched) return;
+    startTransition(async () => {
+      const result = await active
+        .accept({
+          ...(isNew ? { key } : {}),
+          label: label.trim(),
+          fallback,
+          entries: entries.map((e) => ({ key: e.key.trim(), value: e.value.trim() })),
+        })
+        .catch(() => ({ error: "The draft wasn't accepted. Try again." }));
+      if (result.error) return setError(result.error);
+      toast(`${label.trim()} accepted and ${isNew ? "made" : "saved"}.`);
+    });
+  };
+  const discardDraft = () => {
+    setError(null);
+    if (!active) return;
+    startTransition(async () => {
+      const result = await active.discard().catch(() => ({ error: "It wasn't discarded." }));
+      if (result.error) return setError(result.error);
+      toast("Draft discarded.");
+      if (isNew) return setGone(true);
+      setDrafting(false);
+      discard();
+    });
+  };
   const setArchived = (archived: boolean) => {
     setError(null);
     startTransition(async () => {
@@ -171,6 +247,7 @@ export function LookupCard({
   };
 
   const headingId = `lookup-${lookup.key}`;
+  if (gone) return null;
   return (
     <Card
       aria-labelledby={headingId}
@@ -187,6 +264,7 @@ export function LookupCard({
             {lookup.template ? <Badge>Workspace lookup</Badge> : null}
             {lookup.overridesTemplate ? <Badge>Changed for this brand</Badge> : null}
             {lookup.archived ? <Badge>Archived</Badge> : null}
+            {active ? <Badge tone="warning">AI draft</Badge> : null}
           </div>
           <code className="text-xs break-all text-muted">{lookup.key}</code>
           <p className="text-sm text-text-2">
@@ -195,7 +273,7 @@ export function LookupCard({
             {fallbackText(lookup.fallback)}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", isNew && "hidden")}>
           <Button
             variant="secondary"
             size="sm"
@@ -257,6 +335,8 @@ export function LookupCard({
         </div>
       </div>
 
+      {active ? <DraftBanner draft={active} /> : null}
+
       {error ? (
         <Alert tone="danger" role="alert">
           {error}
@@ -265,6 +345,31 @@ export function LookupCard({
 
       {editing ? (
         <div className="grid gap-4 sm:grid-cols-2">
+          {isNew ? (
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <label htmlFor={`${id}-key`} className="text-[13px] font-medium">
+                Key
+              </label>
+              <Input
+                id={`${id}-key`}
+                className="font-mono"
+                value={key}
+                maxLength={63}
+                spellCheck={false}
+                autoCapitalize="none"
+                aria-invalid={(touched && keyProblem !== null) || undefined}
+                aria-describedby={`${id}-key-hint`}
+                onChange={(e) => setKey(e.target.value)}
+              />
+              <span id={`${id}-key-hint`} className="text-xs text-muted">
+                {touched && keyProblem ? (
+                  <span className="text-danger">{keyProblem}</span>
+                ) : (
+                  "What reports, fields and the API group by. It can't change once it's made."
+                )}
+              </span>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-label`} className="text-[13px] font-medium">
               Name
@@ -387,8 +492,18 @@ export function LookupCard({
                             <Input
                               aria-label={`Name, row ${i + 1}`}
                               value={r.value}
+                              aria-describedby={
+                                drafted.has(matchKey(r.key)) ? `${id}-d${r.rid}` : undefined
+                              }
                               onChange={(e) => setRow(r.rid, { value: e.target.value })}
                             />
+                            {drafted.has(matchKey(r.key)) ? (
+                              <span id={`${id}-d${r.rid}`} className="text-xs text-warning-text">
+                                {flaggedNames.get(matchKey(r.key)) === r.value
+                                  ? "AI draft · a number in it couldn't be checked"
+                                  : "AI draft"}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-1 py-1.5">
                             <Button
@@ -426,20 +541,22 @@ export function LookupCard({
         ) : null}
       </div>
 
-      <LookupUnnamed
-        lookupId={lookup.id}
-        lookupKey={lookup.key}
-        dimensionLabel={lookup.dimensionLabel}
-        editing={editing}
-        currency={currency}
-        locale={locale}
-        target={target}
-        inDraft={new Set(rows.map((r) => matchKey(r.key)))}
-        onName={(value, name) => {
-          // Naming a value adds it to the draft, to be saved with the rest.
-          setRows((rs) => [...rs, { key: value, value: name, rid: next.current++ }]);
-        }}
-      />
+      {isNew ? null : (
+        <LookupUnnamed
+          lookupId={lookup.id}
+          lookupKey={lookup.key}
+          dimensionLabel={lookup.dimensionLabel}
+          editing={editing}
+          currency={currency}
+          locale={locale}
+          target={target}
+          inDraft={new Set(rows.map((r) => matchKey(r.key)))}
+          onName={(value, name) => {
+            // Naming a value adds it to the draft, to be saved with the rest.
+            setRows((rs) => [...rs, { key: value, value: name, rid: next.current++ }]);
+          }}
+        />
+      )}
 
       {editing ? (
         <ImportPanel
@@ -455,7 +572,43 @@ export function LookupCard({
         />
       ) : null}
 
-      {editing && changed ? (
+      {editing && active ? (
+        <div className="flex flex-col gap-3 border-t border-border pt-3">
+          {stillFlagged.length > 0 ? (
+            <label className="flex min-h-10 items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={vouched}
+                onChange={(e) => setVouched(e.target.checked)}
+                className="size-5 shrink-0 accent-(--action)"
+              />
+              <span>
+                I checked the numbers in {listText(stillFlagged.map((n) => `“${n}”`))}: the check
+                couldn&apos;t trace them to the data.
+              </span>
+            </label>
+          ) : null}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-text-2">
+              {touched && blocked
+                ? "Fix the rows marked above, then accept."
+                : touched && unvouched
+                  ? "Change the flagged names, or tick that you checked them."
+                  : isNew
+                    ? "Nothing is made until you accept it."
+                    : "Nothing changes until you accept it. Reports read the list as last saved."}
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button variant="secondary" disabled={pending} onClick={discardDraft}>
+                Discard draft
+              </Button>
+              <Button disabled={pending} onClick={accept}>
+                {pending ? "Accepting…" : "Accept"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : editing && changed ? (
         <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-text-2">
             {touched && blocked
@@ -473,7 +626,13 @@ export function LookupCard({
         </div>
       ) : null}
 
-      <dl className="flex flex-col gap-1 text-xs text-muted sm:flex-row sm:flex-wrap sm:gap-x-6">
+      {/* A new lookup's draft has no history yet. */}
+      <dl
+        className={cn(
+          "flex flex-col gap-1 text-xs text-muted sm:flex-row sm:flex-wrap sm:gap-x-6",
+          isNew && "hidden",
+        )}
+      >
         <div className="flex gap-1">
           <dt>Made:</dt>
           <dd>
@@ -490,7 +649,7 @@ export function LookupCard({
         </div>
       </dl>
 
-      <details className="text-sm">
+      <details className={cn("text-sm", isNew && "hidden")}>
         <summary className="flex min-h-10 cursor-pointer items-center font-medium text-action">
           Change log ({lookup.changes.length})
         </summary>
@@ -531,7 +690,7 @@ export function LookupCard({
         </ol>
       </details>
 
-      {editable && own ? (
+      {editable && own && !isNew ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {lookup.overridesTemplate ? (
             confirming ? (
@@ -592,6 +751,50 @@ export function LookupCard({
 
 const fallbackText = (f: LookupFallback) =>
   f.kind === "fixed" ? `“${f.value}”` : FALLBACK_LABELS[f.kind].toLowerCase();
+
+/**
+ * Who drafted a lookup draft and why (ADR 0037): the model's summary as text, with the numbers the
+ * check flagged marked, what it adds, and that nothing changes until it's accepted.
+ */
+function DraftBanner({ draft }: { draft: LookupDraftProps }) {
+  const count = draft.added.length;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-warning-border bg-sunken px-3 py-3">
+      <p className="text-xs font-semibold text-warning-text">{draft.by}</p>
+      <p className="text-sm whitespace-pre-wrap">
+        {flagRuns(draft.summary, draft.summaryFlags).map((run, i) =>
+          run.flagged ? (
+            <mark
+              key={i}
+              className="rounded-sm bg-warning-bg px-0.5 text-warning-text underline decoration-warning decoration-dotted underline-offset-2"
+            >
+              {run.text}
+              <span className="sr-only"> {flagWords(run.reason)}</span>
+            </mark>
+          ) : (
+            <span key={i}>{run.text}</span>
+          ),
+        )}
+      </p>
+      <p className="text-xs text-text-2">
+        {draft.mode === "new"
+          ? `A new lookup with ${entryCount(count)}. Change anything, then accept it to make it.`
+          : `Names for ${count === 1 ? "1 value" : `${count.toLocaleString("en-US")} values`} with no name yet, marked below. Change anything, then accept to save them.`}
+        {draft.namedSince > 0
+          ? ` ${draft.namedSince === 1 ? "1 value it named has" : `${draft.namedSince} values it named have`} been named since, and keep${draft.namedSince === 1 ? "s" : ""} that name.`
+          : ""}
+      </p>
+      {draft.flagged > 0 ? (
+        <p className="text-xs text-warning-text">
+          {draft.flagged === 1
+            ? "1 number couldn't be checked against the data."
+            : `${draft.flagged} numbers couldn't be checked against the data.`}{" "}
+          Check before you accept.
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * Paste two columns from a spreadsheet, or pick a CSV file, then see what it would do before it

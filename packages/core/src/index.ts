@@ -190,6 +190,8 @@ export {
   AiDraftFlag,
   AiDraftKind,
   AiDraftSummary,
+  LookupDraft,
+  MAX_DRAFT_LOOKUP_ENTRIES,
   parseAiDraftPayload,
   type AiDraftPayload,
   type AiDraftSource,

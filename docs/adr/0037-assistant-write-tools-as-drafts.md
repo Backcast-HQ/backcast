@@ -347,6 +347,25 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
    it. A workspace the host made read only refuses it. The client's name isn't recorded: the
    server is stateless, so a tool call never carries what the client said when it connected, and
    `client_name` stays null. `list_metric_templates` is on every key's server.
+10. **Lookup drafts, accepted in the lookup card.** A second kind, `lookup` (ADR 0043), asked for
+    by the maintainer on December 16, 2026, so a team can have the assistant name what reports
+    mark "no name yet". Its payload (`LookupDraft` in `@backcast/core`) is either `new`, a
+    `LookupInput` with its entries, or `names`, a lookup's id with entries for values it has no
+    name for; both hold at most 500 entries (`MAX_DRAFT_LOOKUP_ENTRIES`). Names only add: a draft
+    never renames or removes an entry. `?draft=<id>#lookups` opens it in `LookupCard`'s draft mode
+    for an owner or admin whose open draft it is: a new lookup as a card of its own, its key
+    editable and its source and dimension as drafted; names on the brand's own lookup, after its
+    entries and marked, with a value someone named since keeping that name. A draft for a lookup
+    that's gone, archived or a workspace lookup reads as gone. One "That draft is gone" alert at
+    the top of the Fields page now serves both kinds. **Accept** (`acceptLookupDraft`) runs New
+    lookup's save (`createLookup`, on a source and dimension the brand has in reports, the source
+    and dimension taken from the stored draft, never the browser) or Save lookup's (`updateLookup`,
+    the lookup saved whole), and marks the draft accepted with the lookup's id and whether it was
+    changed, in one transaction. Flags on a name are stored by `entries.<i>`, and a flagged name or
+    new lookup's label left as drafted keeps **Accept** off until it changes or the person ticks
+    that they checked it, as a metric's name does. An operate-as session with `write` may accept
+    (it's the lookup's save), never discard. The tools that make lookup drafts come in the next
+    change.
 
 ## Open questions
 
