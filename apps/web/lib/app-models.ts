@@ -336,7 +336,9 @@ export function connectorsUsing(kind: PlatformAppKind): string[] {
 
 /**
  * A platform people ask for that Backcast can't connect yet, because its public API returns no
- * results to report: the Integrations page lists it, saying so, with its issue to follow.
+ * results to report, or its reporting API is open only to accounts the platform grants it to, with
+ * its docs behind a partner login: the Integrations page lists it, saying so, with its issue to
+ * follow.
  */
 export interface PlatformWithoutApi {
   /** A slug, unique among the Integrations rows. */
@@ -350,7 +352,7 @@ export interface PlatformWithoutApi {
   issue: number;
 }
 
-/** The platforms with no API to read results from yet. */
+/** The platforms with no API Backcast can read results from yet. */
 export const NO_API_YET: readonly PlatformWithoutApi[] = [
   {
     id: "attentive",
@@ -365,6 +367,20 @@ export const NO_API_YET: readonly PlatformWithoutApi[] = [
     reads: "SMS campaigns and automations",
     why: "Postscript's API manages subscribers and takes custom events in, but has no endpoint that returns a campaign's or automation's sends, clicks, orders or revenue.",
     issue: 331,
+  },
+  {
+    id: "stackadapt",
+    name: "StackAdapt",
+    reads: "programmatic native, display, video and CTV campaigns",
+    why: "StackAdapt gives out API keys only on request through its account team, and its GraphQL reporting docs are behind a login, so there's no public reference to build a connector against.",
+    issue: 352,
+  },
+  {
+    id: "the-trade-desk",
+    name: "The Trade Desk",
+    reads: "programmatic campaigns and ad groups",
+    why: "The Trade Desk turns on API access only through a seat's account team, and its Platform API and MyReports docs are behind its partner portal login, so there's no public reference to build a connector against.",
+    issue: 351,
   },
 ];
 

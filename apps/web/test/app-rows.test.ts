@@ -30,6 +30,8 @@ describe("Integrations rows", () => {
       "Reddit",
       "Shopify",
       "Snapchat",
+      "StackAdapt",
+      "The Trade Desk",
       "TikTok",
     ]);
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
