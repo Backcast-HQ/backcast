@@ -609,7 +609,8 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect((await stateOf(ids.shopify))[0]?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
   });
 
-  describe("live ids (ADR 0041)", () => {
+  // Each test runs several syncs that list every demo order: slower than one sync.
+  describe("live ids (ADR 0041)", { timeout: 30_000 }, () => {
     const orderIds = async () =>
       (
         await conn.tenant.withWorkspace(A, (tx) =>
