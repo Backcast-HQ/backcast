@@ -92,6 +92,12 @@ describe("rows", () => {
     expect(decimalCell("1,034.880")).toBe("1034.88");
     expect(decimalCell("")).toBe("0");
     expect(decimalCell("--")).toBe("0");
+    expect(decimalCell("000012.500")).toBe("12.5");
+    expect(decimalCell("100.00")).toBe("100");
+    expect(decimalCell("-0.0")).toBe("0");
+    expect(decimalCell("0.50")).toBe("0.5");
+    // A long run of zeros is read in linear time.
+    expect(decimalCell("0".repeat(100_000))).toBe("0");
     expect(decimalCell("12.34%")).toBe("12.34");
     expect(() => decimalCell("1.2e3")).toThrow();
     expect(toCode("Search & content")).toBe("SEARCH_AND_CONTENT");

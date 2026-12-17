@@ -33,13 +33,24 @@ export function countCell(value: string | undefined): number {
   return Number(text);
 }
 
-/** Drops trailing zeros and a bare point, so "12.50" and "12.5" are one value. */
+/** Drops zeros before the first digit that counts, keeping a minus sign: "-007" is "-7". */
+function dropLeadingZeros(value: string): string {
+  const sign = value.startsWith("-") ? "-" : "";
+  let i = sign.length;
+  while (i < value.length - 1 && value[i] === "0" && value[i + 1] !== ".") i++;
+  return sign + value.slice(i);
+}
+
+/**
+ * Drops trailing zeros and a bare point, so "12.50" and "12.5" are one value. Loops, not regexes,
+ * so a long run of zeros can't make it slow.
+ */
 function normalizeDecimal(value: string): string {
-  if (!value.includes(".")) return value.replace(/^(-?)0+(?=\d)/, "$1");
-  const trimmed = value
-    .replace(/0+$/, "")
-    .replace(/\.$/, "")
-    .replace(/^(-?)0+(?=\d)/, "$1");
+  if (!value.includes(".")) return dropLeadingZeros(value);
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "0") end--;
+  if (value[end - 1] === ".") end--;
+  const trimmed = dropLeadingZeros(value.slice(0, end));
   return trimmed === "-0" ? "0" : trimmed;
 }
 
