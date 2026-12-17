@@ -257,7 +257,7 @@ describe("pinterest reports", () => {
     );
     const lapsed = async (req: Request) => {
       if (req.method === "POST") return Response.json({ token: "t-1" });
-      if (req.url.startsWith("https://reports.example")) return new Response("", { status: 403 });
+      if (new URL(req.url).host === "reports.example") return new Response("", { status: 403 });
       return Response.json({ report_status: "FINISHED", url: "https://reports.example/x.json" });
     };
     await expect(readReportSpan(context(lapsed), ACCOUNT, body)).rejects.toBeInstanceOf(
