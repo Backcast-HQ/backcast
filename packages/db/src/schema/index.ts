@@ -36,7 +36,7 @@ import { syncRuns } from "./sync-runs.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
 import { workspaceDeletions } from "./workspace-deletions.ts";
-import { rawRecords } from "./raw.ts";
+import { rawLiveIdListings, rawLiveIds, rawRecords } from "./raw.ts";
 import { reports, reportTemplates, reportVersions } from "./reports.ts";
 import {
   adCampaignDaily,
@@ -148,6 +148,8 @@ export const allTables = {
   loginCredentials,
   connectionLogins,
   rawRecords,
+  rawLiveIdListings,
+  rawLiveIds,
   fxRates,
   adCampaigns,
   adCampaignDaily,

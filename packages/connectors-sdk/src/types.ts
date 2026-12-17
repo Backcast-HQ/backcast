@@ -172,6 +172,14 @@ export interface StreamDefinition<
    */
   restateBy?: string;
   /**
+   * For a stream with `restateBy` whose platform can list every record it still has (ADR 0041):
+   * every so often the runner lists them, and the destination deletes the groups Backcast holds
+   * that the platform no longer lists, behind a hold (`checkLiveIds`). The listing must be a
+   * superset of what `read` could return; a connector that can't list everything doesn't declare
+   * it.
+   */
+  liveIds?: LiveIds<Config, Credentials>;
+  /**
    * A shorter window re-read between full passes, for platforms where re-reading the whole
    * restatement window every run costs too much quota (Meta: 3 days between 28-day passes).
    */
@@ -200,6 +208,17 @@ export interface StreamDefinition<
   key: readonly string[];
   /** Read one window. Called once per planned window; must be safe to repeat. */
   read(ctx: ConnectorContext<Config, Credentials>, request: ReadRequest): Promise<ReadResult<Row>>;
+}
+
+/** How a stream lists its live ids (ADR 0041). */
+export interface LiveIds<Config = unknown, Credentials = unknown> {
+  /** How often to list. At least 24. HubSpot deals: 168 (weekly). */
+  everyHours: number;
+  /**
+   * Every `restateBy` value the platform still has, each at least once, in any order, exactly as
+   * the read writes them. Goes through `ctx.http` like `read`. Never log the ids.
+   */
+  list(ctx: ConnectorContext<Config, Credentials>): AsyncIterable<string>;
 }
 
 export type StreamGrain = "day" | "week" | "month" | "snapshot" | "record";
@@ -262,4 +281,8 @@ export interface StreamState {
   notBefore: string | null;
   /** When the full restatement window was last read successfully, or null. */
   lastFullAt: string | null;
+  /** When the last live-id listing finished, compared or held (ADR 0041), or null. */
+  liveIdsAt: string | null;
+  /** When the last live-id listing started, or null. */
+  liveIdsTriedAt: string | null;
 }

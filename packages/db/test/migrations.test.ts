@@ -1507,6 +1507,92 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0102 adds live-id listings and their staged ids, gone with their connection, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0102");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000102";
+    const brand = "00000000-0000-4000-8000-000000000202";
+    const conn = "00000000-0000-4000-8000-000000000302";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0102')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'hubspot', '4000001', 'c')`,
+      [ws, conn, brand],
+    );
+    await c.query(
+      "insert into sync_state (workspace_id, connection_id, stream) values ($1, $2, 'deals')",
+      [ws, conn],
+    );
+    const relations = async () =>
+      (
+        await c.query<{ name: string; persistence: string }>(
+          `select relname as name, relpersistence as persistence from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'raw' and relname in ('live_id_listings', 'live_ids') order by 1`,
+        )
+      ).rows;
+    expect(await relations()).toEqual([]);
+
+    expect(await migrateUp(c)).toContain("0102_live_ids");
+    // The staged ids are scratch: unlogged.
+    expect(await relations()).toEqual([
+      { name: "live_id_listings", persistence: "p" },
+      { name: "live_ids", persistence: "u" },
+    ]);
+    const {
+      rows: [listing],
+    } = await c.query<{ id: string }>(
+      `insert into raw.live_id_listings (workspace_id, connection_id, stream)
+       values ($1, $2, 'deals') returning id`,
+      [ws, conn],
+    );
+    const stage = (id: string) =>
+      c.query(
+        `insert into raw.live_ids (workspace_id, listing_id, id) values ($1, $2, $3)
+         on conflict do nothing`,
+        [ws, listing?.id, id],
+      );
+    await stage("601");
+    await stage("601");
+    await stage("602");
+    await expect(stage("")).rejects.toThrow(/check/);
+    const staged = async () =>
+      Number((await c.query("select count(*) from raw.live_ids")).rows[0].count);
+    expect(await staged()).toBe(2);
+    // Only a held listing can be released.
+    await expect(
+      c.query("update raw.live_id_listings set released_at = now() where id = $1", [listing?.id]),
+    ).rejects.toThrow(/live_id_listings_release/);
+    await c.query(
+      `update sync_state set live_ids_at = now(), live_ids_tried_at = now(),
+         live_ids_held = 'held' where connection_id = $1`,
+      [conn],
+    );
+    // Removing the connection removes its listings and their staged ids.
+    await c.query("delete from connections where id = $1", [conn]);
+    expect(await staged()).toBe(0);
+    expect(Number((await c.query("select count(*) from raw.live_id_listings")).rows[0].count)).toBe(
+      0,
+    );
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await relations()).toEqual([]);
+    const { rows: columns } = await c.query(
+      `select column_name from information_schema.columns
+       where table_name = 'sync_state' and column_name like 'live_ids%'`,
+    );
+    expect(columns).toEqual([]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

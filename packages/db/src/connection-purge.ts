@@ -8,7 +8,7 @@ import { getTableConfig, type PgColumn, type PgTable } from "drizzle-orm/pg-core
 import { lockConnectionEfforts } from "./brand-connections.ts";
 import { connections } from "./schema/connections.ts";
 import { pickedDaily, pickedRecordFields } from "./schema/field-picks.ts";
-import { rawRecords } from "./schema/raw.ts";
+import { rawLiveIdListings, rawRecords } from "./schema/raw.ts";
 import {
   adCampaignDaily,
   adCampaigns,
@@ -125,6 +125,8 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(socialPostDaily, socialPostDaily.date),
     byDay(socialAccountSnapshot, socialAccountSnapshot.date),
     byDay(socialTrafficDaily, socialTrafficDaily.date),
+    // A listing's staged ids go with it (ADR 0041).
+    whole(rawLiveIdListings),
     whole(adCampaigns),
     whole(adConversionActions),
     whole(adGroups),
