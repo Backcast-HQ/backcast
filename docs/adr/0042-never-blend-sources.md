@@ -848,3 +848,9 @@ fields and calculated blends, all built while the flag was still there), settled
     nothing a person picks can add sources together. `custom_metric_mixed_sources` and
     `source_required` leave the warnings table in the docs; `source_required` is an error now
     (item 53).
+70. **Pinterest Ads is a source** (#328). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group and ad re-cuts (facts and actions), `REPORTED_BY` for
+    engagements, `link_clicks` (its outbound clicks), its checkouts in `ad_conversions` and its
+    leads in `ad_leads` (both `SELF_CREDITED`, so a custom metric adding them to another
+    platform's carries the overlap warning), and `CONVERSION_PROVIDERS` and
+    `PURCHASE_ACTION_PROVIDERS`. The Channel field template counts it as paid social.

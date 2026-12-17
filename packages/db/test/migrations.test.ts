@@ -1309,13 +1309,13 @@ describe.runIf(adminUrl)("migrations", () => {
     await c.query("delete from workspaces where id = $1", [ws]);
   });
 
-  it("0076 takes Pinterest apps, and its down removes them", async () => {
+  it("0095 takes Pinterest apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
-      .filter((id) => id < "0076");
+      .filter((id) => id < "0095");
     await migrateDown(c, before.at(-1) ?? null);
-    const ws = "00000000-0000-4000-8000-000000000076";
-    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0076')", [ws]);
+    const ws = "00000000-0000-4000-8000-000000000095";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0095')", [ws]);
     const add = (kind: string, clientId: string) =>
       c.query(
         `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
@@ -1332,7 +1332,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await expect(add("pinterest", "1500000")).rejects.toThrow(/platform_apps_kind_check/);
     await add("klaviyo", "klaviyo-client-1");
 
-    expect(await migrateUp(c)).toContain("0076_pinterest_apps");
+    expect(await migrateUp(c)).toContain("0095_pinterest_apps");
     await add("pinterest", "1500001");
     expect(await kinds()).toEqual(["klaviyo", "pinterest"]);
 
