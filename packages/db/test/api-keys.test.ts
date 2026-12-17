@@ -108,6 +108,8 @@ describe.runIf(adminUrl)("API keys", () => {
       brandId: null,
       targetVisibility: "shared",
       mcpEnabled: false,
+      workspaceSlug: `w${A.slice(0, 8)}`,
+      draftsFor: null,
     });
     expect(await system.authenticateApiKey(scoped.token)).toEqual({
       workspaceId: A,
@@ -115,6 +117,8 @@ describe.runIf(adminUrl)("API keys", () => {
       brandId: brandA,
       targetVisibility: "shared",
       mcpEnabled: false,
+      workspaceSlug: `w${A.slice(0, 8)}`,
+      draftsFor: null,
     });
     const [used] = await conn.tenant.withWorkspace(A, (tx) => listApiKeys(tx, A));
     expect(used?.lastUsedAt).toBeInstanceOf(Date);
@@ -287,6 +291,8 @@ describe.runIf(adminUrl)("API keys", () => {
       brandId: brandW,
       mcpEnabled: true,
     });
+    // Made without Can draft, it drafts for nobody (ADR 0037).
+    expect((await system.authenticateApiKey(first.token))?.draftsFor).toBeNull();
 
     // Regenerating revokes the old key at once.
     const second = await conn.tenant.withWorkspace(W, (tx) => turnOnMcp(tx, W, { brandId: null }));

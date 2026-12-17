@@ -34,8 +34,10 @@ export default async function McpPage({ params }: PageProps<"/w/[slug]/settings/
       <PageHeader eyebrow={ctx.workspace.name} title="MCP" />
       <p className="max-w-[65ch] text-sm text-text-2">
         MCP lets an AI assistant, such as Claude or Cursor, read this workspace&apos;s numbers and
-        targets to answer questions like &ldquo;how is this brand pacing this month?&rdquo; It only
-        reads: nothing an assistant does through it changes your workspace. It needs a key, which
+        targets to answer questions like &ldquo;how is this brand pacing this month?&rdquo; It
+        reads: nothing an assistant does through it changes your workspace. A key made with{" "}
+        <strong className="font-semibold">Can draft</strong> also lets it draft custom metrics,
+        which change nothing until the person who made the key accepts them. It needs a key, which
         turning it on makes.{" "}
         <a href={MCP_DOCS} className="text-action underline underline-offset-2">
           How to connect MCP clients
@@ -101,6 +103,7 @@ function Facts({
       ["Key", `bck_${mcpKey.keyId}_…`],
       ["Can read", mcpKey.scope],
       ["Targets", mcpKey.internal ? "Internal too" : "Shared only"],
+      ["Drafts", mcpKey.canDraft ? "Can draft custom metrics" : "Reads only"],
       ["Made", formatKeyTime(mcpKey.createdAt, locale)],
       ["Last used", mcpKey.lastUsedAt ? formatKeyTime(mcpKey.lastUsedAt, locale) : "Never"],
     );

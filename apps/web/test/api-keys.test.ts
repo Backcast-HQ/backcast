@@ -79,6 +79,7 @@ describe("describeKeys", () => {
     name: "n",
     targetVisibility: "shared" as const,
     purpose: "api" as const,
+    canDraft: false,
     createdAt: new Date(0),
     lastUsedAt: null,
     revokedAt: null,

@@ -49,7 +49,9 @@ import { DATA_TAG, inertJson } from "../lib/mcp/server.ts";
 import { handleQuery } from "../lib/query-api.ts";
 
 // A host that has made every workspace read only: reads must keep working, and never ask it.
-const askedAccess = vi.fn(() => ({ mode: "read_only" as const, message: "Paused." }));
+const askedAccess = vi.hoisted(() =>
+  vi.fn(() => ({ mode: "read_only" as const, message: "Paused." })),
+);
 vi.mock("@backcast/plugins", () => ({
   plugins: [definePlugin({ name: "paused", services: { workspaceAccess: askedAccess } })],
 }));
@@ -71,6 +73,7 @@ const TOOLS = [
   "list_dimensions",
   "list_efforts",
   "list_engagements",
+  "list_metric_templates",
   "list_metrics",
   "query_metrics",
   "sync_status",

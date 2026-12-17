@@ -1,5 +1,12 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { expect, test, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { CREATED_PREFIX } from "./cleanup.ts";
 import { expectAccessible, screenshot, useTheme, type Theme } from "./support.ts";
 
@@ -66,12 +73,19 @@ async function makeApiKey(page: Page, slug: string): Promise<string> {
 }
 
 /** Opens a key dialog from `button`, sends it with `send`, and returns the key it shows once. */
-async function keyFrom(page: Page, button: string, title: string, send: string): Promise<string> {
+async function keyFrom(
+  page: Page,
+  button: string,
+  title: string,
+  send: string,
+  fill?: (dialog: Locator) => Promise<void>,
+): Promise<string> {
   const dialog = page.getByRole("dialog", { name: title });
   await expect(async () => {
     await page.getByRole("button", { name: button }).click();
     await expect(dialog).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
+  await fill?.(dialog);
   await dialog.getByRole("button", { name: send }).click();
   const shown = page.getByRole("dialog", { name: "Copy your MCP key now" });
   const key = shown.getByTestId("new-mcp-key");
@@ -104,7 +118,10 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await screenshot(page, info, `mcp-off-${theme}`);
 
     // Turn on asks what the key reads, then shows it once with each client's setup.
-    const first = await keyFrom(page, "Turn on", "Turn on MCP", "Turn on and make key");
+    // With Can draft ticked, its MCP clients may draft custom metrics (ADR 0037).
+    const first = await keyFrom(page, "Turn on", "Turn on MCP", "Turn on and make key", (d) =>
+      d.getByRole("checkbox", { name: "Can draft" }).check(),
+    );
     const shown = page.getByRole("dialog", { name: "Copy your MCP key now" });
     await expect(shown.getByText("This key won't be shown again.")).toBeVisible();
     for (const client of ["Claude Code", "Cursor", "Claude Desktop"]) {
@@ -125,6 +142,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     expect(await mcpWorks(baseURL, looker)).toBe(true);
     await page.reload();
     await expect(page.getByText("Last used")).toBeVisible();
+    await expect(page.getByText("Can draft custom metrics")).toBeVisible();
     await expect(page.getByText("Never")).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, info, `mcp-on-${theme}`);

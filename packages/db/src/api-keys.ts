@@ -22,6 +22,8 @@ export interface NewApiKey {
   targetVisibility?: TargetVisibility;
   /** Default `api`. `mcp` is the workspace's MCP key: use turnOnMcp, which keeps it to one. */
   purpose?: ApiKeyPurpose;
+  /** Its MCP client may draft for `createdBy` (ADR 0037). Default false. */
+  canDraft?: boolean;
 }
 
 export interface ApiKeySummary {
@@ -30,6 +32,8 @@ export interface ApiKeySummary {
   brandId: string | null;
   targetVisibility: TargetVisibility;
   purpose: ApiKeyPurpose;
+  /** Its MCP client may make drafts for the member who made it (ADR 0037). */
+  canDraft: boolean;
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
@@ -91,6 +95,7 @@ export async function createApiKey(
     createdBy: key.createdBy ?? null,
     targetVisibility: key.targetVisibility ?? "shared",
     purpose: key.purpose ?? "api",
+    canDraft: key.canDraft ?? false,
   });
   return { keyId: id, token: `${PREFIX}_${id}_${secret}` };
 }
@@ -104,6 +109,7 @@ export async function listApiKeys(tx: ScopedTx, workspaceId: string): Promise<Ap
       name: apiKeys.name,
       brandId: apiKeys.brandId,
       purpose: apiKeys.purpose,
+      canDraft: apiKeys.canDraft,
       createdAt: apiKeys.createdAt,
       lastUsedAt: apiKeys.lastUsedAt,
       revokedAt: apiKeys.revokedAt,

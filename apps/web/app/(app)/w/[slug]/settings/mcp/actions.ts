@@ -21,6 +21,7 @@ export interface McpKeyState {
   /** What was picked, kept after an error so a retry doesn't widen the key. */
   scope?: string;
   visibility?: "shared" | "internal";
+  draft?: boolean;
 }
 
 function answer(slug: string, result: McpKeyResult, picked: Partial<McpKeyState> = {}) {
@@ -41,8 +42,9 @@ export const turnOnMcpAction = workspaceAction(
   async function turnOnMcpAction(_prev: McpKeyState, form: FormData): Promise<McpKeyState> {
     const scope = form.get("scope");
     const visibility = form.get("visibility");
-    const picked: Pick<McpKeyState, "scope" | "visibility"> = {
+    const picked: Pick<McpKeyState, "scope" | "visibility" | "draft"> = {
       ...(typeof scope === "string" ? { scope } : {}),
+      ...(form.get("draft") === "on" ? { draft: true } : {}),
       ...(visibility === "shared" || visibility === "internal"
         ? { visibility: visibility as "shared" | "internal" }
         : {}),

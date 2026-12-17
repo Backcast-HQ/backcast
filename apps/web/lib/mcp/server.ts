@@ -1,4 +1,6 @@
-// The MCP server (ADR 0021): read-only tools for one API key, served statelessly at /mcp. Each
+// The MCP server (ADR 0021): read tools for one API key, served statelessly at /mcp, and for a key
+// made with Can draft, draft_custom_metric (ADR 0037), which drafts for the member who made the
+// key and changes nothing until they accept it in the app. Each
 // tool's input and output schema is the Zod schema in @backcast/core, so the tool list a client
 // sees is generated from the contract; query_metrics is /v1/query's own request and response.
 //
@@ -6,6 +8,10 @@
 // people. Every result says so, and its text form can't break out of the element that marks it.
 import { DATA_TAG, dataText, inertJson, type ApiError } from "@backcast/core";
 import {
+  DraftCustomMetricInput,
+  DraftCustomMetricOutput,
+  ListMetricTemplatesInput,
+  ListMetricTemplatesOutput,
   ListBrandsInput,
   ListBrandsOutput,
   ListDimensionsInput,
@@ -39,8 +45,12 @@ import {
   STATUS,
   type QueryApiDeps,
 } from "../query-api.ts";
+import { askWorkspaceAccess } from "../host-access.ts";
+import { workspaceUrl } from "../workspace-hosts.ts";
+import { draftCustomMetric } from "../ai-drafts.ts";
 import {
   listBrandsTool,
+  listMetricTemplatesTool,
   listDimensionsTool,
   listEffortsTool,
   listEngagementsTool,
@@ -51,7 +61,30 @@ import {
   type ToolOutcome,
 } from "./tools.ts";
 
-export type McpDeps = Pick<QueryApiDeps, "db" | "now" | "report" | "defer">;
+export type McpDeps = Pick<QueryApiDeps, "db" | "now" | "report" | "defer"> & {
+  /** Whether the host made the workspace read only (ADR 0017); default: ask the host's service. */
+  readOnly?: (workspace: { id: string; slug: string }) => Promise<boolean>;
+};
+
+/** Where a person opens a custom metric draft, as an address an MCP client can show. */
+export function draftUrl(
+  slug: string,
+  brandId: string,
+  draftId: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const at = workspaceUrl(slug, `/b/${brandId}/fields?draft=${draftId}#custom-metrics`, env);
+  const base = URL.parse(env.BACKCAST_BASE_URL ?? "");
+  return at.startsWith("/") && base ? new URL(at, base).toString() : at;
+}
+
+/** What a draft tool may do besides read: make drafts, never change anything else. */
+const DRAFTS = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
 
 /** What the dimension descriptions add about lookup tables (ADR 0043): the ids. */
 export const ID_WORDS =
@@ -276,6 +309,78 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
     },
     (input) => run("sync_status", () => syncStatusTool(tools, reader, input)),
   );
+
+  server.registerTool(
+    "list_metric_templates",
+    {
+      title: "List metric templates",
+      description:
+        "The Fields page's metric templates: common formulas (ROAS, MER, cost per order and the like), one variant per source, each with the brand's ad platforms it can add up and whether the brand can use it. A team saves one as its own custom metric.",
+      inputSchema: ListMetricTemplatesInput,
+      outputSchema: ListMetricTemplatesOutput,
+      annotations: READ_ONLY,
+    },
+    (input) => run("list_metric_templates", () => listMetricTemplatesTool(tools, reader, input)),
+  );
+
+  // Only for a key made with Can draft whose maker is still in the workspace (ADR 0037).
+  const draftsFor = key.draftsFor;
+  if (draftsFor) {
+    server.registerTool(
+      "draft_custom_metric",
+      {
+        title: "Draft a custom metric",
+        description:
+          "Drafts a custom metric for the brand, from a template (list_metric_templates) or from its steps, for the person who made this key to open on the Fields page and accept or discard. Nothing is saved until they accept, and the draft is checked as the app's builder checks a save. Every number in its name and summary is flagged for them to check. Give them the url.",
+        inputSchema: DraftCustomMetricInput,
+        outputSchema: DraftCustomMetricOutput,
+        annotations: DRAFTS,
+      },
+      (input) =>
+        run("draft_custom_metric", async () => {
+          const workspace = { id: key.workspaceId, slug: key.workspaceSlug };
+          const locked = deps.readOnly
+            ? await deps.readOnly(workspace)
+            : (await askWorkspaceAccess(workspace)).mode === "read_only";
+          if (locked) {
+            return {
+              ok: false as const,
+              error: {
+                error: {
+                  code: "forbidden" as const,
+                  message: "This workspace is read only, so nothing could accept a draft.",
+                },
+              },
+            };
+          }
+          const outcome = await draftCustomMetric(
+            tools,
+            {
+              workspaceId: key.workspaceId,
+              userId: draftsFor,
+              brandId: key.brandId,
+              // The client's name isn't known: the server is stateless, so a tool call never
+              // carries what the client said when it connected.
+              origin: { source: "mcp", apiKeyId: key.keyId, clientName: null },
+            },
+            input,
+          );
+          return outcome.ok
+            ? {
+                ok: true as const,
+                result: {
+                  ...outcome.result,
+                  url: draftUrl(
+                    key.workspaceSlug,
+                    input.brand_id.toLowerCase(),
+                    outcome.result.draft_id,
+                  ),
+                },
+              }
+            : outcome;
+        }),
+    );
+  }
 
   return server;
 }
