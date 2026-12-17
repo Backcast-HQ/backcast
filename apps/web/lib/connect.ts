@@ -79,6 +79,11 @@ export interface ProviderSetup {
    * set to (HubSpot, ADR 0022). Taken when connecting.
    */
   brandZone?: boolean;
+  /**
+   * The platform reports amounts in whichever currency it's asked for (Criteo): the brand's
+   * reporting currency goes in the connection's config as `currency`. Taken when connecting.
+   */
+  brandCurrency?: boolean;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
   /** Config keys a person sets on the connection afterwards, kept when it's connected again. */
@@ -521,7 +526,11 @@ async function connectOne(
   opts: { typed: boolean; resolved?: boolean },
 ): Promise<{ id: string; name: string }> {
   const { connector } = setup;
-  const config = connector.configSchema.safeParse(setup.configFor(account));
+  const currency = setup.brandCurrency ? await brandReportingCurrency(deps, brandId) : null;
+  const config = connector.configSchema.safeParse({
+    ...setup.configFor(account),
+    ...(currency ? { currency } : {}),
+  });
   if (!config.success) {
     throw new ConnectError(
       opts.typed && setup.typedId
@@ -586,6 +595,12 @@ async function brandReportingZone(deps: ConnectDeps, brandId: string): Promise<s
   const brand = await deps.write((tx) => getBrand(tx, brandId));
   if (!brand) throw new ConnectError("That brand wasn't found.");
   return brand.reportingTimeZone;
+}
+
+async function brandReportingCurrency(deps: ConnectDeps, brandId: string): Promise<string> {
+  const brand = await deps.write((tx) => getBrand(tx, brandId));
+  if (!brand) throw new ConnectError("That brand wasn't found.");
+  return brand.reportingCurrency;
 }
 
 /** Runs `fn` with the saved login's fresh credentials; a refusal marks the login for sign-in. */

@@ -73,7 +73,7 @@ export const FIELD_TEMPLATES: readonly FieldTemplate[] = [
           "reddit-ads",
         ),
       ),
-      rule("Programmatic", platformIs("choozle")),
+      rule("Programmatic", platformIs("choozle", "criteo")),
       rule("Retail media", platformIs("amazon-ads")),
     ],
     fallback: value("Other"),

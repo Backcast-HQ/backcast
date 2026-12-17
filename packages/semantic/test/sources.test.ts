@@ -18,6 +18,7 @@ import {
 const AD = [
   "amazon-ads",
   "choozle",
+  "criteo",
   "google-ads",
   "linkedin-ads",
   "meta-ads",
@@ -93,6 +94,7 @@ describe("sourced metric keys", () => {
             "pinterest-ads",
             "snapchat-ads",
             "reddit-ads",
+            "criteo",
           ].includes(p),
       ),
     );
@@ -106,6 +108,7 @@ describe("sourced metric keys", () => {
             "pinterest-ads",
             "snapchat-ads",
             "reddit-ads",
+            "criteo",
           ].includes(p),
       ),
     );

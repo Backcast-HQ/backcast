@@ -20,6 +20,7 @@
     "@backcast/branding": "workspace:*",
     "@backcast/connector-amazon-ads": "workspace:*",
     "@backcast/connector-choozle": "workspace:*",
+    "@backcast/connector-criteo": "workspace:*",
     "@backcast/connector-csv": "workspace:*",
     "@backcast/connector-ga4": "workspace:*",
     "@backcast/connector-google-ads": "workspace:*",

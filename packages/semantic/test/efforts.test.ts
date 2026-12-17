@@ -11,6 +11,7 @@ describe("effortSources", () => {
     expect(effortSources("spend")).toEqual([
       "amazon-ads",
       "choozle",
+      "criteo",
       "google-ads",
       "linkedin-ads",
       "meta-ads",

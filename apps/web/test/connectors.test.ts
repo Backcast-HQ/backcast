@@ -28,6 +28,7 @@ describe("provider setups", () => {
     expect(ids.sort()).toEqual([
       "amazon-ads",
       "choozle",
+      "criteo",
       "csv",
       "ga4",
       "google-ads",
@@ -93,6 +94,17 @@ describe("provider setups", () => {
     for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
   });
 
+  it("read Criteo in the brand's own zone and currency, with a typed advertiser ID", () => {
+    const setup = providerSetup("criteo");
+    if (!setup) throw new Error("no criteo setup");
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBe(true);
+    const id = typedAccountId(setup, " 12345 ");
+    expect(setup.configFor({ id, name: id, timeZone: null, currency: null })).toEqual({
+      advertiserId: "12345",
+    });
+  });
+
   it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
     const setup = providerSetup("choozle");
     if (!setup) throw new Error("no choozle setup");
@@ -120,6 +132,7 @@ describe("provider setups", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
       "Amazon Ads",
       "Choozle",
+      "Criteo",
       "CSV file",
       "Google Ads",
       "Google Analytics 4",

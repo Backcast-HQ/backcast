@@ -1,0 +1,141 @@
+---
+title: Criteo
+description: Campaign and ad set spend, delivery and sales from Criteo, per day, and how to set up the Criteo app people sign in through.
+---
+
+The Criteo connector reads each advertiser's campaigns and ad sets from Criteo's Marketing
+Solutions API (statistics), per day. It only reads: it never changes a campaign, a budget or an
+ad set.
+
+## What it loads
+
+| Stream                   | What it holds                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's displays (impressions), clicks and spend per day, with its name.                              |
+| `campaign_actions_daily` | Each campaign's sales per day: within 30 days of a click and within 24 hours of a display, each with revenue. |
+| `ad_group_report_daily`  | Each ad set's delivery and spend per day, with its name.                                                      |
+| `ad_group_actions_daily` | Each ad set's sales per day, as the campaign's are counted.                                                   |
+
+- **Sales.** Criteo counts a sale after a click (`SalesPc30d`) and after a display (`SalesPv24h`).
+  Backcast keeps them as two actions, **Sales (post-click, 30 days)** and **Sales (post-view, 24
+  hours)**, each with its revenue, and never adds them together. Post-click sales are classed as
+  purchases. Post-view sales are stored on their own: pick them on the brand's purchase actions if
+  you want them counted too.
+- **Metrics.** Every metric reads Criteo as its own source, never added into another platform's.
+  **Spend**, **Impressions**, **Clicks** and the rates built on them read it, and its post-click
+  sales are **Ad conversions** from Criteo. A team that wants Criteo added to other platforms
+  builds a custom metric on the **Fields** page.
+- **Channel.** The Channel field template counts Criteo as programmatic.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement.
+- **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
+  from the counts, so they stay right over any range.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+- **How often.** Campaign totals and sales about once an hour. Ad sets every 6 hours.
+- **What each read covers.** The last 30 days, so sales Criteo credits to past days land on the
+  right day.
+- **How it reads.** Criteo's statistics report, by day, at most 31 days per request.
+- **Time zone and currency.** Criteo works out days and amounts in whatever zone and currency it's
+  asked for, so each connection reads the brand's reporting time zone and currency, as they are
+  when the advertiser is connected. Criteo converts its amounts into that currency itself.
+- **Rate limits.** When Criteo asks Backcast to slow down, the read waits and retries. If it still
+  doesn't clear, the connection says "The platform didn't answer after several tries." and the
+  next sync tries again.
+
+## Ways to connect
+
+Criteo connects two ways, the recommended one first:
+
+1. **One Criteo app for every brand** (recommended): Add your Criteo Partners Portal app under Integrations once, then sign in as a Criteo user each brand's advertiser has consented for.
+2. **A pasted refresh token**: Paste the app's client ID and secret with a refresh token from a consent to the app.
+
+## Before you start
+
+You need:
+
+- **A Criteo user with access to each brand's advertiser** in Criteo's Commerce Growth.
+- **A Criteo app** from the Criteo Partners Portal, added to the workspace under **Integrations**.
+  One app serves every brand. Making one is self-serve.
+
+## Set up a Criteo app
+
+The Criteo Partners Portal changes from time to time. These steps match it at the time of writing.
+
+1. Sign in to the [Criteo Partners Portal](https://partners.criteo.com/) and open **My apps**.
+   Select **Create a new app** and choose **Marketing Solutions**.
+2. Under **Authorizations**, give the app **Analytics** with read access. Backcast needs nothing
+   else.
+3. Under **OAuth**, add the redirect URI the **Criteo** row on Backcast's Integrations page shows,
+   exactly:
+
+   ```
+   https://<your-host>/api/connect/callback/criteo
+   ```
+
+4. Copy the app's **Client ID**, and generate and copy its **Client secret**. Criteo shows the
+   secret once.
+
+Signing in sends the person to Criteo's consent page, where they choose the advertisers the app may
+read.
+
+## Add the app in Backcast
+
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
+2. Open the **Criteo** row and select **Add a Criteo app**.
+3. **Name**: something your team will recognize.
+4. **Client ID** and **Client secret**: from the app in the Criteo Partners Portal.
+5. Select **Add Criteo app**.
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand versus one for all.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Criteo**.
+2. Choose one way in:
+   - **Use a saved login**: a Criteo login the workspace already has.
+   - **Sign in with Criteo**: pick the **App** if there's more than one, and consent for the
+     brand's advertiser.
+   - Or paste credentials into the form's fields: the app's **Client ID** and **Client secret**,
+     and a **Refresh token** from a consent to the app. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every advertiser the consent covers. Tick the brand's and
+   select **Connect** with the count of what you ticked. An advertiser that isn't listed can be
+   typed with **Type an account ID instead**: its numeric ID.
+
+Each advertiser becomes its own connection, and its first sync starts within a few minutes.
+
+To connect several brands' advertisers with one sign-in, open the **Criteo** row on
+**Integrations**, select **Add a Criteo login** and sign in, then choose the brand for each
+advertiser the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Criteo                                                         | What to do                                                                  |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| **Needs a login**                                              | The refresh token ran out after 6 months, or the person left or changed role. | Sign in with Criteo again.                                                  |
+| **Failing**, "The login no longer has access to this account." | The consent no longer covers the advertiser.                                  | Sign in again and consent for it, or connect through another login.         |
+| "The platform didn't answer after several tries."              | Criteo's rate limit or an outage didn't clear.                                | Nothing: Backcast retries, waiting longer each time.                        |
+| The login lists no advertisers                                 | The person didn't consent for any advertiser.                                 | Sign in again and pick the brand's advertiser on Criteo's consent page.     |
+| Sign-in fails                                                  | The app's redirect URI doesn't match Backcast's.                              | Copy the redirect URI from the **Criteo** row again and save it on the app. |
+
+## Limits
+
+- An access token lasts 15 minutes. Backcast renews it with the refresh token as it syncs.
+- A refresh token lasts 6 months. After that, sign in with Criteo again.
+- One request spans at most 31 days; the connector splits longer windows.
+- Changing the brand's reporting time zone or currency later doesn't change a Criteo connection's.
+  Connect the advertiser again to read in the new ones.
+- Ads below the ad set aren't read yet.
+- The connector was built from Criteo's documented requests, not a live account, and the shape of
+  its JSON answer is assumed. Tell us on [GitHub](https://github.com/Backcast-HQ/backcast/issues)
+  if a number looks wrong.
+
+## Privacy
+
+Backcast stores, per campaign and ad set and day, their IDs and names, and their counts, spend and
+sales. It reads no audiences, products, creative or shopper data. The app's secret, the access
+token and the refresh token are stored encrypted with the workspace's key and only ever sent to
+Criteo.

@@ -1,0 +1,5705 @@
+[
+  {
+    "method": "GET",
+    "url": "https://api.criteo.com/2026-07/advertisers/me",
+    "body": {
+      "data": [
+        {
+          "id": "100001",
+          "type": "Advertiser",
+          "attributes": {
+            "advertiserName": "Demo Advertiser"
+          }
+        },
+        {
+          "id": "100002",
+          "type": "Advertiser",
+          "attributes": {
+            "advertiserName": "Demo Advertiser 2"
+          }
+        }
+      ],
+      "warnings": [],
+      "errors": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-08",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-08",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-09",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-10",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-11",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-11",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-12",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-13",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-14",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-14",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-15",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-16",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-17",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-17",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-18",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-19",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-20",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-20",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-21",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-22",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-23",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-23",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-24",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-25",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-26",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-26",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-27",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-28",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-29",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-29",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-30",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-01",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-02",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-02",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-03",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-04",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-05",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-05",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-06",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-07",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-10-09",
+      "endDate": "2026-11-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-20",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-20",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-21",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-22",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-23",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-23",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-24",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-25",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-26",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-26",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-27",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-28",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-29",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-29",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-30",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-31",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-01",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-01",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-02",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-03",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-04",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-04",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-05",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-06",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-07",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-07",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-09-09",
+      "endDate": "2026-10-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-08-10",
+      "endDate": "2026-09-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-08",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-08",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-09",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-10",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-11",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-11",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-12",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-13",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-14",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-14",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-15",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-16",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-17",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-17",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-18",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-19",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-20",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-20",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-21",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-22",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-23",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-23",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-24",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-25",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-26",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-26",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-27",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-28",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-29",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-29",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-30",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-01",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-02",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-02",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-03",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-04",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-05",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-05",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-06",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-07",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-10-09",
+      "endDate": "2026-11-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-20",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-20",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-21",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-22",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-23",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-23",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-24",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-25",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-26",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-26",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-27",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-28",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-29",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-29",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-30",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-31",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-01",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-01",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-02",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-03",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-04",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-04",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-05",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-06",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-07",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-07",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-09-09",
+      "endDate": "2026-10-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-08-10",
+      "endDate": "2026-09-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-08",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-08",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-09",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-10",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-11",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-11",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-12",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-13",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-14",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-14",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-15",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-16",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-17",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-17",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-18",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-19",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-20",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-20",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-21",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-22",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-23",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-23",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-24",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-25",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-26",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-26",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-27",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-28",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-29",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-29",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-30",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-01",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-02",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-02",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-03",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-04",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-05",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-05",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-06",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-07",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-10-09",
+      "endDate": "2026-11-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-20",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-20",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-21",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-22",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-23",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-23",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-24",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-25",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-26",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-26",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-27",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-28",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-29",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-29",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-30",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-31",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-01",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-01",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-02",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1685",
+          "Clicks": "15",
+          "AdvertiserCost": "17.85"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-03",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1959",
+          "Clicks": "17",
+          "AdvertiserCost": "19.59"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-04",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-04",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1411",
+          "Clicks": "13",
+          "AdvertiserCost": "15.11"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2096",
+          "Clicks": "18",
+          "AdvertiserCost": "20.96"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-05",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "2370",
+          "Clicks": "20",
+          "AdvertiserCost": "22.70"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "1548",
+          "Clicks": "14",
+          "AdvertiserCost": "16.48"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-06",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "1274",
+          "Clicks": "12",
+          "AdvertiserCost": "14.74"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "Displays": "1822",
+          "Clicks": "16",
+          "AdvertiserCost": "18.22"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "Displays": "2507",
+          "Clicks": "21",
+          "AdvertiserCost": "23.07"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-07",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "Displays": "2233",
+          "Clicks": "19",
+          "AdvertiserCost": "21.33"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-07",
+          "AdsetId": "300004",
+          "Adset": "",
+          "Displays": "1137",
+          "Clicks": "11",
+          "AdvertiserCost": "13.37"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-09-09",
+      "endDate": "2026-10-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-08-10",
+      "endDate": "2026-09-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["Displays", "Clicks", "AdvertiserCost"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-08",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-08",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-08",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-09",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-09",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-10",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-10",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-11",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-11",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-11",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-12",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-12",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-13",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-13",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-14",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-14",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-14",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-15",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-15",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-16",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-16",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-17",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-17",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-17",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-18",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-18",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-19",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-19",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-20",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-20",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-20",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-21",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-21",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-22",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-22",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-23",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-23",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-23",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-24",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-24",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-25",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-25",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-26",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-26",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-26",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-27",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-27",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-28",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-28",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-29",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-29",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-29",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-30",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-30",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-01",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-01",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-02",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-02",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-02",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-03",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-03",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-04",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-04",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-05",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-05",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-12-05",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-06",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-06",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-12-07",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-12-07",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-10-09",
+      "endDate": "2026-11-07",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": [
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-20",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-20",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-20",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-21",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-21",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-22",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-22",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-23",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-23",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-23",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-24",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-24",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-25",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-25",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-26",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-26",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-26",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-27",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-27",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-28",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-28",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-29",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-29",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-10-29",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-30",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-30",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-10-31",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-10-31",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-01",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-01",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-01",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-02",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-02",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-03",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-03",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-04",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-04",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-04",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-05",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-05",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-06",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "0",
+          "RevenueGeneratedPc30d": "0",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-06",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "AdsetId": "300001",
+          "Adset": "Demo Ad Set 1",
+          "SalesPc30d": "2",
+          "RevenueGeneratedPc30d": "126.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200001",
+          "Campaign": "Demo Retargeting",
+          "Day": "2026-11-07",
+          "AdsetId": "300002",
+          "Adset": "Demo Ad Set 2",
+          "SalesPc30d": "3",
+          "RevenueGeneratedPc30d": "189.99",
+          "SalesPv24h": "2",
+          "RevenueGeneratedPv24h": "82.5"
+        },
+        {
+          "CampaignId": "200002",
+          "Campaign": "Demo Prospecting",
+          "Day": "2026-11-07",
+          "AdsetId": "300003",
+          "Adset": "Demo Ad Set 3",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "0",
+          "RevenueGeneratedPv24h": "0"
+        },
+        {
+          "CampaignId": "200003",
+          "Campaign": "",
+          "Day": "2026-11-07",
+          "AdsetId": "300004",
+          "Adset": "",
+          "SalesPc30d": "1",
+          "RevenueGeneratedPc30d": "63.99",
+          "SalesPv24h": "1",
+          "RevenueGeneratedPv24h": "41.5"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-09-09",
+      "endDate": "2026-10-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/statistics/report",
+    "request": {
+      "advertiserIds": "100001",
+      "startDate": "2026-08-10",
+      "endDate": "2026-09-08",
+      "format": "json",
+      "dimensions": ["CampaignId", "Campaign", "AdsetId", "Adset", "Day"],
+      "metrics": ["SalesPc30d", "RevenueGeneratedPc30d", "SalesPv24h", "RevenueGeneratedPv24h"],
+      "currency": "USD",
+      "timezone": "America/Denver"
+    },
+    "body": {
+      "Rows": []
+    }
+  }
+]

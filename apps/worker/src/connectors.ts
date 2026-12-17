@@ -2,6 +2,7 @@
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
+import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
@@ -45,6 +46,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(snapchatAds),
     register(redditAds),
     register(choozle),
+    register(criteo),
     register(ga4),
     register(gsc),
     register(hubspot),

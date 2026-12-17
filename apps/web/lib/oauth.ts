@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -13,6 +13,10 @@ import {
   SCOPES as AMAZON_SCOPES,
   type Region as AmazonRegion,
 } from "@backcast/connector-amazon-ads";
+import {
+  AUTHORIZE_URL as CRITEO_AUTHORIZE_URL,
+  TOKEN_URL as CRITEO_TOKEN_URL,
+} from "@backcast/connector-criteo";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import {
   AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
@@ -49,6 +53,7 @@ export type OAuthFamily =
   | "snapchat"
   | "reddit"
   | "amazon"
+  | "criteo"
   | "klaviyo"
   | "microsoft";
 
@@ -130,6 +135,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     fullAccessReason:
       "Amazon Ads has no read-only permission, so it asks for access to manage campaigns but never changes anything.",
   },
+  // Criteo sets an app's scopes on the app itself (Analytics, read); its consent takes none.
+  criteo: { family: "criteo", scopes: [] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -388,6 +395,11 @@ export function authorizeUrl(
       response_type: "code",
       scope: app.scopes.join(" "),
     }).toString();
+    return url;
+  }
+  if (app.family === "criteo") {
+    const url = new URL(CRITEO_AUTHORIZE_URL);
+    url.search = new URLSearchParams({ ...params, response_type: "code" }).toString();
     return url;
   }
   if (app.family === "reddit") {
@@ -685,8 +697,8 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat and
- * Reddit: the same. Amazon: the same, with the region it was granted in, whose token host refreshes it.
+ * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat,
+ * Reddit and Criteo: the same. Amazon: the same, with the region it was granted in, whose token host refreshes it.
  * Microsoft:
  * a refresh token, with the app's ID, secret and developer token, which the save trades for an
  * access token as LinkedIn's is.
@@ -811,7 +823,7 @@ export async function exchangeCode(
       expiresAt: null,
     };
   }
-  if (app.family === "snapchat") {
+  if (app.family === "snapchat" || app.family === "criteo") {
     const body = z
       .object({
         access_token: z.string().min(1),
@@ -819,14 +831,18 @@ export async function exchangeCode(
         expires_in: z.number().positive(),
       })
       .safeParse(
-        await postForm(http, SNAPCHAT_TOKEN_URL, {
+        await postForm(http, app.family === "criteo" ? CRITEO_TOKEN_URL : SNAPCHAT_TOKEN_URL, {
           ...app_,
           code,
           redirect_uri: redirectUri,
           grant_type: "authorization_code",
         }),
       );
-    if (!body.success) throw new TokenExchangeError("Snapchat sent no refresh token");
+    if (!body.success) {
+      throw new TokenExchangeError(
+        `${app.family === "criteo" ? "Criteo" : "Snapchat"} sent no refresh token`,
+      );
+    }
     return {
       credentials: {
         clientId: app.clientId,

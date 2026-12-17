@@ -18,6 +18,7 @@ describe("Integrations rows", () => {
       "Amazon",
       "Attentive",
       "Choozle",
+      "Criteo",
       "CSV file",
       "Google",
       "HubSpot",

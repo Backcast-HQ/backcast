@@ -884,3 +884,12 @@ fields and calculated blends, all built while the flag was still there), settled
     view-through counts, as its Ads Manager shows it, with the one value Reddit gives for both. It
     reads no video, lead or link-click column, so no such binding lists it. The Channel field
     template counts it as paid social.
+75. **Criteo is a source** (#346). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group re-cut (facts and actions; Criteo's ad sets are its ad groups),
+    its post-click purchases in `ad_conversions` and `ad_conversion_value` (`SELF_CREDITED`), and
+    `CONVERSION_PROVIDERS` and `PURCHASE_ACTION_PROVIDERS`. Criteo separates sales after a click
+    (`SalesPc30d`) from sales after a display (`SalesPv24h`), so they land as two actions, never
+    added together: only post-click is classed PURCHASE, and a brand that wants post-view counted
+    picks it as a purchase action. Criteo isn't in `DISJOINT_ACTIONS`, so the two aren't summed as
+    if they couldn't overlap. It reads no video, lead or link-click column, so no such binding lists
+    it. The Channel field template counts it as programmatic.
