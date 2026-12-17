@@ -12,6 +12,7 @@ import { failureMessage, loginDiscovery } from "../../../../../../../../lib/conn
 import { connectDeps, logFailure } from "../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
+import { revokeAccess } from "../../../../../../../../lib/revoke-access.ts";
 import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
 import { canSignIn, signInChoices } from "../../../../../../../../lib/sign-in-apps.ts";
 import { brandChoices, connectedIn } from "../../../../../../../../lib/login-mapping.ts";
@@ -141,6 +142,7 @@ export default async function LoginPage({
           loginId={login.id}
           label={login.label}
           platform={setup.name}
+          revoke={revokeAccess(login.provider)}
           leftWithout={connections
             .filter((c) => c.servedByLogin && c.logins === 1)
             .map((c) => `${c.name} for ${c.brandName}`)}

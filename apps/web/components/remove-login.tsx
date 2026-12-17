@@ -10,19 +10,23 @@ import {
 /**
  * Removes a workspace login after a second, explicit click, saying first which connections it would
  * leave with no login (ADR 0010, "Removing a login"). Those stay, with their history, and pause
- * until another login is linked. Nothing is revoked at the platform, and the words say so.
+ * until another login is linked. Nothing is revoked at the platform, and the words say so, linking
+ * the platform's own page for removing app access where it has one.
  */
 export function RemoveLogin({
   slug,
   loginId,
   label,
   platform,
+  revoke,
   leftWithout,
 }: {
   slug: string;
   loginId: string;
   label: string;
   platform: string;
+  /** The platform's own page for removing app access (`revokeAccess`), or null where it has none. */
+  revoke: { href: string; page: string } | null;
   /** The connections it's the only login of, each "<account> for <brand>". */
   leftWithout: readonly string[];
 }) {
@@ -46,7 +50,25 @@ export function RemoveLogin({
           <p>
             This deletes the login&apos;s saved credentials from Backcast, for every brand. It
             doesn&apos;t revoke its access at {platform}: do that there if it&apos;s no longer
-            needed.
+            needed
+            {revoke ? (
+              <>
+                , in{" "}
+                <a
+                  href={revoke.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-action underline underline-offset-2"
+                >
+                  {revoke.page}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+                . Removing access there can end more than this login, such as every product signed
+                in with it.
+              </>
+            ) : (
+              "."
+            )}
           </p>
           {leftWithout.length === 0 ? (
             <p>Every connection it serves has another login, so none of them stops.</p>

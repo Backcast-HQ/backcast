@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 import {
   DEMO_BRAND_ID,
+  DEMO_WORKSPACE_ID,
   deleteGoogleGrant,
   deleteIntegrationsChoozle,
   googleGrantFixture,
+  inDemo,
   integrationsChoozleFixture,
   makeDemoAdmin,
 } from "./fixtures.ts";
@@ -210,6 +212,43 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     ).toHaveCount(1);
   });
 }
+
+test("removing a Google login links Google's own page for removing app access", async ({
+  page,
+}, info) => {
+  // A login that needs signing in again, so its page lists no accounts: only its removal matters.
+  const id =
+    info.project.name === "phone"
+      ? "5d2e8f41-0b7a-4c39-9e16-7a3c2b1d0f01"
+      : "5d2e8f41-0b7a-4c39-9e16-7a3c2b1d0f02";
+  const label = `E2E revoke ${info.project.name}`;
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into logins (workspace_id, id, provider, label, identity_key, status)
+       values ($1, $2, 'google-ads', $3, $4, 'reauth_required')
+       on conflict (id) do nothing`,
+      [DEMO_WORKSPACE_ID, id, label, `e2e-revoke-${info.project.name}`],
+    );
+  });
+  try {
+    await page.goto(`${APPS_PAGE}/logins/${id}`);
+    await page.getByText("Remove login…").click();
+    const link = page.getByRole("link", {
+      name: "Third-party apps & services in your Google Account (opens in a new tab)",
+    });
+    await expect(link).toHaveAttribute("href", "https://myaccount.google.com/connections");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expectAccessible(page);
+    await screenshot(page, info, "integrations-remove-login-revoke", { fullPage: false });
+  } finally {
+    await inDemo(async (c) => {
+      await c.query("delete from logins where workspace_id = $1 and id = $2", [
+        DEMO_WORKSPACE_ID,
+        id,
+      ]);
+    });
+  }
+});
 
 test("a wrong key says what to check on Integrations, and never echoes it", async ({
   page,
