@@ -50,6 +50,7 @@ const PROVIDERS: Record<string, string> = {
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",
+  hubspot: "HubSpot",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",

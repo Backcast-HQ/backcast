@@ -672,12 +672,12 @@ describe.runIf(adminUrl)("syncConnection", () => {
       const outcome = await sync(ids.shopify);
       expect(outcome.streams[0]).toMatchObject({
         status: "ok",
-        liveIds: { held: expect.stringContaining("listed no ids") },
+        liveIds: { held: expect.stringContaining("found no records on the platform") },
       });
       expect(Number(await whOrders())).toBeGreaterThan(0);
       const [state] = await stateOf(ids.shopify);
       expect(state).toMatchObject({ status: "ok", lastError: null });
-      expect(state?.liveIdsHeld).toContain("listed no ids");
+      expect(state?.liveIdsHeld).toContain("found no records on the platform");
       expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
     });
 

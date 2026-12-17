@@ -121,15 +121,24 @@ describe("checkLiveIds", () => {
   it("holds an empty listing, one that deletes everything, or one sharply smaller", () => {
     expect(checkLiveIds({ held: 5, missing: 5, listed: 0 })).toMatchObject({
       safe: false,
-      reason: expect.stringMatching(/listed no ids but 5 are held/),
+      reason:
+        "The weekly check found no records on the platform, though Backcast holds 5, so nothing was removed.",
     });
     expect(checkLiveIds({ held: 3, missing: 3, listed: 7 })).toMatchObject({
       safe: false,
-      reason: expect.stringMatching(/delete all 3/),
+      reason:
+        "The weekly check found none of the 3 records Backcast holds still on the platform, so nothing was removed.",
     });
     expect(checkLiveIds({ held: 1000, missing: 101, listed: 899 })).toMatchObject({
       safe: false,
-      reason: expect.stringMatching(/101 of 1000 .*10\.1%.*10% limit/),
+      reason:
+        "The weekly check found 101 of 1,000 records no longer on the platform (10.1%), over the 10% limit, so nothing was removed.",
+    });
+    expect(checkLiveIds({ held: 120, missing: 24, listed: 96 })).toMatchObject({
+      reason: expect.stringContaining("24 of 120 records no longer on the platform (20%)"),
+    });
+    expect(checkLiveIds({ held: 1, missing: 1, listed: 4 })).toMatchObject({
+      reason: expect.stringContaining("the one record Backcast holds"),
     });
     expect(checkLiveIds({ held: 50, missing: 11, listed: 39 })).toMatchObject({ safe: false });
   });

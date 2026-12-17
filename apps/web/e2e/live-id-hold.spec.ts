@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   clearWaitingSyncs,
   LIVE_ID_FIXTURES,
-  LIVE_ID_REASON,
   makeDemoAdmin,
   removeLiveIdFixture,
   resetLiveIdFixture,
@@ -19,7 +18,7 @@ const heldRow = (page: Page) =>
   page
     .getByRole("table", { name: "Connections" })
     .locator("tbody > tr")
-    .filter({ has: page.getByRole("rowheader", { name: new RegExp(fixture().name) }) });
+    .filter({ has: page.getByRole("rowheader", { name: `${fixture().name} HubSpot` }) });
 
 test.beforeAll(async ({ request }) => {
   await makeDemoAdmin(request);
@@ -39,10 +38,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(HEALTH);
     const row = heldRow(page);
     await expect(row).toContainText(
-      `The weekly check of deals was held: ${LIVE_ID_REASON}. Nothing was removed.`,
+      "The weekly check of deals found 24 of 120 deals no longer on HubSpot (20%), over the 10% limit, so nothing was removed. Accept these deletions if that's right.",
     );
     await row.scrollIntoViewIfNeeded();
     await expectAccessible(page);
+    // From the top, so a phone's sticky header isn't drawn over the row in the full-page shot.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await screenshot(page, info, `health-live-id-hold-${theme}`);
   });
 }

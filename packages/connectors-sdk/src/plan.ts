@@ -164,11 +164,14 @@ export const LIVE_IDS_ALWAYS_ALLOWED = 10;
 
 export type LiveIdsDecision = { safe: true } | { safe: false; reason: string };
 
+const count = (n: number) => n.toLocaleString("en-US");
+
 /**
  * Whether a live-id pass may delete the groups missing from its listing (ADR 0041). Held when the
  * listing is empty and groups are held, when it would delete every group held, or when it would
  * delete more than `LIVE_IDS_ALWAYS_ALLOWED` groups and more than `LIVE_IDS_MAX_DELETE_RATIO` of
- * those held.
+ * those held. A hold's reason is a plain sentence for the person who accepts it, in "records" and
+ * "the platform", which the app names for the stream and its connector.
  */
 export function checkLiveIds(opts: {
   held: number;
@@ -178,15 +181,26 @@ export function checkLiveIds(opts: {
   const { held, missing, listed } = opts;
   if (held === 0 || missing === 0) return { safe: true };
   if (listed === 0) {
-    return { safe: false, reason: `the platform listed no ids but ${held} are held` };
-  }
-  if (missing >= held) {
-    return { safe: false, reason: `the pass would delete all ${held} groups held` };
-  }
-  if (missing > LIVE_IDS_ALWAYS_ALLOWED && missing / held > LIVE_IDS_MAX_DELETE_RATIO) {
     return {
       safe: false,
-      reason: `the platform no longer lists ${missing} of ${held} groups held (${((missing / held) * 100).toFixed(1)}%), over the ${(LIVE_IDS_MAX_DELETE_RATIO * 100).toFixed(0)}% limit`,
+      reason: `The weekly check found no records on the platform, though Backcast holds ${count(held)}, so nothing was removed.`,
+    };
+  }
+  if (missing >= held) {
+    return {
+      safe: false,
+      reason:
+        held === 1
+          ? "The weekly check found the one record Backcast holds no longer on the platform, so nothing was removed."
+          : `The weekly check found none of the ${count(held)} records Backcast holds still on the platform, so nothing was removed.`,
+    };
+  }
+  if (missing > LIVE_IDS_ALWAYS_ALLOWED && missing / held > LIVE_IDS_MAX_DELETE_RATIO) {
+    const share = Number(((missing / held) * 100).toFixed(1));
+    const limit = Number((LIVE_IDS_MAX_DELETE_RATIO * 100).toFixed(1));
+    return {
+      safe: false,
+      reason: `The weekly check found ${count(missing)} of ${count(held)} records no longer on the platform (${share}%), over the ${limit}% limit, so nothing was removed.`,
     };
   }
   return { safe: true };

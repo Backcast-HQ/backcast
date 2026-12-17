@@ -306,6 +306,7 @@ function HealthRow({
                 listingId={h.listingId}
                 name={c.name}
                 stream={h.stream}
+                platform={providerName(c.provider)}
                 reason={h.reason}
                 released={h.releasedAt !== null}
                 stale={h.stale}

@@ -875,8 +875,9 @@ export const LIVE_ID_FIXTURES = {
   },
 } as const;
 
+/** What `checkLiveIds` says when 24 of 120 deals are gone. */
 export const LIVE_ID_REASON =
-  "the platform no longer lists 24 of 120 groups held (20.0%), over the 10% limit";
+  "The weekly check found 24 of 120 records no longer on the platform (20%), over the 10% limit, so nothing was removed.";
 
 /** Adds one project's held check, or puts it back unreleased. Safe to run again. */
 export async function resetLiveIdFixture(project: "phone" | "desktop"): Promise<void> {

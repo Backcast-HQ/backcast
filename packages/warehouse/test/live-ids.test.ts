@@ -190,7 +190,7 @@ describe.runIf(adminUrl)("live-id passes", () => {
     const d = dest(A);
     const empty = await d.beginLiveIds(connA, "deals");
     expect(await d.reconcileLiveIds(empty)).toMatchObject({
-      held: expect.stringContaining("listed no ids"),
+      held: expect.stringContaining("found no records on the platform"),
       listed: 0,
       heldGroups: 20,
       missing: 20,
