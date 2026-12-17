@@ -449,7 +449,13 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     // What this run lands, so the same windows and groups are mapped into wh after.
     const windows: DateWindow[] = [];
     const groups: string[] = [];
-    const raw = rawDestination({ db, workspaceId, runId, streams: connector.streams });
+    const raw = rawDestination({
+      db,
+      workspaceId,
+      runId,
+      streams: connector.streams,
+      provider: connection.provider,
+    });
     const destination: Destination = {
       countRows: (...args) => raw.countRows(...args),
       replaceWindow: async (id, name, window, rows) => {
@@ -460,6 +466,11 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         await raw.replaceGroups(id, name, column, replaced, rows);
         groups.push(...replaced);
       },
+      // A live-id pass deletes from raw and wh together, so it adds nothing for wh to load.
+      beginLiveIds: (...args) => raw.beginLiveIds(...args),
+      stageLiveIds: (...args) => raw.stageLiveIds(...args),
+      reconcileLiveIds: (...args) => raw.reconcileLiveIds(...args),
+      abandonLiveIds: (...args) => raw.abandonLiveIds(...args),
     };
     // One day for every read of this stream, and for what the reads make complete.
     const today = dayIn(now(), zoneOf(stream));
