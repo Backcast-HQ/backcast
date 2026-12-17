@@ -1,5 +1,25 @@
 # @backcast/warehouse
 
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/db@0.17.0
+  - @backcast/connectors-sdk@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes

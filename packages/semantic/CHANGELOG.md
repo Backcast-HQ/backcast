@@ -1,5 +1,51 @@
 # @backcast/semantic
 
+## 0.17.0
+
+### Minor Changes
+
+- a498410: Blends become custom metrics (ADR 0045). Migration 0093 copies each blend into a custom metric of the same key and name, across its sources (`metric.<key>`): a sum adds its parts, a ratio divides its sums times its multiplier, a calculated blend keeps its steps. Saved reports, report versions and templates, targets and custom metrics that read `blend.<key>` are rewritten to `metric.<key>`, and the blend tables go. The Blends section of the Fields page, the blend mark, a blend's parts under its number and beside it in CSV files, `blend.` keys, `meta.blends`, the rows' `parts`, MCP's `blends` and a target's `blend`, and the assistant's "blend not named" check are gone. A target on efforts across platforms still shows each platform's part, with no blend mark. Removed exports: the blend schemas of `@backcast/core` (`Blend`, `BlendDefinition`, `isBlendKey`, `QueryBlend`, `ToolBlend` and the rest), the blend helpers of `@backcast/db`, and `checkBlend`, `checkBlendDefinition` and `queryBlendedMetrics` of `@backcast/semantic`.
+
+  Upgrade: blends are custom metrics now, asked for as `metric.<key>` instead of `blend.<key>`. Saved reports, targets and templates are rewritten for you; change saved API calls, MCP prompts and dashboards outside Backcast that ask for `blend.` keys or read `meta.blends` or `parts`. A blend's change log becomes one entry, as it stands. Back up before you upgrade: the down migration brings the blend tables back empty.
+
+- b2947a5: A custom metric may read any sources your team picks (ADR 0045). The builder saves a custom metric whatever it reads: one of one source is still asked for as `metric.<key>@<source>`, and one of several as `metric.<key>`, with no source. There's no "it will be a blend" notice or **Save blend** button any more. In the query API, `meta.metrics` gives each custom metric's `source` (null across sources) and `sources`, every source it reads; one that adds more than one ad platform's own conversions carries `attribution_overlap`. Targets can be set on one. The demo's **Paid cost per order** is now a custom metric.
+- 062ffc5: Metric templates on the Fields page. **Templates**, beside **New metric**, lists common metrics (ROAS, MER, CAC, CPA, CPC, CPM, CTR, cost per lead and total ad spend; AOV, new customer revenue share, returning customer rate, revenue per session and conversion rate; Klaviyo's revenue per recipient, click rate and placed order rate), one variant per source and named by it, such as **ROAS (Shopify sales)** and **ROAS (GA4 sales)**. Pick one, tick the ad platforms it adds up, and save it as your own custom metric, stored as its formula and yours to rename, edit or archive. Backcast never adds or suggests one on its own; one whose sources the brand lacks says what to connect.
+- 31cad81: Lookups, custom metrics and the fields a team picks from its sources are always on: `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` are gone, with `lookupTablesEnabled`, `customMetricsEnabled` and `sourceFieldsEnabled` in `@backcast/core` (ADR 0043, 0044). An install that set one to `off` now shows, answers and syncs what it had turned off; what was saved while it was off is kept and comes back as it was.
+
+  Upgrade: the switches no longer exist. Self-hosters: remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` from your environment if you set them; they're ignored, and nothing turns these features off.
+
+- f5aee50: No move to sources and no blend offers (ADR 0045). Backcast no longer rewrites saved reports, templates, Dashboards and targets to sources (neither as the web app starts nor when a report is opened, restored or made from a template), and offers no ready-made blends: none at brand setup, on the Overview, on the Fields page or in place of a total. Migration 0092 drops the offers and the record of brands moved. A module that still names a metric without its source says "Pick a metric", naming it. A target's change log and Backcast's own history entries stay. Removed: `offerReadyMadeBlends`, `BLEND_TEMPLATES` and the other ready-made blend exports of `@backcast/semantic`, the offer helpers of `@backcast/db`, `pointTargetsAt` and `linkProviders` of `@backcast/goals`, and `migrateDefinition` and the rest of `@backcast/reporting`'s migrate module.
+
+  Upgrade: nothing moves saved reports, targets or templates to sources any more. A module or target still on a metric without its source (`spend`) shows "Pick a metric" or isn't measured (`source_required`) until someone picks the metric on its source, or a custom metric your team builds over several sources. Open blend offers are dropped.
+
+- bcae581: The query API's answer gains `meta.picked_dimensions` (ADR 0044): each picked dimension a query used, in `group_by`, `filter` or through a field, lookup or custom metric's filter, on each connection that read it, with the platform's id and label, the other dimensions its pick lands it with, its status, cadence and since when the platform dropped it. Additive: `meta.picked_fields` still lists picked metrics only.
+- 6955e12: Metrics by source for everyone (ADR 0042, step 9). Backcast never adds two sources together on its own: every metric reads one source, named in its key (`spend@meta-ads`, `revenue@shopify`), and the only numbers across sources are custom metrics your team builds or picks from a template on the Fields page (ADR 0045). `BACKCAST_SOURCED_METRICS` is gone.
+
+  **For API key holders:** `/v1` isn't published yet (releases are 0.x), so this changes without a new version. A query with a metric key that names no source, such as `spend`, is now refused: `400 source_required`, with `sources` listing the keys the brand has for each one, such as `{ "spend": ["spend@google-ads", "spend@meta-ads"] }`. Ask for each metric on its source, or for a custom metric (`metric.<key>`). `revenue_scope` is ignored for this release and then removed: the source says whose revenue it is. MCP's `query_metrics` refuses the same way, and `list_metrics` without a `brand_id` says every key needs a source and a brand.
+
+  Targets on efforts keep their bare keys, which mean the efforts' own campaigns across their platforms; they're never refused.
+
+  Upgrade: bare metric keys are refused. Self-hosters: remove `BACKCAST_SOURCED_METRICS` from your environment (it's ignored). Saved reports and targets on a metric without its source show "Pick a metric" or aren't measured (`source_required`) until someone picks the metric on its source or a custom metric. API and MCP users: every key in `POST /v1/query` and `query_metrics` must name its source (`spend@meta-ads`) or be a custom metric (`metric.<key>`); a bare key is a `400` with the code `source_required` and, in `sources`, the keys to ask for instead. Call `list_metrics` with a `brand_id` for each brand's keys. Saved calls, scripts and dashboards outside Backcast that send bare keys must be changed before you upgrade.
+
+### Patch Changes
+
+- 2b91c4f: A picked metric (ADR 0044) grouped by a dimension now answers no value, not 0, for a group or day with none of its rows: a table of a custom event's value by form showed "(not set)" as $0.00. Standard metrics keep their rule that a day the source reported is 0 where a group has none of its rows.
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/db@0.17.0
+  - @backcast/warehouse@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes

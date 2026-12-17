@@ -1,5 +1,52 @@
 # @backcast/worker
 
+## 0.17.0
+
+### Minor Changes
+
+- 31cad81: Lookups, custom metrics and the fields a team picks from its sources are always on: `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` are gone, with `lookupTablesEnabled`, `customMetricsEnabled` and `sourceFieldsEnabled` in `@backcast/core` (ADR 0043, 0044). An install that set one to `off` now shows, answers and syncs what it had turned off; what was saved while it was off is kept and comes back as it was.
+
+  Upgrade: the switches no longer exist. Self-hosters: remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` from your environment if you set them; they're ignored, and nothing turns these features off.
+
+- a4eaa1d: Every source's own fields are on by default (ADR 0044, Stack A): the Fields page's From your sources, picked GA4 and Google Ads fields in reports, targets, the API and MCP, and their sync.
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/db@0.17.0
+  - @backcast/goals@0.17.0
+  - @backcast/demo@0.17.0
+  - @backcast/warehouse@0.17.0
+  - @backcast/plugin-api@0.17.0
+  - @backcast/connector-ga4@0.17.0
+  - @backcast/connector-gsc@0.17.0
+  - @backcast/connector-hubspot@0.17.0
+  - @backcast/connector-klaviyo@0.17.0
+  - @backcast/connector-merchant-center@0.17.0
+  - @backcast/connector-youtube@0.17.0
+  - @backcast/plugins@0.17.0
+  - @backcast/connectors-sdk@0.17.0
+  - @backcast/connector-choozle@0.17.0
+  - @backcast/connector-csv@0.17.0
+  - @backcast/connector-google-ads@0.17.0
+  - @backcast/connector-linkedin-ads@0.17.0
+  - @backcast/connector-meta-ads@0.17.0
+  - @backcast/connector-sheets@0.17.0
+  - @backcast/connector-shopify@0.17.0
+  - @backcast/connector-tiktok-ads@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes
