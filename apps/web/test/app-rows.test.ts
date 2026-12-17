@@ -48,6 +48,14 @@ describe("Integrations rows", () => {
     expect(hubspot?.connectors.map((c) => c.provider)).toEqual(["hubspot"]);
   });
 
+  it("show a row's one connector's logo, or the app kind's tile when it covers several", () => {
+    const tile = (id: string) => appsRows().find((r) => r.id === id)?.tile;
+    expect(tile("meta")).toBe("meta-ads");
+    expect(tile("shopify")).toBe("shopify");
+    expect(tile("hubspot")).toBe("hubspot");
+    expect(tile("google")).toBe("google");
+  });
+
   it("say how many apps a platform has, or that it needs none", () => {
     const row = (id: string) => {
       const found = appsRows().find((r) => r.id === id);

@@ -25,7 +25,15 @@ test("an admin opens the platform list from the Connections page", async ({ page
   ]) {
     await expect(platforms.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
-  await platforms.getByRole("link", { name: /^Klaviyo/ }).click();
+  // Each platform with a Simple Icons mark shows it; Klaviyo has none and keeps its initials. The
+  // logo is decorative, so the link's name is the platform's alone.
+  for (const id of ["shopify", "google-ads", "meta-ads", "ga4", "gsc"]) {
+    await expect(platforms.locator(`[data-platform-logo="${id}"]`)).toBeVisible();
+  }
+  const klaviyo = platforms.getByRole("link", { name: /^Klaviyo/ });
+  await expect(klaviyo.locator("[data-platform-logo]")).toHaveCount(0);
+  await expect(klaviyo.getByText("KL", { exact: true })).toBeVisible();
+  await klaviyo.click();
   await expect(page.getByRole("heading", { level: 1, name: "Connect Klaviyo" })).toBeVisible();
 });
 
