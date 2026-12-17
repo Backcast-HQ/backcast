@@ -179,3 +179,19 @@ export {
   providerKeyPart,
   type PickStatus,
 } from "./source-fields.ts";
+export {
+  AI_DRAFT_KEEP_DAYS,
+  AI_DRAFT_KINDS,
+  AI_DRAFT_OPEN_DAYS,
+  AI_DRAFT_PAYLOADS,
+  AI_DRAFT_SOURCES,
+  AI_DRAFT_STATUSES,
+  AiDraftChecks,
+  AiDraftFlag,
+  AiDraftKind,
+  AiDraftSummary,
+  parseAiDraftPayload,
+  type AiDraftPayload,
+  type AiDraftSource,
+  type AiDraftStatus,
+} from "./ai-drafts.ts";

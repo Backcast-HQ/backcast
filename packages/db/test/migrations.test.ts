@@ -383,6 +383,41 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0094 adds AI drafts with a person's row level security, and its down takes them away", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0094");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.ai_drafts");
+    expect(await migrateUp(c)).toContain("0094_ai_drafts");
+    const { rows } = await c.query<{ policy: string }>(
+      "select policyname as policy from pg_policies where tablename = 'ai_drafts' order by 1",
+    );
+    expect(rows.map((r) => r.policy)).toEqual(["person_or_accepted", "system_all"]);
+    const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+      "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = 'ai_drafts'::regclass",
+    );
+    expect(rls).toEqual([{ on: true, forced: true }]);
+    const { rows: grants } = await c.query<{ grantee: string; privilege: string }>(
+      `select grantee, privilege_type as privilege from information_schema.role_table_grants
+       where table_name = 'ai_drafts' and grantee in ('backcast_app', 'backcast_system')
+       order by 1, 2`,
+    );
+    expect(grants).toEqual([
+      ...["INSERT", "SELECT", "UPDATE"].map((privilege) => ({
+        grantee: "backcast_app",
+        privilege,
+      })),
+      ...["DELETE", "SELECT", "UPDATE"].map((privilege) => ({
+        grantee: "backcast_system",
+        privilege,
+      })),
+    ]);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await publicTables(c)).not.toContain("public.ai_drafts");
+    await migrateUp(c);
+  });
+
   it("0065 adds ad detail tables and counts, fills counts from raw, and its down drops them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

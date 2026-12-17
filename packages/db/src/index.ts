@@ -476,3 +476,17 @@ export {
   type Queryable,
   type RetentionCutoffs,
 } from "./retention.ts";
+export {
+  acceptAiDraft,
+  asPerson,
+  createAiDraft,
+  discardAiDraft,
+  getAiDraft,
+  listOpenAiDrafts,
+  MAX_OPEN_AI_DRAFTS,
+  openAiDraft,
+  TooManyAiDraftsError,
+  type AiDraftOrigin,
+  type AiDraftRecord,
+  type NewAiDraft,
+} from "./ai-drafts.ts";
