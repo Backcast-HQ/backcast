@@ -156,8 +156,8 @@ function TurnOnForm({
         </Alert>
       ) : null}
       <p className="text-sm text-text-2">
-        This makes a read-only API key for MCP. Assistants that use it can read, never change, what
-        you pick here.
+        This makes an API key for MCP. Assistants that use it can read, never change, what you pick
+        here.
       </p>
       <input type="hidden" name="slug" value={slug} />
       <ScopeFields
@@ -168,6 +168,22 @@ function TurnOnForm({
         invalid={invalid}
         scopeHelp="A key for one brand lets an assistant read only that brand."
       />
+      <label className="flex min-h-10 items-start gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          name="draft"
+          defaultChecked={state.draft === true}
+          aria-describedby="mcp-draft-help"
+          className="mt-0.5 size-5 shrink-0 accent-(--action)"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">Can draft</span>
+          <span id="mcp-draft-help" className="text-xs text-text-2">
+            Lets an assistant draft custom metrics for you. A draft changes nothing: you open it on
+            the Fields page and accept or discard it. Only while you&apos;re an owner or admin here.
+          </span>
+        </span>
+      </label>
       <ModalButtons onCancel={close} busy={pending}>
         <Button type="submit" disabled={pending}>
           {pending ? "Turning on…" : "Turn on and make key"}

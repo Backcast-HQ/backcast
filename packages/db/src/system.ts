@@ -69,6 +69,13 @@ export interface ApiKeyIdentity {
   targetVisibility: TargetVisibility;
   /** Whether its workspace has MCP on (migration 0082): /mcp turns every key away while it's off. */
   mcpEnabled: boolean;
+  /** Its workspace's address, for links to the app in what it's answered. */
+  workspaceSlug: string;
+  /**
+   * The member it drafts for (ADR 0037), when it may draft: set when the key was made with Can
+   * draft and the member who made it is still in the workspace. Null otherwise.
+   */
+  draftsFor: string | null;
 }
 
 /** What an invitation link leads to, for the page that opens it. */
@@ -240,6 +247,10 @@ export function systemDatabase(
           secretHash: apiKeys.secretHash,
           lastUsedAt: apiKeys.lastUsedAt,
           mcpEnabled: workspaces.mcpEnabled,
+          workspaceSlug: workspaces.slug,
+          canDraft: apiKeys.canDraft,
+          // Set null when the member leaves (migration 0012), so a key outlives its maker.
+          createdBy: apiKeys.createdBy,
         })
         .from(apiKeys)
         .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
@@ -271,6 +282,8 @@ export function systemDatabase(
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
         mcpEnabled: row.mcpEnabled,
+        workspaceSlug: row.workspaceSlug,
+        draftsFor: row.canDraft ? row.createdBy : null,
       };
     },
     async shareLinkByToken(token, now = new Date()) {

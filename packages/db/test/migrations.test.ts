@@ -383,6 +383,20 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0095 adds Can draft to API keys, off, and its down drops it", async () => {
+    const column = async () =>
+      (
+        await c.query<{ d: string | null }>(
+          `select column_default as d from information_schema.columns
+           where table_name = 'api_keys' and column_name = 'can_draft'`,
+        )
+      ).rows;
+    await migrateDown(c, "0094_ai_drafts");
+    expect(await column()).toEqual([]);
+    expect(await migrateUp(c)).toContain("0095_api_key_can_draft");
+    expect(await column()).toEqual([{ d: "false" }]);
+  });
+
   it("0094 adds AI drafts with a person's row level security, and its down takes them away", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -337,6 +337,16 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
    was changed, in one transaction. A flagged number in the name keeps **Accept** off until the name
    changes or the person ticks that they checked it; the summary's flags show but don't block. An
    operate-as session with `write` may accept (it's the builder's save), never discard.
+9. **MCP drafts (migration 0095).** `api_keys.can_draft`, off unless ticked as **Can draft** when
+   the MCP tab makes the key; **Make a new key** keeps it. `authenticateApiKey` answers
+   `draftsFor`: the key's `created_by` when it can draft, which is null once that member leaves
+   (the column is set null), so the key keeps reading and drafts for nobody. Such a key's server
+   lists `draft_custom_metric`, marked not read only and not destructive, which runs the
+   assistant's `draftCustomMetric` as that member: their role is checked, the draft is theirs,
+   every number in its text is flagged, and the result carries `url`, the Fields page's address for
+   it. A workspace the host made read only refuses it. The client's name isn't recorded: the
+   server is stateless, so a tool call never carries what the client said when it connected, and
+   `client_name` stays null. `list_metric_templates` is on every key's server.
 
 ## Open questions
 

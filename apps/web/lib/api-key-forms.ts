@@ -32,7 +32,13 @@ export type NewKeyInput = Omit<z.infer<typeof NewKeyForm>, "slug">;
 export type KeyField = "name" | "scope" | "visibility";
 
 /** Turning MCP on: what its key reads, as for any key. Its name is always "MCP". */
-export const McpOnForm = NewKeyForm.omit({ name: true });
+export const McpOnForm = NewKeyForm.omit({ name: true }).extend({
+  // Can draft (ADR 0037): a ticked checkbox posts "on"; unticked, nothing.
+  draft: z
+    .literal("on")
+    .optional()
+    .transform((v) => v === "on"),
+});
 
 /** Making a new MCP key, or turning MCP off: only the workspace. */
 export const McpForm = z.object({ slug: z.string().min(1).max(200) });

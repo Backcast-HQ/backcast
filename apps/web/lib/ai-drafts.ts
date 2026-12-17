@@ -7,7 +7,6 @@
 // The numbers in a draft's text (its name and summary) are checked like an answer's (ADR 0024):
 // against what the assistant's turn read so far, and for MCP, which has no turn, every one is
 // flagged for the person to look at.
-import "server-only";
 import { checkNumbers, findNumbers, type TurnSoFar } from "@backcast/ai";
 import type {
   AiDraftFlag,

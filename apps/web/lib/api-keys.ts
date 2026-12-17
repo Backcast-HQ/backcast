@@ -32,6 +32,8 @@ export interface ApiKeyRow {
   scope: string;
   /** Whether its queries also return internal targets. */
   internal: boolean;
+  /** Whether its MCP client may draft custom metrics for the member who made it (ADR 0037). */
+  canDraft: boolean;
   /** Scoped to a brand that's been archived: the key no longer works, though not revoked. */
   stopped: boolean;
   createdAt: Date;
@@ -51,6 +53,7 @@ export function describeKeys(keys: ApiKeySummary[], brands: BrandSummary[]): Api
     mcp: k.purpose === "mcp",
     scope: k.brandId === null ? "All brands" : (names.get(k.brandId) ?? "An archived brand"),
     internal: k.targetVisibility === "internal",
+    canDraft: k.canDraft,
     stopped: k.brandId !== null && !names.has(k.brandId),
     createdAt: k.createdAt,
     lastUsedAt: k.lastUsedAt,
@@ -155,7 +158,7 @@ export type McpKeyResult =
 export async function turnOnMcpFor(
   tx: ScopedTx,
   who: { workspaceId: string; userId: string; role: MembershipRole },
-  input: Omit<NewKeyInput, "name">,
+  input: Omit<NewKeyInput, "name"> & { draft?: boolean },
 ): Promise<McpKeyResult> {
   if (!canManageApiKeys(who.role)) {
     return { ok: false, error: "Only owners and admins can turn MCP on." };
@@ -166,6 +169,7 @@ export async function turnOnMcpFor(
     brandId,
     createdBy: who.userId,
     targetVisibility: input.visibility,
+    canDraft: input.draft === true,
   });
   return { ok: true, ...made };
 }
@@ -190,6 +194,7 @@ export async function regenerateMcpKeyFor(
     brandId: key.brandId,
     createdBy: who.userId,
     targetVisibility: key.targetVisibility,
+    canDraft: key.canDraft,
   });
   return { ok: true, ...made };
 }

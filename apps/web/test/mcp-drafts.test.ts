@@ -1,0 +1,218 @@
+// MCP drafts (ADR 0037): only a key made with Can draft gets draft_custom_metric, it drafts for
+// the member who made the key and only while they could accept it, every number in its text is
+// flagged, and nothing but the draft is stored. A read-only workspace drafts nothing.
+import { randomUUID } from "node:crypto";
+import { ApiError, DraftCustomMetricOutput } from "@backcast/core";
+import {
+  adCampaignDaily,
+  brands,
+  connect,
+  connections,
+  createApiKey,
+  getAiDraft,
+  listCustomMetrics,
+  memberships,
+  systemDatabase,
+  turnOnMcp,
+  users,
+  workspaces,
+  type Connection,
+  type SystemDatabase,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { handleMcp } from "../lib/mcp/handler.ts";
+import { draftUrl } from "../lib/mcp/server.ts";
+
+vi.mock("server-only", () => ({}));
+
+const A = randomUUID();
+const brand = randomUUID();
+const ana = randomUUID(); // owner
+const ben = randomUUID(); // member
+const connection = randomUUID();
+const now = () => new Date("2026-03-20T12:00:00Z");
+
+const cpc = {
+  key: "google_cpc",
+  label: "Google cost per click",
+  unit: "currency",
+  direction: "down",
+  definition: {
+    kind: "calculated",
+    op: "divide",
+    left: { kind: "metric", key: "spend@google-ads" },
+    right: { kind: "metric", key: "clicks@google-ads" },
+  },
+};
+
+describe.runIf(adminUrl)("MCP drafts", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let conn: Connection;
+  let system: SystemDatabase;
+  let readOnly = false;
+  const keys = { drafts: "", reads: "", member: "" };
+  const deps = () => ({
+    db: conn,
+    system,
+    now,
+    readOnly: () => Promise.resolve(readOnly),
+    defer: (task: () => Promise<void>) => void task(),
+  });
+  const clients: Client[] = [];
+  async function client(key: string): Promise<Client> {
+    const c = new Client({ name: "test", version: "1.0.0" });
+    await c.connect(
+      new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
+        fetch: (input, init) => handleMcp(new Request(input, init), deps()),
+        requestInit: { headers: { authorization: `Bearer ${key}` } },
+      }),
+    );
+    clients.push(c);
+    return c;
+  }
+  const draft = (c: Client, args: object) =>
+    c.callTool({ name: "draft_custom_metric", arguments: args as Record<string, unknown> });
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_web_mcp_drafts");
+    conn = connect(db.appUrl, { max: 2 });
+    system = systemDatabase(db.systemUrl);
+    const admin = new pg.Client({ connectionString: db.url });
+    await admin.connect();
+    await admin.query(
+      "select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-03-01', '2026-03-31')",
+    );
+    await admin.end();
+    for (const [id, email] of [
+      [ana, "ana@example.com"],
+      [ben, "ben@example.com"],
+    ] as const) {
+      await conn.tenant.withUser(id, (tx) => tx.insert(users).values({ id, email }));
+    }
+    await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(workspaces).values({ id: A, name: "w", slug: "mcpdrafts" });
+      await tx.insert(memberships).values([
+        { workspaceId: A, userId: ana, role: "owner" },
+        { workspaceId: A, userId: ben, role: "member" },
+      ]);
+      await tx.insert(brands).values({
+        workspaceId: A,
+        id: brand,
+        name: "Acme",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      await tx.insert(connections).values({
+        workspaceId: A,
+        id: connection,
+        brandId: brand,
+        provider: "google-ads",
+        externalAccountId: "1",
+        name: "Google",
+      });
+      await tx.insert(adCampaignDaily).values({
+        workspaceId: A,
+        connectionId: connection,
+        date: "2026-03-10",
+        campaignId: "c1",
+        sourceTz: "UTC",
+        currency: "USD",
+        impressions: 1000,
+        clicks: 10,
+        spend: "100.50",
+        runId: randomUUID(),
+      });
+      keys.drafts = (
+        await turnOnMcp(tx, A, { brandId: null, createdBy: ana, canDraft: true })
+      ).token;
+      keys.reads = (
+        await createApiKey(tx, A, { name: "reads", brandId: null, createdBy: ana })
+      ).token;
+      keys.member = (
+        await createApiKey(tx, A, { name: "ben", brandId: null, createdBy: ben, canDraft: true })
+      ).token;
+    });
+  }, 120_000);
+
+  afterAll(async () => {
+    for (const c of clients) await c.close();
+    await system?.close();
+    await conn?.close();
+    await db?.drop();
+  });
+
+  it("offers draft_custom_metric only to a key made with Can draft, marked as not read only", async () => {
+    const reads = (await (await client(keys.reads)).listTools()).tools.map((t) => t.name);
+    expect(reads).not.toContain("draft_custom_metric");
+    expect(reads).toContain("list_metric_templates");
+    const { tools } = await (await client(keys.drafts)).listTools();
+    const tool = tools.find((t) => t.name === "draft_custom_metric");
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+  });
+
+  it("drafts for the key's maker, flags every number, and adds nothing", async () => {
+    const res = await draft(await client(keys.drafts), {
+      brand_id: brand,
+      summary: "Spend over clicks: about $10.05 a click.",
+      ...cpc,
+    });
+    expect(res.isError ?? false, JSON.stringify(res.structuredContent)).toBe(false);
+    const out = DraftCustomMetricOutput.parse(res.structuredContent);
+    expect(out).toMatchObject({ key: "google_cpc", flagged: 1, sources: ["google-ads"] });
+    expect(out.url).toBe(draftUrl("mcpdrafts", brand, out.draft_id));
+    const stored = await conn.tenant.withWorkspaceUser(A, ana, (tx) =>
+      getAiDraft(tx, out.draft_id, now()),
+    );
+    expect(stored).toMatchObject({ source: "mcp", status: "open", payload: cpc });
+    expect(stored?.checks.flagged.map((f) => f.text)).toEqual(["$10.05"]);
+    expect(await conn.tenant.withWorkspace(A, (tx) => listCustomMetrics(tx, brand))).toEqual([]);
+  });
+
+  it("refuses a key whose maker can't build custom metrics, and a read-only workspace", async () => {
+    const member = await draft(await client(keys.member), {
+      brand_id: brand,
+      summary: "x",
+      ...cpc,
+    });
+    expect(member.isError).toBe(true);
+    expect(ApiError.parse(member.structuredContent).error.code).toBe("forbidden");
+    readOnly = true;
+    try {
+      const locked = await draft(await client(keys.drafts), {
+        brand_id: brand,
+        summary: "x",
+        ...cpc,
+      });
+      expect(ApiError.parse(locked.structuredContent).error).toMatchObject({
+        code: "forbidden",
+        message: expect.stringMatching(/read only/),
+      });
+    } finally {
+      readOnly = false;
+    }
+  });
+
+  it("stops drafting once the key's maker leaves", async () => {
+    const cy = randomUUID();
+    await conn.tenant.withUser(cy, (tx) =>
+      tx.insert(users).values({ id: cy, email: "cy@example.com" }),
+    );
+    const token = await conn.tenant.withWorkspace(A, async (tx) => {
+      await tx.insert(memberships).values({ workspaceId: A, userId: cy, role: "admin" });
+      return (
+        await createApiKey(tx, A, { name: "cy", brandId: null, createdBy: cy, canDraft: true })
+      ).token;
+    });
+    const names = async () => (await (await client(token)).listTools()).tools.map((t) => t.name);
+    expect(await names()).toContain("draft_custom_metric");
+    // Leaving sets the key's maker to null: the key still reads, and drafts for nobody.
+    const admin = new pg.Client({ connectionString: db.url });
+    await admin.connect();
+    await admin.query("delete from memberships where workspace_id = $1 and user_id = $2", [A, cy]);
+    await admin.end();
+    expect(await names()).not.toContain("draft_custom_metric");
+  });
+});
