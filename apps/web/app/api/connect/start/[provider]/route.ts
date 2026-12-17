@@ -9,6 +9,7 @@ import { getAuth } from "../../../../../lib/auth.ts";
 import { getVault } from "../../../../../lib/db.ts";
 import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
+  AMAZON_REGIONS,
   authorizeUrl,
   googleProducts,
   googleScopes,
@@ -94,6 +95,12 @@ export async function GET(
     return NextResponse.redirect(back);
   }
 
+  // Login with Amazon grants per region: the one the person picked, North America unless said.
+  const region =
+    app.family === "amazon"
+      ? (AMAZON_REGIONS.find((r) => r === query.get("region")?.toUpperCase()) ?? "NA")
+      : undefined;
+
   const nonce = newNonce();
   const state = signState(
     {
@@ -105,6 +112,7 @@ export async function GET(
       nonce,
       expires: Math.floor(Date.now() / 1000) + STATE_TTL_SECONDS,
       ...(shop ? { shop } : {}),
+      ...(region ? { region } : {}),
       ...(app.appId ? { app: app.appId } : {}),
       ...(products ? { products } : {}),
     },
@@ -118,6 +126,7 @@ export async function GET(
       state,
       shop,
       app.family === "klaviyo" ? pkceChallenge(pkceVerifier(nonce, stateSecret())) : undefined,
+      region,
     ),
   );
   response.cookies.set(oauthCookie(nonce), nonce, {

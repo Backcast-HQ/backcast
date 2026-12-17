@@ -97,6 +97,19 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "Secret",
     help: "From Developer Applications in Reddit Ads Manager's business settings, where a business admin with a verified Reddit account creates the app. Put this server's callback URL in the app's redirect URI.",
   },
+  amazon: {
+    title: "Amazon",
+    description:
+      "Login with Amazon clients, approved for the Amazon Ads API, that people sign in to Amazon through to connect advertiser profiles.",
+    noun: "Amazon app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "From the Login with Amazon security profile that Amazon approved for the Ads API, under Web Settings at developer.amazon.com. Add this server's callback URL to its Allowed Return URLs.",
+    helpLink: {
+      href: "https://advertising.amazon.com/API/docs/en-us/guides/onboarding/overview",
+      label: "Onboarding to the Amazon Ads API",
+    },
+  },
   klaviyo: {
     title: "Klaviyo",
     description:
@@ -164,6 +177,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "pinterest",
   "snapchat",
   "reddit",
+  "amazon",
   "klaviyo",
   "microsoft",
 ];
@@ -187,6 +201,7 @@ export const NewAppForm = z
       "pinterest",
       "snapchat",
       "reddit",
+      "amazon",
       "klaviyo",
       "microsoft",
     ]),

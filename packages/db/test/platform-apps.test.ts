@@ -238,6 +238,29 @@ describe.runIf(adminUrl)("platform apps", () => {
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 
+  it("keeps an Amazon app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "amazon",
+      label: "Agency Login with Amazon client",
+      clientId: "amzn1.application-oa2-client.00000000000000000000000000000000",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "amazon")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "amazon")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "amazon"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps a Pinterest app to its own kind and workspace", async () => {
     const added = await add(A, {
       kind: "pinterest",

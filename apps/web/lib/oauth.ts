@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -7,6 +7,12 @@
 // state's nonce with the server's secret, so nothing more is stored and only this server can
 // finish the sign-in.
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  REGION_NAMES as AMAZON_REGIONS,
+  REGIONS as AMAZON_HOSTS,
+  SCOPES as AMAZON_SCOPES,
+  type Region as AmazonRegion,
+} from "@backcast/connector-amazon-ads";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import {
   AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
@@ -42,8 +48,11 @@ export type OAuthFamily =
   | "pinterest"
   | "snapchat"
   | "reddit"
+  | "amazon"
   | "klaviyo"
   | "microsoft";
+
+export { AMAZON_REGIONS, type AmazonRegion };
 
 export interface OAuthApp {
   clientId: string;
@@ -114,6 +123,13 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "snapchat-ads": { family: "snapchat", scopes: [SNAPCHAT_SCOPE] },
   // Reddit's read-only ads scope; it also reads the user's id, which keys the login.
   "reddit-ads": { family: "reddit", scopes: [REDDIT_SCOPE] },
+  // The Ads API's one permission, and profile:user_id, which keys the login.
+  "amazon-ads": {
+    family: "amazon",
+    scopes: AMAZON_SCOPES,
+    fullAccessReason:
+      "Amazon Ads has no read-only permission, so it asks for access to manage campaigns but never changes anything.",
+  },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -175,6 +191,8 @@ export const oauthState = z.object({
   /** Unix seconds. */
   expires: z.number().int(),
   shop: z.string().optional(),
+  /** Where an Amazon sign-in happens: Login with Amazon grants, and refreshes, per region. */
+  region: z.enum(AMAZON_REGIONS).optional(),
   /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
   /**
@@ -291,12 +309,23 @@ export function authorizeUrl(
   shop?: string,
   /** The PKCE challenge, which Klaviyo requires. */
   codeChallenge?: string,
+  /** Where an Amazon sign-in happens; North America unless said. */
+  region: AmazonRegion = "NA",
 ): URL {
   const params = {
     client_id: app.clientId,
     redirect_uri: redirectUri,
     state,
   };
+  if (app.family === "amazon") {
+    const url = new URL(AMAZON_HOSTS[region].authorize);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (app.family === "google") {
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
@@ -657,7 +686,8 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
  * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat and
- * Reddit: the same. Microsoft:
+ * Reddit: the same. Amazon: the same, with the region it was granted in, whose token host refreshes it.
+ * Microsoft:
  * a refresh token, with the app's ID, secret and developer token, which the save trades for an
  * access token as LinkedIn's is.
  */
@@ -667,10 +697,38 @@ export async function exchangeCode(
   app: Pick<SignInApp, "clientId" | "clientSecret" | "family" | "developerToken">,
   code: string,
   redirectUri: string,
-  extra: { shop?: string; codeVerifier?: string },
+  extra: { shop?: string; codeVerifier?: string; region?: AmazonRegion },
   now: () => number = Date.now,
 ): Promise<Granted> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
+  if (app.family === "amazon") {
+    const region = extra.region ?? "NA";
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        expires_in: z.number().positive(),
+      })
+      .safeParse(
+        await postForm(http, AMAZON_HOSTS[region].token, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) throw new TokenExchangeError("Amazon sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+        region,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+    };
+  }
   if (app.family === "klaviyo") {
     if (!extra.codeVerifier) throw new TokenExchangeError("no PKCE verifier to finish with");
     return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);

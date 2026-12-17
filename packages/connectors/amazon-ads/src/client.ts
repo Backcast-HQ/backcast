@@ -19,22 +19,31 @@ import { z } from "zod";
 export const REGIONS = {
   NA: {
     api: "https://advertising-api.amazon.com",
+    authorize: "https://www.amazon.com/ap/oa",
     token: "https://api.amazon.com/auth/o2/token",
     profile: "https://api.amazon.com/user/profile",
   },
   EU: {
     api: "https://advertising-api-eu.amazon.com",
+    authorize: "https://eu.account.amazon.com/ap/oa",
     token: "https://api.amazon.co.uk/auth/o2/token",
     profile: "https://api.amazon.co.uk/user/profile",
   },
   FE: {
     api: "https://advertising-api-fe.amazon.com",
+    authorize: "https://apac.account.amazon.com/ap/oa",
     token: "https://api.amazon.co.jp/auth/o2/token",
     profile: "https://api.amazon.co.jp/user/profile",
   },
 } as const;
 export type Region = keyof typeof REGIONS;
 export const REGION_NAMES = Object.keys(REGIONS) as Region[];
+
+/**
+ * What a sign-in asks Login with Amazon for: the Ads API's one permission, and the user's id, which
+ * keys the login (`amazonUserId`).
+ */
+export const SCOPES = ["advertising::campaign_management", "profile:user_id"] as const;
 
 export const credentialsSchema = z.object({
   /** The Login with Amazon client the login was granted to; also sent on every Ads API call. */

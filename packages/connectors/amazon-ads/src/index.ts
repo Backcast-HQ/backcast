@@ -49,7 +49,15 @@ import {
   toSearchTermRows,
 } from "./rows.ts";
 
-export { amazonError, parseExact, refreshAccessToken, REGIONS, type Region } from "./client.ts";
+export {
+  amazonError,
+  parseExact,
+  refreshAccessToken,
+  REGION_NAMES,
+  REGIONS,
+  SCOPES,
+  type Region,
+} from "./client.ts";
 export {
   awaitReport,
   createReport,

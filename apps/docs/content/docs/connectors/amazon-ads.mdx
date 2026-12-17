@@ -52,9 +52,10 @@ aren't read.
 
 ## Ways to connect
 
-Amazon Ads connects one way:
+Amazon Ads connects two ways, the recommended one first:
 
-1. **A pasted refresh token**: Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.
+1. **One Amazon app for every brand** (recommended): Add your Login with Amazon client, approved for the Amazon Ads API, under Integrations once, then sign in as an Amazon user invited to each brand's advertising accounts, in their region.
+2. **A pasted refresh token**: Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.
 
 ## Before you start
 
@@ -62,33 +63,45 @@ You need:
 
 - **An Amazon user with access to the advertising account**, in Amazon Ads' **User management**
   (any role that can view reports).
-- **A Login with Amazon client approved for the Amazon Ads API**, and a refresh token granted to it.
-  Getting API access takes an application to Amazon; one client serves every brand.
+- **A Login with Amazon client approved for the Amazon Ads API**. Getting API access takes an
+  application to Amazon; one client serves every brand.
 
-## Get a client and refresh token
+## Get a client
 
 Amazon's developer pages change often. These steps match them at the time of writing.
 
 1. In the [Amazon Developer Console](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html),
    create a **Login with Amazon security profile**. Its **Client ID** and **Client secret** are
-   under **Web Settings**, where you also add an **Allowed Return URL**.
-2. [Apply for Amazon Ads API access](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/apply-for-access)
+   under **Web Settings**.
+2. Under **Web Settings**, add this server's callback URL to **Allowed Return URLs**. Integrations
+   shows it in the **Amazon** row, ending in `/api/connect/callback/amazon`. It must be `https`.
+3. [Apply for Amazon Ads API access](https://advertising.amazon.com/API/docs/en-us/guides/onboarding/apply-for-access)
    with that security profile, and wait for Amazon to approve it.
-3. Grant a refresh token: open Amazon's authorization page for the region the advertiser is in
-   (`www.amazon.com` for North America, `eu.account.amazon.com` for Europe, `apac.account.amazon.com`
-   for the Far East) with your client ID, your return URL, `response_type=code` and the scopes
-   `advertising::campaign_management profile:user_id`, signed in as the Amazon user. Trade the
-   `code` it sends back at that region's Login with Amazon token URL for a **refresh token**.
+4. In Backcast, open **Settings**, then **Integrations**, open the **Amazon** row and select
+   **Add an Amazon app**. Paste the **Client ID** and **Client secret** (see
+   [Add platform apps](../how-to/add-platform-apps.mdx)).
 
 `advertising::campaign_management` is the only scope the Ads API has: Amazon offers no read-only
 one. Backcast only ever asks for reports and profiles. `profile:user_id` lets Backcast recognize the
 same Amazon user when they connect again.
+
+### Or grant a refresh token yourself
+
+To paste a login instead of signing in, grant a refresh token by hand: open Amazon's authorization page for the region the advertiser is in
+(`www.amazon.com` for North America, `eu.account.amazon.com` for Europe, `apac.account.amazon.com`
+for the Far East) with your client ID, your return URL, `response_type=code` and the scopes
+`advertising::campaign_management profile:user_id`, signed in as the Amazon user. Trade the
+`code` it sends back at that region's Login with Amazon token URL for a **refresh token**.
 
 ## Connect a brand
 
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Amazon Ads**.
 2. Choose one way in:
    - **Use a saved login**: an Amazon login the workspace already has.
+   - **Sign in with Amazon**: pick the **Region** the advertising accounts are in (**North
+     America**, **Europe** or **Far East**) and sign in as the Amazon user. Amazon keeps a login
+     per region, so a user with accounts in two regions signs in twice. With more than one Amazon
+     app, pick which to sign in through.
    - Or paste credentials into the form's fields: the **Client ID**, **Client secret** and
      **Refresh token**, and the **Region** the token was granted in (`NA`, `EU` or `FE`; blank is
      North America). Then **Check and continue**.
@@ -101,13 +114,14 @@ Each profile becomes its own connection, and its first sync starts within a few 
 
 ## Connect once for every brand
 
-One Amazon user often reaches every brand's profiles. Paste the login once for the whole
+One Amazon user often reaches every brand's profiles. Add the login once for the whole
 workspace instead of in each brand:
 
 1. Open **Settings** in the workspace's menu, then **Integrations** (owners and admins only), and
-   open the **Amazon Ads** row.
-2. Select **Add an Amazon Ads login** and paste the **Client ID**, **Client secret**,
-   **Refresh token** and **Region**, as above.
+   open the **Amazon** row. It needs an Amazon app (see [Get a client](#get-a-client)).
+2. Select **Add an Amazon Ads login**, pick the **Region** and sign in with Amazon. Or open the
+   pasted credentials under it and paste the **Client ID**, **Client secret**, **Refresh token**
+   and **Region**, as above.
 3. Backcast lists every profile the login reaches, each on **Don't map**. Choose the brand each
    one belongs to and select **Map accounts**. Each becomes that brand's connection. Nothing is
    connected until you do, and you can come back after adding a brand (see
@@ -117,7 +131,7 @@ workspace instead of in each brand:
 
 | What you see                                                   | Usual cause on Amazon                                                         | What to do                                                                              |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Needs a login**                                              | The refresh token was revoked, or the user removed the client's access.       | Grant a new refresh token and connect again.                                            |
+| **Needs a login**                                              | The refresh token was revoked, or the user removed the client's access.       | Sign in again, or grant a new refresh token and connect again.                          |
 | **Failing**, "The login no longer has access to this account." | The user lost access to the advertising account.                              | Invite them again in Amazon Ads' **User management**, or connect through another login. |
 | "The platform didn't answer after several tries."              | Amazon's rate limit, a slow report or an outage didn't clear.                 | Nothing: Backcast retries, and picks up the report Amazon was still making.             |
 | "The platform refused the request."                            | The client isn't approved for the Ads API, or the token's client was changed. | Check the security profile's API access, then grant a new refresh token.                |

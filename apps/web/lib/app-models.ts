@@ -164,6 +164,13 @@ const MODELS: readonly ConnectorAppModels[] = [
     name: "Amazon Ads",
     models: [
       {
+        kind: "agency-app",
+        app: "amazon",
+        title: "One Amazon app for every brand",
+        guidance:
+          "Add your Login with Amazon client, approved for the Amazon Ads API, under Integrations once, then sign in as an Amazon user invited to each brand's advertising accounts, in their region.",
+      },
+      {
         kind: "token",
         title: "A pasted refresh token",
         guidance:

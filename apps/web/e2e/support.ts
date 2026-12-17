@@ -214,7 +214,8 @@ export async function openAppsRow(page: Page, platform: string): Promise<Locator
 
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its row. `noun` is
- * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app" or "Klaviyo app".
+ * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app",
+ * "Amazon app", "Klaviyo app" or "Microsoft app".
  */
 export async function addPlatformApp(
   page: Page,
@@ -224,6 +225,7 @@ export async function addPlatformApp(
     | "Meta app"
     | "TikTok app"
     | "LinkedIn app"
+    | "Amazon app"
     | "Klaviyo app"
     | "Microsoft app",
   app: { label: string; clientId: string; secret: string; developerToken?: string },
@@ -231,8 +233,9 @@ export async function addPlatformApp(
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
   // The form opens in a dialog from its platform's row, once the row is open.
   const panel = await openAppsRow(page, noun.split(" ")[0] ?? noun);
-  await panel.getByRole("button", { name: `Add a ${noun}` }).click();
-  const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
+  const add = `Add ${noun.startsWith("Amazon") ? "an" : "a"} ${noun}`;
+  await panel.getByRole("button", { name: add }).click();
+  const form = page.getByRole("dialog").getByRole("form", { name: add });
   await form.getByLabel("Name").fill(app.label);
   const appId = noun === "Meta app" || noun === "TikTok app";
   const secretLabel =

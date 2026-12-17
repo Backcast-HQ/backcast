@@ -49,6 +49,11 @@ export function AppHelp({ kind }: { kind: PlatformAppKind }) {
   );
 }
 
+/** "an" before an app's noun that starts with a vowel ("an Amazon app"), else "a". */
+function article(noun: string): "a" | "an" {
+  return /^[AEIOU]/i.test(noun) ? "an" : "a";
+}
+
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
@@ -56,10 +61,10 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
   return (
     <>
       <Modal
-        title={`Add a ${copy.noun}`}
+        title={`Add ${article(copy.noun)} ${copy.noun}`}
         trigger={(open) => (
           <Button variant="secondary" size="sm" onClick={open}>
-            Add a {copy.noun}
+            Add {article(copy.noun)} {copy.noun}
           </Button>
         )}
       >
@@ -97,7 +102,11 @@ function AddForm({
     if (state.added) onAdded(state.added);
   }, [state]);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label={`Add a ${copy.noun}`}>
+    <form
+      action={action}
+      className="flex flex-col gap-4"
+      aria-label={`Add ${article(copy.noun)} ${copy.noun}`}
+    >
       <AppHelp kind={kind} />
       {state.error ? (
         <Alert tone="danger" role="alert" id={errorId}>
