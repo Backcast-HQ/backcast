@@ -28,6 +28,7 @@ export function AssistantLauncher({
   brandName,
   model,
   setUpHref,
+  fieldsHref,
   deleteAction,
 }: {
   slug: string;
@@ -37,6 +38,8 @@ export function AssistantLauncher({
   model: string | null;
   /** Where an owner or admin sets it up; null for everyone else. */
   setUpHref: string | null;
+  /** The brand's Fields page, where a draft's card opens it (ADR 0037). */
+  fieldsHref: string;
   deleteAction: (form: FormData) => Promise<{ error?: string }>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -298,6 +301,7 @@ export function AssistantLauncher({
                 conversationId={shown?.id ?? null}
                 messages={shown?.messages ?? []}
                 onLeave={hide}
+                fieldsHref={fieldsHref}
                 onAnswered={(id) => {
                   setCurrent(id);
                   setOpenError(false);

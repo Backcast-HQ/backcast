@@ -37,6 +37,7 @@ export function AssistantChat({
   messages: saved,
   onAnswered,
   onLeave,
+  fieldsHref,
 }: {
   slug: string;
   brandId: string;
@@ -47,6 +48,8 @@ export function AssistantChat({
   onAnswered?: (conversationId: string) => void;
   /** Told when a link takes the person to another page, such as a draft's: the panel closes. */
   onLeave?: () => void;
+  /** The brand's Fields page, where a draft's card opens it; the workspace's own path for it. */
+  fieldsHref?: string;
 }) {
   const [messages, setMessages] = useState(saved);
   const [current, setCurrent] = useState(conversationId);
@@ -164,7 +167,15 @@ export function AssistantChat({
                 {m.role === "user" ? (
                   <Question m={m} />
                 ) : (
-                  <Answer m={m} target={{ slug, brandId }} {...(onLeave ? { onLeave } : {})} />
+                  <Answer
+                    m={m}
+                    target={{
+                      slug,
+                      brandId,
+                      fields: fieldsHref ?? `/w/${slug}/b/${brandId}/fields`,
+                    }}
+                    {...(onLeave ? { onLeave } : {})}
+                  />
                 )}
               </li>
             ))}
@@ -234,7 +245,7 @@ function Answer({
   onLeave,
 }: {
   m: ChatMessage;
-  target: { slug: string; brandId: string };
+  target: { slug: string; brandId: string; fields: string };
   onLeave?: () => void;
 }) {
   const summary = checkSummary(m.check);
@@ -306,7 +317,7 @@ function DraftCard({
   onLeave,
 }: {
   draft: ChatDraft;
-  target: { slug: string; brandId: string };
+  target: { slug: string; brandId: string; fields: string };
   onLeave?: () => void;
 }) {
   const [state, setState] = useState<"open" | "discarded">("open");
@@ -339,7 +350,7 @@ function DraftCard({
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm">
-            <Link href={draftHref(target.slug, target.brandId, draft)} onClick={() => onLeave?.()}>
+            <Link href={draftHref(target.fields, draft)} onClick={() => onLeave?.()}>
               Open
             </Link>
           </Button>

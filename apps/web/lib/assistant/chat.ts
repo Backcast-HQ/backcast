@@ -111,9 +111,9 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
   });
 }
 
-/** Where a draft's card opens it. */
-export const draftHref = (slug: string, brandId: string, draft: ChatDraft): string =>
-  `/w/${slug}/b/${brandId}/fields?draft=${draft.id}#custom-metrics`;
+/** Where a draft's card opens it: on the brand's Fields page, as the workspace links to it. */
+export const draftHref = (fields: string, draft: ChatDraft): string =>
+  `${fields}?draft=${draft.id}#custom-metrics`;
 
 /** What a flagged number says to a screen reader, after it. */
 export function flagWords(reason: ChatFlagReason | undefined): string {

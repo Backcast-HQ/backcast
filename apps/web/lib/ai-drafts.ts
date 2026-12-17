@@ -46,10 +46,6 @@ export interface DraftWriter {
   origin: AiDraftOrigin;
 }
 
-/** Where a person opens a custom metric draft: the Fields page, at the custom metrics. */
-export const metricDraftPath = (slug: string, brandId: string, draftId: string): string =>
-  `/w/${slug}/b/${brandId}/fields?draft=${draftId}#custom-metrics`;
-
 /** What the result tells the model to say. */
 export const DRAFT_NOTE =
   "Drafted, not saved. The person opens it on the Fields page, can change anything, and accepts or discards it. Say it's waiting for them; never say it was added.";
