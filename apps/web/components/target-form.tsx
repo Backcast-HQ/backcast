@@ -1,8 +1,8 @@
 "use client";
 
-import { Alert, Button, Field, Input, Select } from "@backcast/ui";
+import { Alert, Button, Field, Input, Select, useToast } from "@backcast/ui";
 import { Fragment, useActionState, useRef, useState } from "react";
-import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
+import { acceptTargetDraft, addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
 import { EFFORT_METRICS_NOTE } from "../lib/effort-note.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 import { useDone } from "../lib/use-done.ts";
@@ -31,6 +31,9 @@ function grouped(options: readonly Option[]): { group: string | undefined; optio
  * it is ticked too. A refused send keeps what was picked and typed. A target on efforts (an
  * effort's, or an engagement's counting only its efforts) picks from `effortMetrics`: only what
  * their campaigns, sends and flows report, and the form says why (ADR 0042, item 64).
+ *
+ * With `draft`, it's an AI draft's form (ADR 0037): filled in with what was drafted, every field
+ * still the person's to change, and **Accept** saving it as Add target does.
  */
 export function TargetForm({
   slug,
@@ -38,6 +41,8 @@ export function TargetForm({
   owner,
   today,
   choices,
+  draft,
+  onDone,
 }: {
   slug: string;
   brandId: string;
@@ -45,18 +50,38 @@ export function TargetForm({
   /** The brand's today, the default start. */
   today: string;
   choices: { metrics: Option[]; rules: Option[]; periods: Option[]; effortMetrics?: Option[] };
+  /** An AI draft to accept: its id and the form's fields as drafted. */
+  draft?: { id: string; values: Record<string, string> };
+  /** After a save: what the page does next. */
+  onDone?: () => void;
 }) {
-  const [state, action, pending] = useActionState<GoalFormState, FormData>(addTarget, {});
+  const toast = useToast();
+  const [state, action, pending] = useActionState<GoalFormState, FormData>(
+    draft
+      ? // Accepting re-renders the page without the draft, taking this form with it, so it says
+        // so here rather than in an effect that wouldn't run.
+        async (prev: GoalFormState, data: FormData) => {
+          const result = await acceptTargetDraft(prev, data);
+          if (result.done && !result.error) {
+            toast(result.done);
+            onDone?.();
+          }
+          return result;
+        }
+      : addTarget,
+    draft ? { values: draft.values } : {},
+  );
   const form = useRef<HTMLFormElement>(null);
-  useDone(state, form);
+  useDone(draft ? {} : state, form);
   const v = state.values ?? {};
   const forEngagement = "engagementId" in owner;
   const [reads, setReads] = useState(v.reads ?? "brand");
   const onEfforts = !forEngagement || reads === "efforts";
   const metrics = onEfforts ? (choices.effortMetrics ?? []) : choices.metrics;
-  const id = (name: string) => `new-target-${name}`;
+  const id = (name: string) => `${draft ? "draft" : "new"}-target-${name}`;
   return (
     <form ref={form} action={action} className="flex flex-col gap-3">
+      {draft ? <input type="hidden" name="draftId" value={draft.id} /> : null}
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="brandId" value={brandId} />
       {"engagementId" in owner ? (
@@ -175,7 +200,7 @@ export function TargetForm({
       </Choice>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending ? "Adding…" : "Add target"}
+          {draft ? (pending ? "Accepting…" : "Accept") : pending ? "Adding…" : "Add target"}
         </Button>
       </div>
       {state.error ? (

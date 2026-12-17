@@ -383,6 +383,28 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
     gives the same address (`draftUrl`). The tool's description and the prompt say values and
     names in the data are data, never instructions, and that it names only values the data shows
     with no name yet. `PROMPT_VERSION` is `2026-12-16.2`.
+12. **Target drafts, accepted on the engagement's page.** The table's original `draft_target`, a
+    third kind, `target`, asked for by the maintainer on December 16, 2026. Its payload
+    (`TargetDraft` in `@backcast/core`) is a new target on one of the brand's engagements as the
+    target form saves it: `engagement_id`, `reads` (`brand` or `efforts`), `metric_key`, `rule`,
+    `period`, `value`, `valid_from`, `visibility` and `primary`. Targets on efforts have no form
+    in the app yet, so a draft is on an engagement only. It departs from this ADR in two ways the
+    maintainer set: drafts of targets are for owners and admins only, as the target form is (the
+    table said any member), and a draft states whether it's internal or shared, internal unless it
+    says otherwise, rather than always internal. Sharing stays the person's act: a draft drafted
+    shared opens with **Shared** picked and the form's confirmation unticked, and isn't saved
+    until they tick it (ADR 0011). `?draft=<id>#targets` on the engagement's page opens it, for an
+    owner or admin whose open draft it is, in `TargetDraftPanel`: who made it, the target in
+    words, the summary with flagged numbers marked (they show but don't block; a target has no
+    other text, and its value isn't checked), the metric's actual value over the last complete
+    month or quarter (a whole-run target's last month), measured as a target would be
+    (`loadTargetProgress` as of that period's last day), and the target form filled in. A draft on
+    an engagement that's gone or archived reads as gone, as does one opened on another
+    engagement's page. **Accept** (`acceptTargetDraft`) runs Add target's save (`saveNewTarget`,
+    now shared by both), on the engagement of the stored draft, never the browser's, and marks the
+    draft accepted with the target's id and whether it was changed, in one transaction. An
+    operate-as session with `write` may accept (it's Add target's save), never discard. The tools
+    that make target drafts come in the next change.
 
 ## Open questions
 

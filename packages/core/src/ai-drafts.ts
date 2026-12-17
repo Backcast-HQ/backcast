@@ -28,8 +28,33 @@ export const LookupDraft = z.discriminatedUnion("mode", [
 ]);
 export type LookupDraft = z.infer<typeof LookupDraft>;
 
+/**
+ * A target draft (ADR 0011, 0037): a new target on one of the brand's engagements, as the target
+ * form saves it. It says whether it's internal or shared, and is internal unless it says otherwise;
+ * a shared one still needs the person to tick the form's confirmation before it's saved.
+ */
+export const TargetDraft = z
+  .object({
+    engagement_id: z.guid(),
+    /** What it counts: the whole brand, or only the engagement's efforts. */
+    reads: z.enum(["brand", "efforts"]),
+    /** A sourced key (`spend@meta-ads`), a custom metric's, or on efforts the efforts' own. */
+    metric_key: z.string().min(1).max(200),
+    rule: z.enum(["reach", "stay_above", "stay_below"]),
+    period: z.enum(["month", "quarter", "whole"]),
+    /** A plain decimal, as the form takes it. */
+    value: z
+      .string()
+      .regex(/^-?\d{1,18}(\.\d{1,6})?$/, "Give the value as a number, such as 25000"),
+    valid_from: z.iso.date(),
+    visibility: z.enum(["internal", "shared"]).default("internal"),
+    primary: z.boolean().default(false),
+  })
+  .strict();
+export type TargetDraft = z.infer<typeof TargetDraft>;
+
 /** The kinds of draft, each opened in its own editor. */
-export const AI_DRAFT_KINDS = ["custom_metric", "lookup"] as const;
+export const AI_DRAFT_KINDS = ["custom_metric", "lookup", "target"] as const;
 export const AiDraftKind = z.enum(AI_DRAFT_KINDS);
 export type AiDraftKind = z.infer<typeof AiDraftKind>;
 
@@ -39,6 +64,8 @@ export const AI_DRAFT_PAYLOADS = {
   custom_metric: CustomMetricInput,
   /** A new lookup, or names for a lookup's unnamed values, opened in the Fields page's card. */
   lookup: LookupDraft,
+  /** A new target on an engagement, opened in the engagement's target form. */
+  target: TargetDraft,
 } as const satisfies Record<AiDraftKind, z.ZodType>;
 
 export type AiDraftPayload<K extends AiDraftKind = AiDraftKind> = z.infer<

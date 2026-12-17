@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { LookupDraft, MAX_DRAFT_LOOKUP_ENTRIES, parseAiDraftPayload } from "../src/ai-drafts.ts";
+import {
+  LookupDraft,
+  MAX_DRAFT_LOOKUP_ENTRIES,
+  parseAiDraftPayload,
+  TargetDraft,
+} from "../src/ai-drafts.ts";
 
 const lookup = {
   key: "form_name",
@@ -56,5 +61,33 @@ describe("LookupDraft", () => {
     expect(
       LookupDraft.safeParse({ mode: "names", lookup_id: id, entries: entries.slice(1) }).success,
     ).toBe(true);
+  });
+});
+
+describe("TargetDraft", () => {
+  const target = {
+    engagement_id: id,
+    reads: "brand",
+    metric_key: "spend@meta-ads",
+    rule: "stay_below",
+    period: "month",
+    value: "9000",
+    valid_from: "2026-12-01",
+  };
+
+  it("is internal and not primary unless it says otherwise", () => {
+    expect(parseAiDraftPayload("target", target)).toEqual({
+      ...target,
+      visibility: "internal",
+      primary: false,
+    });
+    expect(TargetDraft.parse({ ...target, visibility: "shared" }).visibility).toBe("shared");
+  });
+
+  it("refuses a value that isn't a plain number, and fields the form doesn't have", () => {
+    expect(TargetDraft.safeParse({ ...target, value: "9,000" }).success).toBe(false);
+    expect(TargetDraft.safeParse({ ...target, value: "1e4" }).success).toBe(false);
+    expect(TargetDraft.safeParse({ ...target, effort_id: id }).success).toBe(false);
+    expect(TargetDraft.safeParse({ ...target, visibility: "public" }).success).toBe(false);
   });
 });

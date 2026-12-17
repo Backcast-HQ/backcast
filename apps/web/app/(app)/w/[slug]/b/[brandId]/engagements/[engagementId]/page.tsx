@@ -32,7 +32,12 @@ import {
 } from "../../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
 import { dayText } from "../../../../../../../../lib/retention.ts";
-import { targetChangeText } from "../../../../../../../../lib/targets.ts";
+import { describeTarget, targetChangeText } from "../../../../../../../../lib/targets.ts";
+import {
+  lastPeriodText,
+  loadTargetDraft,
+  targetDraftValues,
+} from "../../../../../../../../lib/target-drafts.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -48,8 +53,12 @@ const LIMIT = 500;
  */
 export default async function EngagementPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/engagements/[engagementId]">) {
   const { slug, brandId, engagementId } = await params;
+  // An AI draft of a target to review (ADR 0037), from the assistant's card.
+  const asked = (await searchParams).draft;
+  const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
   if (!UUID.test(brandId) || !UUID.test(engagementId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
@@ -76,11 +85,41 @@ export default async function EngagementPage({
       today,
       now: appNow(),
     });
-    const names = await loadTargetNames(
-      tx,
-      brandId,
-      targets.map((t) => t.metricKey),
-    );
+    // Only someone who could accept it opens a draft: an owner or admin, as Add target asks.
+    const opened =
+      draftId && canManageGoals(role)
+        ? await loadTargetDraft(tx, ctx.user.id, brandId, draftId)
+        : undefined;
+    const draft =
+      opened && opened !== "gone" && opened.draft.engagement_id === engagementId
+        ? opened
+        : undefined;
+    const draftGone = opened !== undefined && draft === undefined;
+    const names = await loadTargetNames(tx, brandId, [
+      ...targets.map((t) => t.metricKey),
+      ...(draft ? [draft.draft.metric_key] : []),
+    ]);
+    // What the drafted metric did over its last complete period, measured as a target would be.
+    const lastPeriod = draft
+      ? await lastPeriodText(
+          draft.draft,
+          today,
+          async (t, versions, asOf) =>
+            (
+              await loadTargetProgress(
+                tx,
+                brandId,
+                [t],
+                () => ({ startsOn: null, endsOn: null }),
+                new Map([[t.id, versions]]),
+                { today, now: appNow(), asOf },
+              )
+            ).get(t.id),
+          brand.reportingCurrency,
+          locale,
+          names,
+        )
+      : null;
     const metrics = await targetMetricChoices(tx, brandId);
     const effortMetrics = await effortMetricChoices(tx, brandId);
     // Who changed what each target reads (ADR 0042): Backcast's move to sources, or a member.
@@ -112,6 +151,9 @@ export default async function EngagementPage({
       metrics,
       effortMetrics,
       changes,
+      draft,
+      draftGone,
+      lastPeriod,
     };
   });
   if (!data) notFound();
@@ -173,6 +215,30 @@ export default async function EngagementPage({
         effortMetrics={data.effortMetrics}
         changes={data.changes}
         locale={locale}
+        {...(data.draft && editable && !archived
+          ? {
+              draft: {
+                id: data.draft.id,
+                by: data.draft.by,
+                title: describeTarget(
+                  {
+                    metricKey: data.draft.draft.metric_key,
+                    rule: data.draft.draft.rule,
+                    period: data.draft.draft.period,
+                    value: data.draft.draft.value,
+                  },
+                  brand.reportingCurrency,
+                  locale,
+                  data.names,
+                ),
+                summary: data.draft.summary,
+                flags: data.draft.flags,
+                values: targetDraftValues(data.draft.draft),
+                lastPeriod: data.lastPeriod ?? "",
+              },
+            }
+          : {})}
+        draftGone={data.draftGone}
       />
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
