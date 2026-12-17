@@ -41,6 +41,7 @@ describe("provider setups", () => {
       "pinterest-ads",
       "sheets",
       "shopify",
+      "snapchat-ads",
       "tiktok-ads",
       "youtube",
     ]);
@@ -60,6 +61,11 @@ describe("provider setups", () => {
       ["microsoft-ads", " 130 000 001 ", { accountId: "130000001" }],
       ["amazon-ads", " 1000000000000001 ", { profileId: "1000000000000001" }],
       ["pinterest-ads", " 549 700 000 001 ", { adAccountId: "549700000001" }],
+      [
+        "snapchat-ads",
+        " 8ADC3DB7-8148-4FBF-999C-8D2266369D74 ",
+        { adAccountId: "8adc3db7-8148-4fbf-999c-8d2266369d74" },
+      ],
       ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
       [
         "youtube",
@@ -125,6 +131,7 @@ describe("provider setups", () => {
       "Microsoft Advertising",
       "Pinterest Ads",
       "Shopify",
+      "Snapchat Ads",
       "TikTok Ads",
       "YouTube",
     ]);

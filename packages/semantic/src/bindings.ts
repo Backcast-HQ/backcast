@@ -294,6 +294,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "microsoft-ads",
   "amazon-ads",
   "pinterest-ads",
+  "snapchat-ads",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -329,14 +330,22 @@ const AD_RECUTS = [
       "microsoft-ads",
       "amazon-ads",
       "pinterest-ads",
+      "snapchat-ads",
     ],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
   },
   {
     table: adDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads"],
+    providers: [
+      "google-ads",
+      "meta-ads",
+      "tiktok-ads",
+      "linkedin-ads",
+      "pinterest-ads",
+      "snapchat-ads",
+    ],
     dimensionProviders: {
-      "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads", "pinterest-ads"],
+      "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
     },
     columns: {
       "ad.ad_group": adGroupNameOf(adDaily),
@@ -388,7 +397,7 @@ const REPORTED_BY = {
   allConversionsValue: ["google-ads", "microsoft-ads"],
   viewThroughConversions: ["google-ads"],
   cartRevenue: ["google-ads"],
-  videoViews2s: ["meta-ads", "tiktok-ads"],
+  videoViews2s: ["meta-ads", "tiktok-ads", "snapchat-ads"],
   videoViews6s: ["tiktok-ads"],
   videoThruplays: ["meta-ads"],
   videoP25: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
@@ -1154,15 +1163,17 @@ const ACTION_RECUTS: readonly {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adGroupId} is not null`,
     marker: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "pinterest-ads"],
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "pinterest-ads", "snapchat-ads"],
     columns: (t) => ({ "ad.ad_group": adGroupNameOf(t as typeof adGroupDaily) }),
   },
   {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adId} is not null`,
     marker: adDaily,
-    providers: ["meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads"],
-    dimensionProviders: { "ad.ad_group": ["meta-ads", "tiktok-ads", "pinterest-ads"] },
+    providers: ["meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads", "snapchat-ads"],
+    dimensionProviders: {
+      "ad.ad_group": ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
+    },
     columns: (t) => ({
       "ad.ad_group": adGroupNameOf(t as typeof adDaily),
       "ad.ad": adOf(t as typeof adDaily, "name"),
@@ -1258,9 +1269,9 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
 /**
  * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), Microsoft
  * Advertising's (its goals counted in conversions) and Amazon Ads' (its 7-day purchases, on its
- * campaign rows), plus Meta's, TikTok's and Pinterest's purchases, the actions Backcast classifies
- * as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`, Pinterest's
- * `checkout`), each read as its own source.
+ * campaign rows), plus Meta's, TikTok's, Pinterest's and Snapchat's purchases, the actions Backcast
+ * classifies as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`,
+ * Pinterest's `checkout`, Snapchat's `purchase`), each read as its own source.
  * Google's and Microsoft's action rows are never read: they're all-conversions, which would count
  * the conversions again, and Amazon's one action repeats its purchases. Each one's own columns on
  * the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
@@ -1270,7 +1281,11 @@ const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] =
     ["google-ads", "microsoft-ads", "amazon-ads"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
-  ...actions(["meta-ads", "tiktok-ads", "pinterest-ads"], CATEGORY("PURCHASE"), measure),
+  ...actions(
+    ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
+    CATEGORY("PURCHASE"),
+    measure,
+  ),
 ];
 
 /** Inputs whose meaning doesn't depend on a revenue scope. */

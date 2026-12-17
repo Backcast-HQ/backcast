@@ -39,6 +39,7 @@ export const CONVERSION_PROVIDERS = [
   "microsoft-ads",
   "amazon-ads",
   "pinterest-ads",
+  "snapchat-ads",
 ] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 

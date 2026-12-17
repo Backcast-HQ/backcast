@@ -1391,6 +1391,41 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0096 takes Snapchat apps, and its down removes them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0096");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000096";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0096')", [ws]);
+    const add = (kind: string, clientId: string) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    const kinds = async () =>
+      (
+        await c.query<{ kind: string }>(
+          "select kind from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows.map((r) => r.kind);
+    await expect(add("snapchat", "snap-client-0")).rejects.toThrow(/platform_apps_kind_check/);
+    await add("pinterest", "1500001");
+
+    expect(await migrateUp(c)).toContain("0096_snapchat_apps");
+    await add("snapchat", "snap-client-1");
+    expect(await kinds()).toEqual(["pinterest", "snapchat"]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    // The Snapchat app goes; every other kind stays.
+    expect(await kinds()).toEqual(["pinterest"]);
+    await expect(add("snapchat", "snap-client-2")).rejects.toThrow(/platform_apps_kind_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0060 adds each member's last active time, not yet for everyone, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
@@ -2846,7 +2881,7 @@ describe.runIf(adminUrl)("migrations", () => {
     await add("tiktok", "7000000000000000001");
     await add("linkedin", "86client");
     await add("meta", "1234");
-    await expect(add("snapchat", "x")).rejects.toThrow(/platform_apps_kind_check/);
+    await expect(add("not-a-platform", "x")).rejects.toThrow(/platform_apps_kind_check/);
     const migration = loadMigrations().find((m) => m.id === "0037_tiktok_linkedin_apps");
     if (!migration) throw new Error("0037_tiktok_linkedin_apps is missing");
     await c.query(migration.down);

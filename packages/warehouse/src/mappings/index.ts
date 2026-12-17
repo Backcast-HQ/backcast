@@ -79,6 +79,13 @@ import {
   pinterestCampaignReport,
 } from "./pinterest-ads.ts";
 import {
+  snapchatAdActions,
+  snapchatAdSquads,
+  snapchatAds,
+  snapchatCampaignActions,
+  snapchatCampaignReport,
+} from "./snapchat-ads.ts";
+import {
   tiktokAdActions,
   tiktokAdGroups,
   tiktokAds,
@@ -238,6 +245,20 @@ export {
   pinterestCampaignReportDaily,
 } from "./pinterest-ads.ts";
 export {
+  snapchatActionCategory,
+  snapchatActionName,
+  snapchatAdActions,
+  snapchatAdActionsDaily,
+  snapchatAdReportDaily,
+  snapchatAds,
+  snapchatAdSquadReportDaily,
+  snapchatAdSquads,
+  snapchatCampaignActions,
+  snapchatCampaignActionsDaily,
+  snapchatCampaignReport,
+  snapchatCampaignReportDaily,
+} from "./snapchat-ads.ts";
+export {
   tiktokActionCategory,
   tiktokActionName,
   tiktokAdActions,
@@ -358,6 +379,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(pinterestAdGroups),
   entry(pinterestAds),
   entry(pinterestAdActions),
+  entry(snapchatCampaignReport),
+  entry(snapchatCampaignActions),
+  entry(snapchatAdSquads),
+  entry(snapchatAds),
+  entry(snapchatAdActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),

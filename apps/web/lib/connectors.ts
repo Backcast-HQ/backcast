@@ -13,6 +13,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
+import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
@@ -260,6 +261,33 @@ const SETUPS: readonly ProviderSetup[] = [
       label: "Ad account ID",
       help: "The number in the ad account's Ads Manager address, or under its name in the account menu.",
       normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "snapchat-ads",
+    name: "Snapchat Ads",
+    connector: as(snapchatAds),
+    pasteHelp:
+      "Use your Snap Marketing API app's client ID and secret, and a refresh token granted to it with the snapchat-marketing-api scope.",
+    fields: [
+      { name: "clientId", label: "OAuth client ID", secret: false },
+      { name: "clientSecret", label: "OAuth client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. Backcast trades it for an hour-long access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Snapchat lists the ad accounts in every organization the signed-in person is a member of. In Business Manager, give them a role on the ad account, or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The ID under the ad account's name in Ads Manager, in the form 8adc3db7-8148-4fbf-999c-8d2266369d74.",
+      normalize: (v) => v.trim().toLowerCase(),
     },
   },
   {

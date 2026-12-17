@@ -81,6 +81,14 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "App secret key",
     help: "From the app's page under My apps at developers.pinterest.com. The app needs Standard access, which the ads:read scope asks for, and this server's callback URL among its redirect URIs.",
   },
+  snapchat: {
+    title: "Snapchat",
+    description: "Marketing API apps people sign in to Snapchat through to connect ad accounts.",
+    noun: "Snapchat app",
+    clientIdLabel: "OAuth client ID",
+    secretLabel: "OAuth client secret",
+    help: "From Business Details in Snap's Business Manager, where an Organization Admin creates the OAuth app. Snap shows the secret once. Put this server's callback URL in the app's redirect URI.",
+  },
   klaviyo: {
     title: "Klaviyo",
     description:
@@ -146,6 +154,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "tiktok",
   "linkedin",
   "pinterest",
+  "snapchat",
   "klaviyo",
   "microsoft",
 ];
@@ -167,6 +176,7 @@ export const NewAppForm = z
       "tiktok",
       "linkedin",
       "pinterest",
+      "snapchat",
       "klaviyo",
       "microsoft",
     ]),
