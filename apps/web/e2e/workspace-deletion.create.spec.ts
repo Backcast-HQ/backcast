@@ -9,6 +9,20 @@ import {
   type Theme,
 } from "./support.ts";
 
+/**
+ * Opens the Delete dialog, clicking again if the first click landed before the page hydrated
+ * (on `next dev` such a click does nothing).
+ */
+async function openDeleteDialog(page: Page): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Delete Northwind Outdoor?" });
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      await page.getByRole("button", { name: "Delete workspace…" }).click();
+    }
+    await expect(dialog).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 // Deleting a workspace (ADR 0039): an owner's Danger zone, typing the address to confirm, signing
 // in again when the last sign-in is old, the locked workspace and canceling it. Runs with the
 // create specs, since it makes a workspace; the setup step removes them. Each test signs in afresh,
@@ -58,7 +72,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await expectAccessible(page);
       await screenshot(page, info, `workspace-danger-zone-${theme}`);
 
-      await zone.getByRole("button", { name: "Delete workspace…" }).click();
+      await openDeleteDialog(page);
       const dialog = page.getByRole("dialog", { name: "Delete Northwind Outdoor?" });
       await expect(dialog).toBeVisible();
       const confirm = dialog.getByLabel(`Type ${slug} to confirm`);
@@ -100,7 +114,7 @@ test("an owner whose sign-in is old signs in again before deleting", async ({ pa
     if (!cookie) throw new Error("signed in, but no session cookie");
     test.skip(!(await ageSession(cookie.value)), "needs DATABASE_SYSTEM_URL to age the session");
     await page.goto(`/w/${slug}/settings/workspace`);
-    await page.getByRole("button", { name: "Delete workspace…" }).click();
+    await openDeleteDialog(page);
     const dialog = page.getByRole("dialog", { name: "Delete Northwind Outdoor?" });
     await expect(dialog.getByText("For your security, sign in again")).toBeVisible();
     await expect(dialog.getByLabel(`Type ${slug} to confirm`)).toHaveCount(0);
@@ -110,7 +124,7 @@ test("an owner whose sign-in is old signs in again before deleting", async ({ pa
     await expect(page).toHaveURL(/\/sign-in\?next=/);
     await signIn(page);
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/settings/workspace$`));
-    await page.getByRole("button", { name: "Delete workspace…" }).click();
+    await openDeleteDialog(page);
     await expect(
       page
         .getByRole("dialog", { name: "Delete Northwind Outdoor?" })

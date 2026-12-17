@@ -353,7 +353,9 @@ describe("noLoginLeftCode", () => {
   });
 });
 
-describe.runIf(adminUrl)("syncConnection", () => {
+// Each test runs a whole sync against Postgres, which takes longer than 5 seconds under a
+// full parallel CI run.
+describe.runIf(adminUrl)("syncConnection", { timeout: 30_000 }, () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let deps: SyncDeps;
