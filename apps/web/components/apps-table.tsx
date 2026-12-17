@@ -3,12 +3,14 @@
 import { Badge, Icon } from "@backcast/ui";
 import { useEffect, useState, type ReactNode } from "react";
 import type { AppsRowStatus } from "../lib/app-rows.ts";
-import { InitialsTile } from "./list.tsx";
+import { PlatformTile } from "./list.tsx";
 
 export interface AppsTableRow {
   /** Unique on the page: the row's button is `<id>-heading`, its panel `<id>-panel`. */
   id: string;
   name: string;
+  /** Whose logo or label its tile shows (`PlatformTile`). */
+  tile: string;
   /** The connectors it covers, as a line under the name. */
   detail: string;
   status: AppsRowStatus;
@@ -59,7 +61,7 @@ export function AppsTable({ rows }: { rows: readonly AppsTableRow[] }) {
               {/* The button's ::after covers the row, so a click anywhere on it opens the panel,
                   while its name stays the platform's alone. */}
               <div className="relative flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-canvas has-[button:focus-visible]:outline-2 has-[button:focus-visible]:-outline-offset-2 has-[button:focus-visible]:outline-action">
-                <InitialsTile name={row.name} />
+                <PlatformTile provider={row.tile} name={row.name} />
                 <div className="flex min-w-0 flex-1 flex-col gap-px">
                   <h2>
                     <button

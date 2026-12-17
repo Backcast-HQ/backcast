@@ -91,6 +91,7 @@ export default async function IntegrationsPage({
           return {
             id: row.id,
             name: row.name,
+            tile: row.tile,
             detail: appsRowDetail(row, hidden),
             status: appsRowStatus(row, {
               apps: ofKind.length,

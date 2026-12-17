@@ -695,9 +695,13 @@ arriving. The steps are the platform list, `?provider=` or **Connect Google**, t
 picker (or the sheet and file wizard). Where signing in is offered, `CredentialsForm` (`collapsed`)
 puts the paste form and its help in a `details` "Paste credentials instead", closed until opened
 or until a try fails; with no way to sign in it's shown open, with no disclosure. Platform rows show
-`PlatformTile` (`lib/platform-tiles.ts`): its initials, except where they'd clash, as "Ads",
-"GA4", "GSC", "Sh" (Sheets), "Shop" and "G" (several Google products); four characters drop a size
-to fit. The account lists grow with the page on a phone and only scroll inside a box of their own
+`PlatformTile` (`components/list.tsx`): the platform's Simple Icons mark (`lib/platform-marks.ts`,
+CC0-1.0, credited in the root `NOTICE`) in its own color on a white, bordered tile in both themes,
+never recolored; CSV's neutral file icon; or, for a platform with no mark (Klaviyo, LinkedIn,
+Choozle, Merchant Center) and the several-Google-products row, its label (`lib/platform-tiles.ts`):
+its initials, except where they'd clash, as "Ads", "GA4", "GSC", "Sh" (Sheets), "Shop" and "G";
+four characters drop a size to fit. The tile is always `aria-hidden`, the name beside it. The same
+tile marks the Connections cards, Health and the Integrations rows. The account lists grow with the page on a phone and only scroll inside a box of their own
 from `sm` up. Screens: `docs/screenshots/connect-platforms-*`, `oauth-google-*`, `connect-pick-*`.
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
@@ -888,7 +892,7 @@ sentences and syncs are queued jobs.
 (`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
 app (Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo, Microsoft), covering every connector that signs in
 through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
-is an initials tile, the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
+is a `PlatformTile` (its one connector's, or the app kind's when it covers several), the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
 up" in success, "Server's client" for Google when only this server's own client is there, "No app
 yet"; for a connector with no app and a pasted key, its workspace logins from `listLogins`: "No
 login yet", "N logins", or "N need reconnecting" in warning when any is `reauth_required`; for CSV,

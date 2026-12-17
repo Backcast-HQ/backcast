@@ -2,6 +2,7 @@ import { Badge, cn, Icon } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { initials } from "../lib/initials.ts";
+import { platformMark } from "../lib/platform-marks.ts";
 import { platformTile } from "../lib/platform-tiles.ts";
 
 /** A neutral initials tile (kit: Sources), or one with a short label of its own. */
@@ -31,7 +32,11 @@ export function InitialsTile({
   );
 }
 
-/** A platform's tile: its short label (lib/platform-tiles.ts), which no other platform shares. */
+/**
+ * A platform's tile: its Simple Icons mark (lib/platform-marks.ts) on a white tile, the neutral file
+ * icon for CSV, or else its short label (lib/platform-tiles.ts), which no other platform shares.
+ * Always decorative: the platform's name is shown beside it.
+ */
 export function PlatformTile({
   provider,
   name,
@@ -39,9 +44,45 @@ export function PlatformTile({
 }: {
   provider: string;
   name: string;
-  size?: number;
+  size?: number | undefined;
 }) {
-  return <InitialsTile name={name} label={platformTile(provider, name)} size={size} />;
+  const side = size ?? 32;
+  const glyph = Math.round(side * 0.6);
+  if (provider === "csv") {
+    return (
+      <span
+        aria-hidden="true"
+        data-platform-logo={provider}
+        style={{ width: side, height: side }}
+        className="flex shrink-0 items-center justify-center rounded-md bg-sunken text-text-2"
+      >
+        <Icon name="report" size={glyph} />
+      </span>
+    );
+  }
+  const mark = platformMark(provider);
+  if (!mark) return <InitialsTile name={name} label={platformTile(provider, name)} size={size} />;
+  // A white tile in both themes, so a dark mark never disappears on the dark surface; never
+  // recolored.
+  return (
+    <span
+      aria-hidden="true"
+      data-platform-logo={provider}
+      style={{ width: side, height: side }}
+      className="flex shrink-0 items-center justify-center rounded-md border border-border bg-white"
+    >
+      <svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill={mark.hex}
+        focusable="false"
+        aria-hidden="true"
+      >
+        <path d={mark.path} />
+      </svg>
+    </span>
+  );
 }
 
 /** A card of rows, one per item, each a tile, a name and a line of detail. */

@@ -14,21 +14,32 @@ export interface AppsRow {
   app?: PlatformAppKind;
   /** The connectors it covers, by name order. */
   connectors: readonly ConnectorAppModels[];
+  /**
+   * Whose tile the row shows (`PlatformTile`): its one connector's provider, or the app kind when
+   * it covers several (Google's is a neutral "G").
+   */
+  tile: string;
 }
 
 /** Every platform, by name, as the Integrations page lists them. */
 export function appsRows(): AppsRow[] {
-  const withApp = KIND_ORDER.map((kind): AppsRow => ({
-    id: kind,
-    name: APP_KINDS[kind].title,
-    app: kind,
-    connectors: APP_MODELS.filter((c) => c.models.some((m) => m.app === kind)),
-  }));
+  const withApp = KIND_ORDER.map((kind): AppsRow => {
+    const connectors = APP_MODELS.filter((c) => c.models.some((m) => m.app === kind));
+    const [only] = connectors;
+    return {
+      id: kind,
+      name: APP_KINDS[kind].title,
+      app: kind,
+      connectors,
+      tile: connectors.length === 1 && only ? only.provider : kind,
+    };
+  });
   const covered = new Set(withApp.flatMap((r) => r.connectors.map((c) => c.provider)));
   const without = APP_MODELS.filter((c) => !covered.has(c.provider)).map((c): AppsRow => ({
     id: c.provider,
     name: c.name,
     connectors: [c],
+    tile: c.provider,
   }));
   return [...withApp, ...without].sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
