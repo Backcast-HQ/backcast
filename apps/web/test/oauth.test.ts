@@ -36,6 +36,8 @@ const ENV = {
   PINTEREST_APP_SECRET: "pinterest-secret-not-real",
   SNAPCHAT_CLIENT_ID: "00000000-0000-4000-8000-0000000005a9",
   SNAPCHAT_CLIENT_SECRET: "snapchat-secret-not-real",
+  REDDIT_CLIENT_ID: "reddit-client-not-real",
+  REDDIT_CLIENT_SECRET: "reddit-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
   MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
@@ -66,6 +68,7 @@ const appFor = (provider: string): SignInApp => {
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
     pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
     snapchat: [ENV.SNAPCHAT_CLIENT_ID, ENV.SNAPCHAT_CLIENT_SECRET],
+    reddit: [ENV.REDDIT_CLIENT_ID, ENV.REDDIT_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
     microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
@@ -191,6 +194,19 @@ describe("oauth apps", () => {
       state: "st",
       response_type: "code",
       scope: "snapchat-marketing-api",
+    });
+  });
+
+  it("asks Reddit for its read-only ads scope, permanently", () => {
+    const url = authorizeUrl("reddit-ads", appFor("reddit-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.reddit.com/api/v1/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.REDDIT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      duration: "permanent",
+      scope: "adsread",
     });
   });
 
@@ -624,6 +640,60 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("Snapchat sent no refresh token");
+  });
+
+  it("trades Reddit's code with the app's Basic header and a User-Agent, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "reddit-access-not-real",
+        refresh_token: "reddit-refresh-not-real",
+        token_type: "bearer",
+        expires_in: 3600,
+        scope: "adsread",
+      },
+    });
+    const app = appFor("reddit-ads");
+    const granted = await exchangeCode(
+      http,
+      "reddit-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.REDDIT_CLIENT_ID,
+        clientSecret: ENV.REDDIT_CLIENT_SECRET,
+        refreshToken: "reddit-refresh-not-real",
+        accessToken: "reddit-access-not-real",
+      },
+      expiresAt: "2026-12-07T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://www.reddit.com/api/v1/access_token");
+    expect(sent[0]?.headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`${ENV.REDDIT_CLIENT_ID}:${ENV.REDDIT_CLIENT_SECRET}`).toString("base64")}`,
+    );
+    expect(sent[0]?.headers.get("user-agent")).toMatch(/^backcast:/);
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "reddit-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Reddit sent no refresh token");
   });
 
   it("trades Klaviyo's code with the app's Basic header and the PKCE verifier", async () => {

@@ -208,6 +208,24 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "reddit-ads",
+    name: "Reddit Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "reddit",
+        title: "One Reddit app for every brand",
+        guidance:
+          "Add your Reddit Ads API app under Integrations once, then sign in as a Reddit user with access to each brand's ad accounts.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's client ID and secret with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
     provider: "shopify",
     name: "Shopify",
     models: [
@@ -374,6 +392,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   "amazon-ads": "connectors/amazon-ads",
   "pinterest-ads": "connectors/pinterest-ads",
   "snapchat-ads": "connectors/snapchat-ads",
+  "reddit-ads": "connectors/reddit-ads",
   youtube: "connectors/youtube",
 };
 

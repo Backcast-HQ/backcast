@@ -13,6 +13,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
+import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -288,6 +289,33 @@ const SETUPS: readonly ProviderSetup[] = [
       label: "Ad account ID",
       help: "The ID under the ad account's name in Ads Manager, in the form 8adc3db7-8148-4fbf-999c-8d2266369d74.",
       normalize: (v) => v.trim().toLowerCase(),
+    },
+  },
+  {
+    id: "reddit-ads",
+    name: "Reddit Ads",
+    connector: as(redditAds),
+    pasteHelp:
+      "Use your Reddit Ads API app's App ID and secret, and a refresh token granted to it with the adsread scope.",
+    fields: [
+      { name: "clientId", label: "App ID", secret: false },
+      { name: "clientSecret", label: "Secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a permanent sign-in through the app. Backcast trades it for an access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Reddit lists the ad accounts in every business the signed-in person belongs to. In Ads Manager, give them access to the ad account, or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The ID Reddit Ads Manager shows for the ad account, such as a2_abc123.",
+      normalize: (v) => v.trim(),
     },
   },
   {

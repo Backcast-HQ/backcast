@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -17,6 +17,13 @@ import {
   basicAuth as pinterestBasicAuth,
   TOKEN_URL as PINTEREST_TOKEN_URL,
 } from "@backcast/connector-pinterest-ads";
+import {
+  AUTHORIZE_URL as REDDIT_AUTHORIZE_URL,
+  basicAuth as redditBasicAuth,
+  SCOPE as REDDIT_SCOPE,
+  TOKEN_URL as REDDIT_TOKEN_URL,
+  USER_AGENT as REDDIT_USER_AGENT,
+} from "@backcast/connector-reddit-ads";
 import { expiringToken } from "@backcast/connector-shopify";
 import {
   AUTHORIZE_URL as SNAPCHAT_AUTHORIZE_URL,
@@ -34,6 +41,7 @@ export type OAuthFamily =
   | "linkedin"
   | "pinterest"
   | "snapchat"
+  | "reddit"
   | "klaviyo"
   | "microsoft";
 
@@ -104,6 +112,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
   // Snap has one scope for the Marketing API; reading is all Backcast does with it.
   "snapchat-ads": { family: "snapchat", scopes: [SNAPCHAT_SCOPE] },
+  // Reddit's read-only ads scope; it also reads the user's id, which keys the login.
+  "reddit-ads": { family: "reddit", scopes: [REDDIT_SCOPE] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -351,6 +361,17 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "reddit") {
+    const url = new URL(REDDIT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      // A permanent grant brings a refresh token; a temporary one lasts an hour.
+      duration: "permanent",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (app.family === "pinterest") {
     const url = new URL(PINTEREST_AUTHORIZE_URL);
     url.search = new URLSearchParams({
@@ -479,6 +500,56 @@ export const PINTEREST_AUTHORIZE_URL = "https://www.pinterest.com/oauth/";
 export { PINTEREST_TOKEN_URL };
 
 /**
+ * Reddit's code exchange: the app's ID and secret in a Basic header, and a User-Agent naming
+ * Backcast, which Reddit asks of every client. A permanent grant brings a refresh token.
+ */
+async function redditToken(
+  http: Http,
+  app: OAuthApp,
+  code: string,
+  redirectUri: string,
+  now: () => number,
+): Promise<Granted> {
+  const res = await http(
+    new Request(REDDIT_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: redditBasicAuth(app.clientId, app.clientSecret),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        "User-Agent": REDDIT_USER_AGENT,
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+      }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(REDDIT_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({
+      access_token: z.string().min(1),
+      refresh_token: z.string().min(1),
+      expires_in: z.number().positive(),
+    })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("Reddit sent no refresh token");
+  return {
+    credentials: {
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      refreshToken: body.data.refresh_token,
+      accessToken: body.data.access_token,
+    },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
+/**
  * Pinterest's code exchange: the app's ID and secret in a Basic header. The access token lasts 30
  * days and the refresh token 60, replaced on every refresh. `continuous_refresh` asks for that kind
  * of refresh token from an app made before Pinterest made it the only kind (2025-09-25); a newer
@@ -585,8 +656,8 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs. Pinterest and Snapchat: the
- * same. Microsoft:
+ * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat and
+ * Reddit: the same. Microsoft:
  * a refresh token, with the app's ID, secret and developer token, which the save trades for an
  * access token as LinkedIn's is.
  */
@@ -605,6 +676,7 @@ export async function exchangeCode(
     return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);
   }
   if (app.family === "pinterest") return pinterestToken(http, app, code, redirectUri, now);
+  if (app.family === "reddit") return redditToken(http, app, code, redirectUri, now);
   if (app.family === "google") {
     const body = z
       .object({ refresh_token: z.string().min(1), scope: z.string().optional() })

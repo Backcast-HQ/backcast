@@ -876,3 +876,11 @@ fields and calculated blends, all built while the flag was still there), settled
     carries the overlap warning), and `CONVERSION_PROVIDERS` and `PURCHASE_ACTION_PROVIDERS`.
     Swipe ups are its clicks; it has no lead or link click of its own, so neither binding lists
     it. The Channel field template counts it as paid social.
+74. **Reddit Ads is a source** (#335). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group and ad re-cuts (facts and actions), its purchases in
+    `ad_conversions` and `ad_conversion_value` (`SELF_CREDITED`, so a custom metric adding them to
+    another platform's carries the overlap warning), and `CONVERSION_PROVIDERS` and
+    `PURCHASE_ACTION_PROVIDERS`. Each conversion is Reddit's own total of its click-through and
+    view-through counts, as its Ads Manager shows it, with the one value Reddit gives for both. It
+    reads no video, lead or link-click column, so no such binding lists it. The Channel field
+    template counts it as paid social.

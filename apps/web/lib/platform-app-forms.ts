@@ -89,6 +89,14 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "OAuth client secret",
     help: "From Business Details in Snap's Business Manager, where an Organization Admin creates the OAuth app. Snap shows the secret once. Put this server's callback URL in the app's redirect URI.",
   },
+  reddit: {
+    title: "Reddit",
+    description: "Reddit Ads API apps people sign in to Reddit through to connect ad accounts.",
+    noun: "Reddit app",
+    clientIdLabel: "App ID",
+    secretLabel: "Secret",
+    help: "From Developer Applications in Reddit Ads Manager's business settings, where a business admin with a verified Reddit account creates the app. Put this server's callback URL in the app's redirect URI.",
+  },
   klaviyo: {
     title: "Klaviyo",
     description:
@@ -155,6 +163,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "linkedin",
   "pinterest",
   "snapchat",
+  "reddit",
   "klaviyo",
   "microsoft",
 ];
@@ -177,6 +186,7 @@ export const NewAppForm = z
       "linkedin",
       "pinterest",
       "snapchat",
+      "reddit",
       "klaviyo",
       "microsoft",
     ]),

@@ -39,6 +39,7 @@ describe("provider setups", () => {
       "meta-ads",
       "microsoft-ads",
       "pinterest-ads",
+      "reddit-ads",
       "sheets",
       "shopify",
       "snapchat-ads",
@@ -66,6 +67,7 @@ describe("provider setups", () => {
         " 8ADC3DB7-8148-4FBF-999C-8D2266369D74 ",
         { adAccountId: "8adc3db7-8148-4fbf-999c-8d2266369d74" },
       ],
+      ["reddit-ads", " a2_abc123 ", { adAccountId: "a2_abc123" }],
       ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
       [
         "youtube",
@@ -130,6 +132,7 @@ describe("provider setups", () => {
       "Meta Ads",
       "Microsoft Advertising",
       "Pinterest Ads",
+      "Reddit Ads",
       "Shopify",
       "Snapchat Ads",
       "TikTok Ads",

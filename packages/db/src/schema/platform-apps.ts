@@ -9,13 +9,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients, 0037's TikTok and LinkedIn apps, 0054's Klaviyo apps, 0069 dropping Google Ads developer tokens, 0077's Microsoft apps, 0095's Pinterest apps and 0096's Snapchat apps. The drift test fails if the two disagree.
+// Mirrors migrations/0022_platform_apps/up.sql, with 0025's Google clients, 0037's TikTok and LinkedIn apps, 0054's Klaviyo apps, 0069 dropping Google Ads developer tokens, 0077's Microsoft apps, 0095's Pinterest apps, 0096's Snapchat apps and 0097's Reddit apps. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
  * What a workspace can add: a Google OAuth client, a Meta app, a Shopify app, a TikTok app, a
- * LinkedIn app, a Pinterest app, a Snapchat app, a Klaviyo OAuth app or a Microsoft app (whose sealed secret also
+ * LinkedIn app, a Pinterest app, a Snapchat app, a Reddit app, a Klaviyo OAuth app or a Microsoft app (whose sealed secret also
  * holds its Microsoft Advertising developer token). Google Ads needs none of its own: access belongs to the
  * Google client's Cloud project (Google retired developer tokens; 0069 dropped them).
  */
@@ -29,6 +29,7 @@ export const PLATFORM_APP_KINDS = [
   "microsoft",
   "pinterest",
   "snapchat",
+  "reddit",
 ] as const;
 export type PlatformAppKind = (typeof PLATFORM_APP_KINDS)[number];
 

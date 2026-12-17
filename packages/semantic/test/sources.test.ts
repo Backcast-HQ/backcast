@@ -23,6 +23,7 @@ const AD = [
   "meta-ads",
   "microsoft-ads",
   "pinterest-ads",
+  "reddit-ads",
   "snapchat-ads",
   "tiktok-ads",
 ];
@@ -85,13 +86,27 @@ describe("sourced metric keys", () => {
     expect(metricSources("video_views")).toEqual(
       AD.filter(
         (p) =>
-          !["choozle", "microsoft-ads", "amazon-ads", "pinterest-ads", "snapchat-ads"].includes(p),
+          ![
+            "choozle",
+            "microsoft-ads",
+            "amazon-ads",
+            "pinterest-ads",
+            "snapchat-ads",
+            "reddit-ads",
+          ].includes(p),
       ),
     );
     expect(metricSources("video_completions")).toEqual(
       AD.filter(
         (p) =>
-          !["choozle", "microsoft-ads", "amazon-ads", "pinterest-ads", "snapchat-ads"].includes(p),
+          ![
+            "choozle",
+            "microsoft-ads",
+            "amazon-ads",
+            "pinterest-ads",
+            "snapchat-ads",
+            "reddit-ads",
+          ].includes(p),
       ),
     );
     // ThruPlays are Meta's alone: Google's would always be no data, so it's refused.
