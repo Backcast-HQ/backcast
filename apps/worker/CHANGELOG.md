@@ -1,5 +1,176 @@
 # @backcast/worker
 
+## 0.17.0
+
+### Minor Changes
+
+- 31cad81: Lookups, custom metrics and the fields a team picks from its sources are always on: `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` are gone, with `lookupTablesEnabled`, `customMetricsEnabled` and `sourceFieldsEnabled` in `@backcast/core` (ADR 0043, 0044). An install that set one to `off` now shows, answers and syncs what it had turned off; what was saved while it was off is kept and comes back as it was.
+
+  Upgrade: the switches no longer exist. Self-hosters: remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` from your environment if you set them; they're ignored, and nothing turns these features off.
+
+- a4eaa1d: Every source's own fields are on by default (ADR 0044, Stack A): the Fields page's From your sources, picked GA4 and Google Ads fields in reports, targets, the API and MCP, and their sync.
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/db@0.17.0
+  - @backcast/goals@0.17.0
+  - @backcast/demo@0.17.0
+  - @backcast/warehouse@0.17.0
+  - @backcast/plugin-api@0.17.0
+  - @backcast/connector-ga4@0.17.0
+  - @backcast/connector-gsc@0.17.0
+  - @backcast/connector-hubspot@0.17.0
+  - @backcast/connector-klaviyo@0.17.0
+  - @backcast/connector-merchant-center@0.17.0
+  - @backcast/connector-youtube@0.17.0
+  - @backcast/plugins@0.17.0
+  - @backcast/connectors-sdk@0.17.0
+  - @backcast/connector-choozle@0.17.0
+  - @backcast/connector-csv@0.17.0
+  - @backcast/connector-google-ads@0.17.0
+  - @backcast/connector-linkedin-ads@0.17.0
+  - @backcast/connector-meta-ads@0.17.0
+  - @backcast/connector-sheets@0.17.0
+  - @backcast/connector-shopify@0.17.0
+  - @backcast/connector-tiktok-ads@0.17.0
+
+## 0.16.0
+
+### Minor Changes
+
+- 9a924d1: The daily catalog read of picked fields (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`. Once a day, before a connection's picks are read, the sync asks the connector's catalog which picked fields the platform still has: a pick with a field gone is marked missing, one that's back resumes backfilling, and each dimension pick's family metrics are written again from the connector. A failed read fails nothing.
+- 0c8c3e0: The worker syncs picked fields (ADR 0044, Stack A), behind `BACKCAST_SOURCE_FIELDS` (off unless `on`). After a connection's standard streams, each sync reads the fields a team picked on it, for a connector with the `fields` capability, through the SDK's picked sync: each pick's recent days, then its year of history, a pick at a time. Rows land in `raw.records` and `wh.picked_daily` together (`pickedDestination`), one pick's rows replaced without touching another's. A pick is marked live once its history is in, and missing when the platform no longer has its field, keeping its rows. No connector implements `fields` yet; GA4 is next.
+
+### Patch Changes
+
+- d5feecf: Picked metrics in queries (ADR 0044, Stack A step 5, first part), behind `BACKCAST_SOURCE_FIELDS` with `BACKCAST_SOURCED_METRICS`. The query API takes `field.<name>@<source>`, such as `field.all_conversions_value@google-ads`: a metric a team picked from a source, read from its own pick on that source's connections, added over days and connections with amounts converted, never added to another source's. `meta.picked_fields` says what each one is on each connection (the platform's id and label, type, unit, aggregation, status, cadence), and the `picked_field_missing` warning names one the platform no longer offers. Queries wait for the picked stream's complete day, which the worker now records. The OpenAPI spec is regenerated.
+- 41d7329: The connector SDK gains the `fields` capability (ADR 0044, Stack A step 1): a connector can declare its platform's field families, list the account's catalog, check a pick before it's saved and read picked fields as long rows. The SDK plans each read, lands the rows (zeros dropped, long values cut, email-shaped values redacted, 2,000 values a pick a day with the tail folded into `(other)`, a `sum` added and any other metric never added) and keeps each pick's own backfill, so a new pick loads its year without re-reading the others. A stream can list the config keys it reads (`readsConfig`), and a config change resets only the streams reading a changed key; changing the picks resets none. Connecting an account again keeps its picks. Nothing reads picks yet: GA4 and Google Ads implement the capability in later steps, behind `source_fields`.
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [91a3f43]
+- Updated dependencies [78ada0b]
+- Updated dependencies [311269b]
+- Updated dependencies [a80c029]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [c1577a3]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+- Updated dependencies [e8a5fae]
+  - @backcast/core@0.16.0
+  - @backcast/db@0.16.0
+  - @backcast/demo@0.16.0
+  - @backcast/connectors-sdk@0.16.0
+  - @backcast/connector-ga4@0.16.0
+  - @backcast/connector-google-ads@0.16.0
+  - @backcast/warehouse@0.16.0
+  - @backcast/goals@0.16.0
+  - @backcast/plugin-api@0.16.0
+  - @backcast/connector-choozle@0.16.0
+  - @backcast/connector-csv@0.16.0
+  - @backcast/connector-gsc@0.16.0
+  - @backcast/connector-hubspot@0.16.0
+  - @backcast/connector-klaviyo@0.16.0
+  - @backcast/connector-linkedin-ads@0.16.0
+  - @backcast/connector-merchant-center@0.16.0
+  - @backcast/connector-meta-ads@0.16.0
+  - @backcast/connector-sheets@0.16.0
+  - @backcast/connector-shopify@0.16.0
+  - @backcast/connector-tiktok-ads@0.16.0
+  - @backcast/connector-youtube@0.16.0
+  - @backcast/plugins@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- 572b319: A connector's `ctx.http` reaches public addresses only (ADR 0040). The connector SDK's new
+  `@backcast/connectors-sdk/egress` export, `guardedHttp`, sends with undici's own fetch through a
+  pool that checks the address each connection actually goes to, on every redirect and for an address
+  written in the URL, and refuses private, loopback, link-local and cloud metadata addresses. The
+  worker and the web app's connect flow hand it to every connector, and the CSV connector now sends
+  through `ctx.http` instead of a guard of its own. `BACKCAST_EGRESS_ALLOW` lists addresses and CIDR
+  ranges on a self-hoster's own network that connectors may reach as well.
+
+  Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list
+  those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
+  `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
+  with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
+  isn't an address or range stops the web app and the worker at startup, as does
+  `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
+  Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [572b319]
+- Updated dependencies [f08cc25]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [4ed98fa]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/goals@0.15.0
+  - @backcast/core@0.15.0
+  - @backcast/connectors-sdk@0.15.0
+  - @backcast/connector-csv@0.15.0
+  - @backcast/demo@0.15.0
+  - @backcast/plugin-api@0.15.0
+  - @backcast/warehouse@0.15.0
+  - @backcast/connector-choozle@0.15.0
+  - @backcast/connector-ga4@0.15.0
+  - @backcast/connector-google-ads@0.15.0
+  - @backcast/connector-gsc@0.15.0
+  - @backcast/connector-hubspot@0.15.0
+  - @backcast/connector-klaviyo@0.15.0
+  - @backcast/connector-linkedin-ads@0.15.0
+  - @backcast/connector-merchant-center@0.15.0
+  - @backcast/connector-meta-ads@0.15.0
+  - @backcast/connector-sheets@0.15.0
+  - @backcast/connector-shopify@0.15.0
+  - @backcast/connector-tiktok-ads@0.15.0
+  - @backcast/connector-youtube@0.15.0
+  - @backcast/plugins@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

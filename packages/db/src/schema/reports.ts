@@ -14,8 +14,8 @@ import {
 import { sql } from "drizzle-orm";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0035_reports/up.sql, 0044_report_versions and 0046_report_templates (ADR
-// 0019). The drift test fails if the two disagree.
+// Mirrors migrations/0035_reports/up.sql, 0044_report_versions, 0046_report_templates (ADR
+// 0019) and 0084_source_migration. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -104,6 +104,8 @@ export const reportVersions = pgTable(
     templateVersion: integer("template_version"),
     /** Set only on a proposal waiting beside an unlocked report's draft chain. */
     proposedVersion: integer("proposed_version"),
+    /** Written by Backcast itself, not a member: the move to sources (ADR 0042, migration 0084). */
+    byBackcast: boolean("by_backcast").notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),

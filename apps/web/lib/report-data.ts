@@ -11,15 +11,18 @@ import {
   type TargetVersion,
 } from "@backcast/goals";
 import { runQuery } from "@backcast/semantic";
-import { overviewTiles, todayIn, type OverviewMetric } from "./overview.ts";
+import { todayIn } from "./overview.ts";
 import { monthLastYear, monthSpan, previousMonth, type ReportView } from "./report.ts";
-import { loadTargetProgress, type ProgressView } from "./target-progress.ts";
+import type { MetricNames } from "./report-view.ts";
+import { brandTiles } from "./starter-sources.ts";
+import { loadTargetNames, loadTargetProgress, type ProgressView } from "./target-progress.ts";
 
 export interface ReportData {
   brand: BrandSummary;
   today: string;
   span: { from: string; to: string };
-  tiles: readonly OverviewMetric[];
+  /** The tiles' keys for the brand's sources (ADR 0042). */
+  tiles: readonly string[];
   month: QueryResponse;
   previous: QueryResponse;
   lastYear: QueryResponse;
@@ -29,7 +32,7 @@ export interface ReportData {
   /** Tiles whose metric has no source yet. */
   unbound: Set<string>;
   /** The first tile with a source, by day. */
-  charted: OverviewMetric | undefined;
+  charted: string | undefined;
   series: QueryResponse | null;
   /** The engagements that ran during the month, each with its targets and their progress. */
   engagements: {
@@ -37,12 +40,16 @@ export interface ReportData {
     targets: TargetSummary[];
   }[];
   progress: Map<string, ProgressView>;
+  /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
+  names: MetricNames;
 }
 
 export interface RunningTargets {
   /** The engagements that ran during the days, each with its targets, in the engagements' order. */
   engagements: { engagement: EngagementSummary; targets: TargetSummary[] }[];
   progress: Map<string, ProgressView>;
+  /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
+  names: MetricNames;
 }
 
 const overlaps = (e: EngagementSummary, span: { from: string; to: string }) =>
@@ -62,7 +69,7 @@ export async function loadReport(
   if (!brand) return null;
   const today = todayIn(brand.reportingTimeZone, now);
   const span = monthSpan(view.month);
-  const tiles = overviewTiles(brand.businessType);
+  const tiles = await brandTiles(tx, brand);
   const reader = view.internal ? "internal" : "shared";
   const totals = (s: { from: string; to: string }) =>
     runQuery(
@@ -87,7 +94,7 @@ export async function loadReport(
       )
     : null;
 
-  const { engagements, progress } = await loadRunningTargets(tx, brandId, span, {
+  const { engagements, progress, names } = await loadRunningTargets(tx, brandId, span, {
     reader,
     today,
     now,
@@ -107,6 +114,7 @@ export async function loadReport(
     series,
     engagements,
     progress,
+    names,
   };
 }
 
@@ -147,5 +155,10 @@ export async function loadRunningTargets(
       targets: targets.filter((t) => t.engagementId === engagement.id),
     }))
     .filter((e) => e.targets.length > 0);
-  return { engagements, progress };
+  const names = await loadTargetNames(
+    tx,
+    brandId,
+    targets.map((t) => t.metricKey),
+  );
+  return { engagements, progress, names };
 }

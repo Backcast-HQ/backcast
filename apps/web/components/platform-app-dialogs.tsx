@@ -9,7 +9,7 @@ import {
   removeApp,
   type EditAppState,
   type NewAppState,
-} from "../app/(app)/w/[slug]/settings/apps/actions.ts";
+} from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import { APP_KINDS, type AppField } from "../lib/platform-app-forms.ts";
 
 function useFieldIds(prefix: string, errorField: AppField | undefined) {

@@ -11,6 +11,9 @@ import type { AddressInfo } from "node:net";
 // - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
 //   is in the conversation, answers in words with a number no tool returned, which the check flags.
 // - `local-model`: the same, but answers with DOCS_ANSWER, which has no number, for the docs pictures.
+// - `e2e-sum`: asks `query_metrics` for Google Ads' and Meta Ads' spend over last month, adds the
+//   two with `compute`, and states the sum as ad spend: a number made by adding sources, which the
+//   check flags (ADR 0042).
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -38,6 +41,61 @@ export const DOCS_ANSWER =
   "I can read this brand's numbers from the metric catalog: revenue, orders, spend, ROAS and the rest, for any period, against the period before or the brand's targets. Ask me, for example, how last month's revenue compares with the month before.";
 
 const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
+
+/** A tool result's JSON, out of the `<backcast-data>` element it reaches the model in. */
+function toolResult(content: unknown): Record<string, unknown> {
+  const text = typeof content === "string" ? content : JSON.stringify(content);
+  const inner = /<backcast-data[^>]*>([\s\S]*)<\/backcast-data>/.exec(text)?.[1] ?? "{}";
+  return JSON.parse(inner) as Record<string, unknown>;
+}
+
+/** The brand's id and today, from the system prompt's brand data. */
+function brandOf(req: ChatRequest): { id: string; today: string } {
+  const system = req.messages?.find((m) => m.role === "system")?.content;
+  const text = typeof system === "string" ? system : "";
+  return {
+    id: /"id":"([0-9a-f-]{36})"/.exec(text)?.[1] ?? "",
+    today: /"today":"(\d{4}-\d{2}-\d{2})"/.exec(text)?.[1] ?? "",
+  };
+}
+
+/** Last month's first and last days, from today. */
+function lastMonth(today: string): { from: string; to: string } {
+  const first = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  const to = new Date(first.getTime() - 86_400_000);
+  return { from: `${to.toISOString().slice(0, 7)}-01`, to: to.toISOString().slice(0, 10) };
+}
+
+/** The `e2e-sum` model's next message, from the tool results so far. */
+function sumStep(req: ChatRequest): Record<string, unknown> {
+  const results = (req.messages ?? []).filter((m) => m.role === "tool");
+  const brand = brandOf(req);
+  const keys = ["spend@google-ads", "spend@meta-ads"];
+  const call = (name: string, args: unknown) => ({
+    role: "assistant",
+    content: null,
+    tool_calls: [
+      { id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } },
+    ],
+  });
+  if (results.length === 0) {
+    return call("query_metrics", {
+      brand_id: brand.id,
+      metrics: keys,
+      ...lastMonth(brand.today),
+      granularity: "total",
+    });
+  }
+  if (results.length === 1) {
+    const rows = (toolResult(results[0]?.content).rows ?? []) as {
+      values: Record<string, string>;
+    }[];
+    const values = keys.map((k) => rows[0]?.values[k] ?? "0");
+    return call("compute", { op: "sum", values });
+  }
+  const sum = toolResult(results[1]?.content).result ?? "0";
+  return { role: "assistant", content: `You spent $${String(sum)} on ads last month.` };
+}
 
 function answer(req: ChatRequest, authorization: string): { status: number; body: string } {
   if (authorization.includes("bad")) {
@@ -89,6 +147,14 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
     return json(200, {
       ...base,
       choices: [{ index: 0, message, finish_reason: read ? "stop" : "tool_calls" }],
+      usage,
+    });
+  }
+  if (req.model === "e2e-sum") {
+    const message = sumStep(req);
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],
       usage,
     });
   }

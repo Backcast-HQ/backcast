@@ -1,9 +1,10 @@
 // Logins and their links to connections (ADR 0010), through the RLS-scoped transaction. Run each
 // inside withWorkspace. The worker reads a connection's logins in priority order and records how
 // each login and link fared; adding and linking logins is what the UI will call.
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { connectionLogins, logins } from "./schema/connections.ts";
+import { connectionLogins, connections, logins } from "./schema/connections.ts";
+import { brands } from "./schema/tenancy.ts";
 import {
   lockLoginCredentials,
   putCredentials,
@@ -18,6 +19,11 @@ export interface NewLogin {
   /** From the connector's identityKey, or a keyed fingerprint where the credentials name no one. */
   identityKey: string;
   stored: StoredLoginCredentials;
+  /**
+   * The scopes the sign-in granted, as the platform listed them; null or absent where it didn't
+   * say (a paste). Replaces what an earlier sign-in recorded, as the credentials do.
+   */
+  grantedScopes?: readonly string[] | null;
 }
 
 /**
@@ -30,6 +36,7 @@ export async function saveLogin(
   workspaceId: string,
   login: NewLogin,
 ): Promise<string> {
+  const scopes = login.grantedScopes ? [...new Set(login.grantedScopes)].sort() : null;
   const [row] = await tx
     .insert(logins)
     .values({
@@ -38,10 +45,11 @@ export async function saveLogin(
       provider: login.provider,
       label: login.label,
       identityKey: login.identityKey,
+      grantedScopes: scopes,
     })
     .onConflictDoUpdate({
       target: [logins.workspaceId, logins.provider, logins.identityKey],
-      set: { label: login.label, status: "ok", updatedAt: new Date() },
+      set: { label: login.label, status: "ok", grantedScopes: scopes, updatedAt: new Date() },
     })
     .returning({ id: logins.id });
   if (!row) throw new Error("saveLogin: the login wasn't written");
@@ -112,6 +120,8 @@ export interface LoginSummary {
   provider: string;
   label: string;
   status: (typeof logins.$inferSelect)["status"];
+  /** The scopes its sign-in granted, sorted; null where the platform didn't say. */
+  grantedScopes: string[] | null;
 }
 
 /** One of the workspace's logins, without its credentials, or null if it has none by that id. */
@@ -122,6 +132,7 @@ export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSumm
       provider: logins.provider,
       label: logins.label,
       status: logins.status,
+      grantedScopes: logins.grantedScopes,
     })
     .from(logins)
     .where(eq(logins.id, loginId));
@@ -129,16 +140,18 @@ export async function getLogin(tx: ScopedTx, loginId: string): Promise<LoginSumm
 }
 
 /**
- * The workspace's logins for one provider, without their credentials: working ones first, then the
- * most recently changed. The saved logins a person can connect another account with.
+ * The workspace's logins for one provider, or for every provider when none is named, without their
+ * credentials: working ones first, then the most recently changed. The saved logins a person can
+ * connect another account with, and what Integrations lists for each connector.
  */
-export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedLogin[]> {
+export async function listLogins(tx: ScopedTx, provider?: string): Promise<SavedLogin[]> {
   const rows = await tx
     .select({
       id: logins.id,
       provider: logins.provider,
       label: logins.label,
       status: logins.status,
+      grantedScopes: logins.grantedScopes,
       updatedAt: logins.updatedAt,
       connections: sql<number>`(
         select count(*)::int from ${connectionLogins}
@@ -147,7 +160,7 @@ export async function listLogins(tx: ScopedTx, provider: string): Promise<SavedL
       )`,
     })
     .from(logins)
-    .where(eq(logins.provider, provider))
+    .where(provider === undefined ? undefined : eq(logins.provider, provider))
     // Working ones first: marking a login dead stamps updated_at too.
     .orderBy(sql`${logins.status} = 'ok' desc`, desc(logins.updatedAt), asc(logins.id));
   return rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }));
@@ -158,6 +171,36 @@ export interface SavedLogin extends LoginSummary {
   updatedAt: string;
   /** How many connections it serves, in any brand of the workspace. */
   connections: number;
+}
+
+/**
+ * The brand's connections a login already serves: the accounts that ticking again with this login
+ * would change nothing on. Removed connections aren't counted.
+ */
+export async function loginBrandConnections(
+  tx: ScopedTx,
+  brandId: string,
+  loginId: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: connections.id })
+    .from(connectionLogins)
+    .innerJoin(
+      connections,
+      and(
+        eq(connections.workspaceId, connectionLogins.workspaceId),
+        eq(connections.id, connectionLogins.connectionId),
+      ),
+    )
+    .where(
+      and(
+        eq(connectionLogins.loginId, loginId),
+        eq(connections.brandId, brandId),
+        isNull(connections.removedAt),
+      ),
+    )
+    .orderBy(asc(connections.id));
+  return rows.map((r) => r.id);
 }
 
 /** The logins linked to a connection, in the order a sync tries them. */
@@ -250,4 +293,94 @@ export async function recordLinkOk(
     .update(connectionLogins)
     .set({ lastOkAt: at, failures: 0, notBefore: null, lastError: null })
     .where(link(workspaceId, connectionId, loginId));
+}
+
+/**
+ * Removes a login (ADR 0010, "Removing a login"): its sealed credentials and its links go with it.
+ * The connections it was the only login of stay, with their history, and pause until another login
+ * is linked; their ids are returned. Locked first, so a connect holding the login (`holdLogin`)
+ * finishes before this, or finds it gone. Null when the workspace has no such login. Nothing is
+ * revoked at the platform.
+ */
+export async function removeLogin(
+  tx: ScopedTx,
+  loginId: string,
+): Promise<{ provider: string; leftWithout: string[] } | null> {
+  const [login] = await tx
+    .select({ id: logins.id, provider: logins.provider })
+    .from(logins)
+    .where(eq(logins.id, loginId))
+    .for("update");
+  if (!login) return null;
+  const rows = await tx.execute<{ connection_id: string }>(sql`
+    select cl.connection_id from connection_logins cl
+    where cl.login_id = ${loginId}
+      and not exists (
+        select 1 from connection_logins other
+        where other.workspace_id = cl.workspace_id
+          and other.connection_id = cl.connection_id
+          and other.login_id <> cl.login_id
+      )
+    order by cl.connection_id`);
+  // Credentials and links cascade with it.
+  await tx.delete(logins).where(eq(logins.id, loginId));
+  return { provider: login.provider, leftWithout: rows.rows.map((r) => r.connection_id) };
+}
+
+export interface ProviderConnection {
+  id: string;
+  brandId: string;
+  brandName: string;
+  externalAccountId: string;
+  /** The account's name as the platform gave it: data, never markup or instructions. */
+  name: string;
+  /** Whether the login asked about serves it. */
+  servedByLogin: boolean;
+  /** How many logins serve it, that one included. */
+  logins: number;
+}
+
+/**
+ * Every connection of a provider across the workspace's brands, by brand name and account name,
+ * and whether one login serves each: what mapping a login's accounts to brands links instead of
+ * adding again (ADR 0010), and what removing the login would leave with no login. Removed
+ * connections and archived brands are left out.
+ */
+export async function providerConnections(
+  tx: ScopedTx,
+  provider: string,
+  loginId: string,
+): Promise<ProviderConnection[]> {
+  return tx
+    .select({
+      id: connections.id,
+      brandId: brands.id,
+      brandName: brands.name,
+      externalAccountId: connections.externalAccountId,
+      name: connections.name,
+      servedByLogin: sql<boolean>`exists (
+        select 1 from ${connectionLogins}
+        where ${connectionLogins.workspaceId} = ${connections.workspaceId}
+          and ${connectionLogins.connectionId} = ${connections.id}
+          and ${connectionLogins.loginId} = ${loginId}
+      )`,
+      logins: sql<number>`(
+        select count(*)::int from ${connectionLogins}
+        where ${connectionLogins.workspaceId} = ${connections.workspaceId}
+          and ${connectionLogins.connectionId} = ${connections.id}
+      )`,
+    })
+    .from(connections)
+    .innerJoin(
+      brands,
+      and(eq(brands.workspaceId, connections.workspaceId), eq(brands.id, connections.brandId)),
+    )
+    .where(
+      and(
+        eq(connections.provider, provider),
+        isNull(connections.removedAt),
+        isNull(brands.archivedAt),
+      ),
+    )
+    .orderBy(asc(brands.name), asc(brands.id), asc(connections.name), asc(connections.id));
 }

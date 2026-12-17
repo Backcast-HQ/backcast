@@ -62,6 +62,10 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("listitem")
       .filter({ has: page.getByRole("heading", { name: "kosten.csv" }) })
       .filter({ hasText: fixture.link });
+    // Brought into view and marked, wherever it sorts in the list.
+    await expect(card.getByRole("heading", { level: 2, name: "kosten.csv" })).toBeFocused();
+    await expect(card).toBeInViewport();
+    await expect(card.getByText("New", { exact: true })).toBeVisible();
     await expect(card.getByRole("region", { name: /Feeds$/ })).toContainText(
       "No custom metrics yet",
     );

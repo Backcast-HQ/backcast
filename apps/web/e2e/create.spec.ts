@@ -75,9 +75,10 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   await expect(page).toHaveURL(new RegExp(`/w/${slug}/b/[0-9a-f-]{36}$`));
   const overview = page.url();
 
-  // A lead generation business starts from leads, with no store tiles.
+  // A lead generation business starts from leads, with no store tiles. Cost per lead divides ad
+  // spend by GA4's leads, two sources, so it's no tile: only a team's custom metric makes one
+  // (ADR 0042, 0045).
   await expect(tiles(page)).toContainText("Leads");
-  await expect(tiles(page)).toContainText("Cost per lead");
   await expect(tiles(page)).not.toContainText("Revenue");
 
   // Its settings have leads, and don't assume a store: that's one button away.
@@ -230,7 +231,7 @@ test("the workspace switcher leads on to creating another", async ({ page }, inf
   // The switcher is in the sidebar from 1024 px, and in the menu on a phone.
   await page.goto("/w/demo");
   const nav = info.project.name === "create-phone" ? await openMenu(page) : page;
-  await nav.getByRole("link", { name: /^Workspace Demo / }).click();
+  await nav.getByRole("link", { name: /^Demo \(/ }).click();
   await expect(page.getByRole("link", { name: "Create a workspace" })).toBeVisible();
 });
 

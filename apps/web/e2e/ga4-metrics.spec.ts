@@ -24,17 +24,22 @@ const definition = {
           id: "engagement-card",
           type: "scorecard",
           title: "Engagement time",
-          metrics: ["average_engagement_time"],
+          metrics: ["average_engagement_time@ga4"],
           width: "third",
         },
-        { id: "bounce-card", type: "scorecard", metrics: ["web_bounce_rate"], width: "third" },
-        { id: "purchase-card", type: "scorecard", metrics: ["web_purchase_rate"], width: "third" },
+        { id: "bounce-card", type: "scorecard", metrics: ["web_bounce_rate@ga4"], width: "third" },
+        {
+          id: "purchase-card",
+          type: "scorecard",
+          metrics: ["web_purchase_rate@ga4"],
+          width: "third",
+        },
         {
           id: "device-table",
           type: "table",
           title: "Engagement by device",
           rows: { breakdown: "web.device" },
-          metrics: ["sessions", "average_engagement_time", "web_bounce_rate"],
+          metrics: ["sessions@ga4", "average_engagement_time@ga4", "web_bounce_rate@ga4"],
           totals: true,
         },
       ],
@@ -43,11 +48,11 @@ const definition = {
       id: "products",
       name: "Users and products",
       modules: [
-        { id: "users-card", type: "scorecard", metrics: ["web_users"], width: "half" },
+        { id: "users-card", type: "scorecard", metrics: ["web_users@ga4"], width: "half" },
         {
           id: "returning-card",
           type: "scorecard",
-          metrics: ["web_returning_users"],
+          metrics: ["web_returning_users@ga4"],
           width: "half",
         },
         {
@@ -55,9 +60,14 @@ const definition = {
           type: "table",
           title: "Products",
           rows: { breakdown: "web.item_name" },
-          metrics: ["items_viewed", "items_purchased", "item_revenue", "item_purchase_rate"],
+          metrics: [
+            "items_viewed@ga4",
+            "items_purchased@ga4",
+            "item_revenue@ga4",
+            "item_purchase_rate@ga4",
+          ],
           totals: true,
-          sort: { by: "item_revenue", direction: "desc" },
+          sort: { by: "item_revenue@ga4", direction: "desc" },
         },
       ],
     },
@@ -108,7 +118,7 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     // Last month is a whole calendar month, so GA4's distinct users for it are stored and shown.
     await page.goto(`${REPORT}?tab=products`);
-    await expect(page.getByText("Returning users", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Returning users · /)).toBeVisible();
     const table = page.getByRole("table").first();
     await expect(table.getByRole("columnheader", { name: "Item", exact: true })).toBeVisible();
     await expect(table.getByRole("rowheader").first()).toBeVisible();

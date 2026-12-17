@@ -39,7 +39,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
     c.tenant.withWorkspace(A, (tx) =>
       queryTargets(tx, {
         brandId: brand,
-        metrics: ["revenue", "spend", "roas"],
+        metrics: ["revenue@shopify", "spend@google-ads", "roas@google-ads"],
         from: over.from ?? "2026-03-01",
         to: over.to ?? "2026-03-31",
         reader,
@@ -110,7 +110,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
         workspaceId: A,
         id,
         brandId: brand,
-        metricKey: "revenue",
+        metricKey: "revenue@shopify",
         rule: "reach",
         period: "month",
         ...over,
@@ -125,13 +125,17 @@ describe.runIf(adminUrl)("targets in a query", () => {
         target(spendTarget, {
           engagementId: spring,
           reads: "brand",
-          metricKey: "spend",
+          metricKey: "spend@google-ads",
           rule: "stay_below",
         }),
         target(winterTarget, { engagementId: winter, reads: "brand", visibility: "shared" }),
         // On an archived effort: history, not a goal to report against.
         target(effortTarget, { effortId: search, visibility: "shared" }),
-        target(bfTarget, { effortId: bfSearch, visibility: "shared", metricKey: "spend" }),
+        target(bfTarget, {
+          effortId: bfSearch,
+          visibility: "shared",
+          metricKey: "spend@google-ads",
+        }),
         // Set on gross sales: it doesn't measure the default net rows.
         target(grossTarget, {
           engagementId: spring,
@@ -170,7 +174,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
     expect(await ask("internal")).toEqual([
       {
         id: revenueTarget,
-        metric: "revenue",
+        metric: "revenue@shopify",
         rule: "reach",
         period: "month",
         visibility: "shared",
@@ -206,7 +210,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
     const gross = await c.tenant.withWorkspace(A, (tx) =>
       queryTargets(tx, {
         brandId: brand,
-        metrics: ["revenue"],
+        metrics: ["revenue@shopify"],
         from: "2026-03-01",
         to: "2026-03-31",
         reader: "internal",
@@ -221,7 +225,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
     const theirs = await c.tenant.withWorkspace(B, (tx) =>
       queryTargets(tx, {
         brandId: brand,
-        metrics: ["revenue"],
+        metrics: ["revenue@shopify"],
         from: "2026-03-01",
         to: "2026-03-31",
         reader: "internal",
@@ -234,7 +238,7 @@ describe.runIf(adminUrl)("targets in a query", () => {
     const request = (targets?: boolean) =>
       QueryRequest.parse({
         brand_id: brand,
-        metrics: ["revenue", "spend"],
+        metrics: ["revenue@shopify", "spend@google-ads"],
         from: "2026-03-01",
         to: "2026-03-31",
         granularity: "total",

@@ -6,7 +6,15 @@ import {
   makeDemoAdmin,
   withAiSettingsLock,
 } from "./fixtures.ts";
-import { appMenu, expectAccessible, screenshot, toast, useTheme, type Theme } from "./support.ts";
+import {
+  appMenu,
+  clickUntilShown,
+  expectAccessible,
+  screenshot,
+  toast,
+  useTheme,
+  type Theme,
+} from "./support.ts";
 
 // The demo brand's assistant (ADR 0024, amended): a launcher on every brand page that opens the
 // chat over the page, as an admin, answered by a stand-in OpenAI-compatible server this spec
@@ -61,7 +69,7 @@ test("says the assistant isn't set up, and links an admin to set it up", async (
   await withAiSettingsLock(async () => {
     await clearDemoAiSettings();
     await page.goto(BRAND);
-    await launcher(page).click();
+    await clickUntilShown(launcher(page), panel(page));
     await expect(panel(page)).toBeVisible();
     // Full screen and modal on a phone; a floating panel beside the page from 640px.
     const modal = await panel(page).evaluate((d) => d.matches(":modal"));
@@ -96,7 +104,7 @@ test("keeps a late answer to a replaced chat out of the new one", async ({ page 
     await clearDemoAiSettings();
     await setUpChatModel(page);
     await page.goto(BRAND);
-    await launcher(page).click();
+    await clickUntilShown(launcher(page), panel(page));
     const chat = panel(page);
     const form = chat.getByRole("form", { name: "Ask the assistant" });
     const answer = chat.getByRole("article", { name: "Answer, written by AI" });
@@ -161,7 +169,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       await setUpChatModel(page);
       const c = encodeURIComponent(JSON.stringify({ dates: "last_7_days" }));
       await page.goto(`${BRAND}?c=${c}`);
-      await launcher(page).click();
+      await clickUntilShown(launcher(page), panel(page));
       const chat = panel(page);
       await expect(chat.getByText("Ask about")).not.toHaveCount(0);
       // The box has focus, ready to type.
@@ -205,7 +213,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       // It goes with the person to the brand's other pages, as it was.
       await chat.getByRole("button", { name: "Close the assistant" }).click();
       await page.goto(`${BRAND}/efforts`);
-      await launcher(page).click();
+      await clickUntilShown(launcher(page), panel(page));
       await chat.getByRole("button", { name: "Conversations" }).click();
       await list.getByRole("button", { name: question }).click();
       await expect(answer).toContainText("Written by AI · e2e-chat · Draft");

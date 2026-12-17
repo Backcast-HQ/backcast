@@ -46,6 +46,13 @@ campaign, a budget, a bid or a keyword.
   15 minutes) and downloads it. When Microsoft says too many reports are being built at once, or
   too many calls were made in a minute, the read waits and tries again.
 
+## Ways to connect
+
+Microsoft Advertising connects two ways, the recommended one first:
+
+1. **One Microsoft app for every brand** (recommended): Register an app with the Microsoft identity platform and add it under Integrations once, with your agency's Microsoft Advertising developer token, then sign in as a user who can open each brand's accounts, best through your manager account.
+2. **A pasted refresh token**: Paste the app's client ID and secret and your developer token with a refresh token granted to the app.
+
 ## Before you start
 
 You need:
@@ -56,8 +63,8 @@ You need:
 - **A developer token** from your agency's Microsoft Advertising account. A universal token, the
   default, works with any user's sign-in. Request it in the
   [Developer Portal](https://ads.microsoft.com/cc/Settings/DevSettings) as a Super Admin.
-- **A Microsoft app**, registered with the Microsoft identity platform and added under **Apps**
-  with that developer token. One app serves every brand.
+- **A Microsoft app**, registered with the Microsoft identity platform and added under
+  **Integrations** with that developer token. One app serves every brand.
 
 ## Set up a Microsoft app
 
@@ -66,10 +73,11 @@ You need:
 2. For **Supported account types**, choose **Accounts in any organizational directory and
    personal Microsoft accounts**: Microsoft Advertising users sign in with either.
 3. Under **Redirect URI**, choose **Web** and enter
-   `https://<your-host>/api/connect/callback/microsoft`, copied from the Microsoft card on Apps.
+   `https://<your-host>/api/connect/callback/microsoft`, copied from the Microsoft row on Integrations.
 4. After it's created, copy the **Application (client) ID**. Under **Certificates & secrets**, add
    a **client secret** and copy its value.
-5. In Backcast, open **Apps**, select **Add a Microsoft app**, and enter the client ID, the client
+5. In Backcast, open **Settings**, then **Integrations**, open the **Microsoft** row, select
+   **Add a Microsoft app**, and enter the client ID, the client
    secret and your developer token.
 
 The sign-in asks for `https://ads.microsoft.com/msads.manage`, Microsoft Advertising's only
@@ -83,6 +91,11 @@ On the brand's **Connections**, choose **Microsoft Advertising** and **Sign in w
 Pick the account from the list, or type its **account ID**: the `aid=` value in Microsoft
 Advertising's address bar, not the account number shown beside its name.
 
+To connect several brands' accounts with one sign-in, open the **Microsoft** row on
+**Integrations**, select **Add a Microsoft Advertising login** and sign in, then choose the brand
+for each account the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
+
 You can also paste a login: the app's client ID and secret, the developer token, and a refresh
 token granted to the app. Microsoft replaces the refresh token each time it's used, so Backcast
 keeps the newest one.
@@ -93,5 +106,5 @@ keeps the newest one.
   unused, or when the user's password changes. Sign in again as the same user.
 - **The account isn't listed**: the signed-in user can't open it. Invite them to the account in
   Microsoft Advertising, or sign in as someone who can.
-- **A new client secret**: edit the app under **Apps**, enter the new secret and the developer
+- **A new client secret**: edit the app under **Integrations**, enter the new secret and the developer
   token together, and sign in again. Each login keeps its own copy of both.

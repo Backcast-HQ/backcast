@@ -39,10 +39,16 @@ const definition = definitionOf({
       id: "summary",
       name: "Summary",
       modules: [
-        { id: "a", type: "kpis", metrics: ["revenue"], targets: true },
+        { id: "a", type: "kpis", metrics: ["revenue@shopify"], targets: true },
         // The same request as "a": run once.
-        { id: "b", type: "kpis", metrics: ["revenue"], targets: true },
-        { id: "c", type: "chart", chart: "bar", metrics: ["spend"], breakdown: "channel" },
+        { id: "b", type: "kpis", metrics: ["revenue@shopify"], targets: true },
+        {
+          id: "c",
+          type: "chart",
+          chart: "bar",
+          metrics: ["spend@google-ads"],
+          breakdown: "channel",
+        },
         { id: "d", type: "chart", chart: "line", metrics: ["unknown thing"] },
         { id: "e", type: "targets" },
         { id: "f", type: "text", body: "Hello" },
@@ -91,7 +97,7 @@ describe("answerTab", () => {
     ]);
     // a and b ask the same, so it runs once; d's metric isn't a metric key, so it's shown as
     // broken and asks nothing.
-    expect(asked.filter((r) => r.metrics[0] === "revenue")).toHaveLength(1);
+    expect(asked.filter((r) => r.metrics[0] === "revenue@shopify")).toHaveLength(1);
     expect(runs[3]).toMatchObject({ kind: "broken", id: "d" });
     const c = runs.find((r) => r.kind === "ready" && r.module.id === "c");
     expect(c?.kind === "ready" && c.answers.main).toEqual({
@@ -129,7 +135,7 @@ describe.runIf(adminUrl)("runReportTab", () => {
         id: "t",
         name: "T",
         modules: [
-          { id: "k", type: "kpis", metrics: ["revenue"], targets: true },
+          { id: "k", type: "kpis", metrics: ["revenue@shopify"], targets: true },
           { id: "g", type: "targets" },
         ],
       },
@@ -181,7 +187,7 @@ describe.runIf(adminUrl)("runReportTab", () => {
           workspaceId: A,
           brandId: brand,
           engagementId: engagement,
-          metricKey: "revenue",
+          metricKey: "revenue@shopify",
           rule: "reach",
           // One target per metric and period: the internal one is for the whole engagement.
           period: visibility === "shared" ? "month" : "whole",

@@ -109,15 +109,17 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
 
   // Add one: internal unless said otherwise, and it says so.
   await page.getByText("Add a target").click();
-  await page.getByLabel("Metric").selectOption("revenue");
+  await page.getByLabel("Metric").selectOption("revenue@shopify");
   await page.getByLabel("Value").fill("25,000");
   await page.getByLabel("From").fill("2026-11-01");
   await page.getByRole("button", { name: "Add target" }).click();
   // A toast says so, and the form closes.
   await expect(toast(page)).toHaveText("Target added.");
   await expect(page.getByRole("button", { name: "Add target" })).toBeHidden();
-  const target = targets.getByRole("listitem").filter({ hasText: "revenue each month" });
-  await expect(target).toContainText("Reach $25,000 revenue each month");
+  const target = targets
+    .getByRole("listitem")
+    .filter({ hasText: "revenue from Shopify each month" });
+  await expect(target).toContainText("Reach $25,000 revenue from Shopify each month");
   await expect(target).toContainText("Internal");
   // The engagement ran through November, so the target is judged on all of November, through the
   // semantic layer, with the status in words. (The demo store's November is well over $25,000.)
@@ -141,7 +143,7 @@ test("an admin adds a target, changes its value, shares it and deletes it", asyn
   await target.getByLabel("From").fill("2026-12-10");
   await target.getByRole("button", { name: "Change value" }).click();
   await expect(toast(page)).toHaveText("Value changed.");
-  await expect(target).toContainText("Reach $30,000 revenue each month");
+  await expect(target).toContainText("Reach $30,000 revenue from Shopify each month");
   // Changing it closed the disclosure, with focus back on its summary.
   await expect(target.locator("summary", { hasText: /^Change/ })).toBeFocused();
   await expect(target.getByRole("listitem")).toHaveText([

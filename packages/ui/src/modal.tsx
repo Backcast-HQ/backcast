@@ -79,7 +79,9 @@ export function Modal({
           onCancel={(e) => {
             if (locked) e.preventDefault();
           }}
-          onClose={() => {
+          onClose={(e) => {
+            // A dialog opened from inside this one closing: React passes its close up the tree.
+            if (e.target !== e.currentTarget) return;
             const meant = closing.current;
             closing.current = false;
             // A close request the browser wouldn't let us refuse, such as a second back gesture:

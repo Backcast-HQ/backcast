@@ -31,25 +31,22 @@ export function OAuthSignIn({
   provider: string;
   family: OAuthFamily;
   slug: string;
-  brandId: string;
+  /** The brand being connected; absent on Integrations, which adds a workspace login. */
+  brandId?: string | undefined;
   outcome: string | undefined;
   /** A shop domain already known, so reconnecting doesn't ask for it again. */
   shop?: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (
-    <form
-      method="get"
-      action={`/api/connect/start/${provider}`}
-      className="flex flex-col gap-3 border-b border-sunken pb-4"
-    >
+    <form method="get" action={`/api/connect/start/${provider}`} className="flex flex-col gap-3">
       {message ? (
         <Alert tone="warning" role="status">
           {message}
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="brandId" value={brandId} />
+      {brandId === undefined ? null : <input type="hidden" name="brandId" value={brandId} />}
       <Picker
         id="oauth-app"
         name="app"
@@ -82,8 +79,8 @@ export function OAuthSignIn({
   );
 }
 
-/** A picker when there's a choice to make; with one choice, a hidden field. */
-function Picker({
+/** A picker when there's a choice to make; with one choice, a hidden field. Also "Connect Google"'s. */
+export function Picker({
   id,
   name,
   label,

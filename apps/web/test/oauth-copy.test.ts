@@ -11,9 +11,7 @@ describe("signInNote", () => {
     );
     const full = ["google-ads", "merchant-center", "microsoft-ads"];
     for (const provider of Object.keys(OAUTH_PROVIDERS).filter((p) => !full.includes(p))) {
-      expect(signInNote(provider), provider).toBe(
-        "Backcast only reads data. Or paste credentials instead:",
-      );
+      expect(signInNote(provider), provider).toBe("Backcast only reads data.");
     }
   });
 });

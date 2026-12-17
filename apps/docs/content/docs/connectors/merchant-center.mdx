@@ -45,6 +45,13 @@ Free listings feed these metrics:
 - **Rate limits.** Backcast makes at most 60 calls a minute per connection. The Merchant API's
   quotas are per minute, so when Google asks Backcast to slow down, the read waits and retries.
 
+## Ways to connect
+
+Google Merchant Center connects two ways, the recommended one first:
+
+1. **One Google client for every brand** (recommended): Add a Google client under Integrations once, then sign in as a Google user who can open the accounts, or an advanced account above them. One client serves every Google connector.
+2. **A pasted refresh token**: Paste a Google client's ID and secret with a refresh token granted to it, if you'd rather not add the client to Backcast.
+
 ## Before you start
 
 You need:
@@ -52,7 +59,7 @@ You need:
 - **A Google account with access to the Merchant Center account**: **Performance and insights**
   access, or admin, under Merchant Center's **Settings → People and access**.
 - **A Google client** whose Cloud project has the **Merchant API** enabled and is registered with it
-  once (below), added to the workspace under **Apps**. See
+  once (below), added to the workspace under **Integrations**. See
   [Set up a Google client](./google-client.mdx). The same client serves the other Google
   connectors.
 
@@ -81,7 +88,7 @@ Center. Backcast never changes anything there.
 
 ## Add the app in Backcast
 
-Add the Google client under **Apps → Google → Add a Google client**, as
+Add the Google client under **Integrations → Google → Add a Google client**, as
 [Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
 serves every brand.
 
@@ -93,7 +100,7 @@ serves every brand.
    - **Use a saved login**: a login the workspace already made for this connector.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      access as a user with **Performance and insights** access to the account, or admin.
-   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or open **Paste credentials instead** and fill in its fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      with the `openid` and `content` scopes. Then **Check and continue**.
 3. **Pick accounts.** An advanced account lists its sub-accounts instead of itself. Tick the
    brand's and select **Connect** with the count of what you ticked (such as **Connect 2 accounts**). If an account isn't listed, type its Merchant Center ID with

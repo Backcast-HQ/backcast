@@ -27,6 +27,10 @@ export async function register(): Promise<void> {
     for (const warning of retentionWarnings(retentionSettings(process.env))) {
       console.warn(warning);
     }
+    // And a BACKCAST_EGRESS_ALLOW entry that isn't an address or range, or an e2e flag that
+    // bypasses the connectors' address guard on in production (ADR 0040).
+    const { egressWarnings } = await import("@backcast/connectors-sdk/egress");
+    for (const warning of egressWarnings(process.env)) console.warn(warning);
   } catch (error) {
     Sentry?.captureException(error);
     await Sentry?.flush(2000);

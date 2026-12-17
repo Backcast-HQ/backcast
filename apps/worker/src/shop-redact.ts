@@ -23,6 +23,7 @@ import {
   ShopifyGrantGoneError,
 } from "@backcast/connector-shopify";
 import { freshCredentials } from "@backcast/connectors-sdk";
+import { connectorHttp } from "./http.ts";
 import type { PgBoss } from "pg-boss";
 
 type Log = {
@@ -60,7 +61,7 @@ export interface ShopRedactDeps {
  */
 export async function shopifyGrant(
   credentials: unknown,
-  http: (request: Request) => Promise<Response> = (r) => fetch(r),
+  http: (request: Request) => Promise<Response> = connectorHttp,
   fresh?: () => Promise<unknown>,
 ): Promise<"revoked" | "live" | "unknown"> {
   let parsed = shopify.credentialsSchema.safeParse(credentials);
@@ -139,7 +140,7 @@ export async function carryOutShopRedaction(
   if (request.doneAt) return "done";
   const { shop, clientId, uninstalledBy } = request;
   const store = credentialStore(db, vault, ids.workspaceId);
-  const http = deps.http ?? ((r: Request) => fetch(r));
+  const http = deps.http ?? connectorHttp;
   const ask: Grant =
     deps.grant ??
     ((credentials, loginId) =>

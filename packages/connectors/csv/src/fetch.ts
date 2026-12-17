@@ -1,18 +1,22 @@
 // Fetching a file from an address a user typed. The web and the worker sit next to the database
 // and, on a cloud host, the metadata service, so a link may only reach public addresses. Two
-// checks, on the first request and on every redirect: `refuseUrl` reads the link as written, and
-// the connection's own DNS lookup (egress.ts) checks the address actually connected to.
+// checks, on the first request and on every redirect: `refuseUrl` reads the link as written, for a
+// reason the person can act on, and `ctx.http` checks the address each connection actually goes to
+// (ADR 0040).
 import { isIP } from "node:net";
 import { PermanentError } from "@backcast/connectors-sdk";
-import { isPublicAddress, privateAddressIn, privateAllowed, type Http } from "./egress.ts";
+import { egressPolicy, privateAddressIn, type EgressPolicy } from "@backcast/connectors-sdk/egress";
+
+type Http = (request: Request) => Promise<Response>;
 
 const NOT_PUBLIC = "names an address that isn't public";
 
 /**
- * Why a URL may not be fetched, or null if it may. With private addresses allowed (a self-hoster's
- * own network), only the scheme and a login in the URL are checked.
+ * Why a URL may not be fetched, or null if it may. An address in the URL must pass the connectors'
+ * policy. When a self-hoster has opened any private address (BACKCAST_EGRESS_ALLOW), a name isn't
+ * refused for looking local: the address it resolves to is checked when connecting.
  */
-export function refuseUrl(raw: string, allowPrivate: boolean = privateAllowed()): string | null {
+export function refuseUrl(raw: string, policy: EgressPolicy = egressPolicy()): string | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -21,11 +25,11 @@ export function refuseUrl(raw: string, allowPrivate: boolean = privateAllowed())
   }
   if (url.protocol !== "https:") return "must use https";
   if (url.username || url.password) return "mustn't carry a login; use the credentials";
-  if (allowPrivate) return null;
   // The URL parser has already turned 0x7f000001, 2130706433 and 127.1 into 127.0.0.1.
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   const literal = host.replace(/^\[|\]$/g, "");
-  if (isIP(literal)) return isPublicAddress(literal) ? null : NOT_PUBLIC;
+  if (isIP(literal)) return policy.allows(literal) ? null : NOT_PUBLIC;
+  if (policy.opened) return null;
   if (!host.includes(".")) return "names a host on the local network";
   if (/\.(?:localhost|local|internal|intranet|lan|home|corp|localdomain)$/.test(host)) {
     return "names a host on the local network";
@@ -37,9 +41,8 @@ const MAX_REDIRECTS = 5;
 
 /**
  * GETs a user's URL, following up to five redirects, each checked by `refuseUrl`. `http` is the
- * transport `csvTransport` picked: on the network, the guarded fetch, which connects each hop only
- * to public addresses its own lookup checked. The login header goes only to the host the user
- * named.
+ * connector's `ctx.http`, which connects each hop only to addresses its own lookup checked. The
+ * login header goes only to the host the user named.
  */
 export async function guardedGet(
   http: Http,

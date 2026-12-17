@@ -4,6 +4,7 @@ import {
   date,
   foreignKey,
   index,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -15,7 +16,8 @@ import {
 import { connections } from "./connections.ts";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0014_goals/up.sql (ADR 0011). The drift test fails if the two disagree.
+// Mirrors migrations/0014_goals/up.sql (ADR 0011) and 0084_source_migration's target_changes. The
+// drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const workspaceId = () =>
@@ -214,5 +216,37 @@ export const targetVersions = pgTable(
       columns: [t.workspaceId, t.targetId],
       foreignColumns: [targets.workspaceId, targets.id],
     }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A target's change log (ADR 0042, migration 0084): what it reads, changed by a member or by
+ * Backcast itself (`byBackcast`, with no member). `detail` holds a TargetChangeDetail from
+ * @backcast/core.
+ */
+export const targetChanges = pgTable(
+  "target_changes",
+  {
+    workspaceId: workspaceId(),
+    id: uuid("id").notNull().unique("target_changes_id_key"),
+    targetId: uuid("target_id").notNull(),
+    action: text("action", { enum: ["source", "blend", "waiting", "effort"] }).notNull(),
+    detail: jsonb("detail").$type<unknown>().notNull(),
+    changedBy: uuid("changed_by"),
+    byBackcast: boolean("by_backcast").notNull().default(false),
+    changedAt: instant("changed_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    foreignKey({
+      columns: [t.workspaceId, t.targetId],
+      foreignColumns: [targets.workspaceId, targets.id],
+    }).onDelete("cascade"),
+    // ON DELETE SET NULL (changed_by) in the migration.
+    foreignKey({
+      columns: [t.workspaceId, t.changedBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }),
+    index("target_changes_target").on(t.workspaceId, t.targetId, t.changedAt.desc()),
   ],
 );

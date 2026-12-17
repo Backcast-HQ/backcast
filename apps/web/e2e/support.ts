@@ -97,6 +97,18 @@ export async function clickUntilShown(button: Locator, shown: Locator): Promise<
 }
 
 /**
+ * Opens "Paste credentials instead" on a platform's connect page, where signing in is offered (by
+ * a workspace app, or the server's Google client) and the paste form starts closed. Without sign-in
+ * the form is open already and there's nothing to click. Other specs add apps while this one runs,
+ * so a spec that only pastes can't know which it gets.
+ */
+export async function openPaste(page: Page): Promise<void> {
+  const toggle = page.getByText("Paste credentials instead", { exact: true });
+  if ((await toggle.count()) === 0) return;
+  await clickUntilShown(toggle, page.getByRole("button", { name: "Check and continue" }));
+}
+
+/**
  * Opens the phone menu. The button needs JavaScript, and a click that lands before the page has
  * hydrated does nothing (likely on a cold `next dev`), so it clicks again until the menu shows.
  */
@@ -190,10 +202,18 @@ export async function screenshot(
   await page.screenshot({ path: `${dir}/${name}-${width}.png`, fullPage });
 }
 
-export const APPS_PAGE = "/w/demo/settings/apps";
+export const APPS_PAGE = "/w/demo/settings/integrations";
+
+/** Opens a platform's row in the Apps table, if it isn't open, and returns its panel. */
+export async function openAppsRow(page: Page, platform: string): Promise<Locator> {
+  const row = page.getByRole("button", { name: platform, exact: true });
+  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  return page.getByRole("region", { name: platform, exact: true });
+}
 
 /**
- * Adds a platform app through the Apps page, as an owner or admin, and returns its card. `noun` is
+ * Adds a platform app through the Apps page, as an owner or admin, and returns its row. `noun` is
  * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app" or "Klaviyo app".
  */
 export async function addPlatformApp(
@@ -209,8 +229,9 @@ export async function addPlatformApp(
   app: { label: string; clientId: string; secret: string; developerToken?: string },
 ): Promise<Locator> {
   if (!page.url().endsWith(APPS_PAGE)) await page.goto(APPS_PAGE);
-  // The form opens in a dialog from its platform's card.
-  await page.getByRole("button", { name: `Add a ${noun}` }).click();
+  // The form opens in a dialog from its platform's row, once the row is open.
+  const panel = await openAppsRow(page, noun.split(" ")[0] ?? noun);
+  await panel.getByRole("button", { name: `Add a ${noun}` }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: `Add a ${noun}` });
   await form.getByLabel("Name").fill(app.label);
   const appId = noun === "Meta app" || noun === "TikTok app";
@@ -227,7 +248,7 @@ export async function addPlatformApp(
   // Added: the dialog closes and says so.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(toast(page)).toHaveText(`Added “${app.label}”.`);
-  return page
+  return panel
     .locator("li")
     .filter({ has: page.getByRole("heading", { name: app.label, exact: true }) });
 }

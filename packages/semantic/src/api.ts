@@ -2,11 +2,34 @@
  * The query API's request in, its response out (ADR 0009): the one function `POST /v1/query`, MCP
  * and the app's own pages call, so they can't disagree. Runs inside withWorkspace.
  */
-import type { QueryRequest, QueryResponse, QueryWarning as WireWarning } from "@backcast/core";
+import {
+  isCustomMetricQueryKey,
+  type QueryCustomMetric,
+  type QueryRequest,
+  type QueryResponse,
+  type QuerySource,
+  type QueryWarning as WireWarning,
+} from "@backcast/core";
 import type { ScopedTx } from "@backcast/db";
-import { isCustomMetricKey } from "./catalog.ts";
+import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
-import { queryMetrics, type PeriodRow, type QueryWarning } from "./query.ts";
+import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
+import {
+  QueryError,
+  UUID,
+  type MetricQuery,
+  type MetricResult,
+  type PeriodRow,
+  type QueryWarning,
+} from "./query.ts";
+import {
+  brandSourcedKeys,
+  isSourcedKey,
+  parseSourcedKey,
+  querySourcedMetrics,
+  type SourceRead,
+} from "./sources.ts";
+import { pickedDimensionInfo, pickedMetricInfo } from "./picked.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -59,8 +82,55 @@ export async function runQuery(
      * Default: shared, so a caller that forgets can't leak an internal target.
      */
     reader?: TargetReader;
+    /**
+     * A platform's name from its connector, for `meta.sources` (ADR 0042), by provider. Without
+     * one, or for a provider it doesn't know, the provider's key.
+     */
+    sourceName?: (provider: string) => string | undefined;
   } = {},
 ): Promise<QueryResponse> {
+  // Picked fields (ADR 0044) are asked for with their source. Checked first, so a picked field
+  // without its source is told so in its own words.
+  const picked = request.metrics.filter((key) =>
+    isPickedMetricKey(parseSourcedKey(key)?.metric ?? key),
+  );
+  if (picked.length > 0) {
+    const bare = picked.find((key) => !isSourcedKey(key));
+    if (bare) throw new QueryError(`${bare} names no source: ask for it as ${bare}@<source>`);
+  }
+  // Backcast never adds sources together on its own (ADR 0042): every key names its one source, or
+  // is a team's custom metric (ADR 0045), which reads sourced keys. A bare key is refused,
+  // naming the sourced keys the brand has for it.
+  const bare = request.metrics.filter((k) => !isSourcedKey(k) && !isCustomMetricQueryKey(k));
+  if (bare.length > 0) {
+    if (!UUID.test(request.brand_id)) {
+      throw new QueryError(`${request.brand_id} is not a brand id`);
+    }
+    const unknown = bare.find((k) => !isCustomMetricKey(k) && getMetric(k) === undefined);
+    if (unknown !== undefined) throw new QueryError(`unknown metric ${unknown}`);
+    const sources = Object.fromEntries(await brandSourcedKeys(tx, request.brand_id, bare));
+    const words = bare.map((k) =>
+      (sources[k] ?? []).length > 0
+        ? `${k} as ${(sources[k] ?? []).join(" or ")}`
+        : `${k} only as a custom metric your team builds (it has no source of its own here)`,
+    );
+    throw new QueryError(
+      `Every metric names its one source (<metric>@<source>) or is a custom metric: ask for ${words.join("; ")}.`,
+      "source_required",
+      sources,
+    );
+  }
+  // Custom metrics (ADR 0044) read sourced keys, so they count as sourced.
+  const own = request.metrics.filter(isCustomMetricQueryKey);
+  const queryMetrics: (
+    tx: ScopedTx,
+    q: MetricQuery,
+  ) => Promise<
+    MetricResult & {
+      sources?: SourceRead[];
+      customMetrics?: CustomMetricResult["customMetrics"];
+    }
+  > = own.length > 0 ? queryCustomMetrics : querySourcedMetrics;
   const base = {
     brandId: request.brand_id,
     metrics: request.metrics,
@@ -118,15 +188,84 @@ export async function runQuery(
     }
   }
   response.meta.warnings = dedupe(main.warnings.map(toWire));
-  if (request.metrics.some(isCustomMetricKey)) {
+  if (main.customMetrics) response.meta.metrics = main.customMetrics.map(wireCustomMetric);
+  if (main.lookups) {
+    response.meta.lookups = main.lookups.map((l) => ({
+      key: l.key,
+      label: l.label,
+      source: l.source,
+      dimension: l.dimension,
+      fallback: l.fallback,
+      entries: l.entries,
+      updated_at: l.updatedAt.toISOString(),
+      unnamed: l.unnamed,
+    }));
+  }
+  if (main.sources) {
+    response.meta.sources = main.sources.map((s) => wireSource(s, opts.sourceName));
+  }
+  // A sourced custom key reads its one connection, listed as the bare key's would be.
+  const custom = request.metrics.flatMap((key) => {
+    if (isCustomMetricKey(key)) return [{ key, metric: key, connection: null as string | null }];
+    const parsed = parseSourcedKey(key);
+    return parsed && isCustomMetricKey(parsed.metric)
+      ? [{ key, metric: parsed.metric, connection: parsed.source.toLowerCase() }]
+      : [];
+  });
+  if (custom.length > 0) {
     // What the answer reads: connections in reports only.
-    response.meta.custom_metrics = (
-      await customMetricSources(tx, request.brand_id, request.metrics)
-    ).map(({ metric, connections }) => ({
-      metric,
-      connections: connections
-        .filter((c) => c.inReports)
+    const metrics = [...new Set(custom.map((c) => c.metric))];
+    const fed = new Map(
+      (await customMetricSources(tx, request.brand_id, metrics)).map((s) => [
+        s.metric,
+        s.connections,
+      ]),
+    );
+    response.meta.custom_metrics = custom.map(({ key, metric, connection }) => ({
+      metric: key,
+      connections: (fed.get(metric) ?? [])
+        .filter((c) => c.inReports && (connection === null || c.id === connection))
         .map(({ id, name, header }) => ({ id, name, header })),
+    }));
+  }
+  if (picked.length > 0) {
+    // What each picked field is, on each connection that picked it, and any the platform dropped.
+    const info = await pickedMetricInfo(tx, request.brand_id, picked);
+    response.meta.picked_fields = info.map((p) => ({
+      metric: p.metric,
+      field: p.field,
+      label: p.label,
+      type: p.type,
+      unit: p.unit,
+      aggregation: p.aggregation,
+      status: p.status as "backfilling" | "live" | "paused" | "missing",
+      cadence_hours: p.cadenceHours,
+      missing_since: p.missingSince?.toISOString() ?? null,
+      connection: p.connection,
+    }));
+    for (const p of info) {
+      if (!p.missingSince) continue;
+      response.meta.warnings.push({
+        code: "picked_field_missing",
+        metric: p.metric,
+        field: p.field,
+        connection: p.connection,
+        missing_since: p.missingSince.toISOString(),
+      });
+    }
+  }
+  if (main.pickedDimensions) {
+    // Each picked dimension the answer used, from the pick each connection read it from.
+    const info = await pickedDimensionInfo(tx, main.pickedDimensions);
+    response.meta.picked_dimensions = info.map((p) => ({
+      dimension: p.dimension,
+      field: p.field,
+      label: p.label,
+      combined_with: p.combinedWith,
+      status: p.status as "backfilling" | "live" | "paused" | "missing",
+      cadence_hours: p.cadenceHours,
+      missing_since: p.missingSince?.toISOString() ?? null,
+      connection: p.connection,
     }));
   }
   if (request.targets) {
@@ -149,6 +288,36 @@ function groupsOf(rows: readonly PeriodRow[], key: string): (string | null)[] {
   return [...values].sort((a, b) =>
     a === null || b === null ? (a === b ? 0 : a === null ? 1 : -1) : a.localeCompare(b),
   );
+}
+
+/** A custom metric as `meta.metrics` describes it (ADR 0044): it names no person. */
+function wireCustomMetric(metric: CustomMetricResult["customMetrics"][number]): QueryCustomMetric {
+  return {
+    key: metric.queryKey,
+    id: metric.id,
+    label: metric.label,
+    unit: metric.unit,
+    direction: metric.direction,
+    source: metric.source,
+    sources: metric.sources,
+    definition: metric.definition,
+    archived_at: metric.archivedAt?.toISOString() ?? null,
+    created_at: metric.createdAt.toISOString(),
+    updated_at: metric.updatedAt.toISOString(),
+  };
+}
+
+/** A source as `meta.sources` gives it: a platform by its connector's name, a sheet by its own. */
+function wireSource(
+  source: SourceRead,
+  name: ((provider: string) => string | undefined) | undefined,
+): QuerySource {
+  const own = source.connections.find((c) => c.id.toLowerCase() === source.key.toLowerCase());
+  return {
+    key: source.key,
+    name: own?.name ?? name?.(source.key) ?? source.key,
+    connections: source.connections,
+  };
 }
 
 function dedupe(warnings: WireWarning[]): WireWarning[] {

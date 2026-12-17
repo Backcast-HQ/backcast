@@ -19,10 +19,13 @@ import {
   adSearchShareDaily,
   adSearchTermDaily,
   customDaily,
+  pickedDaily,
   crmContactDaily,
   crmDeals,
   emailCampaignDaily,
+  emailCampaigns,
   emailFlowDaily,
+  emailFlows,
   merchantPerformanceDaily,
   socialAccountDaily,
   socialAccountSnapshot,
@@ -43,16 +46,18 @@ import {
   webUsersDaily,
   webUsersMonthly,
   webUsersWeekly,
+  type EffortObjectType,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import type { ColumnDimension } from "@backcast/core";
+import { isPickedDimensionKey, type ColumnDimension } from "@backcast/core";
 import {
   baseInput,
   CUSTOM_METRIC_PREFIX,
   getMetric,
   inputsOf,
   isCustomMetricKey,
+  isPickedMetricKey,
   METRICS,
   isRate,
   PAIRED,
@@ -70,6 +75,11 @@ export interface Binding {
    * custom dimension (ADR 0014).
    */
   campaignId?: PgColumn;
+  /**
+   * The effort object (ADR 0011) each row is for, when it isn't an ad campaign (`campaignId`): a
+   * Klaviyo campaign or flow. A query scoped to efforts reads only their linked objects' rows.
+   */
+  effortObject?: { type: EffortObjectType; id: PgColumn };
   /** Set for amounts, which are converted to the brand's currency; absent for counts. */
   currency?: PgColumn;
   /** Summed per day. */
@@ -90,9 +100,10 @@ export interface Binding {
    * The column each built-in dimension of its own family reads (ADR 0032): GA4's channel group,
    * source and medium, Search Console's device. A query by one the binding lacks can't split it.
    * An expression works too, for a dimension looked up rather than stored (a customer's cohort),
-   * with the join it reads from in `joins`.
+   * with the join it reads from in `joins`. A re-cut reading a picked dimension's rows (ADR 0044)
+   * carries it by its key, `<provider>.<field>`.
    */
-  columns?: Partial<Record<ColumnDimension, PgColumn | SQL>>;
+  columns?: Partial<Record<BindingColumn, PgColumn | SQL>>;
   /**
    * A join a column dimension needs, added only when the query uses it: given the brand's
    * connections in reports, so a lookup stays within the brand.
@@ -131,7 +142,22 @@ export interface Binding {
    * channels read on different days both count.
    */
   subject?: PgColumn | SQL;
+  /**
+   * The providers whose rows carry the measure, when only some of those landing in the table do
+   * (ADR 0035's columns some platforms leave null): the metric's sources (ADR 0042). Unlike
+   * `providers`, it changes nothing a query reads.
+   */
+  sources?: readonly string[];
+  /**
+   * A re-cut by a picked dimension whose values overlap for this measure (ADR 0044, Decision 5):
+   * one person or session counted under several values. Each value is right, but they have no
+   * total, so the values are never added together.
+   */
+  overlaps?: true;
 }
+
+/** A column a binding carries: a built-in column dimension, or a picked one's key (ADR 0044). */
+export type BindingColumn = ColumnDimension | `${string}.${string}`;
 
 /** The periods a distinct count is stored at. */
 export type StoredPeriod = "day" | "week" | "month";
@@ -182,7 +208,28 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "ad.campaign_group",
   "social.traffic_source",
   "social.content_type",
+  "campaign_id",
+  "email.campaign",
+  "email.campaign_id",
+  "email.flow",
+  "email.flow_id",
+  "product.id",
 ]);
+
+/**
+ * A dimension a binding's rows can carry in a column: a built-in column dimension, or a source's
+ * picked dimension (ADR 0044), which only a re-cut reading the pick's rows carries.
+ */
+export const isColumnKey = (d: string): boolean =>
+  COLUMN_DIMENSIONS.has(d) || isPickedDimensionKey(d);
+
+/**
+ * What a binding reads for a column dimension: its own column, or for `campaign_id` (ADR 0043)
+ * the campaign every binding with a campaign carries.
+ */
+export function columnOf(b: Binding, d: string): PgColumn | SQL | undefined {
+  return b.columns?.[d as BindingColumn] ?? (d === "campaign_id" ? b.campaignId : undefined);
+}
 
 /**
  * The binding an input reads for a query by these dimensions (other than `platform`, which every
@@ -192,12 +239,49 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
 export function bindingFor(b: Binding, dimensions: readonly string[]): Binding | null {
   const has = (x: Binding) =>
     dimensions.every((d) =>
-      COLUMN_DIMENSIONS.has(d)
-        ? x.columns?.[d as ColumnDimension] !== undefined
-        : x.campaignId !== undefined,
+      isColumnKey(d) ? columnOf(x, d) !== undefined : x.campaignId !== undefined,
     );
   if (has(b)) return b;
   return b.recuts?.find(has) ?? null;
+}
+
+/** Whether a binding carries a dimension: its column, or a campaign for `campaign_name`. */
+export const carries = (b: Binding, d: string): boolean =>
+  isColumnKey(d)
+    ? columnOf(b, d) !== undefined
+    : d === "campaign_name"
+      ? b.campaignId !== undefined
+      : true;
+
+/**
+ * The effort object (ADR 0011) a binding's rows are each for: an ad campaign where it has a
+ * campaign, a Klaviyo campaign or flow where it names one. Null for rows no one campaign, send or
+ * flow owns (a store's orders, a site's sessions), which an effort can't be cut from.
+ */
+export function effortObjectOf(b: Binding): { type: EffortObjectType; id: PgColumn } | null {
+  if (b.effortObject) return b.effortObject;
+  return b.campaignId ? { type: "ad_campaign", id: b.campaignId } : null;
+}
+
+/**
+ * The binding an input reads for a query by built-in dimensions it must carry (`strict`) and by
+ * fields whose reads it may carry (`soft`, ADR 0043): itself or the re-cut with every strict one
+ * that carries the most soft ones, itself first on a tie. Null when none has the strict ones. A
+ * field's reads never make an input unsplittable: a row lacking them falls to the fallback.
+ */
+export function bindingCarrying(
+  b: Binding,
+  strict: readonly string[],
+  soft: readonly string[],
+): Binding | null {
+  let best: Binding | null = null;
+  let score = -1;
+  for (const x of [b, ...(b.recuts ?? [])]) {
+    if (!strict.every((d) => carries(x, d))) continue;
+    const s = soft.filter((d) => carries(x, d)).length;
+    if (s > score) [best, score] = [x, s];
+  }
+  return best;
 }
 
 /** The ad platforms, whose campaign facts the `ad.` re-cuts cut finer. */
@@ -207,6 +291,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "tiktok-ads",
   "linkedin-ads",
   "choozle",
+  "microsoft-ads",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -234,7 +319,7 @@ const keywordOf = (
 const AD_RECUTS = [
   {
     table: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle"],
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "microsoft-ads"],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
   },
   {
@@ -255,7 +340,7 @@ const AD_RECUTS = [
   },
   {
     table: adKeywordDaily,
-    providers: ["google-ads"],
+    providers: ["google-ads", "microsoft-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adKeywordDaily),
       "ad.keyword": keywordOf(adKeywordDaily, "text"),
@@ -264,7 +349,7 @@ const AD_RECUTS = [
   },
   {
     table: adSearchTermDaily,
-    providers: ["google-ads"],
+    providers: ["google-ads", "microsoft-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adSearchTermDaily),
       "ad.search_term": adSearchTermDaily.searchTerm,
@@ -273,6 +358,36 @@ const AD_RECUTS = [
     rows: sql`not ${adSearchTermDaily.folded}`,
   },
 ] as const;
+
+/**
+ * The ad platforms whose campaign facts fill each column only some platforms report (ADR 0023,
+ * 0035), null on every other platform's rows: those columns' only sources (ADR 0042), so
+ * `thruplays@google-ads` is refused rather than always answering no data. A connector that starts
+ * filling one of these columns is added here.
+ */
+const REPORTED_BY = {
+  videoViews: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  likes: ["linkedin-ads", "tiktok-ads"],
+  comments: ["linkedin-ads", "tiktok-ads"],
+  shares: ["linkedin-ads", "tiktok-ads"],
+  follows: ["linkedin-ads", "tiktok-ads"],
+  engagements: ["google-ads", "linkedin-ads"],
+  allConversions: ["google-ads", "microsoft-ads"],
+  allConversionsValue: ["google-ads", "microsoft-ads"],
+  viewThroughConversions: ["google-ads"],
+  cartRevenue: ["google-ads"],
+  videoViews2s: ["meta-ads", "tiktok-ads"],
+  videoViews6s: ["tiktok-ads"],
+  videoThruplays: ["meta-ads"],
+  videoP25: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP50: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP75: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP100: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+} as const satisfies Record<string, readonly string[]>;
+const reportedBy = (column: string): { sources?: readonly string[] } => {
+  const sources = (REPORTED_BY as Record<string, readonly string[] | undefined>)[column];
+  return sources ? { sources } : {};
+};
 
 type AdMeasure =
   | "impressions"
@@ -330,7 +445,12 @@ function adInput(
     ];
   });
   return [
-    { ...totals, columns: { "ad.campaign_group": campaignGroupOf(adCampaignDaily) }, recuts },
+    {
+      ...totals,
+      ...(opts.reportedOnly ? reportedBy(measure) : {}),
+      columns: { "ad.campaign_group": campaignGroupOf(adCampaignDaily) },
+      recuts,
+    },
   ];
 }
 
@@ -704,6 +824,27 @@ const NET_FOLLOWERS = sql`(case
     then ${socialAccountDaily.followersNetChange} + coalesce(${socialAccountDaily.followersGainedPaid}, 0)
   end)`;
 
+/**
+ * Klaviyo's sends by campaign and by flow (ADR 0043), each by its name and its id. A campaign's
+ * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
+ * so the groups still add up to the whole.
+ */
+const NONE = sql`null::text`;
+const EMAIL_COLUMNS = {
+  campaign: {
+    "email.campaign": sql`(select ${emailCampaigns.name} from ${emailCampaigns} where ${emailCampaigns.connectionId} = ${emailCampaignDaily.connectionId} and ${emailCampaigns.campaignId} = ${emailCampaignDaily.campaignId})`,
+    "email.campaign_id": emailCampaignDaily.campaignId,
+    "email.flow": NONE,
+    "email.flow_id": NONE,
+  },
+  flow: {
+    "email.campaign": NONE,
+    "email.campaign_id": NONE,
+    "email.flow": sql`(select ${emailFlows.name} from ${emailFlows} where ${emailFlows.connectionId} = ${emailFlowDaily.connectionId} and ${emailFlows.flowId} = ${emailFlowDaily.flowId})`,
+    "email.flow_id": emailFlowDaily.flowId,
+  },
+};
+
 // Campaigns and flows are disjoint, so an email input is the sum of both tables.
 const email = (
   column:
@@ -716,13 +857,21 @@ const email = (
     | "conversions"
     | "conversionValue",
 ): Binding[] =>
-  [emailCampaignDaily, emailFlowDaily].map((t) => ({
+  [
+    {
+      t: emailCampaignDaily,
+      object: { type: "email_campaign", id: emailCampaignDaily.campaignId },
+    },
+    { t: emailFlowDaily, object: { type: "email_flow", id: emailFlowDaily.flowId } },
+  ].map(({ t, object }) => ({
     table: t,
     connectionId: t.connectionId,
     date: t.date,
+    effortObject: object as { type: EffortObjectType; id: PgColumn },
     ...(column === "conversionValue" ? { currency: t.currency } : {}),
     measure: sql`${t[column]}`,
     filter: sql`${t.sendChannel} = 'email'`,
+    columns: t === emailCampaignDaily ? EMAIL_COLUMNS.campaign : EMAIL_COLUMNS.flow,
   }));
 
 // HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on
@@ -752,6 +901,8 @@ const PRODUCT_COLUMNS = {
   "product.vendor": shopifySales.vendor,
   "product.type": shopifySales.productType,
   "product.sku": shopifySales.sku,
+  // The product's own id (ADR 0043), so a lookup can name it.
+  "product.id": shopifySales.productId,
 };
 /**
  * The month of a customer's first order (ADR 0034), as `YYYY-MM` in the brand's zone: the report
@@ -877,6 +1028,7 @@ const engagement = (
     ...adDay,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 
@@ -900,6 +1052,7 @@ const reported = (
     ...adDay,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[] => [
@@ -908,6 +1061,7 @@ const reportedAmount = (column: "allConversionsValue" | "cartRevenue"): Binding[
     currency: adCampaignDaily.currency,
     measure: sql`${adCampaignDaily[column]}`,
     rows: sql`${adCampaignDaily[column]} is not null`,
+    ...reportedBy(column),
   },
 ];
 /**
@@ -1090,15 +1244,17 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
       : {}),
   }));
 /**
- * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), plus Meta's and
+ * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions) and Microsoft
+ * Advertising's (its goals counted in conversions), each read as its own source, plus Meta's and
  * TikTok's purchases, the actions Backcast classifies as PURCHASE (Meta's deduplicated
- * `omni_purchase`, TikTok's `complete_payment`). Google's action rows are never read: they're its
- * all-conversions, which would count its conversions again. Its own columns on each ad re-cut
- * split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
+ * `omni_purchase`, TikTok's `complete_payment`). Google's and Microsoft's action rows are never
+ * read: they're all-conversions, which would count the conversions again. Each one's own columns
+ * on the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR
+ * 0035).
  */
 const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
   ...onlyOn(
-    ["google-ads"],
+    ["google-ads", "microsoft-ads"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(["meta-ads", "tiktok-ads"], CATEGORY("PURCHASE"), measure),
@@ -1361,6 +1517,8 @@ export interface BrandChoices {
   purchaseActions?: readonly { connectionId: string; actionId: string }[];
   /** The Google Ads conversion actions that count as its ad leads, each by its connection. */
   leadActions?: readonly { connectionId: string; actionId: string }[];
+  /** Picked metrics (ADR 0044) by their key without a source, as the brand's connections picked them. */
+  pickedMetrics?: ReadonlyMap<string, PickedMetricRead>;
 }
 
 /**
@@ -1450,6 +1608,40 @@ function customBinding(key: string): Binding {
   };
 }
 
+/** A picked metric as the brand's connections picked it (ADR 0044), for its binding. */
+export interface PickedMetricRead {
+  /** The platform's id for the metric, as wh.picked_daily keys it. */
+  metric: string;
+  /** Its family: it lands with every picked dimension of the same family (ADR 0044, Decision 3). */
+  family: string;
+  /** The brand's connections in reports that picked it. */
+  connectionIds: readonly string[];
+  providers: readonly string[];
+  /** An amount, converted to the brand's currency. */
+  amount: boolean;
+  /** `sum` reads by day; anything else is counted per stored period. */
+  aggregation: "sum" | "distinct";
+}
+
+/**
+ * A picked metric (ADR 0044): its rows in wh.picked_daily under its own pick, by day, or for one
+ * counting people at a stored period (`period`), read only for exactly that period. A metric
+ * landed with a picked dimension is the same value split another way, so it's never read here.
+ */
+function pickedBinding(read: PickedMetricRead, period?: StoredPeriod): Binding {
+  return {
+    table: pickedDaily,
+    connectionId: pickedDaily.connectionId,
+    date: pickedDaily.date,
+    measure: sql`${pickedDaily.amount}`,
+    rows: sql`${pickedDaily.pickKey} = ${read.metric} and ${pickedDaily.metric} = ${read.metric} and ${pickedDaily.period} = ${period ?? "day"}`,
+    connectionIds: read.connectionIds,
+    providers: read.providers,
+    ...(read.amount ? { currency: pickedDaily.currency } : {}),
+    ...(period ? { period } : {}),
+  };
+}
+
 export function resolveInput(
   input: string,
   scope: RevenueScope,
@@ -1458,6 +1650,17 @@ export function resolveInput(
 ): Resolved {
   if (input.includes(PAIRED)) return resolvePaired(input, scope, basis, brand);
   if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
+  if (isPickedMetricKey(input)) {
+    const read = brand.pickedMetrics?.get(input);
+    if (!read || read.connectionIds.length === 0) {
+      return { unbound: "none of the brand's connections in reports picked it" };
+    }
+    // People, at each stored period (day, ISO week, month), never added across them.
+    if (read.aggregation !== "sum") {
+      return { bindings: (["day", "week", "month"] as const).map((p) => pickedBinding(read, p)) };
+    }
+    return { bindings: [pickedBinding(read)] };
+  }
   if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
     return { bindings: leadBindings(brand.leadEvents) };
   }

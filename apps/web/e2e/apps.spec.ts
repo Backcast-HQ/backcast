@@ -1,9 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
+import {
+  DEMO_BRAND_ID,
+  deleteFixtureApps,
+  fixtureAppPrefix,
+  HIDDEN_FIXTURES,
+  makeDemoAdmin,
+  showFixtureConnectors,
+} from "./fixtures.ts";
 import {
   addPlatformApp,
   APPS_PAGE,
   expectAccessible,
+  openAppsRow,
   openMenu,
   screenshot,
   toast,
@@ -16,26 +24,100 @@ import {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteFixtureApps("apps", info.project.name);
+  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
 });
 
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteFixtureApps("apps", info.project.name);
+  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
 });
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
 
-test("the workspace's Settings links to its apps", async ({ page }, info) => {
+test("the workspace's Settings links to its integrations", async ({ page }, info) => {
   await page.goto("/w/demo");
   const nav =
     info.project.name === "phone" ? await openMenu(page) : page.getByRole("complementary");
   await nav.getByRole("link", { name: "Settings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Settings" })
-    .getByRole("link", { name: "Apps", exact: true })
+    .getByRole("link", { name: "Integrations", exact: true })
     .click();
   await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Apps" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Integrations" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Integrations/);
+});
+
+test("the old Apps address opens Integrations, at the row it named", async ({ page }) => {
+  await page.goto("/w/demo/settings/apps#meta");
+  await expect(page).toHaveURL(new RegExp(`${APPS_PAGE}#meta$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Integrations" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Meta", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`lists every platform as a row that opens, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
+    await expect(rows).toHaveCount(10);
+    const names = ["Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn", "Meta"];
+    for (const [i, name] of names.entries()) {
+      await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
+    }
+    // Every row starts closed; its button says what it covers and where it stands.
+    const hubspot = page.getByRole("button", { name: "HubSpot", exact: true });
+    await expect(hubspot).toHaveAttribute("aria-expanded", "false");
+    // Logins come and go as other specs connect HubSpot, so its status is matched by shape; a CSV
+    // file always says how it's added.
+    await expect(hubspot).toHaveAccessibleDescription(
+      /^For HubSpot (No login yet|\d+ logins?|\d+ needs? reconnecting)$/,
+    );
+    await expect(
+      page.getByRole("button", { name: "CSV file", exact: true }),
+    ).toHaveAccessibleDescription("For CSV file File link per brand");
+    await expect(page.getByText(/not needed/i)).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Google", exact: true }),
+    ).toHaveAccessibleDescription(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube /);
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-table-${theme}`);
+
+    // From the keyboard, and more than one open at once.
+    await hubspot.focus();
+    await page.keyboard.press("Enter");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toContainText(
+      "HubSpot has no app to add: it connects with a service key per portal, pasted once below or in a brand's Connections.",
+    );
+    const meta = await openAppsRow(page, "Meta");
+    await expect(meta.getByRole("button", { name: "Add a Meta app" })).toBeVisible();
+    await expect(meta).toContainText("Redirect URL to allow");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "true");
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-table-open-${theme}`);
+    await hubspot.focus();
+    await page.keyboard.press("Space");
+    await expect(hubspot).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
+test("opens the row a link names", async ({ page }) => {
+  await page.goto(`${APPS_PAGE}#klaviyo`);
+  await expect(page.getByRole("button", { name: "Klaviyo", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    page.getByRole("region", { name: "Klaviyo", exact: true }).getByRole("button", {
+      name: "Add a Klaviyo app",
+    }),
+  ).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -117,9 +199,9 @@ test("refuses the same app twice, renames one, and removes it", async ({ page },
   await page.getByRole("button", { name: `Remove ${renamed}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove app" }).click();
   await expect(page.getByRole("heading", { name: renamed, exact: true })).toHaveCount(0);
-  // A toast says so, with focus on the card rather than lost.
+  // A toast says so, with focus on the platform's row rather than lost.
   await expect(toast(page)).toHaveText(`Removed “${renamed}”.`);
-  await expect(page.getByRole("heading", { name: "Meta", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Meta", exact: true })).toBeFocused();
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -130,7 +212,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await page.goto(APPS_PAGE);
     // No developer tokens listed: 0069 dropped them.
     await expect(page.getByRole("list", { name: "Retired developer tokens" })).toHaveCount(0);
-    const google = page.getByRole("region", { name: "Google", exact: true });
+    const google = await openAppsRow(page, "Google");
     await google.getByRole("button", { name: "Add a Google client" }).click();
     const form = page.getByRole("dialog").getByRole("form", { name: "Add a Google client" });
     await expect(form.getByText(/needs Explorer, Basic or Standard access/)).toBeVisible();
@@ -151,31 +233,80 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   });
 }
 
+test("links each platform's connectors to how they connect, in the docs", async ({ page }) => {
+  await page.goto(APPS_PAGE);
+  // The ways in live in the docs now, not on the page.
+  await expect(page.getByRole("heading", { name: "How each connector connects" })).toHaveCount(0);
+  const google = await openAppsRow(page, "Google");
+  await expect(
+    google.getByRole("link", { name: "Google Search Console", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://docs.backcasthq.com/connectors/search-console#ways-to-connect",
+  );
+  await expect(google.getByRole("link", { name: "YouTube", exact: true })).toBeVisible();
+  const csv = await openAppsRow(page, "CSV file");
+  await expect(csv.getByRole("link", { name: "CSV file", exact: true })).toHaveAttribute(
+    "href",
+    "https://docs.backcasthq.com/connectors/csv#ways-to-connect",
+  );
+  await expectAccessible(page);
+});
+
 for (const theme of ["light", "dark"] satisfies Theme[]) {
-  test(`says how each connector connects, the recommended way first, in ${theme} mode`, async ({
+  test(`hides a connector from Add a connection and shows it again, in ${theme} mode`, async ({
     page,
   }, info) => {
+    const fixture = HIDDEN_FIXTURES[info.project.name === "phone" ? "phone" : "desktop"];
+    const picker = `/w/demo/b/${DEMO_BRAND_ID}/connections/new`;
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
-    // Each platform card names the connectors its apps serve.
+
+    // Hiding one with connections says beforehand that they stay: the demo has a YouTube channel.
+    const google = await openAppsRow(page, "Google");
+    await expect(google.getByRole("switch", { name: "YouTube" })).toHaveAccessibleDescription(
+      "Offered when adding a connection. Hiding it leaves its 1 connection syncing and showing everywhere.",
+    );
+
+    const panel = await openAppsRow(page, fixture.row);
+    const toggle = panel.getByRole("switch", { name: fixture.name });
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(toggle).toHaveAccessibleDescription(/^Hidden from Add a connection\./);
+    await expect(
+      page.getByRole("button", { name: fixture.row, exact: true }),
+    ).toHaveAccessibleDescription(new RegExp(`^For ${fixture.name} \\(hidden\\) `));
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-connector-hidden-${theme}`);
+
+    // Gone from the platform list, which says some are hidden; a link straight to it still opens.
+    await page.goto(picker);
+    const platforms = page.getByRole("list", { name: "Platforms" });
+    await expect(platforms.getByRole("link", { name: /^Klaviyo/ })).toBeVisible();
+    await expect(platforms.getByRole("link", { name: new RegExp(`^${fixture.name}`) })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(/platforms? (is|are) hidden in this workspace/)).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `connect-platforms-hidden-${theme}`);
+    await page.goto(`${picker}?provider=${fixture.provider}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: `Connect ${fixture.name}` }),
+    ).toBeVisible();
+
+    // Shown again, it's back in the list.
+    await page.goto(APPS_PAGE);
+    const again = (await openAppsRow(page, fixture.row)).getByRole("switch", {
+      name: fixture.name,
+    });
+    await again.click();
+    await expect(again).toHaveAttribute("aria-checked", "true");
+    await page.goto(picker);
     await expect(
       page
-        .getByRole("region", { name: "Google", exact: true })
-        .getByText(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube$/),
+        .getByRole("list", { name: "Platforms" })
+        .getByRole("link", { name: new RegExp(`^${fixture.name}`) }),
     ).toBeVisible();
-    const ways = page.getByRole("region", { name: "How each connector connects" });
-    await expect(ways.getByRole("list", { name: "Connectors" }).locator("> li")).toHaveCount(15);
-    const meta = ways.getByRole("list", { name: "Ways to connect Meta Ads" }).locator("> li");
-    await expect(meta).toHaveCount(2);
-    await expect(meta.first()).toContainText("One Meta app for every brand");
-    await expect(meta.first()).toContainText("Recommended");
-    await expect(meta.nth(1)).not.toContainText("Recommended");
-    // A single way in isn't called recommended.
-    await expect(
-      ways.getByRole("list", { name: "Ways to connect Choozle" }).getByText("Recommended"),
-    ).toHaveCount(0);
-    await expectAccessible(page);
-    await ways.scrollIntoViewIfNeeded();
-    await screenshot(page, info, `apps-ways-in-${theme}`);
   });
 }

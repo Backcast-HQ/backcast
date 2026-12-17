@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFixtureSheets, makeDemoAdmin, sheetFixture } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting a Google Sheets tab from pasting a login to the connection, against the fake Google
 // in lib/e2e-google.ts (BACKCAST_E2E_FAKE_GOOGLE, set by the Playwright config): nothing here
@@ -49,6 +49,7 @@ for (const theme of ["light", "dark"] as const) {
     await deleteFixtureSheets(info.project.name);
     const fixture = sheetFixture(info.project.name);
     await page.goto(`${CONNECTIONS}/new?provider=sheets`);
+    await openPaste(page);
     const paste = page.locator("form").filter({ has: page.getByLabel("Refresh token") });
     await paste.getByLabel("OAuth client ID").fill("e2e-client.apps.example.com");
     await paste.getByLabel("OAuth client secret").fill("e2e-only-client-secret");

@@ -49,7 +49,8 @@ export default async function OverviewPage({
       picks: one(query.c),
       reader: internal ? "internal" : "shared",
     });
-    return dashboard && { dashboard, connections: await listBrandConnections(tx, brandId) };
+    if (!dashboard) return null;
+    return { dashboard, connections: await listBrandConnections(tx, brandId) };
   });
   if (!loaded) notFound();
   const { dashboard } = loaded;
@@ -84,7 +85,7 @@ export default async function OverviewPage({
                 </Link>
               </Button>
             ) : null}
-            <PrintButton />
+            <PrintButton size="sm" />
           </>
         }
       />

@@ -18,15 +18,15 @@ targets can't be changed until it's restored.
 ## Add a target
 
 1. Open **Add a target**.
-2. Pick the **Metric**. The list is the metric catalog, the same metrics the dashboards use. The
+2. Under **Counts**, choose whether the target reads the whole brand or only the engagement's
+   efforts (see [Targets on efforts](#targets-on-efforts)).
+3. Pick the **Metric**. The list is the metric catalog, the same metrics the dashboards use. The
    [metric reference](../metrics/index.mdx) says how each is calculated.
-3. Pick the **Rule** (reach, stay above, stay below) and when it's **Judged** (each month, each
+4. Pick the **Rule** (reach, stay above, stay below) and when it's **Judged** (each month, each
    quarter, or over its whole run).
-4. Enter the **Value** in the metric's own units: money in the brand's reporting currency, and
+5. Enter the **Value** in the metric's own units: money in the brand's reporting currency, and
    percentages as numbers, so 2.5 for 2.5%.
-5. Set the day it applies **From**. It starts on today.
-6. Under **Counts**, choose whether the target reads the whole brand or only the engagement's
-   efforts.
+6. Set the day it applies **From**. It starts on today.
 7. Under **Who sees it**, leave it **Internal: your team only** or pick **Shared: anyone you
    report to**, such as a client or your leadership. To share it, also tick **If it's shared: I
    understand it will show in reports for anyone you report to.**
@@ -54,9 +54,65 @@ against: it's judged on the value so far. Once an engagement has ended, its targ
 judged on the value in force on its last day. Only finished days count, and only data that has
 synced.
 
-Progress for engagement targets that count only the engagement's efforts isn't measured yet:
-they say "Progress on efforts isn't measured yet." A target with no value in force for the period,
-or whose metric has no source yet, says so instead of a status.
+A target with no value in force for the period, or whose metric has no source yet, says so
+instead of a status.
+
+## Targets on efforts
+
+A target that counts **Only this engagement's efforts** reads only the campaigns, email sends and
+flows linked to the engagement's active efforts, not the whole brand. A target on an effort
+itself reads that effort's the same way, and MCP clients' `target_pacing` measures both.
+
+- **Which metrics.** Only metrics the campaigns, sends and flows report themselves: spend,
+  impressions, clicks, the ad platforms' own conversions, leads and revenue, video views, search
+  impression share, and Klaviyo's sends, opens and clicks. Store-wide numbers, such as Shopify's
+  net sales or orders, or GA4's sessions, aren't any one campaign's, so they aren't offered once you
+  pick **Only this engagement's efforts**, and the form says why. Revenue and orders for efforts
+  are the ad platforms' own claims, never the store's. Neither are reach and frequency, which can't
+  be added up across campaigns or days, nor your team's custom metrics.
+- **One platform.** When the efforts' campaigns are all on one platform, the target reads that
+  platform, as a target on one source does.
+- **Several platforms.** Linking campaigns from several platforms is your team's choice to count
+  them together, so a target on the efforts' spend, clicks or conversions adds the platforms up:
+  as you linked them. These are listed under **Across the efforts' platforms, with each one's
+  part**. Such a target's progress always lists each platform's part, such as "Parts: Spend · Google Ads $10,782, Spend · Meta Ads $6,869".
+  A rate, such as ROAS or click-through rate, divides the platforms' totals, never averages their
+  rates. You can also set the target on one platform's share of the efforts, such as "spend from
+  Meta Ads".
+- **What isn't measured.** A target on a store-wide metric, set before, says efforts can't be
+  measured on it: set it on the whole brand instead. A target whose metric none of the efforts'
+  campaigns, sends or flows is on says so.
+
+## Targets by source
+
+Backcast never adds two sources together on its own (see
+[metrics by source](./reports.mdx#metrics-by-source)), so a target reads one source or a custom
+metric your team built.
+
+- **Picking the metric.** **Metric** lists each metric under the source it reads (**Google Ads**,
+  **Meta Ads**, **Shopify**, each sheet or file by its name), then your
+  [**Custom metrics**](./fields.mdx#custom-metrics-preview). A new target always names its source
+  or is a custom metric: the metrics that add every source together aren't offered.
+- **How it reads.** A target says its source, such as "Stay below $5,000 spend from Meta Ads each
+  month". A target on a custom metric across sources is named by its label, such as "Stay below
+  $40,000 Paid spend each month".
+- **Targets set before.** A target set on a metric that adds up several sources, such as spend on
+  a brand with Google Ads and Meta Ads, isn't measured: it says which sources it added together.
+  It keeps its values and history. Add a target on one source instead, or on a
+  [custom metric](./fields.mdx#custom-metrics-preview) your team builds over those sources.
+  Backcast doesn't move it for you. A target whose metric reads one source, such as revenue from
+  Shopify, is measured as before.
+- **Custom metrics.** A target can be set on one of your team's own
+  [custom metrics](./fields.mdx#custom-metrics-preview), listed
+  under **Custom metrics**. It reads "Stay below $9,000 brand spend from Google Ads each month". It
+  is paced through the month when the metric adds up over days (a filtered metric, a sum or
+  difference of metrics that do, or one times or divided by a number), and only judged as a whole
+  when it's a rate, such as one metric divided by another. Archiving a custom metric leaves its
+  targets measured; one a target reads can't be deleted.
+- **Elsewhere.** Reports, share links, the query API and MCP clients show a target by source or
+  custom metric wherever they show the metric it names, shared targets only as before. An MCP
+  client's `target_pacing` names each target's source, and says `source_required`, with the sources and why in words, for a target that isn't measured
+  because it added several (see [MCP clients](./connect-mcp-clients.mdx#metrics-by-source)).
 
 ## Change a target's value
 

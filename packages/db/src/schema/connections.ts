@@ -126,6 +126,8 @@ export const logins = pgTable(
     status: text("status", { enum: LOGIN_STATUSES }).notNull().default("ok"),
     createdAt: instant("created_at").notNull().defaultNow(),
     updatedAt: instant("updated_at").notNull().defaultNow(),
+    /** The scopes its sign-in granted, as the platform listed them; null where it didn't say (0080). */
+    grantedScopes: text("granted_scopes").array(),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),

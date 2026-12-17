@@ -86,7 +86,7 @@ const spendQuery = (brandId: string) => ({
   tool: "query_metrics",
   input: {
     brand_id: brandId,
-    metrics: ["spend"],
+    metrics: ["spend@google-ads"],
     from: "2026-03-01",
     to: "2026-03-19",
     granularity: "total",
@@ -270,7 +270,9 @@ describe.runIf(adminUrl)("ask", () => {
         { id: "range", type: "date_range", default: "last_month", interactive: true },
         { id: "compare", type: "compare", default: "previous_period", interactive: true },
       ],
-      tabs: [{ id: "t", name: "T", modules: [{ id: "k", type: "kpis", metrics: ["revenue"] }] }],
+      tabs: [
+        { id: "t", name: "T", modules: [{ id: "k", type: "kpis", metrics: ["revenue@shopify"] }] },
+      ],
     };
     const make = (ws: string, brandId: string, name: string) =>
       conn.tenant.withWorkspace(ws, (tx) =>

@@ -20,7 +20,8 @@ async function createWorkspace(page: Page, info: TestInfo, name: string): Promis
   return slug;
 }
 
-const card = (menu: Locator) => menu.getByRole("link", { name: /^Workspace / });
+const card = (menu: Locator) =>
+  menu.getByRole("link", { name: /\((switch workspace|workspace list)\)$/ });
 const name = (link: Locator) => link.locator("[title]");
 
 /**
@@ -56,7 +57,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     const link = card(menu);
     // The name is the card's headline, and the card still leads to every workspace (the e2e user
     // has the demo too, so it says it switches).
-    await expect(link).toHaveAccessibleName(`Workspace ${LONG} (switch workspace)`);
+    await expect(link).toHaveAccessibleName(`${LONG} (switch workspace)`);
     await expect(link).toHaveAttribute("href", /\/\?all$/);
     await expect(name(link)).toHaveAttribute("title", LONG);
     const { lines, clipped, spills } = await measure(link);
@@ -83,7 +84,7 @@ test("a name longer than two lines ends in an ellipsis, with the whole name in i
   expect(clipped).toBe(true);
   expect(spills).toBe(false);
   // With more than one workspace the card says it switches, and takes you to the list.
-  await expect(link).toHaveAccessibleName(`Workspace ${LONGER} (switch workspace)`);
+  await expect(link).toHaveAccessibleName(`${LONGER} (switch workspace)`);
   await link.click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/\?all$/);

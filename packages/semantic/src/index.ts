@@ -1,7 +1,43 @@
 export * from "./catalog.ts";
 export { aggregate, type DailyValues } from "./aggregate.ts";
-export { catalogInputs, resolveInput, UNBOUND, type Binding } from "./bindings.ts";
-export { fieldValues, type Campaign, type FieldRules, type FieldSet } from "./fields.ts";
+export {
+  AD_PROVIDERS,
+  catalogInputs,
+  resolveInput,
+  UNBOUND,
+  type Binding,
+  type PickedMetricRead,
+} from "./bindings.ts";
+export {
+  dimensionValue,
+  fallbackReadsOf,
+  fieldNeeds,
+  fieldReadsOf,
+  fieldValues,
+  type Campaign,
+  type FieldRules,
+  type FieldSet,
+  type RowDimensions,
+} from "./fields.ts";
+export { compileLookup, isOfSource, lookupSourcesOf, type LookupSpec } from "./lookups.ts";
+export {
+  brandPickedMetrics,
+  pickedMetricInfo,
+  pickedMetricReads,
+  pickedMetricUnit,
+  type BrandPickedMetric,
+  type PickedMetricInfo,
+} from "./picked.ts";
+export {
+  brandDimensions,
+  MAX_RANKED,
+  MAX_UNNAMED_LISTED,
+  rankedValues,
+  rankingInput,
+  unnamedValues,
+  type RankedValues,
+  type UnnamedValues,
+} from "./ranking.ts";
 export {
   campaignTotals,
   type CampaignTotal,
@@ -12,7 +48,9 @@ export {
   queryMetrics,
   retentionWarning,
   storedPeriod,
+  MAX_UNNAMED,
   type Granularity,
+  type LookupRead,
   type MetricQuery,
   type MetricResult,
   type PeriodRow,
@@ -20,11 +58,53 @@ export {
 } from "./query.ts";
 export { comparePeriods, runQuery, type Compare } from "./api.ts";
 export {
+  bareKeyReads,
+  bindingSources,
+  brandBareKeyReads,
+  effortSources,
+  brandSourcedKeys,
+  CONNECTION_DIMENSION,
+  genericProviders,
+  isSourcedKey,
+  metricSources,
+  parseSourcedKey,
+  querySourcedMetrics,
+  SOURCE_SEPARATOR,
+  sourcedKeyProblem,
+  type SourcedKey,
+  type SourcedResult,
+  type SourceRead,
+} from "./sources.ts";
+export {
   customMetricSources,
   type CustomMetricSource,
   type CustomMetricSources,
 } from "./custom.ts";
+export {
+  brandMetricTemplates,
+  fitTemplates,
+  METRIC_TEMPLATE_GROUPS,
+  METRIC_TEMPLATES,
+  metricTemplate,
+  minPlatforms,
+  templateMetric,
+  templatePlatforms,
+  templateSources,
+  type MetricTemplate,
+  type MetricTemplateGroup,
+  type TemplateFit,
+  type TemplateTerm,
+} from "./metric-templates.ts";
 export { listKeyEvents, type KeyEventSeen } from "./key-events.ts";
+export {
+  effortTotal,
+  effortProviders,
+  loadEffortScope,
+  queryEffortMetrics,
+  type EffortTotal,
+  type EffortResult,
+} from "./efforts.ts";
+export { EFFORT_DIMENSION, type EffortLinkRef, type EffortScope } from "./effort-scope.ts";
 export { queryTargets, trimDecimal, type TargetReader } from "./targets.ts";
 export {
   conversionBreakdown,
@@ -34,3 +114,12 @@ export {
   type ConversionProvider,
   type ConversionSource,
 } from "./conversions.ts";
+export {
+  brandCustomMetrics,
+  builtMetricKey,
+  metricKeySources,
+  checkCustomMetric,
+  checkSourcedTree,
+  queryCustomMetrics,
+  type CustomMetricResult,
+} from "./custom-metrics.ts";

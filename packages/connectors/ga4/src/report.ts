@@ -50,6 +50,9 @@ const runReportResponse = z.object({
       tokensPerDay: z
         .object({ consumed: z.number().optional(), remaining: z.number().optional() })
         .optional(),
+      tokensPerHour: z
+        .object({ consumed: z.number().optional(), remaining: z.number().optional() })
+        .optional(),
     })
     .optional(),
 });
@@ -73,6 +76,8 @@ export interface Report {
   thresholded: boolean;
   /** Rows past GA4's cardinality limit were folded into an "(other)" row. */
   otherRow: boolean;
+  /** The property's hourly tokens after the last request, as GA4 reported them. */
+  tokensPerHour: { consumed: number; remaining: number } | null;
 }
 
 /**
@@ -139,6 +144,7 @@ export async function readReport(
     sampled: false,
     thresholded: false,
     otherRow: false,
+    tokensPerHour: null,
   };
   const groups: ReportRow[][] = [];
   for (const metrics of chunkMetrics(spec.metrics)) {
@@ -165,6 +171,10 @@ export async function readReport(
       const tokens = page.propertyQuota?.tokensPerDay;
       if (tokens)
         ctx.log("ga4 property tokens", { consumed: tokens.consumed, remaining: tokens.remaining });
+      const hour = page.propertyQuota?.tokensPerHour;
+      if (hour?.consumed !== undefined && hour.remaining !== undefined) {
+        report.tokensPerHour = { consumed: hour.consumed, remaining: hour.remaining };
+      }
 
       const rows = mapResponse(page, spec.period);
       group.push(...rows);
