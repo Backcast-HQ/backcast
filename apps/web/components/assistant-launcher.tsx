@@ -297,6 +297,7 @@ export function AssistantLauncher({
                 brandName={brandName}
                 conversationId={shown?.id ?? null}
                 messages={shown?.messages ?? []}
+                onLeave={hide}
                 onAnswered={(id) => {
                   setCurrent(id);
                   setOpenError(false);

@@ -15,7 +15,7 @@ import {
   type AiDraftSource,
   type AiDraftStatus,
 } from "@backcast/core";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { aiDrafts } from "./schema/ai.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -276,4 +276,26 @@ export async function discardAiDraft(
     .where(and(eq(aiDrafts.id, id), eq(aiDrafts.createdBy, userId), eq(aiDrafts.status, "open")))
     .returning({ id: aiDrafts.id });
   return done.length === 1;
+}
+
+/**
+ * Records the conversation the assistant's drafts were made in, once a first question's
+ * conversation exists: they're made during the turn, before it's saved.
+ */
+export async function linkAiDraftsToConversation(
+  tx: ScopedTx,
+  ids: readonly string[],
+  conversationId: string,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
+    .update(aiDrafts)
+    .set({ conversationId })
+    .where(
+      and(
+        inArray(aiDrafts.id, [...ids]),
+        eq(aiDrafts.source, "assistant"),
+        isNull(aiDrafts.conversationId),
+      ),
+    );
 }

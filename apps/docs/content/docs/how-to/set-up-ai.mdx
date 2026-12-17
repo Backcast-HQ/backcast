@@ -77,7 +77,9 @@ sends credentials or Shopify customer data. Pick a provider whose terms fit that
 ## How answers are checked
 
 The assistant answers from the same read tools as the [MCP server](./connect-mcp-clients.mdx),
-as the person asking, on the brand they're looking at. It can't change anything.
+as the person asking, on the brand they're looking at. It can't change anything. For owners and
+admins it can also draft a custom metric, which changes nothing until you accept it (see
+[drafts](#drafts)).
 
 - Every number in an answer must come from a tool result in that answer, or from the assistant's
   own exact arithmetic tool, which it uses for changes, percent changes, ratios and sums.
@@ -108,6 +110,25 @@ Backcast never adds two sources together on its own. The assistant follows the s
   its label, with its source, or the sources it reads.
 - The check flags a number made by adding sources together, however it's worded. The line under
   the answer says why, and a screen reader hears it after the number.
+
+## Drafts
+
+Ask an owner's or admin's assistant for a metric ("make me a cost per click for Google Ads") and it
+can draft a [custom metric](./fields.mdx#custom-metrics-preview) for you, from one of the
+[metric templates](./fields.mdx#templates) or from its own steps. A draft changes nothing:
+
+- It's checked as the custom metric builder checks a save: the metrics it reads must be the
+  brand's, on their sources, and its key must be free. A draft the builder would refuse isn't made.
+- It shows as a card under the answer, labeled **AI draft**, with its name and the assistant's
+  summary. **Open** takes you to the Fields page, where **Review and accept** opens the builder
+  filled in. Change anything, then select **Accept** to add it to the brand; **Discard** drops it.
+- The numbers in its name and summary are checked like an answer's. One that doesn't trace is
+  flagged; a flagged number in its name keeps **Accept** off until you change the name or tick that
+  you checked it.
+- A draft is yours alone until you accept it: other members, owners included, can't see it. An
+  open draft expires after 14 days, and expired and discarded drafts are deleted 30 days later.
+  Accepted drafts are kept as the record of where the metric came from.
+- Members, and workspaces a host has made read only, get no drafts: nothing could accept one.
 
 ## What's saved
 

@@ -24,11 +24,28 @@ export type ToolAnswer =
 /** How a step ends when it gives no answer. */
 const UNFINISHED = new Set(["tool-calls", "length", "content-filter"]);
 
-/** A read tool, run as the person on their brand. The check re-runs it with the same input. */
+/**
+ * What a turn has read so far, for a draft tool (ADR 0037) to check the numbers in its draft's text
+ * against, as the answer's are checked: the data tools' results, the `compute` results, and what
+ * the person typed.
+ */
+export interface TurnSoFar {
+  results: readonly unknown[];
+  computes: readonly { input: ComputeInput; result: string }[];
+  typed: readonly string[];
+}
+
+/**
+ * A tool, run as the person on their brand. A read tool's result is data the answer may state, and
+ * the check re-runs it with the same input. A draft tool (`drafts`) stores a draft for the person
+ * to accept in the app (ADR 0037): it's never re-run, its result is never a number the answer
+ * may state, and it's given what the turn has read so far.
+ */
 export interface DataTool {
   description: string;
   input: z.ZodType;
-  run: (input: unknown) => Promise<ToolAnswer>;
+  run: (input: unknown, turn?: TurnSoFar) => Promise<ToolAnswer>;
+  drafts?: boolean;
 }
 
 export interface TurnLimits {
@@ -95,6 +112,11 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
   const calls: TurnCall[] = [];
   const data: { tool: string; input: unknown; result: unknown }[] = [];
   const computes: { input: ComputeInput; result: string }[] = [];
+  // What the person wrote: numbers they typed aren't checked.
+  const typed = [
+    ...req.history.filter((m) => m.role === "user").map((m) => m.content),
+    req.question,
+  ];
   // Calls are counted when they start: a step's calls run at once, so counting finished ones
   // would let a step of many past the limit.
   let started = 0;
@@ -132,13 +154,15 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
         heard(name);
         let answer: ToolAnswer;
         try {
-          answer = await t.run(input);
+          answer = t.drafts
+            ? await t.run(input, { results: data.map((d) => d.result), computes, typed })
+            : await t.run(input);
         } catch {
           answer = { ok: false, error: refusal("internal", "Something went wrong. Try again.") };
         }
         calls.push({ tool: name, input, ok: answer.ok });
         if (!answer.ok) return answer.error;
-        data.push({ tool: name, input, result: answer.result });
+        if (!t.drafts) data.push({ tool: name, input, result: answer.result });
         return answer.result;
       },
       ...marked(name),
@@ -210,10 +234,6 @@ export async function runTurn(req: TurnRequest): Promise<TurnResult> {
   let fresh: { results: unknown[]; stale: boolean };
   try {
     fresh = await rerun(req.tools, data);
-    const typed = [
-      ...req.history.filter((m) => m.role === "user").map((m) => m.content),
-      req.question,
-    ];
     check = checkNumbers({
       text,
       typed,

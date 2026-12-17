@@ -15,7 +15,7 @@ import {
   type MembershipRole,
 } from "@backcast/db";
 import { inWorkspace, type WorkspaceContext } from "../workspace.ts";
-import { readCheck, type ChatMessage } from "./chat.ts";
+import { readCheck, readDrafts, type ChatMessage } from "./chat.ts";
 
 /** What the launcher needs before it opens: the brand, and whether the assistant is set up. */
 export interface AssistantLauncher {
@@ -43,6 +43,9 @@ export function chatMessage(m: AiMessage): ChatMessage {
     model: answered ? m.model : null,
     toolCalls: m.toolCalls.map((c) => ({ tool: c.tool, input: c.input })),
     check: m.role === "assistant" ? readCheck(m.checked) : null,
+    ...(m.role === "assistant" && readDrafts(m.checked).length > 0
+      ? { drafts: readDrafts(m.checked) }
+      : {}),
   };
 }
 

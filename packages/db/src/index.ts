@@ -482,6 +482,7 @@ export {
   createAiDraft,
   discardAiDraft,
   getAiDraft,
+  linkAiDraftsToConversation,
   listOpenAiDrafts,
   MAX_OPEN_AI_DRAFTS,
   openAiDraft,

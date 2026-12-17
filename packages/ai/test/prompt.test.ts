@@ -1,7 +1,7 @@
 // The system prompt's page context (ADR 0024, amended): the page the person asks from goes in as
 // data, never as words the model could take for instructions.
 import { describe, expect, it } from "vitest";
-import { SOURCES_RULES, systemPrompt } from "../src/prompt.ts";
+import { DRAFTS_WORDS, SOURCES_RULES, systemPrompt } from "../src/prompt.ts";
 
 const brand = { id: "b1", name: "Acme", currency: "USD", timeZone: "America/New_York" };
 
@@ -43,5 +43,15 @@ describe("systemPrompt", () => {
     expect(prompt).toMatch(/Backcast never adds sources together on its own, and neither do you/);
     expect(prompt).toMatch(/The only total across sources is one of these/);
     expect(prompt).not.toMatch(/blend/);
+  });
+
+  it("says it can draft custom metrics only when it's given the tool (ADR 0037)", () => {
+    const reads = systemPrompt(brand, "2026-12-09");
+    expect(reads).toContain("You can read; you can't change anything.");
+    expect(reads).not.toContain("draft_custom_metric");
+    const drafts = systemPrompt(brand, "2026-12-09", undefined, { drafts: true });
+    expect(drafts).toContain(DRAFTS_WORDS);
+    expect(drafts).toMatch(/does nothing until the person opens it on the Fields page/);
+    expect(drafts).not.toContain("You can read; you can't change anything.");
   });
 });
