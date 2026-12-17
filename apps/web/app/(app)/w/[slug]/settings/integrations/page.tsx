@@ -19,7 +19,11 @@ import {
   EditAppButton,
   RemoveAppButton,
 } from "../../../../../../components/platform-app-dialogs.tsx";
-import { connectorDocsUrl } from "../../../../../../lib/app-models.ts";
+import {
+  connectorDocsUrl,
+  issueUrl,
+  type PlatformWithoutApi,
+} from "../../../../../../lib/app-models.ts";
 import {
   appsRowDetail,
   appsRows,
@@ -98,7 +102,9 @@ export default async function IntegrationsPage({
               serverGoogleClient: serverGoogle,
               logins: loginTally(row, logins),
             }),
-            panel: (
+            panel: row.noApi ? (
+              <NoApiPanel platform={row.noApi} />
+            ) : (
               <div className="flex flex-col gap-4">
                 {row.app ? (
                   <PlatformPanel
@@ -257,6 +263,24 @@ function DocsLinks({ row }: { row: AppsRow }) {
         </span>
       ))}
     </p>
+  );
+}
+
+/** A platform with no API to read yet: why, and where to follow it. */
+function NoApiPanel({ platform }: { platform: PlatformWithoutApi }) {
+  return (
+    <div className="flex flex-col gap-2 text-sm text-text-2">
+      <p>
+        {platform.name} can&apos;t be connected yet. {platform.why}
+      </p>
+      <p>
+        When it opens one, Backcast can read it.{" "}
+        <a href={issueUrl(platform.issue)} className="text-action underline underline-offset-2">
+          Follow issue #{platform.issue}
+        </a>{" "}
+        to hear when, or to say what you&apos;d report from it.
+      </p>
+    </div>
   );
 }
 

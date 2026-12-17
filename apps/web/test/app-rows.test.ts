@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { APP_MODELS } from "../lib/app-models.ts";
+import { APP_MODELS, issueUrl, NO_API_YET } from "../lib/app-models.ts";
 import {
   appsRowDetail,
   appsRows,
   appsRowStatus,
   linkOnly,
   loginTally,
+  pasteLoginProviders,
   visibilityNote,
 } from "../lib/app-rows.ts";
 import { ConnectorVisibilityForm, KIND_ORDER } from "../lib/platform-app-forms.ts";
@@ -15,6 +16,7 @@ describe("Integrations rows", () => {
     const rows = appsRows();
     expect(rows.map((r) => r.name)).toEqual([
       "Amazon Ads",
+      "Attentive",
       "Choozle",
       "CSV file",
       "Google",
@@ -24,6 +26,7 @@ describe("Integrations rows", () => {
       "Meta",
       "Microsoft",
       "Pinterest",
+      "Postscript",
       "Shopify",
       "Snapchat",
       "TikTok",
@@ -112,6 +115,34 @@ describe("Integrations rows", () => {
     expect(linkOnly(row("csv"))).toBe(true);
     expect(linkOnly(row("choozle"))).toBe(false);
     expect(linkOnly(row("google"))).toBe(false);
+  });
+
+  it("list a platform with no API to read yet, with no connector, login or switch", () => {
+    for (const id of ["attentive", "postscript"]) {
+      const r = appsRows().find((row) => row.id === id);
+      if (!r?.noApi) throw new Error(id);
+      expect(r.app).toBeUndefined();
+      expect(r.connectors).toEqual([]);
+      expect(r.noApi.issue).toBe(id === "attentive" ? 330 : 331);
+      expect(linkOnly(r)).toBe(false);
+      // Whatever the workspace has, it says only that there's no API yet.
+      for (const n of [0, 2]) {
+        expect(
+          appsRowStatus(r, { apps: n, serverGoogleClient: true, logins: { total: n, reauth: n } }),
+        ).toEqual({ label: "No API yet", tone: "neutral" });
+      }
+      // It's never offered for a pasted login.
+      expect(pasteLoginProviders()).not.toContain(id);
+    }
+    const postscript = appsRows().find((r) => r.id === "postscript");
+    if (!postscript) throw new Error("postscript");
+    expect(appsRowDetail(postscript, new Set())).toBe(
+      "For SMS campaigns and automations, once there's an API",
+    );
+    expect(issueUrl(331)).toBe("https://github.com/Backcast-HQ/backcast/issues/331");
+    // A connector Backcast has is never also listed as having no API.
+    const providers = new Set(APP_MODELS.map((c) => c.provider));
+    for (const p of NO_API_YET) expect(providers.has(p.id)).toBe(false);
   });
 
   it("tally a row's logins from the workspace's logins of every provider", () => {

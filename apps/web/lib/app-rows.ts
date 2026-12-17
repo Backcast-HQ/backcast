@@ -1,9 +1,15 @@
 // The rows of the Integrations page's table: one per platform, its connectors under it, and a word
 // on where it stands. A platform with an app kind (Google, Meta…) is one row for all the connectors
-// that sign in through it; a connector with no app (HubSpot, Choozle, CSV) is a row of its own. No
-// database here, so the browser can share it.
+// that sign in through it; a connector with no app (HubSpot, Choozle, CSV) is a row of its own, and so
+// is a platform with no API to read yet (Attentive, Postscript). No database here, so the browser
+// can share it.
 import type { PlatformAppKind } from "@backcast/db";
-import { APP_MODELS, type ConnectorAppModels } from "./app-models.ts";
+import {
+  APP_MODELS,
+  NO_API_YET,
+  type ConnectorAppModels,
+  type PlatformWithoutApi,
+} from "./app-models.ts";
 import { APP_KINDS, KIND_ORDER } from "./platform-app-forms.ts";
 
 export interface AppsRow {
@@ -19,6 +25,8 @@ export interface AppsRow {
    * it covers several (Google's is a neutral "G").
    */
   tile: string;
+  /** A platform with no API to read yet: why, and its issue. It has no connectors. */
+  noApi?: PlatformWithoutApi;
 }
 
 /** Every platform, by name, as the Integrations page lists them. */
@@ -41,7 +49,14 @@ export function appsRows(): AppsRow[] {
     connectors: [c],
     tile: c.provider,
   }));
-  return [...withApp, ...without].sort((a, b) => a.name.localeCompare(b.name, "en"));
+  const noApi = NO_API_YET.map((p): AppsRow => ({
+    id: p.id,
+    name: p.name,
+    connectors: [],
+    tile: p.id,
+    noApi: p,
+  }));
+  return [...withApp, ...without, ...noApi].sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
 export interface AppsRowStatus {
@@ -66,7 +81,9 @@ export function loginTally(
 
 /** A row whose only way in is a file's link (CSV): nothing is set up for the workspace. */
 export function linkOnly(row: AppsRow): boolean {
-  return !row.app && row.connectors.every((c) => c.models.every((m) => m.kind === "link"));
+  return (
+    !row.app && !row.noApi && row.connectors.every((c) => c.models.every((m) => m.kind === "link"))
+  );
 }
 
 /**
@@ -84,12 +101,14 @@ export function pasteLoginProviders(): string[] {
  * Where a platform stands, by what it takes. A platform with an app: how many apps it has, or that
  * this server's own Google client stands in for none. One with a pasted key or token and no app
  * (Choozle, HubSpot): the workspace's logins for it, and how many need reconnecting. One that reads
- * a file's link (CSV): that it's added per brand, by its link.
+ * a file's link (CSV): that it's added per brand, by its link. One with no API to read yet
+ * (Attentive, Postscript): just that.
  */
 export function appsRowStatus(
   row: AppsRow,
   state: { apps: number; serverGoogleClient: boolean; logins: LoginTally },
 ): AppsRowStatus {
+  if (row.noApi) return { label: "No API yet", tone: "neutral" };
   if (row.app) {
     const { apps } = state;
     if (apps > 0) {
@@ -112,8 +131,12 @@ export function appsRowStatus(
   return { label: total === 1 ? "1 login" : `${total} logins`, tone: "success" };
 }
 
-/** The row's line under its name: the connectors it covers, each hidden one said to be. */
+/**
+ * The row's line under its name: the connectors it covers, each hidden one said to be, or what a
+ * platform with no API yet would be read for.
+ */
 export function appsRowDetail(row: AppsRow, hidden: ReadonlySet<string>): string {
+  if (row.noApi) return `For ${row.noApi.reads}, once there's an API`;
   const names = row.connectors.map((c) => (hidden.has(c.provider) ? `${c.name} (hidden)` : c.name));
   return `For ${names.join(", ")}`;
 }

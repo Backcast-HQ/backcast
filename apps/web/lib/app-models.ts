@@ -316,6 +316,45 @@ export function connectorsUsing(kind: PlatformAppKind): string[] {
   return APP_MODELS.filter((c) => c.models.some((m) => m.app === kind)).map((c) => c.name);
 }
 
+/**
+ * A platform people ask for that Backcast can't connect yet, because its public API returns no
+ * results to report: the Integrations page lists it, saying so, with its issue to follow.
+ */
+export interface PlatformWithoutApi {
+  /** A slug, unique among the Integrations rows. */
+  id: string;
+  name: string;
+  /** What a connector would read, for the row's line. */
+  reads: string;
+  /** Why it can't be connected yet, in a sentence. */
+  why: string;
+  /** Its GitHub issue in Backcast-HQ/backcast. */
+  issue: number;
+}
+
+/** The platforms with no API to read results from yet. */
+export const NO_API_YET: readonly PlatformWithoutApi[] = [
+  {
+    id: "attentive",
+    name: "Attentive",
+    reads: "SMS and email campaigns and journeys",
+    why: "Attentive's API takes subscribers, events and catalogs in, but has no endpoint that returns a campaign's or journey's sends, clicks, orders or revenue.",
+    issue: 330,
+  },
+  {
+    id: "postscript",
+    name: "Postscript",
+    reads: "SMS campaigns and automations",
+    why: "Postscript's API manages subscribers and takes custom events in, but has no endpoint that returns a campaign's or automation's sends, clicks, orders or revenue.",
+    issue: 331,
+  },
+];
+
+/** An issue's page on GitHub. */
+export function issueUrl(issue: number): string {
+  return `https://github.com/Backcast-HQ/backcast/issues/${issue}`;
+}
+
 /** Each connector's page on the docs site, under `content/docs`, without `.mdx`. */
 export const DOCS_PAGES: Readonly<Record<string, string>> = {
   choozle: "connectors/choozle",
