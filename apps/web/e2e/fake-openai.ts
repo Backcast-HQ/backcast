@@ -14,6 +14,9 @@ import type { AddressInfo } from "node:net";
 // - `e2e-sum`: asks `query_metrics` for Google Ads' and Meta Ads' spend over last month, adds the
 //   two with `compute`, and states the sum as ad spend: a number made by adding sources, which the
 //   check flags (ADR 0042).
+// - `e2e-draft`: drafts a custom metric (ADR 0037) from the cost per click template over Google
+//   Ads, keyed by the first `e2edrafts_…` word in the question, then says it's waiting, with no
+//   number. Without draft_custom_metric among its tools, it says it can't draft.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -97,6 +100,37 @@ function sumStep(req: ChatRequest): Record<string, unknown> {
   return { role: "assistant", content: `You spent $${String(sum)} on ads last month.` };
 }
 
+/** What the `e2e-draft` model answers once its draft is made, with no number to check. */
+export const DRAFT_ANSWER = "A draft of the metric is waiting for you below.";
+
+/** The `e2e-draft` model's next message. */
+function draftStep(req: ChatRequest): Record<string, unknown> {
+  const offered = req.tools?.some((t) => t.function?.name === "draft_custom_metric") ?? false;
+  if (!offered) return { role: "assistant", content: "I can't draft metrics for you." };
+  if (req.messages?.some((m) => m.role === "tool")) {
+    return { role: "assistant", content: DRAFT_ANSWER };
+  }
+  const asked = [...(req.messages ?? [])].reverse().find((m) => m.role === "user")?.content;
+  const key = /\b(e2edrafts_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
+  const args = {
+    brand_id: brandOf(req).id,
+    summary: "Cost per click on Google Ads: its spend over its clicks.",
+    template: { id: "cpc_ad_platforms", platforms: ["google-ads"] },
+    ...(key ? { key, label: `E2E drafts ${key}` } : {}),
+  };
+  return {
+    role: "assistant",
+    content: null,
+    tool_calls: [
+      {
+        id: "call_draft",
+        type: "function",
+        function: { name: "draft_custom_metric", arguments: JSON.stringify(args) },
+      },
+    ],
+  };
+}
+
 function answer(req: ChatRequest, authorization: string): { status: number; body: string } {
   if (authorization.includes("bad")) {
     return json(401, {
@@ -152,6 +186,14 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
   }
   if (req.model === "e2e-sum") {
     const message = sumStep(req);
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],
+      usage,
+    });
+  }
+  if (req.model === "e2e-draft") {
+    const message = draftStep(req);
     return json(200, {
       ...base,
       choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],

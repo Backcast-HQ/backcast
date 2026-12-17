@@ -1,12 +1,24 @@
 "use client";
 
 import { Alert, Button, cn } from "@backcast/ui";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import Link from "next/link";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { discardDraftAction } from "../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
   checkSummary,
+  draftHref,
   flagRuns,
   flagWords,
   toolWords,
+  type ChatDraft,
   type ChatEvent,
   type ChatMessage,
 } from "../lib/assistant/chat.ts";
@@ -24,6 +36,8 @@ export function AssistantChat({
   conversationId,
   messages: saved,
   onAnswered,
+  onLeave,
+  fieldsHref,
 }: {
   slug: string;
   brandId: string;
@@ -32,6 +46,10 @@ export function AssistantChat({
   messages: ChatMessage[];
   /** Told after each answer, with its conversation (new, for the first question). */
   onAnswered?: (conversationId: string) => void;
+  /** Told when a link takes the person to another page, such as a draft's: the panel closes. */
+  onLeave?: () => void;
+  /** The brand's Fields page, where a draft's card opens it; the workspace's own path for it. */
+  fieldsHref?: string;
 }) {
   const [messages, setMessages] = useState(saved);
   const [current, setCurrent] = useState(conversationId);
@@ -145,7 +163,21 @@ export function AssistantChat({
         ) : (
           <ol aria-label="Conversation" className="flex flex-col gap-4">
             {messages.map((m) => (
-              <li key={m.id}>{m.role === "user" ? <Question m={m} /> : <Answer m={m} />}</li>
+              <li key={m.id}>
+                {m.role === "user" ? (
+                  <Question m={m} />
+                ) : (
+                  <Answer
+                    m={m}
+                    target={{
+                      slug,
+                      brandId,
+                      fields: fieldsHref ?? `/w/${slug}/b/${brandId}/fields`,
+                    }}
+                    {...(onLeave ? { onLeave } : {})}
+                  />
+                )}
+              </li>
             ))}
           </ol>
         )}
@@ -207,7 +239,15 @@ function Question({ m }: { m: ChatMessage }) {
   );
 }
 
-function Answer({ m }: { m: ChatMessage }) {
+function Answer({
+  m,
+  target,
+  onLeave,
+}: {
+  m: ChatMessage;
+  target: { slug: string; brandId: string; fields: string };
+  onLeave?: () => void;
+}) {
   const summary = checkSummary(m.check);
   const flagged = m.check?.flagged.length ?? 0;
   return (
@@ -243,6 +283,9 @@ function Answer({ m }: { m: ChatMessage }) {
           {summary}
         </p>
       ) : null}
+      {m.drafts?.map((d) => (
+        <DraftCard key={d.id} draft={d} target={target} {...(onLeave ? { onLeave } : {})} />
+      ))}
       {m.toolCalls.length > 0 ? (
         <details className="text-xs text-text-2">
           <summary className="cursor-pointer py-1 font-semibold">
@@ -261,5 +304,77 @@ function Answer({ m }: { m: ChatMessage }) {
         </details>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * A draft the answer made (ADR 0037): labeled as AI, with its name and summary as the model wrote
+ * them, **Open** to review and accept it on the Fields page, and **Discard**.
+ */
+function DraftCard({
+  draft,
+  target,
+  onLeave,
+}: {
+  draft: ChatDraft;
+  target: { slug: string; brandId: string; fields: string };
+  onLeave?: () => void;
+}) {
+  const [state, setState] = useState<"open" | "discarded">("open");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  return (
+    <section
+      aria-label={`AI draft: ${draft.label}`}
+      className="flex flex-col gap-1.5 rounded-md border border-warning-border bg-sunken px-3 py-2"
+    >
+      <p className="text-xs font-semibold text-warning-text">AI draft · custom metric</p>
+      <p className="text-sm font-semibold">{draft.label}</p>
+      <p className="text-xs whitespace-pre-wrap text-text-2">{draft.summary}</p>
+      {draft.flagged > 0 ? (
+        <p className="text-xs text-warning-text">
+          {draft.flagged === 1
+            ? "1 number in it couldn't be checked."
+            : `${draft.flagged} numbers in it couldn't be checked.`}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      ) : null}
+      {state === "discarded" ? (
+        <p role="status" className="text-xs text-muted">
+          Discarded.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm">
+            <Link href={draftHref(target.fields, draft)} onClick={() => onLeave?.()}>
+              Open
+            </Link>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                setError(null);
+                const result = await discardDraftAction(
+                  target.slug,
+                  target.brandId,
+                  draft.id,
+                ).catch(() => ({ error: "It wasn't discarded. Try again." }));
+                if (result.error) setError(result.error);
+                else setState("discarded");
+              })
+            }
+          >
+            {pending ? "Discarding…" : "Discard"}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

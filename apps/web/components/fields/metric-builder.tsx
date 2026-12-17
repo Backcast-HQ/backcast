@@ -67,6 +67,17 @@ const DIRECTIONS = [
   { value: "neutral", label: "Neither" },
 ] as const;
 
+/**
+ * An AI draft the builder opens with (ADR 0037): a new metric, filled in from the draft, saved with
+ * **Accept**. Numbers the check flagged in its name keep Accept off until the name changes or the
+ * person says they're right.
+ */
+export interface DraftStart {
+  metric: BuiltMetric;
+  /** The flagged numbers in its name, as written. */
+  labelFlags: readonly string[];
+}
+
 /** The builder's choices, shared by every row of it. */
 export interface BuilderChoices {
   options: readonly MetricOption[];
@@ -84,6 +95,7 @@ export interface BuilderChoices {
  */
 export function MetricBuilder({
   metric,
+  draft,
   choices,
   save,
   preview,
@@ -91,6 +103,8 @@ export function MetricBuilder({
 }: {
   /** Null to build a new one. */
   metric: BuiltMetric | null;
+  /** A new one from an AI draft, filled in to change and accept. */
+  draft?: DraftStart;
   choices: BuilderChoices;
   save: Save;
   preview: Preview;
@@ -99,11 +113,13 @@ export function MetricBuilder({
   const [busy, setBusy] = useState(false);
   return (
     <Modal
-      title={metric ? `Edit ${metric.label}` : "New metric"}
+      title={metric ? `Edit ${metric.label}` : draft ? "Review the draft" : "New metric"}
       description={
         metric
           ? "A change applies to every date, earlier ones included, and is kept in the change log."
-          : "Filter a metric, or calculate one from others. Each side is added up over the period first."
+          : draft
+            ? "Drafted by AI. Change anything, then accept it to add it to this brand."
+            : "Filter a metric, or calculate one from others. Each side is added up over the period first."
       }
       locked={busy}
       className="w-[min(680px,calc(100vw-32px))]"
@@ -121,6 +137,7 @@ export function MetricBuilder({
       {(close) => (
         <BuilderForm
           metric={metric}
+          {...(draft ? { draft } : {})}
           choices={choices}
           save={save}
           preview={preview}
@@ -147,6 +164,7 @@ function draftOfMetric(metric: BuiltMetric | null): BuilderDraft {
 
 function BuilderForm({
   metric,
+  draft: start,
   choices,
   save,
   preview,
@@ -154,6 +172,7 @@ function BuilderForm({
   onBusy,
 }: {
   metric: BuiltMetric | null;
+  draft?: DraftStart;
   choices: BuilderChoices;
   save: Save;
   preview: Preview;
@@ -163,9 +182,18 @@ function BuilderForm({
   const id = useId();
   const toast = useToast();
   const { options, sources } = choices;
-  const [draft, setDraft] = useState<BuilderDraft>(() => draftOfMetric(metric));
-  const [keyEdited, setKeyEdited] = useState(metric !== null);
-  const [unitChosen, setUnitChosen] = useState(metric !== null);
+  const [draft, setDraft] = useState<BuilderDraft>(() =>
+    draftOfMetric(metric ?? start?.metric ?? null),
+  );
+  const [keyEdited, setKeyEdited] = useState(metric !== null || start !== undefined);
+  const [unitChosen, setUnitChosen] = useState(metric !== null || start !== undefined);
+  const [vouched, setVouched] = useState(false);
+  // Numbers flagged in an AI draft's name, while the name is still as drafted.
+  const unvouched =
+    start !== undefined &&
+    start.labelFlags.length > 0 &&
+    draft.label.trim() === start.metric.label &&
+    !vouched;
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [answer, setAnswer] = useState<MetricPreview | null>(null);
@@ -214,6 +242,7 @@ function BuilderForm({
     setError(null);
     if (problems.size > 0 || unitProblem || draft.unit === "") return;
     if (answer && "problem" in answer) return;
+    if (unvouched) return;
     onBusy(true);
     startTransition(async () => {
       let result: MetricActionResult;
@@ -234,7 +263,13 @@ function BuilderForm({
         setError(result.error);
         return;
       }
-      toast(metric ? `${draft.label.trim()} saved.` : `${draft.label.trim()} added.`);
+      toast(
+        metric
+          ? `${draft.label.trim()} saved.`
+          : start
+            ? `${draft.label.trim()} accepted and added.`
+            : `${draft.label.trim()} added.`,
+      );
       close();
     });
   };
@@ -459,14 +494,31 @@ function BuilderForm({
         ) : null}
       </div>
 
-      {error || (touched && (problems.size > 0 || unitProblem)) ? (
+      {start && start.labelFlags.length > 0 && draft.label.trim() === start.metric.label ? (
+        <label className="flex min-h-10 items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            checked={vouched}
+            onChange={(e) => setVouched(e.target.checked)}
+            className="size-5 shrink-0 accent-(--action)"
+          />
+          <span>
+            I checked the numbers in its name ({start.labelFlags.join(", ")}): the check
+            couldn&apos;t trace them to the data.
+          </span>
+        </label>
+      ) : null}
+      {error || (touched && (problems.size > 0 || unitProblem || unvouched)) ? (
         <Alert tone="danger" role="alert">
-          {error ?? "Fix the marked problems first."}
+          {error ??
+            (problems.size > 0 || unitProblem
+              ? "Fix the marked problems first."
+              : "Change its name, or tick that you checked the numbers in it.")}
         </Alert>
       ) : null}
       <ModalButtons onCancel={close} busy={pending}>
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save metric"}
+          {pending ? "Saving…" : start ? "Accept" : "Save metric"}
         </Button>
       </ModalButtons>
     </form>

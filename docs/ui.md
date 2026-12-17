@@ -469,6 +469,19 @@ named "… from Google Ads" (`customMetricInfo` in `lib/target-progress.ts`), an
 its steps add up over days (`isCumulative`); `e2e/custom-metric-targets.spec.ts` reads one on an
 engagement: `docs/screenshots/custom-metrics-target-*`.
 
+An AI draft of a custom metric (ADR 0037) shows in the assistant as `DraftCard` under its answer
+(`components/assistant-chat.tsx`): a `section` named "AI draft: <name>", `border-warning-border`
+on `bg-sunken`, "AI draft · custom metric" in `text-warning-text`, the name, the summary, a flag
+count, **Open** (a small primary link that closes the chat) and **Discard**, which becomes
+"Discarded." On the Fields page, `?draft=<id>` puts `MetricDraftPanel`
+(`components/fields/metric-draft.tsx`) above the custom metrics: a `section` named by the draft's
+name in an `h3`, `border-warning-border` on `bg-surface`, who drafted it, the summary with flagged
+numbers marked as the chat marks them, and **Discard** and **Review and accept**, which opens
+`MetricBuilder` with `draft` (title "Review the draft", **Accept**, and a checkbox row vouching for
+flagged numbers in the name). A draft that can't be opened is an `info` `Alert`.
+`e2e/assistant-drafts.spec.ts` drafts with the stand-in `e2e-draft` model per project, keyed
+`e2edrafts_<project>_…`: `docs/screenshots/{assistant-draft-card,fields-metric-draft}-*`.
+
 **Reports with sources and custom metrics** (ADR 0042, step 6; ADR 0045). A report module takes
 sourced keys (`spend@meta-ads`) and custom metric keys (`metric.<key>@<source>`, `metric.<key>`),
 all of them or none, as one query reads them. `metricInfo` (`lib/report-view.ts`) labels a sourced

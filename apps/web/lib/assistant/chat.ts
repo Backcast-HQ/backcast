@@ -19,6 +19,18 @@ export interface ChatMessage {
   toolCalls: ChatToolCall[];
   /** The number check, on an answer that was checked. */
   check: ChatCheck | null;
+  /** The drafts the answer made (ADR 0037), each shown as a card to open or discard. */
+  drafts?: ChatDraft[];
+}
+
+/** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
+export interface ChatDraft {
+  id: string;
+  kind: "custom_metric";
+  label: string;
+  summary: string;
+  /** Numbers in its name or summary the check couldn't trace. */
+  flagged: number;
 }
 
 /** Why a number is flagged besides not tracing (ADR 0042): it adds sources together. */
@@ -54,6 +66,8 @@ const TOOL_WORDS: Record<string, string> = {
   list_targets: "Reading targets",
   list_target_versions: "Reading target history",
   sync_status: "Checking sync status",
+  list_metric_templates: "Reading the metric templates",
+  draft_custom_metric: "Drafting a custom metric",
   compute: "Working out a number",
 };
 
@@ -77,6 +91,29 @@ export function readCheck(checked: Record<string, unknown> | null): ChatCheck | 
   });
   return { checked: checked.checked, flagged, stale: checked.stale === true };
 }
+
+/** Reads the drafts saved with an answer's `checked` column; anything malformed is left out. */
+export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[] {
+  const drafts = checked?.drafts;
+  if (!Array.isArray(drafts)) return [];
+  return drafts.flatMap((d: unknown) => {
+    if (!d || typeof d !== "object") return [];
+    const { id, kind, label, summary, flagged } = d as Record<string, unknown>;
+    if (
+      typeof id !== "string" ||
+      kind !== "custom_metric" ||
+      typeof label !== "string" ||
+      typeof summary !== "string"
+    ) {
+      return [];
+    }
+    return [{ id, kind, label, summary, flagged: typeof flagged === "number" ? flagged : 0 }];
+  });
+}
+
+/** Where a draft's card opens it: on the brand's Fields page, as the workspace links to it. */
+export const draftHref = (fields: string, draft: ChatDraft): string =>
+  `${fields}?draft=${draft.id}#custom-metrics`;
 
 /** What a flagged number says to a screen reader, after it. */
 export function flagWords(reason: ChatFlagReason | undefined): string {
