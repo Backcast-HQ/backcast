@@ -52,7 +52,7 @@ export default async function NewLoginPage({
             Integrations
           </Link>
         }
-        title={`Add a ${setup.name} login`}
+        title={`Add ${/^[AEIOU]/.test(setup.name) ? "an" : "a"} ${setup.name} login`}
       />
       <Card className="flex max-w-xl flex-col gap-4">
         <p className="text-xs text-muted">

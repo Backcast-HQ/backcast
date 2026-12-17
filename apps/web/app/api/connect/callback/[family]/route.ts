@@ -46,6 +46,7 @@ const FAMILIES = new Set<string>([
   "pinterest",
   "snapchat",
   "reddit",
+  "amazon",
 ]);
 
 export async function GET(
@@ -160,6 +161,7 @@ export async function GET(
       redirectUri(family as OAuthFamily),
       {
         ...(state.shop ? { shop: state.shop } : {}),
+        ...(state.region ? { region: state.region } : {}),
         ...(family === "klaviyo" ? { codeVerifier: pkceVerifier(state.nonce, stateSecret()) } : {}),
       },
     );

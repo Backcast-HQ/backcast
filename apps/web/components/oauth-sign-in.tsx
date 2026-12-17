@@ -1,5 +1,5 @@
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import type { OAuthFamily } from "../lib/oauth.ts";
+import type { AmazonRegion, OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
 import { OAUTH_OUTCOMES, signInNote } from "../lib/oauth-copy.ts";
 
@@ -13,7 +13,15 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   pinterest: "Pinterest",
   snapchat: "Snapchat",
   reddit: "Reddit",
+  amazon: "Amazon",
   klaviyo: "Klaviyo",
+};
+
+/** Login with Amazon's regions, as Amazon names them, North America first (the default). */
+const AMAZON_REGION_NAMES: Record<AmazonRegion, string> = {
+  NA: "North America",
+  EU: "Europe",
+  FE: "Far East",
 };
 
 /**
@@ -72,6 +80,21 @@ export function OAuthSignIn({
             spellCheck={false}
             aria-describedby="oauth-shop-help"
           />
+        </Field>
+      ) : null}
+      {family === "amazon" ? (
+        <Field
+          id="oauth-region"
+          label="Region"
+          help="Where the advertising accounts are. Amazon signs you in, and keeps the login, per region."
+        >
+          <Select id="oauth-region" name="region" aria-describedby="oauth-region-help">
+            {Object.entries(AMAZON_REGION_NAMES).map(([r, name]) => (
+              <option key={r} value={r}>
+                {name}
+              </option>
+            ))}
+          </Select>
         </Field>
       ) : null}
       <Button type="submit" className="sm:self-start">

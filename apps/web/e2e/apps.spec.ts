@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
     await expect(rows).toHaveCount(18);
     const names = [
-      "Amazon Ads",
+      "Amazon",
       "Attentive",
       "Choozle",
       "CSV file",
@@ -126,12 +126,15 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     page,
   }, info) => {
     await useTheme(page, theme);
-    await page.goto(APPS_PAGE);
+    // Opened by its link, which waits for the page to hydrate, rather than by a click that might
+    // land before it does.
+    await page.goto(`${APPS_PAGE}#postscript`);
     const button = page.getByRole("button", { name: "Postscript", exact: true });
     await expect(button).toHaveAccessibleDescription(
       "For SMS campaigns and automations, once there's an API No API yet",
     );
-    const panel = await openAppsRow(page, "Postscript");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    const panel = page.getByRole("region", { name: "Postscript", exact: true });
     await expect(panel).toContainText("Postscript can't be connected yet.");
     await expect(panel.getByRole("link", { name: "Follow issue #331" })).toHaveAttribute(
       "href",
@@ -209,6 +212,48 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     expect(await page.content()).not.toContain(secret);
     await expectAccessible(page);
     await screenshot(page, info, `apps-${theme}`);
+  });
+}
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`signs in to Amazon through an Amazon app, in the region picked, in ${theme} mode`, async ({
+    page,
+    request,
+  }, info) => {
+    await useTheme(page, theme);
+    const p = info.project.name;
+    await addPlatformApp(page, "Amazon app", {
+      label: label(p, `amazon ${theme}`),
+      clientId: `amzn1.application-oa2-client.e2e${p}${theme}`,
+      secret: `e2e-only-secret-${p}-${theme}`,
+    });
+    const amazon = page.getByRole("region", { name: "Amazon", exact: true });
+    await expect(amazon).toContainText("/api/connect/callback/amazon");
+    await amazon.getByRole("link", { name: "Add an Amazon Ads login" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Add an Amazon Ads login" }),
+    ).toBeVisible();
+    // A select, not the pasted credentials' Region box.
+    const region = page.getByRole("combobox", { name: "Region" });
+    await expect(region.locator("option")).toHaveText(["North America", "Europe", "Far East"]);
+    await region.selectOption({ label: "Europe" });
+    await expect(page.getByRole("button", { name: "Sign in with Amazon" })).toBeVisible();
+    await expect(page.getByText("Amazon Ads has no read-only permission")).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `integrations-amazon-sign-in-${theme}`);
+
+    // The region picked is where Amazon is asked, with the Ads API's scope and the user's id.
+    // One app is a hidden field; a second (the other theme's) makes it a picker.
+    const app = await page.locator('[name="app"]').inputValue();
+    const start = await request.get(
+      `/api/connect/start/amazon-ads?slug=demo&region=EU&app=${app}`,
+      { maxRedirects: 0 },
+    );
+    expect(start.status()).toBe(307);
+    const to = new URL(start.headers().location ?? "");
+    expect(to.origin + to.pathname).toBe("https://eu.account.amazon.com/ap/oa");
+    expect(to.searchParams.get("scope")).toBe("advertising::campaign_management profile:user_id");
+    expect(to.searchParams.get("redirect_uri")).toMatch(/\/api\/connect\/callback\/amazon$/);
   });
 }
 

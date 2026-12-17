@@ -38,6 +38,8 @@ const ENV = {
   SNAPCHAT_CLIENT_SECRET: "snapchat-secret-not-real",
   REDDIT_CLIENT_ID: "reddit-client-not-real",
   REDDIT_CLIENT_SECRET: "reddit-secret-not-real",
+  AMAZON_CLIENT_ID: "amzn1.application-oa2-client.00000000000000000000000000000000",
+  AMAZON_CLIENT_SECRET: "amazon-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
   MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
@@ -69,6 +71,7 @@ const appFor = (provider: string): SignInApp => {
     pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
     snapchat: [ENV.SNAPCHAT_CLIENT_ID, ENV.SNAPCHAT_CLIENT_SECRET],
     reddit: [ENV.REDDIT_CLIENT_ID, ENV.REDDIT_CLIENT_SECRET],
+    amazon: [ENV.AMAZON_CLIENT_ID, ENV.AMAZON_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
     microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
@@ -183,6 +186,43 @@ describe("oauth apps", () => {
       response_type: "code",
       scope: "ads:read,user_accounts:read",
     });
+  });
+
+  it("asks Login with Amazon for the Ads API and the user's id, in the region picked", () => {
+    const app = appFor("amazon-ads");
+    const url = authorizeUrl("amazon-ads", app, "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.amazon.com/ap/oa");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.AMAZON_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "advertising::campaign_management profile:user_id",
+    });
+    const at = (region: "EU" | "FE") => {
+      const u = authorizeUrl(
+        "amazon-ads",
+        app,
+        "https://t.example/cb",
+        "st",
+        undefined,
+        undefined,
+        region,
+      );
+      return u.origin + u.pathname;
+    };
+    expect(at("EU")).toBe("https://eu.account.amazon.com/ap/oa");
+    expect(at("FE")).toBe("https://apac.account.amazon.com/ap/oa");
+    // The region rides in the signed state, so the callback trades the code where it was granted.
+    const signed = signState(state({ provider: "amazon-ads", region: "EU" }), SECRET);
+    expect(
+      verifyState(signed, SECRET, {
+        nonce: "n".repeat(32),
+        userId: "user-1",
+        sessionId: "session-1",
+        now: NOW,
+      })?.region,
+    ).toBe("EU");
   });
 
   it("asks Snapchat for its Marketing API scope", () => {
@@ -588,6 +628,63 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("Pinterest sent no refresh token");
+  });
+
+  it("trades Amazon's code at the region's token host, keeping the region", async () => {
+    const reply = {
+      body: {
+        access_token: "amazon-access-not-real",
+        refresh_token: "amazon-refresh-not-real",
+        token_type: "bearer",
+        expires_in: 3600,
+      },
+    };
+    const app = appFor("amazon-ads");
+    for (const [region, host] of [
+      [undefined, "https://api.amazon.com/auth/o2/token"],
+      ["EU", "https://api.amazon.co.uk/auth/o2/token"],
+      ["FE", "https://api.amazon.co.jp/auth/o2/token"],
+    ] as const) {
+      const { http, sent } = replies(reply);
+      const granted = await exchangeCode(
+        http,
+        "amazon-ads",
+        app,
+        "c-1",
+        "https://t.example/cb",
+        region ? { region } : {},
+        () => NOW.getTime(),
+      );
+      expect(granted).toEqual({
+        credentials: {
+          clientId: ENV.AMAZON_CLIENT_ID,
+          clientSecret: ENV.AMAZON_CLIENT_SECRET,
+          refreshToken: "amazon-refresh-not-real",
+          accessToken: "amazon-access-not-real",
+          region: region ?? "NA",
+        },
+        expiresAt: "2026-12-07T13:00:00.000Z",
+      });
+      expect(sent[0]?.url).toBe(host);
+      expect(Object.fromEntries(new URLSearchParams((await sent[0]?.text()) ?? ""))).toEqual({
+        client_id: ENV.AMAZON_CLIENT_ID,
+        client_secret: ENV.AMAZON_CLIENT_SECRET,
+        grant_type: "authorization_code",
+        code: "c-1",
+        redirect_uri: "https://t.example/cb",
+      });
+    }
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "amazon-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Amazon sent no refresh token");
   });
 
   it("trades Snapchat's code, the app's ID and secret in the form, for both tokens", async () => {
