@@ -60,6 +60,25 @@ The current week and month hold reach so far.
   and only on days they had Search impressions: a day with none adds no eligible impressions.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync.
 
+## Fields a team picks
+
+Beyond what Backcast loads for every account, a team can pick any other segment, metric or
+campaign and ad group attribute the account offers, such as all-conversions value by conversion
+action or by ad network, on the [Fields page](../how-to/fields.mdx#from-your-sources) (ADR 0044).
+
+- **The catalog** is Google's own, from the Google Ads API's field service, so new fields appear
+  without a Backcast release. Fields Backcast already loads show as already there. Rates Google
+  computes (CTR, average CPC, cost per conversion, impression share) aren't offered: they're built
+  from their parts instead.
+- **Each pick is checked** against what Google says each field can be selected with, before it's
+  saved.
+- **What lands.** A picked segment or attribute lands with whichever of impressions, clicks, cost,
+  conversions, conversion value, all conversions and all conversion value Google reports by it: by
+  conversion action, only the conversion columns. A picked metric lands by campaign, or by campaign
+  and ad group. Unique users land per week and month, never added across them.
+- **Quota.** Picked fields are read after the account's standard reports, one query per pick,
+  within the same daily operations as the rest of the connection.
+
 ## History and syncing
 
 - **History.** A new connection loads the last year, newest first, about three months per sync.
@@ -79,6 +98,13 @@ The current week and month hold reach so far.
   shows **Waiting for quota** and resumes after Google's reset. A short burst limit is retried on
   its own.
 
+## Ways to connect
+
+Google Ads connects two ways, the recommended one first:
+
+1. **One Google client for every brand** (recommended): Add a Google client under Integrations once, then sign in as a Google user who can open the accounts, best through your manager account, so one login reaches every brand. One client serves every Google connector.
+2. **A pasted refresh token**: Paste a Google client's ID and secret with a refresh token granted to it, if you'd rather not add the client to Backcast.
+
 ## Before you start
 
 You need:
@@ -87,7 +113,7 @@ You need:
   manager account above them, in Google Ads' **Admin → Access and security**. **Read only** access is
   enough.
 - **A Google client** whose Cloud project has **Google Ads API access**, added to the workspace
-  under **Apps**. See [Set up a Google client](./google-client.mdx). The same client serves the
+  under **Integrations**. See [Set up a Google client](./google-client.mdx). The same client serves the
   other Google connectors.
 
 You don't need a developer token. Google retired them on September 9, 2026: API access now belongs
@@ -133,7 +159,7 @@ never changes anything there.
 
 ## Add the app in Backcast
 
-Add the Google client under **Apps → Google → Add a Google client**, as
+Add the Google client under **Integrations → Google → Add a Google client**, as
 [Set up a Google client](./google-client.mdx#5-add-the-client-in-backcast) describes. One client
 serves every brand.
 
@@ -145,7 +171,7 @@ serves every brand.
      every account its Google account can see, for every brand.
    - **Sign in with Google**: pick the **Google client** if there's more than one, and approve
      access as a Google account that can open the brand's accounts.
-   - Or paste credentials into the form's fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
+   - Or open **Paste credentials instead** and fill in its fields: **OAuth client ID**, **OAuth client secret** and a **Refresh token**
      granted to that client with the `openid` and `adwords` scopes. Then **Check and continue**.
 3. **Pick accounts.** Backcast lists every account the Google account can open, directly or through
    a manager account, by name and customer ID. Manager accounts themselves aren't listed: they hold

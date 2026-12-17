@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { APP_MODELS, appModels, connectorsUsing } from "../lib/app-models.ts";
+import {
+  APP_MODELS,
+  appModels,
+  connectorDocsUrl,
+  connectorsUsing,
+  DOCS_PAGES,
+} from "../lib/app-models.ts";
 import { PROVIDERS } from "../lib/connectors.ts";
 import { KIND_ORDER } from "../lib/platform-app-forms.ts";
 
@@ -51,5 +58,32 @@ describe("app models", () => {
     expect(connectorsUsing("shopify")).toEqual(["Shopify"]);
     expect(connectorsUsing("klaviyo")).toEqual(["Klaviyo"]);
     for (const kind of KIND_ORDER) expect(connectorsUsing(kind).length, kind).toBeGreaterThan(0);
+  });
+
+  // The Apps page no longer lists the ways in: each connector's docs page does, and must keep up.
+  it("are each listed on the connector's docs page, the recommended one first", () => {
+    for (const c of APP_MODELS) {
+      const page = DOCS_PAGES[c.provider];
+      expect(page, c.provider).toBeDefined();
+      const text = readFileSync(
+        new URL(`../../docs/content/docs/${page}.mdx`, import.meta.url),
+        "utf8",
+      );
+      const start = text.indexOf("## Ways to connect");
+      expect(start, page).toBeGreaterThan(0);
+      const section = text.slice(start, text.indexOf("\n## ", start + 1));
+      c.models.forEach((m, i) => {
+        expect(section, `${page}: ${m.title}`).toContain(`${i + 1}. **${m.title}**`);
+      });
+      if (c.models.length > 1) expect(section).toContain("(recommended)");
+      else expect(section).not.toContain("(recommended)");
+    }
+  });
+
+  it("link each connector to its docs page", () => {
+    expect(connectorDocsUrl("gsc")).toBe(
+      "https://docs.backcasthq.com/connectors/search-console#ways-to-connect",
+    );
+    expect(connectorDocsUrl("nope")).toBe("https://docs.backcasthq.com/connectors");
   });
 });

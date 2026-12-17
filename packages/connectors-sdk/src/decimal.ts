@@ -22,3 +22,49 @@ export function microsToDecimal(micros: string | bigint): string {
   const value = fraction ? `${whole}.${fraction}` : whole;
   return negative && value !== "0" ? `-${value}` : value;
 }
+
+const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
+
+/** A decimal string as a whole number of 10^-scale units, with that scale. */
+function scaled(value: string): { units: bigint; scale: number } {
+  const match = DECIMAL.exec(value);
+  if (!match) throw new Error(`Not an exact decimal string: "${value}"`);
+  const fraction = match[3] ?? "";
+  const units = BigInt(`${match[2]}${fraction}`);
+  return { units: match[1] === "-" ? -units : units, scale: fraction.length };
+}
+
+function atScale(value: { units: bigint; scale: number }, scale: number): bigint {
+  return value.units * 10n ** BigInt(scale - value.scale);
+}
+
+function toDecimal(units: bigint, scale: number): string {
+  const negative = units < 0n;
+  const digits = (negative ? -units : units).toString().padStart(scale + 1, "0");
+  const whole = scale === 0 ? digits : digits.slice(0, -scale);
+  const fraction = scale === 0 ? "" : digits.slice(-scale).replace(/0+$/, "");
+  const text = fraction ? `${whole}.${fraction}` : whole;
+  return negative && text !== "0" ? `-${text}` : text;
+}
+
+/** Adds two exact decimal strings without a float: `"0.1"` and `"0.2"` make `"0.3"`. */
+export function addDecimals(a: string, b: string): string {
+  const x = scaled(a);
+  const y = scaled(b);
+  const scale = Math.max(x.scale, y.scale);
+  return toDecimal(atScale(x, scale) + atScale(y, scale), scale);
+}
+
+/** Compares two exact decimal strings: negative when `a` is less, 0 when equal, positive. */
+export function compareDecimals(a: string, b: string): number {
+  const x = scaled(a);
+  const y = scaled(b);
+  const scale = Math.max(x.scale, y.scale);
+  const diff = atScale(x, scale) - atScale(y, scale);
+  return diff < 0n ? -1 : diff > 0n ? 1 : 0;
+}
+
+/** Whether an exact decimal string is zero (`"0"`, `"0.00"`, `"-0"`). */
+export function isZeroDecimal(value: string): boolean {
+  return scaled(value).units === 0n;
+}

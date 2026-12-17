@@ -1,8 +1,12 @@
 // The number check (ADR 0024): after an answer finishes, every number it states must trace to a
 // value in the turn's tool results, re-run, or to a `compute` result whose inputs are result values.
 // Numbers that don't are flagged; the chat shows them, and features that publish text block on them.
+//
+// With metrics by source (ADR 0042), a number that traces is flagged too when it was made by adding
+// sources together, which Backcast never does on its own.
 import Decimal from "decimal.js";
 import type { ComputeInput } from "./compute.ts";
+import { crosses, readsOf, readsSource, type ReadValue } from "./sources.ts";
 
 /** A number as the answer states it. */
 export interface StatedNumber {
@@ -39,11 +43,22 @@ export interface CheckInput {
   metricWords?: ReadonlySet<string>;
 }
 
+/** Why a number is flagged, besides not tracing (no reason): it adds sources together (ADR 0042). */
+export type FlagReason = "adds_sources";
+
+export interface Flag {
+  text: string;
+  start: number;
+  end: number;
+  /** Absent for a number that doesn't trace. */
+  reason?: FlagReason;
+}
+
 export interface CheckResult {
   /** How many numbers were checked. */
   checked: number;
-  /** The ones that don't trace, in the order they appear. */
-  flagged: { text: string; start: number; end: number }[];
+  /** The ones that don't trace, or break the rule on sources, in the order they appear. */
+  flagged: Flag[];
 }
 
 const MONTH =
@@ -228,26 +243,51 @@ function isYear(text: string, n: StatedNumber, metricWords: ReadonlySet<string>)
 const typedKey = (n: StatedNumber) =>
   `${new Decimal(n.digits).toString()}|${n.scale}|${n.percent ? "%" : ""}`;
 
-/** Values in tool results: every number and decimal string, and the ids and names among them. */
+/**
+ * Values in tool results: every number and decimal string, and the ids and names among them. A
+ * decimal string under a sourced key (a row's `values`), or in an object about one (a target's
+ * `metric`, a part's `key` beside its `value`), reads what that key reads (ADR 0042).
+ */
 function collect(results: readonly unknown[]) {
-  const values: Decimal[] = [];
+  const values: ReadValue[] = [];
   const ids = new Set<string>();
   const names = new Set<string>();
-  const walk = (v: unknown, key: string) => {
+  const plain = (value: Decimal): ReadValue => ({
+    value,
+    reads: null,
+    crossing: false,
+  });
+  // A query answers many rows of the same keys: each key's reads are worked out once.
+  const known = new Map<string, ReadonlySet<string> | null>();
+  const readsFor = (about: string) => {
+    if (!known.has(about)) known.set(about, readsOf(about));
+    return known.get(about) ?? null;
+  };
+  const walk = (v: unknown, key: string, about: string | null) => {
     if (typeof v === "number" && Number.isFinite(v)) {
-      values.push(new Decimal(v));
+      values.push(plain(new Decimal(v)));
       if (key === "id" || key.endsWith("_id")) ids.add(String(v));
     } else if (typeof v === "string") {
-      if (/^-?\d+(\.\d+)?$/.test(v)) values.push(new Decimal(v));
+      if (/^-?\d+(\.\d+)?$/.test(v)) {
+        values.push({
+          value: new Decimal(v),
+          reads: about ? readsFor(about) : null,
+          crossing: false,
+        });
+      }
       if (key === "id" || key.endsWith("_id") || key.endsWith("_ids")) ids.add(v.toLowerCase());
       else if (/\d/.test(v) && v.length <= 200) names.add(v.trim().toLowerCase());
     } else if (Array.isArray(v)) {
-      for (const item of v) walk(item, key);
+      for (const item of v) walk(item, key, about);
     } else if (v && typeof v === "object") {
-      for (const [k, item] of Object.entries(v)) walk(item, k);
+      const o = v as Record<string, unknown>;
+      let own = about;
+      if (typeof o.metric === "string" && readsSource(o.metric)) own = o.metric;
+      else if (typeof o.key === "string" && readsSource(o.key) && "value" in o) own = o.key;
+      for (const [k, item] of Object.entries(o)) walk(item, k, readsSource(k) ? k : own);
     }
   };
-  for (const r of results) walk(r, "");
+  for (const r of results) walk(r, "", null);
   return { values, ids, names };
 }
 
@@ -273,20 +313,27 @@ function tracesTo(value: Decimal, n: StatedNumber): boolean {
 export function checkNumbers(input: CheckInput): CheckResult {
   const { values, ids, names } = collect(input.results);
   const metricWords = input.metricWords ?? new Set<string>();
-  const traces = (n: StatedNumber) => values.some((v) => tracesTo(v, n));
 
   // A compute result counts as a value once every input it was given is exactly a value: a result
   // value, or an earlier traced compute result. Rounding is for the answer's text, not for inputs.
-  const exact = new Set(values.map((v) => v.toString()));
+  const exact = new Map<string, ReadValue[]>();
+  const add = (v: ReadValue) => {
+    const key = v.value.toString();
+    const same = exact.get(key);
+    if (same) same.push(v);
+    else exact.set(key, [v]);
+  };
+  for (const v of values) add(v);
   const pending = [...input.computes];
   for (let added = true; added && pending.length > 0;) {
     added = false;
     for (let i = 0; i < pending.length; i++) {
       const c = pending[i];
-      if (c && c.input.values.every((v) => exact.has(new Decimal(v).toString()))) {
-        const out = new Decimal(c.result);
+      const ins = c?.input.values.map((v) => exact.get(new Decimal(v).toString()));
+      if (c && ins?.every((found) => found !== undefined)) {
+        const out = { ...computed(c.input.op, ins as ReadValue[][]), value: new Decimal(c.result) };
         values.push(out);
-        exact.add(out.toString());
+        add(out);
         pending.splice(i--, 1);
         added = true;
       }
@@ -301,7 +348,33 @@ export function checkNumbers(input: CheckInput): CheckResult {
     if (bare(n) && ids.has(n.digits)) continue;
     if (isListCount(input.text, n, metricWords)) continue;
     result.checked++;
-    if (!traces(n)) result.flagged.push({ text: n.text, start: n.start, end: n.end });
+    const flag = { text: n.text, start: n.start, end: n.end };
+    const found = values.filter((v) => tracesTo(v.value, n));
+    if (found.length === 0) {
+      result.flagged.push(flag);
+      continue;
+    }
+    // A number Backcast made by adding sources isn't stated, whatever it traces to.
+    if (found.every((v) => v.crossing)) result.flagged.push({ ...flag, reason: "adds_sources" });
   }
   return result;
+}
+
+/**
+ * What a compute result reads, from what its inputs could be (each input may equal several
+ * values): the union of what they read, and crossing when the step adds sources together or an
+ * input already did.
+ */
+function computed(op: ComputeInput["op"], ins: readonly ReadValue[][]): Omit<ReadValue, "value"> {
+  // An input reads something only when every value it could be does.
+  const reads = ins.map((found) =>
+    found.every((v) => v.reads !== null)
+      ? new Set(found.flatMap((v) => [...(v.reads as ReadonlySet<string>)]))
+      : null,
+  );
+  const known = reads.filter((r): r is Set<string> => r !== null);
+  return {
+    reads: known.length > 0 ? new Set(known.flatMap((r) => [...r])) : null,
+    crossing: ins.some((found) => found.every((v) => v.crossing)) || crosses(op, known),
+  };
 }

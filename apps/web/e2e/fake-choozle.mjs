@@ -11,6 +11,9 @@ const PROFILES = {
   "e2e-api@example.com": "e2e-fake-choozle-token",
   // A profile added to no account.
   "e2e-api-empty@example.com": "e2e-fake-choozle-empty",
+  // e2e/integrations-logins.spec.ts's, one per project, each reaching accounts of its own.
+  "e2e-integrations-phone@example.com": "e2e-fake-choozle-integrations-phone",
+  "e2e-integrations-desktop@example.com": "e2e-fake-choozle-integrations-desktop",
 };
 const TOKENS = new Set(Object.values(PROFILES));
 const API = "https://app.choozle.com/api";
@@ -21,6 +24,17 @@ const ACCOUNTS = [
   ["590002", "E2E Tea House Choozle", "A"],
   ["590003", "E2E Bakery Choozle", "A"],
 ].map(([id, name, state]) => ({ id, name, account_state: state, campaigns: [] }));
+
+/** The accounts each integrations profile reaches: invented, and no other spec's. */
+const INTEGRATIONS = Object.fromEntries(
+  ["phone", "desktop"].map((p, i) => [
+    `e2e-fake-choozle-integrations-${p}`,
+    [
+      [`5901${i}1`, `E2E Integrations ${p} Roasters`, "A"],
+      [`5901${i}2`, `E2E Integrations ${p} Bakery`, "A"],
+    ].map(([id, name, state]) => ({ id, name, account_state: state, campaigns: [] })),
+  ]),
+);
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -59,7 +73,9 @@ globalThis.fetch = async function fetch(input, init) {
   const token = headers.get("token") ?? "";
   if (!TOKENS.has(token)) return realFetch(input, init);
   if (path === "/accounts") {
-    return json({ accounts: token === "e2e-fake-choozle-empty" ? [] : ACCOUNTS });
+    return json({
+      accounts: token === "e2e-fake-choozle-empty" ? [] : (INTEGRATIONS[token] ?? ACCOUNTS),
+    });
   }
   return json({ error: "unknown path" }, 404);
 };

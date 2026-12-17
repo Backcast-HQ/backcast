@@ -2,17 +2,18 @@
 // Each mark is its owner's trademark: see NOTICE at the repo root, and "Platform logos" in
 // docs/ui.md for how Backcast uses them. Paths are copied as published; don't edit them by hand.
 
-/** One platform's mark: a 24×24 single-path SVG and the brand colour it's drawn in. */
+/** One platform's mark: a 24×24 single-path SVG and the brand color it's drawn in. */
 export interface PlatformMark {
-  /** The brand colour Simple Icons records for the mark. */
+  /** The brand color Simple Icons records for the mark. */
   hex: string;
   /** The SVG path, for viewBox 0 0 24 24. */
   path: string;
 }
 
 /**
- * Marks by provider id, plus the Apps page's `meta` kind. Klaviyo and CSV have none: Simple Icons
- * has no Klaviyo mark, and CSV is a file format, not a brand.
+ * Marks by provider id. A platform Simple Icons has no mark for (Klaviyo, LinkedIn, Choozle,
+ * Merchant Center) keeps its tile label (`lib/platform-tiles.ts`); CSV is a file format, not a
+ * brand, and gets the neutral file icon.
  */
 export const MARKS: Readonly<Record<string, PlatformMark>> = {
   shopify: {
@@ -39,32 +40,23 @@ export const MARKS: Readonly<Record<string, PlatformMark>> = {
     hex: "#34A853",
     path: "M11.318 12.545H7.91v-1.909h3.41v1.91zM14.728 0v6h6l-6-6zm1.363 10.636h-3.41v1.91h3.41v-1.91zm0 3.273h-3.41v1.91h3.41v-1.91zM20.727 6.5v15.864c0 .904-.732 1.636-1.636 1.636H4.909a1.636 1.636 0 0 1-1.636-1.636V1.636C3.273.732 4.005 0 4.909 0h9.318v6.5h6.5zm-3.273 2.773H6.545v7.909h10.91v-7.91zm-6.136 4.636H7.91v1.91h3.41v-1.91z",
   },
+  "tiktok-ads": {
+    hex: "#000000",
+    path: "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z",
+  },
+  youtube: {
+    hex: "#FF0000",
+    path: "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
+  },
+  hubspot: {
+    hex: "#FF7A59",
+    path: "M18.164 7.93V5.084a2.198 2.198 0 001.267-1.978v-.067A2.2 2.2 0 0017.238.845h-.067a2.2 2.2 0 00-2.193 2.193v.067a2.196 2.196 0 001.252 1.973l.013.006v2.852a6.22 6.22 0 00-2.969 1.31l.012-.01-7.828-6.095A2.497 2.497 0 104.3 4.656l-.012.006 7.697 5.991a6.176 6.176 0 00-1.038 3.446c0 1.343.425 2.588 1.147 3.607l-.013-.02-2.342 2.343a1.968 1.968 0 00-.58-.095h-.002a2.033 2.033 0 102.033 2.033 1.978 1.978 0 00-.1-.595l.005.014 2.317-2.317a6.247 6.247 0 104.782-11.134l-.036-.005zm-.964 9.378a3.206 3.206 0 113.215-3.207v.002a3.206 3.206 0 01-3.207 3.207z",
+  },
 };
-
-/** Aliases for ids that name the same platform: the Apps page's kinds. */
-const ALIASES: ReadonlyMap<string, string> = new Map([["meta", "meta-ads"]]);
-
-/**
- * Platforms shown by a letter instead of a mark. The Apps page's Google clients serve several
- * Google products, and Google keeps its "G" logo for partners and its own sign-in button, so the
- * tile is a neutral "G".
- */
-const LETTERS: ReadonlyMap<string, string> = new Map([["google", "G"]]);
 
 const BY_ID: ReadonlyMap<string, PlatformMark> = new Map(Object.entries(MARKS));
 
-/** What a platform's tile shows: its mark, the neutral file icon, or initials. */
-export type PlatformTile =
-  | { kind: "mark"; mark: PlatformMark }
-  | { kind: "file" }
-  /** `text` replaces the name's initials, such as "G" for Google. */
-  | { kind: "initials"; text?: string };
-
-/** The tile for a provider id or app kind. Unknown platforms fall back to initials. */
-export function platformTile(platform: string): PlatformTile {
-  if (platform === "csv") return { kind: "file" };
-  const text = LETTERS.get(platform);
-  if (text) return { kind: "initials", text };
-  const mark = BY_ID.get(ALIASES.get(platform) ?? platform);
-  return mark ? { kind: "mark", mark } : { kind: "initials" };
+/** A provider's mark, or undefined when it has none. Unknown ids have none. */
+export function platformMark(provider: string): PlatformMark | undefined {
+  return BY_ID.get(provider);
 }

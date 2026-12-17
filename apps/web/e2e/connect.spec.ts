@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Adding a connection, up to the point where the server would call the platform: e2e runs never
 // reach a real one. Saving a login and picking an account are tested against a fake connector in
@@ -25,31 +25,33 @@ test("an admin opens the platform list from the Connections page", async ({ page
   ]) {
     await expect(platforms.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
-  await platforms.getByRole("link", { name: /^Klaviyo/ }).click();
+  // Each platform with a Simple Icons mark shows it; Klaviyo has none and keeps its initials. The
+  // logo is decorative, so the link's name is the platform's alone.
+  for (const id of ["shopify", "google-ads", "meta-ads", "ga4", "gsc"]) {
+    await expect(platforms.locator(`[data-platform-logo="${id}"]`)).toBeVisible();
+  }
+  const klaviyo = platforms.getByRole("link", { name: /^Klaviyo/ });
+  await expect(klaviyo.locator("[data-platform-logo]")).toHaveCount(0);
+  await expect(klaviyo.getByText("KL", { exact: true })).toBeVisible();
+  await klaviyo.click();
   await expect(page.getByRole("heading", { level: 1, name: "Connect Klaviyo" })).toBeVisible();
 });
 
-test("each platform shows its logo next to its name, or initials without one", async ({ page }) => {
+test("each step says where it is, and Cancel goes back to the connections", async ({ page }) => {
   await page.goto(`${CONNECTIONS}/new`);
-  const platforms = page.getByRole("list", { name: "Platforms" });
-  for (const [id, name] of [
-    ["shopify", "Shopify"],
-    ["google-ads", "Google Ads"],
-    ["meta-ads", "Meta Ads"],
-    ["ga4", "Google Analytics 4"],
-    ["gsc", "Google Search Console"],
-  ] as const) {
-    const row = platforms.getByRole("link", { name: new RegExp(`^${name}`) });
-    await expect(row.locator(`[data-platform-logo="${id}"] svg`)).toBeVisible();
-  }
-  // Klaviyo has no mark to use yet, so it keeps the neutral initials tile.
-  const klaviyo = platforms.getByRole("link", { name: /^Klaviyo/ });
-  await expect(klaviyo.locator("[data-platform-logo]")).toHaveCount(0);
-  await expect(klaviyo).toContainText("KL");
-  // The logo is decorative: the link's name is still the platform's name.
-  await page.goto(`${CONNECTIONS}/new?provider=shopify`);
-  const heading = page.getByRole("heading", { level: 1, name: "Connect Shopify" });
-  await expect(heading.locator('[data-platform-logo="shopify"]')).toBeVisible();
+  await expect(page.getByText("Step 1 of 3", { exact: true })).toBeVisible();
+  // The title says it too, for a screen reader to announce on arriving.
+  await expect(page).toHaveTitle(/^Add a connection, step 1 of 3/);
+  await page
+    .getByRole("list", { name: "Platforms" })
+    .getByRole("link", { name: /^Google Ads/ })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Connect Google Ads" })).toBeVisible();
+  await expect(page.getByText("Step 2 of 3", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/^Connect Google Ads, step 2 of 3/);
+  await page.getByRole("link", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
+  await expect(page.getByRole("heading", { level: 1, name: /Connections/ })).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -62,6 +64,7 @@ for (const theme of ["light", "dark"] as const) {
     await expectAccessible(page);
     await screenshot(page, info, `connect-platforms-${theme}`);
     await page.goto(`${CONNECTIONS}/new?provider=google-ads`);
+    await openPaste(page);
     await expect(page.getByLabel("Refresh token")).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `connect-form-${theme}`);
@@ -70,6 +73,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("a pasted secret is never sent back, even when it's refused", async ({ page }, info) => {
   await page.goto(`${CONNECTIONS}/new?provider=shopify`);
+  await openPaste(page);
   const secret = "e2e-not-a-real-client-secret";
   // The paste form's field: with a Shopify app set, the sign-in form above has one too.
   const shop = page.locator("#field-shop");
@@ -79,6 +83,8 @@ test("a pasted secret is never sent back, even when it's refused", async ({ page
   await page.getByRole("button", { name: "Check and continue" }).click();
   // Named before Shopify is asked.
   await expect(page.locator("#form-error")).toContainText("Shop domain");
+  // Still open to show why, even behind "Paste credentials instead".
+  await expect(shop).toBeVisible();
   await expect(shop).toHaveValue("Not A Domain");
   await expect(page.getByLabel("Client ID")).toHaveValue("e2e-client-id");
   await expect(page.getByLabel("Client secret")).toHaveValue("");
@@ -89,6 +95,7 @@ test("a pasted secret is never sent back, even when it's refused", async ({ page
 
 test("an older custom app's token is pasted behind a disclosure", async ({ page }, info) => {
   await page.goto(`${CONNECTIONS}/new?provider=shopify`);
+  await openPaste(page);
   const secret = "shpat_e2e-not-a-real-token";
   const shop = page.locator("#field-shop");
   const token = page.getByLabel("Admin API access token");

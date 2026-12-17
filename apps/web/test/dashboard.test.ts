@@ -99,11 +99,10 @@ describe.runIf(adminUrl)("loadDashboard", () => {
     if (!first?.ok || !again?.ok) throw new Error("the Dashboard didn't load");
     expect(first.report).toMatchObject({ name: DASHBOARD_NAME, version: 1 });
     expect(again.report?.id).toBe(first.report?.id);
+    // A brand with no sources yet: only what one source alone answers keeps its place (ADR 0042).
     expect(first.run.tab.modules.map((m) => (m.ok ? m.module.type : m.problems))).toEqual([
       "kpis",
       "chart",
-      "chart",
-      "table",
       "targets",
     ]);
     const listed = await inWs(A, (tx) => listReports(tx, store));
@@ -115,7 +114,9 @@ describe.runIf(adminUrl)("loadDashboard", () => {
 
     const lead = await load(A, leads);
     if (!lead?.ok) throw new Error("the Dashboard didn't load");
-    expect(lead.definition.tabs[0]?.modules[1]).toMatchObject({ module: { metrics: ["leads"] } });
+    expect(lead.definition.tabs[0]?.modules[1]).toMatchObject({
+      module: { metrics: ["leads@ga4"] },
+    });
   });
 
   it("finds nothing for a brand in another workspace, and makes nothing there", async () => {

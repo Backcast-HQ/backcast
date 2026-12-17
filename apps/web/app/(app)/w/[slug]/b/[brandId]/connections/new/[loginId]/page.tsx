@@ -3,28 +3,36 @@ import {
   PermanentError,
   type DiscoveredAccounts,
 } from "@backcast/connectors-sdk";
-import { getBrand, getLogin, listBrandConnections } from "@backcast/db";
+import {
+  getBrand,
+  getLogin,
+  listBrandConnections,
+  listLogins,
+  loginBrandConnections,
+} from "@backcast/db";
 import { Alert, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import {
   AccountPicker,
   TypedAccountForm,
-  type PickableAccount,
 } from "../../../../../../../../../components/account-picker.tsx";
-import { PageHeader } from "../../../../../../../../../components/app-shell.tsx";
-import { PlatformLogo } from "../../../../../../../../../components/platform-logo.tsx";
+import { ConnectHeader } from "../../../../../../../../../components/connect-header.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
+import { connectStepTitle } from "../../../../../../../../../lib/connect-steps.ts";
 import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
-import { otherDaysZone } from "../../../../../../../../../lib/days-zone.ts";
+import { pickLocale } from "../../../../../../../../../lib/locale.ts";
+import { pickableAccounts } from "../../../../../../../../../lib/pickable-accounts.ts";
+import { savedLoginDetail } from "../../../../../../../../../lib/saved-logins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../../lib/workspace-hosts.ts";
 
-export const metadata: Metadata = { title: "Pick accounts" };
+export const metadata: Metadata = { title: connectStepTitle("Pick accounts", 3) };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,27 +47,32 @@ export default async function PickAccountPage({
   const { slug, brandId, loginId } = await params;
   if (!UUID.test(brandId) || !UUID.test(loginId)) notFound();
   const ctx = await requireWorkspace(slug);
+  const locale = pickLocale((await headers()).get("accept-language"));
   const found = await inWorkspace(ctx, async (tx, role) => {
     if (!canManageConnections(role)) return null;
-    const [brand, login] = await Promise.all([getBrand(tx, brandId), getLogin(tx, loginId)]);
+    const brand = await getBrand(tx, brandId);
+    const login = await getLogin(tx, loginId);
     if (!brand || !login) return null;
-    return { brand, login, connections: await listBrandConnections(tx, brandId) };
+    // One query at a time: they share the transaction's connection.
+    const connections = await listBrandConnections(tx, brandId);
+    const served = await loginBrandConnections(tx, brandId, loginId);
+    // When it was saved and what it serves, to tell it from others with the same label.
+    const saved = (await listLogins(tx, login.provider)).find((l) => l.id === login.id);
+    return { brand, login, connections, served, saved };
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
-  const { brand, login, connections } = found;
+  const { brand, login, connections, served, saved } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
   if (setup.source === "table") {
     return (
       <>
-        <PageHeader
-          eyebrow={
-            <Link href={base} className="underline-offset-2 hover:underline">
-              {brand.name}: connections
-            </Link>
-          }
+        <ConnectHeader
+          brandName={brand.name}
+          connections={base}
+          step={3}
           title={setup.id === "csv" ? "Connect a CSV file" : `Connect a ${setup.name} tab`}
         />
         <Card className="flex max-w-3xl flex-col gap-4">
@@ -89,23 +102,20 @@ export default async function PickAccountPage({
       error = failureMessage(e, setup.name);
     }
   }
-  const connected = new Set(
-    connections.filter((c) => c.provider === setup.id).map((c) => c.externalAccountId),
+  const mine = connections.filter((c) => c.provider === setup.id);
+  const connected = new Set(mine.map((c) => c.externalAccountId));
+  // Connected with this very login: ticking it again would change nothing.
+  const servedIds = new Set(served);
+  const withLogin = new Set(
+    mine.filter((c) => servedIds.has(c.id)).map((c) => c.externalAccountId),
   );
-  const brandZone = brand.reportingTimeZone;
-  const pickable: PickableAccount[] = (discovered?.accounts ?? []).map((a) => {
-    // A connection made in the brand's zone (HubSpot) is on the brand's days whatever the account.
-    const other = setup.brandZone ? null : otherDaysZone(setup.connector, a.timeZone, brandZone);
-    return {
-      id: a.id,
-      name: a.name,
-      detail: [a.id, a.timeZone?.replaceAll("_", " "), a.currency].filter(Boolean).join(" · "),
-      zoneNote: other
-        ? `Counts its days in ${other.replaceAll("_", " ")}, not the brand's ${brandZone.replaceAll("_", " ")}.`
-        : null,
-      connected: connected.has(a.id),
-    };
-  });
+  const pickable = pickableAccounts(
+    setup,
+    discovered?.accounts ?? [],
+    brand.reportingTimeZone,
+    connected,
+    withLogin,
+  );
   const offZone = pickable.some((a) => a.zoneNote !== null);
   const leftOut = discovered?.rejected.length ?? 0;
   const again = (
@@ -124,22 +134,16 @@ export default async function PickAccountPage({
 
   return (
     <>
-      <PageHeader
-        eyebrow={
-          <Link href={base} className="underline-offset-2 hover:underline">
-            {brand.name}: connections
-          </Link>
-        }
-        title={
-          <span className="flex items-center gap-3">
-            <PlatformLogo platform={setup.id} name={setup.name} size={36} />
-            <span className="min-w-0">Pick {setup.name} accounts</span>
-          </span>
-        }
+      <ConnectHeader
+        brandName={brand.name}
+        connections={base}
+        step={3}
+        title={`Pick ${setup.name} accounts`}
       />
       <Card className="flex max-w-xl flex-col gap-4">
         <p className="text-xs text-muted">
           Login: <span className="break-words text-text-2">{login.label}</span>
+          {saved ? ` · saved ${savedLoginDetail(saved, brand.reportingTimeZone, locale)}` : null}
         </p>
         {error ? (
           <>

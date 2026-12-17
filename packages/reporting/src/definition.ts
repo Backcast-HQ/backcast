@@ -2,6 +2,7 @@
 // edited and on the server before it's saved. Each module type is its own schema, so a setting can
 // only be stored on a module that uses it. Nothing here touches a database.
 import {
+  CustomMetricQueryKey,
   DimensionKey,
   MAX_FILTER_VALUE_LENGTH,
   MAX_QUERY_FILTERS,
@@ -98,12 +99,36 @@ export const ModuleFilter = z
   .strict();
 export type ModuleFilter = z.infer<typeof ModuleFilter>;
 
+/**
+ * A metric a module reads: a catalog or custom key, bare or with its one source
+ * (`spend@meta-ads`), or a team's custom metric (`metric.purchases@ga4`, ADR 0044, or
+ * `metric.paid_cpo` across sources, ADR 0045).
+ */
+export const ReportMetricKey = z
+  .string()
+  .refine(
+    (k) => MetricKey.safeParse(k).success || CustomMetricQueryKey.safeParse(k).success,
+    "a metric key",
+  );
+
+/**
+ * Whether a key names its source, as a sourced key or a team's custom metric does: one across
+ * sources (`metric.<key>`, ADR 0045) reads sourced keys too.
+ */
+export const namesSource = (key: string): boolean =>
+  key.includes("@") || CustomMetricQueryKey.safeParse(key).success;
+
 const metricList = (min: number, max: number) =>
   z
-    .array(MetricKey)
+    .array(ReportMetricKey)
     .min(min, min === 1 ? "pick a metric" : `pick at least ${min} metrics`)
     .max(max, `at most ${max} metrics`)
-    .refine((m) => new Set(m).size === m.length, "each metric once");
+    .refine((m) => new Set(m).size === m.length, "each metric once")
+    // One query reads a module's metrics, and it takes every key with its source or none so.
+    .refine(
+      (m) => m.every(namesSource) || !m.some(namesSource),
+      "pick every metric with its source, or none so",
+    );
 
 /** Settings every module has. */
 const base = {
@@ -120,6 +145,21 @@ const base = {
    */
   column: ModuleId.optional(),
 };
+
+/**
+ * A blend the move to sources offered in place of a metric that added several sources (ADR 0042,
+ * Migration). The move and its offers are gone (ADR 0045): a module saved with one still opens,
+ * and nothing reads or shows it.
+ */
+export const OfferedBlend = z
+  .object({
+    blend: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/, "a blend's key"),
+    metric: MetricKey,
+    parts: z.array(ReportMetricKey).max(40),
+    module: z.string().min(1).max(40),
+  })
+  .strict();
+export type OfferedBlend = z.infer<typeof OfferedBlend>;
 
 /** Settings every module that reads metrics has. */
 const data = {
@@ -147,7 +187,9 @@ const data = {
   revenue_scope: z.enum(QUERY_REVENUE_SCOPES).optional(),
   revenue_basis: z.enum(QUERY_REVENUE_BASES).optional(),
   /** Per metric: which way is good news, overriding the catalog's default. */
-  directions: z.record(MetricKey, z.enum(DIRECTIONS)).optional(),
+  directions: z.record(ReportMetricKey, z.enum(DIRECTIONS)).optional(),
+  /** Set by the move to sources (ADR 0042), now gone (ADR 0045): kept so saved modules open. */
+  offered_blends: z.array(OfferedBlend).min(1).max(12).optional(),
 };
 
 /** Directions name only metrics the module shows. */
@@ -297,9 +339,9 @@ export const TableModule = z
     /** Column names instead of the catalog's, by metric key, or `label` for the first column. */
     labels: z.record(z.string().max(80), z.string().trim().min(1).max(60)).optional(),
     /** By metric key: `compact` writes short forms ($1.5K, 6.3K); `full`, the default, every digit. */
-    number_style: z.record(MetricKey, z.enum(NUMBER_STYLES)).optional(),
+    number_style: z.record(ReportMetricKey, z.enum(NUMBER_STYLES)).optional(),
     /** By metric key: the decimals to write, 0 to 4. */
-    decimals: z.record(MetricKey, z.number().int().min(0).max(4)).optional(),
+    decimals: z.record(ReportMetricKey, z.number().int().min(0).max(4)).optional(),
   })
   .strict()
   .refine(directionsShown, directionsMessage)

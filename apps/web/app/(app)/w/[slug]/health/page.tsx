@@ -10,7 +10,7 @@ import Link from "next/link";
 import { PageHeader } from "../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../components/connection-switch.tsx";
 import { EmptyState } from "../../../../../components/empty-state.tsx";
-import { InitialsTile } from "../../../../../components/list.tsx";
+import { PlatformTile } from "../../../../../components/list.tsx";
 import { ShopifyReconnect } from "../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../components/backfill-button.tsx";
@@ -253,7 +253,7 @@ function HealthRow({
           {/* The row's header names the connection only: a screen reader repeats it per cell. */}
           <th scope="row" className="px-2 py-3 sm:px-3 font-normal">
             <div className="flex min-w-0 items-start gap-2">
-              <InitialsTile name={providerName(c.provider)} size={28} />
+              <PlatformTile provider={c.provider} name={providerName(c.provider)} size={28} />
               <div className="min-w-0">
                 <div className="font-semibold break-words">{c.name}</div>
                 <div className="text-xs break-words text-muted">

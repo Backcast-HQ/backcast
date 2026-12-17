@@ -26,6 +26,8 @@ export {
   findNumbers,
   type CheckInput,
   type CheckResult,
+  type Flag,
+  type FlagReason,
   type StatedNumber,
 } from "./check.ts";
 export {
@@ -38,6 +40,7 @@ export {
 export {
   previousDay,
   PROMPT_VERSION,
+  SOURCES_RULES,
   systemPrompt,
   type PromptBrand,
   type PromptPage,

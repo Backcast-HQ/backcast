@@ -1,4 +1,5 @@
 import { AccessDeniedError, PermanentError, ReauthRequiredError } from "@backcast/connectors-sdk";
+import { egressPolicy, guardedDispatcher, guardedHttp } from "@backcast/connectors-sdk/egress";
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { guardedGet, readText } from "../src/fetch.ts";
@@ -8,7 +9,6 @@ import {
   parseDate,
   previewCsv,
   refuseUrl,
-  replayHttp,
   tableColumns,
 } from "../src/index.ts";
 import { z } from "zod";
@@ -22,17 +22,28 @@ describe("refuseUrl", () => {
     expect(refuseUrl(url)).toBeNull();
   });
 
-  it("allows private hosts only when a self-hoster turns them on, and https always", () => {
+  it("allows private hosts only when a self-hoster lists them, and https always", () => {
+    const closed = egressPolicy({});
+    const opened = egressPolicy({ BACKCAST_EGRESS_ALLOW: "192.168.1.0/24,fd00::/8" });
     for (const url of [
       "https://192.168.1.20/a.csv",
       "https://nas.lan/a.csv",
       "https://files/a.csv",
       "https://[fd00::5]/a.csv",
     ]) {
-      expect(refuseUrl(url, false)).not.toBeNull();
-      expect(refuseUrl(url, true)).toBeNull();
+      expect(refuseUrl(url, closed)).not.toBeNull();
+      expect(refuseUrl(url, opened)).toBeNull();
     }
-    expect(refuseUrl("http://192.168.1.20/a.csv", true)).toBe("must use https");
+    // An address that isn't listed, and a metadata address, stay refused.
+    expect(refuseUrl("https://10.0.0.5/a.csv", opened)).toBe("names an address that isn't public");
+    expect(refuseUrl("https://169.254.169.254/", opened)).toBe(
+      "names an address that isn't public",
+    );
+    expect(refuseUrl("http://192.168.1.20/a.csv", opened)).toBe("must use https");
+  });
+
+  it("refuses a metadata address in public space", () => {
+    expect(refuseUrl("https://168.63.129.16/a.csv")).toBe("names an address that isn't public");
   });
 
   it.each([
@@ -110,6 +121,36 @@ describe("guardedGet", () => {
     );
   });
 
+  it("refuses a redirect to a name that resolves to a private address", async () => {
+    // ctx.http as the platform passes it, with a fake resolver: the address check is its.
+    const lookups: string[] = [];
+    const dispatcher = guardedDispatcher({
+      resolve: async (host) => {
+        lookups.push(host);
+        return [{ address: "10.0.0.5", family: 4 }];
+      },
+    });
+    const network = guardedHttp({ dispatcher });
+    const seen: string[] = [];
+    // The first hop answers from here; the second goes out through the guarded http.
+    const http = async (request: Request) => {
+      seen.push(request.url);
+      if (request.url === "https://files.example.com/a.csv") {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://inner.example.net/a.csv" },
+        });
+      }
+      return network(request);
+    };
+    await expect(guardedGet(http, "https://files.example.com/a.csv", {}, signal)).rejects.toThrow(
+      new PermanentError("the CSV URL names an address that isn't public"),
+    );
+    expect(seen).toEqual(["https://files.example.com/a.csv", "https://inner.example.net/a.csv"]);
+    expect(lookups).toEqual(["inner.example.net"]);
+    await dispatcher.close();
+  });
+
   it("gives up on a redirect loop", async () => {
     const http = async (req: Request) =>
       new Response(null, { status: 302, headers: { location: req.url } });
@@ -151,7 +192,7 @@ describe("review fixes", () => {
     const ctx = testContext({
       config: { url, dateColumn: "Date", dimensions: [], measures: ["Spend"] },
       credentials: {},
-      http: replayHttp(async () => new Response("")),
+      http: async () => new Response(""),
     });
     expect((await connector.describeAccount?.(ctx))?.name).toBe("100%.csv");
   });
@@ -175,10 +216,10 @@ describe("previewCsv", () => {
   const file = "https://files.example.com/reports/Daily%20spend.csv";
   const at = (body: string, status = 200) => {
     const seen: (string | null)[] = [];
-    const http = replayHttp(async (req: Request) => {
+    const http = async (req: Request) => {
       seen.push(req.headers.get("authorization"));
       return new Response(body, { status });
-    });
+    };
     return { http, seen, signal: new AbortController().signal };
   };
 
@@ -229,6 +270,26 @@ describe("previewCsv", () => {
   });
 });
 
+describe("the connector's reads", () => {
+  it("go through ctx.http, whose refusal reads as the CSV URL's", async () => {
+    // A public-looking name that resolves somewhere private: refused when connecting.
+    const dispatcher = guardedDispatcher({
+      resolve: async () => [{ address: "169.254.169.254", family: 4 }],
+    });
+    const config = {
+      url: "https://files.example.com/a.csv",
+      dateColumn: "Date",
+      dimensions: [],
+      measures: ["Spend"],
+    };
+    const ctx = testContext({ config, credentials: {}, http: guardedHttp({ dispatcher }) });
+    await expect(connector.check(ctx)).rejects.toThrow(
+      new PermanentError("the CSV URL names an address that isn't public"),
+    );
+    await dispatcher.close();
+  });
+});
+
 describe("a CSV login", () => {
   const signal = new AbortController().signal;
   const file = "https://files.example.com/a.csv";
@@ -236,10 +297,10 @@ describe("a CSV login", () => {
 
   it("sends its header only to its own origin, never to a link elsewhere", async () => {
     const seen: string[] = [];
-    const http = replayHttp(async (req: Request) => {
+    const http = async (req: Request) => {
       seen.push(req.url);
       return new Response("Date,Spend\n");
-    });
+    };
     await expect(
       previewCsv({ http, signal, credentials: login }, "https://elsewhere.example.net/a.csv"),
     ).rejects.toThrow("the CSV URL isn't on https://files.example.com");
@@ -260,18 +321,17 @@ describe("a CSV login", () => {
   });
 
   it("blames a 401 on the login only when the answering request carried its header", async () => {
-    const away = replayHttp(async (req: Request) =>
+    const away = async (req: Request) =>
       req.url === file
         ? new Response(null, {
             status: 302,
             headers: { location: "https://cdn.example.net/a.csv" },
           })
-        : new Response("no", { status: 401 }),
-    );
+        : new Response("no", { status: 401 });
     await expect(
       previewCsv({ http: away, signal, credentials: login }, file),
     ).rejects.toBeInstanceOf(AccessDeniedError);
-    const http = replayHttp(async () => new Response("no", { status: 401 }));
+    const http = async () => new Response("no", { status: 401 });
     await expect(previewCsv({ http, signal, credentials: {} }, file)).rejects.toBeInstanceOf(
       AccessDeniedError,
     );

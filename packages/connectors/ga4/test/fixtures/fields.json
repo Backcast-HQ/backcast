@@ -1,0 +1,808 @@
+[
+  {
+    "request": {
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789/metadata"
+    },
+    "response": {
+      "body": {
+        "name": "properties/123456789/metadata",
+        "dimensions": [
+          {
+            "apiName": "date",
+            "uiName": "Date",
+            "description": "Date.",
+            "category": "Time"
+          },
+          {
+            "apiName": "eventName",
+            "uiName": "Event name",
+            "description": "Event name.",
+            "category": "Event"
+          },
+          {
+            "apiName": "sessionDefaultChannelGroup",
+            "uiName": "Session default channel group",
+            "description": "Session default channel group.",
+            "category": "Traffic source"
+          },
+          {
+            "apiName": "pagePath",
+            "uiName": "Page path",
+            "description": "Page path.",
+            "category": "Page / screen"
+          },
+          {
+            "apiName": "customEvent:form_id",
+            "uiName": "Form ID",
+            "description": "Form ID.",
+            "category": "Custom",
+            "customDefinition": true
+          },
+          {
+            "apiName": "customUser:customer_email",
+            "uiName": "Customer email",
+            "description": "Customer email.",
+            "category": "Custom",
+            "customDefinition": true
+          },
+          {
+            "apiName": "firstUserSource",
+            "uiName": "First user source",
+            "description": "First user source.",
+            "category": "Traffic source"
+          },
+          {
+            "apiName": "itemId",
+            "uiName": "Item ID",
+            "description": "Item ID.",
+            "category": "Ecommerce"
+          },
+          {
+            "apiName": "itemListName",
+            "uiName": "Item list name",
+            "description": "Item list name.",
+            "category": "Ecommerce"
+          }
+        ],
+        "metrics": [
+          {
+            "apiName": "eventCount",
+            "uiName": "Event count",
+            "description": "Event count.",
+            "type": "TYPE_INTEGER",
+            "category": "Event"
+          },
+          {
+            "apiName": "keyEvents",
+            "uiName": "Key events",
+            "description": "Key events.",
+            "type": "TYPE_FLOAT",
+            "category": "Event",
+            "deprecatedApiNames": ["conversions"]
+          },
+          {
+            "apiName": "eventValue",
+            "uiName": "Event value",
+            "description": "Event value.",
+            "type": "TYPE_CURRENCY",
+            "category": "Event"
+          },
+          {
+            "apiName": "sessions",
+            "uiName": "Sessions",
+            "description": "Sessions.",
+            "type": "TYPE_INTEGER",
+            "category": "Session"
+          },
+          {
+            "apiName": "engagedSessions",
+            "uiName": "Engaged sessions",
+            "description": "Engaged sessions.",
+            "type": "TYPE_INTEGER",
+            "category": "Session"
+          },
+          {
+            "apiName": "activeUsers",
+            "uiName": "Active users",
+            "description": "Active users.",
+            "type": "TYPE_INTEGER",
+            "category": "User"
+          },
+          {
+            "apiName": "newUsers",
+            "uiName": "New users",
+            "description": "New users.",
+            "type": "TYPE_INTEGER",
+            "category": "User"
+          },
+          {
+            "apiName": "scrolledUsers",
+            "uiName": "Scrolled users",
+            "description": "Scrolled users.",
+            "type": "TYPE_INTEGER",
+            "category": "User"
+          },
+          {
+            "apiName": "itemsViewed",
+            "uiName": "Items viewed",
+            "description": "Items viewed.",
+            "type": "TYPE_INTEGER",
+            "category": "Ecommerce"
+          },
+          {
+            "apiName": "itemsPurchased",
+            "uiName": "Items purchased",
+            "description": "Items purchased.",
+            "type": "TYPE_INTEGER",
+            "category": "Ecommerce"
+          },
+          {
+            "apiName": "itemRevenue",
+            "uiName": "Item revenue",
+            "description": "Item revenue.",
+            "type": "TYPE_CURRENCY",
+            "category": "Ecommerce"
+          },
+          {
+            "apiName": "bounceRate",
+            "uiName": "Bounce rate",
+            "description": "Bounce rate.",
+            "type": "TYPE_FLOAT",
+            "category": "Session"
+          },
+          {
+            "apiName": "averageSessionDuration",
+            "uiName": "Average session duration",
+            "description": "Average session duration.",
+            "type": "TYPE_SECONDS",
+            "category": "Session"
+          },
+          {
+            "apiName": "totalRevenue",
+            "uiName": "Total revenue",
+            "description": "Total revenue.",
+            "type": "TYPE_CURRENCY",
+            "category": "Revenue",
+            "blockedReasons": ["NO_REVENUE_METRICS"]
+          },
+          {
+            "apiName": "customEvent:quote_value",
+            "uiName": "Quote value",
+            "description": "Quote value.",
+            "type": "TYPE_CURRENCY",
+            "category": "Custom",
+            "customDefinition": true
+          },
+          {
+            "apiName": "customEvent:form_starts",
+            "uiName": "Form starts",
+            "description": "Form starts.",
+            "type": "TYPE_STANDARD",
+            "category": "Custom",
+            "customDefinition": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:checkCompatibility",
+      "body": {
+        "dimensions": [
+          {
+            "name": "customEvent:form_id"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "eventCount"
+          },
+          {
+            "name": "keyEvents"
+          },
+          {
+            "name": "eventValue"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionCompatibilities": [
+          {
+            "dimensionMetadata": {
+              "apiName": "customEvent:form_id"
+            },
+            "compatibility": "COMPATIBLE"
+          }
+        ],
+        "metricCompatibilities": [
+          {
+            "metricMetadata": {
+              "apiName": "eventCount"
+            },
+            "compatibility": "COMPATIBLE"
+          },
+          {
+            "metricMetadata": {
+              "apiName": "keyEvents"
+            },
+            "compatibility": "COMPATIBLE"
+          },
+          {
+            "metricMetadata": {
+              "apiName": "eventValue"
+            },
+            "compatibility": "COMPATIBLE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:checkCompatibility",
+      "body": {
+        "dimensions": [
+          {
+            "name": "itemListName"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "itemsViewed"
+          },
+          {
+            "name": "itemsPurchased"
+          },
+          {
+            "name": "itemRevenue"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionCompatibilities": [
+          {
+            "dimensionMetadata": {
+              "apiName": "itemListName"
+            },
+            "compatibility": "INCOMPATIBLE"
+          }
+        ],
+        "metricCompatibilities": [
+          {
+            "metricMetadata": {
+              "apiName": "itemsViewed"
+            },
+            "compatibility": "COMPATIBLE"
+          },
+          {
+            "metricMetadata": {
+              "apiName": "itemsPurchased"
+            },
+            "compatibility": "COMPATIBLE"
+          },
+          {
+            "metricMetadata": {
+              "apiName": "itemRevenue"
+            },
+            "compatibility": "COMPATIBLE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:checkCompatibility",
+      "body": {
+        "dimensions": [
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "scrolledUsers"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionCompatibilities": [
+          {
+            "dimensionMetadata": {
+              "apiName": "sessionDefaultChannelGroup"
+            },
+            "compatibility": "COMPATIBLE"
+          }
+        ],
+        "metricCompatibilities": [
+          {
+            "metricMetadata": {
+              "apiName": "scrolledUsers"
+            },
+            "compatibility": "COMPATIBLE"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "customEvent:form_id"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "eventCount"
+          },
+          {
+            "name": "keyEvents"
+          },
+          {
+            "name": "eventValue"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "customEvent:form_id"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "eventCount",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "keyEvents",
+            "type": "TYPE_INTEGER"
+          },
+          {
+            "name": "eventValue",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "contact"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "12"
+              },
+              {
+                "value": "3"
+              },
+              {
+                "value": "45.5"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": ""
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "4"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "(not set)"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "(other)"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "2"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "contact"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "9"
+              },
+              {
+                "value": "2"
+              },
+              {
+                "value": "30"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "jane.doe@example.com"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "1"
+              },
+              {
+                "value": "1"
+              },
+              {
+                "value": "5"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261203"
+              },
+              {
+                "value": "enquiry-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "3"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261203"
+              },
+              {
+                "value": "enquiry-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "4"
+              },
+              {
+                "value": "0"
+              },
+              {
+                "value": "0"
+              }
+            ]
+          }
+        ],
+        "rowCount": 8,
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 400,
+            "remaining": 199600
+          },
+          "tokensPerHour": {
+            "consumed": 120,
+            "remaining": 13880
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dimensions": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "scrolledUsers"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "date"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "scrolledUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "20261201"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "40"
+              }
+            ]
+          },
+          {
+            "dimensionValues": [
+              {
+                "value": "20261202"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "38"
+              }
+            ]
+          }
+        ],
+        "rowCount": 2,
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 400,
+            "remaining": 199600
+          },
+          "tokensPerHour": {
+            "consumed": 120,
+            "remaining": 13880
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dimensions": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "scrolledUsers"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "isoYearIsoWeek"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "scrolledUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202649"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "95"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1,
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 400,
+            "remaining": 199600
+          },
+          "tokensPerHour": {
+            "consumed": 120,
+            "remaining": 13880
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  },
+  {
+    "request": {
+      "method": "POST",
+      "url": "https://analyticsdata.googleapis.com/v1beta/properties/123456789:runReport",
+      "body": {
+        "dimensions": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metrics": [
+          {
+            "name": "scrolledUsers"
+          }
+        ]
+      }
+    },
+    "response": {
+      "body": {
+        "dimensionHeaders": [
+          {
+            "name": "yearMonth"
+          },
+          {
+            "name": "sessionDefaultChannelGroup"
+          }
+        ],
+        "metricHeaders": [
+          {
+            "name": "scrolledUsers",
+            "type": "TYPE_INTEGER"
+          }
+        ],
+        "rows": [
+          {
+            "dimensionValues": [
+              {
+                "value": "202612"
+              },
+              {
+                "value": "Organic Search"
+              }
+            ],
+            "metricValues": [
+              {
+                "value": "120"
+              }
+            ]
+          }
+        ],
+        "rowCount": 1,
+        "metadata": {
+          "currencyCode": "USD",
+          "timeZone": "America/New_York"
+        },
+        "propertyQuota": {
+          "tokensPerDay": {
+            "consumed": 400,
+            "remaining": 199600
+          },
+          "tokensPerHour": {
+            "consumed": 120,
+            "remaining": 13880
+          }
+        },
+        "kind": "analyticsData#runReport"
+      }
+    }
+  }
+]

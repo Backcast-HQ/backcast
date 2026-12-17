@@ -9,6 +9,7 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import { QueryError, runQuery } from "@backcast/semantic";
+import { providerSetup } from "./connectors.ts";
 import type { ToolReader } from "./mcp/tools.ts";
 
 export interface QueryApiDeps {
@@ -133,7 +134,11 @@ async function answer(
   if (outcome.ok) {
     return { response: Response.json(outcome.result, { headers: NO_STORE }), logged };
   }
-  const { code, message } = outcome.error.error;
+  const { code, message, sources } = outcome.error.error;
+  if (sources) {
+    const body: ApiError = { error: { code, message, sources } };
+    return { response: Response.json(body, { status: STATUS[code], headers: NO_STORE }), logged };
+  }
   return { response: fail(STATUS[code], code, message), logged };
 }
 
@@ -146,6 +151,7 @@ export const STATUS: Record<ApiError["error"]["code"], number> = {
   payload_too_large: 413,
   unsupported_media_type: 415,
   internal: 500,
+  source_required: 400,
 };
 
 /** Which targets a key may read: never internal ones for a key scoped to one brand. */
@@ -193,8 +199,15 @@ export async function queryAs(
     granularity: q.granularity,
     days: Math.round((Date.parse(q.to) - Date.parse(q.from)) / 86_400_000) + 1,
   };
-  const failure = (code: ApiError["error"]["code"], message: string) => ({
-    outcome: { ok: false as const, error: apiError(code, message) },
+  const failure = (
+    code: ApiError["error"]["code"],
+    message: string,
+    sources?: Record<string, string[]>,
+  ) => ({
+    outcome: {
+      ok: false as const,
+      error: sources ? { error: { code, message, sources } } : apiError(code, message),
+    },
     logged: { ...logged, errorCode: code },
   });
   // Ids compare case-blind: the schema accepts either case, Postgres returns lowercase.
@@ -207,14 +220,22 @@ export async function queryAs(
     const result: QueryResponse = await deps.db.tenant.withWorkspace(reader.workspaceId, (tx) =>
       // The reader decides which targets the answer may carry: for a key, never more than it was
       // made for, and never internal ones for a key scoped to one brand, whatever its row says.
-      runQuery(tx, q, { ...(now ? { now } : {}), reader: reader.targets }),
+      runQuery(tx, q, {
+        ...(now ? { now } : {}),
+        reader: reader.targets,
+        // Each source by its connector's name in meta.sources (ADR 0042).
+        sourceName: (provider) => providerSetup(provider)?.name,
+      }),
     );
     return { outcome: { ok: true, result }, logged: { ...logged, rowCount: result.rows.length } };
   } catch (error) {
     if (error instanceof QueryError) {
-      return error.reason === "not_found"
-        ? failure("not_found", "No such brand for this key.")
-        : failure("invalid_request", error.message);
+      if (error.reason === "not_found") return failure("not_found", "No such brand for this key.");
+      // A bare key (ADR 0042): refused, with the sourced keys the brand has for it.
+      if (error.reason === "source_required") {
+        return failure("source_required", error.message, error.sources ?? {});
+      }
+      return failure("invalid_request", error.message);
     }
     deps.report?.(error);
     return failure("internal", "Something went wrong. Try again.");

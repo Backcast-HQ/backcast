@@ -8,7 +8,7 @@ import { E2E_NOW, expectAccessible, screenshot, useTheme } from "./support.ts";
 // the brand links (monthly report and Overview) the app no longer makes, written as an earlier
 // version made them, since those already sent keep working; saved reports' links are in
 // report-share.spec.ts. All are labeled per project, and revoked when the project's done.
-// Not "E2E <project> ": that prefix is the Sharing spec's, which revokes its own links when it's done.
+// Not "E2E sharing <project> ": that prefix is the Sharing spec's, which revokes its own links when it's done.
 const prefix = (project: string) => `E2E reader ${project} `;
 
 // Playwright reads fixtures from a destructured first argument, so it must be there, even empty.

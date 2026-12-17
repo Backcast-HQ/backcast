@@ -1,33 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { MARKS, platformTile } from "../lib/platform-marks.ts";
+import { MARKS, platformMark } from "../lib/platform-marks.ts";
+import { GOOGLE_SEVERAL } from "../lib/platform-tiles.ts";
 
-describe("platform tiles", () => {
+describe("platform marks", () => {
   it("give each platform with a Simple Icons mark its mark", () => {
-    for (const id of ["shopify", "google-ads", "meta-ads", "ga4", "gsc", "sheets"]) {
-      expect(platformTile(id), id).toEqual({ kind: "mark", mark: MARKS[id] });
+    for (const id of [
+      "shopify",
+      "google-ads",
+      "meta-ads",
+      "ga4",
+      "gsc",
+      "sheets",
+      "tiktok-ads",
+      "youtube",
+      "hubspot",
+    ]) {
+      expect(platformMark(id), id).toBe(MARKS[id]);
     }
   });
 
-  it("show the Apps page's meta kind with the Meta mark", () => {
-    expect(platformTile("meta")).toEqual({ kind: "mark", mark: MARKS["meta-ads"] });
+  it("give none to a platform without one, so its tile keeps its label", () => {
+    for (const id of ["klaviyo", "linkedin-ads", "choozle", "merchant-center", "csv"]) {
+      expect(platformMark(id), id).toBeUndefined();
+    }
   });
 
-  it("show the Apps page's Google clients as a neutral G, not Google's logo", () => {
-    expect(platformTile("google")).toEqual({ kind: "initials", text: "G" });
+  it("show the several-products row as a neutral G, not Google's logo", () => {
+    expect(platformMark(GOOGLE_SEVERAL)).toBeUndefined();
   });
 
-  it("give CSV the neutral file icon, not a brand mark", () => {
-    expect(platformTile("csv")).toEqual({ kind: "file" });
+  it("fall back for an unknown id, without reading the object's prototype", () => {
+    expect(platformMark("not-a-platform")).toBeUndefined();
+    expect(platformMark("toString")).toBeUndefined();
   });
 
-  it("fall back to initials for a platform without a mark", () => {
-    expect(platformTile("klaviyo")).toEqual({ kind: "initials" });
-    expect(platformTile("not-a-platform")).toEqual({ kind: "initials" });
-    // Not a lookup through the object's prototype.
-    expect(platformTile("toString")).toEqual({ kind: "initials" });
-  });
-
-  it("keep each mark a path in a hex colour", () => {
+  it("keep each mark a path in a hex color", () => {
     for (const [id, mark] of Object.entries(MARKS)) {
       expect(mark.hex, id).toMatch(/^#[0-9A-F]{6}$/);
       expect(mark.path, id).toMatch(/^M[\d.\sa-zA-Z-]+$/);

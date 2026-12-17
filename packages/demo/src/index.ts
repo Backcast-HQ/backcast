@@ -9,4 +9,13 @@ export {
 } from "./calendar.ts";
 export { money, rng, type Rng } from "./random.ts";
 export * from "./generate.ts";
-export { DEMO_WORKSPACE, demoLoaded, loadDemo, type LoadDemoOptions } from "./load.ts";
+export {
+  createDemoCustomMetrics,
+  createDemoLookup,
+  DEMO_CUSTOM_METRICS,
+  DEMO_LOOKUP,
+  DEMO_WORKSPACE,
+  demoLoaded,
+  loadDemo,
+  type LoadDemoOptions,
+} from "./load.ts";

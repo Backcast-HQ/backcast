@@ -607,7 +607,11 @@ export interface NewTarget {
   /** Exactly one of these. */
   engagementId?: string;
   effortId?: string;
-  /** A catalog metric key; the caller checks it against the catalog. */
+  /**
+   * A sourced key (`spend@meta-ads`, ADR 0042) or a custom metric's (`metric.paid_cpo`, ADR 0045),
+   * or for efforts a catalog metric key (the efforts' own across their platforms). The caller
+   * checks it against the catalog and the brand's custom metrics.
+   */
   metricKey: string;
   rule: TargetRule;
   period: TargetPeriod;
@@ -624,12 +628,22 @@ export interface NewTarget {
 
 const DECIMAL = /^-?\d{1,18}(\.\d{1,6})?$/;
 
+/**
+ * Whether a target's key names its source or is a team's custom metric (ADR 0045, which may read
+ * several sources), by its shape.
+ */
+const namesSource = (key: string) => key.includes("@") || key.startsWith("metric.");
+
 export async function createTarget(tx: ScopedTx, input: NewTarget): Promise<string> {
   if ((input.engagementId === undefined) === (input.effortId === undefined)) {
     throw new GoalRuleError("a target belongs to one engagement or one effort");
   }
   if (!DECIMAL.test(input.value)) throw new GoalRuleError(`${input.value} is not a number`);
   checkDates(input.validFrom, null);
+  // A source says whose revenue it is, and a custom metric's steps each name theirs (ADR 0042).
+  if (input.revenueScope !== undefined && namesSource(input.metricKey)) {
+    throw new GoalRuleError("a target on a source or a custom metric takes no revenue scope");
+  }
   const shared = input.visibility === "shared";
   if (shared && input.createdBy === undefined) {
     throw new GoalRuleError("a target shared from the start records who shared it");

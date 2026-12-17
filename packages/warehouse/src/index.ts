@@ -1,4 +1,5 @@
 export { rawDestination, type RawDestinationOptions, type RawStream } from "./raw.ts";
+export { pickedDestination, type PickedDestinationOptions } from "./picked.ts";
 export {
   checkWhMappings,
   defineWhMapping,

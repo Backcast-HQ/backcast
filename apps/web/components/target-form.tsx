@@ -1,8 +1,9 @@
 "use client";
 
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import { useActionState, useRef } from "react";
+import { Fragment, useActionState, useRef, useState } from "react";
 import { addTarget } from "../app/(app)/w/[slug]/b/[brandId]/targets/actions.ts";
+import { EFFORT_METRICS_NOTE } from "../lib/effort-note.ts";
 import type { GoalFormState } from "../lib/goal-change.ts";
 import { useDone } from "../lib/use-done.ts";
 
@@ -10,11 +11,26 @@ import { useDone } from "../lib/use-done.ts";
 export interface Option {
   value: string;
   label: string;
+  /** With sourced metrics (ADR 0042): the source it's listed under, or "Custom metrics". */
+  group?: string | undefined;
+}
+
+/** Options in their groups, in the order the groups first appear; ungrouped ones stand alone. */
+function grouped(options: readonly Option[]): { group: string | undefined; options: Option[] }[] {
+  const out: { group: string | undefined; options: Option[] }[] = [];
+  for (const o of options) {
+    const last = out.at(-1);
+    if (last && last.group === o.group) last.options.push(o);
+    else out.push({ group: o.group, options: [o] });
+  }
+  return out;
 }
 
 /**
  * A new target on an engagement or an effort. Internal unless the box saying it will be shared
- * it is ticked too. A refused send keeps what was picked and typed.
+ * it is ticked too. A refused send keeps what was picked and typed. A target on efforts (an
+ * effort's, or an engagement's counting only its efforts) picks from `effortMetrics`: only what
+ * their campaigns, sends and flows report, and the form says why (ADR 0042, item 64).
  */
 export function TargetForm({
   slug,
@@ -28,13 +44,16 @@ export function TargetForm({
   owner: { engagementId: string } | { effortId: string };
   /** The brand's today, the default start. */
   today: string;
-  choices: { metrics: Option[]; rules: Option[]; periods: Option[] };
+  choices: { metrics: Option[]; rules: Option[]; periods: Option[]; effortMetrics?: Option[] };
 }) {
   const [state, action, pending] = useActionState<GoalFormState, FormData>(addTarget, {});
   const form = useRef<HTMLFormElement>(null);
   useDone(state, form);
   const v = state.values ?? {};
   const forEngagement = "engagementId" in owner;
+  const [reads, setReads] = useState(v.reads ?? "brand");
+  const onEfforts = !forEngagement || reads === "efforts";
+  const metrics = onEfforts ? (choices.effortMetrics ?? []) : choices.metrics;
   const id = (name: string) => `new-target-${name}`;
   return (
     <form ref={form} action={action} className="flex flex-col gap-3">
@@ -45,14 +64,51 @@ export function TargetForm({
       ) : (
         <input type="hidden" name="effortId" value={owner.effortId} />
       )}
-      <Field id={id("metric")} label="Metric">
-        <Select id={id("metric")} name="metricKey" defaultValue={v.metricKey ?? ""}>
+      {forEngagement ? (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-[13px] font-medium">Counts</legend>
+          <Choice
+            name="reads"
+            value="brand"
+            checked={reads === "brand"}
+            onChange={() => setReads("brand")}
+          >
+            The whole brand
+          </Choice>
+          <Choice
+            name="reads"
+            value="efforts"
+            checked={reads === "efforts"}
+            onChange={() => setReads("efforts")}
+          >
+            Only this engagement&apos;s efforts
+          </Choice>
+        </fieldset>
+      ) : null}
+      <Field id={id("metric")} label="Metric" {...(onEfforts ? { help: EFFORT_METRICS_NOTE } : {})}>
+        <Select
+          // A new list when what it counts changes, so a metric only the other list has isn't kept.
+          key={onEfforts ? "efforts" : "brand"}
+          id={id("metric")}
+          name="metricKey"
+          defaultValue={v.metricKey ?? ""}
+          {...(onEfforts ? { "aria-describedby": `${id("metric")}-help` } : {})}
+        >
           <option value="">Pick a metric</option>
-          {choices.metrics.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
+          {grouped(metrics).map(({ group, options }, i) => {
+            const list = options.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ));
+            return group ? (
+              <optgroup key={`${i}-${group}`} label={group}>
+                {list}
+              </optgroup>
+            ) : (
+              <Fragment key={i}>{list}</Fragment>
+            );
+          })}
         </Select>
       </Field>
       <div className="grid grid-cols-2 gap-2.5 sm:max-w-md">
@@ -98,17 +154,6 @@ export function TargetForm({
           />
         </Field>
       </div>
-      {forEngagement ? (
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-[13px] font-medium">Counts</legend>
-          <Choice name="reads" value="brand" checked={(v.reads ?? "brand") === "brand"}>
-            The whole brand
-          </Choice>
-          <Choice name="reads" value="efforts" checked={v.reads === "efforts"}>
-            Only this engagement&apos;s efforts
-          </Choice>
-        </fieldset>
-      ) : null}
       <fieldset className="flex flex-col gap-1.5">
         <legend className="text-[13px] font-medium">Who sees it</legend>
         <Choice
@@ -147,12 +192,14 @@ function Choice({
   name,
   value,
   checked,
+  onChange,
   children,
 }: {
   type?: "radio" | "checkbox";
   name: string;
   value: string;
   checked: boolean;
+  onChange?: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -162,6 +209,7 @@ function Choice({
         name={name}
         value={value}
         defaultChecked={checked}
+        {...(onChange ? { onChange } : {})}
         className="mt-0.5 size-5 shrink-0 accent-(--action)"
       />
       <span>{children}</span>

@@ -21,9 +21,20 @@ export interface ChatMessage {
   check: ChatCheck | null;
 }
 
+/** Why a number is flagged besides not tracing (ADR 0042): it adds sources together. */
+export type ChatFlagReason = "adds_sources";
+
+export interface ChatFlag {
+  text: string;
+  start: number;
+  end: number;
+  /** Absent for a number that couldn't be checked against the data. */
+  reason?: ChatFlagReason;
+}
+
 export interface ChatCheck {
   checked: number;
-  flagged: { text: string; start: number; end: number }[];
+  flagged: ChatFlag[];
   /** The data changed while it answered. */
   stale: boolean;
 }
@@ -58,25 +69,36 @@ export function readCheck(checked: Record<string, unknown> | null): ChatCheck | 
   }
   const flagged = checked.flagged.flatMap((f: unknown) => {
     if (!f || typeof f !== "object") return [];
-    const { text, start, end } = f as Record<string, unknown>;
-    return typeof text === "string" && typeof start === "number" && typeof end === "number"
-      ? [{ text, start, end }]
-      : [];
+    const { text, start, end, reason } = f as Record<string, unknown>;
+    if (typeof text !== "string" || typeof start !== "number" || typeof end !== "number") return [];
+    // An answer checked before blends became custom metrics (ADR 0045) may say `blend_unnamed`:
+    // it reads as a number that didn't check.
+    return reason === "adds_sources" ? [{ text, start, end, reason }] : [{ text, start, end }];
   });
   return { checked: checked.checked, flagged, stale: checked.stale === true };
+}
+
+/** What a flagged number says to a screen reader, after it. */
+export function flagWords(reason: ChatFlagReason | undefined): string {
+  if (reason === "adds_sources") return "(combines sources)";
+  return "(not checked)";
 }
 
 /** An answer as runs of plain text and flagged numbers, in order. Bad spans are left plain. */
 export function flagRuns(
   text: string,
-  flagged: readonly { start: number; end: number }[],
-): { text: string; flagged: boolean }[] {
-  const runs: { text: string; flagged: boolean }[] = [];
+  flagged: readonly { start: number; end: number; reason?: ChatFlagReason }[],
+): { text: string; flagged: boolean; reason?: ChatFlagReason }[] {
+  const runs: { text: string; flagged: boolean; reason?: ChatFlagReason }[] = [];
   let at = 0;
   for (const f of [...flagged].sort((a, b) => a.start - b.start)) {
     if (f.start < at || f.end <= f.start || f.end > text.length) continue;
     if (f.start > at) runs.push({ text: text.slice(at, f.start), flagged: false });
-    runs.push({ text: text.slice(f.start, f.end), flagged: true });
+    runs.push({
+      text: text.slice(f.start, f.end),
+      flagged: true,
+      ...(f.reason ? { reason: f.reason } : {}),
+    });
     at = f.end;
   }
   if (at < text.length) runs.push({ text: text.slice(at), flagged: false });
@@ -86,13 +108,21 @@ export function flagRuns(
 /** The line under an answer that says how its numbers checked out. */
 export function checkSummary(check: ChatCheck | null): string | null {
   if (!check) return null;
-  const n = check.flagged.length;
+  const n = check.flagged.filter((f) => !f.reason).length;
+  const adds = check.flagged.filter((f) => f.reason === "adds_sources").length;
   const parts: string[] = [];
+  const count = (k: number) => `${k} ${k === 1 ? "number" : "numbers"}`;
   if (n > 0) {
     parts.push(
-      `${n} ${n === 1 ? "number" : "numbers"} couldn't be checked against the data. Check ${n === 1 ? "it" : "them"} before you pass ${n === 1 ? "it" : "them"} on.`,
+      `${count(n)} couldn't be checked against the data. Check ${n === 1 ? "it" : "them"} before you pass ${n === 1 ? "it" : "them"} on.`,
     );
-  } else if (check.checked > 0) {
+  }
+  if (adds > 0) {
+    parts.push(
+      `${count(adds)} ${adds === 1 ? "combines" : "combine"} different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.`,
+    );
+  }
+  if (check.flagged.length === 0 && check.checked > 0) {
     parts.push(
       `${check.checked === 1 ? "Its number matches" : `All ${check.checked} numbers match`} the data.`,
     );
