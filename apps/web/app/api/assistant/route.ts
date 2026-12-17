@@ -11,6 +11,7 @@ import { getDb, getVault } from "../../../lib/db.ts";
 import { currentOperateAs, operateAsRefusal } from "../../../lib/operate-as.ts";
 import { currentUser } from "../../../lib/session.ts";
 import { myWorkspaces } from "../../../lib/workspace.ts";
+import { workspaceAccess } from "../../../lib/workspace-access.ts";
 import { deletionLockMessage } from "../../../lib/workspace-deletion.ts";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,8 @@ export async function POST(request: NextRequest) {
   // A workspace scheduled for deletion is locked (ADR 0039): its assistant with it.
   if (workspace.deleteAfter) return refuse(423, deletionLockMessage(workspace.deleteAfter));
   // A read-only workspace keeps the assistant (ADR 0024): asking writes only the person's own
-  // conversation and its usage row.
+  // conversation and its usage row. It drafts nothing, since nothing could accept a draft (ADR 0037).
+  const readOnly = (await workspaceAccess(workspace.id, workspace.slug)).mode === "read_only";
 
   const encoder = new TextEncoder();
   // The person may leave mid-answer: the answer is still saved, and nothing more is sent.
@@ -88,6 +90,7 @@ export async function POST(request: NextRequest) {
             question,
             ...(page ? { page } : {}),
             active: user.own,
+            readOnly,
             onToolCall: (tool) => send({ type: "tool", tool }),
           },
         );
@@ -105,6 +108,7 @@ export async function POST(request: NextRequest) {
               model: outcome.byModel ? outcome.model : null,
               toolCalls: outcome.toolCalls,
               check: outcome.check,
+              ...(outcome.drafts.length > 0 ? { drafts: outcome.drafts } : {}),
             },
           });
         }

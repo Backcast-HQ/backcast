@@ -39,6 +39,7 @@ export {
 } from "./compute.ts";
 export {
   previousDay,
+  DRAFTS_WORDS,
   PROMPT_VERSION,
   SOURCES_RULES,
   systemPrompt,
@@ -55,5 +56,6 @@ export {
   type TurnLimits,
   type TurnRequest,
   type TurnResult,
+  type TurnSoFar,
 } from "./turn.ts";
 export type { LanguageModel } from "ai";

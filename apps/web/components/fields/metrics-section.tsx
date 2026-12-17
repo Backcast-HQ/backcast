@@ -1,4 +1,6 @@
+import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
+  acceptMetricDraft,
   addMetric,
   addTemplateMetric,
   editMetric,
@@ -9,12 +11,13 @@ import type { MetricsData, MetricView } from "../../lib/metric-builder-data.ts";
 import type { ConditionField } from "../../lib/metric-builder.ts";
 import { MetricBuilder, type BuilderChoices } from "./metric-builder.tsx";
 import { MetricCard } from "./metric-card.tsx";
+import { MetricDraftGone, MetricDraftPanel, type MetricDraftProps } from "./metric-draft.tsx";
 
 /**
  * The Fields page's custom metrics (ADR 0044, Decision 9): a team's own metrics, built from any
  * metric by filtering or calculating, shown like a connector's. Metrics in use first, archived
  * ones under a disclosure. Owners and admins build one with **New metric**, from one source or
- * several (ADR 0045).
+ * several (ADR 0045). An AI draft named in the address (ADR 0037) shows first, to review and accept.
  */
 export function MetricsSection({
   data,
@@ -24,6 +27,7 @@ export function MetricsSection({
   window,
   editable,
   target,
+  draft,
 }: {
   data: MetricsData;
   fields: readonly ConditionField[];
@@ -32,6 +36,8 @@ export function MetricsSection({
   window: string;
   editable: boolean;
   target: { slug: string; brandId: string };
+  /** The person's open AI draft the address names, or `gone` when it can't be opened. */
+  draft?: MetricDraftProps | "gone";
 }) {
   const { metrics, options, sources } = data;
   const live = metrics.filter((m) => !m.archived);
@@ -98,6 +104,17 @@ export function MetricsSection({
           </div>
         ) : null}
       </div>
+      {draft === "gone" ? (
+        <MetricDraftGone />
+      ) : draft && editable ? (
+        <MetricDraftPanel
+          draft={draft}
+          choices={choices}
+          accept={acceptMetricDraft.bind(null, slug, brandId, draft.id)}
+          preview={preview}
+          discard={discardDraftAction.bind(null, slug, brandId, draft.id)}
+        />
+      ) : null}
       {live.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border-strong bg-surface px-5 py-6 text-center text-sm text-muted">
           {editable

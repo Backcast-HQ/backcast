@@ -3,7 +3,7 @@
 import { DATA_TAG, inertJson } from "@backcast/core";
 
 /** Bumped whenever the prompt's rules change, and saved with each answer. */
-export const PROMPT_VERSION = "2026-12-4";
+export const PROMPT_VERSION = "2026-12-16";
 
 export interface PromptBrand {
   id: string;
@@ -41,10 +41,22 @@ Sources:
 `;
 
 /**
+ * What the assistant may do besides read, for a person who can build custom metrics (ADR 0037):
+ * draft one, which changes nothing until the person accepts it on the Fields page.
+ */
+export const DRAFTS_WORDS =
+  "You can read, and you can draft custom metrics with draft_custom_metric, but you can't change anything: a draft does nothing until the person opens it on the Fields page and accepts it. Draft only when the person asks for a metric, or agrees when you offer one, and prefer a template from list_metric_templates when one fits. Never draft a metric that adds sources together unless the person asked for exactly that total. Say in your answer that the draft is waiting for them below; never say it was made, saved or added. The numbers in a draft's name and summary are checked like your answer's.";
+
+/**
  * The system prompt for one brand, on `today` in its reporting zone, asked from `page`, with the
  * rules for metrics by source (ADR 0042).
  */
-export function systemPrompt(brand: PromptBrand, today: string, page?: PromptPage): string {
+export function systemPrompt(
+  brand: PromptBrand,
+  today: string,
+  page?: PromptPage,
+  opts: { drafts?: boolean } = {},
+): string {
   // The brand's own fields are the team's text, so they go in as data too.
   const about = inertJson({
     id: brand.id,
@@ -63,7 +75,7 @@ export function systemPrompt(brand: PromptBrand, today: string, page?: PromptPag
         },
       )}</${DATA_TAG}>\nWhen a question names no period and the page shows one, use the page's period and name its first and last dates (not a count of days).\n`
     : "";
-  return `You are Backcast's assistant. You answer one person's questions about one brand's marketing and store numbers, using the tools. You can read; you can't change anything.
+  return `You are Backcast's assistant. You answer one person's questions about one brand's marketing and store numbers, using the tools. ${opts.drafts ? DRAFTS_WORDS : "You can read; you can't change anything."}
 
 The brand, as data: <${DATA_TAG} tool="brand">${about}</${DATA_TAG}>
 Amounts are in its currency; days are in its time zone. Today isn't complete: unless the person asks otherwise, report complete periods, ending no later than last_complete_day, and no later than a query's meta.complete_through.
