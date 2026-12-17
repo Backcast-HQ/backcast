@@ -314,6 +314,25 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "criteo",
+    name: "Criteo",
+    models: [
+      {
+        kind: "agency-app",
+        app: "criteo",
+        title: "One Criteo app for every brand",
+        guidance:
+          "Add your Criteo Partners Portal app under Integrations once, then sign in as a Criteo user each brand's advertiser has consented for.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret with a refresh token from a consent to the app.",
+      },
+    ],
+  },
+  {
     provider: "csv",
     name: "CSV file",
     models: [
@@ -399,6 +418,7 @@ export function issueUrl(issue: number): string {
 /** Each connector's page on the docs site, under `content/docs`, without `.mdx`. */
 export const DOCS_PAGES: Readonly<Record<string, string>> = {
   choozle: "connectors/choozle",
+  criteo: "connectors/criteo",
   csv: "connectors/csv",
   ga4: "connectors/ga4",
   "google-ads": "connectors/google-ads",

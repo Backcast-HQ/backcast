@@ -561,6 +561,21 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(found).toMatchObject({ externalAccountId: "acct-2", accountTimeZone: "UTC" });
   });
 
+  it("puts the brand's reporting currency in the config where the provider asks for it", async () => {
+    const brandMoney: ProviderSetup = {
+      ...keyedSetup,
+      brandCurrency: true,
+      connector: {
+        ...keyedSetup.connector,
+        configSchema: z.object({ accountId: z.string(), currency: z.string() }),
+      },
+    };
+    const loginId = await addLogin(deps, brandMoney, { apiKey: KEY });
+    const id = await connectAccount(deps, brandMoney, brand, loginId, "acct-2");
+    const config = await raw.query("select config from connections where id = $1", [id]);
+    expect(config.rows[0]?.config).toEqual({ accountId: "acct-2", currency: "USD" });
+  });
+
   it("saves nothing when the check fails or the login doesn't reach the account", async () => {
     const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
     const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;

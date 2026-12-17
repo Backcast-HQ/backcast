@@ -2,6 +2,7 @@
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
+import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
@@ -454,6 +455,36 @@ const SETUPS: readonly ProviderSetup[] = [
     configFor: (a) => ({ accountId: a.id }),
     emptyHelp:
       "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
+  },
+  {
+    id: "criteo",
+    name: "Criteo",
+    connector: as(criteo),
+    pasteHelp:
+      "Use your Criteo app's client ID and secret, and a refresh token from a person's consent to the app.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a consent through the app; it lasts 6 months. Backcast trades it for an access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    // Criteo reports in any zone and currency it's asked for: the brand's.
+    brandZone: true,
+    brandCurrency: true,
+    configFor: (a) => ({ advertiserId: a.id }),
+    emptyHelp:
+      "Criteo lists the advertisers the person consented for when signing in. Sign in again as someone with access to the brand's advertiser, or type its ID.",
+    typedId: {
+      label: "Advertiser ID",
+      help: "The numeric ID Criteo's Commerce Growth shows for the advertiser, such as 12345.",
+      normalize: (v) => v.trim(),
+    },
   },
   {
     id: "klaviyo",

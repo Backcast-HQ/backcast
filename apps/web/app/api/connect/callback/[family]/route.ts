@@ -47,6 +47,7 @@ const FAMILIES = new Set<string>([
   "snapchat",
   "reddit",
   "amazon",
+  "criteo",
 ]);
 
 export async function GET(

@@ -18,6 +18,7 @@ describe("the connector registry", () => {
       [
         "amazon-ads",
         "choozle",
+        "criteo",
         "csv",
         "ga4",
         "google-ads",

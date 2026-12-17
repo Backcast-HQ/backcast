@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Klaviyo and Microsoft accounts by signing in, through developer apps your workspace owns.
+description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Klaviyo and Microsoft accounts by signing in, through developer apps your workspace owns.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -22,6 +22,7 @@ brand.
 | Snapchat Ads                                                                            | A **Snapchat app**: an OAuth app               | Snap's Business Manager      | **OAuth client ID**, **OAuth client secret**                        |
 | Reddit Ads                                                                              | A **Reddit app**                               | Reddit Ads Manager           | **App ID**, **Secret**                                              |
 | Amazon Ads                                                                              | An **Amazon app**: a Login with Amazon client  | Amazon Developer Console     | **Client ID**, **Client secret**                                    |
+| Criteo                                                                                  | A **Criteo app**                               | Criteo Partners Portal       | **Client ID**, **Client secret**                                    |
 | Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app                | Klaviyo's Manage apps        | **Client ID**, **Client secret**                                    |
 | Microsoft Advertising                                                                   | A **Microsoft app**, with your developer token | Microsoft Entra admin center | **Application (client) ID**, **Client secret**, **Developer token** |
 
@@ -47,6 +48,7 @@ sections. In short:
 | Pinterest Ads         | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
 | Snapchat Ads          | Sign in through one Snapchat app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
 | Reddit Ads            | Sign in through one Reddit app added under Integrations                            | A pasted client ID, secret and refresh token                                                                                                            |
+| Criteo                | Sign in through one Criteo app added under Integrations                            | A pasted client ID, secret and refresh token                                                                                                            |
 | Microsoft Advertising | Sign in through one Microsoft app added under Integrations                         | A pasted client ID, secret, developer token and refresh token                                                                                           |
 | Amazon Ads            | Sign in through one Amazon app added under Integrations, in each region            | A pasted client ID, secret and refresh token                                                                                                            |
 | Shopify               | One app with Public distribution, after Shopify's App Store review                 | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
@@ -62,7 +64,7 @@ apps serve.
 ## Open the Integrations page
 
 Open your workspace, then **Settings** in the workspace's menu and its **Integrations** tab (`/w/<workspace>/settings/integrations`; links to the old `/settings/apps` address still open it). It's
-a table with a row for each platform, by name: **Amazon**, **Attentive**, **Choozle**, **CSV file**, **Google**, **HubSpot**,
+a table with a row for each platform, by name: **Amazon**, **Attentive**, **Choozle**, **Criteo**, **CSV file**, **Google**, **HubSpot**,
 **Klaviyo**, **LinkedIn**, **Meta**, **Microsoft**, **Pinterest**, **Postscript**, **Reddit**, **Shopify**, **Snapchat**, **StackAdapt**, **The Trade Desk** and **TikTok**. Each row says which connectors it
 covers and where it stands:
 
@@ -102,6 +104,7 @@ such as `/settings/integrations#meta`, opens that row.
   | Snapchat  | `https://<your-host>/api/connect/callback/snapchat`  |
   | Reddit    | `https://<your-host>/api/connect/callback/reddit`    |
   | Amazon    | `https://<your-host>/api/connect/callback/amazon`    |
+  | Criteo    | `https://<your-host>/api/connect/callback/criteo`    |
 
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
@@ -111,7 +114,7 @@ such as `/settings/integrations#meta`, opens that row.
 ## Add an app
 
 1. Open the platform's row and select **Add a Google client**, **Add a Meta app**, **Add a Shopify
-   app**, **Add a TikTok app**, **Add a LinkedIn app**, **Add a Pinterest app**, **Add a Snapchat app**, **Add a Reddit app**, **Add an Amazon app**, **Add a Klaviyo app** or **Add a Microsoft app**.
+   app**, **Add a TikTok app**, **Add a LinkedIn app**, **Add a Pinterest app**, **Add a Snapchat app**, **Add a Reddit app**, **Add an Amazon app**, **Add a Criteo app**, **Add a Klaviyo app** or **Add a Microsoft app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
      manager account it's for, such as "Agency Google client" or "Brand A store app".
@@ -200,12 +203,12 @@ pick the right one.
 - **Edit** renames an app, or replaces its secret after you rotate it on the platform: change
   **Name** or type the new secret, then select **Save**. Leave the secret blank to keep the stored
   one. To use a different client ID or app ID, add it as a new app.
-- **Remove** asks you to confirm with **Remove app**, then stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon and Klaviyo accounts already
+- **Remove** asks you to confirm with **Remove app**, then stops anyone signing in through the app. Google, Meta, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo and Klaviyo accounts already
   connected through it keep syncing with the logins they have. Shopify stores signed in through it
   stop within the hour: their tokens expire hourly and refresh with the app's secret, which Backcast
   keeps only on the app.
 - **Rotating a Shopify app's secret**: update it here with **Edit**, and every store keeps syncing.
-- **Rotating any other app's secret**: each Google, Meta, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon or Klaviyo login keeps
+- **Rotating any other app's secret**: each Google, Meta, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo or Klaviyo login keeps
   its own copy of the secret it signed in with. Update the app here with **Edit**, then sign in
   through it again for each login.
 
@@ -215,7 +218,7 @@ Whoever runs a self-hosted Backcast can also set one Google client for the whole
 `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
 then offered it for the Google connectors, after its own clients, and the **Google** row says
-"This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon and Klaviyo apps
+"This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo and Klaviyo apps
 are only ever added per workspace.
 
 ## Shopify
@@ -295,6 +298,14 @@ Console: creating the Login with Amazon security profile, allowing the redirect 
 for Amazon Ads API access. Login with Amazon grants a login per region, so signing in asks for the
 region the advertising accounts are in: North America, Europe or Far East. Each login keeps its own
 copy of the client's secret, so if you make a new one, edit the app here and sign in again.
+
+## Criteo
+
+[Criteo](../connectors/criteo.mdx#set-up-a-criteo-app) has the steps in the Criteo Partners
+Portal: creating a Marketing Solutions app with Analytics read access and allowing the redirect
+URL. Criteo shows the secret once. Each login keeps its own copy of it, so if you make a new one,
+edit the app here and sign in again as the same person. A Criteo login's refresh token lasts 6
+months; after that, sign in again.
 
 ## Klaviyo
 

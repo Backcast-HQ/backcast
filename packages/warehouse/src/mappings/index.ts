@@ -64,6 +64,12 @@ import {
   choozleCampaignReport,
 } from "./choozle.ts";
 import {
+  criteoAdGroupActions,
+  criteoAdGroups,
+  criteoCampaignActions,
+  criteoCampaignReport,
+} from "./criteo.ts";
+import {
   linkedinCampaignActions,
   linkedinCampaignReport,
   linkedinCreativeActions,
@@ -223,6 +229,18 @@ export {
   choozleCampaignReport,
   choozleCampaignReportDaily,
 } from "./choozle.ts";
+export {
+  criteoActionCategory,
+  criteoActionName,
+  criteoAdGroupActions,
+  criteoAdGroupActionsDaily,
+  criteoAdGroupReportDaily,
+  criteoAdGroups,
+  criteoCampaignActions,
+  criteoCampaignActionsDaily,
+  criteoCampaignReport,
+  criteoCampaignReportDaily,
+} from "./criteo.ts";
 export {
   linkedinActionCategory,
   linkedinActionName,
@@ -414,6 +432,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(choozleCampaignActions),
   entry(choozleAdGroups),
   entry(choozleAdGroupActions),
+  entry(criteoCampaignReport),
+  entry(criteoCampaignActions),
+  entry(criteoAdGroups),
+  entry(criteoAdGroupActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),

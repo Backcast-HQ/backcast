@@ -110,6 +110,15 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
       label: "Onboarding to the Amazon Ads API",
     },
   },
+  criteo: {
+    title: "Criteo",
+    description:
+      "Criteo Partners Portal apps people sign in to Criteo through to connect advertisers.",
+    noun: "Criteo app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "From My apps in the Criteo Partners Portal, where you create a Marketing Solutions app with Analytics read access. Criteo shows the secret once. Put this server's callback URL in the app's redirect URIs.",
+  },
   klaviyo: {
     title: "Klaviyo",
     description:
@@ -178,6 +187,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "snapchat",
   "reddit",
   "amazon",
+  "criteo",
   "klaviyo",
   "microsoft",
 ];
@@ -202,6 +212,7 @@ export const NewAppForm = z
       "snapchat",
       "reddit",
       "amazon",
+      "criteo",
       "klaviyo",
       "microsoft",
     ]),

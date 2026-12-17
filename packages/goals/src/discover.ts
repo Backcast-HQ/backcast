@@ -54,6 +54,8 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "reddit-ads": "paid_social",
   // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
   choozle: "other",
+  // Retargeting and display; no channel names it yet, as for Choozle.
+  criteo: "other",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */

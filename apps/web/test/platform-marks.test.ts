@@ -23,7 +23,7 @@ describe("platform marks", () => {
   });
 
   it("give none to a platform without one, so its tile keeps its label", () => {
-    for (const id of ["klaviyo", "linkedin-ads", "choozle", "merchant-center", "csv"]) {
+    for (const id of ["klaviyo", "linkedin-ads", "choozle", "criteo", "merchant-center", "csv"]) {
       expect(platformMark(id), id).toBeUndefined();
     }
   });

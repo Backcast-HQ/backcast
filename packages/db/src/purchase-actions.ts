@@ -19,6 +19,7 @@ export const PURCHASE_ACTION_PROVIDERS = [
   "pinterest-ads",
   "snapchat-ads",
   "reddit-ads",
+  "criteo",
 ] as const;
 /** More than any brand needs; it keeps one save bounded. */
 export const MAX_PURCHASE_ACTIONS = 200;

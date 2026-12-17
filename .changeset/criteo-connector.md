@@ -1,0 +1,20 @@
+---
+"@backcast/connector-criteo": minor
+"@backcast/warehouse": minor
+"@backcast/db": minor
+"@backcast/goals": minor
+"@backcast/web": minor
+"@backcast/worker": minor
+"@backcast/semantic": minor
+"@backcast/core": minor
+"@backcast/docs": minor
+---
+
+Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per
+advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and
+currency. Workspaces can add Criteo apps under Integrations and connect advertisers by signing in
+with Criteo (from a brand, or once for the workspace with its advertisers mapped to brands) or
+pasting a refresh token. Sales after a click and after a display stay two separate actions, never
+added together; post-click sales are Criteo's purchases. Every metric reads Criteo as its own source
+(`spend@criteo`, `ad_conversions@criteo`), and the Channel field template counts it as
+programmatic.
