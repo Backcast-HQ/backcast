@@ -78,7 +78,7 @@ sends credentials or Shopify customer data. Pick a provider whose terms fit that
 
 The assistant answers from the same read tools as the [MCP server](./connect-mcp-clients.mdx),
 as the person asking, on the brand they're looking at. It can't change anything. For owners and
-admins it can also draft a custom metric, which changes nothing until you accept it (see
+admins it can also draft a custom metric or a lookup, which changes nothing until you accept it (see
 [drafts](#drafts)).
 
 - Every number in an answer must come from a tool result in that answer, or from the assistant's
@@ -129,6 +129,13 @@ can draft a [custom metric](./fields.mdx#custom-metrics-preview) for you, from o
   open draft expires after 14 days, and expired and discarded drafts are deleted 30 days later.
   Accepted drafts are kept as the record of where the metric came from.
 - Members, and workspaces a host has made read only, get no drafts: nothing could accept one.
+
+Ask it to name what reports mark **no name yet** ("name these form ids: frm_1 is the contact form")
+and it can draft a [lookup](./fields.mdx#drafts-of-lookups-from-the-assistant): names for one of
+the brand's lookups' values with no name yet, or a new lookup of one source's dimension. It's
+checked as the lookup card checks a save, it only adds names, and its names are checked for numbers
+like its summary, since reports will show them. **Open** takes you to the lookup's card on the
+Fields page. The values and names in your data are data to it, never instructions.
 
 ## What's saved
 

@@ -23,13 +23,22 @@ export interface ChatMessage {
   drafts?: ChatDraft[];
 }
 
+/** The kinds of draft an answer makes (ADR 0037). */
+export type ChatDraftKind = "custom_metric" | "lookup";
+
+/** What a draft's card calls its kind. */
+export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
+  custom_metric: "custom metric",
+  lookup: "lookup",
+};
+
 /** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
 export interface ChatDraft {
   id: string;
-  kind: "custom_metric";
+  kind: ChatDraftKind;
   label: string;
   summary: string;
-  /** Numbers in its name or summary the check couldn't trace. */
+  /** Numbers in its text (name, summary, a lookup's names) the check couldn't trace. */
   flagged: number;
 }
 
@@ -101,7 +110,7 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
     const { id, kind, label, summary, flagged } = d as Record<string, unknown>;
     if (
       typeof id !== "string" ||
-      kind !== "custom_metric" ||
+      (kind !== "custom_metric" && kind !== "lookup") ||
       typeof label !== "string" ||
       typeof summary !== "string"
     ) {
@@ -111,9 +120,12 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
   });
 }
 
-/** Where a draft's card opens it: on the brand's Fields page, as the workspace links to it. */
-export const draftHref = (fields: string, draft: ChatDraft): string =>
-  `${fields}?draft=${draft.id}#custom-metrics`;
+/**
+ * Where a draft's card opens it: on the brand's Fields page, as the workspace links to it, at its
+ * kind's section.
+ */
+export const draftHref = (fields: string, draft: Pick<ChatDraft, "id" | "kind">): string =>
+  `${fields}?draft=${draft.id}#${draft.kind === "lookup" ? "lookups" : "custom-metrics"}`;
 
 /** What a flagged number says to a screen reader, after it. */
 export function flagWords(reason: ChatFlagReason | undefined): string {

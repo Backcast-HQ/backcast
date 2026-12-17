@@ -14,6 +14,7 @@ import {
 import { discardDraftAction } from "../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
 import {
   checkSummary,
+  DRAFT_KIND_WORDS,
   draftHref,
   flagRuns,
   flagWords,
@@ -328,7 +329,9 @@ function DraftCard({
       aria-label={`AI draft: ${draft.label}`}
       className="flex flex-col gap-1.5 rounded-md border border-warning-border bg-sunken px-3 py-2"
     >
-      <p className="text-xs font-semibold text-warning-text">AI draft · custom metric</p>
+      <p className="text-xs font-semibold text-warning-text">
+        AI draft · {DRAFT_KIND_WORDS[draft.kind]}
+      </p>
       <p className="text-sm font-semibold">{draft.label}</p>
       <p className="text-xs whitespace-pre-wrap text-text-2">{draft.summary}</p>
       {draft.flagged > 0 ? (

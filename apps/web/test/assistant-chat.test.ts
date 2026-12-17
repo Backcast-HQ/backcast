@@ -3,10 +3,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   checkSummary,
+  draftHref,
   flagRuns,
   flagWords,
   fromThisSite,
   readCheck,
+  readDrafts,
   toolWords,
 } from "../lib/assistant/chat.ts";
 import { chatMessage } from "../lib/assistant/panel.ts";
@@ -69,6 +71,26 @@ describe("checkSummary", () => {
     ).toBe(
       "1 number couldn't be checked against the data. Check it before you pass it on. 1 number combines different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.",
     );
+  });
+});
+
+describe("an answer's drafts", () => {
+  it("reads both kinds back, and opens each at its own section of the Fields page", () => {
+    const drafts = readDrafts({
+      drafts: [
+        { id: "m", kind: "custom_metric", label: "CPC", summary: "s", flagged: 1 },
+        { id: "l", kind: "lookup", label: "Forms", summary: "s" },
+        { id: "x", kind: "report", label: "No such kind", summary: "s" },
+      ],
+    });
+    expect(drafts.map((d) => [d.kind, d.flagged])).toEqual([
+      ["custom_metric", 1],
+      ["lookup", 0],
+    ]);
+    expect(drafts.map((d) => draftHref("/f", d))).toEqual([
+      "/f?draft=m#custom-metrics",
+      "/f?draft=l#lookups",
+    ]);
   });
 });
 

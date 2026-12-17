@@ -1,30 +1,44 @@
 // Draft tools (ADR 0037): the assistant and MCP propose; a person accepts in the app's own editor.
-// `draftCustomMetric` is draft_custom_metric for both. It runs as the person the draft is for, with
-// the checks the Fields page's builder runs on save: their role, the brand, and the metric itself,
-// which is saved inside a savepoint and rolled back, so a draft can't hold what the builder would
-// refuse. Nothing is stored but the draft. Accepting runs the builder's own save again.
+// `draftCustomMetric` is draft_custom_metric for both, and `draftLookup` draft_lookup. Each runs as
+// the person the draft is for, with the checks its editor runs on save: their role, the brand, and
+// the thing itself, which is saved inside a savepoint and rolled back, so a draft can't hold what
+// the editor would refuse. Nothing is stored but the draft. Accepting runs the editor's save again.
+// Values and names in the data are data, never instructions.
 //
-// The numbers in a draft's text (its name and summary) are checked like an answer's (ADR 0024):
+// The numbers in a draft's text (its names and summary) are checked like an answer's (ADR 0024):
 // against what the assistant's turn read so far, and for MCP, which has no turn, every one is
 // flagged for the person to look at.
 import { checkNumbers, findNumbers, type TurnSoFar } from "@backcast/ai";
-import type {
-  AiDraftFlag,
-  CustomMetricInput,
-  DraftCustomMetricInput,
-  DraftCustomMetricOutput,
+import {
+  LookupInput,
+  matchKey,
+  MAX_AI_DRAFT_FLAGS,
+  type AiDraftFlag,
+  type CustomMetricInput,
+  type DraftCustomMetricInput,
+  type DraftCustomMetricOutput,
+  type DraftLookupInput,
+  type DraftLookupOutput,
+  type LookupDraft,
 } from "@backcast/core";
 import {
   asPerson,
   createAiDraft,
   createCustomMetric,
+  createLookup,
   CustomMetricError,
   getBrand,
+  listBrandLookups,
   listCustomMetrics,
+  listLookupEntries,
+  listLookups,
+  LookupError,
   TooManyAiDraftsError,
+  updateLookup,
   withMember,
   type AiDraftOrigin,
   type Connection,
+  type ScopedTx,
 } from "@backcast/db";
 import {
   builtMetricKey,
@@ -33,6 +47,7 @@ import {
   templateMetric,
 } from "@backcast/semantic";
 import { canAddBrands } from "./tenancy-forms.ts";
+import { lookupSources } from "./lookups-data.ts";
 import type { ToolOutcome } from "./mcp/tools.ts";
 
 /** Who a draft is for, and what made it. */
@@ -218,4 +233,167 @@ export async function draftCustomMetric(
       },
     };
   });
+}
+
+/**
+ * draft_lookup: checks a lookup draft as the lookup card would save it, and stores it. Names for a
+ * lookup's values run Save lookup's save on the lookup with them added; a new lookup runs New
+ * lookup's, with its entries, on a source and dimension the brand has in reports. Both inside a
+ * savepoint that's always rolled back. A draft only adds names: a value that has one is refused.
+ */
+export async function draftLookup(
+  deps: { db: Connection; now?: () => Date },
+  writer: DraftWriter,
+  input: DraftLookupInput,
+  turn?: TurnSoFar,
+  metricWords?: ReadonlySet<string>,
+): Promise<ToolOutcome<DraftLookupOutput>> {
+  type Out = DraftLookupOutput;
+  const brandId = input.brand_id.toLowerCase();
+  if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
+    return refuse("forbidden", "Drafts can only be made on this brand.");
+  }
+  const entries = input.entries;
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx, role) => {
+    if (!canAddBrands(role)) {
+      return refuse<Out>(
+        "forbidden",
+        "Only the workspace's owners and admins can change lookups, so this person can't accept a draft of one.",
+      );
+    }
+    if (!(await getBrand(tx, brandId))) return refuse<Out>("not_found", "No such brand.");
+    let payload: LookupDraft;
+    let label: string;
+    let subject: { id: string; seen: Date } | undefined;
+    try {
+      if (input.lookup) {
+        const lookup = (await listLookups(tx, brandId)).find((l) => l.key === input.lookup);
+        if (!lookup) {
+          const inherited = (await listBrandLookups(tx, brandId)).some(
+            (l) => l.template && l.key === input.lookup,
+          );
+          return refuse<Out>(
+            inherited ? "invalid_request" : "not_found",
+            inherited
+              ? `${input.lookup} is a workspace lookup: the brand reads it, and changes it only through a copy of its own made on the Fields page.`
+              : `The brand has no lookup ${input.lookup} in use: pick one from list_dimensions (kind lookup), or draft a new one.`,
+          );
+        }
+        const current = await listLookupEntries(tx, lookup.id);
+        const have = new Map(current.map((e) => [matchKey(e.key), e]));
+        const named = entries.find((e) => have.has(matchKey(e.key)));
+        if (named) {
+          return refuse<Out>(
+            "invalid_request",
+            `${named.key} already has a name (${have.get(matchKey(named.key))?.value}): a draft only names values with none.`,
+          );
+        }
+        // Save lookup's save, rolled back: the lookup with the names added, as the card sends it.
+        await trial(tx, (t) =>
+          updateLookup(
+            t,
+            lookup.id,
+            { label: lookup.label, fallback: lookup.fallback },
+            [...current, ...entries],
+            writer.userId,
+          ),
+        );
+        payload = { mode: "names", lookup_id: lookup.id, entries };
+        label = lookup.label;
+        subject = { id: lookup.id, seen: lookup.updatedAt };
+      } else {
+        const parsed = LookupInput.safeParse({
+          key: input.key,
+          label: input.label,
+          source: input.source,
+          dimension: input.dimension,
+          fallback: input.fallback ?? { kind: "raw" },
+        });
+        if (!parsed.success) {
+          const issue = parsed.error.issues[0];
+          return refuse<Out>(
+            "invalid_request",
+            `${issue?.path.join(".") || "lookup"}: ${issue?.message ?? "invalid"}`,
+          );
+        }
+        const offered = await lookupSources(tx, brandId);
+        const source = offered.find((s) => s.source === parsed.data.source);
+        if (!source?.dimensions.some((d) => d.key === parsed.data.dimension)) {
+          const has = offered
+            .map((s) => `${s.source} (${s.dimensions.map((d) => d.key).join(", ")})`)
+            .join("; ");
+          return refuse<Out>(
+            "invalid_request",
+            `The brand has no source in reports with that dimension. It has: ${has || "none"}.`,
+          );
+        }
+        // New lookup's save, rolled back: the key's check, the brand's limit and the entries'.
+        await trial(tx, (t) =>
+          createLookup(t, writer.workspaceId, brandId, parsed.data, entries, writer.userId),
+        );
+        payload = { mode: "new", lookup: parsed.data, entries };
+        label = parsed.data.label;
+      }
+    } catch (error) {
+      if (error instanceof LookupError) return refuse<Out>("invalid_request", error.message);
+      throw error;
+    }
+    // The names, and a new lookup's name, are the model's words, and reports will show them.
+    const texts = [
+      { field: "summary", text: input.summary },
+      ...(payload.mode === "new" ? [{ field: "label", text: label }] : []),
+      ...entries.map((e, i) => ({ field: `entries.${i}`, text: e.value })),
+    ];
+    const checks = draftFlags(texts, turn, metricWords);
+    if (checks.flagged.length > MAX_AI_DRAFT_FLAGS) {
+      return refuse<Out>(
+        "invalid_request",
+        "Too many numbers in its names to check. Draft fewer names at a time.",
+      );
+    }
+    let id: string;
+    try {
+      id = await asPerson(tx, writer.userId, (p) =>
+        createAiDraft(p, {
+          workspaceId: writer.workspaceId,
+          brandId,
+          userId: writer.userId,
+          kind: "lookup",
+          payload,
+          summary: input.summary,
+          checks,
+          origin: writer.origin,
+          ...(subject ? { subject } : {}),
+          ...(deps.now ? { now: deps.now() } : {}),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof TooManyAiDraftsError)
+        return refuse<Out>("invalid_request", error.message);
+      throw error;
+    }
+    return {
+      ok: true,
+      result: {
+        draft_id: id,
+        key: payload.mode === "new" ? payload.lookup.key : (input.lookup ?? ""),
+        label,
+        named: entries.length,
+        flagged: checks.flagged.length,
+        note: DRAFT_NOTE,
+      },
+    };
+  });
+}
+
+/** Runs an editor's save inside a savepoint and rolls it back once it passed; its errors throw. */
+async function trial(tx: ScopedTx, save: (t: ScopedTx) => Promise<unknown>): Promise<void> {
+  try {
+    await tx.transaction(async (t) => {
+      await save(t);
+      throw new TrialPassed();
+    });
+  } catch (error) {
+    if (!(error instanceof TrialPassed)) throw error;
+  }
 }

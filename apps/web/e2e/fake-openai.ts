@@ -16,7 +16,8 @@ import type { AddressInfo } from "node:net";
 //   check flags (ADR 0042).
 // - `e2e-draft`: drafts a custom metric (ADR 0037) from the cost per click template over Google
 //   Ads, keyed by the first `e2edrafts_…` word in the question, then says it's waiting, with no
-//   number. Without draft_custom_metric among its tools, it says it can't draft.
+//   number. Without draft_custom_metric among its tools, it says it can't draft. Asked with an
+//   `e2eld_…` word instead, it drafts a new lookup of GA4's event names keyed by it, naming two.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -101,7 +102,7 @@ function sumStep(req: ChatRequest): Record<string, unknown> {
 }
 
 /** What the `e2e-draft` model answers once its draft is made, with no number to check. */
-export const DRAFT_ANSWER = "A draft of the metric is waiting for you below.";
+export const DRAFT_ANSWER = "A draft is waiting for you below.";
 
 /** The `e2e-draft` model's next message. */
 function draftStep(req: ChatRequest): Record<string, unknown> {
@@ -111,6 +112,32 @@ function draftStep(req: ChatRequest): Record<string, unknown> {
     return { role: "assistant", content: DRAFT_ANSWER };
   }
   const asked = [...(req.messages ?? [])].reverse().find((m) => m.role === "user")?.content;
+  const lookupKey = /\b(e2eld_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
+  if (lookupKey) {
+    const lookup = {
+      brand_id: brandOf(req).id,
+      summary: "Names the two events the funnel reads most.",
+      key: lookupKey,
+      label: `E2E drafts ${lookupKey}`,
+      source: "ga4",
+      dimension: "web.event_name",
+      entries: [
+        { key: "generate_lead", value: "Lead form" },
+        { key: "page_view", value: "Page view" },
+      ],
+    };
+    return {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_draft",
+          type: "function",
+          function: { name: "draft_lookup", arguments: JSON.stringify(lookup) },
+        },
+      ],
+    };
+  }
   const key = /\b(e2edrafts_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
   const args = {
     brand_id: brandOf(req).id,
