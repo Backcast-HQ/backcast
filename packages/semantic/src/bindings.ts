@@ -291,6 +291,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "tiktok-ads",
   "linkedin-ads",
   "choozle",
+  "microsoft-ads",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -318,7 +319,7 @@ const keywordOf = (
 const AD_RECUTS = [
   {
     table: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle"],
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "microsoft-ads"],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
   },
   {
@@ -339,7 +340,7 @@ const AD_RECUTS = [
   },
   {
     table: adKeywordDaily,
-    providers: ["google-ads"],
+    providers: ["google-ads", "microsoft-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adKeywordDaily),
       "ad.keyword": keywordOf(adKeywordDaily, "text"),
@@ -348,7 +349,7 @@ const AD_RECUTS = [
   },
   {
     table: adSearchTermDaily,
-    providers: ["google-ads"],
+    providers: ["google-ads", "microsoft-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adSearchTermDaily),
       "ad.search_term": adSearchTermDaily.searchTerm,
@@ -371,8 +372,8 @@ const REPORTED_BY = {
   shares: ["linkedin-ads", "tiktok-ads"],
   follows: ["linkedin-ads", "tiktok-ads"],
   engagements: ["google-ads", "linkedin-ads"],
-  allConversions: ["google-ads"],
-  allConversionsValue: ["google-ads"],
+  allConversions: ["google-ads", "microsoft-ads"],
+  allConversionsValue: ["google-ads", "microsoft-ads"],
   viewThroughConversions: ["google-ads"],
   cartRevenue: ["google-ads"],
   videoViews2s: ["meta-ads", "tiktok-ads"],
@@ -1243,15 +1244,17 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
       : {}),
   }));
 /**
- * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), plus Meta's and
+ * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions) and Microsoft
+ * Advertising's (its goals counted in conversions), each read as its own source, plus Meta's and
  * TikTok's purchases, the actions Backcast classifies as PURCHASE (Meta's deduplicated
- * `omni_purchase`, TikTok's `complete_payment`). Google's action rows are never read: they're its
- * all-conversions, which would count its conversions again. Its own columns on each ad re-cut
- * split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
+ * `omni_purchase`, TikTok's `complete_payment`). Google's and Microsoft's action rows are never
+ * read: they're all-conversions, which would count the conversions again. Each one's own columns
+ * on the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR
+ * 0035).
  */
 const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
   ...onlyOn(
-    ["google-ads"],
+    ["google-ads", "microsoft-ads"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(["meta-ads", "tiktok-ads"], CATEGORY("PURCHASE"), measure),

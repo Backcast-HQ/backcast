@@ -144,6 +144,21 @@ function AddForm({
           {...invalid("secret")}
         />
       </Field>
+      {copy.token ? (
+        <Field id={id("developerToken")} label={copy.token.label} help={copy.token.help}>
+          <Input
+            id={id("developerToken")}
+            name="developerToken"
+            type="password"
+            required
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={described("developerToken", true)}
+            {...invalid("developerToken")}
+          />
+        </Field>
+      ) : null}
       <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : `Add ${copy.noun}`}
@@ -236,7 +251,11 @@ function EditForm({
       <Field
         id={id("secret")}
         label={`New ${copy.secretLabel.toLowerCase()}`}
-        help="Leave blank to keep the current one. Replace it after rotating it on the platform."
+        help={
+          copy.token
+            ? `Leave both blank to keep the current ones. Replace them together, after rotating the secret on the platform.`
+            : "Leave blank to keep the current one. Replace it after rotating it on the platform."
+        }
       >
         <Input
           id={id("secret")}
@@ -249,6 +268,20 @@ function EditForm({
           {...invalid("secret")}
         />
       </Field>
+      {copy.token ? (
+        <Field id={id("developerToken")} label={`New ${copy.token.label.toLowerCase()}`}>
+          <Input
+            id={id("developerToken")}
+            name="developerToken"
+            type="password"
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={described("developerToken")}
+            {...invalid("developerToken")}
+          />
+        </Field>
+      ) : null}
       <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save"}

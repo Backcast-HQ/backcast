@@ -46,6 +46,7 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "meta-ads": "paid_social",
   "tiktok-ads": "paid_social",
   "linkedin-ads": "paid_social",
+  "microsoft-ads": "paid_search",
   // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
   choozle: "other",
 };

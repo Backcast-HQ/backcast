@@ -21,6 +21,7 @@ describe("Integrations rows", () => {
       "Klaviyo",
       "LinkedIn",
       "Meta",
+      "Microsoft",
       "Shopify",
       "TikTok",
     ]);

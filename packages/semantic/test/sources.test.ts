@@ -15,7 +15,7 @@ import {
   type Binding,
 } from "../src/index.ts";
 
-const AD = ["choozle", "google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"];
+const AD = ["choozle", "google-ads", "linkedin-ads", "meta-ads", "microsoft-ads", "tiktok-ads"];
 const CONNECTION = "00000000-0000-4000-8000-0000000000aa";
 
 describe("sourced metric keys", () => {
@@ -58,13 +58,17 @@ describe("sourced metric keys", () => {
     expect(metricSources("cost_per_thruplay")).toEqual(["meta-ads"]);
     expect(metricSources("video_views_6s")).toEqual(["tiktok-ads"]);
     expect(metricSources("video_views_2s")).toEqual(["meta-ads", "tiktok-ads"]);
-    expect(metricSources("all_conversions")).toEqual(["google-ads"]);
+    expect(metricSources("all_conversions")).toEqual(["google-ads", "microsoft-ads"]);
     expect(metricSources("cart_revenue")).toEqual(["google-ads"]);
     expect(metricSources("view_through_conversions")).toEqual(["google-ads"]);
     expect(metricSources("paid_engagements")).toEqual(["google-ads", "linkedin-ads"]);
     expect(metricSources("likes")).toEqual(["linkedin-ads", "tiktok-ads"]);
-    expect(metricSources("video_views")).toEqual(AD.filter((p) => p !== "choozle"));
-    expect(metricSources("video_completions")).toEqual(AD.filter((p) => p !== "choozle"));
+    expect(metricSources("video_views")).toEqual(
+      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads"),
+    );
+    expect(metricSources("video_completions")).toEqual(
+      AD.filter((p) => p !== "choozle" && p !== "microsoft-ads"),
+    );
     // ThruPlays are Meta's alone: Google's would always be no data, so it's refused.
     expect(sourcedKeyProblem("thruplays@google-ads")).toMatch(
       /has no source google-ads: it has meta-ads/,
