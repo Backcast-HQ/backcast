@@ -12,6 +12,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
   snapchat: "Snapchat",
+  reddit: "Reddit",
   klaviyo: "Klaviyo",
 };
 

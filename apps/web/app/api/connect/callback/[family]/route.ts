@@ -45,6 +45,7 @@ const FAMILIES = new Set<string>([
   "microsoft",
   "pinterest",
   "snapchat",
+  "reddit",
 ]);
 
 export async function GET(

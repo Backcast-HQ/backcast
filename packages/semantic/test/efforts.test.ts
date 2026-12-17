@@ -16,6 +16,7 @@ describe("effortSources", () => {
       "meta-ads",
       "microsoft-ads",
       "pinterest-ads",
+      "reddit-ads",
       "snapchat-ads",
       "tiktok-ads",
     ]);

@@ -13,6 +13,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
+import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -42,6 +43,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(amazonAds),
     register(pinterestAds),
     register(snapchatAds),
+    register(redditAds),
     register(choozle),
     register(ga4),
     register(gsc),

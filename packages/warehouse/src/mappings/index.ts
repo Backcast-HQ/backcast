@@ -79,6 +79,13 @@ import {
   pinterestCampaignReport,
 } from "./pinterest-ads.ts";
 import {
+  redditAdActions,
+  redditAdGroups,
+  redditAds,
+  redditCampaignActions,
+  redditCampaignReport,
+} from "./reddit-ads.ts";
+import {
   snapchatAdActions,
   snapchatAdSquads,
   snapchatAds,
@@ -245,6 +252,20 @@ export {
   pinterestCampaignReportDaily,
 } from "./pinterest-ads.ts";
 export {
+  redditActionCategory,
+  redditActionName,
+  redditAdActions,
+  redditAdActionsDaily,
+  redditAdGroupReportDaily,
+  redditAdGroups,
+  redditAdReportDaily,
+  redditAds,
+  redditCampaignActions,
+  redditCampaignActionsDaily,
+  redditCampaignReport,
+  redditCampaignReportDaily,
+} from "./reddit-ads.ts";
+export {
   snapchatActionCategory,
   snapchatActionName,
   snapchatAdActions,
@@ -384,6 +405,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(snapchatAdSquads),
   entry(snapchatAds),
   entry(snapchatAdActions),
+  entry(redditCampaignReport),
+  entry(redditCampaignActions),
+  entry(redditAdGroups),
+  entry(redditAds),
+  entry(redditAdActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),

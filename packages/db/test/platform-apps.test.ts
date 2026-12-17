@@ -190,6 +190,29 @@ describe.runIf(adminUrl)("platform apps", () => {
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 
+  it("keeps a Reddit app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "reddit",
+      label: "Agency Reddit app",
+      clientId: "reddit-client-not-real",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "reddit")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "reddit")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "reddit"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps a Snapchat app to its own kind and workspace", async () => {
     const added = await add(A, {
       kind: "snapchat",

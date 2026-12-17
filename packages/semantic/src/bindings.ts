@@ -295,6 +295,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "amazon-ads",
   "pinterest-ads",
   "snapchat-ads",
+  "reddit-ads",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -331,6 +332,7 @@ const AD_RECUTS = [
       "amazon-ads",
       "pinterest-ads",
       "snapchat-ads",
+      "reddit-ads",
     ],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
   },
@@ -343,9 +345,17 @@ const AD_RECUTS = [
       "linkedin-ads",
       "pinterest-ads",
       "snapchat-ads",
+      "reddit-ads",
     ],
     dimensionProviders: {
-      "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
+      "ad.ad_group": [
+        "google-ads",
+        "meta-ads",
+        "tiktok-ads",
+        "pinterest-ads",
+        "snapchat-ads",
+        "reddit-ads",
+      ],
     },
     columns: {
       "ad.ad_group": adGroupNameOf(adDaily),
@@ -1163,16 +1173,31 @@ const ACTION_RECUTS: readonly {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adGroupId} is not null`,
     marker: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "pinterest-ads", "snapchat-ads"],
+    providers: [
+      "google-ads",
+      "meta-ads",
+      "tiktok-ads",
+      "choozle",
+      "pinterest-ads",
+      "snapchat-ads",
+      "reddit-ads",
+    ],
     columns: (t) => ({ "ad.ad_group": adGroupNameOf(t as typeof adGroupDaily) }),
   },
   {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adId} is not null`,
     marker: adDaily,
-    providers: ["meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads", "snapchat-ads"],
+    providers: [
+      "meta-ads",
+      "tiktok-ads",
+      "linkedin-ads",
+      "pinterest-ads",
+      "snapchat-ads",
+      "reddit-ads",
+    ],
     dimensionProviders: {
-      "ad.ad_group": ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
+      "ad.ad_group": ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads", "reddit-ads"],
     },
     columns: (t) => ({
       "ad.ad_group": adGroupNameOf(t as typeof adDaily),
@@ -1269,9 +1294,9 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
 /**
  * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), Microsoft
  * Advertising's (its goals counted in conversions) and Amazon Ads' (its 7-day purchases, on its
- * campaign rows), plus Meta's, TikTok's, Pinterest's and Snapchat's purchases, the actions Backcast
- * classifies as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`,
- * Pinterest's `checkout`, Snapchat's `purchase`), each read as its own source.
+ * campaign rows), plus Meta's, TikTok's, Pinterest's, Snapchat's and Reddit's purchases, the actions
+ * Backcast classifies as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`,
+ * Pinterest's `checkout`, Snapchat's and Reddit's `purchase`), each read as its own source.
  * Google's and Microsoft's action rows are never read: they're all-conversions, which would count
  * the conversions again, and Amazon's one action repeats its purchases. Each one's own columns on
  * the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
@@ -1282,7 +1307,7 @@ const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] =
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(
-    ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads"],
+    ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads", "reddit-ads"],
     CATEGORY("PURCHASE"),
     measure,
   ),

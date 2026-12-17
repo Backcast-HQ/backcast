@@ -51,6 +51,7 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "amazon-ads": "paid_search",
   "pinterest-ads": "paid_social",
   "snapchat-ads": "paid_social",
+  "reddit-ads": "paid_social",
   // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
   choozle: "other",
 };
