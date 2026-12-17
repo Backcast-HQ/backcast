@@ -302,6 +302,15 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
    count `heldGroups` in both shapes, so `held` is `false` or the reason:
    `{ held: false, listed, heldGroups, deleted }` or `{ held: reason, listed, heldGroups, missing }`.
    The SDK's `MemoryDestination` implements the same, with `release(listingId)` for tests.
+5. **The runner and HubSpot deals.** The SDK's `runLiveIds` runs a pass, separate from `runSync`,
+   since the worker calls it after the stream's wh load. It sets `liveIdsTriedAt` when it starts,
+   and `liveIdsAt` once the listing finishes, whether compared or held. The worker lists only on
+   an incremental run of the connection's own (no requested range) whose read landed a window,
+   cleanly and wholly in wh. A run that skipped the read because it wasn't due doesn't list. A
+   listing that fails is logged as a warning and leaves the stream's status alone, like a held
+   pass. Each run's outcome carries the pass (`StreamOutcome.liveIds`). HubSpot's two recorded
+   list pages are built by hand in the shape of the recorded deal searches (fixtures README). The
+   docs page's last sentence, on the Health page and accepting, lands with the release.
 
 ## Open questions
 

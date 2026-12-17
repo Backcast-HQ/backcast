@@ -17,3 +17,11 @@ scheduled email carries a future `publishDate` and `sent` 0.
 **Re-record them from a real portal** with Marketing Hub, strip ids, names and counts, and check the
 connector still passes. That recording should also settle ADR 0026's open question: whether
 `open` and `click` count people or events, and whether they follow the portal's bot filtering.
+
+## Assumed: live deal ids
+
+The two `GET /crm/v3/objects/deals?limit=100` pages (ADR 0041) are **built by hand** in the shape
+of the recorded deal searches: a `results` array of deals with `id`, the default `properties`
+(`createdate`, `hs_lastmodifieddate`, `hs_object_id`, since none are asked for), `createdAt`,
+`updatedAt` and `archived: false`, and `paging.next` with `after` and `link` on the first page.
+Re-record them from a real portal, strip the ids and dates, and check the connector still passes.

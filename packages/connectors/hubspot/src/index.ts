@@ -21,6 +21,7 @@ import {
   hubspotJson,
   hubspotJsonUnlessForbidden,
   listArchived,
+  listLiveIds,
   probeSearch,
   searchAll,
   type AccountDetails,
@@ -260,8 +261,8 @@ const EARLIEST_DAY = "2000-01-01";
  * Deals changed in the window, each whole, plus a tombstone for each deal HubSpot archived in it.
  * A backfill reads by last change too, not creation: a deal created years ago and won last month
  * changed when it was won, so the year's wins all load. HubSpot lists archived records for about
- * 90 days, so a deal deleted while syncing was off for longer stays until it's restated (see the
- * docs page).
+ * 90 days, so a deal deleted while syncing was off for longer stays until the weekly live-id
+ * pass removes it (ADR 0041, and the docs page).
  */
 export async function readDeals(ctx: Ctx, window: DateWindow): Promise<DealRow[]> {
   const account = await connectedAccount(ctx, ctx.config.portalId);
@@ -445,6 +446,9 @@ export const connector = defineConnector<Config, HubSpotCredentials>({
         rows: await readDeals(ctx, window),
         cursor: null,
       }),
+      // Weekly, every deal HubSpot still has: a deal deleted for good, or while syncing was off
+      // past the archived list's 90 days, leaves on the next pass (ADR 0041).
+      liveIds: { everyHours: 168, list: (ctx) => listLiveIds(ctx, "deals") },
     }),
     defineStream<Config, HubSpotCredentials, EmailRow>({
       name: "marketing_emails",

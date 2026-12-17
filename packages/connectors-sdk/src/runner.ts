@@ -197,6 +197,79 @@ export async function runSync<C, K>(
   return { state: state ?? nextState(null, { ok: false, status: "failing" }), windows: outcomes };
 }
 
+/** Ids the runner buffers before staging them (ADR 0041). */
+export const LIVE_IDS_BATCH = 5000;
+const MAX_LIVE_ID_BYTES = 1000;
+
+export interface LiveIdsOptions {
+  /** The stream's state after its clean incremental read. */
+  state: StreamState;
+  now?: () => string;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export interface LiveIdsResult {
+  /** `liveIdsTriedAt` set to the start, and `liveIdsAt` once a listing finished (compared or held). */
+  state: StreamState;
+  outcome?: LiveIdsOutcome;
+  /** Why the listing didn't finish. Nothing was deleted. */
+  error?: unknown;
+}
+
+/**
+ * Lists a stream's live ids and reconciles them (ADR 0041): call it after the stream's clean
+ * incremental read and its wh load, when `liveIdsDue`. The ids are staged in batches as they come.
+ * Any error (from the platform, a bad id, or the signal) abandons the listing, so nothing is
+ * deleted; a retryable one starts a new listing from the start. Listed ids are never logged.
+ */
+export async function runLiveIds<C, K>(
+  connector: ConnectorDefinition<C, K>,
+  streamName: string,
+  ctx: ConnectorContext<C, K>,
+  destination: Destination,
+  opts: LiveIdsOptions,
+): Promise<LiveIdsResult> {
+  const stream = connector.streams.find((s) => s.name === streamName);
+  if (!stream) throw new Error(`${connector.id} has no stream "${streamName}"`);
+  if (!stream.liveIds) throw new Error(`${connector.id} stream "${streamName}" has no liveIds`);
+  const { list } = stream.liveIds;
+  const now = opts.now ?? (() => new Date().toISOString());
+  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const state: StreamState = { ...opts.state, liveIdsTriedAt: now() };
+  const bytes = new TextEncoder();
+
+  for (let attempt = 1; ; attempt++) {
+    let listingId: string | undefined;
+    try {
+      ctx.signal.throwIfAborted();
+      listingId = await destination.beginLiveIds(ctx.connectionId, stream.name);
+      let batch: string[] = [];
+      for await (const id of list(ctx)) {
+        ctx.signal.throwIfAborted();
+        if (typeof id !== "string" || id === "" || bytes.encode(id).length > MAX_LIVE_ID_BYTES) {
+          throw new ContractViolationError(
+            `${stream.name}: a live id must be a non-empty string of at most ${MAX_LIVE_ID_BYTES} bytes`,
+          );
+        }
+        batch.push(id);
+        if (batch.length >= LIVE_IDS_BATCH) {
+          await destination.stageLiveIds(listingId, batch);
+          batch = [];
+        }
+      }
+      if (batch.length > 0) await destination.stageLiveIds(listingId, batch);
+      ctx.signal.throwIfAborted();
+      const outcome = await destination.reconcileLiveIds(listingId);
+      return { state: { ...state, liveIdsAt: now() }, outcome };
+    } catch (error) {
+      if (listingId !== undefined) await destination.abandonLiveIds(listingId);
+      const decision = retryDecision(error, attempt);
+      if (ctx.signal.aborted || !decision.retry) return { state, error };
+      await sleep(decision.delayMs);
+    }
+  }
+}
+
 function groupOf(row: BaseRow, column: string): string {
   const value = (row as unknown as Record<string, unknown>)[column];
   if (typeof value === "string" && value !== "") return value;

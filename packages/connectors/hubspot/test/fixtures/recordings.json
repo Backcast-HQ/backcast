@@ -338,6 +338,78 @@
   },
   {
     "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?limit=100"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "601",
+            "properties": {
+              "createdate": "2026-11-03T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-01T18:05:00.000Z",
+              "hs_object_id": "601"
+            },
+            "createdAt": "2026-11-03T14:00:00.000Z",
+            "updatedAt": "2026-12-01T18:05:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "602",
+            "properties": {
+              "createdate": "2026-06-01T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-02T09:00:00.000Z",
+              "hs_object_id": "602"
+            },
+            "createdAt": "2026-06-01T14:00:00.000Z",
+            "updatedAt": "2026-12-02T09:00:00.000Z",
+            "archived": false
+          }
+        ],
+        "paging": {
+          "next": {
+            "after": "603",
+            "link": "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "603",
+            "properties": {
+              "createdate": "2026-10-01T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-03T09:00:00.000Z",
+              "hs_object_id": "603"
+            },
+            "createdAt": "2026-10-01T14:00:00.000Z",
+            "updatedAt": "2026-12-03T09:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "699",
+            "properties": {
+              "createdate": "2025-01-10T14:00:00.000Z",
+              "hs_lastmodifieddate": "2025-02-01T09:00:00.000Z",
+              "hs_object_id": "699"
+            },
+            "createdAt": "2025-01-10T14:00:00.000Z",
+            "updatedAt": "2025-02-01T09:00:00.000Z",
+            "archived": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
       "url": "https://api.hubapi.com/marketing/v3/emails?limit=100&includeStats=true"
     },
     "response": {

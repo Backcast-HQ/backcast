@@ -163,9 +163,10 @@ login** for the workspace's other brands, but it only ever reaches its own porta
   emails aren't read, and nor are recipient lists: an email lands as counts only.
 - **An email counts on the day it was published.** Its counts are lifetime totals, all on that
   day, not spread over the days people opened it.
-- **Deleted deals.** HubSpot lists deleted deals for about 90 days. A deal deleted while syncing was
-  off for longer, or deleted permanently, can stay in Backcast until
-  [a later change](https://github.com/Backcast-HQ/backcast/issues/98) lands.
+- **Deleted deals.** A deal deleted in HubSpot leaves Backcast on the next sync. Once a week
+  Backcast also checks the deals HubSpot still has and removes any it no longer has, which catches
+  deals deleted permanently or while syncing was off. A deal deleted that way can stay for up to a
+  week. If the check would remove more than a tenth of the connection's deals, it removes none.
 - **Data retention keeps every deal.** A self-hoster's
   [retention setting](../get-started/self-hosting.mdx#keep-data-for-a-limited-time) removes old
   months of contacts, but never deals: a deal counts on the day it was created and is won or lost

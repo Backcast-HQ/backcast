@@ -1,10 +1,12 @@
 import {
   AccessDeniedError,
   discoverAccounts,
+  initialStreamState,
   PermanentError,
   QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
+  runLiveIds,
   runSync,
   TransientError,
 } from "@backcast/connectors-sdk";
@@ -208,6 +210,70 @@ describe("hubspot deals", () => {
   it("refuses a token that reaches another portal", async () => {
     const { result } = await sync("deals", context(recordings as Exchange[], "4000002"));
     expect(String(result.error)).toMatch(/reaches portal 4000001, not 4000002/);
+  });
+});
+
+describe("hubspot live deal ids", () => {
+  const deals = connector.streams.find((s) => s.name === "deals");
+  const liveIds = (ctx = context()) => runLiveIds(connector, "deals", ctx, dest, state());
+  let dest: MemoryDestination;
+  const state = () => ({
+    state: initialStreamState(),
+    now: () => "2026-12-07T12:00:00.000Z",
+    sleep: async () => {},
+  });
+
+  it("lists every live deal, page by page, weekly, asking for no properties", async () => {
+    expect(deals?.liveIds?.everyHours).toBe(168);
+    const { http, requests } = replay(recordings as Exchange[]);
+    const listed: string[] = [];
+    for await (const id of deals?.liveIds?.list({ ...context(), http }) ?? []) listed.push(id);
+    expect(listed).toEqual(["601", "602", "603", "699"]);
+    expect(requests.map((r) => r.url)).toEqual([
+      "https://api.hubapi.com/crm/v3/objects/deals?limit=100",
+      "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603",
+    ]);
+  });
+
+  it("removes a deal Backcast holds that HubSpot no longer has", async () => {
+    dest = new MemoryDestination();
+    const ctx = context();
+    expect(
+      (
+        await runSync(connector, "deals", ctx, dest, {
+          today: "2026-12-07",
+          mode: "incremental",
+          state: null,
+          now: () => "2026-12-07T12:00:00.000Z",
+          sleep: async () => {},
+        })
+      ).error,
+    ).toBeUndefined();
+    // A deal deleted for good long ago, which no tombstone will ever name.
+    const gone = { date: "2026-01-05", dealId: "590", happenedAt: "2026-01-05T10:00:00.000Z" };
+    await dest.replaceGroups(ctx.connectionId, "deals", "dealId", ["590"], [gone as never]);
+    const result = await liveIds(ctx);
+    expect(result.error).toBeUndefined();
+    // 604's tombstone row goes too: HubSpot no longer lists it, and wh holds nothing for it.
+    expect(result.outcome).toEqual({ held: false, listed: 4, heldGroups: 5, deleted: 2 });
+    const left = dest.rows(ctx.connectionId, "deals") as unknown as { dealId: string }[];
+    expect(left.map((r) => r.dealId).sort()).toEqual(["601", "602", "603"]);
+  });
+
+  it("removes nothing when a page fails", async () => {
+    dest = new MemoryDestination();
+    const ctx = context(
+      (recordings as Exchange[]).map((e) =>
+        e.request.url.endsWith("deals?limit=100&after=603")
+          ? { ...e, response: { status: 403, body: { category: "MISSING_SCOPES" } } }
+          : e,
+      ),
+    );
+    const gone = { date: "2026-01-05", dealId: "590", happenedAt: "2026-01-05T10:00:00.000Z" };
+    await dest.replaceGroups(ctx.connectionId, "deals", "dealId", ["590"], [gone as never]);
+    const result = await liveIds(ctx);
+    expect(result.error).toBeDefined();
+    expect(dest.rows(ctx.connectionId, "deals")).toHaveLength(1);
   });
 });
 
