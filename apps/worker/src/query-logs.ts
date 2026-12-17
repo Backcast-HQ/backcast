@@ -1,6 +1,7 @@
 // Query log rows are kept QUERY_LOG_DAYS (ADR 0004), and sync runs SYNC_RUN_KEEP_DAYS after they
 // end; then a daily job deletes them in every workspace, as backcast_system. The same job expires
-// open AI drafts past their time and deletes expired and discarded ones (ADR 0037).
+// open AI drafts past their time and deletes expired and discarded ones (ADR 0037), and clears
+// out live-id listings a dead worker left and held ones past their week (ADR 0041).
 import {
   jobs,
   QUERY_LOG_DAYS,
@@ -15,7 +16,10 @@ export const QUERY_LOGS_SWEEP_CRON = "17 3 * * *";
 
 export interface QueryLogSweepDeps {
   boss: PgBoss;
-  system: Pick<SystemDatabase, "sweepQueryLogs" | "sweepSyncRuns" | "sweepAiDrafts">;
+  system: Pick<
+    SystemDatabase,
+    "sweepQueryLogs" | "sweepSyncRuns" | "sweepAiDrafts" | "sweepLiveIdListings"
+  >;
   log: { info: (msg: string, fields?: Record<string, unknown>) => void };
   now?: () => Date;
 }
@@ -55,6 +59,17 @@ export async function sweepAiDrafts(
   return swept;
 }
 
+/** Deletes abandoned live-id listings and stale held ones' staged ids. Returns the counts. */
+export async function sweepLiveIdListings(
+  deps: Omit<QueryLogSweepDeps, "boss" | "system"> & {
+    system: Pick<SystemDatabase, "sweepLiveIdListings">;
+  },
+): Promise<{ unfinished: number; expired: number }> {
+  const swept = await deps.system.sweepLiveIdListings(deps.now?.() ?? new Date());
+  if (swept.unfinished > 0 || swept.expired > 0) deps.log.info("live-id listings swept", swept);
+  return swept;
+}
+
 /** Registers the job and schedules it. */
 export async function startQueryLogSweep(deps: QueryLogSweepDeps): Promise<void> {
   await deps.boss.createQueue(jobs.queryLogsSweep.name, {
@@ -69,6 +84,7 @@ export async function startQueryLogSweep(deps: QueryLogSweepDeps): Promise<void>
       sweepQueryLogs(deps),
       sweepSyncRuns(deps),
       sweepAiDrafts(deps),
+      sweepLiveIdListings(deps),
     ]);
     const failed = results.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;

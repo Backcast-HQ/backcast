@@ -19,6 +19,7 @@ import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
 import { syncRuns } from "./schema/sync-runs.ts";
+import { rawLiveIdListings, rawLiveIds } from "./schema/raw.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
@@ -157,6 +158,13 @@ export interface SystemDatabase {
    */
   sweepSyncRuns(before: Date): Promise<number>;
   /**
+   * Live-id listings (ADR 0041), in every workspace: deletes unfinished ones that started over
+   * LIVE_ID_UNFINISHED_HOURS before `now` (a dead worker's), and the staged ids of held ones over
+   * LIVE_ID_HOLD_DAYS old, whose row stays as the record of its hold or release until the stream's
+   * next listing replaces it. Returns how many listings and how many held listings' ids went.
+   */
+  sweepLiveIdListings(now: Date): Promise<{ unfinished: number; expired: number }>;
+  /**
    * Marks open AI drafts past their time expired, and deletes expired and discarded ones resolved
    * more than AI_DRAFT_KEEP_DAYS before `now`, in every workspace (ADR 0037). Accepted drafts stay.
    * Returns how many were expired and how many deleted.
@@ -215,6 +223,10 @@ const NO_HASH = "0".repeat(64);
 const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
 const SWEEP_BATCH = 10_000;
+/** A live-id listing unfinished this long was left by a dead worker (ADR 0041). */
+export const LIVE_ID_UNFINISHED_HOURS = 24;
+/** A held live-id pass can be released, and keeps its staged ids, this long (ADR 0041). */
+export const LIVE_ID_HOLD_DAYS = 7;
 
 export function systemDatabase(
   url: string,
@@ -622,6 +634,44 @@ export function systemDatabase(
           ),
         );
       return { expired: expired.rowCount ?? 0, deleted: deleted.rowCount ?? 0 };
+    },
+    async sweepLiveIdListings(now) {
+      const unfinished = await db
+        .delete(rawLiveIdListings)
+        .where(
+          and(
+            isNull(rawLiveIdListings.heldReason),
+            lt(
+              rawLiveIdListings.startedAt,
+              new Date(now.getTime() - LIVE_ID_UNFINISHED_HOURS * 3_600_000),
+            ),
+          ),
+        );
+      const stale = db
+        .select({ id: rawLiveIdListings.id })
+        .from(rawLiveIdListings)
+        .where(
+          and(
+            isNotNull(rawLiveIdListings.heldReason),
+            lt(
+              rawLiveIdListings.startedAt,
+              new Date(now.getTime() - LIVE_ID_HOLD_DAYS * 86_400_000),
+            ),
+          ),
+        );
+      const expired = await db
+        .selectDistinct({ id: rawLiveIds.listingId })
+        .from(rawLiveIds)
+        .where(inArray(rawLiveIds.listingId, stale));
+      if (expired.length > 0) {
+        await db.delete(rawLiveIds).where(
+          inArray(
+            rawLiveIds.listingId,
+            expired.map((e) => e.id),
+          ),
+        );
+      }
+      return { unfinished: unfinished.rowCount ?? 0, expired: expired.length };
     },
     async sweepSyncRuns(before) {
       let total = 0;

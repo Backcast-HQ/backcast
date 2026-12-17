@@ -932,6 +932,13 @@ the button. Pages are 25 rows, linked by
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 
+A held weekly check of a stream's records (ADR 0041, `components/live-id-hold.tsx`) sits in the
+state cell, in a `bg-sunken` box: the check's sentence with the stream's records and the platform
+named (`liveIdHoldMessage` in `lib/live-id-hold.ts`, text only), and for owners and admins within
+its week, "Accept these deletions if that's right." and a secondary **Accept these deletions**
+button, its accessible name naming the connection and stream. `e2e/live-id-hold.spec.ts` adds one
+held HubSpot connection per project and removes it after: `docs/screenshots/health-live-id-hold-*`.
+
 ## Integrations
 
 `/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms

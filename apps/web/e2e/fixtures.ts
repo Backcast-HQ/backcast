@@ -857,3 +857,64 @@ export async function seedBrandLink(
   );
   return `/r/${linkId}_${secret}`;
 }
+
+/**
+ * A HubSpot connection whose weekly check of its deals was held (ADR 0041), one per project: its
+ * listing started the day before E2E_NOW, so it can be accepted. Out of reports, with no login.
+ */
+export const LIVE_ID_FIXTURES = {
+  phone: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e11d00001",
+    listingId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e11d00101",
+    name: "E2E held check (phone)",
+  },
+  desktop: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e11d00002",
+    listingId: "8d1c3f0e-5a7b-4c2d-9e6f-0e2e11d00102",
+    name: "E2E held check (desktop)",
+  },
+} as const;
+
+/** What `checkLiveIds` says when 24 of 120 deals are gone. */
+export const LIVE_ID_REASON =
+  "The weekly check found 24 of 120 records no longer on the platform (20%), over the 10% limit, so nothing was removed.";
+
+/** Adds one project's held check, or puts it back unreleased. Safe to run again. */
+export async function resetLiveIdFixture(project: "phone" | "desktop"): Promise<void> {
+  const f = LIVE_ID_FIXTURES[project];
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into connections
+         (workspace_id, id, brand_id, provider, external_account_id, name, enabled, in_reports,
+          account_time_zone, account_currency)
+       values ($1, $2, $3, 'hubspot', $4, $5, true, false, 'America/New_York', 'USD')
+       on conflict (id) do nothing`,
+      [DEMO_WORKSPACE_ID, f.id, DEMO_BRAND_ID, `E2E-LIVE-IDS-${project}`, f.name],
+    );
+    await c.query(
+      `insert into sync_state (workspace_id, connection_id, stream, status, live_ids_at, live_ids_held)
+       values ($1, $2, 'deals', 'ok', '2026-12-14T09:00:00Z', $3)
+       on conflict (workspace_id, connection_id, stream) do update set
+         live_ids_held = excluded.live_ids_held`,
+      [DEMO_WORKSPACE_ID, f.id, LIVE_ID_REASON],
+    );
+    await c.query(
+      `insert into raw.live_id_listings
+         (workspace_id, id, connection_id, stream, started_at, held_reason)
+       values ($1, $2, $3, 'deals', '2026-12-14T09:00:00Z', $4)
+       on conflict (id) do update set released_by = null, released_at = null`,
+      [DEMO_WORKSPACE_ID, f.listingId, f.id, LIVE_ID_REASON],
+    );
+  });
+}
+
+/** Removes one project's held check. */
+export async function removeLiveIdFixture(project: "phone" | "desktop"): Promise<void> {
+  await clearWaitingSyncs(LIVE_ID_FIXTURES[project].id);
+  await inDemo(async (c) => {
+    await c.query("delete from connections where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      LIVE_ID_FIXTURES[project].id,
+    ]);
+  });
+}

@@ -34,6 +34,7 @@ import {
   MissingCredentialsError,
   pickedDaily,
   putCredentials,
+  rawLiveIdListings,
   rawRecords,
   saveLogin,
   syncState,
@@ -671,12 +672,12 @@ describe.runIf(adminUrl)("syncConnection", () => {
       const outcome = await sync(ids.shopify);
       expect(outcome.streams[0]).toMatchObject({
         status: "ok",
-        liveIds: { held: expect.stringContaining("listed no ids") },
+        liveIds: { held: expect.stringContaining("found no records on the platform") },
       });
       expect(Number(await whOrders())).toBeGreaterThan(0);
       const [state] = await stateOf(ids.shopify);
       expect(state).toMatchObject({ status: "ok", lastError: null });
-      expect(state?.liveIdsHeld).toContain("listed no ids");
+      expect(state?.liveIdsHeld).toContain("found no records on the platform");
       expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
     });
 
@@ -695,6 +696,52 @@ describe.runIf(adminUrl)("syncConnection", () => {
       const [state] = await stateOf(ids.shopify);
       expect(state?.liveIdsTriedAt?.toISOString()).toBe(NOW);
       expect(state?.liveIdsAt).toBeNull();
+    });
+
+    const release = (startedAt?: Date) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .update(rawLiveIdListings)
+          .set({ releasedAt: new Date(NOW), ...(startedAt ? { startedAt } : {}) })
+          .where(eq(rawLiveIdListings.connectionId, ids.shopify)),
+      );
+
+    it("runs a released pass once at the start of the next sync, with the hold lifted", async () => {
+      liveList = async function* () {
+        yield "only-this-one";
+      };
+      expect((await sync(ids.shopify)).streams[0]?.liveIds?.held).toEqual(expect.any(String));
+      const held = (await orderIds()).length;
+      expect(held).toBeGreaterThan(1);
+      await release();
+      liveList = null;
+      const outcome = await sync(ids.shopify);
+      // The run's own read lands its window again after the release ran.
+      expect(outcome.streams[0]?.status).toBe("ok");
+      expect((await orderIds()).length).toBeLessThan(held);
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsHeld).toBeNull();
+      const [listing] = await conn.tenant.withWorkspace(A, (tx) =>
+        tx.select().from(rawLiveIdListings).where(eq(rawLiveIdListings.connectionId, ids.shopify)),
+      );
+      expect(listing?.releasedAt).not.toBeNull();
+      // Run once: the next sync leaves the orders the last one landed.
+      const after = (await orderIds()).length;
+      await sync(ids.shopify);
+      expect((await orderIds()).length).toBe(after);
+    });
+
+    it("leaves a released pass over 7 days old", async () => {
+      liveList = async function* () {
+        yield "only-this-one";
+      };
+      await sync(ids.shopify);
+      const held = (await orderIds()).length;
+      await release(new Date(Date.parse(NOW) - 8 * 86_400_000));
+      liveList = null;
+      await sync(ids.shopify);
+      expect((await orderIds()).length).toBe(held);
+      expect((await stateOf(ids.shopify))[0]?.liveIdsHeld).not.toBeNull();
     });
 
     it("never lists on a backfill", async () => {

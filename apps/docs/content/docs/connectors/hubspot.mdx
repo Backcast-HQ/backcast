@@ -166,7 +166,9 @@ login** for the workspace's other brands, but it only ever reaches its own porta
 - **Deleted deals.** A deal deleted in HubSpot leaves Backcast on the next sync. Once a week
   Backcast also checks the deals HubSpot still has and removes any it no longer has, which catches
   deals deleted permanently or while syncing was off. A deal deleted that way can stay for up to a
-  week. If the check would remove more than a tenth of the connection's deals, it removes none.
+  week. If the check would remove more than a tenth of the connection's deals, it removes none and
+  the connection's row on the Health page says so. An owner or admin can accept those deletions
+  there within a week.
 - **Data retention keeps every deal.** A self-hoster's
   [retention setting](../get-started/self-hosting.mdx#keep-data-for-a-limited-time) removes old
   months of contacts, but never deals: a deal counts on the day it was created and is won or lost

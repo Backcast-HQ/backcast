@@ -306,6 +306,17 @@ export {
 } from "./rate-limits.ts";
 export { type ReleaseStore, type StoredReleaseCheck } from "./releases.ts";
 export {
+  clearLiveIdsHeld,
+  heldLiveIdPasses,
+  releasedLiveIdPasses,
+  releaseLiveIdHold,
+  type HeldLiveIdPass,
+  type ReleasedLiveIdPass,
+  type ReleaseOutcome,
+} from "./live-id-holds.ts";
+export {
+  LIVE_ID_HOLD_DAYS,
+  LIVE_ID_UNFINISHED_HOURS,
   systemDatabase,
   type ApiKeyIdentity,
   type DueSync,
