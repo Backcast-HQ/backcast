@@ -244,6 +244,23 @@ const listPage = z.object({
   paging: z.object({ next: z.object({ after: z.string() }).optional() }).optional(),
 });
 
+/**
+ * The id of every live record of `object` (ADR 0041): the list endpoint, not search, which stops
+ * at 10,000. No properties are asked for. Pages of 100, yielded as they come.
+ */
+export async function* listLiveIds(ctx: Ctx, object: "deals"): AsyncIterable<string> {
+  let after: string | undefined;
+  do {
+    const params = new URLSearchParams({ limit: "100" });
+    if (after !== undefined) params.set("after", after);
+    const body = listPage.parse(
+      await hubspotJson(ctx, `/crm/v3/objects/${object}?${params}`, `HubSpot ${object}`),
+    );
+    for (const rec of body.results) yield rec.id;
+    after = body.paging?.next?.after;
+  } while (after !== undefined);
+}
+
 /** Every archived (deleted or merged away) record of `object` HubSpot still lists. */
 export async function listArchived(ctx: Ctx, object: "deals"): Promise<CrmRecord[]> {
   const out: CrmRecord[] = [];

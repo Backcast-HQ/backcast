@@ -126,6 +126,13 @@ const google = defineConnector({
   ],
 });
 
+// The shopify orders stream's live ids (ADR 0041): every order the read lands, unless a test
+// sets what the platform lists.
+let liveList: (() => AsyncIterable<string>) | null = null;
+async function* everyOrder() {
+  for (const o of data.streams["shopify/orders"]) yield o.orderId;
+}
+
 const shopify = defineConnector({
   ...common,
   id: "shopify",
@@ -143,6 +150,7 @@ const shopify = defineConnector({
           rows: data.streams["shopify/orders"].filter(inWindow(window)),
           cursor: null,
         }),
+      liveIds: { everyHours: 168, list: () => (liveList ?? everyOrder)() },
     }),
   ],
 });
@@ -450,6 +458,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
   // Each test starts from a never-synced connection with expired credentials.
   beforeEach(async () => {
     failWith = null;
+    liveList = null;
     onRead = null;
     rejectToken = null;
     tokensSeen.length = 0;
@@ -598,6 +607,104 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(outcome.streams[0]).toMatchObject({ stream: "orders", status: "ok" });
     expect(outcome.streams[0]?.whRows).toBe(outcome.streams[0]?.rows);
     expect((await stateOf(ids.shopify))[0]?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+  });
+
+  describe("live ids (ADR 0041)", () => {
+    const orderIds = async () =>
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          tx
+            .selectDistinct({ g: rawRecords.groupKey })
+            .from(rawRecords)
+            .where(eq(rawRecords.connectionId, ids.shopify)),
+        )
+      ).map((r) => r.g as string);
+    const whOrders = async () =>
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          tx.execute<{ n: string }>(
+            sql`select count(*) as n from wh.shopify_orders where connection_id = ${ids.shopify}`,
+          ),
+        )
+      ).rows[0]?.n;
+    // An order Backcast holds from long ago, which the platform no longer has.
+    const landGone = () =>
+      conn.tenant.withWorkspace(A, async (tx) => {
+        await tx.execute(
+          sql`select ensure_month_partitions('raw.records'::regclass, '2025-01-01'::date, '2025-01-01'::date)`,
+        );
+        await tx.insert(rawRecords).values({
+          workspaceId: A,
+          connectionId: ids.shopify,
+          stream: "orders",
+          date: "2025-01-01",
+          rowKey: '["gone"]',
+          groupKey: "gone",
+          payload: {},
+          runId: randomUUID(),
+          landedAt: new Date("2025-01-01T00:00:00Z"),
+        });
+      });
+
+    it("lists after a clean read and deletes what the platform no longer has", async () => {
+      await sync(ids.shopify);
+      await conn.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
+      await landGone();
+      const before = await orderIds();
+      expect(before).toContain("gone");
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]).toMatchObject({
+        status: "ok",
+        liveIds: { held: false, heldGroups: before.length, deleted: 1 },
+      });
+      expect(await orderIds()).not.toContain("gone");
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
+      expect(state?.liveIdsHeld).toBeNull();
+      // Listed this run: the next one doesn't list again.
+      expect((await sync(ids.shopify)).streams[0]?.liveIds).toBeUndefined();
+    });
+
+    it("holds a pass that would delete too much, and leaves the stream ok", async () => {
+      liveList = async function* () {};
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]).toMatchObject({
+        status: "ok",
+        liveIds: { held: expect.stringContaining("listed no ids") },
+      });
+      expect(Number(await whOrders())).toBeGreaterThan(0);
+      const [state] = await stateOf(ids.shopify);
+      expect(state).toMatchObject({ status: "ok", lastError: null });
+      expect(state?.liveIdsHeld).toContain("listed no ids");
+      expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
+    });
+
+    it("deletes nothing when the listing fails, and tries again a day later", async () => {
+      await sync(ids.shopify);
+      await conn.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
+      await landGone();
+      liveList = async function* () {
+        yield "1";
+        throw new PermanentError("the platform refused the list");
+      };
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]?.status).toBe("ok");
+      expect(outcome.streams[0]?.liveIds).toBeUndefined();
+      expect(await orderIds()).toContain("gone");
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsTriedAt?.toISOString()).toBe(NOW);
+      expect(state?.liveIdsAt).toBeNull();
+    });
+
+    it("never lists on a backfill", async () => {
+      const outcome = await syncConnection(deps, {
+        workspaceId: A,
+        connectionId: ids.shopify,
+        mode: "backfill",
+      });
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(outcome.streams[0]?.liveIds).toBeUndefined();
+    });
   });
 
   it("marks a login the platform refuses as needing reauth, for every connection it serves", async () => {

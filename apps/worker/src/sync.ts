@@ -16,6 +16,8 @@ import {
   PermanentError,
   QuotaExhaustedError,
   RateLimitedError,
+  liveIdsDue,
+  runLiveIds,
   runPickedSync,
   runSync,
   TransientError,
@@ -25,6 +27,7 @@ import {
   type DateWindow,
   type Destination,
   type FieldPick,
+  type LiveIdsOutcome,
   type StreamDefinition,
   type StreamState,
   type SyncResult,
@@ -189,6 +192,8 @@ export interface StreamOutcome {
   warning?: string;
   /** Not read: its quota is spent until then. */
   waitingUntil?: string;
+  /** What its live-id pass did (ADR 0041), when one ran and finished. */
+  liveIds?: LiveIdsOutcome;
 }
 
 export type SyncOutcome =
@@ -260,6 +265,8 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     completeThrough?: string,
     // Null clears it (a clean run); undefined leaves it (a run that only waited).
     lastError?: SyncError | null,
+    // Why its live-id pass was held; null clears it (a pass that wasn't), undefined leaves it.
+    liveIdsHeld?: string | null,
   ) => {
     const saved = await saveState(db, {
       workspaceId,
@@ -272,6 +279,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       state,
       ...(completeThrough === undefined ? {} : { completeThrough }),
       lastError: { code: lastError, at: new Date(now()) },
+      ...(liveIdsHeld === undefined ? {} : { liveIdsHeld }),
     });
     // Remapped while the run read it: the next run starts over under the new config.
     if (!saved)
@@ -649,10 +657,58 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       }
     }
     const clean = error === undefined && state.status === "ok";
+    // The live-id pass (ADR 0041): after a clean incremental read that landed in wh, when due.
+    // Its failure or hold leaves the stream's own status, error and completeness alone.
+    let liveIds: LiveIdsOutcome | undefined;
+    let liveIdsHeld: string | null | undefined;
+    if (
+      clean &&
+      warning === undefined &&
+      req.mode === "incremental" &&
+      !req.range &&
+      result.windows.length > 0 &&
+      liveIdsDue(stream, state, now())
+    ) {
+      const listed = await runLiveIds(connector, stream.name, ctx, destination, {
+        state,
+        now,
+        ...(deps.sleep ? { sleep: deps.sleep } : {}),
+      });
+      state = listed.state;
+      liveIds = listed.outcome;
+      if (listed.error !== undefined) {
+        log.warn("live-id listing failed; nothing was removed", {
+          stream: stream.name,
+          error: describe(listed.error),
+        });
+      } else if (liveIds && liveIds.held !== false) {
+        liveIdsHeld = liveIds.held;
+        log.warn("live-id pass held; nothing was removed", {
+          stream: stream.name,
+          listed: liveIds.listed,
+          heldGroups: liveIds.heldGroups,
+          missing: liveIds.missing,
+        });
+      } else if (liveIds) {
+        liveIdsHeld = null;
+        log.info("live-id pass", {
+          stream: stream.name,
+          listed: liveIds.listed,
+          heldGroups: liveIds.heldGroups,
+          deleted: liveIds.deleted,
+        });
+      }
+    }
     await record(
       stream.name,
       state,
-      { rows, whRows, ...(error ? { error } : {}), ...(warning ? { warning } : {}) },
+      {
+        rows,
+        whRows,
+        ...(error ? { error } : {}),
+        ...(warning ? { warning } : {}),
+        ...(liveIds ? { liveIds } : {}),
+      },
       // Only a clean run whose rows all reached wh makes days complete.
       clean && warning === undefined
         ? madeComplete(
@@ -664,6 +720,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
         : undefined,
       // A clean run clears the last error; a spent quota (no code) leaves it.
       clean ? null : (code ?? undefined),
+      liveIdsHeld,
     );
   }
 
@@ -876,6 +933,8 @@ async function saveState(
     completeThrough?: string;
     // A code sets the last error, null clears it, and an undefined code leaves it as it was.
     lastError?: { code: SyncError | null | undefined; at: Date };
+    // Why the stream's live-id pass was held: null clears it, undefined leaves it.
+    liveIdsHeld?: string | null;
   },
 ): Promise<boolean> {
   const { workspaceId, connectionId, stream, state, completeThrough, lastError } = s;
@@ -891,6 +950,7 @@ async function saveState(
     lastFullAt: at(state.lastFullAt),
     liveIdsAt: at(state.liveIdsAt),
     liveIdsTriedAt: at(state.liveIdsTriedAt),
+    ...(s.liveIdsHeld === undefined ? {} : { liveIdsHeld: s.liveIdsHeld }),
     ...(code === undefined
       ? {}
       : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
