@@ -857,7 +857,13 @@ fields and calculated blends, all built while the flag was still there), settled
     `spend@microsoft-ads` never joins another platform's spend: only a team's custom metric adds
     them. The Channel field template puts its search, shopping and audience campaigns with
     Google's.
-71. **Pinterest Ads is a source** (#328). It's added to the bindings it fills, each read on its own:
+71. **Amazon Ads is a source** (#332). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group, keyword and search term re-cuts, its 7-day purchases and sales
+    (on its campaign rows) in `ad_conversions` and `ad_conversion_value` as Google's own
+    conversions are, `SELF_CREDITED`, and the conversion action lists. Its sales are on Amazon,
+    never Shopify's; only a team's custom metric adds them to anything. The Channel field
+    template gives it a value of its own, Retail media.
+72. **Pinterest Ads is a source** (#328). It's added to the bindings it fills, each read on its own:
     `AD_PROVIDERS`, the ad group and ad re-cuts (facts and actions), `REPORTED_BY` for
     engagements, `link_clicks` (its outbound clicks), its checkouts in `ad_conversions` and its
     leads in `ad_leads` (both `SELF_CREDITED`, so a custom metric adding them to another

@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@sentry/node": "^11.23.0",
+    "@backcast/connector-amazon-ads": "workspace:*",
     "@backcast/connector-choozle": "workspace:*",
     "@backcast/connector-csv": "workspace:*",
     "@backcast/connector-ga4": "workspace:*",

@@ -94,6 +94,13 @@ import {
   microsoftKeywords,
   microsoftSearchTerms,
 } from "./microsoft-ads.ts";
+import {
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignReport,
+  amazonKeywords,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -258,6 +265,20 @@ export {
   microsoftSearchTermDaily,
   microsoftSearchTerms,
 } from "./microsoft-ads.ts";
+export {
+  amazonActionCategory,
+  amazonActionName,
+  amazonAdGroupReportDaily,
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignActionsDaily,
+  amazonCampaignReport,
+  amazonCampaignReportDaily,
+  amazonKeywordDaily,
+  amazonKeywords,
+  amazonSearchTermDaily,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -327,6 +348,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(microsoftAdGroups),
   entry(microsoftKeywords),
   entry(microsoftSearchTerms),
+  entry(amazonCampaignReport),
+  entry(amazonCampaignActions),
+  entry(amazonAdGroups),
+  entry(amazonKeywords),
+  entry(amazonSearchTerms),
   entry(pinterestCampaignReport),
   entry(pinterestCampaignActions),
   entry(pinterestAdGroups),

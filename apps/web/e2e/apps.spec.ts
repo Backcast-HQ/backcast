@@ -64,16 +64,16 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(11);
-    const names = ["Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn", "Meta"];
+    await expect(rows).toHaveCount(12);
+    const names = ["Amazon Ads", "Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn"];
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
     }
     // A row covering one connector shows its logo; Google's several products a neutral "G".
-    await expect(
-      rows.nth(names.indexOf("Meta")).locator('[data-platform-logo="meta-ads"]'),
-    ).toBeVisible();
-    await expect(rows.nth(names.indexOf("Google")).locator("[data-platform-logo]")).toHaveCount(0);
+    const row = (name: string) =>
+      rows.filter({ has: page.getByRole("button", { name, exact: true }) });
+    await expect(row("Meta").locator('[data-platform-logo="meta-ads"]')).toBeVisible();
+    await expect(row("Google").locator("[data-platform-logo]")).toHaveCount(0);
     // Every row starts closed; its button says what it covers and where it stands.
     const hubspot = page.getByRole("button", { name: "HubSpot", exact: true });
     await expect(hubspot).toHaveAttribute("aria-expanded", "false");

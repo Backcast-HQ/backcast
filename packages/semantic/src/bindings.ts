@@ -292,6 +292,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "linkedin-ads",
   "choozle",
   "microsoft-ads",
+  "amazon-ads",
   "pinterest-ads",
 ];
 
@@ -326,6 +327,7 @@ const AD_RECUTS = [
       "tiktok-ads",
       "choozle",
       "microsoft-ads",
+      "amazon-ads",
       "pinterest-ads",
     ],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
@@ -350,7 +352,7 @@ const AD_RECUTS = [
   },
   {
     table: adKeywordDaily,
-    providers: ["google-ads", "microsoft-ads"],
+    providers: ["google-ads", "microsoft-ads", "amazon-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adKeywordDaily),
       "ad.keyword": keywordOf(adKeywordDaily, "text"),
@@ -359,7 +361,7 @@ const AD_RECUTS = [
   },
   {
     table: adSearchTermDaily,
-    providers: ["google-ads", "microsoft-ads"],
+    providers: ["google-ads", "microsoft-ads", "amazon-ads"],
     columns: {
       "ad.ad_group": adGroupNameOf(adSearchTermDaily),
       "ad.search_term": adSearchTermDaily.searchTerm,
@@ -1254,17 +1256,18 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
       : {}),
   }));
 /**
- * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions) and Microsoft
- * Advertising's (its goals counted in conversions), plus Meta's, TikTok's and Pinterest's
- * purchases, the actions Backcast classifies as PURCHASE (Meta's deduplicated `omni_purchase`,
- * TikTok's `complete_payment`, Pinterest's `checkout`), each read as its own source. Google's and
- * Microsoft's action rows are never read: they're all-conversions, which would count the
- * conversions again. Each one's own columns on the ad re-cuts split its conversions by ad group,
- * ad, device, keyword and search term (ADR 0035).
+ * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), Microsoft
+ * Advertising's (its goals counted in conversions) and Amazon Ads' (its 7-day purchases, on its
+ * campaign rows), plus Meta's, TikTok's and Pinterest's purchases, the actions Backcast classifies
+ * as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`, Pinterest's
+ * `checkout`), each read as its own source.
+ * Google's and Microsoft's action rows are never read: they're all-conversions, which would count
+ * the conversions again, and Amazon's one action repeats its purchases. Each one's own columns on
+ * the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
  */
 const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
   ...onlyOn(
-    ["google-ads", "microsoft-ads"],
+    ["google-ads", "microsoft-ads", "amazon-ads"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(["meta-ads", "tiktok-ads", "pinterest-ads"], CATEGORY("PURCHASE"), measure),

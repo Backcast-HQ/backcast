@@ -1155,11 +1155,25 @@ export function storedPeriod(period: { from: string; to: string }): StoredPeriod
 export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   [
     "ad_conversions",
-    new Set(["google-ads", "meta-ads", "tiktok-ads", "microsoft-ads", "pinterest-ads"]),
+    new Set([
+      "google-ads",
+      "meta-ads",
+      "tiktok-ads",
+      "microsoft-ads",
+      "amazon-ads",
+      "pinterest-ads",
+    ]),
   ],
   [
     "ad_conversion_value",
-    new Set(["google-ads", "meta-ads", "tiktok-ads", "microsoft-ads", "pinterest-ads"]),
+    new Set([
+      "google-ads",
+      "meta-ads",
+      "tiktok-ads",
+      "microsoft-ads",
+      "amazon-ads",
+      "pinterest-ads",
+    ]),
   ],
   ["ad_leads", new Set(["google-ads", "meta-ads", "pinterest-ads"])],
 ]);

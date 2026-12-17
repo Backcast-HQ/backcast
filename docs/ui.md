@@ -904,7 +904,7 @@ sentences and syncs are queued jobs.
 `/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms
 (`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
 app (Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo, Microsoft), covering every connector that signs in
-through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
+through it, and one per connector with no app (Amazon Ads, HubSpot, Choozle, CSV file), all by name. Each row
 is a `PlatformTile` (its one connector's, or the app kind's when it covers several), the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
 up" in success, "Server's client" for Google when only this server's own client is there, "No app
 yet"; for a connector with no app and a pasted key, its workspace logins from `listLogins`: "No
