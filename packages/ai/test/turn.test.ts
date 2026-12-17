@@ -119,6 +119,38 @@ describe("runTurn", () => {
     expect(run).toHaveBeenCalledTimes(4);
   });
 
+  it("gives a draft tool what the turn read, never re-runs it, and never checks against it", async () => {
+    const { t } = queryTool({ "2026-11-01": ok(SPEND) });
+    const seen: unknown[] = [];
+    const draft: DataTool = {
+      description: "Drafts something.",
+      input: z.object({ summary: z.string() }),
+      drafts: true,
+      run: vi.fn(async (_input: unknown, turn?: unknown) => {
+        seen.push(turn);
+        return ok({ draft_id: "d1", flagged: 0, spend: "999" });
+      }),
+    };
+    const { model } = scripted([
+      { calls: [{ tool: "query_metrics", input: nov }] },
+      { calls: [{ tool: "draft_thing", input: { summary: "Spend was $12,345.67" } }] },
+      { text: "Drafted. Spend was $999." },
+    ]);
+    const result = await runTurn({
+      model,
+      system: "system",
+      history: [{ role: "user", content: "Earlier: 42" }],
+      question: "Draft it",
+      tools: { query_metrics: t, draft_thing: draft },
+    });
+    // It ran once, for the model, with the query's result and what the person typed.
+    expect(draft.run).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([{ results: [SPEND], computes: [], typed: ["Earlier: 42", "Draft it"] }]);
+    // A number only the draft's result holds doesn't check out.
+    expect(result.check?.flagged.map((f) => f.text)).toEqual(["$999"]);
+    expect(result.toolCalls.map((c) => c.tool)).toEqual(["query_metrics", "draft_thing"]);
+  });
+
   it("flags a number the model worked out without compute", async () => {
     const { t } = queryTool({ "2026-11-01": ok(SPEND), "2026-10-01": ok(LAST) });
     const { model } = scripted([

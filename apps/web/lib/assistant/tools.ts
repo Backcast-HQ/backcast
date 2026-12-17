@@ -1,9 +1,12 @@
-// The assistant's read tools (ADR 0024): the MCP server's eight, run in process through the same
+// The assistant's read tools (ADR 0024): the MCP server's, run in process through the same
 // functions and schemas, as a person on one brand. A call naming another brand is refused as it is
-// for a brand-scoped key.
+// for a brand-scoped key. For a person who can build custom metrics, draft_custom_metric too
+// (ADR 0037): it stores a draft for them to accept on the Fields page, and changes nothing else.
 import "server-only";
-import type { DataTool, ToolAnswer } from "@backcast/ai";
+import type { DataTool, ToolAnswer, TurnSoFar } from "@backcast/ai";
 import {
+  DraftCustomMetricInput,
+  ListMetricTemplatesInput,
   ListBrandsInput,
   ListDimensionsInput,
   ListEffortsInput,
@@ -16,8 +19,10 @@ import {
 } from "@backcast/core";
 import { METRICS } from "@backcast/semantic";
 import type { z } from "zod";
+import { draftCustomMetric, type DraftWriter } from "../ai-drafts.ts";
 import {
   listBrandsTool,
+  listMetricTemplatesTool,
   listDimensionsTool,
   listEffortsTool,
   listEngagementsTool,
@@ -36,16 +41,27 @@ export type AssistantToolDeps = ToolDeps & Pick<QueryApiDeps, "report">;
 const answer = <T extends Record<string, unknown>>(outcome: ToolOutcome<T>): ToolAnswer =>
   outcome.ok ? { ok: true, result: outcome.result } : { ok: false, error: outcome.error };
 
+/** A draft the assistant made in this turn, for the chat's card. */
+export interface MadeDraft {
+  id: string;
+  kind: "custom_metric";
+  label: string;
+  summary: string;
+  flagged: number;
+}
+
 /** One tool: its schema parses the model's input before `run` sees it. */
 function readTool<S extends z.ZodType>(
   description: string,
   input: S,
-  run: (input: z.infer<S>) => Promise<ToolAnswer>,
+  run: (input: z.infer<S>, turn?: TurnSoFar) => Promise<ToolAnswer>,
+  opts: { drafts?: boolean } = {},
 ): DataTool {
   return {
     description,
     input,
-    run: async (raw) => {
+    ...(opts.drafts ? { drafts: true } : {}),
+    run: async (raw, turn) => {
       const parsed = input.safeParse(raw);
       if (!parsed.success) {
         return {
@@ -55,15 +71,19 @@ function readTool<S extends z.ZodType>(
           },
         };
       }
-      return run(parsed.data);
+      return run(parsed.data, turn);
     },
   };
 }
 
-/** The read tools, answering as `reader`. */
+/**
+ * The read tools, answering as `reader`, and with `drafting`, draft_custom_metric, drafting for its
+ * writer and telling `made` of each draft it stores.
+ */
 export function assistantTools(
   deps: AssistantToolDeps,
   reader: ToolReader,
+  drafting?: { writer: DraftWriter; made: (draft: MadeDraft) => void },
 ): Record<string, DataTool> {
   const tools = { db: deps.db, ...(deps.now ? { now: deps.now } : {}) };
   /** What a tool's description adds about sources (ADR 0042) and source fields. */
@@ -126,7 +146,38 @@ export function assistantTools(
       SyncStatusInput,
       async (input) => answer(await syncStatusTool(tools, reader, input)),
     ),
+    list_metric_templates: readTool(
+      "The Fields page's metric templates: common formulas (ROAS, MER, cost per order and the like), one variant per source, each with the brand's ad platforms it can add up and whether the brand can use it.",
+      ListMetricTemplatesInput,
+      async (input) => answer(await listMetricTemplatesTool(tools, reader, input)),
+    ),
+    ...(drafting ? { draft_custom_metric: draftTool(tools, drafting) } : {}),
   };
+}
+
+/** draft_custom_metric, for a person who can build custom metrics. */
+function draftTool(
+  deps: AssistantToolDeps,
+  drafting: { writer: DraftWriter; made: (draft: MadeDraft) => void },
+): DataTool {
+  return readTool(
+    "Drafts a custom metric for the brand, from a template (list_metric_templates) or from its steps, for the person to open on the Fields page and accept or discard. Nothing is saved until they accept. Its numbers in the name and summary are checked.",
+    DraftCustomMetricInput,
+    async (input, turn) => {
+      const outcome = await draftCustomMetric(deps, drafting.writer, input, turn, METRIC_WORDS);
+      if (outcome.ok) {
+        drafting.made({
+          id: outcome.result.draft_id,
+          kind: "custom_metric",
+          label: outcome.result.label,
+          summary: input.summary,
+          flagged: outcome.result.flagged,
+        });
+      }
+      return answer(outcome);
+    },
+    { drafts: true },
+  );
 }
 
 /** Plural words in the catalog's labels (`orders`, `clicks`): a small count before one is checked. */

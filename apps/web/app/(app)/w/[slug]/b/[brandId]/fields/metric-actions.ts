@@ -5,7 +5,8 @@
 // whatever sources it reads (ADR 0045), checked by `checkCustomMetric`; the key it's asked for by
 // is the semantic layer's answer (`builtMetricKey`), never the browser's. Archiving hides a metric
 // from pickers and keeps whatever reads it working;
-// deleting is only for one nothing reads.
+// deleting is only for one nothing reads. An AI draft of a metric (ADR 0037) is accepted through
+// the same save, by the person it was drafted for, in the same transaction.
 import {
   CustomMetricDefinition,
   CustomMetricEdit,
@@ -14,11 +15,14 @@ import {
   type MetricNode,
 } from "@backcast/core";
 import {
+  acceptAiDraft,
+  asPerson,
   createCustomMetric,
   CustomMetricError,
   deleteCustomMetric,
   getBrand,
   getCustomMetric,
+  openAiDraft,
   setCustomMetricArchived,
   updateCustomMetric,
   type ScopedTx,
@@ -32,6 +36,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import { sameMetric } from "../../../../../../../lib/metric-drafts.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -125,6 +130,45 @@ export const addMetric = workspaceAction(
         { ...who, brandId, metric: { key, label, direction, unit, definition } },
         checkCustomMetric,
       );
+      return null;
+    });
+  },
+  { operateAs: "write" },
+);
+
+const DRAFT_GONE =
+  "That draft is gone: it was accepted, discarded or expired. Reload the page, or build the metric with New metric.";
+
+/**
+ * Accepts the person's AI draft of a custom metric (ADR 0037): the builder's own save, on what they
+ * accept after any changes, with every check again, and the draft marked accepted with what it made,
+ * all in one transaction. Only the person it was drafted for may accept it, while it's open.
+ */
+export const acceptMetricDraft = workspaceAction(
+  asError,
+  async function acceptMetricDraft(
+    slug: string,
+    brandId: string,
+    draftId: string,
+    draft: Draft,
+  ): Promise<MetricActionResult> {
+    const parsed = Draft.safeParse(draft);
+    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? BAD_DRAFT };
+    if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: DRAFT_GONE };
+    const { key, label, direction, definition, unit } = parsed.data;
+    const metric = { key, label, direction, unit, definition };
+    return changeMetrics(slug, brandId, async (tx, who) => {
+      const open = await asPerson(tx, who.userId, (p) =>
+        openAiDraft(p, draftId, { userId: who.userId, brandId, kind: "custom_metric" }),
+      );
+      if (!open) return DRAFT_GONE;
+      const id = await createCustomMetric(tx, { ...who, brandId, metric }, checkCustomMetric);
+      const edited = !sameMetric(open.payload, metric);
+      const accepted = await asPerson(tx, who.userId, (p) =>
+        acceptAiDraft(p, draftId, { userId: who.userId, resultId: id, edited }),
+      );
+      // Thrown, not returned: the metric just made rolls back with it.
+      if (!accepted) throw new CustomMetricError(DRAFT_GONE);
       return null;
     });
   },

@@ -310,6 +310,33 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
    `sweepAiDrafts`, as `backcast_system`: open drafts past `expires_at` become `expired`, and
    expired and discarded ones resolved more than 30 days earlier (`AI_DRAFT_KEEP_DAYS`) are deleted.
    Accepted drafts stay with their brand.
+5. **`draft_custom_metric`** (in place of the table's `draft_target` as the first draft tool).
+   Offered to an owner's or admin's assistant, never a member's, and never in a workspace the host
+   made read only (`ask`'s `readOnly`, from `workspaceAccess`). It takes a template id from
+   **`list_metric_templates`** (a read tool, for every member and every MCP key) with the ad
+   platforms to add up, or a key, label, unit, direction and steps. The steps are checked by running
+   the builder's own save (`createCustomMetric` with `checkCustomMetric`) inside a savepoint that's
+   always rolled back, so a draft passes exactly the checks a save does, the key's included. A
+   template's formula is built on the server from the template, as **Metric templates** builds it.
+6. **Draft tools in a turn.** A `DataTool` marked `drafts` is given what the turn has read so far
+   (`TurnSoFar`: results, computes and what the person typed). It's never re-run by the check, and
+   its result is never data the answer's numbers can trace to. Its draft's summary, and a label the
+   model chose (a template's own label is Backcast's words), are checked with `checkNumbers` against
+   that; flags are stored in `checks` by field. `PROMPT_VERSION` is `2026-12-16`, and the prompt
+   says the assistant can draft only when it has the tool (`DRAFTS_WORDS`).
+7. **The card and the record.** The answer carries the drafts it made, saved in its message's
+   `checked.drafts`, so the card comes back with the conversation. The card shows **AI draft ·
+   custom metric**, the name and summary, the flag count, **Open** and **Discard**. A first
+   question's drafts get its conversation's id once it's saved (`linkAiDraftsToConversation`).
+   There's no separate list of open drafts yet: the cards are where they're found.
+8. **Accepting on the Fields page.** `?draft=<id>#custom-metrics` shows a panel above the custom
+   metrics, for an owner or admin whose open draft it is: who made it ("AI draft by _model_"), the
+   summary with flagged numbers marked, **Review and accept** (the builder, filled in, saving with
+   **Accept**) and **Discard**. A draft that can't be opened says it's gone. `acceptMetricDraft`
+   runs the builder's save and marks the draft accepted with the new metric's id and whether it
+   was changed, in one transaction. A flagged number in the name keeps **Accept** off until the name
+   changes or the person ticks that they checked it; the summary's flags show but don't block. An
+   operate-as session with `write` may accept (it's the builder's save), never discard.
 
 ## Open questions
 

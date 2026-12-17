@@ -6,7 +6,12 @@
 // Outputs leave values another package owns (a channel, a sync status) as strings, so a new value
 // there isn't a broken answer here.
 import { z } from "zod";
-import { CustomMetricUnit, MetricDirection, MetricNode } from "./custom-metrics.ts";
+import {
+  CustomMetricKey,
+  CustomMetricUnit,
+  MetricDirection,
+  MetricNode,
+} from "./custom-metrics.ts";
 import { CustomMetricQueryKey, MetricSource } from "./metric-key.ts";
 import { CustomMetricSources, Day, QuerySource } from "./query.ts";
 import { PickedMetricKey } from "./source-fields.ts";
@@ -423,3 +428,100 @@ export type ToolConnection = z.infer<typeof ToolConnection>;
 
 export const SyncStatusOutput = z.object({ connections: z.array(ToolConnection) });
 export type SyncStatusOutput = z.infer<typeof SyncStatusOutput>;
+
+// list_metric_templates (ADR 0045, amended at build)
+
+export const ListMetricTemplatesInput = z.object(brandInput).strict();
+export type ListMetricTemplatesInput = z.infer<typeof ListMetricTemplatesInput>;
+
+/** A metric template: a common formula a team may save as its own custom metric. */
+export const ToolMetricTemplate = z.object({
+  id: z.string().meta({ description: "What draft_custom_metric's template.id names." }),
+  label: z.string().meta({ description: "Names the variant by its source." }),
+  description: z.string().meta({ description: "The formula in words." }),
+  unit: CustomMetricUnit,
+  direction: MetricDirection,
+  platforms: z.array(z.string()).meta({
+    description:
+      "The brand's ad platforms the template can add up (template.platforms picks from these); empty for one that reads no ad platform.",
+  }),
+  min_platforms: z.number().int().min(0).meta({
+    description: "How many ad platforms must be picked: 0 for one that reads none.",
+  }),
+  missing: z.array(z.string()).meta({
+    description: "Sources it reads that the brand has no connection of: it can't be used yet.",
+  }),
+  usable: z.boolean().meta({ description: "Whether the brand can save it today." }),
+});
+export type ToolMetricTemplate = z.infer<typeof ToolMetricTemplate>;
+
+export const ListMetricTemplatesOutput = z.object({ templates: z.array(ToolMetricTemplate) });
+export type ListMetricTemplatesOutput = z.infer<typeof ListMetricTemplatesOutput>;
+
+// draft_custom_metric (ADR 0037)
+
+/**
+ * A custom metric to propose to the team as a draft: from a template, or from its steps. Nothing
+ * is saved: a person opens the draft on the Fields page and accepts it, or not.
+ */
+export const DraftCustomMetricInput = z
+  .object({
+    ...brandInput,
+    summary: z.string().trim().min(1).max(1000).meta({
+      description:
+        "One line, shown to the person beside the draft: what the metric is and why. Its numbers are checked like an answer's.",
+    }),
+    template: z
+      .object({
+        id: z.string().min(1).max(64),
+        platforms: z.array(z.string().max(64)).max(50),
+      })
+      .strict()
+      .optional()
+      .meta({
+        description:
+          "Start from a template (list_metric_templates): its id, and the ad platforms to add up, from its platforms. With a template, key and label are optional and the steps come from it.",
+      }),
+    key: CustomMetricKey.optional().meta({
+      description:
+        "Lowercase letters, numbers and underscores; one the brand's metrics don't have.",
+    }),
+    label: z.string().trim().min(1).max(100).optional().meta({
+      description: "Its name, as reports will show it.",
+    }),
+    unit: CustomMetricUnit.optional(),
+    direction: MetricDirection.optional(),
+    definition: MetricNode.optional().meta({
+      description:
+        "Its steps, without a template: a filter of one sourced metric by conditions, or one metric plus, minus, times or divided by another or a number. Name every metric with its source (spend@meta-ads).",
+    }),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    if (input.template) return;
+    for (const field of ["key", "label", "unit", "direction", "definition"] as const) {
+      if (input[field] === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: `${field} is needed without a template`,
+        });
+      }
+    }
+  });
+export type DraftCustomMetricInput = z.infer<typeof DraftCustomMetricInput>;
+
+export const DraftCustomMetricOutput = z.object({
+  draft_id: Id,
+  key: z.string(),
+  /** Data: the draft's name, as proposed. */
+  label: z.string(),
+  sources: z.array(z.string()).meta({ description: "The sources the metric would read." }),
+  flagged: z.number().int().min(0).meta({
+    description:
+      "Numbers in its name or summary that didn't trace to this turn's results; the person sees them flagged.",
+  }),
+  url: z.string().optional().meta({ description: "Where the person opens the draft in the app." }),
+  note: z.string(),
+});
+export type DraftCustomMetricOutput = z.infer<typeof DraftCustomMetricOutput>;

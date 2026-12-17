@@ -35,6 +35,12 @@ import { CAMPAIGN_FIELD_LABELS } from "../../../../../../../lib/fields.ts";
 import { LookupsSection } from "../../../../../../../components/fields/lookups-section.tsx";
 import { loadLookups, type LookupsData } from "../../../../../../../lib/lookups-data.ts";
 import { compileLookup, type FieldRules } from "@backcast/semantic";
+import { loadMetricDraft, type MetricDraftView } from "../../../../../../../lib/metric-drafts.ts";
+import type { MetricDraftProps } from "../../../../../../../components/fields/metric-draft.tsx";
+
+/** A draft as the panel takes it. */
+const draftProps = (d: MetricDraftView | "gone"): MetricDraftProps | "gone" =>
+  d === "gone" ? d : { id: d.id, metric: d.metric, summary: d.summary, by: d.by, flags: d.flags };
 
 export const metadata: Metadata = { title: "Fields" };
 
@@ -47,14 +53,25 @@ const PREVIEW_DAYS = 30;
  * stage, made of rules over campaign names and accounts. Each shows what it resolves to over the
  * last 30 days. Owners and admins add and edit them; members read.
  */
-export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[brandId]/fields">) {
+export default async function FieldsPage({
+  params,
+  searchParams,
+}: PageProps<"/w/[slug]/b/[brandId]/fields">) {
   const { slug, brandId } = await params;
+  // An AI draft of a custom metric to review (ADR 0037), from the assistant's card.
+  const asked = (await searchParams).draft;
+  const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const found = await inWorkspace(ctx, async (tx) => {
+  const found = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
+    // Only someone who could accept it opens a draft: an owner or admin, as the builder's save asks.
+    const metricDraft =
+      draftId && canAddBrands(role)
+        ? await loadMetricDraft(tx, ctx.user.id, brandId, draftId)
+        : undefined;
     const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
     const from = addDays(to, -(PREVIEW_DAYS - 1));
     const fields = await listBrandFields(tx, brandId);
@@ -130,6 +147,7 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
       carried,
       metrics,
       conditionFields,
+      metricDraft,
     };
   });
   if (!found) notFound();
@@ -147,6 +165,7 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
     metrics,
     conditionFields,
     sourceFields,
+    metricDraft,
   } = found;
   // An operate-as session may pick and pause, never remove (ADR 0030).
   const removable = (await currentOperateAs()) === null;
@@ -248,6 +267,7 @@ export default async function FieldsPage({ params }: PageProps<"/w/[slug]/b/[bra
         window={context.window}
         editable={editable}
         target={target}
+        {...(metricDraft ? { draft: draftProps(metricDraft) } : {})}
       />
       <SourceFieldsSection
         cards={sourceFields}

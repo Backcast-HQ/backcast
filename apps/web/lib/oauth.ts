@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn or Klaviyo to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -8,15 +8,23 @@
 // finish the sign-in.
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
+import {
+  AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
+  SCOPES as MICROSOFT_SCOPES,
+  TOKEN_URL as MICROSOFT_TOKEN_URL,
+} from "@backcast/connector-microsoft-ads";
 import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "klaviyo";
+export type OAuthFamily =
+  "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "klaviyo" | "microsoft";
 
 export interface OAuthApp {
   clientId: string;
   clientSecret: string;
+  /** Microsoft Advertising's developer token, sealed with a Microsoft app's secret. */
+  developerToken?: string;
 }
 
 /** An app ready to sign in with: its credentials and the platform's scopes. */
@@ -80,6 +88,13 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   klaviyo: {
     family: "klaviyo",
     scopes: ["accounts:read", "campaigns:read", "flows:read", "metrics:read"],
+  },
+  // Microsoft Advertising's one scope, and offline_access for a refresh token.
+  "microsoft-ads": {
+    family: "microsoft",
+    scopes: MICROSOFT_SCOPES,
+    fullAccessReason:
+      "Microsoft Advertising has no read-only permission, so it asks for access to manage your accounts but never changes anything.",
   },
 };
 
@@ -294,6 +309,18 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "microsoft") {
+    const url = new URL(MICROSOFT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      response_mode: "query",
+      scope: app.scopes.join(" "),
+      // Many people have both a work and a personal Microsoft account: let them pick.
+      prompt: "select_account",
+    }).toString();
+    return url;
+  }
   if (app.family === "klaviyo") {
     if (!codeChallenge) throw new Error(`${provider}: a PKCE challenge is needed`);
     const url = new URL(KLAVIYO_AUTHORIZE_URL);
@@ -463,12 +490,14 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs.
+ * access tokens, with the app's ID and secret, which refreshing needs. Microsoft: a refresh token,
+ * with the app's ID, secret and developer token, which the save trades for an access token as
+ * LinkedIn's is.
  */
 export async function exchangeCode(
   http: Http,
   provider: string,
-  app: Pick<SignInApp, "clientId" | "clientSecret" | "family">,
+  app: Pick<SignInApp, "clientId" | "clientSecret" | "family" | "developerToken">,
   code: string,
   redirectUri: string,
   extra: { shop?: string; codeVerifier?: string },
@@ -528,6 +557,29 @@ export async function exchangeCode(
         accessToken: await tiktokToken(http, app, code),
         appId: app.clientId,
         appSecret: app.clientSecret,
+      },
+      expiresAt: null,
+    };
+  }
+  if (app.family === "microsoft") {
+    if (!app.developerToken)
+      throw new TokenExchangeError("the Microsoft app has no developer token");
+    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
+      await postForm(http, MICROSOFT_TOKEN_URL, {
+        ...app_,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+        scope: MICROSOFT_SCOPES.join(" "),
+      }),
+    );
+    if (!body.success) throw new TokenExchangeError("Microsoft sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        developerToken: app.developerToken,
+        refreshToken: body.data.refresh_token,
       },
       expiresAt: null,
     };

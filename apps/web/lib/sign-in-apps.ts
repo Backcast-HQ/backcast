@@ -5,7 +5,8 @@
 // access level (Google retired developer tokens on 2026-09-09). The server's own Google client, if
 // its environment sets one, is offered last.
 import { listPlatformApps, openPlatformApp, type ScopedTx, type Vault } from "@backcast/db";
-import { googleClient, OAUTH_PROVIDERS, type SignInApp } from "./oauth.ts";
+import { googleClient, OAUTH_PROVIDERS, type OAuthApp, type SignInApp } from "./oauth.ts";
+import { readMicrosoftAppSecret } from "./platform-app-forms.ts";
 
 export interface SignInChoice {
   /** The workspace app; null for the server's own Google client. */
@@ -59,12 +60,20 @@ export async function signInApp(
 ): Promise<SignInApp | null> {
   const spec = OAUTH_PROVIDERS[provider];
   if (!spec) return null;
-  let client: { clientId: string; clientSecret: string } | null;
+  let client: OAuthApp | null;
   if (appId === undefined) {
     client = spec.family === "google" ? googleClient(env) : null;
   } else {
     const app = await openPlatformApp(tx, vault, appId, spec.family);
-    client = app ? { clientId: app.clientId, clientSecret: app.secret } : null;
+    if (!app) {
+      client = null;
+    } else if (spec.family === "microsoft") {
+      // A Microsoft app's secret holds its client secret and developer token together.
+      const secret = readMicrosoftAppSecret(app.secret);
+      client = secret ? { clientId: app.clientId, ...secret } : null;
+    } else {
+      client = { clientId: app.clientId, clientSecret: app.secret };
+    }
   }
   if (!client) return null;
   return { ...client, ...spec, appId: appId ?? null };

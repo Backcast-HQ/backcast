@@ -135,6 +135,9 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-microsoft-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/microsoft-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
@@ -289,6 +292,9 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-microsoft-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/microsoft-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
@@ -538,6 +544,15 @@ importers:
         version: link:../../warehouse
 
   packages/connectors/meta-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/microsoft-ads:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

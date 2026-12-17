@@ -8,6 +8,8 @@
 // brand's custom metrics; target_pacing names each target's source. Backcast never adds sources
 // together on its own, and these say so: only a team's custom metric does (ADR 0045).
 import type {
+  ListMetricTemplatesInput,
+  ListMetricTemplatesOutput,
   ApiError,
   ListBrandsOutput,
   ListDimensionsInput,
@@ -47,6 +49,8 @@ import {
 } from "@backcast/goals";
 import {
   brandDimensions,
+  brandMetricTemplates,
+  minPlatforms,
   brandPickedMetrics,
   brandSourcedKeys,
   customMetricSources,
@@ -542,6 +546,30 @@ export function syncStatusTool(
         last_error: s.lastError,
         last_error_at: s.lastErrorAt,
       })),
+    })),
+  }));
+}
+
+/**
+ * list_metric_templates (ADR 0045, amended at build): the Fields page's metric templates, each
+ * with what the brand has for it, for draft_custom_metric to start from. It only reads.
+ */
+export function listMetricTemplatesTool(
+  deps: ToolDeps,
+  reader: ToolReader,
+  input: ListMetricTemplatesInput,
+): Promise<ToolOutcome<ListMetricTemplatesOutput>> {
+  return forBrand(deps, reader, input.brand_id, async (tx, brand) => ({
+    templates: (await brandMetricTemplates(tx, brand.id)).map((fit) => ({
+      id: fit.template.id,
+      label: fit.template.label,
+      description: fit.template.description,
+      unit: fit.template.unit,
+      direction: fit.template.direction,
+      platforms: fit.platforms,
+      min_platforms: minPlatforms(fit.template),
+      missing: fit.missing,
+      usable: fit.missing.length === 0 && fit.missingPlatforms === 0,
     })),
   }));
 }

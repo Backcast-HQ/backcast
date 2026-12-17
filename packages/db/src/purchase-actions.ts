@@ -14,6 +14,7 @@ export const PURCHASE_ACTION_PROVIDERS = [
   "tiktok-ads",
   "linkedin-ads",
   "choozle",
+  "microsoft-ads",
   "amazon-ads",
 ] as const;
 /** More than any brand needs; it keeps one save bounded. */

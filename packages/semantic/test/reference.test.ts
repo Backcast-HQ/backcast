@@ -55,7 +55,10 @@ describe("metric reference", () => {
 
   it("splits by a dimension only where the query can, naming the platforms when not all", () => {
     const dims = (key: string) => entry(key).dimensions;
-    expect(dims("spend")).toContainEqual({ key: "ad.keyword", only: ["amazon-ads", "google-ads"] });
+    expect(dims("spend")).toContainEqual({
+      key: "ad.keyword",
+      only: ["amazon-ads", "google-ads", "microsoft-ads"],
+    });
     expect(dims("spend")).toContainEqual({ key: "campaign_name", only: null });
     expect(dims("orders").map((d) => d.key)).not.toContain("campaign_name");
     expect(dims("reach").map((d) => d.key)).toEqual(["platform", "campaign_name"]);

@@ -47,12 +47,20 @@ export const FIELD_TEMPLATES: readonly FieldTemplate[] = [
     description:
       "Paid search, shopping, video and display, paid social, programmatic and retail media",
     rules: [
-      rule("Paid search", platformIs("google-ads"), typeIs("SEARCH")),
-      rule("Shopping", platformIs("google-ads"), typeIs("SHOPPING", "PERFORMANCE_MAX")),
+      rule(
+        "Paid search",
+        platformIs("google-ads", "microsoft-ads"),
+        typeIs("SEARCH", "SEARCH_AND_CONTENT"),
+      ),
+      rule(
+        "Shopping",
+        platformIs("google-ads", "microsoft-ads"),
+        typeIs("SHOPPING", "PERFORMANCE_MAX"),
+      ),
       rule(
         "Video and display",
-        platformIs("google-ads"),
-        typeIs("VIDEO", "DISPLAY", "DEMAND_GEN", "DISCOVERY"),
+        platformIs("google-ads", "microsoft-ads"),
+        typeIs("VIDEO", "DISPLAY", "DEMAND_GEN", "DISCOVERY", "AUDIENCE"),
       ),
       rule("Paid social", platformIs("meta-ads", "tiktok-ads", "linkedin-ads")),
       rule("Programmatic", platformIs("choozle")),

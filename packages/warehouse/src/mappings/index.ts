@@ -81,6 +81,13 @@ import {
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
 import {
+  microsoftAdGroups,
+  microsoftCampaignPerformance,
+  microsoftConversionGoals,
+  microsoftKeywords,
+  microsoftSearchTerms,
+} from "./microsoft-ads.ts";
+import {
   amazonAdGroups,
   amazonCampaignActions,
   amazonCampaignReport,
@@ -226,6 +233,18 @@ export {
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
 export {
+  microsoftAdGroupDaily,
+  microsoftAdGroups,
+  microsoftCampaignPerformance,
+  microsoftCampaignPerformanceDaily,
+  microsoftConversionGoalDaily,
+  microsoftConversionGoals,
+  microsoftKeywordDaily,
+  microsoftKeywords,
+  microsoftSearchTermDaily,
+  microsoftSearchTerms,
+} from "./microsoft-ads.ts";
+export {
   amazonActionCategory,
   amazonActionName,
   amazonAdGroupReportDaily,
@@ -303,6 +322,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCreativeActions),
   entry(linkedinReachWeekly),
   entry(linkedinReachMonthly),
+  entry(microsoftCampaignPerformance),
+  entry(microsoftConversionGoals),
+  entry(microsoftAdGroups),
+  entry(microsoftKeywords),
+  entry(microsoftSearchTerms),
   entry(amazonCampaignReport),
   entry(amazonCampaignActions),
   entry(amazonAdGroups),

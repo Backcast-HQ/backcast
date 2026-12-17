@@ -1,0 +1,147 @@
+{
+  "customer": [
+    {
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query",
+      "bodyIncludes": ["\"UserId\":null"],
+      "body": {
+        "User": {
+          "Id": "910000001",
+          "CustomerId": "920000001",
+          "UserName": "demo-user@example.com",
+          "UserLifeCycleStatus": "Active",
+          "Name": { "FirstName": "Demo", "LastName": "User", "MiddleInitial": null },
+          "Lcid": "EnglishUS"
+        },
+        "CustomerRoles": [
+          {
+            "RoleId": 41,
+            "CustomerId": "920000001",
+            "AccountIds": null,
+            "LinkedAccountIds": ["130000001", "130000002"],
+            "CustomerLinkPermission": null
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search",
+      "bodyIncludes": ["\"Value\":\"910000001\"", "\"Index\":0"],
+      "body": {
+        "Accounts": [
+          {
+            "Id": "130000001",
+            "Name": "Demo Store Search",
+            "Number": "F100DEMO",
+            "CurrencyCode": "USD",
+            "TimeZone": "CentralTimeUSCanada",
+            "AccountLifeCycleStatus": "Active",
+            "ParentCustomerId": "920000002",
+            "PauseReason": null,
+            "AccountMode": "Expert"
+          },
+          {
+            "Id": "130000002",
+            "Name": "",
+            "Number": "F200DEMO",
+            "CurrencyCode": "EUR",
+            "TimeZone": "AmsterdamBerlinBernRomeStockholmVienna",
+            "AccountLifeCycleStatus": "Pause",
+            "ParentCustomerId": "920000003",
+            "PauseReason": 1,
+            "AccountMode": "Expert"
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Account/Query",
+      "bodyIncludes": ["\"AccountId\":\"130000001\""],
+      "body": {
+        "Account": {
+          "Id": "130000001",
+          "Name": "Demo Store Search",
+          "Number": "F100DEMO",
+          "CurrencyCode": "USD",
+          "TimeZone": "CentralTimeUSCanada",
+          "AccountLifeCycleStatus": "Active",
+          "ParentCustomerId": "920000002",
+          "PauseReason": null,
+          "AccountMode": "Expert"
+        }
+      }
+    },
+    {
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals/QueryByIds",
+      "bodyIncludes": ["\"ConversionGoalIds\""],
+      "body": {
+        "ConversionGoals": [
+          {
+            "Id": "55000001",
+            "Name": "Demo Purchase",
+            "Type": "Event",
+            "GoalCategory": "Purchase",
+            "ExcludeFromBidding": false,
+            "Revenue": { "CurrencyCode": null, "Type": "VariableValue", "Value": 0 }
+          },
+          {
+            "Id": "55000002",
+            "Name": "Demo Newsletter Signup",
+            "Type": "Url",
+            "GoalCategory": "Signup",
+            "ExcludeFromBidding": true,
+            "Revenue": { "CurrencyCode": null, "Type": "NoValue", "Value": null }
+          }
+        ],
+        "PartialErrors": []
+      }
+    }
+  ],
+  "token": {
+    "token_type": "Bearer",
+    "scope": "https://ads.microsoft.com/msads.manage",
+    "expires_in": 3599,
+    "access_token": "demo-access-token-2",
+    "refresh_token": "demo-refresh-token-2"
+  },
+  "reports": {
+    "CampaignPerformanceReportRequest": [
+      "\"TimePeriod\",\"CampaignId\",\"CampaignName\",\"CampaignStatus\",\"CampaignType\",\"CurrencyCode\",\"Impressions\",\"Clicks\",\"Spend\",\"ConversionsQualified\",\"Revenue\",\"AllConversionsQualified\",\"AllRevenue\",\"ViewThroughConversionsQualified\"",
+      "\"2026-10-20\",\"140000001\",\"Demo Brand Search\",\"Active\",\"Search & content\",\"USD\",\"1180\",\"61\",\"40.12\",\"2.00\",\"118.40\",\"3.00\",\"130.40\",\"0.00\"",
+      "\"2026-12-01\",\"140000001\",\"Demo Brand Search\",\"Active\",\"Search & content\",\"USD\",\"1250\",\"64\",\"42.17\",\"3.00\",\"181.50\",\"4.50\",\"199.00\",\"0.00\"",
+      "\"2026-12-01\",\"140000002\",\"Demo Shopping\",\"Active\",\"Shopping\",\"USD\",\"5400\",\"210\",\"1,034.88\",\"7.25\",\"1240.10\",\"7.25\",\"1240.10\",\"1.50\"",
+      "\"2026-12-02\",\"140000001\",\"Demo Brand Search\",\"Active\",\"Search & content\",\"USD\",\"1190\",\"58\",\"39.02\",\"2.00\",\"120.00\",\"2.00\",\"120.00\",\"0.00\"",
+      "\"2026-12-02\",\"140000003\",\"\",\"Deleted\",\"Performance max\",\"USD\",\"300\",\"4\",\"3.10\",\"0.00\",\"0.00\",\"0.00\",\"0.00\",\"0.00\""
+    ],
+    "ConversionPerformanceReportRequest": [
+      "\"TimePeriod\",\"CampaignId\",\"GoalId\",\"Goal\",\"GoalType\",\"ConversionsQualified\",\"Revenue\",\"AllConversionsQualified\",\"AllRevenue\"",
+      "\"2026-10-20\",\"140000001\",\"55000001\",\"Demo Purchase\",\"Event\",\"2.00\",\"118.40\",\"2.00\",\"118.40\"",
+      "\"2026-12-01\",\"140000001\",\"55000001\",\"Demo Purchase\",\"Event\",\"3.00\",\"181.50\",\"3.00\",\"181.50\"",
+      "\"2026-12-01\",\"140000001\",\"55000002\",\"Demo Newsletter Signup\",\"Url\",\"0.00\",\"0.00\",\"1.50\",\"17.50\"",
+      "\"2026-12-01\",\"140000002\",\"55000001\",\"Demo Purchase\",\"Event\",\"7.25\",\"1240.10\",\"7.25\",\"1240.10\"",
+      "\"2026-12-02\",\"140000001\",\"55000001\",\"Demo Purchase\",\"Event\",\"2.00\",\"120.00\",\"2.00\",\"120.00\""
+    ],
+    "AdGroupPerformanceReportRequest": [
+      "\"TimePeriod\",\"CampaignId\",\"AdGroupId\",\"AdGroupName\",\"Status\",\"AdGroupType\",\"CurrencyCode\",\"Impressions\",\"Clicks\",\"Spend\",\"ConversionsQualified\",\"Revenue\",\"AllConversionsQualified\",\"AllRevenue\"",
+      "\"2026-10-20\",\"140000001\",\"150000001\",\"Demo Brand Terms\",\"Active\",\"Standard\",\"USD\",\"1180\",\"61\",\"40.12\",\"2.00\",\"118.40\",\"3.00\",\"130.40\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"Demo Brand Terms\",\"Active\",\"Standard\",\"USD\",\"1000\",\"50\",\"32.17\",\"2.00\",\"121.00\",\"3.50\",\"138.50\"",
+      "\"2026-12-01\",\"140000001\",\"150000002\",\"Demo Brand Misspellings\",\"Paused\",\"Standard\",\"USD\",\"250\",\"14\",\"10.00\",\"1.00\",\"60.50\",\"1.00\",\"60.50\"",
+      "\"2026-12-01\",\"140000002\",\"150000003\",\"Demo All Products\",\"Active\",\"\",\"USD\",\"5400\",\"210\",\"1034.88\",\"7.25\",\"1240.10\",\"7.25\",\"1240.10\"",
+      "\"2026-12-02\",\"140000001\",\"150000001\",\"Demo Brand Terms\",\"Active\",\"Standard\",\"USD\",\"1190\",\"58\",\"39.02\",\"2.00\",\"120.00\",\"2.00\",\"120.00\""
+    ],
+    "KeywordPerformanceReportRequest": [
+      "\"TimePeriod\",\"CampaignId\",\"AdGroupId\",\"KeywordId\",\"Keyword\",\"BidMatchType\",\"KeywordStatus\",\"CurrencyCode\",\"Impressions\",\"Clicks\",\"Spend\",\"ConversionsQualified\",\"Revenue\",\"AllConversionsQualified\",\"AllRevenue\"",
+      "\"2026-10-20\",\"140000001\",\"150000001\",\"160000001\",\"demo store\",\"Exact\",\"Active\",\"USD\",\"900\",\"52\",\"33.00\",\"2.00\",\"118.40\",\"2.00\",\"118.40\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"160000001\",\"demo store\",\"Exact\",\"Active\",\"USD\",\"800\",\"42\",\"27.17\",\"2.00\",\"121.00\",\"2.00\",\"121.00\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"160000002\",\"demo store shoes\",\"Phrase\",\"Active\",\"USD\",\"200\",\"8\",\"5.00\",\"0.00\",\"0.00\",\"1.50\",\"17.50\"",
+      "\"2026-12-02\",\"140000001\",\"150000001\",\"160000001\",\"demo store\",\"Exact\",\"Active\",\"USD\",\"1190\",\"58\",\"39.02\",\"2.00\",\"120.00\",\"2.00\",\"120.00\""
+    ],
+    "SearchQueryPerformanceReportRequest": [
+      "\"TimePeriod\",\"CampaignId\",\"AdGroupId\",\"SearchQuery\",\"DeliveredMatchType\",\"Impressions\",\"Clicks\",\"Spend\",\"ConversionsQualified\",\"Revenue\",\"AllConversionsQualified\",\"AllRevenue\"",
+      "\"2026-10-20\",\"140000001\",\"150000001\",\"demo store\",\"Exact\",\"700\",\"40\",\"25.00\",\"1.00\",\"59.20\",\"1.00\",\"59.20\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"demo store\",\"Exact\",\"600\",\"35\",\"22.17\",\"2.00\",\"121.00\",\"2.00\",\"121.00\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"demo store\",\"Exact\",\"50\",\"2\",\"1.00\",\"0.00\",\"0.00\",\"0.00\",\"0.00\"",
+      "\"2026-12-01\",\"140000001\",\"150000001\",\"demo store, shoes \"\"red\"\"\",\"Phrase\",\"120\",\"5\",\"3.00\",\"0.00\",\"0.00\",\"0.00\",\"0.00\"",
+      "\"2026-12-02\",\"140000001\",\"150000001\",\"demo store\",\"Exact\",\"640\",\"33\",\"21.40\",\"1.00\",\"60.00\",\"1.00\",\"60.00\""
+    ]
+  }
+}

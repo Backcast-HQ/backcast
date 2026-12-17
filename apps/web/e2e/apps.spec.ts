@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(10);
+    await expect(rows).toHaveCount(11);
     const names = ["Amazon Ads", "Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn"];
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
@@ -154,6 +154,15 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       clientId: `e2e-linkedin-${p}-${theme}`,
       secret,
     });
+    // A Microsoft app takes its developer token too, sealed with the secret.
+    const developerToken = `e2e-only-token-${p}-${theme}`;
+    await addPlatformApp(page, "Microsoft app", {
+      label: label(p, `microsoft ${theme}`),
+      clientId: `e2e-microsoft-${p}-${theme}`,
+      secret,
+      developerToken,
+    });
+    expect(await page.content()).not.toContain(developerToken);
     // Any number of Google clients, at the workspace level.
     await addPlatformApp(page, "Google client", {
       label: label(p, `google ${theme}`),
