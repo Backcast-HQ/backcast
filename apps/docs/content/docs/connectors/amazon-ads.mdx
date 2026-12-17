@@ -50,6 +50,12 @@ aren't read.
 - **Slow reports.** If a report isn't ready after about ten minutes, the sync stops waiting and the
   next one picks up the same report.
 
+## Ways to connect
+
+Amazon Ads connects one way:
+
+1. **A pasted refresh token**: Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.
+
 ## Before you start
 
 You need:
@@ -92,6 +98,20 @@ same Amazon user when they connect again.
    profile ID, a long number.
 
 Each profile becomes its own connection, and its first sync starts within a few minutes.
+
+## Connect once for every brand
+
+One Amazon user often reaches every brand's profiles. Paste the login once for the whole
+workspace instead of in each brand:
+
+1. Open **Settings** in the workspace's menu, then **Integrations** (owners and admins only), and
+   open the **Amazon Ads** row.
+2. Select **Add an Amazon Ads login** and paste the **Client ID**, **Client secret**,
+   **Refresh token** and **Region**, as above.
+3. Backcast lists every profile the login reaches, each on **Don't map**. Choose the brand each
+   one belongs to and select **Map accounts**. Each becomes that brand's connection. Nothing is
+   connected until you do, and you can come back after adding a brand (see
+   [Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
 
 ## Troubleshooting
 

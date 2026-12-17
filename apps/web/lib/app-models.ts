@@ -276,6 +276,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   sheets: "connectors/google-sheets",
   shopify: "connectors/shopify",
   "tiktok-ads": "connectors/tiktok-ads",
+  "amazon-ads": "connectors/amazon-ads",
   youtube: "connectors/youtube",
 };
 

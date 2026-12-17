@@ -848,3 +848,9 @@ fields and calculated blends, all built while the flag was still there), settled
     nothing a person picks can add sources together. `custom_metric_mixed_sources` and
     `source_required` leave the warnings table in the docs; `source_required` is an error now
     (item 53).
+70. **Amazon Ads is a source** (#332). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, the ad group, keyword and search term re-cuts, its 7-day purchases and sales
+    (on its campaign rows) in `ad_conversions` and `ad_conversion_value` as Google's own
+    conversions are, `SELF_CREDITED`, and the conversion action lists. Its sales are on Amazon,
+    never Shopify's; only a team's custom metric adds them to anything. The Channel field
+    template gives it a value of its own, Retail media.

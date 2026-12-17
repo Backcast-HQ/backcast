@@ -36,6 +36,7 @@ export const CONVERSION_PROVIDERS = [
   "tiktok-ads",
   "linkedin-ads",
   "choozle",
+  "amazon-ads",
 ] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 
@@ -59,7 +60,12 @@ export interface ConversionActionLine {
  * Form leads happen on LinkedIn, and each Choozle pixel's post-click and post-view counts are
  * separate conversions.
  */
-const DISJOINT_ACTIONS: ReadonlySet<string> = new Set(["google-ads", "linkedin-ads", "choozle"]);
+const DISJOINT_ACTIONS: ReadonlySet<string> = new Set([
+  "google-ads",
+  "linkedin-ads",
+  "choozle",
+  "amazon-ads",
+]);
 
 /**
  * Whether an action adds up with the account's other actions. Meta reports one conversion under

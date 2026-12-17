@@ -1153,8 +1153,8 @@ export function storedPeriod(period: { from: string; to: string }): StoredPeriod
  * other platform sees, so they overlap with nothing.
  */
 export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
-  ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads"])],
+  ["ad_conversions", new Set(["google-ads", "meta-ads", "tiktok-ads", "amazon-ads"])],
+  ["ad_conversion_value", new Set(["google-ads", "meta-ads", "tiktok-ads", "amazon-ads"])],
   ["ad_leads", new Set(["google-ads", "meta-ads"])],
 ]);
 

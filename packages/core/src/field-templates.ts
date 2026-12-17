@@ -44,7 +44,8 @@ export const FIELD_TEMPLATES: readonly FieldTemplate[] = [
   {
     key: "channel",
     label: "Channel",
-    description: "Paid search, shopping, video and display, paid social and programmatic",
+    description:
+      "Paid search, shopping, video and display, paid social, programmatic and retail media",
     rules: [
       rule("Paid search", platformIs("google-ads"), typeIs("SEARCH")),
       rule("Shopping", platformIs("google-ads"), typeIs("SHOPPING", "PERFORMANCE_MAX")),
@@ -55,6 +56,7 @@ export const FIELD_TEMPLATES: readonly FieldTemplate[] = [
       ),
       rule("Paid social", platformIs("meta-ads", "tiktok-ads", "linkedin-ads")),
       rule("Programmatic", platformIs("choozle")),
+      rule("Retail media", platformIs("amazon-ads")),
     ],
     fallback: value("Other"),
   },
