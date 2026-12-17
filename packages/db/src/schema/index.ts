@@ -1,4 +1,4 @@
-import { aiConversations, aiMessages, aiSettings, aiUsage } from "./ai.ts";
+import { aiConversations, aiDrafts, aiMessages, aiSettings, aiUsage } from "./ai.ts";
 import { apiKeys } from "./api-keys.ts";
 import { accounts, sessions, verifications } from "./auth.ts";
 import {
@@ -128,6 +128,7 @@ export const allTables = {
   aiConversations,
   aiMessages,
   aiUsage,
+  aiDrafts,
   workspaces,
   workspaceDeletions,
   users,

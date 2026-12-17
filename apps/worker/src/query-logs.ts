@@ -1,5 +1,6 @@
 // Query log rows are kept QUERY_LOG_DAYS (ADR 0004), and sync runs SYNC_RUN_KEEP_DAYS after they
-// end; then a daily job deletes them in every workspace, as backcast_system.
+// end; then a daily job deletes them in every workspace, as backcast_system. The same job expires
+// open AI drafts past their time and deletes expired and discarded ones (ADR 0037).
 import {
   jobs,
   QUERY_LOG_DAYS,
@@ -14,7 +15,7 @@ export const QUERY_LOGS_SWEEP_CRON = "17 3 * * *";
 
 export interface QueryLogSweepDeps {
   boss: PgBoss;
-  system: Pick<SystemDatabase, "sweepQueryLogs" | "sweepSyncRuns">;
+  system: Pick<SystemDatabase, "sweepQueryLogs" | "sweepSyncRuns" | "sweepAiDrafts">;
   log: { info: (msg: string, fields?: Record<string, unknown>) => void };
   now?: () => Date;
 }
@@ -43,6 +44,17 @@ export async function sweepSyncRuns(
   return swept;
 }
 
+/** Expires open AI drafts past their time and deletes old resolved ones. Returns the counts. */
+export async function sweepAiDrafts(
+  deps: Omit<QueryLogSweepDeps, "boss" | "system"> & {
+    system: Pick<SystemDatabase, "sweepAiDrafts">;
+  },
+): Promise<{ expired: number; deleted: number }> {
+  const swept = await deps.system.sweepAiDrafts(deps.now?.() ?? new Date());
+  if (swept.expired > 0 || swept.deleted > 0) deps.log.info("ai drafts swept", swept);
+  return swept;
+}
+
 /** Registers the job and schedules it. */
 export async function startQueryLogSweep(deps: QueryLogSweepDeps): Promise<void> {
   await deps.boss.createQueue(jobs.queryLogsSweep.name, {
@@ -52,8 +64,12 @@ export async function startQueryLogSweep(deps: QueryLogSweepDeps): Promise<void>
     expireInSeconds: 15 * 60,
   });
   await workJob(deps.boss, jobs.queryLogsSweep, async () => {
-    // Both run each day; one failing doesn't keep the other from its turn.
-    const results = await Promise.allSettled([sweepQueryLogs(deps), sweepSyncRuns(deps)]);
+    // Each runs each day; one failing doesn't keep the others from their turn.
+    const results = await Promise.allSettled([
+      sweepQueryLogs(deps),
+      sweepSyncRuns(deps),
+      sweepAiDrafts(deps),
+    ]);
     const failed = results.find((r) => r.status === "rejected");
     if (failed) throw failed.reason;
   });

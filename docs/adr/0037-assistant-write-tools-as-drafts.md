@@ -286,6 +286,31 @@ Each step is its own pull request with its tests, and each one that changes the 
   the list shorter for most members.
 - Tool names and schemas become part of MCP's public contract and only get additive changes.
 
+## Amended at build
+
+Drafts were built with custom metrics as their first kind, before the read tools of steps 1 and 2:
+the maintainer asked on December 16, 2026 for the assistant and MCP to draft custom metrics (ADR
+0045), the kind with the clearest editor. Built so far:
+
+1. **Storage (migration 0094).** `ai_drafts` as the table above, numbered 0094, without the
+   `report_versions.ai_draft_id` or `api_keys` columns, which come with the steps that read them.
+   `kind` is any short lowercase name in the table and is checked by the kind's schema in code
+   (`AI_DRAFT_KINDS` and `AI_DRAFT_PAYLOADS` in `@backcast/core`), so a new kind needs no
+   migration. Its first kind is `custom_metric`, whose payload is `CustomMetricInput`, the shape the
+   Fields page's builder saves. `checks` holds the number check's `{ checked, flagged }`, each flag
+   naming the text it's in (`summary`, or a field of the payload).
+2. **Who sees what.** One policy, `person_or_accepted`: a row is seen in its workspace by its
+   `created_by` person, and by every member once it's accepted; only its person writes it. The app
+   inserts and updates, never deletes. The web app's editor actions run in a workspace transaction
+   without `app.user_id` (`withMember`), so `asPerson` sets it for the draft's reads and writes in
+   that same transaction and unsets it after: accepting and saving are one transaction.
+3. **Open drafts.** At most 50 open drafts per person and brand (`MAX_OPEN_AI_DRAFTS`); one past
+   its 14 days reads as expired at once, before the sweep marks it.
+4. **Expiry.** The daily query-log sweep (`query_logs.sweep`, 03:17 UTC) also runs
+   `sweepAiDrafts`, as `backcast_system`: open drafts past `expires_at` become `expired`, and
+   expired and discarded ones resolved more than 30 days earlier (`AI_DRAFT_KEEP_DAYS`) are deleted.
+   Accepted drafts stay with their brand.
+
 ## Open questions
 
 1. **Drafts are private until accepted.** Should a person be able to hand an open draft to a
