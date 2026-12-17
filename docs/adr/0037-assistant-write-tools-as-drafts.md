@@ -405,6 +405,22 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
     draft accepted with the target's id and whether it was changed, in one transaction. An
     operate-as session with `write` may accept (it's Add target's save), never discard. The tools
     that make target drafts come in the next change.
+13. **`draft_target`**, for the assistant and MCP keys that can draft. Offered as the other draft
+    tools are: to an owner's or admin's assistant, never a member's, never in a workspace the host
+    made read only, and on the `/mcp` server of a key made with **Can draft**, drafting for its
+    maker, refused when the host made the workspace read only. `DraftTargetInput` takes
+    `engagement_id`, `reads` (default `brand`), `metric` (a sourced key, a custom metric's, or on
+    efforts the efforts' own), `rule`, `period`, `value`, `valid_from`, `visibility` (default
+    `internal`) and `primary`. It's parsed with the target form's own schema (`newTargetForm`)
+    and checked by running Add target's save (`saveNewTarget`) in a savepoint that's always rolled
+    back, so a bare key that adds sources, a custom metric the brand doesn't have, an engagement
+    that's gone or archived, and a second target for the same metric and period are refused in the
+    form's words. Only the summary is checked for numbers: a target's value is a field of a form,
+    shown beside the actual. The chat's card reads **AI draft · target**, named by the target in
+    words, and opens on the engagement's page at `#targets` (`draftHref` takes the draft's
+    engagement, saved with the card as `engagementId`); MCP's answer gives the same address
+    (`draftUrl`). The prompt says to draft a target internal unless the person asks for it shared,
+    and to base its value on what was read. `PROMPT_VERSION` is `2026-12-16.3`.
 
 ## Open questions
 

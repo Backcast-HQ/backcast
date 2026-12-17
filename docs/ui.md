@@ -478,7 +478,7 @@ engagement: `docs/screenshots/custom-metrics-target-*`.
 
 An AI draft of a custom metric (ADR 0037) shows in the assistant as `DraftCard` under its answer
 (`components/assistant-chat.tsx`): a `section` named "AI draft: <name>", `border-warning-border`
-on `bg-sunken`, "AI draft · custom metric" (or "· lookup", `DRAFT_KIND_WORDS`) in `text-warning-text`, the name, the summary, a flag
+on `bg-sunken`, "AI draft · custom metric" (or "· lookup" or "· target", `DRAFT_KIND_WORDS`) in `text-warning-text`, the name, the summary, a flag
 count, **Open** (a small primary link that closes the chat) and **Discard**, which becomes
 "Discarded." On the Fields page, `?draft=<id>` puts `MetricDraftPanel`
 (`components/fields/metric-draft.tsx`) above the custom metrics: a `section` named by the draft's
@@ -510,7 +510,10 @@ with `draft` (filled in, ids prefixed `draft-target-`, **Accept** calling `accep
 toasts and drops `?draft` itself, since accepting re-renders the page without the panel) and
 **Discard draft**. A draft that can't be opened there is an `info` `Alert` under the card's title.
 `e2e/target-drafts.spec.ts` seeds an engagement and its drafts per test, named "E2E target draft
-<project> …": `docs/screenshots/target-draft-{light,dark}-*`.
+<project> …": `docs/screenshots/target-draft-{light,dark}-*`. Its card in the chat opens on the
+engagement's page (`draftHref`, from the card's `engagementId`), and `e2e/assistant-drafts.spec.ts`
+drafts one with the stand-in model on an engagement named "E2E assistant target <project>":
+`docs/screenshots/assistant-target-draft-card-{light,dark}-*`.
 
 **Reports with sources and custom metrics** (ADR 0042, step 6; ADR 0045). A report module takes
 sourced keys (`spend@meta-ads`) and custom metric keys (`metric.<key>@<source>`, `metric.<key>`),

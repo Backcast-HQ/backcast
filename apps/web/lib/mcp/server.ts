@@ -12,6 +12,8 @@ import {
   DraftCustomMetricOutput,
   DraftLookupInput,
   DraftLookupOutput,
+  DraftTargetInput,
+  DraftTargetOutput,
   ListMetricTemplatesInput,
   ListMetricTemplatesOutput,
   ListBrandsInput,
@@ -49,7 +51,7 @@ import {
 } from "../query-api.ts";
 import { askWorkspaceAccess } from "../host-access.ts";
 import { workspaceUrl } from "../workspace-hosts.ts";
-import { draftCustomMetric, draftLookup } from "../ai-drafts.ts";
+import { draftCustomMetric, draftLookup, draftTarget } from "../ai-drafts.ts";
 import { draftHref, type ChatDraftKind } from "../assistant/chat.ts";
 import {
   listBrandsTool,
@@ -59,6 +61,7 @@ import {
   listEngagementsTool,
   listMetricsTool,
   DRAFT_LOOKUP_WORDS,
+  DRAFT_TARGET_WORDS,
   toolWords,
   syncStatusTool,
   targetPacingTool,
@@ -74,7 +77,7 @@ export type McpDeps = Pick<QueryApiDeps, "db" | "now" | "report" | "defer"> & {
 export function draftUrl(
   slug: string,
   brandId: string,
-  draft: { id: string; kind: ChatDraftKind },
+  draft: { id: string; kind: ChatDraftKind; engagementId?: string },
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const at = workspaceUrl(slug, draftHref(`/b/${brandId}/fields`, draft), env);
@@ -417,6 +420,43 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
                   url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
                     id: outcome.result.draft_id,
                     kind: "lookup",
+                  }),
+                },
+              }
+            : outcome;
+        }),
+    );
+    server.registerTool(
+      "draft_target",
+      {
+        title: "Draft a target",
+        description: `${DRAFT_TARGET_WORDS} The person who made this key opens it on the engagement's page and accepts or discards it; nothing is saved until they accept, and the draft is checked as the app's target form checks a save. Every number in its summary is flagged for them to check. Give them the url.`,
+        inputSchema: DraftTargetInput,
+        outputSchema: DraftTargetOutput,
+        annotations: DRAFTS,
+      },
+      (input) =>
+        run("draft_target", async () => {
+          if (await locked()) return READ_ONLY_REFUSAL;
+          const outcome = await draftTarget(
+            tools,
+            {
+              workspaceId: key.workspaceId,
+              userId: draftsFor,
+              brandId: key.brandId,
+              origin: { source: "mcp", apiKeyId: key.keyId, clientName: null },
+            },
+            input,
+          );
+          return outcome.ok
+            ? {
+                ok: true as const,
+                result: {
+                  ...outcome.result,
+                  url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
+                    id: outcome.result.draft_id,
+                    kind: "target",
+                    engagementId: outcome.result.engagement_id,
                   }),
                 },
               }

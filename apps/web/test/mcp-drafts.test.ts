@@ -2,7 +2,12 @@
 // the member who made the key and only while they could accept it, every number in its text is
 // flagged, and nothing but the draft is stored. A read-only workspace drafts nothing.
 import { randomUUID } from "node:crypto";
-import { ApiError, DraftCustomMetricOutput, DraftLookupOutput } from "@backcast/core";
+import {
+  ApiError,
+  DraftCustomMetricOutput,
+  DraftLookupOutput,
+  DraftTargetOutput,
+} from "@backcast/core";
 import {
   adCampaignDaily,
   brands,
@@ -16,11 +21,13 @@ import {
   systemDatabase,
   turnOnMcp,
   users,
+  withMember,
   workspaces,
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import { createEngagement, listTargets } from "@backcast/goals";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -151,10 +158,51 @@ describe.runIf(adminUrl)("MCP drafts", () => {
     expect(reads).not.toContain("draft_lookup");
     expect(reads).toContain("list_metric_templates");
     const { tools } = await (await client(keys.drafts)).listTools();
-    for (const name of ["draft_custom_metric", "draft_lookup"]) {
+    expect(reads).not.toContain("draft_target");
+    for (const name of ["draft_custom_metric", "draft_lookup", "draft_target"]) {
       const tool = tools.find((t) => t.name === name);
       expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     }
+  });
+
+  it("drafts a target for the key's maker, flags every number in its summary, and adds nothing", async () => {
+    const engagementId = await withMember(conn.tenant, ana, A, (tx) =>
+      createEngagement(tx, { workspaceId: A, brandId: brand, name: "Spring" }),
+    );
+    const target = {
+      brand_id: brand,
+      summary: "Keeps Google's spend under 900 a month.",
+      engagement_id: engagementId,
+      metric: "spend@google-ads",
+      rule: "stay_below",
+      period: "month",
+      value: "900",
+      valid_from: "2026-04-01",
+    };
+    const res = await (
+      await client(keys.drafts)
+    ).callTool({ name: "draft_target", arguments: target });
+    expect(res.isError ?? false, JSON.stringify(res.structuredContent)).toBe(false);
+    const out = DraftTargetOutput.parse(res.structuredContent);
+    expect(out).toMatchObject({ engagement_id: engagementId, visibility: "internal", flagged: 1 });
+    expect(out.url).toBe(
+      draftUrl("mcpdrafts", brand, { id: out.draft_id, kind: "target", engagementId }),
+    );
+    expect(out.url).toMatch(new RegExp(`/engagements/${engagementId}\\?draft=.*#targets$`));
+    const stored = await conn.tenant.withWorkspaceUser(A, ana, (tx) =>
+      getAiDraft(tx, out.draft_id, now()),
+    );
+    expect(stored).toMatchObject({ source: "mcp", kind: "target", status: "open" });
+    expect(
+      await withMember(conn.tenant, ana, A, (tx) =>
+        listTargets(tx, brand, { reader: "internal", day: "2026-04-01" }),
+      ),
+    ).toEqual([]);
+    // A member's key is refused: only owners and admins set targets.
+    const member = await (
+      await client(keys.member)
+    ).callTool({ name: "draft_target", arguments: target });
+    expect(ApiError.parse(member.structuredContent).error.code).toBe("forbidden");
   });
 
   it("drafts a lookup for the key's maker, flags every number in its names, and makes nothing", async () => {

@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { DRAFT_ANSWER, startFakeOpenAI, type FakeOpenAI } from "./fake-openai.ts";
 import {
   clearDemoAiSettings,
   DEMO_BRAND_ID,
+  DEMO_WORKSPACE_ID,
   inDemo,
   makeDemoAdmin,
   withAiSettingsLock,
@@ -18,10 +20,15 @@ const prefix = (project: string) => `e2edrafts_${project}_`;
 let fake: FakeOpenAI;
 
 const lookupKey = (project: string) => `e2eld_${project}_assistant`;
+const engagementName = (project: string) => `E2E assistant target ${project}`;
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
     await c.query("delete from custom_metrics where starts_with(key, $1)", [prefix(project)]);
     await c.query("delete from lookup_tables where key = $1", [lookupKey(project)]);
+    await c.query("delete from engagements where workspace_id = $1 and name = $2", [
+      DEMO_WORKSPACE_ID,
+      engagementName(project),
+    ]);
   });
 
 test.beforeAll(async () => {
@@ -153,5 +160,44 @@ test("a lookup drafted by the assistant opens in the lookup card, made only once
     await expect(
       page.getByRole("region", { name: label, exact: true }).getByText("Change log (1)"),
     ).toBeVisible();
+  });
+});
+
+test("a target drafted by the assistant opens on its engagement, added only once accepted", async ({
+  page,
+}, info) => {
+  const engagement = randomUUID();
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into engagements (workspace_id, id, brand_id, name, starts_on)
+       values ($1, $2, $3, $4, '2026-11-01')`,
+      [DEMO_WORKSPACE_ID, engagement, DEMO_BRAND_ID, engagementName(info.project.name)],
+    );
+  });
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await setUpDraftModel(page);
+    const chat = await askForDraft(page, engagement, "Set a Meta spend ceiling on engagement");
+    const card = chat.getByRole("region", { name: /^AI draft: Stay below \$9,000 spend/ });
+    await expect(card).toContainText("AI draft · target");
+    await expect(card).toContainText("A ceiling on Meta's spend, as last month ran high.");
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-target-draft-card-light", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-target-draft-card-dark", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await card.getByRole("link", { name: "Open" }).click();
+    await expect(page).toHaveURL(new RegExp(`/engagements/${engagement}\\?draft=.*#targets$`));
+    await expect(chat).toBeHidden();
+    const draft = page.getByRole("region", { name: /Stay below \$9,000 spend from Meta Ads/ });
+    await expect(draft).toContainText("AI draft by e2e-draft");
+    await expect(draft).toContainText("Drafted as internal: your team only.");
+    await draft.getByRole("button", { name: "Accept" }).click();
+    await expect(toast(page)).toHaveText("Target added.");
+    await expect(page.getByRole("list", { name: "Targets" })).toContainText(
+      "Stay below $9,000 spend from Meta Ads each month",
+    );
   });
 });
