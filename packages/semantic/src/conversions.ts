@@ -38,6 +38,7 @@ export const CONVERSION_PROVIDERS = [
   "choozle",
   "microsoft-ads",
   "amazon-ads",
+  "pinterest-ads",
 ] as const;
 export type ConversionProvider = (typeof CONVERSION_PROVIDERS)[number];
 

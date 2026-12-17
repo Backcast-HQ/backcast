@@ -138,6 +138,9 @@ importers:
       '@backcast/connector-microsoft-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/microsoft-ads
+      '@backcast/connector-pinterest-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/pinterest-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
@@ -295,6 +298,9 @@ importers:
       '@backcast/connector-microsoft-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/microsoft-ads
+      '@backcast/connector-pinterest-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/pinterest-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
@@ -553,6 +559,15 @@ importers:
         version: 4.6.7
 
   packages/connectors/microsoft-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/pinterest-ads:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

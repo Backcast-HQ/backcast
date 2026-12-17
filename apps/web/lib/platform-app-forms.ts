@@ -73,6 +73,14 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
     secretLabel: "Client secret",
     help: "From the app's Auth tab in the LinkedIn Developer Portal. The app needs the Advertising API product.",
   },
+  pinterest: {
+    title: "Pinterest",
+    description: "Developer apps people sign in to Pinterest through to connect ad accounts.",
+    noun: "Pinterest app",
+    clientIdLabel: "App ID",
+    secretLabel: "App secret key",
+    help: "From the app's page under My apps at developers.pinterest.com. The app needs Standard access, which the ads:read scope asks for, and this server's callback URL among its redirect URIs.",
+  },
   klaviyo: {
     title: "Klaviyo",
     description:
@@ -137,6 +145,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "shopify",
   "tiktok",
   "linkedin",
+  "pinterest",
   "klaviyo",
   "microsoft",
 ];
@@ -151,7 +160,16 @@ const text = (label: string, max: number) =>
 export const NewAppForm = z
   .object({
     slug: z.string().min(1).max(200),
-    kind: z.enum(["google", "shopify", "meta", "tiktok", "linkedin", "klaviyo", "microsoft"]),
+    kind: z.enum([
+      "google",
+      "shopify",
+      "meta",
+      "tiktok",
+      "linkedin",
+      "pinterest",
+      "klaviyo",
+      "microsoft",
+    ]),
     label: text("name", 100),
     // Required, with the kind's own word for it, below.
     clientId: z.string().trim().max(200).default(""),

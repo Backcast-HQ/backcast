@@ -293,6 +293,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "choozle",
   "microsoft-ads",
   "amazon-ads",
+  "pinterest-ads",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -320,13 +321,23 @@ const keywordOf = (
 const AD_RECUTS = [
   {
     table: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "microsoft-ads", "amazon-ads"],
+    providers: [
+      "google-ads",
+      "meta-ads",
+      "tiktok-ads",
+      "choozle",
+      "microsoft-ads",
+      "amazon-ads",
+      "pinterest-ads",
+    ],
     columns: { "ad.ad_group": adGroupNameOf(adGroupDaily) },
   },
   {
     table: adDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "linkedin-ads"],
-    dimensionProviders: { "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads"] },
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads"],
+    dimensionProviders: {
+      "ad.ad_group": ["google-ads", "meta-ads", "tiktok-ads", "pinterest-ads"],
+    },
     columns: {
       "ad.ad_group": adGroupNameOf(adDaily),
       "ad.ad": adOf(adDaily, "name"),
@@ -372,7 +383,7 @@ const REPORTED_BY = {
   comments: ["linkedin-ads", "tiktok-ads"],
   shares: ["linkedin-ads", "tiktok-ads"],
   follows: ["linkedin-ads", "tiktok-ads"],
-  engagements: ["google-ads", "linkedin-ads"],
+  engagements: ["google-ads", "linkedin-ads", "pinterest-ads"],
   allConversions: ["google-ads", "microsoft-ads"],
   allConversionsValue: ["google-ads", "microsoft-ads"],
   viewThroughConversions: ["google-ads"],
@@ -1143,15 +1154,15 @@ const ACTION_RECUTS: readonly {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adGroupId} is not null`,
     marker: adGroupDaily,
-    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle"],
+    providers: ["google-ads", "meta-ads", "tiktok-ads", "choozle", "pinterest-ads"],
     columns: (t) => ({ "ad.ad_group": adGroupNameOf(t as typeof adGroupDaily) }),
   },
   {
     table: adDetailActionDaily,
     rows: sql`${adDetailActionDaily.adId} is not null`,
     marker: adDaily,
-    providers: ["meta-ads", "tiktok-ads", "linkedin-ads"],
-    dimensionProviders: { "ad.ad_group": ["meta-ads", "tiktok-ads"] },
+    providers: ["meta-ads", "tiktok-ads", "linkedin-ads", "pinterest-ads"],
+    dimensionProviders: { "ad.ad_group": ["meta-ads", "tiktok-ads", "pinterest-ads"] },
     columns: (t) => ({
       "ad.ad_group": adGroupNameOf(t as typeof adDaily),
       "ad.ad": adOf(t as typeof adDaily, "name"),
@@ -1247,8 +1258,9 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
 /**
  * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), Microsoft
  * Advertising's (its goals counted in conversions) and Amazon Ads' (its 7-day purchases, on its
- * campaign rows), plus Meta's and TikTok's purchases, the actions Backcast classifies as PURCHASE
- * (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`), each read as its own source.
+ * campaign rows), plus Meta's, TikTok's and Pinterest's purchases, the actions Backcast classifies
+ * as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's `complete_payment`, Pinterest's
+ * `checkout`), each read as its own source.
  * Google's and Microsoft's action rows are never read: they're all-conversions, which would count
  * the conversions again, and Amazon's one action repeats its purchases. Each one's own columns on
  * the ad re-cuts split its conversions by ad group, ad, device, keyword and search term (ADR 0035).
@@ -1258,7 +1270,7 @@ const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] =
     ["google-ads", "microsoft-ads", "amazon-ads"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
-  ...actions(["meta-ads", "tiktok-ads"], CATEGORY("PURCHASE"), measure),
+  ...actions(["meta-ads", "tiktok-ads", "pinterest-ads"], CATEGORY("PURCHASE"), measure),
 ];
 
 /** Inputs whose meaning doesn't depend on a revenue scope. */
@@ -1325,9 +1337,10 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   unsubscribes: email("unsubscribes"),
   ad_conversions: adConversions("conversions"),
   ad_conversion_value: adConversions("conversionsValue"),
-  // Lead form actions on the platforms whose actions Backcast classifies: Meta's `lead` and
-  // LinkedIn's Lead Gen Form leads. Google's lead actions are the brand's to choose (ADR 0032).
-  ad_leads: actions(["meta-ads", "linkedin-ads"], CATEGORY("SUBMIT_LEAD_FORM")),
+  // Lead form actions on the platforms whose actions Backcast classifies: Meta's `lead`,
+  // LinkedIn's Lead Gen Form leads and Pinterest's `lead`, each its own source. Google's lead
+  // actions are the brand's to choose (ADR 0032).
+  ad_leads: actions(["meta-ads", "linkedin-ads", "pinterest-ads"], CATEGORY("SUBMIT_LEAD_FORM")),
   // Meta's `link_click` action, and LinkedIn's own column: the same act, a click through to the
   // advertiser's page (ADR 0035). A LinkedIn day without the column is no data, not 0.
   link_clicks: [
@@ -1336,7 +1349,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       ...adDay,
       measure: sql`${adCampaignDaily.linkClicks}`,
       rows: sql`${adCampaignDaily.linkClicks} is not null`,
-      providers: ["linkedin-ads"],
+      providers: ["linkedin-ads", "pinterest-ads"],
     },
   ],
   post_engagements: actions(["meta-ads"], ACTION("post_engagement")),

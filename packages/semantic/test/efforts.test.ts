@@ -15,11 +15,17 @@ describe("effortSources", () => {
       "linkedin-ads",
       "meta-ads",
       "microsoft-ads",
+      "pinterest-ads",
       "tiktok-ads",
     ]);
     expect(effortSources("delivered")).toEqual(["klaviyo"]);
     expect(effortSources("open_rate")).toEqual(["klaviyo"]);
-    expect(effortSources("ad_leads")).toEqual(["google-ads", "linkedin-ads", "meta-ads"]);
+    expect(effortSources("ad_leads")).toEqual([
+      "google-ads",
+      "linkedin-ads",
+      "meta-ads",
+      "pinterest-ads",
+    ]);
   });
 
   it("reads revenue and orders as the platforms' own claims, never the store's", () => {

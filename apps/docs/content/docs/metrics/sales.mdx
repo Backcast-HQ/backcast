@@ -13,11 +13,11 @@ Key `orders` · Count · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
 
 **Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
-**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Revenue [#revenue]
 
@@ -29,11 +29,11 @@ Key `revenue` · Amount in the brand's reporting currency · By default higher i
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
 
 **Split by, whole store:** `platform`, `geo.country`, `geo.region`, `product.title`, `product.variant`, `product.vendor`, `product.type`, `product.sku`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
-**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Gross sales [#gross_sales]
 
@@ -263,11 +263,11 @@ Key `aov` · Amount in the brand's reporting currency · By default higher is be
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning. Whole-store revenue is net sales by default, or Shopify's gross sales when a report or query asks for gross.
 
 **Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 
-**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
+**Split by, attributed:** `platform`, `campaign_name`, `ad.ad_group` (Choozle, Google Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.ad_type` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.landing_page` (LinkedIn Ads, Meta Ads, Pinterest Ads and TikTok Ads only), `ad.device` (Meta Ads only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
 ## Units per order [#units_per_order]
 
@@ -277,7 +277,7 @@ Key `units_per_order` · Ratio · By default higher is better
 
 **Sources:** [Shopify](../connectors/shopify.mdx).
 
-**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
+**Whole store or attributed:** reads the whole store (Shopify) by default. Asked for as attributed, it reads the purchase actions the brand picks in [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx), [Shopify](../connectors/shopify.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx) instead. A total of more than one platform's attributed values can count one sale twice, and comes with a warning.
 
 **Split by, whole store:** `platform`, `geo.country`, `geo.region`, `order.customer_type`, `order.sales_channel`, `order.discount_code`, `order.landing_page`, `order.referring_site`, `order.visit_source`, `order.utm_source`, `order.utm_medium`, `order.utm_campaign`, `order.utm_content`, `order.utm_term`, `customer.cohort`.
 

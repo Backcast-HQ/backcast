@@ -72,6 +72,13 @@ import {
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 import {
+  pinterestAdActions,
+  pinterestAdGroups,
+  pinterestAds,
+  pinterestCampaignActions,
+  pinterestCampaignReport,
+} from "./pinterest-ads.ts";
+import {
   tiktokAdActions,
   tiktokAdGroups,
   tiktokAds,
@@ -217,6 +224,20 @@ export {
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 export {
+  pinterestActionCategory,
+  pinterestActionName,
+  pinterestAdActions,
+  pinterestAdActionsDaily,
+  pinterestAdGroupReportDaily,
+  pinterestAdGroups,
+  pinterestAdReportDaily,
+  pinterestAds,
+  pinterestCampaignActions,
+  pinterestCampaignActionsDaily,
+  pinterestCampaignReport,
+  pinterestCampaignReportDaily,
+} from "./pinterest-ads.ts";
+export {
   tiktokActionCategory,
   tiktokActionName,
   tiktokAdActions,
@@ -332,6 +353,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(amazonAdGroups),
   entry(amazonKeywords),
   entry(amazonSearchTerms),
+  entry(pinterestCampaignReport),
+  entry(pinterestCampaignActions),
+  entry(pinterestAdGroups),
+  entry(pinterestAds),
+  entry(pinterestAdActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),

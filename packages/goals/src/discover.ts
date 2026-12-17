@@ -49,6 +49,7 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "microsoft-ads": "paid_search",
   // Sponsored Products: keyword ads in Amazon's search.
   "amazon-ads": "paid_search",
+  "pinterest-ads": "paid_social",
   // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
   choozle: "other",
 };

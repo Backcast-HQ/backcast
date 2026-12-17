@@ -12,6 +12,7 @@ import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
+import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
@@ -231,6 +232,33 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Profile ID",
       help: "The advertiser profile's ID, a long number, one per marketplace. Your Amazon Ads partner or the profiles API shows it.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "pinterest-ads",
+    name: "Pinterest Ads",
+    connector: as(pinterestAds),
+    pasteHelp:
+      "Use your Pinterest developer app's ID and secret key, and a refresh token granted to it with the ads:read and user_accounts:read scopes.",
+    fields: [
+      { name: "clientId", label: "App ID", secret: false },
+      { name: "clientSecret", label: "App secret key", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. It lasts 60 days and Backcast keeps it renewed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Pinterest lists the ad accounts the signed-in person owns or was given through Business Access. In Business Manager, give them access to the ad account (Analyst is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The number in the ad account's Ads Manager address, or under its name in the account menu.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },

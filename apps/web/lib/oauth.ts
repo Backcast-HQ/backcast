@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -13,12 +13,16 @@ import {
   SCOPES as MICROSOFT_SCOPES,
   TOKEN_URL as MICROSOFT_TOKEN_URL,
 } from "@backcast/connector-microsoft-ads";
+import {
+  basicAuth as pinterestBasicAuth,
+  TOKEN_URL as PINTEREST_TOKEN_URL,
+} from "@backcast/connector-pinterest-ads";
 import { expiringToken } from "@backcast/connector-shopify";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
 export type OAuthFamily =
-  "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "klaviyo" | "microsoft";
+  "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "pinterest" | "klaviyo" | "microsoft";
 
 export interface OAuthApp {
   clientId: string;
@@ -83,6 +87,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "tiktok-ads": { family: "tiktok", scopes: [] },
   // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
+  // Pinterest's ad scope is read-only; user_accounts:read names the user, which keys the login.
+  "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -321,6 +327,16 @@ export function authorizeUrl(
     }).toString();
     return url;
   }
+  if (app.family === "pinterest") {
+    const url = new URL(PINTEREST_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      // Pinterest takes its scopes comma-separated.
+      scope: app.scopes.join(","),
+    }).toString();
+    return url;
+  }
   if (app.family === "klaviyo") {
     if (!codeChallenge) throw new Error(`${provider}: a PKCE challenge is needed`);
     const url = new URL(KLAVIYO_AUTHORIZE_URL);
@@ -435,6 +451,61 @@ async function klaviyoToken(
 export const LINKEDIN_AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 export const LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 
+export const PINTEREST_AUTHORIZE_URL = "https://www.pinterest.com/oauth/";
+export { PINTEREST_TOKEN_URL };
+
+/**
+ * Pinterest's code exchange: the app's ID and secret in a Basic header. The access token lasts 30
+ * days and the refresh token 60, replaced on every refresh. `continuous_refresh` asks for that kind
+ * of refresh token from an app made before Pinterest made it the only kind (2025-09-25); a newer
+ * app gets one anyway.
+ */
+async function pinterestToken(
+  http: Http,
+  app: OAuthApp,
+  code: string,
+  redirectUri: string,
+  now: () => number,
+): Promise<Granted> {
+  const res = await http(
+    new Request(PINTEREST_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: pinterestBasicAuth(app.clientId, app.clientSecret),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        continuous_refresh: "true",
+      }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(PINTEREST_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({
+      access_token: z.string().min(1),
+      refresh_token: z.string().min(1),
+      expires_in: z.number().positive(),
+    })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("Pinterest sent no refresh token");
+  return {
+    credentials: {
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      refreshToken: body.data.refresh_token,
+      accessToken: body.data.access_token,
+    },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
 export const TIKTOK_TOKEN_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/";
 
@@ -490,9 +561,9 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs. Microsoft: a refresh token,
- * with the app's ID, secret and developer token, which the save trades for an access token as
- * LinkedIn's is.
+ * access tokens, with the app's ID and secret, which refreshing needs. Pinterest: the same. Microsoft:
+ * a refresh token, with the app's ID, secret and developer token, which the save trades for an
+ * access token as LinkedIn's is.
  */
 export async function exchangeCode(
   http: Http,
@@ -508,6 +579,7 @@ export async function exchangeCode(
     if (!extra.codeVerifier) throw new TokenExchangeError("no PKCE verifier to finish with");
     return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);
   }
+  if (app.family === "pinterest") return pinterestToken(http, app, code, redirectUri, now);
   if (app.family === "google") {
     const body = z
       .object({ refresh_token: z.string().min(1), scope: z.string().optional() })

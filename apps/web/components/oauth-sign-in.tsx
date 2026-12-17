@@ -10,6 +10,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   tiktok: "TikTok",
   microsoft: "Microsoft",
   linkedin: "LinkedIn",
+  pinterest: "Pinterest",
   klaviyo: "Klaviyo",
 };
 
