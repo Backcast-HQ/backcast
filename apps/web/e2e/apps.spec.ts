@@ -64,8 +64,17 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(13);
-    const names = ["Amazon Ads", "Choozle", "CSV file", "Google", "HubSpot", "Klaviyo", "LinkedIn"];
+    await expect(rows).toHaveCount(15);
+    const names = [
+      "Amazon Ads",
+      "Attentive",
+      "Choozle",
+      "CSV file",
+      "Google",
+      "HubSpot",
+      "Klaviyo",
+      "LinkedIn",
+    ];
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
     }
@@ -109,6 +118,33 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await hubspot.focus();
     await page.keyboard.press("Space");
     await expect(hubspot).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  test(`says a platform with no API can't be connected yet, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(APPS_PAGE);
+    const button = page.getByRole("button", { name: "Postscript", exact: true });
+    await expect(button).toHaveAccessibleDescription(
+      "For SMS campaigns and automations, once there's an API No API yet",
+    );
+    const panel = await openAppsRow(page, "Postscript");
+    await expect(panel).toContainText("Postscript can't be connected yet.");
+    await expect(panel.getByRole("link", { name: "Follow issue #331" })).toHaveAttribute(
+      "href",
+      "https://github.com/Backcast-HQ/backcast/issues/331",
+    );
+    // Nothing to sign in to, paste or show: no logins and no switch.
+    await expect(panel.getByRole("heading", { name: "Logins" })).toHaveCount(0);
+    await expect(panel.getByRole("switch")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Attentive", exact: true }),
+    ).toHaveAccessibleDescription(/No API yet$/);
+    await expectAccessible(page);
+    await screenshot(page, info, `apps-no-api-${theme}`);
   });
 }
 
