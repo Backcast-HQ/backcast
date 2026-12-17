@@ -8,7 +8,7 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 // made to the monthly report or the Overview before keep working until revoked, from Older brand
 // links on the Reports page. Each project's links carry its name, and are revoked when it's done.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
-const prefix = (project: string) => `E2E ${project} `;
+const prefix = (project: string) => `E2E sharing ${project} `;
 
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {

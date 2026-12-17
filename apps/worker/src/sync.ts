@@ -3,15 +3,20 @@
 import {
   AccessDeniedError,
   addDays,
+  configReadBy,
   ContractViolationError,
   dayIn,
   freshCredentials,
   initialStreamState,
   nextState,
+  PICKED_STREAM,
+  pickStates,
+  picksOf,
   ReauthRequiredError,
   PermanentError,
   QuotaExhaustedError,
   RateLimitedError,
+  runPickedSync,
   runSync,
   TransientError,
   type ConnectorContext,
@@ -19,6 +24,7 @@ import {
   type CredentialStore,
   type DateWindow,
   type Destination,
+  type FieldPick,
   type StreamDefinition,
   type StreamState,
   type SyncResult,
@@ -28,20 +34,25 @@ import {
   brands,
   connections,
   credentialStore,
+  connectionPicks,
   linkedLogins,
+  markFieldPicksLive,
   markLoginReauth,
   MissingCredentialsError,
   recordLinkFailure,
   recordLinkOk,
+  recordPickCatalog,
   syncState,
   type Connection,
   type LinkedLogin,
   type SyncError,
   type Vault,
 } from "@backcast/db";
-import { mappings, rawDestination } from "@backcast/warehouse";
+import { mappings, pickedDestination, rawDestination } from "@backcast/warehouse";
+import { catalogDue, readPickCatalog } from "./pick-catalog.ts";
 import { planRange } from "./backfill.ts";
-import { and, eq, sql } from "drizzle-orm";
+import { connectorHttp } from "./http.ts";
+import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 export interface SyncDeps {
@@ -253,6 +264,9 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     const saved = await saveState(db, {
       workspaceId,
       connectionId,
+      // The part of the config this stream reads: a change to another part (a pick, ADR 0044)
+      // leaves its state good.
+      readBy: (config) => configReadBy(connector, stream, config),
       config: connection.config,
       stream,
       state,
@@ -311,7 +325,7 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     credentials: undefined,
     config: config.data,
     accountTimeZone,
-    http: deps.http ?? ((request: Request) => fetch(request)),
+    http: deps.http ?? connectorHttp,
     log: (message: string, fields?: Record<string, unknown>) => log.info(message, fields),
     signal: req.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     reportUsage: (usage) => log.debug("platform usage", { ...usage }),
@@ -641,7 +655,134 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
       clean ? null : (code ?? undefined),
     );
   }
+
+  // Picked fields (ADR 0044), after the standard streams so they never wait on picks: through the
+  // login that served the streams, on a run of the connection's own (a requested range reads its
+  // standard streams only).
+  const picks = connector.fields && !req.range ? pickedOf(connection.config) : [];
+  if (connector.fields && picks.length > 0 && loginsLeft && quotaUntil === null) {
+    ctx.signal.throwIfAborted();
+    const previous = states.get(PICKED_STREAM) ?? null;
+    const families = connector.fields.families;
+    const base = connector.streams.find((s) => s.name === families[0]?.cutOf);
+    const zone = base ? zoneOf(base) : accountTimeZone;
+    const today = dayIn(now(), zone);
+    const waitUntil = previous?.notBefore ?? null;
+    if (waitUntil !== null && Date.parse(waitUntil) > Date.parse(now())) {
+      await record(PICKED_STREAM, previous as StreamState, {
+        rows: 0,
+        whRows: 0,
+        waitingUntil: waitUntil,
+      });
+      return { runId, streams };
+    }
+    // Once a day, the catalog says which picked fields the platform still has (Decision 10).
+    const stored = await inWorkspace((tx) => connectionPicks(tx, connectionId));
+    const at = new Date(now());
+    if (catalogDue(stored, at)) {
+      const judged = await readPickCatalog(connector, ctx, stored, (m, f) => log.warn(m, f));
+      if (judged) await inWorkspace((tx) => recordPickCatalog(tx, connectionId, { ...judged, at }));
+    }
+    const result = await runPickedSync(
+      connector,
+      ctx,
+      pickedDestination({ db, workspaceId, runId, sourceTz: zone }),
+      {
+        today,
+        mode: req.mode,
+        state: previous,
+        picks,
+        now,
+        ...(deps.sleep ? { sleep: deps.sleep } : {}),
+      },
+    );
+    const rows = result.windows.reduce((n, w) => n + (w.held ? 0 : w.rows), 0);
+    const held = result.windows.find((w) => w.held)?.held;
+    const error = result.error === undefined ? held : describe(result.error);
+    const code: SyncError | null | undefined =
+      result.error === undefined
+        ? held === undefined
+          ? null
+          : "held"
+        : result.state.status === "quota_exhausted"
+          ? undefined
+          : syncErrorCode(result.error);
+    if (result.notes.redacted + result.notes.cut + result.notes.capped.length > 0) {
+      log.info("picked fields landed with changes", {
+        redacted: result.notes.redacted,
+        cut: result.notes.cut,
+        capped: result.notes.capped.length,
+      });
+    }
+    // What the picks' statuses follow: the platform no longer has a field, or a pick's year is in.
+    const missing = picks
+      .filter((p) => p.fields.some((f) => result.missing.includes(f.id)))
+      .map((p) => p.key);
+    const loaded = picksBackfilled(connector, picks, result.state, today);
+    await inWorkspace(async (tx) => {
+      if (missing.length > 0) {
+        await recordPickCatalog(tx, connectionId, { seen: [], missing, at: new Date(now()) });
+      }
+      await markFieldPicksLive(tx, connectionId, loaded);
+    });
+    const clean = error === undefined && result.state.status === "ok";
+    await record(
+      PICKED_STREAM,
+      result.state,
+      { rows, whRows: rows, ...(error ? { error } : {}) },
+      // The days every pick has read through, so a query waits for picks as for any stream. A
+      // run that read only some picks (the rest not yet due) makes nothing newly complete; a pick
+      // the platform no longer has doesn't hold the others back.
+      clean &&
+        base &&
+        picks.every(
+          (p) =>
+            missing.includes(p.key) ||
+            result.windows.some((w) => !w.held && w.picks.includes(p.key)),
+        )
+        ? madeComplete(
+            base,
+            today,
+            completed.get(PICKED_STREAM) ?? null,
+            result.windows.filter((w) => !w.held).map((w) => w.window),
+          )
+        : undefined,
+      clean ? null : (code ?? undefined),
+    );
+  }
   return { runId, streams };
+}
+
+/** The picks a connection's stored config holds; none when they don't parse. */
+function pickedOf(config: unknown): FieldPick[] {
+  try {
+    return picksOf(config);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The picks whose history is in: each has loaded back to its family's backfill start (the base
+ * stream's `backfillDays` before today, less its lag).
+ */
+export function picksBackfilled(
+  connector: ConnectorDefinition<unknown, unknown>,
+  picks: readonly FieldPick[],
+  state: StreamState,
+  today: string,
+): string[] {
+  const states = pickStates(state);
+  return picks
+    .filter((pick) => {
+      const from = states[pick.key]?.from;
+      const family = connector.fields?.families.find((f) => f.id === pick.fields[0]?.family);
+      const base = connector.streams.find((s) => s.name === family?.cutOf);
+      if (!from || !base) return false;
+      const target = addDays(addDays(today, -base.reportingLagDays), -(base.backfillDays - 1));
+      return from <= target;
+    })
+    .map((pick) => pick.key);
 }
 
 /**
@@ -705,16 +846,18 @@ function toStreamState(row: typeof syncState.$inferSelect): StreamState {
 }
 
 /**
- * Saves a stream's state, unless the connection's config is no longer the one the run read: a
- * remapped source (a sheet's columns) has its state reset by the save, and this run's state
- * describes the old mapping. The connection row is held while saving, so a remap waits or wins.
+ * Saves a stream's state, unless the part of the connection's config the stream reads is no
+ * longer the one the run read: a remapped source (a sheet's columns) has its state reset by the
+ * save, and this run's state describes the old mapping. The connection row is held while saving,
+ * so a remap waits or wins.
  */
 async function saveState(
   db: Connection,
   s: {
     workspaceId: string;
     connectionId: string;
-    config: unknown;
+    config: Record<string, unknown>;
+    readBy: (config: Record<string, unknown>) => string;
     stream: string;
     state: StreamState;
     completeThrough?: string;
@@ -738,18 +881,12 @@ async function saveState(
       : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),
   };
   return db.tenant.withWorkspace(workspaceId, async (tx) => {
-    const [same] = await tx
-      .select({ id: connections.id })
+    const [now] = await tx
+      .select({ config: connections.config })
       .from(connections)
-      .where(
-        and(
-          eq(connections.workspaceId, workspaceId),
-          eq(connections.id, connectionId),
-          sql`${connections.config} = ${JSON.stringify(s.config)}::jsonb`,
-        ),
-      )
+      .where(and(eq(connections.workspaceId, workspaceId), eq(connections.id, connectionId)))
       .for("share");
-    if (!same) return false;
+    if (!now || s.readBy(now.config) !== s.readBy(s.config)) return false;
     await tx
       .insert(syncState)
       .values({

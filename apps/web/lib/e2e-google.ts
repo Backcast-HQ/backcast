@@ -2,8 +2,11 @@
 // the browser checks can walk the sheet and file wizards to the end without reaching the network.
 // Only with BACKCAST_E2E_FAKE_GOOGLE=on and outside production, as lib/clock.ts pins time; every
 // other request goes to the network. Spreadsheet ids starting "1E2eSheet" are answered; any other
-// id is a 404. On the file host, any path ending ".csv" is the same file.
-import { replayHttp } from "@backcast/connector-csv";
+// id is a 404. On the file host, any path ending ".csv" is the same file. GA4's metadata and
+// compatibility check, and Google Ads' field service and searchStream, are answered for the demo's
+// property and account through the stand-in login `e2eDemoLogin` gives them only (ADR 0044), so
+// the Fields page's catalog can be read; every value is invented.
+import { guardedHttp } from "@backcast/connectors-sdk/egress";
 
 type Http = (request: Request) => Promise<Response>;
 
@@ -70,18 +73,297 @@ function fakeKlaviyo(request: Request, url: URL): Response | null {
   return json({ errors: [{ code: "not_found" }] }, 404);
 }
 
+/**
+ * The refresh token of the stand-in login the demo's GA4 and Google Ads connections are reached
+ * through in e2e runs (`e2eDemoLogin`). The fake token endpoint below trades it for `e2e-` and the
+ * token, as it does every refresh token.
+ */
+export const E2E_DEMO_GOOGLE_TOKEN = "e2e-demo-source-fields";
+const DEMO_ACCESS = `Bearer e2e-${E2E_DEMO_GOOGLE_TOKEN}`;
+/** The demo's GA4 property and Google Ads account (packages/demo/src/load.ts). */
+const DEMO_PROPERTY = "555000123";
+const DEMO_CUSTOMER = "5550001234";
+
+/** Each demo account the stand-in login reaches, and the config a sync of it would read. */
+const DEMO_ACCOUNTS: Record<string, { account: string; config: Record<string, string> }> = {
+  ga4: { account: `properties/${DEMO_PROPERTY}`, config: { propertyId: DEMO_PROPERTY } },
+  "google-ads": { account: "555-000-1234", config: { customerId: DEMO_CUSTOMER } },
+};
+
+/**
+ * A stand-in login for the demo's GA4 property or Google Ads account, in e2e runs only (as
+ * `connectHttp`'s fake), so the Fields page can read their catalogs (ADR 0044): the demo has no
+ * logins, and a real one linked to its connections would change what every page says of them
+ * (syncing, Sync now, health). Its credentials are invented and never stored; the access token is
+ * stale, so it's traded at the fake token endpoint like any login's. The config is what the demo's
+ * connections would hold had a sign-in made them. Null for anything else.
+ */
+export function e2eDemoLogin(
+  provider: string,
+  externalAccountId: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): { credentials: Record<string, string>; config: Record<string, string> } | null {
+  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") return null;
+  const demo = DEMO_ACCOUNTS[provider];
+  if (!demo || demo.account !== externalAccountId) return null;
+  return {
+    credentials: {
+      clientId: "e2e-only-google-client",
+      clientSecret: "e2e-only-google-secret",
+      refreshToken: E2E_DEMO_GOOGLE_TOKEN,
+      accessToken: "e2e-stale",
+    },
+    config: demo.config,
+  };
+}
+
+const ga4Dimension = (apiName: string, uiName: string, category: string, custom = false) => ({
+  apiName,
+  uiName,
+  description: `${uiName}.`,
+  category,
+  ...(custom ? { customDefinition: true } : {}),
+});
+const ga4Metric = (apiName: string, uiName: string, type: string, category: string) => ({
+  apiName,
+  uiName,
+  description: `${uiName}.`,
+  type,
+  category,
+  ...(apiName.startsWith("customEvent:") ? { customDefinition: true } : {}),
+});
+
+/**
+ * The demo property's metadata, in the shape of GA4's `getMetadata`: the fields the GA4 connector
+ * lands, the demo's own picks, a field for each browser-check project to pick and remove
+ * ("E2E source fields …"), a personal field and a rate, neither offered. Every name is invented.
+ */
+export function e2eGa4Metadata(): unknown {
+  return {
+    name: `properties/${DEMO_PROPERTY}/metadata`,
+    dimensions: [
+      ga4Dimension("date", "Date", "Time"),
+      ga4Dimension("eventName", "Event name", "Event"),
+      ga4Dimension("sessionDefaultChannelGroup", "Session default channel group", "Traffic source"),
+      ga4Dimension("pagePath", "Page path", "Page / screen"),
+      ga4Dimension("deviceCategory", "Device category", "Platform / device"),
+      ga4Dimension("firstUserSource", "First user source", "Traffic source"),
+      ga4Dimension("customEvent:form_id", "Form ID", "Custom", true),
+      // Each browser-check project's own (e2e/source-fields.spec.ts); "phone" in an id would read
+      // as a person's phone number (ADR 0044, Decision 7), so the ids say narrow and wide.
+      ga4Dimension("customEvent:e2e_sf_narrow", "E2E source fields phone", "Custom", true),
+      ga4Dimension("customEvent:e2e_sf_wide", "E2E source fields desktop", "Custom", true),
+      ga4Dimension("customUser:customer_email", "Customer email", "Custom", true),
+    ],
+    metrics: [
+      ga4Metric("eventCount", "Event count", "TYPE_INTEGER", "Event"),
+      ga4Metric("keyEvents", "Key events", "TYPE_FLOAT", "Event"),
+      ga4Metric("eventValue", "Event value", "TYPE_CURRENCY", "Event"),
+      ga4Metric("sessions", "Sessions", "TYPE_INTEGER", "Session"),
+      ga4Metric("activeUsers", "Active users", "TYPE_INTEGER", "User"),
+      ga4Metric("scrolledUsers", "Scrolled users", "TYPE_INTEGER", "User"),
+      ga4Metric("customEvent:quote_value", "Quote value", "TYPE_CURRENCY", "Custom"),
+      ga4Metric("bounceRate", "Bounce rate", "TYPE_FLOAT", "Session"),
+    ],
+  };
+}
+
+/** GA4's `checkCompatibility` for the demo property: every field asked about is compatible. */
+async function ga4Compatibility(request: Request): Promise<Response> {
+  const asked = (await request.clone().json()) as {
+    dimensions?: { name: string }[];
+    metrics?: { name: string }[];
+  };
+  return json({
+    dimensionCompatibilities: (asked.dimensions ?? []).map((d) => ({
+      dimensionMetadata: { apiName: d.name },
+      compatibility: "COMPATIBLE",
+    })),
+    metricCompatibilities: (asked.metrics ?? []).map((m) => ({
+      metricMetadata: { apiName: m.name },
+      compatibility: "COMPATIBLE",
+    })),
+  });
+}
+
+/** The demo property's catalog and checks, for the demo's own login only. */
+async function fakeGa4(request: Request, url: URL): Promise<Response | null> {
+  if (url.origin !== "https://analyticsdata.googleapis.com") return null;
+  if (request.headers.get("authorization") !== DEMO_ACCESS) return null;
+  const base = `/v1beta/properties/${DEMO_PROPERTY}`;
+  if (request.method === "GET" && url.pathname === `${base}/metadata`) {
+    return json(e2eGa4Metadata());
+  }
+  if (request.method === "POST" && url.pathname === `${base}:checkCompatibility`) {
+    return ga4Compatibility(request);
+  }
+  return null;
+}
+
+/** The core measures the demo account's resources report, and what they're selectable with. */
+const ADS_CORE = [
+  "metrics.impressions",
+  "metrics.clicks",
+  "metrics.cost_micros",
+  "metrics.conversions",
+  "metrics.conversions_value",
+  "metrics.all_conversions",
+  "metrics.all_conversions_value",
+];
+const ADS_SEGMENTS = [
+  "segments.date",
+  "segments.week",
+  "segments.month",
+  "segments.ad_network_type",
+  "segments.device",
+];
+const ADS_METRICS = [...ADS_CORE, "metrics.phone_calls", "metrics.ctr"];
+
+const adsField = (name: string, category: string, dataType: string, extra: object = {}) => ({
+  resourceName: `googleAdsFields/${name}`,
+  name,
+  category,
+  selectable: true,
+  dataType,
+  ...extra,
+});
+
+/**
+ * The demo account's fields, in the shape of `googleAdsFields:search`, answered by which of the
+ * Google Ads connector's queries asked: the resources, the segments and metrics, or a resource's
+ * attributes. Every name is from Google's reference; nothing is read from an account.
+ */
+export function e2eAdsFields(query: string): unknown[] {
+  if (query.includes("WHERE name IN")) {
+    return ["campaign", "ad_group"].map((name) =>
+      adsField(name, "RESOURCE", "MESSAGE", {
+        selectableWith: [...ADS_SEGMENTS, "customer.currency_code"],
+        segments: ADS_SEGMENTS,
+        metrics: ADS_METRICS,
+      }),
+    );
+  }
+  if (query.includes("category IN ('SEGMENT', 'METRIC')")) {
+    const withMetrics = { selectableWith: ADS_CORE };
+    const withSegments = { selectableWith: ADS_SEGMENTS };
+    return [
+      adsField("segments.date", "SEGMENT", "DATE"),
+      adsField("segments.week", "SEGMENT", "DATE"),
+      adsField("segments.month", "SEGMENT", "DATE"),
+      adsField("segments.ad_network_type", "SEGMENT", "ENUM", withMetrics),
+      adsField("segments.device", "SEGMENT", "ENUM", withMetrics),
+      adsField("metrics.impressions", "METRIC", "INT64", withSegments),
+      adsField("metrics.clicks", "METRIC", "INT64", withSegments),
+      adsField("metrics.cost_micros", "METRIC", "INT64", withSegments),
+      adsField("metrics.conversions", "METRIC", "DOUBLE", withSegments),
+      adsField("metrics.conversions_value", "METRIC", "DOUBLE", withSegments),
+      adsField("metrics.all_conversions", "METRIC", "DOUBLE", withSegments),
+      adsField("metrics.all_conversions_value", "METRIC", "DOUBLE", withSegments),
+      adsField("metrics.phone_calls", "METRIC", "INT64", withSegments),
+      adsField("metrics.ctr", "METRIC", "DOUBLE", withSegments),
+    ];
+  }
+  const resource = /name LIKE '([a-z_]+)\.%'/.exec(query)?.[1];
+  if (resource === "campaign") {
+    return [
+      adsField("campaign.id", "ATTRIBUTE", "INT64"),
+      adsField("campaign.name", "ATTRIBUTE", "STRING"),
+      adsField("campaign.advertising_channel_type", "ATTRIBUTE", "ENUM"),
+      adsField("campaign.bidding_strategy_type", "ATTRIBUTE", "ENUM"),
+    ];
+  }
+  if (resource === "ad_group") {
+    return [
+      adsField("ad_group.id", "ATTRIBUTE", "INT64"),
+      adsField("ad_group.name", "ATTRIBUTE", "STRING"),
+      adsField("ad_group.type", "ATTRIBUTE", "ENUM"),
+    ];
+  }
+  return [];
+}
+
+/**
+ * Google Ads' field service and the demo account's `searchStream`, for the demo's own login only.
+ * The field service isn't per account, so the login decides; a stream answers one batch with no
+ * rows, as Google answers a query over days with no data.
+ */
+async function fakeGoogleAds(request: Request, url: URL): Promise<Response | null> {
+  if (url.origin !== "https://googleads.googleapis.com") return null;
+  if (request.headers.get("authorization") !== DEMO_ACCESS) return null;
+  const path = url.pathname.replace(/^\/v\d+/, "");
+  if (request.method !== "POST") return null;
+  if (path === "/googleAdsFields:search") {
+    const { query } = (await request.clone().json()) as { query?: string };
+    const results = e2eAdsFields(query ?? "");
+    return json({ results, totalResultsCount: String(results.length) });
+  }
+  if (path === `/customers/${DEMO_CUSTOMER}/googleAds:searchStream`) {
+    return json([{ results: [], fieldMask: "customer.currencyCode", requestId: "e2e-request" }]);
+  }
+  return null;
+}
+
+const GRANT = "e2e-grant.";
+
+/**
+ * The code a spec sends back from its stand-in for Google's consent screen: the fake token
+ * endpoint trades it for this refresh token, saying these scopes were granted.
+ */
+export function e2eGrantCode(refreshToken: string, scope: string): string {
+  return GRANT + Buffer.from(JSON.stringify({ refreshToken, scope })).toString("base64url");
+}
+
+function readGrantCode(code: string): { refreshToken: string; scope: string } | null {
+  if (!code.startsWith(GRANT)) return null;
+  try {
+    const grant: unknown = JSON.parse(
+      Buffer.from(code.slice(GRANT.length), "base64url").toString("utf8"),
+    );
+    if (
+      grant &&
+      typeof grant === "object" &&
+      "refreshToken" in grant &&
+      "scope" in grant &&
+      typeof grant.refreshToken === "string" &&
+      typeof grant.scope === "string" &&
+      grant.refreshToken
+    ) {
+      return { refreshToken: grant.refreshToken, scope: grant.scope };
+    }
+  } catch {
+    // not one of ours
+  }
+  return null;
+}
+
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const klaviyo = fakeKlaviyo(request, url);
   if (klaviyo) return klaviyo;
+  const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
+  if (ga4) return ga4;
   if (url.origin === E2E_FILE_HOST) {
     return url.pathname.endsWith(".csv")
       ? new Response(e2eCsvText(), { headers: { "Content-Type": "text/csv" } })
       : new Response("Not found", { status: 404 });
   }
   if (url.origin === "https://oauth2.googleapis.com" && url.pathname === "/token") {
+    const form = new URLSearchParams(await request.clone().text());
+    const code = form.get("code") ?? "";
+    if (form.get("grant_type") === "authorization_code") {
+      // A sign-in's code, as a spec makes it: the refresh token to grant and the scopes the
+      // person left ticked (e2eGrantCode). Any other code is refused, as Google refuses a bad one.
+      const grant = readGrantCode(code);
+      if (!grant) return json({ error: "invalid_grant" }, 400);
+      return json({
+        access_token: `e2e-${grant.refreshToken}`,
+        refresh_token: grant.refreshToken,
+        scope: grant.scope,
+        expires_in: 3599,
+      });
+    }
     // The access token carries the refresh token, so each spec's login is its own Google user.
-    const refresh = new URLSearchParams(await request.clone().text()).get("refresh_token") ?? "";
+    const refresh = form.get("refresh_token") ?? "";
     return json({ access_token: `e2e-${refresh}`, expires_in: 3599 });
   }
   if (url.origin === "https://openidconnect.googleapis.com") {
@@ -105,12 +387,21 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
   return json({ values: range.startsWith("'Spend'") ? e2eSheetValues() : [] });
 }
 
-/** The connect flow's HTTP: the fake in e2e runs, the network otherwise. */
-export function connectHttp(env: Record<string, string | undefined> = process.env): Http {
-  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") {
-    return (request) => fetch(request);
-  }
-  // Marked as a replay so the CSV connector reads the fake file host through it rather than its
-  // guarded fetch, which would look the fake host up in DNS. Never in production (above).
-  return replayHttp(async (request) => (await fakeGoogle(request)) ?? fetch(request));
+/** What connectors reach the network through (ADR 0040): never the global fetch, which Next wraps. */
+const network = guardedHttp();
+
+/**
+ * The connect flow's HTTP, which connectors get as `ctx.http`: the guarded network, which only
+ * reaches public addresses. In e2e runs, the fake here first, then the global fetch, which the
+ * other platforms' stand-ins (e2e/fake-*.mjs, loaded into `next dev`) patch. `send` and `standIns`
+ * are for tests.
+ */
+export function connectHttp(
+  env: Record<string, string | undefined> = process.env,
+  send: Http = network,
+  standIns: Http = (request) => fetch(request),
+): Http {
+  if (env.BACKCAST_E2E_FAKE_GOOGLE !== "on" || env.NODE_ENV === "production") return send;
+  // Never in production (above).
+  return async (request) => (await fakeGoogle(request)) ?? standIns(request);
 }

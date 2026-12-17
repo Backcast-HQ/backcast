@@ -29,34 +29,51 @@ permissions, and how long the platform takes to approve it. This page covers the
 
 ## Which way to connect each platform
 
-Most platforms can connect more than one way. The Apps page ends with **How each connector
-connects**, which lists every connector's ways in, the recommended one first:
+Most platforms can connect more than one way. Each connector's page lists its ways in under
+**Ways to connect**, the recommended one first, and each row on the Integrations page links to those
+sections. In short:
 
-| Connector           | Recommended                                                                | Also works                                                                                                                                              |
-| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The six Google ones | Sign in through one Google client added under Apps                         | A pasted client ID, secret and refresh token                                                                                                            |
-| Meta Ads            | Sign in through one Meta app added under Apps                              | A pasted system user token, or a long-lived user token                                                                                                  |
-| TikTok Ads          | Sign in through one TikTok app added under Apps                            | A pasted access token, with the app's ID and secret                                                                                                     |
-| LinkedIn Ads        | Sign in through one LinkedIn app added under Apps                          | A pasted client ID, secret and refresh token                                                                                                            |
-| Amazon Ads          | A pasted Login with Amazon client ID, secret and refresh token             |                                                                                                                                                         |
-| Shopify             | One app with Public distribution, after Shopify's App Store review         | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
-| Klaviyo             | Sign in through one Klaviyo app added under Apps; each account installs it | A read-only private API key per account                                                                                                                 |
-| HubSpot             | A service key per portal                                                   | A private app's token                                                                                                                                   |
-| Choozle             | One API profile, added to every brand's account                            |                                                                                                                                                         |
-| CSV file            | The file's link                                                            |                                                                                                                                                         |
+| Connector           | Recommended                                                                        | Also works                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The six Google ones | Sign in through one Google client added under Integrations                         | A pasted client ID, secret and refresh token                                                                                                            |
+| Meta Ads            | Sign in through one Meta app added under Integrations                              | A pasted system user token, or a long-lived user token                                                                                                  |
+| TikTok Ads          | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
+| LinkedIn Ads        | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
+| Amazon Ads          | A pasted Login with Amazon client ID, secret and refresh token, once under Integrations | |
+| Shopify             | One app with Public distribution, after Shopify's App Store review                 | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
+| Klaviyo             | Sign in through one Klaviyo app added under Integrations; each account installs it | A read-only private API key per account                                                                                                                 |
+| HubSpot             | A service key per portal                                                           | A private app's token                                                                                                                                   |
+| Choozle             | One API profile, added to every brand's account                                    |                                                                                                                                                         |
+| CSV file            | The file's link                                                                    |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
-one to choose for an agency. Each platform card on the Apps page also says which connectors its
+one to choose for an agency. Each platform's row on the Integrations page also says which connectors its
 apps serve.
 
-## Open the Apps page
+## Open the Integrations page
 
-Open your workspace, then **Settings** in the workspace's menu and its **Apps** tab (`/w/<workspace>/settings/apps`). It has
-a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **LinkedIn** and **Klaviyo**.
+Open your workspace, then **Settings** in the workspace's menu and its **Integrations** tab (`/w/<workspace>/settings/integrations`; links to the old `/settings/apps` address still open it). It's
+a table with a row for each platform, by name: **Choozle**, **CSV file**, **Google**, **HubSpot**,
+**Klaviyo**, **LinkedIn**, **Meta**, **Shopify** and **TikTok**. Each row says which connectors it
+covers and where it stands:
+
+- **N apps set up**: the workspace has that many apps for the platform.
+- **Server's client** (Google only): the workspace has no Google client of its own, but the
+  server's own one is offered (see [The server's own Google client](#the-servers-own-google-client)).
+- **No app yet**: people can paste credentials, but can't sign in until an app is added.
+- **No login yet**, **N logins** or **N need reconnecting** (Choozle and HubSpot, which have no
+  app): the workspace's saved logins for the platform, each a key or token pasted in a brand's
+  **Connections**, and how many the platform has refused since, which need pasting again.
+- **File link per brand** (CSV file): there's nothing to set up for the workspace. Add a file's
+  link in a brand's **Connections**.
+
+Select a row to open it: it shows the platform's apps, where to find an app's ID and secret, and
+the button to add one. Open as many rows as you like. A link to the page ending in the platform,
+such as `/settings/integrations#meta`, opens that row.
 
 - **Owners and admins** add, edit and remove apps. Members see the list, and the page says
   "Only owners and admins can add or change apps."
-- **Each card shows the redirect URL to allow** in the app's settings on the platform. It's always
+- **Each row shows the redirect URL to allow** in the app's settings on the platform. It's always
   your Backcast address followed by `/api/connect/callback/` and the platform:
 
   | Platform | Redirect URL to allow                               |
@@ -71,11 +88,11 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
   [workspace subdomains](./workspace-subdomains.mdx) it's still the shared host. Copy
-  the URL from the card rather than typing it: the platform must get it exactly, scheme and all.
+  the URL from the row rather than typing it: the platform must get it exactly, scheme and all.
 
 ## Add an app
 
-1. On the platform's card, select **Add a Google client**, **Add a Meta app**, **Add a Shopify
+1. Open the platform's row and select **Add a Google client**, **Add a Meta app**, **Add a Shopify
    app**, **Add a TikTok app**, **Add a LinkedIn app** or **Add a Klaviyo app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
@@ -83,14 +100,64 @@ a card for each platform: **Google**, **Meta**, **Shopify**, **TikTok**, **Linke
    - **Client ID** or **App ID**: the app's public ID, from the platform.
    - **Client secret**, **App secret** or **Secret**: the app's secret, from the platform.
 
-   The dialog says where on the platform to find the ID and secret. A card shows the same help
+   The dialog says where on the platform to find the ID and secret. A row shows the same help
    until its first app is added.
 
 3. Select the button that names the kind of app, such as **Add Google client** or **Add Meta app**.
 
-The app then shows on its card, with its public ID. Its secret is stored encrypted with the
+The app then shows in its row, with its public ID, and the row's status counts it. Its secret is stored encrypted with the
 workspace's key and never shown again. A **Shopify** app also shows its **Privacy webhooks URL**,
 to set in the app on Shopify's side: see [Shopify](#shopify).
+
+## Logins, and mapping their accounts to brands
+
+Each row lists the workspace's **Logins** for its connectors: every sign-in or pasted key saved
+when someone connected an account, with how many connections each serves and **Needs
+reconnecting** when the platform has refused it since. A login belongs to the whole workspace.
+
+- **Map accounts** beside a login lists every account it reaches, each on **Don't map**. Choose
+  the brand each belongs to and select **Map accounts**: each becomes that brand's connection, or
+  the login is added to the brand's existing connection to it. Nothing is connected until you do,
+  and you can come back after adding a brand. Only owners and admins see it.
+- **Choozle** and **HubSpot**, which have no app, have **Add a Choozle login** and **Add a HubSpot
+  login**: paste the key once here, then map its accounts. An agency's Choozle API profile reaches
+  every account it was added to, so one login connects them all. See
+  [Choozle](../connectors/choozle.mdx#connect-once-for-every-brand).
+- A platform with an app set up (or Google, with the server's own client) has **Add a <connector>
+  login** for each of its connectors, such as **Add a Google Ads login**: **Sign in with** the
+  platform, then map the accounts the login reaches. Google Sheets and **Connect Google** (several
+  products at once) are still added from a brand's **Connections**.
+- **Remove login…** at the foot of a login's page deletes its saved credentials, for every brand.
+  It lists first the connections it's the only login of: they stay, with their data, and pause
+  until another login is linked. It doesn't revoke the login's access at the platform; do that
+  there if it's no longer needed.
+
+CSV files have no login to list: each file is added in a brand's **Connections** by its link.
+
+## Show or hide connectors
+
+A workspace that never uses a connector can hide it, so it stops showing whenever someone adds a
+connection. An agency with no HubSpot brands, say, hides HubSpot. Every connector shows until
+someone hides it.
+
+1. Open the platform's row on the Integrations page.
+2. Under **Show when adding a connection**, turn the connector's switch **Off**. Turn it **On** to
+   show it again.
+
+Only owners and admins can change it; members see each connector's setting as **On** or **Off**.
+A hidden connector:
+
+- **Leaves the platform list** on every brand's **Add a connection** page, which then says how many
+  platforms are hidden, with a link back here. A hidden Google product also leaves **Connect
+  Google**'s list of products.
+- **Keeps its connections.** Connections already made with it keep syncing and showing in reports,
+  on Connections and on Health, as before. The switch says so before you hide it, and after: "Its
+  2 connections keep syncing and showing everywhere."
+- **Still opens from a direct link**, such as reconnecting a Shopify store from its connection, so
+  an existing connection can always be signed in again.
+- **Says it's hidden** on its row: "For Google Ads, YouTube (hidden)…".
+
+Hiding is per workspace: it changes nothing in any other.
 
 ## One app for every brand, or one per brand
 
@@ -125,7 +192,7 @@ pick the right one.
 Whoever runs a self-hosted Backcast can also set one Google client for the whole server, with
 `BACKCAST_GOOGLE_CLIENT_ID` and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every workspace is
-then offered it for the Google connectors, after its own clients, and the **Google** card says
+then offered it for the Google connectors, after its own clients, and the **Google** row says
 "This server's own Google client is offered too, after these." Meta, Shopify, TikTok, LinkedIn and Klaviyo apps
 are only ever added per workspace.
 
@@ -141,7 +208,7 @@ them of every app created on or after 1 December 2026, and of public apps create
 
 A store signed in before Backcast asked for expiring tokens still holds one that never expires.
 Shopify stops accepting those from public apps on 1 April 2027. The next sync swaps it for an
-expiring pair by itself, as long as the app it was signed in with is still on the Apps page and the
+expiring pair by itself, as long as the app it was signed in with is still on the Integrations page and the
 connection isn't paused. When it can't, because the app was removed, the connection is paused or
 Shopify refused the swap, Connections and Health ask an owner or admin to reconnect the store.
 Reconnecting signs in again with any Shopify app in the workspace and keeps the same connection and

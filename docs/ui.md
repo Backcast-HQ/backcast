@@ -117,15 +117,24 @@ shows that brand. A brand page's heading carries the brand's name over the page'
 says where you are without the menu open. There are no breadcrumbs. Screens:
 `docs/screenshots/brand-menu-*` and `brand-switcher-*`.
 
+A page header's buttons (`PageHeader`'s `actions`) are the kit's small `Button` (`size="sm"`, 32
+px): secondary, with primary only for the page's one main action, such as **New report**. That
+holds for **Share** and **Print or save as PDF** on a report, too; `PrintButton` is `md` only
+beside a row of 40 px controls. `e2e/reports.spec.ts` checks a saved report's:
+`docs/screenshots/saved-report-header-*`.
+
 The workspace's tile is a card whose headline is the workspace's name, in Schibsted at 15 px,
-using the card's full width under a small row of its initials, **Workspace** and an up-down
-chevron. A long name wraps to two lines, then ends in an ellipsis, with the whole name in the
-name's title (not the link's, so a screen reader doesn't hear it twice). Nothing in it
+using the card's full width under a small row of its initials and an up-down chevron. The name is
+the only word on it. A long name wraps to two lines, then ends in an ellipsis, with the whole name
+in the name's title (not the link's, so a screen reader doesn't hear it twice). Nothing in it
 overflows: the sidebar is 232 px at every width from 1024 px, and the phone menu up to 320 px.
+The card never shrinks: with a brand open the menu is taller than a laptop screen, and the sidebar
+scrolls rather than squeezing the name out of the card.
 The whole card links to the workspace list, to switch or create a workspace, and its accessible
 name ends "(switch workspace)", or "(workspace list)" with only one.
 `e2e/workspace-card.create.spec.ts` checks it with "Northwind Outdoor Supply Company", a longer
-name and one long word: `docs/screenshots/workspace-card-*`.
+name and one long word: `docs/screenshots/workspace-card-*`; `e2e/shell.spec.ts` checks it on a
+brand's Overview: `docs/screenshots/workspace-card-brand-*`.
 
 The sidebar is a column as tall as the page (the shell is at least the viewport's height), so its
 `bg-sidebar` background and border run to the bottom of any page, however long. The menu inside it
@@ -302,7 +311,7 @@ ADR 0019. `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`lis
 - **Controls** (`components/reports/report-controls-bar.tsx`). Interactive controls are one form applied with **Apply**, so a pick is one navigation and one `c`; locked ones are a plain list ("Campaign: All"). A filter is a disclosure of checkboxes with 40px rows, listing the values `filterChoices` reads under the report's locked filters, plus any picked value the data no longer has so it can be cleared. A custom range shows two date inputs.
 - **Range line**. Under the controls bar: the report's days, then "compared with" and the compared days (`comparedDays` in `lib/report-view.ts`: the `compare_range` the open tab's modules that follow the report's dates and comparison were answered with, so a cut for incomplete days shows; left out when those modules differ or none compared), then the currency and time zone in `text-muted`. Nothing about comparison with **No comparison**.
 - **Grid**. One column below 640 px; from there twelve columns, modules `full` (12), `two_thirds` (8), `half` (6), `third` (4), `quarter` (3) or `sixth` (2) of the row, except that below 1024 px a `quarter` spans 6 and a `sixth` 4, so nothing is narrower than a third on a tablet, in tab order. A module's `height` (1 to 4) spans that many grid rows from 640 px (`sm:row-span-N`), so shorter modules flow beside it; a tall chart over time's `LineChart` grows to fill them (at least its one-row 224 px, size-contained so its drawn height never holds rows open); breakdown bars, key numbers, tables and targets keep their size, with space below. The builder's module line adds "N rows tall" past one.
-- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force. A `scorecard` (one metric, compiled as key numbers) is a single `KpiTile` with no `Card` around it, in a `section` named by its title (default the metric's name, which is also the tile's label); its subtitle, trend line, target and days ("Nov 1 – 30, 2026 · vs Oct 1 – 31, 2026", pushed to the bottom) sit inside the tile, which fills a tall row. It has no CSV link. With a note or an error it falls back to a card that says so. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis, the compared period a dashed `--muted` line (paler bars for `bar`) keyed by `ChartLegend` (the module's days, then the compared days; the Overview chart uses the same legend); a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). A breakdown drawn as a `donut` is a server-drawn SVG ring (`Donut`, slices from `donutSlices` in `lib/report-view.ts`): one hue, `--chart-line` at falling opacity, largest first, "Other" in `--muted`, a hairline gap between slices, `print-color-adjust: exact`; the legend beside it (below on a phone) gives each value in mono, its change in words under its name as bars do, and its share, and the ring's `aria-label` reads the shares. Up to `MAX_DONUT_SLICES` (6) slices; past the limit the smallest are one "Other", so the shares come to the whole. Only a metric `canShare` allows (a sum that adds across values) draws as a donut; a rate or a non-additive measure falls back to bars. Its CSV holds every value, exact, not the drawn "Other" sum; switching Draw as to Donut drops a limit outside 2 to 6, and changing the breakdown keeps the donut. Values at zero or below, or with no data, get no slice and are counted under the legend. The editor's **Draw as** select appears with a breakdown. A `map` (Draw as: Map, offered only by `geo.country` or `geo.region`; one metric, no limit) is `PlaceMap` over `MapChart` in `@backcast/ui` on ECharts: places from `mapPlaces` in `lib/report-view.ts`, each place's color computed on a scale from zero (a 35% tint of `--viz-1` over `--surface`) to the most drawn (`--viz-1`), a place with no data `--sunken`, borders `--surface`, a hovered place keeping its color under a `--text` border, and an HTML key under it (the ends in mono, and **No data**); a place the outline has no shape for (a small country at 1:110m) is named under the map and left out of the scale; a map that can't load its outline says so and points at the table; by region it draws US states (compile adds a `geo.country` = `US` filter, which counts toward the query's five filters), by country the world. Its outlines are GeoJSON in `apps/web/public/geo` (`pnpm --filter @backcast/ui build:maps`, checked by `packages/ui/test/maps.test.ts`; attributions in its `NOTICE.txt`), fetched once per page on a map's first draw (`EChart`'s `map`), outside the proxy (`geo/` in its matcher) so share pages and workspace hosts get them. Under the map an `ol` lists the five largest places with their numbers and changes in words, a line says what no known place had, and **Show as a table** holds every place; the chart's `aria-label` names the largest. A `pie` is the same shares on ECharts (`PieChart` in `@backcast/ui`): a full pie, each slice in its `--viz-N` color, "Other" `--muted`, the share written on each slice of 5% or more in `--text` on a `--surface` halo, and the same legend (swatches in `--viz-N`). Bars by a breakdown with two to four metrics, or `vertical`, draw on ECharts (`BreakdownBarChart` in `@backcast/ui`, rows from `breakdownRows`, metrics from `barParts` in `lib/report-view.ts`): each metric in its `--viz-N` color, side by side or `stacked` (only when every metric drawn adds up, else side by side and the module says so), across with the largest at the top or upright, one value axis in the first metric's unit (a metric in another unit is left out and the module says so; the editor refuses one), keyed by `SeriesLegend`, every value unless a limit is set, each tooltip and table cell with its change in words, with a table of every metric under **Show as a table**; its CSV holds the rows drawn, every metric. One metric across stays the HTML list. A `funnel` chart (over time's **Chart** select, which then hides **Points**; 2 to 4 metrics) compiles to one total request and draws as an `ol` of steps (`Funnel`, `funnelSteps` in `lib/report-view.ts`): each step's name and total in mono with its change in words, a centered `--chart-line` bar against the widest step in the same unit, and from the second step "N% of <step before>" above it. The rate is a ratio of the two totals, shown only between two additive counts (`canShare` and unit `count`); otherwise "No rate from <step>". A `combo` chart (over time's **Chart** select, 2 to 4 metrics) is one `ComboChart` in `@backcast/ui` on ECharts through the shared `EChart` (which reads `--viz-1` to `--viz-6`, `--chart-grid` and the text colors from its own element, so a brand theme and dark mode apply): each metric in its `--viz-N` color, its `lines` (default the last metric; the editor keeps one metric as bars) as lines over the rest as bars, one value axis per unit, named by its metrics, the second on the right without grid lines (`comboParts` in `lib/report-view.ts` leaves out a third unit and the module says so; the editor refuses one), each line compared as a dashed `--muted` line, as `LineChart`'s, bars not compared. Its key is `SeriesLegend` (squares for bars, lines for lines, "(right axis)", a dashed swatch for the compared days); its tooltip is built from text nodes. Tables put the change under each value (or, with `change_columns`, in a column after each metric, headed "% change" or "Change" with the metric's name `sr-only`, as `describeChange` or `differenceWords`, a percentage's difference in points) and a totals row from its own request in `tfoot`; `shading` gives each metric's cells `color-mix(in oklab, var(--viz-N) 6–36%, transparent)` against the column's largest shown value (`shade`, `columnMax` in `lib/report-view.ts`; totals unshaded, a pivot's cells against its largest cell); `labels` rename columns (and the CSV's), `number_style` and `decimals` pass `compact` and `decimals` to `formatValue` (`tableNumbers`). The editor's table settings after the metrics are `TableOptions` (`table-options.tsx`): **Sort by** and **Order**, **Look** (shading, change columns, **Change as**) and a `details` of each column's name, numbers and decimals; a table by a breakdown with `columns: { period }` is a pivot (`Pivot`, `pivotGrid` in `lib/report-view.ts`): one metric, named above the grid, a column per period and a **Total** column, the first column `sticky` while the rest scroll, rows sorted and cut from their own totals request as any table by a breakdown, cells from a second request by period (a missing cell is "–", never zero; no column for a period starting after `complete_through`), and with totals a `tfoot` of each period's total and the whole's. By day it reads at most `MAX_PIVOT_DAYS` (92) days; past that compile returns a `too_many_columns` note and the module says to pick weeks or months. It's never compared (the editor hides **Compared with** for it); printed, the grid isn't clipped (`print:overflow-visible`, the first column `print:static`); each half of the totals row shows if its own request answered; without its cells a pivot has no CSV rather than a different one. The editor's **Columns** select appears with rows by a breakdown and keeps one metric; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML. Any module's optional `subtitle` is one `text-muted` line under its title (or heading), so a text module with a heading and subtitle is a section heading; the builder's panel lists **Section heading** after the module types, a preset that adds a text module titled "New section" and opens its settings (no module type of its own). A `column` module stacks modules inside its width (Signal's group): it has a `width` and an optional `divider`, no title or height, and any other module on its tab names it with `column` (`checkDefinition` refuses a column in a column or a name not on the tab). The tab's `modules` stay one flat list in order, so compile, CSV, templates and proposals are unchanged; `inColumns` in `lib/report-view.ts` groups a tab's runs for `ModuleGrid`, which draws a column as a cell of its width (`self-start`, `sm:border-l sm:pl-4` with the divider) holding its own 12-column grid, so a module's width in a column is a share of the column's. An empty column draws nothing. In the builder a column is a dashed box around its modules (the list "Modules in Column N", N its place among the tab's columns unless titled); Earlier and Later move a module among the modules in the same place (`moveModule`, `containerOf`, `modulesIn` in `lib/report-edit.ts`), a drop lands in the place of the module it's dropped by, or last in a column dropped on, and a leaf module's settings have **In a column**. A drag over a column itself outlines it in `action` (it goes in, last) instead of drawing the bar; a click or drag on a module in a column is that module's, not the column's. A module added while one in a column, or the column, is selected goes in that column (last, for the column). Removing a column puts what it held back on the page, in order, where the column was; **Duplicate** on a column copies what it holds too. When a copy won't fit (`noRoomToCopy` in `lib/report-edit.ts`: past `MAX_MODULES_PER_TAB`, a column counting what it holds), the selected module's Duplicate is disabled and a `text-text-2` note above the canvas, referenced by `aria-describedby`, says why. A column counts toward `MAX_MODULES_PER_TAB`. A starter or template tab added again, or a tab duplicated (`freshModules` in `lib/report-edit.ts`), maps `column` to the new ids. A selected column has only the width handle, since it is as tall as what it holds; a module in a column resizes against the column's own grid. A module in a column that no longer parses draws full width on the page, since its column can't be read from it.
+- **Modules** (`components/reports/report-modules.tsx`). Key numbers reuse `KpiTile`, with a server-drawn trend line (`sparkPaths`, gaps break the line) and the target in force inside each tile, under its change. A `scorecard` (one metric, compiled as key numbers) is a single `KpiTile` with no `Card` around it, in a `section` named by its title (default the metric's name, which is also the tile's label); its subtitle, trend line, target and days ("Nov 1 – 30, 2026 · vs Oct 1 – 31, 2026", pushed to the bottom) sit inside the tile, which fills a tall row. It has no CSV link. With a note or an error it falls back to a card that says so. Charts over time are one `LineChart` per metric (`kind` line, area or bar), never two units on one axis, the compared period a dashed `--muted` line (paler bars for `bar`) keyed by `ChartLegend` (the module's days, then the compared days; the Overview chart uses the same legend); a breakdown is a list of bars with values in mono and the change in words, largest first, "N more not shown" past the limit (a rate can't be summed into "Other"). A breakdown drawn as a `donut` is a server-drawn SVG ring (`Donut`, slices from `donutSlices` in `lib/report-view.ts`): one hue, `--chart-line` at falling opacity, largest first, "Other" in `--muted`, a hairline gap between slices, `print-color-adjust: exact`; the legend beside it (below on a phone) gives each value in mono, its change in words under its name as bars do, and its share, and the ring's `aria-label` reads the shares. Up to `MAX_DONUT_SLICES` (6) slices; past the limit the smallest are one "Other", so the shares come to the whole. Only a metric `canShare` allows (a sum that adds across values) draws as a donut; a rate or a non-additive measure falls back to bars. Its CSV holds every value, exact, not the drawn "Other" sum; switching Draw as to Donut drops a limit outside 2 to 6, and changing the breakdown keeps the donut. Values at zero or below, or with no data, get no slice and are counted under the legend. The editor's **Draw as** select appears with a breakdown. A `map` (Draw as: Map, offered only by `geo.country` or `geo.region`; one metric, no limit) is `PlaceMap` over `MapChart` in `@backcast/ui` on ECharts: places from `mapPlaces` in `lib/report-view.ts`, each place's color computed on a scale from zero (a 35% tint of `--viz-1` over `--surface`) to the most drawn (`--viz-1`), a place with no data `--sunken`, borders `--surface`, a hovered place keeping its color under a `--text` border, and an HTML key under it (the ends in mono, and **No data**); a place the outline has no shape for (a small country at 1:110m) is named under the map and left out of the scale; a map that can't load its outline says so and points at the table; by region it draws US states (compile adds a `geo.country` = `US` filter, which counts toward the query's five filters), by country the world. Its outlines are GeoJSON in `apps/web/public/geo` (`pnpm --filter @backcast/ui build:maps`, checked by `packages/ui/test/maps.test.ts`; attributions in its `NOTICE.txt`), fetched once per page on a map's first draw (`EChart`'s `map`), outside the proxy (`geo/` in its matcher) so share pages and workspace hosts get them. Under the map an `ol` lists the five largest places with their numbers and changes in words, a line says what no known place had, and **Show as a table** holds every place; the chart's `aria-label` names the largest. A `pie` is the same shares on ECharts (`PieChart` in `@backcast/ui`): a full pie, each slice in its `--viz-N` color, "Other" `--muted`, the share written on each slice of 5% or more in `--text` on a `--surface` halo, and the same legend (swatches in `--viz-N`). Bars by a breakdown with two to four metrics, or `vertical`, draw on ECharts (`BreakdownBarChart` in `@backcast/ui`, rows from `breakdownRows`, metrics from `barParts` in `lib/report-view.ts`): each metric in its `--viz-N` color, side by side or `stacked` (only when every metric drawn adds up, else side by side and the module says so), across with the largest at the top or upright, one value axis in the first metric's unit (a metric in another unit is left out and the module says so; the editor refuses one), keyed by `SeriesLegend`, every value unless a limit is set, each tooltip and table cell with its change in words, with a table of every metric under **Show as a table**; its CSV holds the rows drawn, every metric. One metric across stays the HTML list. A `funnel` chart (over time's **Chart** select, which then hides **Points**; 2 to 4 metrics) compiles to one total request and draws as an `ol` of steps (`Funnel`, `funnelSteps` in `lib/report-view.ts`): each step's name and total in mono with its change in words, a centered `--chart-line` bar against the widest step in the same unit, and from the second step "N% of <step before>" above it. The rate is a ratio of the two totals, shown only between two additive counts (`canShare` and unit `count`) of the same source; otherwise "No rate from <step>", the step before named without its source, as a share is only ever of its own source. Two steps of different sources (ADR 0042: `stepsCrossSources` in `lib/funnel-sources.ts`, a sourced key's source, a custom metric across sources its own) get no rate and "No share between sources (Google Ads, then Shopify)"; the editor names such pairs in an `info` `Alert` under the metrics (`FunnelSources`, `funnelCrossings`) and points at a custom metric. `e2e/funnel-sources.spec.ts` puts in a funnel of Google Ads impressions and clicks, then Shopify orders, per project, and checks both: `docs/screenshots/funnel-sources-{report,builder}-*`. A `combo` chart (over time's **Chart** select, 2 to 4 metrics) is one `ComboChart` in `@backcast/ui` on ECharts through the shared `EChart` (which reads `--viz-1` to `--viz-6`, `--chart-grid` and the text colors from its own element, so a brand theme and dark mode apply): each metric in its `--viz-N` color, its `lines` (default the last metric; the editor keeps one metric as bars) as lines over the rest as bars, one value axis per unit, named by its metrics, the second on the right without grid lines (`comboParts` in `lib/report-view.ts` leaves out a third unit and the module says so; the editor refuses one), each line compared as a dashed `--muted` line, as `LineChart`'s, bars not compared. Its key is `SeriesLegend` (squares for bars, lines for lines, "(right axis)", a dashed swatch for the compared days); its tooltip is built from text nodes. Tables put the change under each value (or, with `change_columns`, in a column after each metric, headed "% change" or "Change" with the metric's name `sr-only`, as `describeChange` or `differenceWords`, a percentage's difference in points) and a totals row from its own request in `tfoot`; `shading` gives each metric's cells `color-mix(in oklab, var(--viz-N) 6–36%, transparent)` against the column's largest shown value (`shade`, `columnMax` in `lib/report-view.ts`; totals unshaded, a pivot's cells against its largest cell); `labels` rename columns (and the CSV's), `number_style` and `decimals` pass `compact` and `decimals` to `formatValue` (`tableNumbers`). The editor's table settings after the metrics are `TableOptions` (`table-options.tsx`): **Sort by** and **Order**, **Look** (shading, change columns, **Change as**) and a `details` of each column's name, numbers and decimals; a table by a breakdown with `columns: { period }` is a pivot (`Pivot`, `pivotGrid` in `lib/report-view.ts`): one metric, named above the grid, a column per period and a **Total** column, the first column `sticky` while the rest scroll, rows sorted and cut from their own totals request as any table by a breakdown, cells from a second request by period (a missing cell is "–", never zero; no column for a period starting after `complete_through`), and with totals a `tfoot` of each period's total and the whole's. By day it reads at most `MAX_PIVOT_DAYS` (92) days; past that compile returns a `too_many_columns` note and the module says to pick weeks or months. It's never compared (the editor hides **Compared with** for it); printed, the grid isn't clipped (`print:overflow-visible`, the first column `print:static`); each half of the totals row shows if its own request answered; without its cells a pivot has no CSV rather than a different one. The editor's **Columns** select appears with rows by a breakdown and keeps one metric; the table region is focusable for sideways scrolling. Targets reuse `RunningTargetsList`, shared with the monthly report. Text is paragraphs as text, never HTML. Any module's optional `subtitle` is one `text-muted` line under its title (or heading), so a text module with a heading and subtitle is a section heading; the builder's panel lists **Section heading** after the module types, a preset that adds a text module titled "New section" and opens its settings (no module type of its own). A `column` module stacks modules inside its width (Signal's group): it has a `width` and an optional `divider`, no title or height, and any other module on its tab names it with `column` (`checkDefinition` refuses a column in a column or a name not on the tab). The tab's `modules` stay one flat list in order, so compile, CSV, templates and proposals are unchanged; `inColumns` in `lib/report-view.ts` groups a tab's runs for `ModuleGrid`, which draws a column as a cell of its width (`self-start`, `sm:border-l sm:pl-4` with the divider) holding its own 12-column grid, so a module's width in a column is a share of the column's. An empty column draws nothing. In the builder a column is a dashed box around its modules (the list "Modules in Column N", N its place among the tab's columns unless titled); Earlier and Later move a module among the modules in the same place (`moveModule`, `containerOf`, `modulesIn` in `lib/report-edit.ts`), a drop lands in the place of the module it's dropped by, or last in a column dropped on, and a leaf module's settings have **In a column**. A drag over a column itself outlines it in `action` (it goes in, last) instead of drawing the bar; a click or drag on a module in a column is that module's, not the column's. A module added while one in a column, or the column, is selected goes in that column (last, for the column). Removing a column puts what it held back on the page, in order, where the column was; **Duplicate** on a column copies what it holds too. When a copy won't fit (`noRoomToCopy` in `lib/report-edit.ts`: past `MAX_MODULES_PER_TAB`, a column counting what it holds), the selected module's Duplicate is disabled and a `text-text-2` note above the canvas, referenced by `aria-describedby`, says why. A column counts toward `MAX_MODULES_PER_TAB`. A starter or template tab added again, or a tab duplicated (`freshModules` in `lib/report-edit.ts`), maps `column` to the new ids. A selected column has only the width handle, since it is as tall as what it holds; a module in a column resizes against the column's own grid. A module in a column that no longer parses draws full width on the page, since its column can't be read from it.
 - **Approximate values** (ADR 0035). A rate the catalog marks `approximate` (Google's search impression share and its lost shares, out of Google's estimate of eligible impressions; `isApproximate` in `lib/report-view.ts`) is shown with "≈" before it wherever a value is (`formatValue`'s `approximate` option): key numbers, tables, pivots, bars, funnels, chart tooltips, the Overview and the monthly report. A `KpiTile` gives the reason (`APPROXIMATE_NOTE`) as the value's `title` and as `sr-only` text; a table's column header and a pivot's metric name carry it as `title`. `e2e/approximate.spec.ts` reads the demo's share rows through a report per project, locked to one demo Search campaign, and removes the report after its run: `docs/screenshots/search-share-approximate-*`.
 - Report tabs are links (`?tab=`) styled as a row of tabs and keep `c` and `internal`. **Print or save as PDF** calls `window.print()`; `print:hidden` drops the app around it.
 - **CSV**. Each data module's card has a **CSV** link (`print:hidden`) to `/reports/<id>/csv?module=<id>&tab=&c=&internal=`, a route that runs the same tab with the same picks and writes the module's main answer, its comparison and a table's totals with `moduleCsv` (`lib/report-csv.ts`): exact decimals, and text starting `=`, `+`, `-`, `@`, tab or CR prefixed with `'`.
@@ -356,8 +365,127 @@ brand's own field can be removed, and one that overrides a workspace field is re
 action checks the role and the brand in the transaction that changes the field, and a
 `FieldRuleError` comes back as the card's or dialog's error after the rollback.
 
-The e2e spec makes one field per Playwright project, keyed `e2e_<project>_channel`, and removes
+The e2e spec makes one field per Playwright project, keyed `e2e_fields_<project>_channel`, and removes
 it at the end.
+
+**Field templates** (ADR 0045, amended at build), a secondary button before **New field**, opens
+`FieldTemplates` (`components/fields/field-templates.tsx`): a `Modal` listing `FIELD_TEMPLATES`
+from `@backcast/core/field-templates`, each row its name and what it groups by, with **Use** (named
+"Use <template>"), a `FieldEditor` trigger whose `start` fills in the template's name, key
+(numbered past a key the brand has) and rules; the editor's title is "New field: <template>". The
+editor opens over the list, and the list stays open when it closes (`Modal` ignores a nested
+dialog's `close`). `e2e/field-templates.spec.ts` saves Funnel stage per project, keyed
+`e2e_ftemplates_<project>_funnel`: `docs/screenshots/field-templates-{list,editor}-*`.
+
+**Fields over a source's own dimensions** (ADR 0043): the
+condition and output pickers list every column dimension the brand's sources carry, labeled with
+those sources (`brandDimensions`), after the campaign fields, and the output can be **A field as
+it is**. The preview lists each dimension the field reads over the same 30 days, a table per
+dimension and source, each by its own ranking input
+(`rankedValues` in `@backcast/semantic`, through `lib/field-previews.ts`), never added across
+sources. The page loads the dimensions its fields already read; one a rule has just picked comes
+from the `previewDimension` action, a read an operate-as session may run.
+`e2e/field-dimensions.spec.ts`: `docs/screenshots/fields-dimension-*`.
+
+**Lookups** (`#lookups`, ADR 0043) follow the field cards.
+`loadLookups` (`lib/lookups-data.ts`) reads the brand's own lookups, archived ones too, with their
+entries, change logs (in words by `changeLines` in `lib/lookups.ts`), who made and changed each,
+and the fields that read each; `lookupSources` lists the brand's sources in reports with the
+dimensions their bindings carry, and an ad platform's campaign name. **New lookup** is a modal
+`<dialog>` (`lookup-new.tsx`): source, dimension, name, key, and the fallback (`FallbackPicker`).
+Each `LookupCard` edits a draft (name, fallback, entries) saved whole by **Save lookup**: a filter
+box, the entries table (100 rows shown, **Show more**), inside a scrolling region, rows with
+problems marked by `entryProblems`, and **Paste or import a list** (`previewImport`: tab or CSV,
+header skipped, merge or replace, a preview before it touches the draft; 2 MB at most).
+**Download CSV** (`entriesCsv`) guards a cell a spreadsheet would run. The actions
+(`lookup-actions.ts`) check the flag, the role and the brand in the transaction; an operate-as
+session may make and edit, not delete. The card's change log has **Undo** on each change `stateBefore` (`lib/lookups.ts`) can reverse
+(an edit or import, with it and every later change listed in full); `undoLookupChange` saves the
+lookup as it was before it. **Copy to another source** reuses the New lookup dialog (`copyOf`),
+offering the other sources and keeping the dimension where they have it (`copyLookup`). **Save as
+template** (`shareLookup`) copies it to the workspace (null `brand_id`); a brand's inherited
+workspace lookup shows read-only with **Change for this brand** (`overrideLookupTemplate`), and
+an override has **Reset to the workspace's** (`resetLookupToTemplate`, `resetLookup` in
+`@backcast/db`) in place of Delete. The field editor's context gets each lookup compiled
+(`compileLookup`), labeled "(lookup · source)", so a rule reads it and the preview evaluates it
+as queries do.
+
+**Values without a name** (`lookup-unnamed.tsx`) is a `<details>` that, when opened, runs the
+`unnamedLookupValues` action (a read, so an operate-as session may run it): `unnamedValues` in
+`@backcast/semantic` over the last 90 complete days, a table of value, measure and days seen, the
+share unnamed above it, and a name box per value (beside it from `sm`, under it on a phone) that
+adds the value to the draft. **Download unnamed** (`unnamedCsv`) leaves the names blank.
+`e2e/lookups.spec.ts` makes one per project and theme:
+`docs/screenshots/lookups-{new,card,unnamed,log,template}-*`.
+
+In reports, the builder's breakdown and filter pickers list lookups after the fields
+(`pickerLookups` in `lib/lookups-data.ts`: not archived, a workspace one only where the brand has
+its source), labeled "Funnel step · Google Analytics 4, from Event". The report page, its CSV, a
+preview and a share page name dimensions by `brandDimensionNames`, fields and lookups together.
+`e2e/lookup-reports.spec.ts` reads a table by the demo's `funnel_step` lookup:
+`docs/screenshots/lookups-report-*`.
+
+A source's picked fields (ADR 0044) join the same pickers: a
+picked metric under its source with the source's own (`reportMetricOptions`, from
+`brandPickedMetrics` in `@backcast/semantic`), "Quote value · Google Analytics 4", and a picked
+dimension after the fields (`pickerPickedDimensions`), "Form ID · Google Analytics 4";
+`brandDimensionNames` names a picked dimension by its platform's label, and a module's answer
+names a picked metric from `meta.picked_fields`. A module whose answer warns `overlapping_values`
+has no totals (`withoutOverlapTotals` in `lib/report-run.ts`), on the page and in its CSV, and
+`picked_dimension_missing_connection` is a notice naming the account. `e2e/source-field-reports.spec.ts`
+reads the demo's quote value and event count by form: `docs/screenshots/source-fields-report-*`.
+
+**Custom metrics** (ADR 0044, Decision 9): the Fields page's **Custom metrics** section (`MetricsSection`,
+`components/fields/metrics-section.tsx`). Each card (`MetricCard`) shows the value over the 30
+days through `runQuery`, formatted by its unit, a badge naming every source it reads, its key
+(`metric.<key>@<source>`, or `metric.<key>` across sources, ADR 0045), its steps in words (`definitionText` in `lib/metric-builder.ts`), who
+made and changed it, its change log, Archive and Restore, and **Delete metric** only while
+`readersOfMetric` finds nothing reading it. **New metric** and **Edit** open `MetricBuilder`
+(`components/fields/metric-builder.tsx`): name and key, direction, **Its value is**, and **How**:
+**Filter a metric** (a metric picker grouped by source, then the team's custom metrics,
+and a fieldset of conditions per source the metric reads, all or any) or **Calculate** (first,
+operator, second, each a metric or a number, then a scale). Every change to its steps asks the
+server (`previewMetric`, `builtMetricKey`) what it would save as, after a short pause: the key, its
+sources and what it adds up, which fills the unit until the team picks one, in a line under the
+steps: "Saved as `metric.<key>@<source>`, a metric of Google Ads", or `metric.<key>` and every
+source's name once it reads several (ADR 0045). `addMetric` always saves a custom metric. Steps the builder can't take apart (`draftSteps` null) show in
+words, with only the name, unit and direction editable. `e2e/custom-metrics.spec.ts` builds a
+filtered metric and one over two sources per project, keyed `e2emetrics_<project>_…`:
+`docs/screenshots/custom-metrics-{builder,card,across-sources}-*`. **Metric templates**, a secondary
+button before **New metric**, opens `MetricTemplates` (`components/fields/metric-templates.tsx`,
+ADR 0045 amended at build): a `Modal` listing `MetricsData.templates` under Paid, Store and Email,
+each a row with its name and formula, and **Use** (named "Use <template>" for screen readers) or, in
+`text-muted`, what to connect ("Connect GA4 to use"). **Use** moves the same dialog on to the
+template's form, its title the template's name (focus moves to it): **Name** and **Key** (the
+template's id, numbered past a key the brand has), a fieldset **Add up these ad platforms** of 44 px
+checkbox rows, all ticked, and **Back** and **Save metric**, which calls `addTemplateMetric`.
+`e2e/metric-templates.spec.ts` saves ROAS (Shopify sales) per project, keyed
+`e2etemplates_<project>_…`: `docs/screenshots/metric-templates-{list,form}-*`. In reports, the picker lists them under
+**Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
+each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
+`e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:
+`docs/screenshots/custom-metrics-report-*`. A target on one is offered under the same group,
+named "… from Google Ads" (`customMetricInfo` in `lib/target-progress.ts`), and paced only when
+its steps add up over days (`isCumulative`); `e2e/custom-metric-targets.spec.ts` reads one on an
+engagement: `docs/screenshots/custom-metrics-target-*`.
+
+**Reports with sources and custom metrics** (ADR 0042, step 6; ADR 0045). A report module takes
+sourced keys (`spend@meta-ads`) and custom metric keys (`metric.<key>@<source>`, `metric.<key>`),
+all of them or none, as one query reads them. `metricInfo` (`lib/report-view.ts`) labels a sourced
+key "Spend · Meta Ads"; a custom metric's label and direction, and a sheet's column's name, come
+from the module's own answers (`metricNames`, from `meta.metrics` and `meta.custom_metrics`), which
+`ModuleView` passes down as `ViewContext.metrics`. A custom metric across sources is named by its
+label alone, with no mark and no parts. The CSV names each source in brackets (`fileLabel`). The
+builder's picker (`reportMetricOptions`, `lib/report-metrics.ts`) groups options by source, then
+sheets, then **Custom metrics**; no bare key is offered. `e2e/report-sources.spec.ts` makes a custom
+metric across sources and a report per project and takes them out after:
+`docs/screenshots/report-sources-*`.
+
+With the flag on, the starters and the Dashboard read the brand's sources: `starterContext`
+(`lib/starter-sources.ts`) gives `StarterContext.sources`, and `sourceTab` (`@backcast/reporting`)
+rewrites each starter module from it, a module per source where a metric has several (ADR 0042,
+Amended at build 22 to 24). `loadDashboard` resets an unedited Dashboard to the starter for the
+brand's sources when it's opened (`refreshDashboard`). Backcast offers no blends (ADR 0045).
 
 **Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
 tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
@@ -419,6 +547,42 @@ the server because client components can't import `@backcast/db` or `@backcast/s
 action checks the metric against the catalog again. The card takes an engagement or an effort as
 its owner, though only the engagement page uses it so far.
 
+**Targets by source** (ADR 0042, step 7). The metric list is
+`targetMetricChoices` (`lib/target-progress.ts`): the report builder's options without the bare
+keys, in `<optgroup>`s by source, then **Custom metrics**, so a new target always names its source
+or is a custom metric (`targetKeyAllowed` in `lib/targets.ts`, checked again on the server, with a
+custom metric checked to be the brand's own and not archived). A sourced target reads "Stay below
+$5,000 spend from Meta Ads each month"; a custom metric across sources is named by its label
+(`loadTargetNames`). A target still on a bare key that reads several sources for the brand shows
+`source_required` in words instead of a status: which sources it added, and that one source or a
+custom metric measures it. The report targets
+module and the monthly report's Targets card (`RunningTargetsList`) read the same way.
+`e2e/target-sources.spec.ts` puts in an engagement and a custom metric per project (keyed
+`e2etarget_<project>_…`, a prefix no other spec clears) and takes them
+out after: `docs/screenshots/targets-sources-*`.
+
+**Targets on efforts** (ADR 0042, items 60 to 64). In the form, **Counts** comes before
+**Metric**: picking **Only this engagement's efforts** swaps the list for `effortMetricChoices`
+(`lib/target-progress.ts`; the select is remounted so a pick only the other list had isn't kept)
+and puts `EFFORT_METRICS_NOTE` (`lib/effort-note.ts`) under it as the select's description: only
+what the campaigns, sends and flows report, never a store-wide number. The list is each such
+metric per source, then **Across the efforts' platforms, with each one's part**
+(`EFFORTS_GROUP`): the bare keys, which for efforts mean their links added across platforms. `effortKeyAllowed` (`lib/targets.ts`) checks it again on the server.
+A target on efforts across several platforms adds "Parts: …", one per platform; one on a store-wide metric says why in words.
+`e2e/effort-targets.spec.ts` puts in an engagement per project and moves two demo efforts (a
+Google Ads and a Meta Ads campaign's, a different pair per project) into it, then puts them back:
+`docs/screenshots/targets-efforts-*` and `targets-efforts-form-*`.
+
+**What the move to sources left** (ADR 0042, step 9; gone in ADR 0045). Nothing rewrites saved
+reports, templates or targets to sources any more, and no blend is offered in their place. A
+module whose query is refused with `source_required` (a metric saved without its source) says to
+pick a metric (`pickAMetric` in `lib/report-run.ts`): `e2e/template-sources.spec.ts` makes a
+report from a template that reads revenue and sessions bare, per project:
+`docs/screenshots/template-sources-pick-*`. A module saved with `offered_blends` still
+opens, and nothing shows them. History still names Backcast's own entries "… by Backcast", and a
+target's **History** lists its change log after its values ("Backcast set it on the one source it
+read: Revenue · Shopify.").
+
 ## Connections
 
 `/w/<slug>/b/<brand id>/connections`, linked from the brand's menu, lists the brand's connections:
@@ -430,7 +594,10 @@ kind `loaded`, which MCP's `sync_status` reports too); before that "Not synced y
 "Paused". A note says it doesn't sync, and that its data stays in reports when it has some and
 is used in reports (`connectionKind`, `connectionState`, `loginNote` and `streamState` in
 `lib/connections.ts`; Health's "Needs a login" filter leaves it out). Account names come from the platforms and are
-rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to.
+rendered as text only. Each card's `<li>` has the id `connection-<id>`, which Health links to. A
+connection that has never synced, and that the worker would sync (`syncBlocked` says nothing),
+says under its name "Its first sync starts on its own within a few minutes." (`firstSyncNote`),
+so a new one doesn't look stuck and nobody needs to press **Sync now**.
 
 **Shopify reconnect.** Until 2027-04-01 (`shopifyReconnectOpen`), a Shopify connection whose only
 working logins are sign-ins with a non-expiring token that the next sync can't swap by itself (the
@@ -512,11 +679,30 @@ data**.
 
 With a platform picked, `connections/new?provider=<id>` lists the workspace's saved logins for it
 first (`listLogins` in `@backcast/db`, working ones first, then most recently changed; never their credentials): a working one links
-straight to its picker, one needing a sign-in is shown without a link. Screens:
+straight to its picker, one needing a sign-in is shown without a link. A login is labeled by the
+account it reaches when there's one, else "<Platform> login", so labels can repeat: each row, and
+the picker's **Login** line, says when it was saved, to the minute in the brand's zone, and how
+many connections it serves (`savedLoginDetail` in `lib/saved-logins.ts`), never anything from its
+credentials or its identity key (a Choozle one is an email). Screens:
 `docs/screenshots/connect-saved-login-*`.
 
 **Add a connection** (owners and admins) goes to `connections/new`: pick a platform, paste its
 credentials into a form written to match its connector's `credentialsSchema` (`lib/connectors.ts`).
+Every page of the flow has `ConnectHeader` (`components/connect-header.tsx`): "Step N of 3" after
+the brand's connections link, and **Cancel** back to Connections; the page's `<title>` carries the
+step too (`connectStepTitle` in `lib/connect-steps.ts`), so Next's route announcer reads it on
+arriving. The steps are the platform list, `?provider=` or **Connect Google**, then the account
+picker (or the sheet and file wizard). Where signing in is offered, `CredentialsForm` (`collapsed`)
+puts the paste form and its help in a `details` "Paste credentials instead", closed until opened
+or until a try fails; with no way to sign in it's shown open, with no disclosure. Platform rows show
+`PlatformTile` (`components/list.tsx`): the platform's Simple Icons mark (`lib/platform-marks.ts`,
+CC0-1.0, credited in the root `NOTICE`) in its own color on a white, bordered tile in both themes,
+never recolored; CSV's neutral file icon; or, for a platform with no mark (Klaviyo, LinkedIn,
+Choozle, Merchant Center) and the several-Google-products row, its label (`lib/platform-tiles.ts`):
+its initials, except where they'd clash, as "Ads", "GA4", "GSC", "Sh" (Sheets), "Shop" and "G";
+four characters drop a size to fit. The tile is always `aria-hidden`, the name beside it. The same
+tile marks the Connections cards, Health and the Integrations rows. The account lists grow with the page on a phone and only scroll inside a box of their own
+from `sm` up. Screens: `docs/screenshots/connect-platforms-*`, `oauth-google-*`, `connect-pick-*`.
 The server action (`lib/connect.ts`) checks them with the connector's own schema, trades a Google
 refresh token for an access token, gets the login's identity (`identityKey`, or a keyed fingerprint
 from `Vault.fingerprint` for keys that name no one), lists accounts, and only then saves the login,
@@ -527,8 +713,21 @@ credentials as checkboxes (`components/account-picker.tsx`), with a search box f
 (`lib/account-search.ts`: every word, any case, separators ignored); a hidden ticked account is
 still sent. `connectAccounts` reads the credentials and lists once, then connects each ticked
 account (two at a time) by `describeAccount` and `check`, saving each connection and linking the
-login; one failing stops none. All connected: back to Connections. Some failed: the page lists
-each outcome and keeps the failed ones ticked. **Type an account ID** (a `<details>`, open when
+login; one failing stops none. All connected: back to Connections with `?added=<ids>`
+(`lib/added-connections.ts`; a sheet or CSV file the same). The list keeps its order (platform,
+then name), so `components/added-connections.tsx` scrolls the first new card into view (no smooth
+scroll under reduced motion), focuses its name, says what was connected in the toast and drops
+the parameter, so a reload or Back forgets it. Each new card has a **New** badge and a spruce
+outline (`.connection-added` in `app/globals.css`) that fades after a few seconds, or goes at once
+under reduced motion. Screens: `docs/screenshots/connections-added-*`. Some failed: the page lists
+each outcome, keeps the failed ones ticked, and links to Connections with `?added=` for the ones
+that connected (`addedHref`). An account the brand already has is badged **Connected**: when this
+login already serves it (`loginBrandConnections` in `@backcast/db`) its checkbox is disabled and
+drawn ticked, and it isn't counted, ticked by **Tick all** or sent; when only other logins (or
+none) do, it can still be ticked, to add this login to it. **Connect accounts** is disabled while
+nothing is ticked, once the page runs in the browser (without JavaScript the action's own check
+answers), with the reason beside it and named by its `aria-describedby`. Screens:
+`docs/screenshots/connect-pick-partial-*`. **Type an account ID** (a `<details>`, open when
 nothing is listed) skips the list, tidies the ID (`typedId.normalize`), and requires the
 connector's `describeAccount` and `check` to pass. With no accounts, the page says why, from the
 provider's `emptyHelp`. A provider with two ways to paste (`choice` on its fields) keeps the older
@@ -554,8 +753,31 @@ the person to the platform with the narrowest scopes it offers (read-only, excep
 `adwords`, as Ads has no read-only scope). `GET /api/connect/callback/<google|meta|shopify>`
 needs that same session and cookie, uses the nonce once, opens the app the state names (a removed
 app fails the sign-in), checks Shopify's HMAC, trades the code,
-and hands the credentials to the same `addLogin` as a paste; then the account picker. Failures come
-back as a fixed word in `?oauth=`, never platform text.
+and hands the credentials to the same `addLogin` as a paste; then the account picker. Google asks with
+`include_granted_scopes=true`, and the callback reads back the `scope` Google granted: a product
+whose scope was unticked on Google's screen adds nothing (`?oauth=scope`), and the rest is kept on
+the login (`granted_scopes`, migration 0080). Failures come back as a fixed word in `?oauth=`,
+never platform text. Screens: `docs/screenshots/oauth-google-scope-unticked-*`.
+
+**Connect Google** (`connections/new/google`, linked first in the platform list as **Google,
+several products** and from each Google product's page with that product ticked) is a GET form of
+checkboxes, one per Google product (`GOOGLE_PRODUCTS` in `lib/oauth.ts`), marking those the
+workspace has a working login for, with the Google client picker. `GET
+/api/connect/start/google?product=…` signs one state naming the products (`products`) and asks
+Google for the union of their scopes (`googleScopes`); none ticked, or one that isn't Google's,
+comes back with `?oauth=none`. The callback trades the code once and calls `addLogin` per product
+Google granted (one login per provider, ADR 0010), then goes to `connections/new/google/accounts`
+with each `login` and each skipped product as `skip=<product>:<reason>`. That page lists each
+login's accounts fresh (`loginDiscovery`, `pickableAccounts` in `lib/pickable-accounts.ts`, which
+the single picker uses too) as one form of groups, a product each
+(`components/google-accounts-picker.tsx`), each box `<login>:<account>`, with one search box from
+six accounts. `connectGoogleAccountsAction` connects each login's ticked accounts with
+`connectAccounts`: back to Connections when all connect, otherwise it lists each outcome by
+product and keeps the failed ones ticked. Skipped products (`skippedProduct` in
+`lib/oauth-copy.ts`, with **Sign in again for** it), Sheets (a tab at a time, from its wizard) and
+products that list nothing or fail are notices with a link onward.
+`e2e/connect-google.spec.ts` stands in for Google's consent screen by answering the start route's
+redirect itself, granting YouTube and Sheets but not GA4: `docs/screenshots/connect-google-*`.
 
 **Google Sheets** (`source: "table"` in `lib/connectors.ts`) signs in or pastes like GA4, with the
 `spreadsheets.readonly` scope, but its login lists no accounts: `addLogin` skips discovery, and
@@ -664,11 +886,22 @@ the button. Pages are 25 rows, linked by
 the platform's raw error text and ran syncs held open in the browser; here errors are fixed
 sentences and syncs are queued jobs.
 
-## Apps
+## Integrations
 
-`/w/<slug>/settings/apps`, the **Apps** tab of Settings, lists the workspace's own platform
-apps as one card per platform (Google clients, Meta apps, Shopify apps, TikTok apps, LinkedIn apps, Klaviyo apps; two columns
-from 1024 px), each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
+`/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms
+(`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
+app (Google, Meta, Shopify, TikTok, LinkedIn, Klaviyo), covering every connector that signs in
+through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
+is a `PlatformTile` (its one connector's, or the app kind's when it covers several), the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
+up" in success, "Server's client" for Google when only this server's own client is there, "No app
+yet"; for a connector with no app and a pasted key, its workspace logins from `listLogins`: "No
+login yet", "N logins", or "N need reconnecting" in warning when any is `reauth_required`; for CSV,
+"File link per brand"; never "Not needed"), with a chevron. The name is an `<h2>` holding a button with
+`aria-expanded` and `aria-controls`, described by the connectors and the status; its `::after`
+covers the row, so a click anywhere opens it. Its panel is a `region` named by it: the platform's
+apps and **Add a …**, or for a platform with no app, how it connects instead. Any number of rows
+are open at once; all start closed, and `#<row id>` in the address opens one. The workspace's own
+platform apps are listed in their panel, each app a row. Any number of each (`platform_apps`, migration 0022). Owners and
 admins add, edit and remove them in modal dialogs, each confirmed by a toast; members see the
 list. Editing renames an app or
 replaces its secret (blank keeps it); the client ID can't change. The
@@ -676,18 +909,52 @@ server actions check the role on every call and validate with `lib/platform-app-
 
 - Each row shows the name and the public id (Meta's and TikTok's app ID, Shopify's and LinkedIn's client ID). Secrets are sealed under
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
-- A Shopify app's card shows its compliance webhooks URL,
-  `/api/shopify/webhooks/<workspace>/<app>`, and each card shows the redirect URL to allow.
+- A Shopify app's row shows its compliance webhooks URL,
+  `/api/shopify/webhooks/<workspace>/<app>`, and each panel shows the redirect URL to allow.
 - Adding the same Meta, Shopify, TikTok or LinkedIn app (same client ID) twice in a workspace is refused.
-- Each card names the connectors its apps serve, and the page ends with **How each connector
-  connects**: a card per connector listing its ways in (an app for every brand, an app per brand, a
-  pasted token, a pasted key, a link), the recommended one first and tagged **Recommended** where
-  there's a choice. All of it comes from `lib/app-models.ts`, the one place that knows how each
-  connector gets access. Screens: `docs/screenshots/apps-ways-in-*`.
+- Screens: `docs/screenshots/apps-table-*` (closed) and `apps-table-open-*` (HubSpot and Meta
+  open).
+- Each row names the connectors its apps serve, and its panel ends with "Ways to connect,
+  recommended first, in the docs:" and a link per connector to its docs page's **Ways to connect**
+  section (`connectorDocsUrl` in `lib/app-models.ts`). The page itself no longer lists the ways in.
+  `lib/app-models.ts` is still the one place that knows how each connector gets access;
+  `test/app-models.test.ts` checks that every docs page lists the same ways, in the same order.
 - The **Add a Google client** dialog says a Google Ads project needs Explorer, Basic or Standard
   access and links Google's access levels page. Screens: `docs/screenshots/apps-google-client-dialog-*`.
-- Removing opens a confirmation in the card (`<details>`). Logins made through the app keep their
+- Removing opens a confirmation dialog, and focus goes back to the platform's row button.
+- **Show when adding a connection.** Every panel ends with a switch per connector
+  (`components/connector-visibility.tsx`), like a connection's switches: a plain form button with
+  `role="switch"`, `aria-checked`, and the connector's name as its label, posting to
+  `setConnectorVisibility`, which checks the role. Members read **On** or **Off**. Its line
+  (`visibilityNote` in `lib/app-rows.ts`) says plainly what hiding leaves: "Hiding it leaves its 1
+  connection syncing and showing everywhere." before, "Its 1 connection keeps syncing…" after. A
+  hidden connector is in `hidden_connectors` (migration 0081; no row means shown), its row's line
+  names it "(hidden)" (`appsRowDetail`), and the **Add a connection** picker leaves it out and says
+  "N platforms are hidden in this workspace. Show them again under Integrations." `?provider=` still opens
+  it, so a store can be reconnected. Screens: `docs/screenshots/apps-connector-hidden-*` and
+  `connect-platforms-hidden-*`. Logins made through the app keep their
   own copy of what they refresh with, so they keep syncing.
+- **Logins** (ADR 0010, amended at build 4). Every panel but CSV's has a **Logins** section
+  (`LoginsPanel`): the workspace's logins for its connectors from `listLogins`, each with its
+  label, "Needs reconnecting" in warning when it isn't `ok`, "Serves N connections", and for
+  owners and admins a **Map accounts** link to `/settings/integrations/logins/<id>`. Rows with no
+  app and a pasted key (`pasteLoginProviders`: Choozle, HubSpot) add **Add a <name> login**, which
+  opens `/settings/integrations/logins/new?provider=` with the same `CredentialsForm` as a brand's,
+  posting to `addWorkspaceLoginAction` when it has no brand. A row with an app set up (or Google
+  with the server's client) adds the same link for each connector but a sheet's; there the page
+  leads with `OAuthSignIn` with no `brandId`, and the paste form waits behind "Paste credentials
+  instead" (ADR 0010, amended at build 6; screens `integrations-sign-in-*`). The login's page, **Map <name>
+  accounts**, lists `loginDiscovery`'s accounts (`components/account-mapper.tsx`): each a label
+  with its ID and where it's connected (`connectedIn`), and a native select of brands
+  (`brandChoices`) starting on "Don't map"; a brand that connects it with this login already is a
+  disabled option, and one that connects it with another login says "adds this login".
+  `mapAccountsAction` (`parseMapping`, at most 50) runs `connectAccounts` per brand and reports
+  each account in a `status` list. Screens: `docs/screenshots/integrations-add-login-*`,
+  `integrations-map-accounts-*`, `integrations-mapped-*` and `integrations-logins-*`.
+  The page ends with **Remove login…** (`components/remove-login.tsx`, a `<details>` like a
+  connection's Remove…): it lists the connections `providerConnections` says it's the only login
+  of, says nothing is revoked at the platform, and posts to `removeWorkspaceLoginAction`
+  (`removeLogin`), which goes back to the row. Screens: `integrations-remove-login-*`.
 
 ## Assistant
 
@@ -697,10 +964,16 @@ brand's menu. `/w/<slug>/b/<brand>/assistant` redirects to the brand's Overview 
 `?assistant=new` (or `?assistant=<id>` from `?c=`), which opens the launcher and is then dropped
 from the address. Screens: `docs/screenshots/assistant-*`.
 
-- The launcher: a round spruce button fixed at the bottom right (`right-4 bottom-4`, `lg:right-6
-lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-expanded`, hidden
-  in print. The layout leaves a 4rem spacer at the foot of the page so it never covers the last
-  line.
+- The launcher: a round spruce button fixed at the bottom right, the spark icon, with
+  **Assistant** beside it from 640px; `aria-expanded`, hidden in print. Below 1024px it sits in a
+  bar across the foot of the screen (`bg-sidebar`, a top border, 4rem tall, `z-30`), like the
+  phone's top bar, so the page scrolls behind the bar rather than under a floating button; the
+  report builder's sheet (`z-40`) covers both while it's open. From 1024px it floats in the corner
+  (`lg:right-6 lg:bottom-6`). The layout leaves a 4rem spacer at the foot of the page so it never
+  covers the last line, and while it's there `scroll-padding-bottom` (`app/globals.css`, keyed on
+  `[data-assistant-launcher]`) keeps a control scrolled into view, as moving focus does, above it
+  (WCAG 2.4.11). `e2e/shell.spec.ts` focuses every control on pages of the add-a-connection flow
+  and the brand's long forms and checks none is under it: `docs/screenshots/assistant-launcher-*`.
 - The panel is a `<dialog>` labeled "Assistant", with the brand's name under the heading. On a
   phone it's modal and fills the screen; from 640px it's non-modal, 400px wide and up to 640px
   tall, floating over the corner above the launcher, so the page stays usable. Escape inside it (unless it's
@@ -720,6 +993,10 @@ lg:bottom-6`), the spark icon, with **Assistant** beside it from 640px; `aria-ex
   written by AI", headed "Written by AI · <model> · Draft"; a stop or failure is "From Backcast".
   A number that didn't check is a `<mark>` (warning tint, dotted underline, " (not checked)" for
   screen readers), with a line under the answer saying how many; out-of-date data says so too.
+  By source (ADR 0042), a flag can carry a reason (`ChatFlag.reason`): a number
+  that combines sources reads " (combines sources)" (`flagWords`), and the line says how many
+  (`checkSummary`). `e2e/assistant-sources.spec.ts` has the stand-in model `e2e-sum` add Google
+  Ads' and Meta Ads' spend and state the sum: `docs/screenshots/assistant-sources-*`.
 - **N tool calls** is a `<details>`: each tool in words, then its name and input in code. Never
   the results.
 - The box: a labeled textarea; Enter sends, Shift+Enter adds a line. A refusal (limits, not set
@@ -772,8 +1049,31 @@ every call, and validate their input with the Zod schemas in `lib/api-key-forms.
 - Revoking opens a confirmation inside the key's card (a `<details>`, so it works without
   JavaScript) before the key stops.
 
+A key made on the MCP tab is marked **MCP** in the list, and its card links the MCP tab instead
+of offering **Revoke…**.
+
 With two menu items where one's path is under the other's, the menu lights only the more specific
 one (`activeHref` in `lib/nav.ts`).
+
+## MCP
+
+`/w/<slug>/settings/mcp`, the **MCP** tab of Settings: one card, **MCP server**, with an On or Off
+badge. Off, it says `/mcp` turns away every key, and owners and admins get **Turn on**. On, a
+definition list gives the server URL (`mcpServerUrl` in `lib/mcp-setup.ts`: `BACKCAST_BASE_URL` +
+`/mcp`) and, for the MCP key, its id prefix, what it reads, targets, made and last used; then
+**Make a new key** and **Turn off…**. A workspace that was on before the tab existed (migration 0082) and has no MCP key says any API key works, and offers **Make an MCP key**. Members see the
+card read-only. The actions check the role on every call and go through `workspaceAction`.
+
+- **Turn on** opens a `Modal` with the API key dialog's scope fields (`ScopeFields` in
+  `components/api-key-form.tsx`). **Make a new key** opens one that confirms. Either then shows the
+  key once, as "Copy your MCP key now", locked as the API key dialog is: a warning that it won't be
+  shown again, the key and the server URL, and a section per client (Claude Code, Cursor, Claude
+  Desktop) with its setup filled in (`mcpClientSetups`), each with its own **Copy** and a polite
+  status line, then the docs link and **Done**. Closing puts focus on the card's heading.
+- **Turn off…** confirms inside the card (a `<details>`, so it works without JavaScript).
+
+`e2e/mcp-settings.create.spec.ts` covers it in a workspace of its own:
+`docs/screenshots/mcp-off-*`, `mcp-key-dialog-*` and `mcp-on-*`.
 
 ## Browser checks
 
@@ -785,6 +1085,12 @@ Set `SCREENSHOT_DIR` to an absolute path to save full-page screenshots for the P
 shot) and width. To refresh it, empty the folder, make a fresh e2e database (below), and from the
 repo root run `SCREENSHOT_DIR=$PWD/docs/screenshots pnpm --filter @backcast/web e2e`: some screens,
 such as the empty workspace list, only appear on a fresh database.
+
+Spec files run in parallel workers on one database, phone and desktop side by side. So everything a
+spec makes is named for that spec and the project: a label such as "E2E offers desktop total ad
+spend", a key prefix such as `e2eoffers_desktop_`, and fixed ids no other spec uses. Each spec
+clears only its own prefix. Two specs sharing a label make a page's names ambiguous; sharing a
+prefix or an id lets one spec delete another's data mid-test.
 
 The app under test needs a database of its own, migrated and with the demo loaded: the setup step
 signs up a test account as the first user (or signs it in on later runs), and the specs expect
@@ -835,7 +1141,7 @@ checks each use has it and that its four files exist.
 
 CI runs the same steps in parallel parts, each against a Postgres service of its own with
 test-only passwords and secrets set in the workflow, on Playwright's bundled Chromium
-(`E2E_CHANNEL=chromium`): the phone and desktop projects split in three shards (`--shard=1/3` and
+(`E2E_CHANNEL=chromium`): the phone and desktop projects split in four shards (`--shard=1/4` and
 so on, each running the setup step first), and one part for the create and update specs and the
 email verification pass. That part sets `E2E_SPLIT=on`, so the create specs start straight after
 setup instead of waiting on phone and desktop. The "Browser checks (Playwright)" check passes only
@@ -846,7 +1152,7 @@ playwright show-trace <file>`.
 ## Settings
 
 **Settings** in the workspace's menu holds the workspace's own pages, as tabs in this order:
-Members, Apps, API keys, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
+Members, Integrations, API keys, MCP, AI and Notifications, then Workspace for owners only (`settingsNav` in `lib/workspace-nav.ts`, drawn by
 `components/settings-tabs.tsx` from `settings/layout.tsx`). The tabs are links, styled as a
 report's tabs, with `aria-current="page"` on the page open; on a phone the row scrolls sideways on
 its own rather than wrap, so the page never does. `/w/<slug>/settings` opens Members. Each page

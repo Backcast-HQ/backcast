@@ -5,7 +5,8 @@
 import type { TargetVisibility } from "./schema/goals.ts";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { apiKeys } from "./schema/api-keys.ts";
+import { apiKeys, type ApiKeyPurpose } from "./schema/api-keys.ts";
+import { workspaces } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 const PREFIX = "bck";
@@ -19,6 +20,8 @@ export interface NewApiKey {
   createdBy?: string;
   /** Which targets its queries may return. Default `shared`: only shared targets. */
   targetVisibility?: TargetVisibility;
+  /** Default `api`. `mcp` is the workspace's MCP key: use turnOnMcp, which keeps it to one. */
+  purpose?: ApiKeyPurpose;
 }
 
 export interface ApiKeySummary {
@@ -26,6 +29,7 @@ export interface ApiKeySummary {
   name: string;
   brandId: string | null;
   targetVisibility: TargetVisibility;
+  purpose: ApiKeyPurpose;
   createdAt: Date;
   lastUsedAt: Date | null;
   revokedAt: Date | null;
@@ -86,6 +90,7 @@ export async function createApiKey(
     secretHash: hashSecret(secret),
     createdBy: key.createdBy ?? null,
     targetVisibility: key.targetVisibility ?? "shared",
+    purpose: key.purpose ?? "api",
   });
   return { keyId: id, token: `${PREFIX}_${id}_${secret}` };
 }
@@ -98,6 +103,7 @@ export async function listApiKeys(tx: ScopedTx, workspaceId: string): Promise<Ap
       keyId: apiKeys.keyId,
       name: apiKeys.name,
       brandId: apiKeys.brandId,
+      purpose: apiKeys.purpose,
       createdAt: apiKeys.createdAt,
       lastUsedAt: apiKeys.lastUsedAt,
       revokedAt: apiKeys.revokedAt,
@@ -121,4 +127,61 @@ export async function revokeApiKey(
     )
     .returning({ keyId: apiKeys.keyId });
   return rows.length > 0;
+}
+
+/** The MCP key's name in the API keys list. */
+export const MCP_KEY_NAME = "MCP";
+
+/** Whether /mcp answers this workspace's keys, and its live MCP key if it has one. */
+export interface McpState {
+  enabled: boolean;
+  key: ApiKeySummary | null;
+}
+
+export async function mcpState(tx: ScopedTx, workspaceId: string): Promise<McpState> {
+  const [ws] = await tx
+    .select({ enabled: workspaces.mcpEnabled })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+  const keys = await listApiKeys(tx, workspaceId);
+  return {
+    enabled: ws?.enabled ?? false,
+    key: keys.find((k) => k.purpose === "mcp" && k.revokedAt === null) ?? null,
+  };
+}
+
+async function revokeMcpKey(tx: ScopedTx, workspaceId: string): Promise<void> {
+  await tx
+    .update(apiKeys)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(apiKeys.workspaceId, workspaceId),
+        eq(apiKeys.purpose, "mcp"),
+        isNull(apiKeys.revokedAt),
+      ),
+    );
+}
+
+/**
+ * Turns MCP on and makes a new MCP key, revoking the one before it if there is one (so it also
+ * regenerates). Returns the whole key, shown once, as createApiKey does.
+ */
+export async function turnOnMcp(
+  tx: ScopedTx,
+  workspaceId: string,
+  key: Omit<NewApiKey, "name" | "purpose">,
+): Promise<{ keyId: string; token: string }> {
+  await revokeMcpKey(tx, workspaceId);
+  await tx.update(workspaces).set({ mcpEnabled: true }).where(eq(workspaces.id, workspaceId));
+  return createApiKey(tx, workspaceId, { ...key, name: MCP_KEY_NAME, purpose: "mcp" });
+}
+
+/**
+ * Turns MCP off and revokes the MCP key. /mcp then turns away every key of the workspace; the
+ * other keys keep working with /v1/query.
+ */
+export async function turnOffMcp(tx: ScopedTx, workspaceId: string): Promise<void> {
+  await revokeMcpKey(tx, workspaceId);
+  await tx.update(workspaces).set({ mcpEnabled: false }).where(eq(workspaces.id, workspaceId));
 }

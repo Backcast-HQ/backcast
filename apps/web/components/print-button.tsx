@@ -3,10 +3,13 @@
 import { Button } from "@backcast/ui";
 import { useEffect } from "react";
 
-/** Opens the browser's print dialog, where the report can also be saved as a PDF. */
-export function PrintButton() {
+/**
+ * Opens the browser's print dialog, where the report can also be saved as a PDF. In a page header
+ * it's `sm`, like the header's other buttons; beside a row of 40 px controls, `md`.
+ */
+export function PrintButton({ size = "md" }: { size?: "sm" | "md" }) {
   return (
-    <Button type="button" variant="secondary" className="h-10" onClick={() => window.print()}>
+    <Button type="button" variant="secondary" size={size} onClick={() => window.print()}>
       Print or save as PDF
     </Button>
   );

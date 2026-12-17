@@ -130,13 +130,6 @@ function KeyFields({
   pending: boolean;
   onCancel: () => void;
 }) {
-  // After an error, start from what was picked. A brand no longer on offer starts at no choice,
-  // never at "All brands", so a retry can't quietly widen the key.
-  const [scope, setScope] = useState<string>(() => {
-    if (state.scope === undefined || state.scope === ALL_BRANDS) return ALL_BRANDS;
-    return brands.some((c) => c.id === state.scope) ? state.scope : "";
-  });
-  const [visibility, setVisibility] = useState<"shared" | "internal">(state.visibility ?? "shared");
   const invalid = (field: NewKeyState["field"]) =>
     state.field === field
       ? { "aria-invalid": true as const, "aria-describedby": "key-form-error" }
@@ -161,7 +154,47 @@ function KeyFields({
           {...invalid("name")}
         />
       </Field>
-      <Field id="key-scope" label="Can read" help="A key for one brand can query only that brand.">
+      <ScopeFields
+        brands={brands}
+        state={state}
+        invalid={invalid}
+        scopeHelp="A key for one brand can query only that brand."
+      />
+      <ModalButtons onCancel={onCancel} busy={pending}>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Making key…" : "Make key"}
+        </Button>
+      </ModalButtons>
+    </form>
+  );
+}
+
+/**
+ * What a key can read: all brands or one, and for all brands which targets. Shared by the API
+ * keys and MCP forms, so an MCP key is scoped exactly as any other key.
+ */
+export function ScopeFields({
+  brands,
+  state,
+  invalid,
+  scopeHelp,
+}: {
+  brands: readonly { id: string; name: string }[];
+  /** What was picked before an error, if anything. */
+  state: { scope?: string; visibility?: "shared" | "internal" };
+  invalid: (field: "scope" | "visibility") => object;
+  scopeHelp: string;
+}) {
+  // After an error, start from what was picked. A brand no longer on offer starts at no choice,
+  // never at "All brands", so a retry can't quietly widen the key.
+  const [scope, setScope] = useState<string>(() => {
+    if (state.scope === undefined || state.scope === ALL_BRANDS) return ALL_BRANDS;
+    return brands.some((c) => c.id === state.scope) ? state.scope : "";
+  });
+  const [visibility, setVisibility] = useState<"shared" | "internal">(state.visibility ?? "shared");
+  return (
+    <>
+      <Field id="key-scope" label="Can read" help={scopeHelp}>
         <Select
           id="key-scope"
           name="scope"
@@ -211,12 +244,7 @@ function KeyFields({
       ) : scope ? (
         <p className="text-xs text-muted">A key for one brand only sees shared targets.</p>
       ) : null}
-      <ModalButtons onCancel={onCancel} busy={pending}>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Making key…" : "Make key"}
-        </Button>
-      </ModalButtons>
-    </form>
+    </>
   );
 }
 

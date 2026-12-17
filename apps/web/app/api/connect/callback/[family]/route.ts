@@ -2,6 +2,8 @@
 // signed, unexpired, unused, paired with this browser's nonce cookie and started by this session;
 // then the code is traded for credentials, which are checked and saved exactly as pasted ones are,
 // and the person goes on to pick an account. Nothing from the platform reaches a URL or the page.
+// A "Connect Google" sign-in saves a login for each chosen product Google granted, and goes on to
+// pick accounts for all of them.
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth } from "../../../../../lib/auth.ts";
 import { addLogin, signInFailure } from "../../../../../lib/connect.ts";
@@ -12,10 +14,12 @@ import { signInApp } from "../../../../../lib/sign-in-apps.ts";
 import {
   claimedNonce,
   exchangeCode,
+  missingScopes,
   OAUTH_PROVIDERS,
   pkceVerifier,
   shopifyCallbackValid,
   verifyState,
+  type Granted,
   type OAuthFamily,
 } from "../../../../../lib/oauth.ts";
 import {
@@ -60,12 +64,18 @@ export async function GET(
   if (!state || OAUTH_PROVIDERS[state.provider]?.family !== family) return done("/");
   if (!useNonce(state.nonce, state.expires * 1000)) return done("/");
 
+  // No brand: a login added on Integrations, whose accounts are mapped to brands after.
+  const brandPath = (path: string) =>
+    publicUrl(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}${path}`), request.url);
   const back = (outcome: string) => {
-    const url = publicUrl(
-      workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new`),
-      request.url,
-    );
-    url.searchParams.set("provider", state.provider);
+    const url = state.brandId
+      ? brandPath(`/connections/new${state.products ? "/google" : ""}`)
+      : publicUrl(
+          workspaceUrl(state.workspaceSlug, "/settings/integrations/logins/new"),
+          request.url,
+        );
+    if (state.products) for (const p of state.products) url.searchParams.append("product", p);
+    else url.searchParams.set("provider", state.provider);
     url.searchParams.set("oauth", outcome);
     return done(url);
   };
@@ -94,10 +104,45 @@ export async function GET(
     return back("failed");
   }
 
+  const deps = connectDeps(ctx);
+  if (state.products && state.brandId) {
+    let granted: Granted;
+    try {
+      granted = await exchangeCode(deps.http, state.provider, app, code, redirectUri("google"), {});
+    } catch (error) {
+      logFailure("oauth sign-in", "google", error);
+      return back("failed");
+    }
+    // One login per product (a login serves one provider's connections, ADR 0010), each from the
+    // same grant. A product Google didn't grant, or whose login fails, is skipped with a reason.
+    const next = brandPath("/connections/new/google/accounts");
+    for (const product of state.products) {
+      const setup = providerSetup(product);
+      if (!setup) continue;
+      if (missingScopes(product, granted.scopes).length > 0) {
+        next.searchParams.append("skip", `${product}:scope`);
+        continue;
+      }
+      try {
+        const loginId = await addLogin(deps, setup, granted.credentials, {
+          expiresAt: granted.expiresAt,
+          ...(granted.scopes ? { grantedScopes: granted.scopes } : {}),
+        });
+        next.searchParams.append("login", loginId);
+      } catch (error) {
+        if (error instanceof ForbiddenError) return back("forbidden");
+        const outcome = signInFailure(error);
+        if (outcome === "failed") logFailure("oauth sign-in", product, error);
+        next.searchParams.append("skip", `${product}:${outcome}`);
+      }
+    }
+    return done(next);
+  }
+
   let loginId: string;
   try {
     const granted = await exchangeCode(
-      (r) => fetch(r),
+      deps.http,
       state.provider,
       app,
       code,
@@ -107,13 +152,19 @@ export async function GET(
         ...(family === "klaviyo" ? { codeVerifier: pkceVerifier(state.nonce, stateSecret()) } : {}),
       },
     );
+    // Google's consent screen lets people untick a scope: say so rather than save a login that
+    // can't read the product.
+    if (missingScopes(state.provider, granted.scopes).length > 0) return back("scope");
     loginId = await addLogin(
-      connectDeps(ctx),
+      deps,
       setup,
       granted.credentials,
       family === "shopify"
         ? { grantedTo: app.clientId, expiresAt: granted.expiresAt }
-        : { expiresAt: granted.expiresAt },
+        : {
+            expiresAt: granted.expiresAt,
+            ...(granted.scopes ? { grantedScopes: granted.scopes } : {}),
+          },
     );
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");
@@ -121,5 +172,12 @@ export async function GET(
     if (outcome === "failed") logFailure("oauth sign-in", state.provider, error);
     return back(outcome);
   }
-  return done(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}/connections/new/${loginId}`));
+  return done(
+    workspaceUrl(
+      state.workspaceSlug,
+      state.brandId
+        ? `/b/${state.brandId}/connections/new/${loginId}`
+        : `/settings/integrations/logins/${loginId}`,
+    ),
+  );
 }

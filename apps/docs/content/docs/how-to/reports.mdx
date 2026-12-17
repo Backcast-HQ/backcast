@@ -39,6 +39,23 @@ and publishes it; what it showed before stays in its **History**, where you can 
 
 Links to the old **Report** page, `/b/<brand>/report`, open the brand's **Reports** page.
 
+The Dashboard and the starters are built from the brand's own sources (see
+[metrics by source](#metrics-by-source)), and never add two together:
+
+- A number from one source, such as revenue from Shopify or sessions from GA4, is a key number as
+  before, labeled with its source.
+- A number from several sources, such as spend on Google Ads and Meta Ads, is a key number per
+  source, under each platform's name, and the top campaigns are a table per platform.
+- A total across sources, such as whole-store ROAS, cost per order or total ad spend, isn't on
+  the Dashboard: Backcast never makes one. Build it as a
+  [custom metric](./fields.mdx#custom-metrics-preview) and add it to the Dashboard like any metric.
+- A number only one source gives, such as revenue from Shopify, shows **No source yet** until the
+  brand has that source. Numbers from ad platforms appear once the brand has one.
+
+While nobody has edited the Dashboard, it follows the brand: a new platform shows the next time
+anyone opens the Overview. Once someone has edited it, it's yours: add a custom metric to it in
+the builder.
+
 ## Saved reports
 
 <Screenshot
@@ -79,7 +96,10 @@ report has one or more tabs of modules:
   map's scale (Singapore, say) is named under the map and stays in the table. A **funnel** (**Chart**: **Funnel (steps)**) takes two to four
   metrics as steps, in the order added, and shows each step's total for the days with its share of
   the step before, like clicks as a share of impressions. A share is only shown between two counts,
-  so there's none from spend to clicks. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
+  so there's none from spend to clicks. A share is also only shown between two
+  steps from the same source: Google Ads clicks, then Shopify orders, shows both steps with "No
+  share between sources" between them, since Backcast never divides one source by another. For a
+  rate across sources, build a custom metric on the Fields page and add it as a metric of its own. A **combo** (**Chart**: **Combo (bars and lines)**) draws two to four metrics over
   time on one chart, some as bars and some as lines (**Drawn as lines**; the last metric when you
   tick none), like spend as bars with ROAS as a line. Metrics in one unit share an axis, a second
   unit gets the right axis, and a chart has two axes at most, so the builder won't save a combo of
@@ -133,6 +153,11 @@ Each splits only its source's metrics, so sessions by channel or search clicks b
 spend by channel: a metric whose source lacks the breakdown shows no data, with a note saying so.
 A filter picker lists at most 500 values, the biggest first. See
 [Query the API](./query-the-api.mdx#ask-for-what-you-need) for which metrics split by each.
+
+The breakdown and filter pickers also list the brand's [lookups](./fields.mdx#lookups), each
+under its source: "Funnel step · Google Analytics 4,
+from Event". A lookup splits only its own source's metrics; another source's show no data, with a
+note.
 
 Google's search impression share and the shares lost to budget and rank are Google's own
 estimates, so reports show them with "≈"; hover the value for why (see
@@ -325,6 +350,31 @@ It prints the page that's open. To print a report of several pages whole, select
 after its last tab first: every page shows one after another under its name, and each prints on a
 new sheet. **All pages** works on a share link too, with what the link already shows.
 
+### Metrics by source
+
+Backcast never adds two sources together on its own, so each number in a report says where it's
+from, and the only total across sources is one your team built as a
+[custom metric](./fields.mdx#custom-metrics-preview).
+
+- **Picking metrics.** The **Metric to add** list in a module's settings groups each metric under
+  the source it reads: **Google Ads**, **Meta Ads**, **Shopify**, each sheet or file by its name,
+  then your **Custom metrics**. No metric adds every source together.
+- **Labels.** A metric says its source after its name, such as **Spend · Meta Ads**.
+- **Custom metrics.** Your team's own [custom metrics](./fields.mdx#custom-metrics-preview) are
+  listed under **Custom metrics**, after the sources, each by its name and its one source, such as
+  **Brand spend · Google Ads**, or by its name alone when it reads several sources. They're formatted, compared and exported like any metric; a file's
+  column says the source in brackets, "Brand spend (Google Ads)". A custom metric may be a rate,
+  so it's never drawn as shares of a whole.
+- **Totals.** Each column of a table reads one source, so its totals row is that source's own
+  total. A total across sources is only ever a custom metric your team built.
+
+#### Reports made before metrics by source
+
+A report, Dashboard or template saved before metrics by source may still name a metric without
+its source, such as **Spend**. Backcast doesn't rewrite it for you: the module says to pick a
+metric. Open the report in the builder and pick the metric on its source, or a
+[custom metric](./fields.mdx#custom-metrics-preview) your team built over several sources.
+
 ### Download a module as CSV
 
 Key numbers, charts and tables have a **CSV** link. The file holds the numbers the module shows,
@@ -332,6 +382,9 @@ for the tab, dates, comparison and filters on screen: a row per platform, campai
 period, a column per metric, and the compared values when there's a comparison. Numbers are exact
 decimals, with no currency symbols. Text that a spreadsheet would read as a formula, such as a
 campaign name starting with `=`, is written with a leading apostrophe so it stays text.
+
+Each column names its source in brackets,
+such as **Spend (Meta Ads)**. A custom metric across sources is named by its label.
 
 ## Map outlines
 

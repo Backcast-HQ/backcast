@@ -5,7 +5,7 @@ description: The Google Cloud project and OAuth client that Google Ads, Google A
 
 Every Google connector signs in through a **Google client**: an OAuth client ID in a Google Cloud
 project you own. One client serves all six Google connectors and every brand, as long as its
-project has each API turned on. Set it up once, then add it to Backcast under **Apps**.
+project has each API turned on. Set it up once, then add it to Backcast under **Integrations**.
 
 Google Cloud console changes often. These steps match it at the time of writing; Google's own
 guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257).
@@ -16,7 +16,7 @@ guide is [Manage OAuth clients](https://support.google.com/cloud/answer/15549257
   admin, or anyone your organization lets create projects.
 - **A domain you own** with a homepage and a privacy policy, if people outside your own Google
   Workspace organization will sign in (see [Publish and verify](#4-publish-and-verify)).
-- **Owner or admin in the Backcast workspace**, to add the client under **Apps**.
+- **Owner or admin in the Backcast workspace**, to add the client under **Integrations**.
 
 ## 1. Create a project and turn on the APIs
 
@@ -74,7 +74,7 @@ and select **Get started** if the project has none yet.
 1. In the Google Auth Platform, open **Clients** and select **Create client**.
 2. **Application type**: **Web application**.
 3. **Name**: anything, such as "Backcast".
-4. **Authorized redirect URIs**: add the URL the **Google** card on Backcast's **Apps** page shows
+4. **Authorized redirect URIs**: add the URL the **Google** row on Backcast's **Integrations** page shows
    under **Redirect URL to allow**, exactly:
 
    ```
@@ -110,13 +110,13 @@ used. Google says this takes up to about 10 business days
 
 ## 5. Add the client in Backcast
 
-1. Open **Settings** in the workspace's menu, then **Apps**.
+1. Open **Settings** in the workspace's menu, then **Integrations**.
 2. Under **Google**, select **Add a Google client**.
 3. **Name**: something your team will recognize, such as "Agency Google client".
 4. **Client ID** and **Client secret**: from step 3.
 5. Select **Add Google client**.
 
-The client's ID shows on the **Google** card, and **Edit** lets you rename it or paste a new secret
+The client's ID shows on the **Google** row, and **Edit** lets you rename it or paste a new secret
 after rotating it in Google Cloud. When a workspace has more than one client, **Add a connection**
 asks which **Google client** to sign in through, before **Sign in with Google**.
 
@@ -124,7 +124,7 @@ A self-hosted server can also set one client for every workspace, with `BACKCAST
 and `BACKCAST_GOOGLE_CLIENT_SECRET` (see
 [Self-hosting](../get-started/self-hosting.mdx#sign-in-to-connect-accounts)). Every Google
 connector offers it as **This server's Google client**, after the workspace's own, and the
-**Google** card on **Apps** says so. Its Cloud project needs the same APIs, scopes and redirect
+**Google** row on **Integrations** says so. Its Cloud project needs the same APIs, scopes and redirect
 URI.
 
 ## Logins, and pasting instead
@@ -136,17 +136,22 @@ account updates that login rather than adding another. So an agency signs in onc
 connector with each Google account its brands sit under: a GA4 login doesn't appear under **Use a
 saved login** for Search Console.
 
-To paste instead of signing in, fill in the form under the sign-in button: **OAuth client ID**, **OAuth
+Backcast asks Google to add each sign-in's permission to what the Google account already gave your
+client (incremental authorization), so adding a second Google product later doesn't start over.
+Google's consent screen can show a box for each permission. If you untick the one the connector
+needs, Backcast adds nothing and says so: sign in again and leave it ticked.
+
+To paste instead of signing in, open **Paste credentials instead** under the sign-in button and fill in **OAuth client ID**, **OAuth
 client secret** and **Refresh token**: a refresh token granted to that client with `openid` and the
 connector's scope, such as one from Google's
 [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) using your own client.
 
 ## Troubleshooting sign-in
 
-| What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                           |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** card again; check `https` and the host. Wait a few minutes after saving. |
-| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organization.                                 | Add them as a test user, or publish the app.                                                         |
-| Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                  |
-| "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                       |
-| **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                 |
+| What you see                                                         | Cause                                                                                                                                                          | What to do                                                                                          |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Google says `redirect_uri_mismatch`                                  | The redirect URI on the client doesn't match Backcast's exactly.                                                                                               | Copy it from the **Google** row again; check `https` and the host. Wait a few minutes after saving. |
+| Google says the app is blocked, or access is denied                  | An External app in Testing, and the person isn't a test user; or an Internal app and the account is outside your organization.                                 | Add them as a test user, or publish the app.                                                        |
+| Every Google connection **Needs a login** about a week after sign-in | The app is External and still in Testing.                                                                                                                      | Publish it (**In production**), then sign in again.                                                 |
+| "The platform refused the request."                                  | The connector's API isn't enabled in the client's project.                                                                                                     | Enable it under **APIs & Services → Library**.                                                      |
+| **Needs a login** at any other time                                  | The person revoked access in their Google account, or the login is one of more than 100 the same Google account granted this client (Google drops the oldest). | Sign in again as the same Google account: every connection the login serves resumes.                |

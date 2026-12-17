@@ -294,6 +294,99 @@ describe.runIf(adminUrl)("brand connections", () => {
     expect((await cursor()).every((s) => s.cursor === null)).toBe(true);
   });
 
+  it("resets only the streams the connector says a change touched (ADR 0044)", async () => {
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values([
+        { workspaceId: A, connectionId: ids.ads, stream: "reads_metric", cursor: "c1" },
+        { workspaceId: A, connectionId: ids.ads, stream: "picked_fields", cursor: "p1" },
+      ]),
+    );
+    const cursors = async () =>
+      Object.fromEntries(
+        (
+          await conn.tenant.withWorkspace(A, (tx) =>
+            tx
+              .select({ stream: syncState.stream, cursor: syncState.cursor })
+              .from(syncState)
+              .where(eq(syncState.connectionId, ids.ads)),
+          )
+        ).map((s) => [s.stream, s.cursor]),
+      );
+    const seen: unknown[] = [];
+    await conn.tenant.withWorkspace(A, (tx) =>
+      setConnectionConfig(
+        tx,
+        ids.brandA,
+        ids.ads,
+        { picks: [] },
+        {
+          resetStreams: (before, after) => {
+            seen.push(before, after);
+            return [];
+          },
+        },
+      ),
+    );
+    expect(seen[1]).toMatchObject({ picks: [] });
+    expect(await cursors()).toMatchObject({ reads_metric: "c1", picked_fields: "p1" });
+    await conn.tenant.withWorkspace(A, (tx) =>
+      setConnectionConfig(
+        tx,
+        ids.brandA,
+        ids.ads,
+        { conversionMetricId: "M2" },
+        { resetStreams: () => ["reads_metric"] },
+      ),
+    );
+    expect(await cursors()).toMatchObject({ reads_metric: null, picked_fields: "p1" });
+  });
+
+  it("keeps a connection's picks when its source is connected again, resetting nothing", async () => {
+    const sheet = {
+      brandId: ids.brandA,
+      provider: "sheets",
+      externalAccountId: "1Sheet!Picks",
+      name: "Plan",
+      config: { range: "'Spend'" },
+      accountTimeZone: "Europe/London",
+      accountCurrency: null,
+      resyncOnConfigChange: true,
+      keepConfig: ["picks"],
+    };
+    const id = await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, sheet));
+    await conn.tenant.withWorkspace(A, (tx) =>
+      setConnectionConfig(tx, ids.brandA, id, { picks: [{ key: "x" }] }),
+    );
+    await conn.tenant.withWorkspace(A, (tx) =>
+      tx.insert(syncState).values({
+        workspaceId: A,
+        connectionId: id,
+        stream: "table_daily",
+        backfilledFrom: "2025-01-01",
+      }),
+    );
+    const state = () =>
+      conn.tenant.withWorkspace(A, async (tx) => {
+        const [s] = await tx.select().from(syncState).where(eq(syncState.connectionId, id));
+        return s?.backfilledFrom;
+      });
+    await conn.tenant.withWorkspace(A, (tx) => saveConnection(tx, A, sheet));
+    expect(await state()).toBe("2025-01-01");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => getConnectionSettings(tx, ids.brandA, id)))
+        ?.config,
+    ).toEqual({ range: "'Spend'", picks: [{ key: "x" }] });
+    // A remap still resets the streams the connector names.
+    await conn.tenant.withWorkspace(A, (tx) =>
+      saveConnection(tx, A, {
+        ...sheet,
+        config: { range: "'Leads'" },
+        resetStreams: () => ["table_daily"],
+      }),
+    );
+    expect(await state()).toBeNull();
+  });
+
   it("never reads or changes another brand's or workspace's connection settings", async () => {
     await conn.tenant.withWorkspace(A, async (tx) => {
       expect(await getConnectionSettings(tx, ids.brandA, ids.adsA2)).toBeNull();

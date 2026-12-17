@@ -1,4 +1,5 @@
-import { getBrand, listBrandFields } from "@backcast/db";
+import { getBrand } from "@backcast/db";
+import { brandDimensionNames } from "../../../../../../../../../lib/lookups-data.ts";
 import { isDataModule, readControlValues, readDefinition } from "@backcast/reporting";
 import { notFound } from "next/navigation";
 import type { NextRequest } from "next/server";
@@ -7,7 +8,12 @@ import { appNow } from "../../../../../../../../../lib/clock.ts";
 import { todayIn } from "../../../../../../../../../lib/overview.ts";
 import { csvFileName, moduleCsv } from "../../../../../../../../../lib/report-csv.ts";
 import { runReportTab } from "../../../../../../../../../lib/report-run.ts";
-import { dimensionLabel, metricInfo } from "../../../../../../../../../lib/report-view.ts";
+import {
+  dimensionLabel,
+  fileLabel,
+  metricInfo,
+  metricNames,
+} from "../../../../../../../../../lib/report-view.ts";
 import { shownReport } from "../../../../../../../../../lib/report-shown.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../../lib/workspace.ts";
 
@@ -56,10 +62,9 @@ export async function GET(
     const main = found.answers.main;
     if (!main?.ok) return null;
     const totals = found.answers.totals;
-    const names = new Map(
-      (await listBrandFields(tx, brandId)).map((f) => [f.key, f.label] as const),
-    );
+    const names = await brandDimensionNames(tx, brandId);
     const shown = found.module;
+    const answered = Object.values(found.answers).flatMap((a) => (a?.ok ? [a.response] : []));
     const title =
       shown.title ??
       autoTitle(shown, {
@@ -67,6 +72,7 @@ export async function GET(
         timeZone: brand.reportingTimeZone,
         internal: false,
         dimensions: names,
+        metrics: metricNames(answered),
       });
     const body = moduleCsv(shown, main.response, {
       totals: totals?.ok ? totals.response : undefined,
@@ -74,7 +80,8 @@ export async function GET(
       columnTotals: found.answers.column_totals?.ok
         ? found.answers.column_totals.response
         : undefined,
-      metricLabel: (key) => metricInfo(key).label,
+      // Each column says its source, and a custom metric is named by its answer (ADR 0042).
+      metricLabel: (key) => fileLabel(metricInfo(key, undefined, metricNames(answered))),
       dimensionLabel: (key) => dimensionLabel(key, names),
     });
     // A pivot whose columns didn't answer has no file, rather than a different one.

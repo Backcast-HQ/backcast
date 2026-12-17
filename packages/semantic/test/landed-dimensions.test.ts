@@ -341,7 +341,7 @@ describe.runIf(adminUrl)("queries by a source's own dimensions", () => {
   it("takes the new keys on the wire, and no other dotted key", async () => {
     const request = {
       brand_id: brand,
-      metrics: ["sessions"],
+      metrics: ["sessions@ga4"],
       from: "2026-03-02",
       to: "2026-03-03",
       granularity: "total",

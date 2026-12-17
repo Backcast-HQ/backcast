@@ -1,23 +1,30 @@
 import { getBrand, listBrandConnections, shopifyConnectionsToReconnect } from "@backcast/db";
 import { customMetricSources } from "@backcast/semantic";
-import { Badge, Button, Card } from "@backcast/ui";
+import { Badge, Button, Card, cn } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AddedConnections } from "../../../../../../../components/added-connections.tsx";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../../../components/connection-switch.tsx";
 import { ConnectionsDown } from "../../../../../../../components/connections-down.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
-import { InitialsTile } from "../../../../../../../components/list.tsx";
+import { PlatformTile } from "../../../../../../../components/list.tsx";
 import { RemoveConnection } from "../../../../../../../components/remove-connection.tsx";
 import { ShopifyReconnect } from "../../../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../../../components/backfill-button.tsx";
 import { SyncNow } from "../../../../../../../components/sync-now.tsx";
 import {
+  addedConnections,
+  addedMessage,
+  ADDED_PARAM,
+} from "../../../../../../../lib/added-connections.ts";
+import {
   canManageConnections,
   connectionState,
+  firstSyncNote,
   downConnections,
   formatInstant,
   lastError,
@@ -55,8 +62,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export default async function ConnectionsPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/connections">) {
   const { slug, brandId } = await params;
+  const { [ADDED_PARAM]: addedParam } = await searchParams;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
@@ -85,6 +94,9 @@ export default async function ConnectionsPage({
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
   const zone = brand.reportingTimeZone;
   const today = todayIn(zone, appNow());
+  // Just added: the list keeps its order, so these are marked and brought into view.
+  const added = addedConnections(addedParam, connections);
+  const isNew = new Set(added.map((c) => c.id));
   const add = editable ? (
     <Button asChild>
       <Link href={`${base}/connections/new`}>Add a connection</Link>
@@ -106,6 +118,9 @@ export default async function ConnectionsPage({
         down={downConnections(connections)}
         connectionsHref={`${base}/connections`}
       />
+      {added[0] ? (
+        <AddedConnections firstId={added[0].id} message={addedMessage(added.map((c) => c.name))} />
+      ) : null}
       {connections.length === 0 ? (
         <EmptyState title="No connections yet" action={add}>
           Each platform account this brand reports from shows here, with how its data is syncing.
@@ -126,11 +141,16 @@ export default async function ConnectionsPage({
             return (
               // Health links here by this id.
               <li key={c.id} id={id} className="scroll-mt-20">
-                <Card className="flex flex-col gap-4">
+                <Card className={cn("flex flex-col gap-4", isNew.has(c.id) && "connection-added")}>
                   <div className="flex items-start gap-3">
-                    <InitialsTile name={providerName(c.provider)} size={36} />
+                    <PlatformTile provider={c.provider} name={providerName(c.provider)} size={36} />
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <h2 id={`${id}-name`} className="text-base font-semibold break-words">
+                      <h2
+                        id={`${id}-name`}
+                        // Just added, it takes focus on arrival (AddedConnections).
+                        tabIndex={isNew.has(c.id) ? -1 : undefined}
+                        className="text-base font-semibold break-words"
+                      >
                         {c.name}
                       </h2>
                       <p className="text-xs break-all text-muted">
@@ -147,7 +167,10 @@ export default async function ConnectionsPage({
                         </p>
                       ) : null}
                     </div>
-                    <Badge tone={state.tone}>{state.label}</Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      {isNew.has(c.id) ? <Badge tone="info">New</Badge> : null}
+                      <Badge tone={state.tone}>{state.label}</Badge>
+                    </div>
                   </div>
                   {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
                   {error?.code === "platform_refused" && c.provider === "klaviyo" && editable ? (
@@ -165,6 +188,9 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {firstSyncNote(c, WORKER_PROVIDERS) ? (
+                    <p className="text-sm text-text-2">{firstSyncNote(c, WORKER_PROVIDERS)}</p>
+                  ) : null}
                   {reconnect.has(c.id) ? (
                     <ShopifyReconnect
                       href={shopifyReconnectHref(base, c.externalAccountId)}

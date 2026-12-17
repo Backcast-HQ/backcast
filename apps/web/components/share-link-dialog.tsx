@@ -57,7 +57,7 @@ export function ShareLinkButton({
         setSending(false);
       }}
       trigger={(open) => (
-        <Button type="button" variant="secondary" className="h-10" onClick={open}>
+        <Button type="button" variant="secondary" size="sm" onClick={open}>
           Share
         </Button>
       )}
