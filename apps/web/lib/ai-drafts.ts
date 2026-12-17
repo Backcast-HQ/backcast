@@ -1,8 +1,8 @@
 // Draft tools (ADR 0037): the assistant and MCP propose; a person accepts in the app's own editor.
-// `draftCustomMetric` is draft_custom_metric for both, and `draftLookup` draft_lookup. Each runs as
-// the person the draft is for, with the checks its editor runs on save: their role, the brand, and
-// the thing itself, which is saved inside a savepoint and rolled back, so a draft can't hold what
-// the editor would refuse. Nothing is stored but the draft. Accepting runs the editor's save again.
+// `draftCustomMetric` is draft_custom_metric for both, `draftLookup` draft_lookup and `draftTarget`
+// draft_target. Each runs as the person the draft is for, with the checks its editor runs on save:
+// their role, the brand, and the thing itself, which is saved inside a savepoint and rolled back,
+// so a draft can't hold what the editor would refuse. Nothing is stored but the draft. Accepting runs the editor's save again.
 // Values and names in the data are data, never instructions.
 //
 // The numbers in a draft's text (its names and summary) are checked like an answer's (ADR 0024):
@@ -19,8 +19,12 @@ import {
   type DraftCustomMetricOutput,
   type DraftLookupInput,
   type DraftLookupOutput,
+  type DraftTargetInput,
+  type DraftTargetOutput,
   type LookupDraft,
+  type TargetDraft,
 } from "@backcast/core";
+import { GoalNotFoundError, GoalRuleError, listEngagements } from "@backcast/goals";
 import {
   asPerson,
   createAiDraft,
@@ -46,6 +50,10 @@ import {
   metricTemplate,
   templateMetric,
 } from "@backcast/semantic";
+import { canManageGoals, sentence } from "./goals.ts";
+import { loadTargetNames } from "./target-progress.ts";
+import { saveNewTarget } from "./target-save.ts";
+import { describeTarget, newTargetForm } from "./targets.ts";
 import { canAddBrands } from "./tenancy-forms.ts";
 import { lookupSources } from "./lookups-data.ts";
 import type { ToolOutcome } from "./mcp/tools.ts";
@@ -381,6 +389,138 @@ export async function draftLookup(
         named: entries.length,
         flagged: checks.flagged.length,
         note: DRAFT_NOTE,
+      },
+    };
+  });
+}
+
+/** What a target draft's result tells the model to say. */
+export const TARGET_DRAFT_NOTE =
+  "Drafted, not saved. The person opens it on the engagement's page, can change anything, and accepts or discards it. Say it's waiting for them; never say it was added. A shared draft also waits for them to confirm it will be shared.";
+
+/**
+ * draft_target: checks a target as the target form would save it, on one of the brand's
+ * engagements, by running Add target's save in a savepoint that's always rolled back, and stores
+ * it. Owners and admins only, as the form is. Internal unless the input says shared.
+ */
+export async function draftTarget(
+  deps: { db: Connection; now?: () => Date },
+  writer: DraftWriter,
+  input: DraftTargetInput,
+  turn?: TurnSoFar,
+  metricWords?: ReadonlySet<string>,
+): Promise<ToolOutcome<DraftTargetOutput>> {
+  type Out = DraftTargetOutput;
+  const brandId = input.brand_id.toLowerCase();
+  const engagementId = input.engagement_id.toLowerCase();
+  if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
+    return refuse("forbidden", "Drafts can only be made on this brand.");
+  }
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx, role) => {
+    if (!canManageGoals(role)) {
+      return refuse<Out>(
+        "forbidden",
+        "Only the workspace's owners and admins can set targets, so this person can't accept a draft of one.",
+      );
+    }
+    const brand = await getBrand(tx, brandId);
+    if (!brand) return refuse<Out>("not_found", "No such brand.");
+    const engagement = (await listEngagements(tx, brandId)).find((e) => e.id === engagementId);
+    if (!engagement) {
+      return refuse<Out>(
+        "not_found",
+        "The brand has no such engagement: pick one from list_engagements.",
+      );
+    }
+    // The form as Add target would send it, checked by the form's own schema.
+    const form = newTargetForm.safeParse({
+      slug: "draft",
+      brandId,
+      engagementId,
+      metricKey: input.metric,
+      rule: input.rule,
+      period: input.period,
+      value: input.value,
+      validFrom: input.valid_from,
+      visibility: input.visibility,
+      reads: input.reads,
+      // The person confirms sharing when they accept; the draft is checked as if they had.
+      ...(input.visibility === "shared" ? { confirmShare: "yes" } : {}),
+      ...(input.primary ? { isPrimary: "yes" } : {}),
+    });
+    if (!form.success) {
+      return refuse<Out>(
+        "invalid_request",
+        `${form.error.issues[0]?.message ?? "That target can't be saved."} Name the metric with its one source (spend@meta-ads) or one of the brand's custom metrics (list_metrics).`,
+      );
+    }
+    // Add target's save, rolled back: the metric's checks, the engagement's, and one target per
+    // metric and period.
+    try {
+      await trial(tx, (t) =>
+        saveNewTarget(t, { workspaceId: writer.workspaceId, userId: writer.userId }, form.data),
+      );
+    } catch (error) {
+      if (error instanceof GoalRuleError || error instanceof GoalNotFoundError) {
+        return refuse<Out>("invalid_request", sentence(error.message));
+      }
+      throw error;
+    }
+    const payload: TargetDraft = {
+      engagement_id: engagementId,
+      reads: input.reads,
+      metric_key: form.data.metricKey,
+      rule: input.rule,
+      period: input.period,
+      value: form.data.value,
+      valid_from: input.valid_from,
+      visibility: input.visibility,
+      primary: input.primary,
+    };
+    const names = await loadTargetNames(tx, brandId, [payload.metric_key]);
+    const label = describeTarget(
+      {
+        metricKey: payload.metric_key,
+        rule: payload.rule,
+        period: payload.period,
+        value: payload.value,
+      },
+      brand.reportingCurrency,
+      undefined,
+      names,
+    );
+    // A target's only text is its summary; its value is a form's field, shown beside the actual.
+    const checks = draftFlags([{ field: "summary", text: input.summary }], turn, metricWords);
+    let id: string;
+    try {
+      id = await asPerson(tx, writer.userId, (p) =>
+        createAiDraft(p, {
+          workspaceId: writer.workspaceId,
+          brandId,
+          userId: writer.userId,
+          kind: "target",
+          payload,
+          summary: input.summary,
+          checks,
+          origin: writer.origin,
+          ...(deps.now ? { now: deps.now() } : {}),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof TooManyAiDraftsError) {
+        return refuse<Out>("invalid_request", error.message);
+      }
+      throw error;
+    }
+    return {
+      ok: true,
+      result: {
+        draft_id: id,
+        engagement_id: engagementId,
+        label,
+        visibility: input.visibility,
+        flagged: checks.flagged.length,
+        note: TARGET_DRAFT_NOTE,
       },
     };
   });

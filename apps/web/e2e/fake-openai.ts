@@ -18,6 +18,8 @@ import type { AddressInfo } from "node:net";
 //   Ads, keyed by the first `e2edrafts_…` word in the question, then says it's waiting, with no
 //   number. Without draft_custom_metric among its tools, it says it can't draft. Asked with an
 //   `e2eld_…` word instead, it drafts a new lookup of GA4's event names keyed by it, naming two.
+//   Asked with "engagement <id>", it drafts a target on that engagement: Meta's spend to stay
+//   below 9000 each month from December 1.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -112,6 +114,32 @@ function draftStep(req: ChatRequest): Record<string, unknown> {
     return { role: "assistant", content: DRAFT_ANSWER };
   }
   const asked = [...(req.messages ?? [])].reverse().find((m) => m.role === "user")?.content;
+  const engagement = /\bengagement ([0-9a-f-]{36})\b/.exec(
+    typeof asked === "string" ? asked : "",
+  )?.[1];
+  if (engagement) {
+    const target = {
+      brand_id: brandOf(req).id,
+      summary: "A ceiling on Meta's spend, as last month ran high.",
+      engagement_id: engagement,
+      metric: "spend@meta-ads",
+      rule: "stay_below",
+      period: "month",
+      value: "9000",
+      valid_from: "2026-12-01",
+    };
+    return {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_draft",
+          type: "function",
+          function: { name: "draft_target", arguments: JSON.stringify(target) },
+        },
+      ],
+    };
+  }
   const lookupKey = /\b(e2eld_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
   if (lookupKey) {
     const lookup = {

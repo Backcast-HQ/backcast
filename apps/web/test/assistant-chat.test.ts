@@ -92,6 +92,30 @@ describe("an answer's drafts", () => {
       "/f?draft=l#lookups",
     ]);
   });
+
+  it("opens a target draft on its engagement's page, and drops one with no engagement", () => {
+    const drafts = readDrafts({
+      drafts: [
+        { id: "t", kind: "target", label: "Stay below", summary: "s", engagementId: "e1" },
+        { id: "u", kind: "target", label: "No engagement", summary: "s" },
+      ],
+    });
+    expect(drafts).toEqual([
+      {
+        id: "t",
+        kind: "target",
+        label: "Stay below",
+        summary: "s",
+        flagged: 0,
+        engagementId: "e1",
+      },
+    ]);
+    const [target] = drafts;
+    if (!target) throw new Error("no target draft");
+    expect(draftHref("/w/demo/b/b1/fields", target)).toBe(
+      "/w/demo/b/b1/engagements/e1?draft=t#targets",
+    );
+  });
 });
 
 describe("flagWords", () => {

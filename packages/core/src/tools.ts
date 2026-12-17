@@ -617,3 +617,65 @@ export const DraftLookupOutput = z.object({
   note: z.string(),
 });
 export type DraftLookupOutput = z.infer<typeof DraftLookupOutput>;
+
+// draft_target (ADR 0011, 0037)
+
+/**
+ * A target to propose to the team as a draft, on one of the brand's engagements. Nothing is saved:
+ * a person opens the draft on the engagement's page and accepts it, or not. It's internal unless
+ * it says otherwise, and a shared one still needs the person to confirm it will be shared.
+ */
+export const DraftTargetInput = z
+  .object({
+    ...brandInput,
+    summary: z.string().trim().min(1).max(1000).meta({
+      description:
+        "One line, shown to the person beside the draft: what the target is and why. Its numbers are checked like an answer's.",
+    }),
+    engagement_id: Id.meta({ description: "The engagement it's on, from list_engagements." }),
+    reads: z.enum(["brand", "efforts"]).default("brand").meta({
+      description:
+        "What it counts: the whole brand (the default), or only the engagement's efforts, whose metrics are their campaigns', sends' and flows'.",
+    }),
+    metric: z.string().min(1).max(200).meta({
+      description:
+        "The metric with its one source (spend@meta-ads, revenue@shopify), or one of the brand's custom metrics (metric.<key>). On efforts, a metric their campaigns report, with or without its source.",
+    }),
+    rule: z.enum(["reach", "stay_above", "stay_below"]).meta({
+      description:
+        "reach: get to the value; stay_above or stay_below: hold it there over each period.",
+    }),
+    period: z.enum(["month", "quarter", "whole"]).meta({
+      description:
+        "When it's judged: each month, each quarter, or over the engagement's whole run.",
+    }),
+    value: DecimalString.meta({
+      description:
+        "In the metric's units, as a plain decimal: money in the brand's currency, 2.5 for 2.5%.",
+    }),
+    valid_from: Day.meta({ description: "The first day it applies." }),
+    visibility: z.enum(["internal", "shared"]).default("internal").meta({
+      description:
+        "internal (the default): the team only. shared: anyone the team reports to, which the person must confirm before it's saved. Draft shared only when the person asks for it.",
+    }),
+    primary: z.boolean().default(false).meta({
+      description: "Whether it's the engagement's main target (one per engagement).",
+    }),
+  })
+  .strict();
+export type DraftTargetInput = z.infer<typeof DraftTargetInput>;
+
+export const DraftTargetOutput = z.object({
+  draft_id: Id,
+  engagement_id: Id,
+  /** The target in words, as drafted. */
+  label: z.string(),
+  visibility: z.enum(["internal", "shared"]),
+  flagged: z.number().int().min(0).meta({
+    description:
+      "Numbers in its summary that didn't trace to this turn's results; the person sees them flagged.",
+  }),
+  url: z.string().optional().meta({ description: "Where the person opens the draft in the app." }),
+  note: z.string(),
+});
+export type DraftTargetOutput = z.infer<typeof DraftTargetOutput>;

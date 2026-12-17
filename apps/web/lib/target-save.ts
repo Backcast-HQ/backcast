@@ -1,7 +1,6 @@
 // The target form's save (ADR 0011), shared by Add target, accepting an AI draft of a target and
 // the draft tool's trial save (ADR 0037), so a draft passes exactly the checks the form's save
 // makes. Runs in the caller's transaction, after its role check.
-import "server-only";
 import { isCustomMetricQueryKey, PickedMetricKey } from "@backcast/core";
 import { listCustomMetrics, type ScopedTx } from "@backcast/db";
 import { createTarget, GoalRuleError } from "@backcast/goals";

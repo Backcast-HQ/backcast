@@ -24,12 +24,13 @@ export interface ChatMessage {
 }
 
 /** The kinds of draft an answer makes (ADR 0037). */
-export type ChatDraftKind = "custom_metric" | "lookup";
+export type ChatDraftKind = "custom_metric" | "lookup" | "target";
 
 /** What a draft's card calls its kind. */
 export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
   custom_metric: "custom metric",
   lookup: "lookup",
+  target: "target",
 };
 
 /** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
@@ -40,6 +41,8 @@ export interface ChatDraft {
   summary: string;
   /** Numbers in its text (name, summary, a lookup's names) the check couldn't trace. */
   flagged: number;
+  /** A target draft's engagement, whose page opens it. */
+  engagementId?: string;
 }
 
 /** Why a number is flagged besides not tracing (ADR 0042): it adds sources together. */
@@ -77,6 +80,8 @@ const TOOL_WORDS: Record<string, string> = {
   sync_status: "Checking sync status",
   list_metric_templates: "Reading the metric templates",
   draft_custom_metric: "Drafting a custom metric",
+  draft_lookup: "Drafting a lookup",
+  draft_target: "Drafting a target",
   compute: "Working out a number",
 };
 
@@ -107,25 +112,44 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
   if (!Array.isArray(drafts)) return [];
   return drafts.flatMap((d: unknown) => {
     if (!d || typeof d !== "object") return [];
-    const { id, kind, label, summary, flagged } = d as Record<string, unknown>;
+    const { id, kind, label, summary, flagged, engagementId } = d as Record<string, unknown>;
     if (
       typeof id !== "string" ||
-      (kind !== "custom_metric" && kind !== "lookup") ||
+      (kind !== "custom_metric" && kind !== "lookup" && kind !== "target") ||
       typeof label !== "string" ||
-      typeof summary !== "string"
+      typeof summary !== "string" ||
+      // A target draft opens on its engagement's page, so it can't be shown without one.
+      (kind === "target" && typeof engagementId !== "string")
     ) {
       return [];
     }
-    return [{ id, kind, label, summary, flagged: typeof flagged === "number" ? flagged : 0 }];
+    return [
+      {
+        id,
+        kind,
+        label,
+        summary,
+        flagged: typeof flagged === "number" ? flagged : 0,
+        ...(kind === "target" && typeof engagementId === "string" ? { engagementId } : {}),
+      },
+    ];
   });
 }
 
 /**
  * Where a draft's card opens it: on the brand's Fields page, as the workspace links to it, at its
- * kind's section.
+ * kind's section, or for a target, on its engagement's page beside the Fields page, at its targets.
  */
-export const draftHref = (fields: string, draft: Pick<ChatDraft, "id" | "kind">): string =>
-  `${fields}?draft=${draft.id}#${draft.kind === "lookup" ? "lookups" : "custom-metrics"}`;
+export function draftHref(
+  fields: string,
+  draft: Pick<ChatDraft, "id" | "kind" | "engagementId">,
+): string {
+  if (draft.kind === "target") {
+    const brand = fields.replace(/\/fields$/, "");
+    return `${brand}/engagements/${draft.engagementId ?? ""}?draft=${draft.id}#targets`;
+  }
+  return `${fields}?draft=${draft.id}#${draft.kind === "lookup" ? "lookups" : "custom-metrics"}`;
+}
 
 /** What a flagged number says to a screen reader, after it. */
 export function flagWords(reason: ChatFlagReason | undefined): string {

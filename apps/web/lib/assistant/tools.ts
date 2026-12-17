@@ -1,12 +1,14 @@
 // The assistant's read tools (ADR 0024): the MCP server's, run in process through the same
 // functions and schemas, as a person on one brand. A call naming another brand is refused as it is
-// for a brand-scoped key. For an owner or admin, draft_custom_metric and draft_lookup too
-// (ADR 0037): each stores a draft for them to accept on the Fields page, and changes nothing else.
+// for a brand-scoped key. For an owner or admin, draft_custom_metric, draft_lookup and draft_target
+// too (ADR 0037): each stores a draft for them to accept in the app's editor (the Fields page, or a
+// target on its engagement's page), and changes nothing else.
 import "server-only";
 import type { DataTool, ToolAnswer, TurnSoFar } from "@backcast/ai";
 import {
   DraftCustomMetricInput,
   DraftLookupInput,
+  DraftTargetInput,
   ListMetricTemplatesInput,
   ListBrandsInput,
   ListDimensionsInput,
@@ -20,7 +22,7 @@ import {
 } from "@backcast/core";
 import { METRICS } from "@backcast/semantic";
 import type { z } from "zod";
-import { draftCustomMetric, draftLookup, type DraftWriter } from "../ai-drafts.ts";
+import { draftCustomMetric, draftLookup, draftTarget, type DraftWriter } from "../ai-drafts.ts";
 import {
   listBrandsTool,
   listMetricTemplatesTool,
@@ -29,6 +31,7 @@ import {
   listEngagementsTool,
   listMetricsTool,
   DRAFT_LOOKUP_WORDS,
+  DRAFT_TARGET_WORDS,
   toolWords,
   syncStatusTool,
   targetPacingTool,
@@ -46,10 +49,12 @@ const answer = <T extends Record<string, unknown>>(outcome: ToolOutcome<T>): Too
 /** A draft the assistant made in this turn, for the chat's card. */
 export interface MadeDraft {
   id: string;
-  kind: "custom_metric" | "lookup";
+  kind: "custom_metric" | "lookup" | "target";
   label: string;
   summary: string;
   flagged: number;
+  /** A target draft's engagement, whose page opens it. */
+  engagementId?: string;
 }
 
 /** One tool: its schema parses the model's input before `run` sees it. */
@@ -79,8 +84,8 @@ function readTool<S extends z.ZodType>(
 }
 
 /**
- * The read tools, answering as `reader`, and with `drafting`, draft_custom_metric and draft_lookup,
- * drafting for its writer and telling `made` of each draft it stores.
+ * The read tools, answering as `reader`, and with `drafting`, draft_custom_metric, draft_lookup and
+ * draft_target, drafting for its writer and telling `made` of each draft it stores.
  */
 export function assistantTools(
   deps: AssistantToolDeps,
@@ -157,6 +162,7 @@ export function assistantTools(
       ? {
           draft_custom_metric: draftTool(tools, drafting),
           draft_lookup: lookupDraftTool(tools, drafting),
+          draft_target: targetDraftTool(tools, drafting),
         }
       : {}),
   };
@@ -204,6 +210,32 @@ function lookupDraftTool(
           label: outcome.result.label,
           summary: input.summary,
           flagged: outcome.result.flagged,
+        });
+      }
+      return answer(outcome);
+    },
+    { drafts: true },
+  );
+}
+
+/** draft_target, for a person who can set targets. */
+function targetDraftTool(
+  deps: AssistantToolDeps,
+  drafting: { writer: DraftWriter; made: (draft: MadeDraft) => void },
+): DataTool {
+  return readTool(
+    `${DRAFT_TARGET_WORDS} The person opens it on the engagement's page and accepts or discards it; nothing is saved until they accept. The numbers in its summary are checked.`,
+    DraftTargetInput,
+    async (input, turn) => {
+      const outcome = await draftTarget(deps, drafting.writer, input, turn, METRIC_WORDS);
+      if (outcome.ok) {
+        drafting.made({
+          id: outcome.result.draft_id,
+          kind: "target",
+          label: outcome.result.label,
+          summary: input.summary,
+          flagged: outcome.result.flagged,
+          engagementId: outcome.result.engagement_id,
         });
       }
       return answer(outcome);
