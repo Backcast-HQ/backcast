@@ -110,6 +110,14 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
       label: "Onboarding to the Amazon Ads API",
     },
   },
+  adroll: {
+    title: "AdRoll",
+    description: "AdRoll developer apps people sign in to AdRoll through to connect advertisables.",
+    noun: "AdRoll app",
+    clientIdLabel: "Client ID",
+    secretLabel: "Client secret",
+    help: "From the NextRoll developer portal (developers.nextroll.com), where you create an app for the AdRoll API. Put this server's callback URL in the app's redirect URIs.",
+  },
   criteo: {
     title: "Criteo",
     description:
@@ -188,6 +196,7 @@ export const KIND_ORDER: readonly PlatformAppKind[] = [
   "reddit",
   "amazon",
   "criteo",
+  "adroll",
   "klaviyo",
   "microsoft",
 ];
@@ -213,6 +222,7 @@ export const NewAppForm = z
       "reddit",
       "amazon",
       "criteo",
+      "adroll",
       "klaviyo",
       "microsoft",
     ]),

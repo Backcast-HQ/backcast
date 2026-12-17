@@ -297,6 +297,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "snapchat-ads",
   "reddit-ads",
   "criteo",
+  "adroll",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -1318,7 +1319,7 @@ const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] =
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(
-    ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads", "reddit-ads", "criteo"],
+    ["meta-ads", "tiktok-ads", "pinterest-ads", "snapchat-ads", "reddit-ads", "criteo", "adroll"],
     CATEGORY("PURCHASE"),
     measure,
   ),

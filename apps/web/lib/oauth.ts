@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Klaviyo or Microsoft to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, AdRoll, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -7,6 +7,11 @@
 // state's nonce with the server's secret, so nothing more is stored and only this server can
 // finish the sign-in.
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  AUTHORIZE_URL as ADROLL_AUTHORIZE_URL,
+  SCOPE as ADROLL_SCOPE,
+  TOKEN_URL as ADROLL_TOKEN_URL,
+} from "@backcast/connector-adroll";
 import {
   REGION_NAMES as AMAZON_REGIONS,
   REGIONS as AMAZON_HOSTS,
@@ -54,6 +59,7 @@ export type OAuthFamily =
   | "reddit"
   | "amazon"
   | "criteo"
+  | "adroll"
   | "klaviyo"
   | "microsoft";
 
@@ -137,6 +143,8 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   },
   // Criteo sets an app's scopes on the app itself (Analytics, read); its consent takes none.
   criteo: { family: "criteo", scopes: [] },
+  // AdRoll has one scope, `all`: every resource the person can reach.
+  adroll: { family: "adroll", scopes: [ADROLL_SCOPE] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
@@ -390,6 +398,15 @@ export function authorizeUrl(
   }
   if (app.family === "snapchat") {
     const url = new URL(SNAPCHAT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "adroll") {
+    const url = new URL(ADROLL_AUTHORIZE_URL);
     url.search = new URLSearchParams({
       ...params,
       response_type: "code",
@@ -698,7 +715,8 @@ export function missingScopes(provider: string, granted: readonly string[] | und
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
  * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat,
- * Reddit and Criteo: the same. Amazon: the same, with the region it was granted in, whose token host refreshes it.
+ * Reddit, Criteo and AdRoll: the same (AdRoll's refresh token is single-use, replaced on every
+ * refresh). Amazon: the same, with the region it was granted in, whose token host refreshes it.
  * Microsoft:
  * a refresh token, with the app's ID, secret and developer token, which the save trades for an
  * access token as LinkedIn's is.
@@ -843,6 +861,33 @@ export async function exchangeCode(
         `${app.family === "criteo" ? "Criteo" : "Snapchat"} sent no refresh token`,
       );
     }
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+    };
+  }
+  if (app.family === "adroll") {
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        // AdRoll documents 24 hours; a reply without it is taken at that.
+        expires_in: z.coerce.number().positive().default(86_400),
+      })
+      .safeParse(
+        await postForm(http, ADROLL_TOKEN_URL, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) throw new TokenExchangeError("AdRoll sent no refresh token");
     return {
       credentials: {
         clientId: app.clientId,

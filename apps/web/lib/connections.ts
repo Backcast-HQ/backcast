@@ -46,6 +46,7 @@ const PROVIDERS: Record<string, string> = {
   "reddit-ads": "Reddit Ads",
   choozle: "Choozle",
   criteo: "Criteo",
+  adroll: "AdRoll",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",

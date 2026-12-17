@@ -102,6 +102,9 @@ importers:
       '@backcast/branding':
         specifier: workspace:*
         version: link:../../packages/branding
+      '@backcast/connector-adroll':
+        specifier: workspace:*
+        version: link:../../packages/connectors/adroll
       '@backcast/connector-amazon-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/amazon-ads
@@ -271,6 +274,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@backcast/connector-adroll':
+        specifier: workspace:*
+        version: link:../../packages/connectors/adroll
       '@backcast/connector-amazon-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/amazon-ads
@@ -453,6 +459,15 @@ importers:
       vitest:
         specifier: '>=4'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/adroll:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
       zod:
         specifier: ^4.6.7
         version: 4.6.7

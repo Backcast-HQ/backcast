@@ -69,6 +69,7 @@ import {
   criteoCampaignActions,
   criteoCampaignReport,
 } from "./criteo.ts";
+import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
 import {
   linkedinCampaignActions,
   linkedinCampaignReport,
@@ -248,6 +249,14 @@ export {
   criteoCampaignReport,
   criteoCampaignReportDaily,
 } from "./criteo.ts";
+export {
+  adrollActionCategory,
+  adrollActionName,
+  adrollCampaignActions,
+  adrollCampaignActionsDaily,
+  adrollCampaignReport,
+  adrollCampaignReportDaily,
+} from "./adroll.ts";
 export {
   linkedinActionCategory,
   linkedinActionName,
@@ -443,6 +452,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(criteoCampaignActions),
   entry(criteoAdGroups),
   entry(criteoAdGroupActions),
+  entry(adrollCampaignReport),
+  entry(adrollCampaignActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),

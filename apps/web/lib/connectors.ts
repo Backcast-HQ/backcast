@@ -1,5 +1,6 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as adroll } from "@backcast/connector-adroll";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
@@ -455,6 +456,34 @@ const SETUPS: readonly ProviderSetup[] = [
     configFor: (a) => ({ accountId: a.id }),
     emptyHelp:
       "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
+  },
+  {
+    id: "adroll",
+    name: "AdRoll",
+    connector: as(adroll),
+    pasteHelp:
+      "Use your AdRoll app's client ID and secret, and a refresh token from a person's sign-in to the app.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app; it lasts a year and is used once. Backcast trades it for an access token and keeps each new one AdRoll sends.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ advertisableId: a.id }),
+    // AdRoll reports UTC days (no zone help: there's no zone to change).
+    emptyHelp:
+      "AdRoll lists the advertisables the signed-in person can reach. Sign in again as someone with access to the brand's advertisable, or type its EID.",
+    typedId: {
+      label: "Advertisable EID",
+      help: "The EID AdRoll shows for the advertisable in its URLs and settings, a string of letters and numbers.",
+      normalize: (v) => v.trim(),
+    },
   },
   {
     id: "criteo",

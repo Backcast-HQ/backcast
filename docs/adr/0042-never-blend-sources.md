@@ -893,3 +893,12 @@ fields and calculated blends, all built while the flag was still there), settled
     picks it as a purchase action. Criteo isn't in `DISJOINT_ACTIONS`, so the two aren't summed as
     if they couldn't overlap. It reads no video, lead or link-click column, so no such binding lists
     it. The Channel field template counts it as programmatic.
+76. **AdRoll is a source** (#347). It's added to the bindings it fills, each read on its own:
+    `AD_PROVIDERS`, its click-through purchases in `ad_conversions` and `ad_conversion_value`
+    (`SELF_CREDITED`), and `CONVERSION_PROVIDERS` and `PURCHASE_ACTION_PROVIDERS`. It reads by
+    campaign only, so no re-cut lists it. AdRoll separates conversions after a click
+    (`clickThroughs`, `clickRevenue`) from conversions after a view (`viewThroughs`, `viewRevenue`),
+    so they land as two actions, never added together: only click-through is classed PURCHASE, and
+    a brand that wants view-through counted picks it as a purchase action. AdRoll isn't in
+    `DISJOINT_ACTIONS`. It reads no video, lead or link-click column, so no such binding lists it.
+    The Channel field template counts it as programmatic.
