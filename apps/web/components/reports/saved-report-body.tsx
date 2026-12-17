@@ -2,7 +2,7 @@ import { RANGE_LABELS, readControlValues, type ReadDefinition } from "@backcast/
 import { cn } from "@backcast/ui";
 import Link from "next/link";
 import { formatDays } from "../../lib/overview.ts";
-import type { TabRun } from "../../lib/report-run.ts";
+import type { FilterChoice, TabRun } from "../../lib/report-run.ts";
 import { comparedDays, dimensionLabel, valueLabel } from "../../lib/report-view.ts";
 import { COMPARE_LABELS, ReportControlsBar } from "./report-controls-bar.tsx";
 import { ModuleGrid } from "./report-modules.tsx";
@@ -26,13 +26,19 @@ export function SavedReportBody({
   internal,
   internalToggle,
   csvHref,
+  unnamedHref,
 }: {
   brand: { reportingCurrency: string; reportingTimeZone: string };
   definition: ReadDefinition;
   /** The open page, or every page in order when `all`. All share the same controls. */
   pages: readonly [TabRun, ...TabRun[]];
   all: boolean;
-  choices: Record<string, (string | null)[]>;
+  choices: Record<string, FilterChoice>;
+  /**
+   * Where an owner or admin names a lookup's values (the Fields page's lookups): the "no name yet"
+   * mark links there. None for anyone else, or on a share link.
+   */
+  unnamedHref?: string | undefined;
   /** Custom dimensions' names, by key. */
   dimensions: ReadonlyMap<string, string>;
   locale: string | undefined;
@@ -77,15 +83,22 @@ export function SavedReportBody({
         ];
       }),
   );
+  // A lookup's names first, then the raw values it has no name for yet (ADR 0043), each in order.
   const options = Object.fromEntries(
-    Object.entries(choices).map(([id, values]) => {
+    Object.entries(choices).map(([id, { values, unnamed }]) => {
       const dimension = definition.controls.find((c) => c.id === id && c.type === "filter");
       const key = dimension && dimension.type === "filter" ? dimension.dimension : "";
+      const raw = new Set<string | null>(unnamed);
+      const sorted = (vs: (string | null)[]) =>
+        vs
+          .map((v) => ({ value: v, label: valueLabel(key, v) }))
+          .sort((a, b) => a.label.localeCompare(b.label, locale));
       return [
         id,
-        values
-          .map((v) => ({ value: v, label: valueLabel(key, v) }))
-          .sort((a, b) => a.label.localeCompare(b.label, locale)),
+        [
+          ...sorted(values.filter((v) => !raw.has(v))),
+          ...sorted(values.filter((v) => raw.has(v))).map((o) => ({ ...o, unnamed: true })),
+        ],
       ];
     }),
   );
@@ -112,6 +125,7 @@ export function SavedReportBody({
         dimensions,
         csvHref: csvHref ? (moduleId) => csvHref(moduleId, page.tab.id) : undefined,
         titleLevel: all ? 3 : undefined,
+        unnamedHref,
       }}
     />
   );

@@ -14,6 +14,7 @@ const definition = {
   controls: [
     { id: "range", type: "date_range", default: "last_month", interactive: true },
     { id: "compare", type: "compare", default: "none", interactive: true },
+    { id: "step", type: "filter", dimension: "funnel_step", default: [], interactive: true },
   ],
   tabs: [
     {
@@ -63,14 +64,40 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto(REPORT);
     const table = page.getByRole("table").first();
     await expect(table.getByRole("columnheader", { name: "Funnel step" })).toBeVisible();
-    for (const name of ["Viewed a page", "Added to cart", "Bought", "scroll"]) {
+    for (const name of ["Viewed a page", "Added to cart", "Bought"]) {
       await expect(table.getByRole("rowheader", { name, exact: true })).toBeVisible();
     }
     await expect(table.getByRole("rowheader", { name: "page_view", exact: true })).toHaveCount(0);
+    // A raw value with no name yet is marked, and an admin's mark links to the lookups.
+    const scroll = table.getByRole("rowheader", { name: "scroll no name yet", exact: true });
+    await expect(scroll).toBeVisible();
+    await expect(scroll.getByRole("link", { name: "no name yet" })).toHaveAttribute(
+      "href",
+      /\/fields#lookups$/,
+    );
     await expectAccessible(page);
     await screenshot(page, info, `lookups-report-${theme}`, { fullPage: false });
   });
 }
+
+test("the filter picker lists a lookup's names before the values it has no name for", async ({
+  page,
+}, info) => {
+  await page.goto(REPORT);
+  const picker = page.getByRole("group", { name: "Funnel step" });
+  await expect(async () => {
+    await picker.locator("summary").click({ timeout: 2_000 });
+    await expect(picker.getByRole("checkbox").first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+  const labels = (await picker.locator("label").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  const firstRaw = labels.findIndex((t) => t.endsWith("no name yet"));
+  expect(firstRaw).toBeGreaterThan(0);
+  expect(labels.slice(0, firstRaw).some((t) => t.includes("no name yet"))).toBe(false);
+  expect(labels.slice(firstRaw).every((t) => t.endsWith("no name yet"))).toBe(true);
+  expect(labels).toContain("Bought");
+  await expectAccessible(page);
+  await screenshot(page, info, "lookups-filter-unnamed", { fullPage: false });
+});
 
 test("the builder offers the lookup under its source", async ({ page }) => {
   await page.goto(`${REPORT}/edit`);

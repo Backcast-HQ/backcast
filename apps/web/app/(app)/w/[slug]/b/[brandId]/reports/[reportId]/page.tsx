@@ -24,6 +24,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/works
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
 import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
+import { canAddBrands } from "../../../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Report" };
@@ -192,6 +193,8 @@ export default async function SavedReportPage({
         pages={pages}
         all={all}
         choices={choices}
+        // Owners and admins name a lookup's values on the Fields page (ADR 0043).
+        unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields#lookups` : undefined}
         dimensions={names}
         locale={locale}
         picks={one(query.c)}

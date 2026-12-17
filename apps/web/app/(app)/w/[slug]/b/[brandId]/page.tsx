@@ -14,6 +14,7 @@ import { loadDashboard } from "../../../../../../lib/dashboard.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import { readOnly } from "../../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
+import { canAddBrands } from "../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -98,6 +99,7 @@ export default async function OverviewPage({
           pages={[dashboard.run]}
           all={false}
           choices={dashboard.choices}
+          unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields#lookups` : undefined}
           dimensions={dashboard.dimensions}
           locale={locale}
           picks={one(query.c)}
