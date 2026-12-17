@@ -1,0 +1,69 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  clearWaitingSyncs,
+  LIVE_ID_FIXTURES,
+  LIVE_ID_REASON,
+  makeDemoAdmin,
+  removeLiveIdFixture,
+  resetLiveIdFixture,
+} from "./fixtures.ts";
+import { expectAccessible, screenshot, useTheme } from "./support.ts";
+
+// A HubSpot connection whose weekly check of its deals was held (ADR 0041): the Health page says
+// what the check found and that nothing was removed, and an owner accepts the deletions there.
+const HEALTH = "/w/demo/health";
+const projectOf = (name: string) => (name === "phone" ? "phone" : "desktop");
+const fixture = () => LIVE_ID_FIXTURES[projectOf(test.info().project.name)];
+
+const heldRow = (page: Page) =>
+  page
+    .getByRole("table", { name: "Connections" })
+    .locator("tbody > tr")
+    .filter({ has: page.getByRole("rowheader", { name: new RegExp(fixture().name) }) });
+
+test.beforeAll(async ({ request }) => {
+  await makeDemoAdmin(request);
+});
+
+test.beforeEach(async () => {
+  await resetLiveIdFixture(projectOf(test.info().project.name));
+});
+
+test.afterAll(async () => {
+  await removeLiveIdFixture(projectOf(test.info().project.name));
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a held weekly check is shown, and accessible, in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(HEALTH);
+    const row = heldRow(page);
+    await expect(row).toContainText(
+      `The weekly check of deals was held: ${LIVE_ID_REASON}. Nothing was removed.`,
+    );
+    await row.scrollIntoViewIfNeeded();
+    await expectAccessible(page);
+    await screenshot(page, info, `health-live-id-hold-${theme}`);
+  });
+}
+
+test("an owner accepts the deletions, which wait for the connection's next sync", async ({
+  page,
+}) => {
+  await page.goto(HEALTH);
+  const row = heldRow(page);
+  const accept = row.getByRole("button", {
+    name: `Accept these deletions: ${fixture().name}, deals`,
+  });
+  await expect(accept).toBeVisible();
+  // Rendered by the server: a click before hydration posts nothing, so it clicks until answered.
+  await expect(async () => {
+    await accept.click({ timeout: 2_000 });
+    await expect(row.getByText(/^Accepted\./)).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  await expect(accept).toHaveCount(0);
+  // The release is recorded: it stays accepted after a reload.
+  await page.reload();
+  await expect(heldRow(page).getByText(/^Accepted\./)).toBeVisible();
+  await clearWaitingSyncs(fixture().id);
+});

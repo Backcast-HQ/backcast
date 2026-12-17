@@ -11,6 +11,7 @@ import {
   listBrandConnections,
   queueBackfill,
   queueSync,
+  releaseLiveIdHold,
   removeConnection,
   sendConnectionPurge,
   setConnectionSwitches,
@@ -161,6 +162,64 @@ export const backfillAction = workspaceAction(
       log.warn("backfill: couldn't queue", { connectionId, error });
       return { message: "Couldn't queue the backfill. Try again shortly." };
     }
+  },
+);
+
+export interface AcceptDeletionsState {
+  accepted?: boolean;
+  message?: string;
+}
+
+const acceptForm = syncForm.extend({ listingId: z.uuid() });
+const acceptLog = createLogger({ fields: { service: "web", task: "accept-live-id-deletions" } });
+
+/**
+ * Accepts the deletions a held live-id pass would make (ADR 0041): records who and when on its
+ * listing and queues the connection's sync, which runs the pass at its start. It deletes nothing
+ * itself. Owners and admins only, checked here; never an operate-as session (no `operateAs`); and
+ * refused once the listing is over 7 days old. A read-only or locked workspace is refused by the
+ * wrapper.
+ */
+export const acceptLiveIdDeletions = workspaceAction(
+  asMessage,
+  async function acceptLiveIdDeletions(
+    _prev: AcceptDeletionsState,
+    form: FormData,
+  ): Promise<AcceptDeletionsState> {
+    const parsed = acceptForm.safeParse(Object.fromEntries(form));
+    if (!parsed.success) return { message: "That check wasn't found." };
+    const { slug, brandId, connectionId, listingId } = parsed.data;
+    const ctx = await requireWorkspace(slug);
+    const result = await inWorkspace(ctx, async (tx, role) => {
+      if (!canManageConnections(role)) return "forbidden" as const;
+      const connection = (await listBrandConnections(tx, brandId)).find(
+        (c) => c.id === connectionId,
+      );
+      if (!connection) return { outcome: "missing" as const };
+      return releaseLiveIdHold(tx, { connectionId, listingId, userId: ctx.user.id, now: appNow() });
+    });
+    if (result === "forbidden") {
+      return { message: "Only owners and admins can accept these deletions." };
+    }
+    if (result.outcome === "missing") return { message: "That check wasn't found." };
+    if (result.outcome === "stale") {
+      return { message: "This check is over a week old. The next weekly check will be used." };
+    }
+    acceptLog.info("live-id deletions accepted", {
+      workspaceId: ctx.workspace.id,
+      connectionId,
+      listingId,
+      userId: ctx.user.id,
+      stream: result.stream,
+    });
+    revalidatePath(`/w/${slug}/health`);
+    try {
+      await queueSync(await getJobQueue(), { workspaceId: ctx.workspace.id, connectionId });
+    } catch (error) {
+      // Recorded: the connection's next scheduled sync runs it.
+      acceptLog.warn("accept deletions: couldn't queue a sync", { connectionId, error });
+    }
+    return { accepted: true, message: "Accepted. They're removed on the connection's next sync." };
   },
 );
 

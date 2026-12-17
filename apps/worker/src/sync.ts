@@ -35,6 +35,7 @@ import {
 import type { Logger } from "@backcast/core";
 import {
   brands,
+  clearLiveIdsHeld,
   connections,
   credentialStore,
   connectionPicks,
@@ -45,6 +46,7 @@ import {
   recordLinkFailure,
   recordLinkOk,
   recordPickCatalog,
+  releasedLiveIdPasses,
   syncState,
   type Connection,
   type LinkedLogin,
@@ -321,6 +323,35 @@ export async function syncConnection(deps: SyncDeps, req: SyncRequest): Promise<
     return failAll("no_time_zone", "the connection has no account time zone yet");
   }
   const accountTimeZone = connection.accountTimeZone ?? "UTC";
+
+  // A held live-id pass a person released (ADR 0041), before any read: once, with the hold lifted,
+  // on the ids it staged. One past its week is left; the next weekly listing is compared as usual.
+  if (req.mode === "incremental" && !req.range) {
+    const released = connector.streams.some((s) => s.liveIds)
+      ? await inWorkspace((tx) => releasedLiveIdPasses(tx, connectionId, new Date(now())))
+      : [];
+    for (const pass of released) {
+      const fields = { stream: pass.stream, listingId: pass.listingId, userId: pass.releasedBy };
+      if (pass.stale) {
+        log.info("released live-id pass is over 7 days old; the next listing is used", fields);
+        continue;
+      }
+      const outcome = await rawDestination({
+        db,
+        workspaceId,
+        runId,
+        streams: connector.streams,
+        provider: connection.provider,
+      }).reconcileLiveIds(pass.listingId, { holdLifted: true });
+      await inWorkspace((tx) => clearLiveIdsHeld(tx, connectionId, pass.stream));
+      log.info("released live-id pass ran", {
+        ...fields,
+        listed: outcome.listed,
+        heldGroups: outcome.heldGroups,
+        deleted: outcome.held === false ? outcome.deleted : 0,
+      });
+    }
+  }
   const store = credentialStore(db, deps.vault, workspaceId) satisfies CredentialStore;
   // The workspace's pseudonymizer (ADR 0034): the connector gets the function, never its key.
   const pseudonymize = await db.tenant.withWorkspace(workspaceId, (tx) =>

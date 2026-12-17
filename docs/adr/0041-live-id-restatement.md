@@ -311,6 +311,16 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
    pass. Each run's outcome carries the pass (`StreamOutcome.liveIds`). HubSpot's two recorded
    list pages are built by hand in the shape of the recorded deal searches (fixtures README). The
    docs page's last sentence, on the Health page and accepting, lands with the release.
+6. **Releasing and the sweep.** The Health page shows a held pass in its connection's row, in the
+   check's own words with its counts ("The weekly check of deals was held: the platform no longer
+   lists 24 of 120 groups held (20.0%), over the 10% limit. Nothing was removed."), not a sentence
+   built from counts the listing row doesn't keep. A pass waits on a person while its stream's
+   `live_ids_held` is set and its listing is held; the worker's release run clears
+   `live_ids_held`, which is how a second sync knows it already ran. The action
+   (`acceptLiveIdDeletions`) has no `operateAs`, so every operate-as session is refused. The
+   worker runs released passes before any read on an incremental run of the connection's own.
+   The sweep deletes unfinished listings after `LIVE_ID_UNFINISHED_HOURS` (24) and the staged ids
+   of held ones after `LIVE_ID_HOLD_DAYS` (7), keeping their rows.
 
 ## Open questions
 
