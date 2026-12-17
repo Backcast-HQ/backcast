@@ -5,9 +5,11 @@ import { InitialsTile } from "./list.tsx";
 
 /**
  * The current workspace at the top of the menu (kit: the brand tile in the sidebar). The name is
- * the card's headline: it wraps to two lines, then ends in an ellipsis, with the whole name in its
- * title (on the name, not the link, so a screen reader doesn't hear it twice), using the card's
- * full width under a small header row (initials, "Workspace", the up-down chevron). The card links
+ * the card's headline, and the only words on it: it wraps to two lines, then ends in an ellipsis,
+ * with the whole name in its title (on the name, not the link, so a screen reader doesn't hear it
+ * twice), using the card's full width under a small header row (initials, the up-down chevron).
+ * The card never shrinks, so a brand's menu, taller than the sidebar, can't squeeze the name out
+ * of it (the sidebar scrolls instead). The card links
  * to the workspace list, to switch with more than one and to create another either way; the
  * chevron marks that, and its accessible name says so: "(switch workspace)", or "(workspace list)"
  * with only one.
@@ -25,11 +27,10 @@ export function WorkspaceSwitcher({
   return (
     <Link
       href={href}
-      className="flex min-h-11 min-w-0 flex-col gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2 hover:bg-ghost-hover"
+      className="flex min-h-11 min-w-0 shrink-0 flex-col gap-1.5 rounded-md border border-border bg-surface px-2.5 py-2 hover:bg-ghost-hover"
     >
-      <span className="flex items-center gap-2">
+      <span className="flex items-center justify-between gap-2">
         <InitialsTile name={workspace.name} size={24} />
-        <span className="label-mono min-w-0 flex-1 truncate">Workspace</span>
         <Icon name="chevronsUpDown" size={16} className="shrink-0 text-muted" />
       </span>
       <span

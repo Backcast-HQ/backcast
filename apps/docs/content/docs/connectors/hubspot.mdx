@@ -54,13 +54,20 @@ app's access token), made in the brand's own HubSpot portal.
   after a burst limit Backcast waits and tries again, and after the daily limit the connection
   shows **Waiting for quota** until HubSpot resets it.
 
+## Ways to connect
+
+HubSpot connects two ways, the recommended one first:
+
+1. **A service key per portal** (recommended): Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal and paste it.
+2. **A private app's token**: A private app's access token in the portal, with the same scopes, works too.
+
 ## Before you start
 
 - **A super admin in the brand's HubSpot portal**, or a user with the **Developer tools** access
   permission. They make the key.
 - **Any HubSpot plan**: the free CRM works.
 - **No workspace app.** HubSpot connects by pasting a key, so there's nothing to
-  add under **Apps**. Signing in through a HubSpot app comes later.
+  add under **Integrations**. Signing in through a HubSpot app comes later.
 
 ## Set up a key in HubSpot
 

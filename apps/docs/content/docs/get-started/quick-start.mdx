@@ -19,22 +19,37 @@ for trying Backcast out. For real use, follow [Self-hosting](./self-hosting.mdx)
 ### Start the container
 
 ```sh
-docker run -d --name backcast -p 3000:3000 \
+docker run -d --pull always --name backcast -p 3000:3000 \
   -v backcast:/data --restart unless-stopped \
-  ghcr.io/backcast-hq/backcast:quickstart
+  ghcr.io/backcast-hq/backcast:quickstart > /dev/null &&
+  docker logs -f backcast 2>&1 | sed -E '/^backcast: (ready|not ready|stopped)/q'
 ```
 
-On first start it generates its passwords and keys, creates the database, applies the migrations,
-then starts the worker and the web app. `docker logs backcast` shows
-`backcast: open http://localhost:3000` once it's starting the app, and `docker ps` shows the
-container as `healthy` once the web app answers, usually within a minute.
+The first lines download the newest release (`--pull always`, so a copy you pulled before doesn't
+start an old one) and start the container in the background; the last shows its log until Backcast
+is ready, then hands your terminal back. On first start it says what it's doing:
+
+```text
+backcast: generated database passwords, an auth secret and a master key in /data/secrets.env (back it up with your data)
+backcast: created the database
+backcast: applied 69 database migrations
+backcast: started the worker
+backcast: started the web app
+backcast: demo workspace on: the worker loads it in the background the first time, in a minute or two
+backcast: ready (v0.14.0). Open http://localhost:3000 and create the first account.
+```
+
+Between those lines you'll also see the web app's and the worker's own log lines. The ready line
+names the release that started. It's usually ready within a minute. If it ends with
+`backcast: not ready` or `backcast: stopped` instead, `docker logs backcast` shows the whole log,
+with what went wrong. `docker logs -f backcast` follows the log again any time.
 
 `:quickstart` is always the newest release. To pin one, use its version instead, such as
 `ghcr.io/backcast-hq/backcast:0.12.0-quickstart`, and see
 [Upgrading](./upgrading.mdx#upgrade-the-all-in-one-image) to move to a newer one. To build it
 yourself from a checkout of the repository, run
 `docker build --target quickstart -t backcast:quickstart .` and start `backcast:quickstart`
-instead.
+instead, without `--pull always`.
 
 </Step>
 <Step>

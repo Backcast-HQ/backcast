@@ -6,6 +6,7 @@ import {
   exchangeCode,
   newNonce,
   googleClient,
+  missingScopes,
   nonceLedger,
   OAUTH_PROVIDERS,
   pkceChallenge,
@@ -85,6 +86,8 @@ describe("oauth apps", () => {
     );
     expect(google.searchParams.get("access_type")).toBe("offline");
     expect(google.searchParams.get("prompt")).toBe("consent");
+    // Incremental: a product added later extends the same Google grant.
+    expect(google.searchParams.get("include_granted_scopes")).toBe("true");
     expect(google.searchParams.get("state")).toBe("st");
     expect(google.searchParams.has("client_secret")).toBe(false);
     const sheets = authorizeUrl("sheets", appFor("sheets"), "https://t.example/cb", "st");
@@ -200,6 +203,12 @@ describe("oauth state", () => {
     expect(verifyState(token, SECRET, expect_)).toEqual(state());
   });
 
+  it("round-trips with no brand, for a login added on Integrations, but never a bad brand id", () => {
+    const { brandId: _none, ...rest } = state();
+    expect(verifyState(signState(rest, SECRET), SECRET, expect_)).toEqual(rest);
+    expect(() => signState(state({ brandId: "not-a-brand" }), SECRET)).toThrow();
+  });
+
   it("is refused when tampered with, expired, or finished elsewhere", () => {
     const token = signState(state(), SECRET);
     const [payload, sig] = token.split(".");
@@ -280,6 +289,30 @@ describe("trading the code", () => {
     // The secret goes in the POST body, never the URL.
     expect(sent[0]?.url).toBe("https://oauth2.googleapis.com/token");
     expect(await sent[0]?.text()).toContain("grant_type=authorization_code");
+  });
+
+  it("reads back the scopes Google says it granted", async () => {
+    const { http } = replies({
+      body: {
+        refresh_token: "r-not-real",
+        scope: "openid https://www.googleapis.com/auth/analytics.readonly",
+      },
+    });
+    const granted = await exchangeCode(http, "ga4", appFor("ga4"), "c", "https://t.example/cb", {});
+    expect(granted.scopes).toEqual([
+      "openid",
+      "https://www.googleapis.com/auth/analytics.readonly",
+    ]);
+    expect(missingScopes("ga4", granted.scopes)).toEqual([]);
+    // Unticked on the consent screen: GA4's scope is missing, and openid never counts.
+    expect(missingScopes("ga4", ["openid"])).toEqual([
+      "https://www.googleapis.com/auth/analytics.readonly",
+    ]);
+    expect(missingScopes("youtube", ["https://www.googleapis.com/auth/youtube.readonly"])).toEqual([
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ]);
+    // Google didn't say: nothing to hold against it.
+    expect(missingScopes("ga4", undefined)).toEqual([]);
   });
 
   it("trades Meta's short-lived token for a long-lived one", async () => {

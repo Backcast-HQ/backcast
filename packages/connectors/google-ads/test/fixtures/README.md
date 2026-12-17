@@ -12,3 +12,7 @@ out. Errors use the `GoogleAdsFailure` detail with an `errorCode` per error.
 **Before release, re-record every file here from a real development or test account**, strip
 tokens, account ids and names, and check the connector still passes. Each recording lists the
 request it answers (`method`, `url`, and strings the request body must contain).
+
+`fields.json` holds the exchanges the fields capability makes (ADR 0044): `googleAdsFields:search`
+for the resources, segments, metrics and attributes, with each field's `selectableWith`, and the
+picked `searchStream` queries, every field and value invented.

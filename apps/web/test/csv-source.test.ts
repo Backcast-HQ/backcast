@@ -11,7 +11,7 @@ import {
   workspaces,
   type Connection,
 } from "@backcast/db";
-import { isPublicAddress, PrivateAddressError, replayHttp } from "@backcast/connector-csv";
+import { isPublicAddress, PrivateAddressError } from "@backcast/connectors-sdk/egress";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,7 +37,7 @@ let turns = 0;
 const seen: (string | null)[] = [];
 
 async function http(req: Request): Promise<Response> {
-  // A stand-in for the connector's guarded fetch (its own tests run that on real sockets): a
+  // A stand-in for the guarded ctx.http (the SDK's own tests run that on real sockets): a
   // name with an address that isn't public fails at the connection, before anything is sent.
   const host = new URL(req.url).hostname;
   const inner = dns(host).find((a) => !isPublicAddress(a));
@@ -97,7 +97,7 @@ describe.runIf(adminUrl)("connecting a CSV file", () => {
       vault,
       workspaceId: A,
       write: (fn) => conn.tenant.withWorkspace(A, fn),
-      http: replayHttp(http),
+      http,
       log: () => {},
       now: () => new Date("2026-12-07T12:00:00Z"),
     };

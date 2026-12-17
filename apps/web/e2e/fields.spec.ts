@@ -6,8 +6,8 @@ const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
 
 // Each Playwright project makes and removes its own field, named for it, so phone and desktop
 // never change each other's. Every spec field's key starts e2e_.
-const keyFor = (project: string) => `e2e_${project}_channel`;
-const labelFor = (project: string) => `E2E ${project} channel`;
+const keyFor = (project: string) => `e2e_fields_${project}_channel`;
+const labelFor = (project: string) => `E2E fields ${project} channel`;
 
 test.beforeEach(async ({ request }, info) => {
   await makeDemoAdmin(request);

@@ -9,9 +9,9 @@ import {
   type StarterContext,
   type StarterTab,
 } from "@backcast/reporting";
-import { metricDefinition } from "@backcast/semantic";
 import { providerName } from "./connections.ts";
 import { newDefinition } from "./report-edit.ts";
+import { metricInfo } from "./report-view.ts";
 import { definitionThumbnail, thumbnail, type Thumbnail } from "./report-thumbnail.ts";
 import type { TemplateChoice } from "./report-templates.ts";
 
@@ -70,7 +70,7 @@ export function startChoices(
       name: s.name,
       description: s.description,
       metrics: starterMetrics(s, ctx)
-        .map((key) => metricDefinition(key)?.label ?? key)
+        .map((key) => metricInfo(key).label)
         .join(", "),
       missing: missingFor(s.providers, providers),
       thumbnail: thumbnail(s.tab(ctx).modules),

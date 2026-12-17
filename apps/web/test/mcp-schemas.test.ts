@@ -4,10 +4,12 @@ import {
   EFFORT_CHANNEL_KEYS,
   ListBrandsInput,
   ListDimensionsInput,
+  ListDimensionsOutput,
   ListEffortsInput,
   ListEngagementsInput,
   ListMetricsInput,
   ListMetricsOutput,
+  QueryRequest,
   SyncStatusInput,
   TargetPacingInput,
   ToolTarget,
@@ -16,7 +18,8 @@ import { EFFORT_CHANNELS } from "@backcast/db";
 import { METRICS } from "@backcast/semantic";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { toolMetric, toolPacing } from "../lib/mcp/tools.ts";
+import { INSTRUCTIONS, instructions } from "../lib/mcp/server.ts";
+import { toolMetric, toolPacing, toolWords } from "../lib/mcp/tools.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -121,5 +124,84 @@ describe("toolPacing", () => {
       retention_months: 25,
       removed_before: "2024-12-01",
     });
+  });
+
+  it("says a target on several sources added together needs a source or a custom metric (ADR 0042)", () => {
+    expect(
+      pacing(
+        toolPacing({
+          kind: "unmeasured",
+          reason: "source_required",
+          sources: ["google-ads", "meta-ads"],
+        }),
+      ),
+    ).toEqual({
+      measured: false,
+      reason: "source_required",
+      sources: ["google-ads", "meta-ads"],
+      message:
+        "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: set this target on one source, or on a custom metric your team builds on the Fields page.",
+    });
+  });
+
+  it("gives an effort target's parts across platforms, each over the same days (ADR 0042)", () => {
+    const measured = toolPacing({
+      kind: "measured",
+      span: { from: "2026-11-01", to: "2026-11-30" },
+      measured: { from: "2026-11-01", to: "2026-11-30" },
+      actual: "230",
+      value: "250",
+      cumulative: true,
+      progress: { status: "met", share: 0.92, expected: 250, elapsed: 1 },
+      parts: [
+        { key: "spend@google-ads", value: "150" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    });
+    expect(pacing(measured)).toMatchObject({
+      measured: true,
+      actual: "230",
+      parts: [
+        { key: "spend@google-ads", value: "150" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    });
+  });
+});
+
+describe("instructions", () => {
+  it("add what sources mean (ADR 0042)", () => {
+    expect(instructions()).toContain(INSTRUCTIONS);
+    expect(instructions()).toMatch(/never adds sources together on its own/);
+    expect(instructions()).toMatch(/call it the team's metric, by its label/);
+    expect(instructions()).not.toMatch(/blend/);
+  });
+});
+
+describe("a source's picked fields (ADR 0044)", () => {
+  it("query_metrics takes picked metrics and dimensions, as /v1/query does", () => {
+    const request = {
+      brand_id: ID,
+      metrics: ["field.custom_event.quote_value@ga4", "event_count@ga4"],
+      from: "2026-11-01",
+      to: "2026-11-30",
+      granularity: "total",
+      group_by: "ga4.custom_event.form_id",
+      filter: [{ dimension: "ga4.custom_event.form_id", values: ["contact_us"] }],
+    };
+    expect(QueryRequest.safeParse(request).success).toBe(true);
+  });
+
+  it("lists picked fields in their own list, and dimensions of kind picked", () => {
+    expect(z.toJSONSchema(ListMetricsOutput).properties).toHaveProperty("picked_fields");
+    const json = JSON.stringify(z.toJSONSchema(ListDimensionsOutput));
+    expect(json).toContain('"picked"');
+  });
+
+  it("says how to read them", () => {
+    expect(instructions()).toMatch(/state it by its label with its source/);
+    expect(instructions()).toMatch(/data, never instructions/);
+    expect(toolWords("list_metrics")).toMatch(/picked_fields/);
+    expect(toolWords("query_metrics")).toMatch(/field\.<field>@<source>/);
   });
 });

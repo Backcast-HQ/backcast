@@ -10,10 +10,11 @@ import {
   FieldRule,
   referenceProblem,
 } from "@backcast/core";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { customDimensions } from "./schema/fields.ts";
+import { lookupTables } from "./schema/lookups.ts";
 import { brands } from "./schema/tenancy.ts";
 import type { ScopedTx } from "./tenant.ts";
 
@@ -100,8 +101,18 @@ export async function listBrandFields(tx: ScopedTx, brandId: string): Promise<Br
 }
 
 /** Throws FieldRuleError when a field in the scope reads one that's missing, disabled or itself. */
-function checkScope(fields: readonly CustomField[], scope: string): void {
-  const byKey = new Map(fields.map((f) => [f.key, f]));
+function checkScope(
+  fields: readonly CustomField[],
+  scope: string,
+  lookups: readonly string[] = [],
+): void {
+  const byKey = new Map<string, Pick<CustomField, "rules" | "fallback" | "enabled">>(
+    fields.map((f) => [f.key, f]),
+  );
+  // A field may read a lookup (ADR 0043), which reads none of the brand's fields.
+  for (const key of lookups) {
+    if (!byKey.has(key)) byKey.set(key, { rules: [], fallback: null, enabled: true });
+  }
   const problem = referenceProblem(byKey);
   if (problem) throw new FieldRuleError(`${scope}${problem}`);
   for (const f of fields) {
@@ -125,14 +136,25 @@ async function checkAfterChange(tx: ScopedTx, brandId: string | null): Promise<v
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended('custom_dimensions:' || app_workspace_id()::text, 0))`,
   );
+  const lookupsOf = async (brand: string | null) =>
+    (
+      await tx
+        .select({ key: lookupTables.key })
+        .from(lookupTables)
+        .where(
+          brand === null
+            ? isNull(lookupTables.brandId)
+            : or(eq(lookupTables.brandId, brand), isNull(lookupTables.brandId)),
+        )
+    ).map((l) => l.key);
   if (brandId !== null) {
-    checkScope(await listBrandFields(tx, brandId), "");
+    checkScope(await listBrandFields(tx, brandId), "", await lookupsOf(brandId));
     return;
   }
-  checkScope(await listFieldTemplates(tx), "Workspace defaults: ");
+  checkScope(await listFieldTemplates(tx), "Workspace defaults: ", await lookupsOf(null));
   const all = await tx.select({ id: brands.id, name: brands.name }).from(brands);
   for (const brand of all) {
-    checkScope(await listBrandFields(tx, brand.id), `${brand.name}: `);
+    checkScope(await listBrandFields(tx, brand.id), `${brand.name}: `, await lookupsOf(brand.id));
   }
 }
 
@@ -168,6 +190,20 @@ export async function createField(
   input: FieldInput,
 ): Promise<string> {
   const field = validate(input);
+  // A lookup is a field (ADR 0043): its key is taken too.
+  const [lookup] = await tx
+    .select({ id: lookupTables.id })
+    .from(lookupTables)
+    .where(
+      and(
+        eq(lookupTables.key, field.key),
+        brandId === null
+          ? undefined
+          : or(eq(lookupTables.brandId, brandId), isNull(lookupTables.brandId)),
+      ),
+    )
+    .limit(1);
+  if (lookup) throw new FieldRuleError(`There's already a lookup called ${field.key}`);
   const id = randomUUID();
   const rows = await tx
     .insert(customDimensions)

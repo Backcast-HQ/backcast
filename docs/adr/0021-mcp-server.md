@@ -91,3 +91,25 @@ A maintainer accepted this ADR on December 9, 2026.
 - The stdio bridge is published as `@backcast/mcp` from the existing release workflow through
   Changesets, once the npm organization exists. Until then the package is publish-ready (license,
   `files` and README) but marked `private`, and the docs say so.
+
+## Amended at build
+
+1. **A workspace MCP switch.** `/mcp` answers a workspace's API keys only while
+   `workspaces.mcp_enabled` is true (migration 0082). With it off, every key of the workspace gets
+   403 `forbidden` at `/mcp`, after the key check, though the same keys keep working with
+   `/v1/query`. Owners and admins turn it on and off on **Settings > MCP**. It's off for every new
+   workspace. The migration turns it on for each existing workspace with a live (unrevoked) API key,
+   since such a key may already be serving an assistant at `/mcp`; workspaces with no live key
+   start off.
+2. **A dedicated MCP key.** Turning MCP on makes an ordinary API key named "MCP" with
+   `api_keys.purpose = 'mcp'`: the same hash, scopes (all brands or one, shared or internal targets)
+   and checks as any key, at most one live per workspace (a partial unique index). It's shown once,
+   with the server URL (`BACKCAST_BASE_URL` + `/mcp`) and setups for Claude Code, Cursor and Claude
+   Desktop (through the local bridge) filled in. **Make a new key** revokes it and makes another that
+   reads the same; turning MCP off revokes it. Any other live API key of the workspace still works at
+   `/mcp` while MCP is on, as the Decision says, so the manual route stays.
+3. **The bridge isn't published to npm** (EJ, 2026-12-16). `@backcast/mcp` stays `private`,
+   built from the repository for clients that only launch a local command. Clients that connect by
+   URL use `/mcp` directly. If Claude Desktop users need a no-build setup, the path is OAuth on
+   `/mcp`, so they can add it as a remote connector, not an npm package. This replaces the last
+   bullet of Consequences above (#402 closed).

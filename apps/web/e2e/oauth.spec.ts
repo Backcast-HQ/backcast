@@ -1,12 +1,21 @@
-import { expect, test } from "@playwright/test";
-import { DEMO_BRAND_ID, deleteFixtureApps, fixtureAppPrefix, makeDemoAdmin } from "./fixtures.ts";
-import { addPlatformApp, expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  DEMO_BRAND_ID,
+  deleteFixtureApps,
+  deleteGoogleGrant,
+  fixtureAppPrefix,
+  googleGrantFixture,
+  makeDemoAdmin,
+} from "./fixtures.ts";
+import { addPlatformApp, expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Signing in with a platform, as far as the redirect to it. The e2e app runs with a fake Google
 // client (BACKCAST_GOOGLE_CLIENT_ID; see CI), and specs add fake Google clients and Shopify apps
 // to the workspace, so the buttons and start routes render; nothing here reaches a platform.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const START = `/api/connect/start`;
+/** The refresh token each project's Google sign-ins grant. */
+const grantToken = (project: string) => `grant-oauth-${project.replace(/[^a-z]/gi, "")}`;
 
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
@@ -16,6 +25,7 @@ test.beforeAll(async ({ request }, info) => {
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteFixtureApps("oauth", info.project.name);
+  await deleteGoogleGrant(grantToken(info.project.name));
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -23,10 +33,15 @@ for (const theme of ["light", "dark"] as const) {
     await useTheme(page, theme);
     await page.goto(`${CONNECTIONS}/new?provider=ga4`);
     await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-    // Pasting stays available beside it.
-    await expect(page.getByLabel("Refresh token")).toBeVisible();
+    // Pasting stays a click away: a disclosure, closed while signing in is offered.
+    const paste = page.getByText("Paste credentials instead", { exact: true });
+    await expect(page.getByLabel("Refresh token")).toBeHidden();
+    await expect(paste).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `oauth-google-${theme}`);
+    await openPaste(page);
+    await expect(page.getByLabel("Refresh token")).toBeVisible();
+    await expectAccessible(page);
   });
 }
 
@@ -43,6 +58,8 @@ test("starting sends the person to Google with read-only scopes and a bound stat
     "openid https://www.googleapis.com/auth/analytics.readonly",
   );
   expect(to.searchParams.get("redirect_uri")).toMatch(/\/api\/connect\/callback\/google$/);
+  // Incremental authorization: a product added later extends the same Google grant.
+  expect(to.searchParams.get("include_granted_scopes")).toBe("true");
   expect(to.searchParams.get("state")).toMatch(/^[\w-]+\.[\w-]+$/);
   expect(to.searchParams.has("client_secret")).toBe(false);
   const cookie = res.headers()["set-cookie"] ?? "";
@@ -92,6 +109,8 @@ test("platforms with no app set offer pasting only", async ({ page }) => {
   await page.goto(`${CONNECTIONS}/new?provider=klaviyo`);
   await expect(page.getByLabel("Private API key")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in with/ })).toHaveCount(0);
+  // The only way in isn't hidden behind a disclosure.
+  await expect(page.getByText("Paste credentials instead", { exact: true })).toHaveCount(0);
 });
 
 test("Google Ads signs in through any of the workspace's Google clients", async ({
@@ -131,4 +150,45 @@ test("Google Ads signs in through any of the workspace's Google clients", async 
     { maxRedirects: 0 },
   );
   expect(other.status()).toBe(404);
+});
+
+/** Starts a Google sign-in, as the button does, and gives back the state Google would return. */
+async function startGoogle(request: APIRequestContext, provider: string): Promise<string> {
+  const res = await request.get(`${START}/${provider}?slug=demo&brandId=${DEMO_BRAND_ID}`, {
+    maxRedirects: 0,
+  });
+  expect(res.status()).toBe(307);
+  return new URL(res.headers().location ?? "").searchParams.get("state") ?? "";
+}
+
+test("a scope unticked on Google's screen adds nothing and says so; a granted one is kept", async ({
+  page,
+  request,
+}, info) => {
+  const grant = googleGrantFixture(grantToken(info.project.name));
+  // GA4's box left unticked: Google grants only openid.
+  const refused = await request.get(
+    `/api/connect/callback/google?code=${grant.code(["openid"])}&state=${await startGoogle(request, "ga4")}`,
+    { maxRedirects: 0 },
+  );
+  const back = new URL(refused.headers().location ?? "", "http://x");
+  expect(back.pathname).toBe(`${CONNECTIONS}/new`);
+  expect(back.searchParams.get("oauth")).toBe("scope");
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(page, theme);
+    await page.goto(back.pathname + back.search);
+    await expect(page.getByText(/without permission to read this product/)).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `oauth-google-scope-unticked-${theme}`);
+  }
+
+  // Sheets granted: the login is saved and the person goes on to the sheet's link.
+  const sheets = "https://www.googleapis.com/auth/spreadsheets.readonly";
+  const granted = await request.get(
+    `/api/connect/callback/google?code=${grant.code(["openid", sheets])}&state=${await startGoogle(request, "sheets")}`,
+    { maxRedirects: 0 },
+  );
+  expect(new URL(granted.headers().location ?? "", "http://x").pathname).toMatch(
+    new RegExp(`^${CONNECTIONS}/new/[0-9a-f-]{36}$`),
+  );
 });

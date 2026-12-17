@@ -1,6 +1,8 @@
 # 0042. Backcast never blends sources
 
 - Status: Accepted (2026-12-14)
+- Amended by: [0045](0045-custom-metrics-replace-blends.md) (blends go; a custom metric may read
+  any sources)
 - Amends: [0009](0009-semantic-layer-and-query-api.md) (every metric reads one source, named in
   its key; `revenue_scope` gives way to the source; `attribution_overlap` only on a blend),
   [0011](0011-engagements-and-efforts.md) (a target reads one source or a blend),
@@ -408,3 +410,441 @@ answers are written into the Decision and Migration above:
    versioning.
 7. The first ready-made blends are total ad spend, whole-store ROAS (MER) and cost per order.
    They're offered at brand setup and during migration, and are off until the team accepts them.
+
+## Amended at build
+
+Steps 1 to 4 of the stack shipped as #363, #365, #366, #367, #368 and #369. These readings and
+gaps came up while building them:
+
+1. **How a binding names its source.** Bindings don't all carry a `providers` list, because setting
+   one narrows what the binding reads and changes how paired rates and re-cuts behave. A binding
+   without one takes its sources from the providers whose warehouse mappings write its table, and
+   a test fails if a binding resolves to no source. Columns only some platforms fill (video,
+   view-through and similar) list their sources in `REPORTED_BY` in `bindings.ts`, so a key such
+   as `thruplays@google-ads` is refused with the sources the metric does have. A connector that
+   starts filling such a column must be added there.
+2. **Generic sources.** Any provider that writes `wh.custom_daily` is treated as generic, so its
+   source is the connection, as settled answer 2 says. A future HTTP request connector is covered
+   without a change.
+3. **Workspace templates.** A blend with no brand (`brand_id` null) is a workspace template, which
+   a brand copies. Migration 0079 holds blends, their change log and offers.
+4. **No people in query answers.** The API, the MCP server and the assistant never name a person,
+   so `meta.blends` carries when a blend was made and changed but not by whom, and the change log
+   isn't in query answers. Both show on the Fields page.
+5. **The `connection` breakdown** applies to sourced keys only. It isn't a built-in dimension yet,
+   so it doesn't reach the report picker, and a brand's custom dimension named `connection` can't
+   be used with sourced keys until the name is reserved.
+6. **`source_required` warns first.** While the flag is on, a bare key still answers with a
+   `source_required` warning listing the brand's sourced keys for it. Step 9 makes it a refusal.
+7. **Nulls in a blend.** A part with no rows is null among the parts and the blend adds the rest.
+   A part with no exchange rate makes the whole blend null. A part that can't split by the
+   query's dimension or period makes the blend null there, with a warning naming the blend and the
+   part. `attribution_overlap` is decided from the blend's definition: it's raised when one sum
+   adds more than one platform's own claims, whether or not the parts have data.
+8. **Archive before delete.** The Fields page offers Archive and Restore but not Delete until steps
+   6 and 7 can tell whether a report or target reads a blend. Archived blends still answer
+   queries.
+9. **No live value in the editor.** A blend's value comes only from the semantic layer for a
+   stored blend, so it shows on the blend's card once saved, never worked out in the browser.
+10. **Templates from the Fields page.** A brand can save a blend as a template and start from one,
+    but templates can't yet be edited, archived or removed, since there's no workspace-level
+    Fields page to hold them.
+
+Step 5 (ready-made blends and offers) settled these:
+
+11. **Built only from the sources a brand has.** The templates live in code
+    (`packages/semantic/src/blend-templates.ts`). Each reads the brand's sourced keys from its
+    connections in reports: total ad spend is `spend` on every source the catalog binds it on,
+    whole-store ROAS (MER) is `revenue@shopify` over that sum, and cost per order is that sum over
+    `orders@shopify`. A template is offered only when it would read more than one source, so total
+    ad spend waits for a second ad platform, while MER and cost per order are offered with one
+    (Shopify and Meta are two sources). Template keys (`total-ad-spend`, `mer`,
+    `cost-per-order`) follow the template key grammar of migration 0079; the blends they offer
+    are `blend.total_ad_spend`, `blend.mer` and `blend.cost_per_order`.
+12. **When offers are made.** A new brand has no sources, so "at brand setup" means as its sources
+    are set up: each time a connection is saved (`lib/connect.ts`) or put back in reports, in the
+    same transaction, with `origin: "setup"`. Offers are never made on a page view. Re-offers follow
+    `offerBlend`'s rules (an open offer takes the current parts, a declined one reopens only when
+    the brand gains a source it reads, an accepted one stays). A template isn't offered over a
+    blend of the brand's with the same key, archived ones included. Taking a source out of
+    reports doesn't withdraw or shrink an open offer; accepting it then keeps that part, which
+    reads as no data.
+13. **Migration offers are step 9's.** `offerReadyMadeBlends` takes `origin: "migration"`, but the
+    migration job, and the offers it builds from an old multi-source key with the old value
+    beside it (including cost per lead and cost per new customer, which have no template), run in
+    step 9, as the build order lists them. The demo load makes no offers.
+14. **An offer's value.** An offer shows each part's own value over the Fields page's 30 days, not
+    the blend's: only a stored blend has a value (item 9).
+15. **Operate-as sessions.** A session started with `write` (ADR 0030) may add, edit and archive a
+    brand's blends and accept or decline its offers, as it may change fields. Saving a blend as a
+    workspace template and copying one into a brand stay refused, as copying fields across brands
+    is.
+
+Step 6 (reports, the Overview and the starters) settled these:
+
+16. **One query per module.** A report module takes sourced keys and blend keys beside each other,
+    but never with bare keys: one query reads a module's metrics, and the query API takes every key
+    with its source or none so. The report definition refuses a module that mixes them.
+17. **Labels.** A sourced key is labeled "Spend · Meta Ads"; a blend by its own label, with the blend
+    mark (a **Blend** badge on its tile); a sheet's column by its header and the sheet's name. The
+    names come from each module's own answers (`meta.blends`, `meta.custom_metrics`), so a report
+    never reads blends apart from the semantic layer. A CSV writes "Spend (Meta Ads)" and
+    "Total ad spend (blend)", with a column per part after each blend's.
+18. **Parts one step away.** Under a blend's tile, and under a chart or table that shows a blend, a
+    **Parts of …** disclosure lists each part's value, row by row, a table's total last. A chart
+    doesn't stack a blend's parts: the ADR allows it, and the disclosure is already the one step.
+19. **Per-source subtotals.** With sourced keys every column reads one source, so a table's totals
+    row is a subtotal per source, and a total across sources shows only in a blend's column. A
+    table isn't cut into per-source sections.
+20. **Bare keys stay in the picker until the switch.** While the flag is on, bare keys still answer
+    (item 6), so the builder lists them, after every source, the sheets and the blends, under
+    "Every source added together (until the switch)". Reports made before the flag stay editable.
+    Step 9 removes the group when it refuses bare keys.
+21. **Deleting.** `deleteBlend` refuses a blend that a report's draft, or any version of it saved or
+    published, reads, and names those reports. Step 7 adds targets to the check.
+22. **Starters from the brand's sources.** A starter is written with catalog metrics, and each
+    becomes what its bare key read for the brand (`bareKeyReads`, whole store, every part of a
+    rate): one source is rewritten to that source; several, each a source the metric has, become a
+    key each; a total no one source answers (whole-store ROAS, cost per order, cost per lead, cost
+    per new customer) is left out, as the brand is offered it as a blend. A metric the brand has no
+    source for keeps its "No source yet" tile only where one source alone could answer it (revenue
+    from Shopify, leads from GA4); one several platforms answer (spend) waits for the brand's own
+    sources. A module left with nothing is dropped.
+23. **A module per source.** Key numbers and tables (other than by platform) keep their one-source
+    metrics together and move a metric with several sources into a module per source, titled with
+    its name ("Google Ads", "Top campaigns · Google Ads", ids `<module>-<source>`): the per-source
+    tiles, and a campaigns table per source, whose totals row is that source's subtotal. A chart
+    over time, and anything by platform, keeps every key in one module (more modules only when they
+    don't fit). Shares of a total across sources (the Dashboard's spend donut) are bars, a bar per
+    source, until the team accepts a blend.
+24. **An accepted ready-made blend stands for the total it replaces.** Each template names the
+    metric it stands for (`standsFor`: `spend`, whole-store `roas`, `cost_per_order`), and a starter
+    reads the brand's blend in that metric's place once the team has accepted it. Total ad spend
+    on the Dashboard's donut by platform draws its parts.
+25. **An unedited Dashboard follows the brand.** With the flag on, opening a Dashboard nobody edited
+    (its draft and published version are each a starter, as written or for the sources and blends
+    its own keys name) resets it to the starter for the brand's sources and blends now, published
+    and saved by the person who opened it, as the first save is. So a source gained or a blend
+    accepted shows on the Overview, and a Dashboard made before the flag becomes sourced. An edited
+    Dashboard stays the team's: step 9 migrates it, and until then the builder adds a blend to it.
+26. **The Overview's offer card.** Above the Dashboard, the open ready-made blend offers, each part
+    with its value over the Dashboard's days, with the Fields page's Accept and Decline. Accepting
+    one puts it on an unedited Dashboard (item 25).
+
+Step 7 (targets) settled these:
+
+27. **A target names its source or a blend.** `targets.metric_key` holds a sourced key, a sheet's
+    or file's column on its connection, or a `blend.` key; migration 0083 widens its check, and
+    its down drops the targets the old check can't hold. With the flag on, a new target picks from
+    what the report builder offers without the bare keys, so it always names its source or a blend;
+    a blend must be the brand's own and not archived. A target on a source or a blend takes no
+    revenue scope, since the source says whose revenue it is; a basis stays, for Shopify.
+28. **A bare target until the switch.** With the flag on, a target still on a bare key that reads
+    more than one source for the brand (`brandBareKeyReads`: what the bare key reads over the
+    brand's sources in reports, under the target's revenue scope, or a custom metric's sheets and
+    files) is unmeasured with `source_required`, naming the sources it added. It keeps its values
+    and history. One that reads a single source is measured as before: its number is the same, and
+    rewriting its key to that source is the migration's (step 9). Until then a sourced tile shows
+    only targets set on its own key.
+29. **Matching is by key.** Keys are lowercase by their grammar, so `queryTargets` and a tile's
+    target match a sourced or blend key exactly: a tile on `spend@meta-ads` gets the targets set
+    on `spend@meta-ads`, never those on bare `spend` or on another source. Who may read which
+    targets (ADR 0011, 0012) is unchanged for every reader, the API and MCP included.
+30. **A blend target with its parts.** A blend's target is measured on the blend and paced when the
+    blend is a sum of parts that each add up over days, never when it's a ratio. Its progress
+    lists each part's value over the same days on the engagement page, the report's targets module
+    and the monthly report. A part with no source is an empty part, not a reason the target has no
+    source. MCP's `target_pacing` gains the `source_required` reason with its `sources`; parts in
+    MCP answers are step 8's.
+31. **Efforts aren't measured yet.** Targets on efforts, and engagement targets that read only the
+    engagement's efforts, stay unmeasured (`efforts`), as before: the semantic layer doesn't read
+    effort links yet. So an effort whose links span platforms has no blend to read; it may still be
+    given a target on one source or a blend. Reading an effort's links, and settled answer 4's
+    effort blend, wait for that change and for the migration. _Closed by items 60 to 65: efforts
+    are measured._
+32. **Accepting points the waiting targets.** Accepting a ready-made offer points the brand's
+    targets on the metric its template stands for (item 24) at the new blend, while that bare key
+    reads more than one of the brand's sources: engagement targets that read the whole brand, on
+    the whole store and net sales, as the template reads them. Targets on attributed or gross
+    revenue, or on an engagement's efforts, measure something else and stay, as does one whose
+    engagement already has a target on the blend for the same period. Each keeps its rule, period,
+    visibility, values and history, and drops its revenue scope. Targets have no change log of
+    their own yet, so the move is recorded only by the offer's acceptance (who and when); step 9's
+    "recorded in each target's history as made by Backcast" needs one.
+33. **Deleting a blend.** `deleteBlend` refuses a blend that a target reads, on an engagement or
+    an effort, archived ones included, as well as one a report reads (item 21), naming them. The
+    Fields page offers **Delete blend**, confirmed inline, only while nothing reads it, and
+    otherwise says what does. An operate-as session can't delete one, as it deletes nothing
+    (ADR 0030).
+
+Step 8 (MCP and the assistant) settled these:
+
+34. **`list_metrics` lists sources and blends, for a brand.** Sources are a brand's, so only a call
+    with `brand_id` gets them; without one, the catalog is listed as before. Each catalog metric
+    gains `sources`: the sources the brand has for it in reports (`brandSourcedKeys`), so a key is
+    `<metric>@<source>`. A metric no one source answers (cost per lead) lists none, and the brand's
+    blends are how to read it. The answer also lists the brand's `sources` as `meta.sources` names
+    them (a sheet or file by its connection, item 2) and its blends that aren't archived, as the
+    pickers list them, each with its definition and its parts named as reports name them
+    ("Spend · Meta Ads"). Archived blends still answer `query_metrics`. As in item 4, no person is
+    named. Every new field is optional, so the change is additive (ADR 0021), and with the flag off
+    the tool answers as before.
+35. **`query_metrics` is unchanged.** It takes `QueryRequest` itself, which has taken sourced and
+    blend keys since step 3, with `parts`, `meta.sources` and `meta.blends` in the answer. Only its
+    description changes, while the flag is on.
+36. **`target_pacing` names what a target reads.** While the flag is on, each target gains a `label`
+    ("Spend · Meta Ads", or the blend's label), a blend's target its `blend` (archived ones too,
+    since the target still reads it) with the parts, and once measured, each part's value over the
+    same days in `pacing.parts`. A `source_required` target gains `pacing.message`, the words the
+    engagement page uses, naming the sources and what the team can do.
+37. **The words follow the flag.** The MCP server is built per request, so while the flag is on
+    its instructions and the descriptions of `list_metrics`, `query_metrics` and `target_pacing`
+    gain what sources mean: name the source of every number, never add sources together, and call
+    a blend the team's, by its label, with its parts and their sources. The assistant's read tools
+    take the same descriptions.
+38. **The assistant's rules on sources.** While the flag is on, the system prompt gains a Sources
+    section: ask for sourced or blend keys, never a bare one; name the source of every number;
+    never add numbers from different sources, or divide one source's metric by another's, with
+    `compute` or otherwise, and give them side by side instead; state a blend's number as the
+    team's blend, by its label, with each part's source and value; explain `source_required` from
+    its message. `PROMPT_VERSION` is `2026-12-3`; with the flag off the prompt is as before.
+39. **The number check re-runs a blend as it was asked.** The checker re-runs each `query_metrics`
+    call with the same input, so a blend's re-run reads the blend and its parts again, with
+    `parts` and `meta.blends` in the fresh result. A blend edited mid-answer changes the result,
+    so the answer is marked out of date, as for any restated data.
+40. **The check enforces the rule, not only the prompt.** Each value in the results is tagged with
+    what it reads: a row's value or part under a sourced or blend key, a target's values by its
+    `metric`, a blend part's `value` by its `key`; a blend reads its parts. Two flags join the
+    untraced one, each with a `reason`: `adds_sources`, for a number that traces only to a
+    `compute` result made by adding values with no source in common, or by dividing different
+    metrics of different sources (and anything computed from such a result); and `blend_unnamed`,
+    for a number that traces only to a blend's own value (or a computation over one blend's
+    values), in an answer that doesn't contain the word "blend", the blend's label and every part's
+    source, by the name `meta.sources` gives it or its key. Comparing one metric across sources (a
+    ratio or difference of Meta's and Google's spend) isn't flagged, nor is a value that could also
+    be an untagged number. The test is over the whole answer, not the sentence a number is in, and
+    a blend named once covers all its numbers. As ADR 0024 says, flags are shown, not enforced.
+41. **Flags carry their reason.** The reason is saved in `ai_messages.checked` with the flag (no
+    migration: older flags have none and read as untraced). The chat says how many of each kind
+    under the answer, and a screen reader hears "(combines sources)" or "(a blend, not named as
+    one)" after the number, instead of "(not checked)".
+
+Step 9 (the migration job and the switch) settled these:
+
+42. **What records a change as Backcast's.** Migration 0084: a report's history entry can be
+    Backcast's (`report_versions.by_backcast`, with no member); targets gain a change log
+    (`target_changes`), each entry a member's or Backcast's, which closes item 32's gap, as
+    accepting a blend now logs each target it moves as the accepting member's; a migration offer
+    keeps the old metric it stands in for (`replaces`, the metric and its revenue scope) and that
+    metric's value as Backcast used to add it up (`previous`); and `source_migrations` records each
+    brand the job has finished. The job lists workspaces as the system, then works in each one as
+    the app role under RLS, so 0079's grant of `blend_offers` to the system role goes unused.
+43. **When and where the job runs.** "When the feature turns on" is read as each start of the web
+    app with the flag on (`instrumentation.ts`), in the background: the worker can't build the
+    starters a Dashboard is reset to, which live in the web app. One transaction per brand, under
+    a transaction-level advisory lock, so web processes starting together move a brand once; a
+    brand that fails is logged and tried again on the next start. Archived brands wait until
+    they're back and the app starts again. Running it again changes nothing: a moved report has no
+    bare key left.
+44. **In place, side by side.** A saved module's bare key becomes its keys where it was, never a
+    module per source as a starter's does (item 23): one source in place, several side by side in
+    the same module (`sourceModule` with `together`), as many modules as they take when they don't
+    fit (a scorecard of spend on two platforms becomes two). The module's revenue scope goes, the
+    key read under it; a metric no source of the brand's answers is taken out, and a module left
+    with nothing goes. A cross-source rate (whole-store ROAS, cost per order, cost per lead, cost
+    per new customer) shows its blend's parts in its place, less any the module already reads.
+45. **The notice is in the definition.** Each module notes the blend offered for each metric it
+    replaced (`offered_blends`: the blend, the old metric, the parts shown for it and the module it
+    was in). Accepting an offer (on the Fields page or the Overview) puts the blend where the first
+    of those parts was, once per original module, and drops parts no other open offer or metric of
+    the module still shows; declining drops the note and keeps the parts. Both rewrite every report
+    of the brand that names it, as the deciding member: the published version at once (readers see
+    the parts until the team decides, then the blend), the draft apart from it, so no one's
+    unpublished work is published by it.
+46. **What's offered.** A template's blend where one stands for the metric (spend, whole-store
+    ROAS, cost per order); otherwise a blend built from the same parts, keyed by the metric
+    (`cost_per_lead`, `clicks`, `revenue_attributed` for attributed revenue, `custom_<key>` for a
+    sheet's column), labeled by the catalog ("Revenue, platforms' own" for attributed revenue).
+    None is offered where a blend couldn't give the old number: a paired rate (ADR 0023), a
+    measure that doesn't add up (reach, users), or one `checkBlend` refuses. Then the parts stay
+    side by side with no notice. A brand's own blend of the same key stands in when its definition
+    is the same, and is left alone when it isn't; an already accepted ready-made blend stands for
+    its total (item 24); a declined offer stays declined (`offerBlend`). The old value beside an
+    offer is the bare key's value over the last 30 complete days (the Fields page's), read when
+    the job ran, so it stays as it was then.
+47. **The Dashboard.** One nobody edited (item 25's test) is reset to the starter for the brand's
+    sources and blends, as Backcast, rather than waiting for the Overview's next visit, so a share
+    link of it moves too.
+48. **Targets.** In the same run and the same plan as the reports. A target on the whole brand
+    reads what its bare key read under its revenue scope: one source is rewritten to it through
+    `pointTargetsAt`, logged as Backcast's (`source`); several stay, unmeasured with
+    `source_required`, logged as `waiting` with the offer made for them, cost per lead and cost per
+    new customer included (item 46). A blend stands in for a target only on net sales, as the
+    templates read them. A target whose engagement already has one on the new key for its period
+    stays as it was (item 32's rule). A note already a target's latest isn't written again, so a
+    second run adds nothing.
+49. **Accepting any offer.** Accepting points the waiting targets at the blend for any offer the
+    migration made, by what it `replaces` (the metric and its revenue scope), not only a
+    template's `standsFor`.
+50. **Effort targets: rewritten, not measured.** A target on an effort, or on an engagement's
+    efforts, reads the efforts' links (`linkProviders`): links all on one platform are rewritten to
+    it; links on several are the effort's own blend (settled answer 4), logged as `effort`, and the
+    target keeps its bare key, which for an effort means "this effort's campaigns, by source". They
+    stay unmeasured (`efforts`) as before ADR 0042 (item 31): reading effort links in the semantic
+    layer is its own change, not this migration's, so the effort's blend has no parts to show yet.
+    _Closed by items 60 to 65: the bare key is read as the effort's own._
+51. **The notice and the old value.** A module with `offered_blends` shows the Migration
+    section's notice under its numbers, for every reader, published versions included: "This was
+    Google Ads and Meta Ads spend added together. Backcast doesn't add sources on its own. Accept
+    the blend on the Fields page to keep the total." It names the Fields page rather than putting
+    Accept and Decline on the module, so a report has no actions only owners and admins may take,
+    and a share link's reader sees the same words. A rate's notice says it divided one source by
+    another. The offer's card on the Fields page and the Overview gives the old value with its days
+    ("Before metrics by source, Backcast showed spend as $43,967 for Nov 1 – 30, 2026, made from
+    these parts"). History calls Backcast's entries "Metrics by source: …" and "by Backcast", and a
+    target's History lists its change log after its values.
+52. **The switch removes the flag.** `BACKCAST_SOURCED_METRICS` goes, with every branch that read it:
+    there's no setting that brings back totals Backcast made. The move to sources runs as each web
+    process starts (item 43), on every install that has `DATABASE_SYSTEM_URL`.
+53. **Where a bare key is refused.** `runQuery` refuses one, so `/v1/query`, MCP's `query_metrics`,
+    the assistant, reports, share links and targets all refuse it alike: a `400` with the code
+    `source_required` (new in `API_ERROR_CODES`) and `sources`, by each bare key asked for, the
+    sourced keys the brand has for it (none for a metric only a blend answers). An unknown bare key
+    is still `invalid_request`. The semantic layer still reads a bare key internally (`queryMetrics`),
+    only for an offer's old value (item 46). `revenue_scope` is accepted and ignored for this
+    release, as the Migration section says; `custom_metric_mixed_sources` can't be raised through
+    the API any more, and its schema entry stays for this release beside `revenue_scope`'s.
+54. **What else read bare keys.** The monthly report's headline numbers and the Overview's old share
+    link (`brand_overview`) read the Overview's tile list as bare keys, which steps 6 to 8 didn't
+    reach: they now read each tile as the starters do (`brandTiles`: one source, a key per source,
+    or the accepted blend that stands for it), and a share link's saved tile is the first key of
+    it. A target still on a bare key that reads one source (one the move couldn't rewrite, as its
+    engagement already had a target on that source and period) is measured on that source; one that
+    reads none is unmeasured (`no_source`).
+55. **Comparisons line up.** Answering sourced keys merged their rows by days, so a month-shifted
+    comparison whose days repeat (March 29 to 31 all fall back on February 28) lost rows and no
+    longer lined up with the main rows, as bare keys always had. Each period is now its own slot.
+56. **The words.** MCP's instructions and the tools' descriptions, and the assistant's prompt, say
+    what sources mean without "while metrics by source are on", and drop "never a bare key", since
+    one is refused (`PROMPT_VERSION` `2026-12-4`). `list_metrics` without `brand_id` adds a `note`:
+    every key names its source, and sources are a brand's. `metrics[].sources`, each target's
+    `label` and the Sources rules are always there.
+57. **Gaps found at the switch, closed before it.** A funnel chart showed each step as a share of
+    the step before, so steps from two sources (Google Ads clicks, then Shopify orders) divided one
+    source by another in the browser. Saved report templates and older history entries could still
+    hold bare keys, which would be refused when a template was used or a version restored. Both are
+    closed on main ahead of the switch: items 58 and 59.
+
+Closing the gaps the switch found (item 57), before it:
+
+58. **A funnel divides only within a source.** A funnel step's share of the step before is a
+    ratio, so between steps of two sources (Google Ads clicks, then Shopify orders) it divided one
+    source by another in the browser. Now a share shows only between two steps of the same source
+    (`stepsCrossSources`: a sourced key's source, a sheet's or file's connection; a blend is never
+    divided by anything, as it never was). Between two sources the funnel shows both steps, each
+    labeled with its source, and says "No share between sources (Google Ads, then Shopify)"
+    instead of a percentage; the builder names each such pair under the metrics and points at a
+    ratio blend on the Fields page for a rate across them. This was chosen over refusing a funnel
+    whose steps cross sources: each step is one source's number, and showing sources side by side is
+    what the ADR does everywhere (the migration's parts, item 40's comparisons); only the division
+    combined them, and only a team's ratio blend may. Refusing would also break funnels already
+    saved. The bars still compare each step with the widest of its unit, a comparison and not a
+    value. With bare keys refused (item 53), every step names its source or is a blend.
+59. **Bare keys brought back are moved on use.** Workspace templates (saved or a host's) and older
+    history entries can still name bare keys. Using one moves the report at once by the job's own
+    rewrite and offers (`moveReportToSources`), recorded as Backcast's after the member's change: a
+    report made from such a template, a version restored, a host template's new version taken.
+    Only the draft moves (`rewriteReport`'s `draftOnly`): those changes touch only the draft, so
+    the published version readers see changes when someone publishes, unlike the job's (item 45).
+    **Add tab** adds a page template, and the builder previews a host's new version, as each would
+    read for the brand (`sourcedDefinitions`); that's a page view, so it makes no offer (item 12),
+    and notes only one already open, and what the member then saves is their own change. Stored
+    templates aren't migrated: a template is the workspace's and serves every brand, while what a
+    bare key reads is each brand's, so no one rewrite fits them all. A template saved after the move
+    names the sources of the brand it was saved from; another brand without those sources reads
+    them as no data with `unbound_metric`, as for any sourced key.
+
+Measuring efforts (items 31 and 50's gap), first the semantic layer:
+
+60. **An internal effort scope.** `queryEffortMetrics` reads metrics for one or more efforts: only
+    the rows of their linked campaigns, sends and flows, on their connections in reports. It's
+    internal to the semantic layer, for targets: `QueryRequest`, `/v1`, the OpenAPI spec and MCP's
+    tools have no effort filter, which can come later as an additive change. Underneath it is
+    `MetricQuery.effort`, the links themselves, which cuts each binding to them; an effort's id
+    that isn't the brand's, in this workspace, is `not_found`.
+61. **What an effort can be measured on.** A source of a metric where every binding it reads there
+    is per campaign, send or flow (`effortSources`): spend, impressions, clicks, a platform's own
+    conversions, leads and revenue (so `revenue` and `orders` for an effort are the platforms'
+    claims, never Shopify's), video counts and search share, and Klaviyo's sends and flows. Not
+    a store's sales or customers, a site's sessions or leads, Search Console, organic social,
+    the CRM, custom data, or reach and frequency (stored per campaign, but never added across
+    campaigns or days). Asked for anyway, it answers null with `not_by_dimension` naming the
+    dimension `effort`, not a store-wide number.
+62. **One platform reads that source; several are the effort's blend.** A sourced key reads its
+    source cut to the links, and null (`unbound_metric`) where the effort has no link on it. A
+    bare key on an effort means "this effort's campaigns, by source" (item 50): a part per
+    platform its links are on that the metric can be read from, under `parts` as a blend's are.
+    With one, the value is that part. With several, it's the effort's blend: a sum adds the
+    parts, a rate divides its inputs' sums (ROAS is the platforms' revenue over their spend, never
+    an average of their ROAS), with the blend rules of Decision 4: a missing rate or a part that
+    can't split nulls the blend, and `attribution_overlap` warns where it adds more than one
+    platform's claims. A paired rate (cost per video view) across platforms is refused, as no
+    blend could give it (item 46); on one platform it reads that source. A team's blend asked
+    for an effort reads its parts cut to the links.
+63. **A day reported is 0.** The effort's cut picks the rows a measure counts, not the days a
+    platform reported, so a day the platform reported without the effort's campaigns is 0, as a
+    filtered day is (ADR 0009). Only an effort with no link on a source has no data there.
+
+Then targets:
+
+64. **Targets on efforts are measured.** A target on an effort reads its links; an engagement's
+    target that reads only its efforts reads the links of its active efforts (`listEfforts`, at
+    most 2,000). Both go through the effort scope (item 60), never `runQuery`, so the query API is
+    unchanged. A bare key on efforts is their own (item 62) with the flag on or off, never
+    `source_required`; its progress lists each platform's part, and with more than one it carries
+    the **Blend** badge. A sourced key reads that source cut to the links, a team's blend its parts
+    cut to them. Two reasons are new in the app: `not_by_effort`, for a metric no campaign, send or
+    flow owns, said in words ("Efforts count only what their own campaigns, sends and flows
+    report…"), and `no_links`, for a metric none of the efforts' links is on. `efforts` is no
+    longer given. MCP's `target_pacing` keeps its shape: `not_by_effort` answers `unanswerable` and
+    `no_links` answers `no_source`, the efforts' parts go in `pacing.parts`, and an effort's target
+    is judged over the effort's dates. The enum and description of `efforts` stay as they are, unused,
+    until a public effort filter changes the tool (item 60).
+65. **What a new target on efforts may pick.** In the form, **Counts** comes first, and choosing
+    the efforts swaps the metric list (`effortMetricChoices`) and says why some metrics aren't
+    there. With the flag on: each metric on each of the brand's sources it can be read from for an
+    effort (item 61), then the bare keys, "Across the efforts' platforms, with each one's part",
+    where the brand has more than one such source, never a paired rate. With it off: the catalog's
+    metrics an effort can be read on. No team blends, since a blend is the brand's and reads
+    campaigns the efforts don't own; one already set on efforts is still measured (item 62).
+    `effortKeyAllowed` checks the key on the server. The list is the brand's sources, not only the
+    platforms the efforts are on today: an engagement gains efforts after its targets are set, and
+    a source none of its links is on reads `no_links` until one is.
+
+The switch, brought up to date with main (lookup tables, effort targets, custom metrics, source
+fields and calculated blends, all built while the flag was still there), settled these:
+
+66. **No flag left to read.** `sourcedMetricsEnabled` and `SOURCED_METRICS_SETTING` leave
+    `@backcast/core`; `flags.ts` stays for ADR 0043's and ADR 0044's flags. Every branch that read
+    the flag after items 52 to 57 were written takes its sourced side: the Fields page's Blends
+    section, its custom metrics (now behind `BACKCAST_CUSTOM_METRICS` alone, ADR 0044 B7 and B33),
+    picked metrics (behind `BACKCAST_SOURCE_FIELDS` alone, ADR 0044 items 33 and 64), the builder's
+    options (`reportMetricOptions`, `loadCustomMetrics`), MCP's and the assistant's words
+    (`toolWords(tool)`, `instructions()`), and targets (`targetKeyAllowed`, `effortKeyAllowed`,
+    `effortMetricChoices`). `runQuery` loses its `sourcedMetrics` option. Tests that only covered
+    the flag being off went; the ones that read both ways now read the one.
+67. **A picked field without its source is named first.** `runQuery` checks picked metric keys
+    before refusing bare keys, so `field.quote_value` alone still says to ask for it with its
+    source, as ADR 0044 item 33 settled, rather than `source_required`. A custom metric's key
+    always names its source, so it's never a bare key.
+68. **Efforts keep their bare keys.** A bare key on an effort, or on an engagement that reads only
+    its efforts, is the efforts' own (items 62 and 64) and is read through `queryEffortMetrics`,
+    never `runQuery`, so the refusal never reaches it. The same bare key on the whole engagement
+    reads the brand, so with several sources it's unmeasured (`source_required`, item 54). The
+    effort form's list is item 65's "flag on" list, the only one now. Tested in
+    `apps/web/test/effort-targets.test.ts`.
+69. **The builder's bare group goes.** "Every source added together (until the switch)"
+    (`BARE_GROUP`) is gone from the report builder, the custom metric builder and the target form:
+    nothing a person picks can add sources together. `custom_metric_mixed_sources` and
+    `source_required` leave the warnings table in the docs; `source_required` is an error now
+    (item 53).

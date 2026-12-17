@@ -44,6 +44,11 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0037](0037-assistant-write-tools-as-drafts.md)         | The assistant's write tools return drafts                         | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 | [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
+| [0040](0040-http-egress-guard.md)                       | A connector's `ctx.http` refuses private addresses                | Accepted |
+| [0041](0041-live-id-restatement.md)                     | Restate a record stream against its live ids                      | Accepted |
 | [0042](0042-never-blend-sources.md)                     | Backcast never blends sources                                     | Accepted |
+| [0043](0043-lookup-tables.md)                           | Lookup tables: name any dimension's values                        | Accepted |
+| [0044](0044-every-source-dimensions-and-metrics.md)     | Every source's dimensions and metrics on the Fields page          | Accepted |
+| [0045](0045-custom-metrics-replace-blends.md)           | Custom metrics replace blends                                     | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

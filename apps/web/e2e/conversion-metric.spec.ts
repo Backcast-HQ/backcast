@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot } from "./support.ts";
+import { expectAccessible, openPaste, screenshot } from "./support.ts";
 
 // A Klaviyo account with no "Placed Order" metric, answered by lib/e2e-google.ts: connected by
 // pasting a key, given a conversion metric from the account's own list, then removed again.
@@ -18,6 +18,7 @@ test("a Klaviyo connection's conversion metric is chosen from the account's metr
   // data is purged, and no worker runs against the e2e database.
   const account = `E2E${randomUUID().slice(0, 8)}`;
   await page.goto(`${CONNECTIONS}/new?provider=klaviyo`);
+  await openPaste(page);
   await page.getByLabel("Private API key").fill(`pk_e2e_${account}`);
   await page.getByRole("button", { name: "Check and continue" }).click();
   await expect(

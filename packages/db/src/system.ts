@@ -66,6 +66,8 @@ export interface ApiKeyIdentity {
   brandId: string | null;
   /** Which targets its queries may return (ADR 0011). */
   targetVisibility: TargetVisibility;
+  /** Whether its workspace has MCP on (migration 0082): /mcp turns every key away while it's off. */
+  mcpEnabled: boolean;
 }
 
 /** What an invitation link leads to, for the page that opens it. */
@@ -230,6 +232,7 @@ export function systemDatabase(
           targetVisibility: apiKeys.targetVisibility,
           secretHash: apiKeys.secretHash,
           lastUsedAt: apiKeys.lastUsedAt,
+          mcpEnabled: workspaces.mcpEnabled,
         })
         .from(apiKeys)
         .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
@@ -260,6 +263,7 @@ export function systemDatabase(
         keyId: row.keyId,
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
+        mcpEnabled: row.mcpEnabled,
       };
     },
     async shareLinkByToken(token, now = new Date()) {

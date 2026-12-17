@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { guardedDispatcher } from "@backcast/connector-csv";
+import { guardedDispatcher } from "@backcast/connectors-sdk/egress";
 import {
   addressPolicy,
   aiFetch,

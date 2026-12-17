@@ -9,10 +9,21 @@ import {
   syncState,
 } from "./connections.ts";
 import { connectionAlertEmails, connectionAlerts } from "./connection-alerts.ts";
-import { effortLinks, efforts, engagements, targetVersions, targets } from "./goals.ts";
+import {
+  effortLinks,
+  efforts,
+  engagements,
+  targetChanges,
+  targetVersions,
+  targets,
+} from "./goals.ts";
 import { customDimensions } from "./fields.ts";
+import { lookupChanges, lookupEntries, lookupTables } from "./lookups.ts";
+import { connectionFieldPicks, pickedDaily, pickedRecordFields } from "./field-picks.ts";
+import { customMetricChanges, customMetrics } from "./custom-metrics.ts";
 import { invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
+import { hiddenConnectors } from "./hidden-connectors.ts";
 import { brandLeadActions } from "./lead-actions.ts";
 import { brandPurchaseActions } from "./purchase-actions.ts";
 import { operateAsSessions } from "./operate-as.ts";
@@ -86,10 +97,14 @@ export * from "./auth.ts";
 export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
+export * from "./lookups.ts";
+export * from "./field-picks.ts";
+export * from "./custom-metrics.ts";
 export * from "./connection-alerts.ts";
 export * from "./goals.ts";
 export * from "./invitations.ts";
 export * from "./platform-apps.ts";
+export * from "./hidden-connectors.ts";
 export * from "./purchase-actions.ts";
 export * from "./lead-actions.ts";
 export * from "./operate-as.ts";
@@ -187,17 +202,27 @@ export const allTables = {
   effortLinks,
   targets,
   targetVersions,
+  targetChanges,
   queryLogs,
   syncRuns,
   rateLimits,
   releaseCheck,
   invitations,
   platformApps,
+  hiddenConnectors,
   shopifyRedactions,
   pseudonymErasures,
   brandPurchaseActions,
   brandLeadActions,
   customDimensions,
+  lookupTables,
+  lookupEntries,
+  lookupChanges,
+  connectionFieldPicks,
+  pickedDaily,
+  pickedRecordFields,
+  customMetrics,
+  customMetricChanges,
   connectionAlerts,
   connectionAlertEmails,
   reports,

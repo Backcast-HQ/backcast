@@ -1,7 +1,16 @@
 "use server";
 
 import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { createTarget, deleteTarget, setTargetValue, setTargetVisibility } from "@backcast/goals";
+import { isCustomMetricQueryKey, PickedMetricKey } from "@backcast/core";
+import { listCustomMetrics } from "@backcast/db";
+import { brandPickedMetrics } from "@backcast/semantic";
+import {
+  createTarget,
+  deleteTarget,
+  GoalRuleError,
+  setTargetValue,
+  setTargetVisibility,
+} from "@backcast/goals";
 import { z } from "zod";
 import { changeGoals, type GoalFormState } from "../../../../../../../lib/goal-change.ts";
 import { firstProblem, newTargetForm, targetValueField } from "../../../../../../../lib/targets.ts";
@@ -9,7 +18,10 @@ import { firstProblem, newTargetForm, targetValueField } from "../../../../../..
 const target = { slug: z.string().min(1), brandId: z.uuid(), targetId: z.uuid() };
 const UNCLEAR = "That request wasn't understood. Reload the page.";
 
-/** Adds a target to an engagement or an effort. The metric must be in the catalog. */
+/**
+ * Adds a target to an engagement or an effort. The metric must be in the catalog, or with sourced
+ * metrics on (ADR 0042) a metric with its source or one of the brand's custom metrics.
+ */
 export const addTarget = workspaceAction(
   asError,
   async function addTarget(_: GoalFormState, form: FormData): Promise<GoalFormState> {
@@ -20,6 +32,21 @@ export const addTarget = workspaceAction(
     if (!parsed.success) return { error: firstProblem(parsed.error), values };
     const f = parsed.data;
     const result = await changeGoals(f, async (tx, ctx) => {
+      // A custom metric must be the brand's own and not archived (ADR 0044): archived ones leave
+      // the pickers.
+      if (isCustomMetricQueryKey(f.metricKey)) {
+        const own = await listCustomMetrics(tx, f.brandId);
+        if (!own.some((m) => m.queryKey === f.metricKey)) {
+          throw new GoalRuleError("pick a metric from the list");
+        }
+      }
+      // A picked field must be one the brand's connections in reports picked.
+      if (PickedMetricKey.safeParse(f.metricKey).success) {
+        const picked = await brandPickedMetrics(tx, f.brandId);
+        if (!picked.some((p) => p.key === f.metricKey)) {
+          throw new GoalRuleError("pick a metric from the list");
+        }
+      }
       await createTarget(tx, {
         workspaceId: ctx.workspace.id,
         brandId: f.brandId,

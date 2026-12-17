@@ -26,6 +26,7 @@ import {
   MAX_PATH,
   measuresOf,
 } from "./measures.ts";
+import { ga4Fields } from "./fields.ts";
 import {
   DATA_API,
   mergeGroups,
@@ -40,6 +41,7 @@ import {
 export { classifyGoogleError, nextPacificMidnight, retryAfterSeconds } from "./google.ts";
 export { addDecimal, chunkMetrics, mergeGroups, periodDate, toDecimal } from "./report.ts";
 export { cleanPath, DAILY_CAP, FOLDED, foldTail } from "./measures.ts";
+export { aggregationOf, catalogOf, familyOf, GA4_FAMILIES } from "./fields.ts";
 
 const ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
 
@@ -477,6 +479,8 @@ export const connector = defineConnector<Config, GoogleCredentials>({
   rateLimit: { concurrency: 2, sharedBy: "account" },
   refresh: refreshGoogleToken,
   identityKey: googleIdentity,
+  // Every other field the property offers, for a team to pick (ADR 0044).
+  fields: ga4Fields,
 
   async check(ctx) {
     await googleJson(
