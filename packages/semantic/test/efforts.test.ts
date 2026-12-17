@@ -9,6 +9,7 @@ import { effortTotal, effortSources, QueryError } from "../src/index.ts";
 describe("effortSources", () => {
   it("offers what splits by campaign, send or flow", () => {
     expect(effortSources("spend")).toEqual([
+      "adroll",
       "amazon-ads",
       "choozle",
       "criteo",

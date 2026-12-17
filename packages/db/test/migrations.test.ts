@@ -1391,6 +1391,41 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0100 takes AdRoll apps, and its down removes them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0100");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000100";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0100')", [ws]);
+    const add = (kind: string, clientId: string) =>
+      c.query(
+        `insert into platform_apps (workspace_id, id, kind, label, client_id, sealed)
+         values ($1, gen_random_uuid(), $2, 'app', $3, 'tv1.1.sealed')`,
+        [ws, kind, clientId],
+      );
+    const kinds = async () =>
+      (
+        await c.query<{ kind: string }>(
+          "select kind from platform_apps where workspace_id = $1 order by kind",
+          [ws],
+        )
+      ).rows.map((r) => r.kind);
+    await expect(add("adroll", "adroll-client-0")).rejects.toThrow(/platform_apps_kind_check/);
+    await add("criteo", "criteo-client-1");
+
+    expect(await migrateUp(c)).toContain("0100_adroll_apps");
+    await add("adroll", "adroll-client-1");
+    expect(await kinds()).toEqual(["adroll", "criteo"]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    // The AdRoll app goes; every other kind stays.
+    expect(await kinds()).toEqual(["criteo"]);
+    await expect(add("adroll", "adroll-client-2")).rejects.toThrow(/platform_apps_kind_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0099 takes Criteo apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

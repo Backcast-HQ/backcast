@@ -48,6 +48,7 @@ const FAMILIES = new Set<string>([
   "reddit",
   "amazon",
   "criteo",
+  "adroll",
 ]);
 
 export async function GET(

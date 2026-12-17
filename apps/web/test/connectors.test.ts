@@ -26,6 +26,7 @@ describe("provider setups", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual([
+      "adroll",
       "amazon-ads",
       "choozle",
       "criteo",
@@ -94,6 +95,17 @@ describe("provider setups", () => {
     for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
   });
 
+  it("read AdRoll in its own UTC days, with a typed advertisable EID", () => {
+    const setup = providerSetup("adroll");
+    if (!setup) throw new Error("no adroll setup");
+    expect(setup.brandZone).toBeUndefined();
+    expect(setup.brandCurrency).toBeUndefined();
+    const id = typedAccountId(setup, " ABC123 ");
+    expect(setup.configFor({ id, name: id, timeZone: "UTC", currency: "USD" })).toEqual({
+      advertisableId: "ABC123",
+    });
+  });
+
   it("read Criteo in the brand's own zone and currency, with a typed advertiser ID", () => {
     const setup = providerSetup("criteo");
     if (!setup) throw new Error("no criteo setup");
@@ -130,6 +142,7 @@ describe("provider setups", () => {
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "AdRoll",
       "Amazon Ads",
       "Choozle",
       "Criteo",

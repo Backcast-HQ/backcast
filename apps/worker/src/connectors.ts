@@ -1,5 +1,6 @@
 // Connectors the worker runs, by provider id. Every stream of each has a warehouse mapping.
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
+import { connector as adroll } from "@backcast/connector-adroll";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
@@ -47,6 +48,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(redditAds),
     register(choozle),
     register(criteo),
+    register(adroll),
     register(ga4),
     register(gsc),
     register(hubspot),

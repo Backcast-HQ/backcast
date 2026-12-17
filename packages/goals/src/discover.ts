@@ -56,6 +56,7 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   choozle: "other",
   // Retargeting and display; no channel names it yet, as for Choozle.
   criteo: "other",
+  adroll: "other",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */

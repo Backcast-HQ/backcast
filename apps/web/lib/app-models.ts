@@ -314,6 +314,25 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "adroll",
+    name: "AdRoll",
+    models: [
+      {
+        kind: "agency-app",
+        app: "adroll",
+        title: "One AdRoll app for every brand",
+        guidance:
+          "Add your AdRoll developer app under Integrations once, then sign in as an AdRoll user who can reach each brand's advertisable.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret with a refresh token from a sign-in to the app.",
+      },
+    ],
+  },
+  {
     provider: "criteo",
     name: "Criteo",
     models: [
@@ -419,6 +438,7 @@ export function issueUrl(issue: number): string {
 export const DOCS_PAGES: Readonly<Record<string, string>> = {
   choozle: "connectors/choozle",
   criteo: "connectors/criteo",
+  adroll: "connectors/adroll",
   csv: "connectors/csv",
   ga4: "connectors/ga4",
   "google-ads": "connectors/google-ads",

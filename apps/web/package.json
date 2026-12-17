@@ -18,6 +18,7 @@
     "@backcast/ai": "workspace:*",
     "@backcast/auth": "workspace:*",
     "@backcast/branding": "workspace:*",
+    "@backcast/connector-adroll": "workspace:*",
     "@backcast/connector-amazon-ads": "workspace:*",
     "@backcast/connector-choozle": "workspace:*",
     "@backcast/connector-criteo": "workspace:*",

@@ -42,6 +42,8 @@ const ENV = {
   AMAZON_CLIENT_SECRET: "amazon-secret-not-real",
   CRITEO_CLIENT_ID: "criteo-client-not-real",
   CRITEO_CLIENT_SECRET: "criteo-secret-not-real",
+  ADROLL_CLIENT_ID: "adroll-client-not-real",
+  ADROLL_CLIENT_SECRET: "adroll-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
   MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
@@ -75,6 +77,7 @@ const appFor = (provider: string): SignInApp => {
     reddit: [ENV.REDDIT_CLIENT_ID, ENV.REDDIT_CLIENT_SECRET],
     amazon: [ENV.AMAZON_CLIENT_ID, ENV.AMAZON_CLIENT_SECRET],
     criteo: [ENV.CRITEO_CLIENT_ID, ENV.CRITEO_CLIENT_SECRET],
+    adroll: [ENV.ADROLL_CLIENT_ID, ENV.ADROLL_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
     microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
@@ -237,6 +240,18 @@ describe("oauth apps", () => {
       state: "st",
       response_type: "code",
       scope: "snapchat-marketing-api",
+    });
+  });
+
+  it("asks AdRoll for its one scope, all", () => {
+    const url = authorizeUrl("adroll", appFor("adroll"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://services.adroll.com/auth/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.ADROLL_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "all",
     });
   });
 
@@ -805,6 +820,51 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("Reddit sent no refresh token");
+  });
+
+  it("trades AdRoll's code with the app's ID and secret in the form, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "adroll-access-not-real",
+        refresh_token: "adroll-refresh-not-real",
+        token_type: "Bearer",
+        expires_in: 86400,
+      },
+    });
+    const app = appFor("adroll");
+    const granted = await exchangeCode(http, "adroll", app, "c-1", "https://t.example/cb", {}, () =>
+      NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.ADROLL_CLIENT_ID,
+        clientSecret: ENV.ADROLL_CLIENT_SECRET,
+        refreshToken: "adroll-refresh-not-real",
+        accessToken: "adroll-access-not-real",
+      },
+      expiresAt: "2026-12-08T12:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://services.adroll.com/auth/token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      client_id: ENV.ADROLL_CLIENT_ID,
+      client_secret: ENV.ADROLL_CLIENT_SECRET,
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+      grant_type: "authorization_code",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 86400 } });
+    const error = await exchangeCode(
+      short.http,
+      "adroll",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("AdRoll sent no refresh token");
   });
 
   it("trades Criteo's code with the app's ID and secret in the form, for both tokens", async () => {

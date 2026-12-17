@@ -16,6 +16,7 @@ import {
 } from "../src/index.ts";
 
 const AD = [
+  "adroll",
   "amazon-ads",
   "choozle",
   "criteo",
@@ -101,6 +102,7 @@ describe("sourced metric keys", () => {
             "snapchat-ads",
             "reddit-ads",
             "criteo",
+            "adroll",
           ].includes(p),
       ),
     );
@@ -115,6 +117,7 @@ describe("sourced metric keys", () => {
             "snapchat-ads",
             "reddit-ads",
             "criteo",
+            "adroll",
           ].includes(p),
       ),
     );
@@ -133,7 +136,7 @@ describe("sourced metric keys", () => {
     expect(sourcedKeyProblem(`custom.calls@${CONNECTION}`)).toBeNull();
     expect(sourcedKeyProblem("spend")).toMatch(/names no source/);
     expect(sourcedKeyProblem("spend@shopify")).toMatch(
-      /has no source shopify: it has amazon-ads, choozle/,
+      /has no source shopify: it has adroll, amazon-ads, choozle/,
     );
     expect(sourcedKeyProblem("cost_per_lead@ga4")).toMatch(/only a custom metric/);
     expect(sourcedKeyProblem("organic_conversions@ga4")).toMatch(/no source yet/);
