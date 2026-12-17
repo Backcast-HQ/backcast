@@ -890,7 +890,7 @@ sentences and syncs are queued jobs.
 
 `/w/<slug>/settings/integrations`, the **Integrations** tab of Settings (`/settings/apps`, its name before, redirects there), is a table of platforms
 (`components/apps-table.tsx`, rows from `appsRows` in `lib/app-rows.ts`): one row per kind of
-app (Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo), covering every connector that signs in
+app (Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo, Microsoft), covering every connector that signs in
 through it, and one per connector with no app (HubSpot, Choozle, CSV file), all by name. Each row
 is a `PlatformTile` (its one connector's, or the app kind's when it covers several), the name, "For <connectors>" and a status badge (`appsRowStatus`: "N apps set
 up" in success, "Server's client" for Google when only this server's own client is there, "No app
@@ -911,6 +911,9 @@ server actions check the role on every call and validate with `lib/platform-app-
   `platform_app:<id>:secret`, read only by `openPlatformApp` on the server, and never rendered.
 - A Shopify app's row shows its compliance webhooks URL,
   `/api/shopify/webhooks/<workspace>/<app>`, and each panel shows the redirect URL to allow.
+- A Microsoft app's dialogs also take its Microsoft Advertising developer token, sealed with the
+  client secret as one value (`lib/platform-app-forms.ts`). Editing replaces both together or
+  neither.
 - Adding the same Meta, Shopify, TikTok, LinkedIn or Pinterest app (same client ID) twice in a workspace is refused.
 - Screens: `docs/screenshots/apps-table-*` (closed) and `apps-table-open-*` (HubSpot and Meta
   open).

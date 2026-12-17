@@ -848,7 +848,16 @@ fields and calculated blends, all built while the flag was still there), settled
     nothing a person picks can add sources together. `custom_metric_mixed_sources` and
     `source_required` leave the warnings table in the docs; `source_required` is an error now
     (item 53).
-70. **Pinterest Ads is a source** (#328). It's added to the bindings it fills, each read on its own:
+70. **Microsoft Advertising is a source** (#329). It's added to the bindings it fills, as Decision 2
+    and settled answer 1 say, each read on its own: `AD_PROVIDERS`, the ad group, keyword and
+    search term re-cuts, `REPORTED_BY` for all conversions, Google's own-conversions input for
+    `ad_conversions` (its goals counted in conversions), the conversion action lists
+    (`CONVERSION_PROVIDERS`, `PURCHASE_ACTION_PROVIDERS`, disjoint actions) and `SELF_CREDITED`,
+    so a custom metric adding its conversions to another platform's carries the overlap warning.
+    `spend@microsoft-ads` never joins another platform's spend: only a team's custom metric adds
+    them. The Channel field template puts its search, shopping and audience campaigns with
+    Google's.
+71. **Pinterest Ads is a source** (#328). It's added to the bindings it fills, each read on its own:
     `AD_PROVIDERS`, the ad group and ad re-cuts (facts and actions), `REPORTED_BY` for
     engagements, `link_clicks` (its outbound clicks), its checkouts in `ad_conversions` and its
     leads in `ad_leads` (both `SELF_CREDITED`, so a custom metric adding them to another

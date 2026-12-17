@@ -30,6 +30,7 @@
     "@backcast/connector-linkedin-ads": "workspace:*",
     "@backcast/connector-merchant-center": "workspace:*",
     "@backcast/connector-meta-ads": "workspace:*",
+    "@backcast/connector-microsoft-ads": "workspace:*",
     "@backcast/connector-pinterest-ads": "workspace:*",
     "@backcast/connector-sheets": "workspace:*",
     "@backcast/connector-shopify": "workspace:*",

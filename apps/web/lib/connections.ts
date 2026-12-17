@@ -38,6 +38,7 @@ const PROVIDERS: Record<string, string> = {
   "google-ads": "Google Ads",
   "meta-ads": "Meta Ads",
   "tiktok-ads": "TikTok Ads",
+  "microsoft-ads": "Microsoft Advertising",
   "linkedin-ads": "LinkedIn Ads",
   "pinterest-ads": "Pinterest Ads",
   choozle: "Choozle",

@@ -41,8 +41,9 @@ const FAMILIES = new Set<string>([
   "shopify",
   "tiktok",
   "linkedin",
-  "pinterest",
   "klaviyo",
+  "microsoft",
+  "pinterest",
 ]);
 
 export async function GET(

@@ -1,6 +1,6 @@
 ---
 title: Add platform apps
-description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn, Pinterest and Klaviyo accounts by signing in, through developer apps your workspace owns.
+description: Let people connect Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Klaviyo and Microsoft accounts by signing in, through developer apps your workspace owns.
 ---
 
 People can always connect an account by pasting its credentials (see
@@ -11,15 +11,16 @@ brand.
 
 ## Which platforms use an app
 
-| Platform                                                                                | The app is                              | Made in                   | Backcast asks for                |
-| --------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------- | -------------------------------- |
-| Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets, YouTube | A **Google client**: an OAuth client ID | Google Cloud console      | **Client ID**, **Client secret** |
-| Meta Ads                                                                                | A **Meta app**                          | Meta for Developers       | **App ID**, **App secret**       |
-| Shopify                                                                                 | A **Shopify app**                       | Shopify's Dev Dashboard   | **Client ID**, **Client secret** |
-| TikTok Ads                                                                              | A **TikTok app**                        | TikTok API for Business   | **App ID**, **Secret**           |
-| LinkedIn Ads                                                                            | A **LinkedIn app**                      | LinkedIn Developer Portal | **Client ID**, **Client secret** |
-| Pinterest Ads                                                                           | A **Pinterest app**                     | Pinterest Developers      | **App ID**, **App secret key**   |
-| Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app         | Klaviyo's Manage apps     | **Client ID**, **Client secret** |
+| Platform                                                                                | The app is                                     | Made in                      | Backcast asks for                                                   |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets, YouTube | A **Google client**: an OAuth client ID        | Google Cloud console         | **Client ID**, **Client secret**                                    |
+| Meta Ads                                                                                | A **Meta app**                                 | Meta for Developers          | **App ID**, **App secret**                                          |
+| Shopify                                                                                 | A **Shopify app**                              | Shopify's Dev Dashboard      | **Client ID**, **Client secret**                                    |
+| TikTok Ads                                                                              | A **TikTok app**                               | TikTok API for Business      | **App ID**, **Secret**                                              |
+| LinkedIn Ads                                                                            | A **LinkedIn app**                             | LinkedIn Developer Portal    | **Client ID**, **Client secret**                                    |
+| Pinterest Ads                                                                           | A **Pinterest app**                            | Pinterest Developers         | **App ID**, **App secret key**                                      |
+| Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app                | Klaviyo's Manage apps        | **Client ID**, **Client secret**                                    |
+| Microsoft Advertising                                                                   | A **Microsoft app**, with your developer token | Microsoft Entra admin center | **Application (client) ID**, **Client secret**, **Developer token** |
 
 [HubSpot](../connectors/hubspot.mdx), [Choozle](../connectors/choozle.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
 always paste a key or a link. One Google client serves
@@ -34,18 +35,19 @@ Most platforms can connect more than one way. Each connector's page lists its wa
 **Ways to connect**, the recommended one first, and each row on the Integrations page links to those
 sections. In short:
 
-| Connector           | Recommended                                                                        | Also works                                                                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The six Google ones | Sign in through one Google client added under Integrations                         | A pasted client ID, secret and refresh token                                                                                                            |
-| Meta Ads            | Sign in through one Meta app added under Integrations                              | A pasted system user token, or a long-lived user token                                                                                                  |
-| TikTok Ads          | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
-| LinkedIn Ads        | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
-| Pinterest Ads       | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
-| Shopify             | One app with Public distribution, after Shopify's App Store review                 | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
-| Klaviyo             | Sign in through one Klaviyo app added under Integrations; each account installs it | A read-only private API key per account                                                                                                                 |
-| HubSpot             | A service key per portal                                                           | A private app's token                                                                                                                                   |
-| Choozle             | One API profile, added to every brand's account                                    |                                                                                                                                                         |
-| CSV file            | The file's link                                                                    |                                                                                                                                                         |
+| Connector             | Recommended                                                                        | Also works                                                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The six Google ones   | Sign in through one Google client added under Integrations                         | A pasted client ID, secret and refresh token                                                                                                            |
+| Meta Ads              | Sign in through one Meta app added under Integrations                              | A pasted system user token, or a long-lived user token                                                                                                  |
+| TikTok Ads            | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
+| LinkedIn Ads          | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
+| Pinterest Ads         | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
+| Microsoft Advertising | Sign in through one Microsoft app added under Integrations                         | A pasted client ID, secret, developer token and refresh token                                                                                           |
+| Shopify               | One app with Public distribution, after Shopify's App Store review                 | For a few stores, an app per store with Custom distribution; a brand's own app, pasted or signed in through; a token from a custom app made before 2026 |
+| Klaviyo               | Sign in through one Klaviyo app added under Integrations; each account installs it | A read-only private API key per account                                                                                                                 |
+| HubSpot               | A service key per portal                                                           | A private app's token                                                                                                                                   |
+| Choozle               | One API profile, added to every brand's account                                    |                                                                                                                                                         |
+| CSV file              | The file's link                                                                    |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
 one to choose for an agency. Each platform's row on the Integrations page also says which connectors its
@@ -55,7 +57,7 @@ apps serve.
 
 Open your workspace, then **Settings** in the workspace's menu and its **Integrations** tab (`/w/<workspace>/settings/integrations`; links to the old `/settings/apps` address still open it). It's
 a table with a row for each platform, by name: **Choozle**, **CSV file**, **Google**, **HubSpot**,
-**Klaviyo**, **LinkedIn**, **Meta**, **Pinterest**, **Shopify** and **TikTok**. Each row says which connectors it
+**Klaviyo**, **LinkedIn**, **Meta**, **Microsoft**, **Pinterest**, **Shopify** and **TikTok**. Each row says which connectors it
 covers and where it stands:
 
 - **N apps set up**: the workspace has that many apps for the platform.
@@ -84,8 +86,9 @@ such as `/settings/integrations#meta`, opens that row.
   | Shopify   | `https://<your-host>/api/connect/callback/shopify`   |
   | TikTok    | `https://<your-host>/api/connect/callback/tiktok`    |
   | LinkedIn  | `https://<your-host>/api/connect/callback/linkedin`  |
-  | Pinterest | `https://<your-host>/api/connect/callback/pinterest` |
   | Klaviyo   | `https://<your-host>/api/connect/callback/klaviyo`   |
+  | Microsoft | `https://<your-host>/api/connect/callback/microsoft` |
+  | Pinterest | `https://<your-host>/api/connect/callback/pinterest` |
 
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
@@ -95,7 +98,7 @@ such as `/settings/integrations#meta`, opens that row.
 ## Add an app
 
 1. Open the platform's row and select **Add a Google client**, **Add a Meta app**, **Add a Shopify
-   app**, **Add a TikTok app**, **Add a LinkedIn app**, **Add a Pinterest app** or **Add a Klaviyo app**.
+   app**, **Add a TikTok app**, **Add a LinkedIn app**, **Add a Pinterest app**, **Add a Klaviyo app** or **Add a Microsoft app**.
 2. Fill in the dialog:
    - **Name**: any name your team will recognize, up to 100 characters. Say which brands or
      manager account it's for, such as "Agency Google client" or "Brand A store app".
@@ -237,6 +240,15 @@ TikTok's review.
 Developer Portal: creating the app on a LinkedIn Page, verifying the Page link, requesting the
 **Advertising API**, and allowing the redirect URL. Each login keeps its own copy of the app's
 secret, so if you reset it on LinkedIn, edit the app here and sign in again as the same member.
+
+## Microsoft
+
+[Microsoft Advertising](../connectors/microsoft-ads.mdx#set-up-a-microsoft-app) has the steps in
+the Microsoft Entra admin center: registering the app for work and personal Microsoft accounts,
+its Web redirect URL and its client secret. A Microsoft app also takes your agency's Microsoft
+Advertising **developer token**, which every call to the Ads API carries; Backcast seals it with
+the client secret. To replace either, edit the app and enter both again. Each login keeps its own
+copy of both, so sign in again afterwards.
 
 ## Pinterest
 
