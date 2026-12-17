@@ -131,6 +131,67 @@ export function checkRestatement(opts: {
   return { safe: true };
 }
 
+/**
+ * Whether a live-id listing runs now (ADR 0041), on an incremental run whose read was clean: once
+ * the last finished listing is `everyHours` old (with the same slack as reads), and a listing that
+ * failed is tried again at most once every 24 hours. Never for a stream without `liveIds`.
+ */
+export const LIVE_IDS_RETRY_HOURS = 24;
+
+export function liveIdsDue(
+  stream: { liveIds?: { everyHours: number } },
+  state: Pick<StreamState, "liveIdsAt" | "liveIdsTriedAt"> | null,
+  now: string,
+): boolean {
+  if (stream.liveIds === undefined) return false;
+  const at = Date.parse(now);
+  const younger = (instant: string | null, hours: number) => {
+    if (!instant) return false;
+    const since = at - Date.parse(instant);
+    return since >= 0 && since < hours * 3_600_000 - EVERY_HOURS_SLACK_MS;
+  };
+  if (younger(state?.liveIdsAt ?? null, stream.liveIds.everyHours)) return false;
+  // Started since the last one finished, and didn't finish: a failure, retried daily.
+  const tried = state?.liveIdsTriedAt ?? null;
+  const failed = tried !== null && (!state?.liveIdsAt || tried > state.liveIdsAt);
+  return !(failed && younger(tried, LIVE_IDS_RETRY_HOURS));
+}
+
+/** A live-id pass deletes at most this share of the groups held, past the floor (ADR 0041). */
+export const LIVE_IDS_MAX_DELETE_RATIO = 0.1;
+/** A live-id pass may always delete this many groups. */
+export const LIVE_IDS_ALWAYS_ALLOWED = 10;
+
+export type LiveIdsDecision = { safe: true } | { safe: false; reason: string };
+
+/**
+ * Whether a live-id pass may delete the groups missing from its listing (ADR 0041). Held when the
+ * listing is empty and groups are held, when it would delete every group held, or when it would
+ * delete more than `LIVE_IDS_ALWAYS_ALLOWED` groups and more than `LIVE_IDS_MAX_DELETE_RATIO` of
+ * those held.
+ */
+export function checkLiveIds(opts: {
+  held: number;
+  missing: number;
+  listed: number;
+}): LiveIdsDecision {
+  const { held, missing, listed } = opts;
+  if (held === 0 || missing === 0) return { safe: true };
+  if (listed === 0) {
+    return { safe: false, reason: `the platform listed no ids but ${held} are held` };
+  }
+  if (missing >= held) {
+    return { safe: false, reason: `the pass would delete all ${held} groups held` };
+  }
+  if (missing > LIVE_IDS_ALWAYS_ALLOWED && missing / held > LIVE_IDS_MAX_DELETE_RATIO) {
+    return {
+      safe: false,
+      reason: `the platform no longer lists ${missing} of ${held} groups held (${((missing / held) * 100).toFixed(1)}%), over the ${(LIVE_IDS_MAX_DELETE_RATIO * 100).toFixed(0)}% limit`,
+    };
+  }
+  return { safe: true };
+}
+
 /** A stream's state before its first run. */
 export function initialStreamState(): StreamState {
   return {
@@ -141,6 +202,8 @@ export function initialStreamState(): StreamState {
     consecutiveFailures: 0,
     notBefore: null,
     lastFullAt: null,
+    liveIdsAt: null,
+    liveIdsTriedAt: null,
   };
 }
 
@@ -176,5 +239,7 @@ export function nextState(
     consecutiveFailures: 0,
     notBefore: null,
     lastFullAt: outcome.full ? outcome.at : base.lastFullAt,
+    liveIdsAt: base.liveIdsAt,
+    liveIdsTriedAt: base.liveIdsTriedAt,
   };
 }

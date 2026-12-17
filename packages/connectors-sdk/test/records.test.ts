@@ -150,6 +150,22 @@ describe("restatement by group", () => {
     expect(() => def({ restateBy: "order_id" })).toThrow(/no column order_id/);
     expect(() => def({ timestampColumn: "at" })).toThrow(/no column at/);
   });
+
+  it("takes liveIds only on a stream that restates by group, at most once a day", () => {
+    const def = (over: Record<string, unknown>) =>
+      defineConnector(
+        connectorWith([{ ...salesStream(() => []), ...over } as unknown as StreamDefinition]),
+      );
+    const list = async function* () {
+      yield "o1";
+    };
+    expect(() => def({ liveIds: { everyHours: 168, list } })).not.toThrow();
+    expect(() => def({ liveIds: { everyHours: 23, list } })).toThrow();
+    expect(() => def({ liveIds: { everyHours: 168 } })).toThrow();
+    expect(() => def({ restateBy: undefined, liveIds: { everyHours: 168, list } })).toThrow(
+      /needs restateBy/,
+    );
+  });
 });
 
 describe("quick window", () => {

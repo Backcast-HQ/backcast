@@ -277,6 +277,22 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
 - A deal deleted permanently, or while syncing was off, can still count for up to a week, and
   longer if its pass is held and no one releases it.
 
+## Amended at build
+
+1. **Built as a stack.** The first step adds the SDK's declaration (`liveIds` on a stream, refused
+   without `restateBy` or under 24 hours), `liveIdsDue`, `checkLiveIds` and its two constants,
+   `StreamState`'s `liveIdsAt` and `liveIdsTriedAt` (saved by the worker), and migration 0102.
+   Nothing lists yet: the `Destination` methods, the runner, HubSpot's listing, the release and the
+   sweep follow in their own PRs.
+2. **The daily retry is a constant.** `liveIdsDue` treats a listing that started after the last one
+   finished as failed, and tries it again once `LIVE_IDS_RETRY_HOURS` (24) have passed, with the
+   same slack as `everyHours`.
+3. **Migration 0102.** `raw.live_ids` references its listing by (`workspace_id`, `listing_id`), so
+   `raw.live_id_listings` also has a unique (`workspace_id`, `id`); an unlogged table may reference
+   a logged one, so the staged ids cascade with their listing. `held_reason` and `live_ids_held`
+   are 1 to 1,000 characters, and a check allows `released_at` only on a held listing. Removing a
+   connection purges its listings (`PURGE_TABLES`), and their staged ids with them.
+
 ## Open questions
 
 - **Very large streams.** Should a listing resume across jobs (a cursor the connector returns, the

@@ -6,9 +6,11 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import { connections } from "./connections.ts";
+import { users } from "./tenancy.ts";
 
 // Mirrors migrations/0005_raw/up.sql. Partitioned by month on `date`: call
 // ensure_month_partitions for a window before writing into it.
@@ -33,6 +35,48 @@ export const rawRecords = rawSchema.table(
     foreignKey({
       columns: [t.workspaceId, t.connectionId],
       foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * One listing of a stream's live ids (migration 0102, ADR 0041). `heldReason` is set when its pass
+ * was held; a held listing keeps its staged ids until it's released, replaced or 7 days old.
+ */
+export const rawLiveIdListings = rawSchema.table(
+  "live_id_listings",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectionId: uuid("connection_id").notNull(),
+    stream: text("stream").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    heldReason: text("held_reason"),
+    releasedBy: uuid("released_by").references(() => users.id, { onDelete: "set null" }),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.id),
+    foreignKey({
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [connections.workspaceId, connections.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** A listing's staged ids: an unlogged scratch table, gone with its listing. */
+export const rawLiveIds = rawSchema.table(
+  "live_ids",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    listingId: uuid("listing_id").notNull(),
+    id: text("id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.listingId, t.id] }),
+    foreignKey({
+      columns: [t.workspaceId, t.listingId],
+      foreignColumns: [rawLiveIdListings.workspaceId, rawLiveIdListings.id],
     }).onDelete("cascade"),
   ],
 );

@@ -70,6 +70,12 @@ const metadata = z.object({
           measures: z.array(z.string()).optional(),
           timestampColumn: z.string().optional(),
           restateBy: z.string().optional(),
+          liveIds: z
+            .object({
+              everyHours: z.int().min(24),
+              list: z.custom<unknown>((v) => typeof v === "function", "a function"),
+            })
+            .optional(),
           quickWindowDays: z.int().min(1).optional(),
           fullWindowEveryHours: z.int().min(1).max(168).optional(),
           everyHours: z.int().min(1).max(168).optional(),
@@ -95,6 +101,9 @@ const metadata = z.object({
         })
         .refine((s) => s.restateBy === undefined || s.grain === "record", {
           message: "only a record stream can restate by group",
+        })
+        .refine((s) => s.liveIds === undefined || s.restateBy !== undefined, {
+          message: "liveIds lists a stream's groups, so it needs restateBy",
         })
         .refine(
           (s) => s.quickWindowDays === undefined || s.quickWindowDays < s.restatementWindowDays,

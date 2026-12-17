@@ -842,6 +842,8 @@ function toStreamState(row: typeof syncState.$inferSelect): StreamState {
     consecutiveFailures: row.consecutiveFailures,
     notBefore: row.notBefore?.toISOString() ?? null,
     lastFullAt: row.lastFullAt?.toISOString() ?? null,
+    liveIdsAt: row.liveIdsAt?.toISOString() ?? null,
+    liveIdsTriedAt: row.liveIdsTriedAt?.toISOString() ?? null,
   };
 }
 
@@ -876,6 +878,8 @@ async function saveState(
     consecutiveFailures: state.consecutiveFailures,
     notBefore: at(state.notBefore),
     lastFullAt: at(state.lastFullAt),
+    liveIdsAt: at(state.liveIdsAt),
+    liveIdsTriedAt: at(state.liveIdsTriedAt),
     ...(code === undefined
       ? {}
       : { lastError: code, lastErrorAt: code === null ? null : (lastError?.at ?? null) }),

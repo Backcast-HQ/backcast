@@ -95,6 +95,11 @@ export const syncState = pgTable(
     /** Why the last run failed (migration 0031): set by a failure, cleared by a clean run. */
     lastError: text("last_error", { enum: SYNC_ERRORS }),
     lastErrorAt: instant("last_error_at"),
+    /** When the last live-id listing finished and started (migration 0102, ADR 0041). */
+    liveIdsAt: instant("live_ids_at"),
+    liveIdsTriedAt: instant("live_ids_tried_at"),
+    /** Why the last live-id pass was held, cleared by the next one that isn't. */
+    liveIdsHeld: text("live_ids_held"),
     updatedAt: instant("updated_at").notNull().defaultNow(),
   },
   (t) => [

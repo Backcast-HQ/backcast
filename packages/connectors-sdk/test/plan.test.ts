@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   apiSunsetWarnings,
   backfillWindows,
+  checkLiveIds,
   checkRestatement,
   incrementalWindow,
+  liveIdsDue,
   isDateString,
   nextState,
   addDays,
@@ -76,6 +78,63 @@ describe("backfillWindows", () => {
   });
 });
 
+describe("liveIdsDue", () => {
+  const weekly = { liveIds: { everyHours: 168 } };
+  const now = "2026-12-16T12:00:00.000Z";
+  const hoursAgo = (h: number) => new Date(Date.parse(now) - h * 3_600_000).toISOString();
+  const state = (liveIdsAt: string | null, liveIdsTriedAt: string | null) => ({
+    liveIdsAt,
+    liveIdsTriedAt,
+  });
+
+  it("never lists a stream without liveIds", () => {
+    expect(liveIdsDue({}, null, now)).toBe(false);
+  });
+
+  it("lists first, then once the last finished listing is a week old, with slack", () => {
+    expect(liveIdsDue(weekly, null, now)).toBe(true);
+    expect(liveIdsDue(weekly, state(null, null), now)).toBe(true);
+    expect(liveIdsDue(weekly, state(hoursAgo(100), hoursAgo(100.1)), now)).toBe(false);
+    expect(liveIdsDue(weekly, state(hoursAgo(167.75), hoursAgo(168)), now)).toBe(true);
+    // A finish in the future (clock skew) doesn't hold it back.
+    expect(liveIdsDue(weekly, state(hoursAgo(-5), hoursAgo(-5)), now)).toBe(true);
+  });
+
+  it("tries a failed listing again at most once a day", () => {
+    // Started after the last finish and never finished: it failed.
+    expect(liveIdsDue(weekly, state(hoursAgo(200), hoursAgo(3)), now)).toBe(false);
+    expect(liveIdsDue(weekly, state(hoursAgo(200), hoursAgo(25)), now)).toBe(true);
+    expect(liveIdsDue(weekly, state(null, hoursAgo(3)), now)).toBe(false);
+    expect(liveIdsDue(weekly, state(null, hoursAgo(25)), now)).toBe(true);
+  });
+});
+
+describe("checkLiveIds", () => {
+  it("deletes what's missing when it's few, or nothing's held", () => {
+    expect(checkLiveIds({ held: 0, missing: 0, listed: 0 })).toEqual({ safe: true });
+    expect(checkLiveIds({ held: 100, missing: 0, listed: 100 })).toEqual({ safe: true });
+    // Up to 10 always; past that, up to a tenth.
+    expect(checkLiveIds({ held: 20, missing: 10, listed: 10 })).toEqual({ safe: true });
+    expect(checkLiveIds({ held: 1000, missing: 100, listed: 900 })).toEqual({ safe: true });
+  });
+
+  it("holds an empty listing, one that deletes everything, or one sharply smaller", () => {
+    expect(checkLiveIds({ held: 5, missing: 5, listed: 0 })).toMatchObject({
+      safe: false,
+      reason: expect.stringMatching(/listed no ids but 5 are held/),
+    });
+    expect(checkLiveIds({ held: 3, missing: 3, listed: 7 })).toMatchObject({
+      safe: false,
+      reason: expect.stringMatching(/delete all 3/),
+    });
+    expect(checkLiveIds({ held: 1000, missing: 101, listed: 899 })).toMatchObject({
+      safe: false,
+      reason: expect.stringMatching(/101 of 1000 .*10\.1%.*10% limit/),
+    });
+    expect(checkLiveIds({ held: 50, missing: 11, listed: 39 })).toMatchObject({ safe: false });
+  });
+});
+
 describe("checkRestatement", () => {
   it("allows equal, growing or modestly shrinking windows", () => {
     expect(checkRestatement({ existingRows: 0, newRows: 0 })).toEqual({ safe: true });
@@ -107,6 +166,8 @@ describe("nextState", () => {
       consecutiveFailures: 0,
       notBefore: null,
       lastFullAt: null,
+      liveIdsAt: null,
+      liveIdsTriedAt: null,
     });
   });
 
