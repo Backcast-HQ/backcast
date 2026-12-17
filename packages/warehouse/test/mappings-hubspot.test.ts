@@ -6,6 +6,8 @@ import {
   crmContactDaily,
   crmDeals,
   crmPipelines,
+  emailCampaignDaily,
+  emailCampaigns,
   workspaces,
   type Connection,
 } from "@backcast/db";
@@ -33,9 +35,31 @@ const deal = (over: object = {}) => ({
   ...over,
 });
 
+const email = (over: object = {}) => ({
+  date: "2026-03-01",
+  emailId: "701",
+  emailName: "Demo newsletter",
+  recipients: 1000,
+  delivered: 990,
+  bounced: 10,
+  opens: 300,
+  clicks: 40,
+  unsubscribes: 3,
+  currency: "USD",
+  ...over,
+});
+
 describe("hubspot mappings", () => {
   it("keeps one stream per provider and table, groups included", () => {
     expect(() => checkWhMappings(mappings.allMappings)).not.toThrow();
+  });
+
+  it("refuses an email with a negative or fractional count, or no id", () => {
+    const ok = (over: object) => mappings.marketingEmailsDaily.safeParse(email(over)).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ opens: -1 })).toBe(false);
+    expect(ok({ clicks: 1.5 })).toBe(false);
+    expect(ok({ emailId: "" })).toBe(false);
   });
 
   it("refuses a won deal that isn't closed, a negative amount, and an empty stage", () => {
@@ -160,6 +184,58 @@ describe.runIf(adminUrl)("hubspot mappings, loaded", () => {
       ["2026-03-01", "lead", 2],
       ["2026-03-02", "", 1],
     ]);
+  });
+
+  it("loads marketing emails as email campaigns, with their names and no conversions", async () => {
+    expect(
+      await landWindow(
+        "marketing_emails",
+        ["emailId"],
+        [email(), email({ date: "2026-03-02", emailId: "702", emailName: "Demo offer" })],
+      ),
+    ).toBe(2);
+    const rows = await c.tenant.withWorkspace(ws, (tx) =>
+      tx.select().from(emailCampaignDaily).orderBy(asc(emailCampaignDaily.campaignId)),
+    );
+    expect(rows[0]).toMatchObject({
+      date: "2026-03-01",
+      campaignId: "701",
+      sendChannel: "email",
+      sourceTz: "America/New_York",
+      currency: "USD",
+      recipients: 1000,
+      delivered: 990,
+      bounced: 10,
+      opens: 300,
+      clicks: 40,
+      unsubscribes: 3,
+      // HubSpot attributes no orders to an email: unknown, never 0 (ADR 0026).
+      conversionMetricId: null,
+      conversions: null,
+      conversionValue: null,
+    });
+    expect(rows.map((r) => [r.date, r.campaignId])).toEqual([
+      ["2026-03-01", "701"],
+      ["2026-03-02", "702"],
+    ]);
+    const names = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({ id: emailCampaigns.campaignId, name: emailCampaigns.name })
+        .from(emailCampaigns)
+        .orderBy(asc(emailCampaigns.campaignId)),
+    );
+    expect(names).toEqual([
+      { id: "701", name: "Demo newsletter" },
+      { id: "702", name: "Demo offer" },
+    ]);
+    // Another workspace sees none of them.
+    const other = randomUUID();
+    expect(
+      await c.tenant.withWorkspace(other, (tx) => tx.select().from(emailCampaignDaily)),
+    ).toEqual([]);
+    expect(await c.tenant.withWorkspace(other, (tx) => tx.select().from(emailCampaigns))).toEqual(
+      [],
+    );
   });
 
   it("lands a deal on the brand's days, renames its stage, and removes it on a tombstone", async () => {

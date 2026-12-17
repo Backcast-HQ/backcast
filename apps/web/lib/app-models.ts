@@ -292,7 +292,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         kind: "key",
         title: "A service key per portal",
         guidance:
-          "Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal and paste it.",
+          "Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal, plus content for marketing emails with Marketing Hub, and paste it.",
       },
       {
         kind: "token",

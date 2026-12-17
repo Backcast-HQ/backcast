@@ -1426,6 +1426,87 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0101 lets an email's conversions be unknown, all three or none, and its down drops those rows", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0101");
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000101";
+    const brand = "00000000-0000-4000-8000-000000000201";
+    const klaviyo = "00000000-0000-4000-8000-000000000301";
+    const hubspot = "00000000-0000-4000-8000-000000000401";
+    const run = "00000000-0000-4000-8000-000000000501";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0101')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    for (const [provider, id] of [
+      ["klaviyo", klaviyo],
+      ["hubspot", hubspot],
+    ] as const) {
+      await c.query(
+        `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+         values ($1, $2, $3, $4, $5, 'c')`,
+        [ws, id, brand, provider, id],
+      );
+    }
+    for (const table of ["wh.email_campaign_daily", "wh.email_flow_daily"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    const insert = (
+      table: "campaign" | "flow",
+      connection: string,
+      id: string,
+      conversions: [string | null, number | null, string | null],
+    ) =>
+      c.query(
+        `insert into wh.email_${table}_daily (workspace_id, connection_id, date, ${table}_id,
+           send_channel, source_tz, currency, recipients, delivered, bounced, opens, clicks,
+           unsubscribes, conversion_metric_id, conversions, conversion_value, run_id)
+         values ($1, $2, '2026-03-02', $3, 'email', 'UTC', 'USD', 10, 9, 1, 5, 2, 0, $4, $5, $6, $7)`,
+        [ws, connection, id, ...conversions, run],
+      );
+    const rows = async (table: "campaign" | "flow") =>
+      (
+        await c.query<{ id: string }>(
+          `select ${table}_id as id from wh.email_${table}_daily where workspace_id = $1 order by 1`,
+          [ws],
+        )
+      ).rows.map((r) => r.id);
+    for (const table of ["campaign", "flow"] as const) {
+      await expect(insert(table, hubspot, "h0", [null, null, null])).rejects.toThrow(/null value/);
+      await insert(table, klaviyo, "k1", ["m1", 1, "20.5"]);
+    }
+
+    expect(await migrateUp(c)).toContain("0101_email_conversions_nullable");
+    for (const table of ["campaign", "flow"] as const) {
+      // Unknown conversions: all three null. Known ones: all three set, 0 included.
+      await insert(table, hubspot, "h1", [null, null, null]);
+      await insert(table, klaviyo, "k2", ["m1", 0, "0"]);
+      for (const partial of [
+        ["m1", null, null],
+        [null, 1, "2"],
+        ["m1", 1, null],
+      ] as [string | null, number | null, string | null][]) {
+        await expect(insert(table, hubspot, "h2", partial)).rejects.toThrow(/conversions_known/);
+      }
+      expect(await rows(table)).toEqual(["h1", "k1", "k2"]);
+    }
+
+    await migrateDown(c, before.at(-1) ?? null);
+    for (const table of ["campaign", "flow"] as const) {
+      // The rows with unknown conversions go; Klaviyo's stay.
+      expect(await rows(table)).toEqual(["k1", "k2"]);
+      await expect(insert(table, hubspot, "h3", [null, null, null])).rejects.toThrow(/null value/);
+    }
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

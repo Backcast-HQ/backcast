@@ -70,7 +70,9 @@ export interface MetricEntry {
 const providersOfTable = (t: PgTable): string[] =>
   mappings.allMappings.filter((m) => m.table === t).map((m) => m.provider);
 const providersOf = (b: Binding): string[] =>
-  providersOfTable(b.table).filter((p) => b.providers?.includes(p) ?? true);
+  providersOfTable(b.table).filter(
+    (p) => (b.providers?.includes(p) ?? true) && (b.sources?.includes(p) ?? true),
+  );
 const uniq = (xs: Iterable<string>) => [...new Set(xs)].sort();
 
 /** The bindings one part reads in a scope, or why it has none. */

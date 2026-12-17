@@ -31,6 +31,7 @@ const brandA = randomUUID();
 const brandB = randomUUID();
 const meta = randomUUID();
 const klaviyo = randomUUID();
+const hubspot = randomUUID();
 const metaB = randomUUID();
 const run = randomUUID();
 
@@ -82,6 +83,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         conns: [
           [meta, "meta-ads"],
           [klaviyo, "klaviyo"],
+          [hubspot, "hubspot"],
         ],
       },
       { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
@@ -197,6 +199,29 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         runId: run,
       });
     });
+    await inA(async (tx) => {
+      await tx.insert(emailCampaigns).values({
+        workspaceId: A,
+        connectionId: hubspot,
+        campaignId: "901",
+        name: "Demo newsletter",
+      });
+      // HubSpot attributes no conversions to an email (ADR 0026).
+      await tx.insert(emailCampaignDaily).values({
+        workspaceId: A,
+        connectionId: hubspot,
+        date: "2026-03-05",
+        campaignId: "901",
+        sendChannel: "email",
+        currency: "USD",
+        ...zone,
+        ...sends,
+        conversionMetricId: null,
+        conversions: null,
+        conversionValue: null,
+        runId: run,
+      });
+    });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx
         .insert(adCampaigns)
@@ -261,6 +286,22 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
     });
     // A send channel we don't know yet isn't counted as email.
     expect(await effortFor("chat-1")).toMatchObject({ channel: "other" });
+  });
+
+  it("makes an email campaign effort for each HubSpot marketing email", async () => {
+    const result = await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: hubspot, provider: "hubspot" },
+        { through },
+      ),
+    );
+    expect(result.created).toBe(1);
+    expect(await effortFor("901")).toMatchObject({
+      name: "Demo newsletter",
+      channel: "email",
+      startsOn: "2026-03-05",
+    });
   });
 
   it("follows renames and backfilled history until a person edits the effort", async () => {

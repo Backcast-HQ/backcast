@@ -124,7 +124,8 @@ export async function platformObjects(
       )
       .sort(byKey);
   }
-  if (connection.provider !== "klaviyo") return [];
+  // Klaviyo's campaigns and flows, and HubSpot's marketing emails as campaigns (ADR 0026).
+  if (connection.provider !== "klaviyo" && connection.provider !== "hubspot") return [];
   // One row per object and send channel, with how many it sent there.
   const campaigns = await tx
     .select({

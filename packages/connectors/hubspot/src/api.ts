@@ -57,6 +57,31 @@ export async function hubspotJson(
 }
 
 /**
+ * A GET whose 403 means the portal lacks the product or scope it reads (marketing emails without
+ * Marketing Hub, or a token without the content scope): null then, nothing to read, not a fault.
+ * Any other error throws as `hubspotJson`'s do.
+ */
+export async function hubspotJsonUnlessForbidden(
+  ctx: Ctx,
+  path: string,
+  what: string,
+): Promise<unknown> {
+  const res = await ctx.http(
+    new Request(`${API}${path}`, {
+      headers: {
+        Authorization: `Bearer ${ctx.credentials.accessToken}`,
+        Accept: "application/json",
+      },
+      signal: ctx.signal,
+    }),
+  );
+  if (res.ok) return res.json();
+  const text = await res.text().catch(() => "");
+  if (res.status === 403) return null;
+  throw classifyHubSpotError(res.status, text, what, res.headers.get("retry-after"));
+}
+
+/**
  * Maps a HubSpot error to an SDK error. A 401 is a revoked or expired token; a 403 is a token
  * without a scope this read needs, which a new token fixes too.
  */
