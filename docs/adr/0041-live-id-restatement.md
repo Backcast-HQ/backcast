@@ -292,6 +292,16 @@ Once it ships, the HubSpot docs page's "Deleted deals" limit says:
    a logged one, so the staged ids cascade with their listing. `held_reason` and `live_ids_held`
    are 1 to 1,000 characters, and a check allows `released_at` only on a held listing. Removing a
    connection purges its listings (`PURGE_TABLES`), and their staged ids with them.
+4. **The `Destination` methods.** The warehouse's `rawDestination` takes the connection's
+   `provider` to find the stream's wh group table (`mappings.groupTableFor`), and refuses a live-id
+   call without it rather than compare raw alone. `beginLiveIds` deletes the stream's earlier
+   listings, which is what "replaced by the stream's next listing" means. A pass that deletes
+   removes its listing row with its ids, so a listing row left behind is either held or
+   unfinished; a released pass keeps its row and drops its ids. `reconcileLiveIds` refuses
+   `holdLifted` on a listing that isn't held and released. `LiveIdsOutcome` names the held-group
+   count `heldGroups` in both shapes, so `held` is `false` or the reason:
+   `{ held: false, listed, heldGroups, deleted }` or `{ held: reason, listed, heldGroups, missing }`.
+   The SDK's `MemoryDestination` implements the same, with `release(listingId)` for tests.
 
 ## Open questions
 

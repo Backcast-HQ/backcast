@@ -133,6 +133,7 @@ export {
   ContractViolationError,
   runSync,
   type Destination,
+  type LiveIdsOutcome,
   type SyncOptions,
   type SyncResult,
   type WindowOutcome,

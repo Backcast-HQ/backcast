@@ -4,12 +4,17 @@ import type { DateWindow } from "../dates.ts";
 import { assertUsageReport } from "../errors.ts";
 import type { LandedPickedRow } from "../fields.ts";
 import type { PickedDestination } from "../picked.ts";
-import type { Destination } from "../runner.ts";
+import { checkLiveIds } from "../plan.ts";
+import type { Destination, LiveIdsOutcome } from "../runner.ts";
 import type { BaseRow, ConnectorContext, UsageReport } from "../types.ts";
 
 /** An in-memory Destination with the warehouse's delete-and-insert semantics. */
 export class MemoryDestination implements Destination {
   readonly #rows = new Map<string, BaseRow[]>();
+  // Per connection and stream: the group column, and when each group last landed (a tick).
+  readonly #groups = new Map<string, { column: string; landed: Map<string, number> }>();
+  readonly #listings = new Map<string, MemoryListing>();
+  #tick = 0;
 
   async countRows(connectionId: string, stream: string, window: DateWindow): Promise<number> {
     return this.rows(connectionId, stream).filter((r) => inWindow(r, window)).length;
@@ -32,6 +37,97 @@ export class MemoryDestination implements Destination {
       (r) => !replaced.has(String((r as unknown as Record<string, unknown>)[column])),
     );
     this.#rows.set(`${connectionId}\u0000${stream}`, [...kept, ...rows]);
+    const key = `${connectionId}\u0000${stream}`;
+    const known = this.#groups.get(key) ?? { column, landed: new Map<string, number>() };
+    this.#groups.set(key, known);
+    const tick = ++this.#tick;
+    for (const g of groupsOf(rows, column)) known.landed.set(g, tick);
+  }
+
+  async beginLiveIds(connectionId: string, stream: string): Promise<string> {
+    for (const [id, l] of this.#listings) {
+      if (l.connectionId === connectionId && l.stream === stream) this.#listings.delete(id);
+    }
+    const id = `listing-${++this.#tick}`;
+    this.#listings.set(id, {
+      connectionId,
+      stream,
+      startedAt: this.#tick,
+      ids: new Set(),
+      heldReason: null,
+      released: false,
+    });
+    return id;
+  }
+
+  async stageLiveIds(listingId: string, ids: readonly string[]): Promise<void> {
+    const listing = this.#listing(listingId);
+    for (const id of ids) listing.ids.add(id);
+  }
+
+  async reconcileLiveIds(
+    listingId: string,
+    opts: { holdLifted?: boolean } = {},
+  ): Promise<LiveIdsOutcome> {
+    const listing = this.#listing(listingId);
+    if (opts.holdLifted && !(listing.heldReason !== null && listing.released)) {
+      throw new Error(`listing ${listingId} is not a released hold`);
+    }
+    const key = `${listing.connectionId}\u0000${listing.stream}`;
+    const known = this.#groups.get(key);
+    const held = known
+      ? groupsOf(this.rows(listing.connectionId, listing.stream), known.column)
+      : [];
+    const missing = held.filter(
+      (g) => !listing.ids.has(g) && (known?.landed.get(g) ?? 0) < listing.startedAt,
+    );
+    const counts = { listed: listing.ids.size, heldGroups: held.length };
+    if (!opts.holdLifted) {
+      const decision = checkLiveIds({
+        held: held.length,
+        missing: missing.length,
+        listed: listing.ids.size,
+      });
+      if (!decision.safe) {
+        listing.heldReason = decision.reason;
+        return { held: decision.reason, ...counts, missing: missing.length };
+      }
+    }
+    if (known && missing.length > 0) {
+      const gone = new Set(missing);
+      this.#rows.set(
+        key,
+        this.rows(listing.connectionId, listing.stream).filter(
+          (r) => !gone.has(String((r as unknown as Record<string, unknown>)[known.column])),
+        ),
+      );
+      for (const g of missing) known.landed.delete(g);
+    }
+    if (opts.holdLifted) listing.ids.clear();
+    else this.#listings.delete(listingId);
+    return { held: false, ...counts, deleted: missing.length };
+  }
+
+  async abandonLiveIds(listingId: string): Promise<void> {
+    this.#listings.delete(listingId);
+  }
+
+  /** A listing still staged or held, for tests; undefined once it's done or dropped. */
+  listing(listingId: string): Readonly<MemoryListing> | undefined {
+    return this.#listings.get(listingId);
+  }
+
+  /** Marks a held listing released, as the Health page's action does. */
+  release(listingId: string): void {
+    const listing = this.#listing(listingId);
+    if (listing.heldReason === null) throw new Error(`listing ${listingId} is not held`);
+    listing.released = true;
+  }
+
+  #listing(listingId: string): MemoryListing {
+    const listing = this.#listings.get(listingId);
+    if (!listing) throw new Error(`no listing ${listingId}`);
+    return listing;
   }
 
   rows(connectionId: string, stream: string): BaseRow[] {
@@ -45,6 +141,19 @@ export class MemoryDestination implements Destination {
     );
     return all.sort().join("\n");
   }
+}
+
+interface MemoryListing {
+  connectionId: string;
+  stream: string;
+  startedAt: number;
+  ids: Set<string>;
+  heldReason: string | null;
+  released: boolean;
+}
+
+function groupsOf(rows: readonly BaseRow[], column: string): string[] {
+  return [...new Set(rows.map((r) => String((r as unknown as Record<string, unknown>)[column])))];
 }
 
 /** An in-memory PickedDestination: delete-and-insert per pick and window, as the warehouse does. */

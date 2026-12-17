@@ -1,4 +1,5 @@
 // Every stream's wh mapping, by provider. A connector's mapping ships in the same PR as its stream.
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   loadWhGroups,
   type LoadWhGroupsOptions,
@@ -485,6 +486,8 @@ interface GroupEntry {
   provider: string;
   stream: string;
   table: WhGroupTable;
+  /** The table's column holding the stream's `restateBy` value. */
+  group: PgColumn;
   load: GroupLoader;
 }
 
@@ -495,6 +498,7 @@ function groupEntry<Payload, Table extends WhGroupTable>(
     provider: mapping.provider,
     stream: mapping.stream,
     table: mapping.table,
+    group: mapping.group,
     load: (opts) => loadWhGroups({ ...opts, mapping }),
   };
 }
@@ -509,6 +513,15 @@ export const groupMappings: readonly GroupEntry[] = [
 /** The loader for a provider's group-restated stream, if it has one. */
 export function groupLoaderFor(provider: string, stream: string): GroupLoader | undefined {
   return groupMappings.find((m) => m.provider === provider && m.stream === stream)?.load;
+}
+
+/** The wh table and group column of a provider's group-restated stream, if it has a mapping. */
+export function groupTableFor(
+  provider: string,
+  stream: string,
+): { table: WhGroupTable; group: PgColumn } | undefined {
+  const entry = groupMappings.find((m) => m.provider === provider && m.stream === stream);
+  return entry && { table: entry.table, group: entry.group };
 }
 
 /** Every mapping, window and group, for checkWhMappings: one stream per provider and table. */

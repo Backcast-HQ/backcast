@@ -44,7 +44,31 @@ export interface Destination {
     groups: readonly string[],
     rows: BaseRow[],
   ): Promise<void>;
+  /**
+   * For streams with `liveIds` (ADR 0041): starts a listing of the stream's live ids, replacing
+   * the stream's earlier listings, and returns its id.
+   */
+  beginLiveIds(connectionId: string, stream: string): Promise<string>;
+  /** Stages a batch of listed ids. Repeats are ignored. */
+  stageLiveIds(listingId: string, ids: readonly string[]): Promise<void>;
+  /**
+   * Compares the finished listing with the groups the stream holds and deletes the missing ones,
+   * or holds the pass (`checkLiveIds`). `holdLifted` only for a released listing: the guard is
+   * skipped. A group landed after the listing started is never deleted.
+   */
+  reconcileLiveIds(listingId: string, opts?: { holdLifted?: boolean }): Promise<LiveIdsOutcome>;
+  /** Drops a listing that didn't finish. Deletes nothing else. */
+  abandonLiveIds(listingId: string): Promise<void>;
 }
+
+/**
+ * What a live-id pass did: `heldGroups` is how many groups the stream held, `listed` how many ids
+ * the listing staged. A pass that deleted has `held: false`; a held one, the reason it was held
+ * and how many groups it would have deleted.
+ */
+export type LiveIdsOutcome =
+  | { held: false; listed: number; heldGroups: number; deleted: number }
+  | { held: string; listed: number; heldGroups: number; missing: number };
 
 export interface SyncOptions {
   today: string;
