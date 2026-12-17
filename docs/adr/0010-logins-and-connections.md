@@ -190,3 +190,11 @@ which EJ asked for.
    sign-in without one saves the login exactly as a brand's does, then goes on to map its accounts
    instead of picking them for one brand. "Connect Google" (several products at once) and Google
    Sheets stay a brand's: neither starts without one.
+7. **The platform's own page, linked** (EJ, 2026-12-16). **Remove login…** links the platform's page
+   for removing app access where the platform documents one (`revokeAccess` in
+   `apps/web/lib/revoke-access.ts`): Google's third-party apps and services for every Google
+   product, Meta's business integrations, Shopify's admin apps, LinkedIn's permitted services and
+   HubSpot's connected apps. TikTok's is inside Business Center with no address of its own,
+   Klaviyo's in each account's integrations, Microsoft's unconfirmed, and Choozle uses API keys:
+   those get the words without a link. The link opens in a new tab and says that removing access
+   there can end more than this login.
