@@ -44,11 +44,11 @@ demo_month() {
   echo "${to:0:8}01 $to"
 }
 
-# Orders in the demo brand's last month, through POST /v1/query with the test's API key, under the
-# metric key given: `orders` for a release before metrics by source (0.17), `orders@shopify` after
-# it, which refuses a key without its source (ADR 0042).
+# Orders in the demo brand's last month, through POST /v1/query with the test's API key. Every
+# release since 0.17 refuses a key without its source (ADR 0042), so both sides read
+# `orders@shopify`.
 read_orders() {
-  local key=$1 month from to
+  local key=orders@shopify month from to
   month=$(demo_month)
   from=${month% *}
   to=${month#* }
@@ -106,7 +106,7 @@ start() {
   echo "bck_${key_id}_${secret}" > "$WORK/key"
   echo "$brand" > "$WORK/brand"
 
-  read_orders orders > "$WORK/orders-before"
+  read_orders > "$WORK/orders-before"
   case "$(cat "$WORK/orders-before")" in
     null | 0) fail "$tag itself answers no orders for the demo, before any upgrade" ;;
   esac
@@ -149,7 +149,7 @@ upgrade() {
   grep -q "sync dispatcher started" <<< "$worker_logs" ||
     fail "the worker's sync dispatcher didn't start"
 
-  orders=$(read_orders orders@shopify)
+  orders=$(read_orders)
   before=$(cat "$WORK/orders-before")
   log "after the upgrade, orders = $orders"
   [ "$orders" != "null" ] && [ "$orders" != "0" ] || fail "the demo's orders didn't come back"
