@@ -58,10 +58,12 @@ test("an owner accepts the deletions, which wait for the connection's next sync"
   });
   await expect(accept).toBeVisible();
   // Rendered by the server: a click before hydration posts nothing, so it clicks until answered.
+  // Once a click has posted, the button goes away while the answer is still on its way, so it
+  // clicks again only while the button is still there.
   await expect(async () => {
-    await accept.click({ timeout: 2_000 });
-    await expect(row.getByText(/^Accepted\./)).toBeVisible({ timeout: 2_000 });
-  }).toPass();
+    if (await accept.isVisible()) await accept.click({ timeout: 2_000 });
+    await expect(row.getByText(/^Accepted\./)).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
   await expect(accept).toHaveCount(0);
   // The release is recorded: it stays accepted after a reload.
   await page.reload();
