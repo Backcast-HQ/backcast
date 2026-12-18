@@ -49,9 +49,18 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   }, info) => {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
-    // The e2e app has this server's own Google client, so Google can be signed in to here.
+    // The e2e app has this server's own Google client, so Google can be signed in to here: once,
+    // for every Google product switched on, rather than a button per product.
     const google = await openAppsRow(page, "Google");
-    await google.getByRole("link", { name: "Add a Google Analytics 4 login" }).click();
+    await expect(google.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+    await expect(
+      google.getByText(/Sign in with Google once for Google Ads, Google Analytics 4/),
+    ).toBeVisible();
+    await expect(google.getByRole("link", { name: /^Add a .* login$/ })).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `integrations-google-sign-in-${theme}`);
+    // One product alone is still a link away.
+    await google.getByRole("link", { name: "Sign in to Google Analytics 4 only" }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: "Add a Google Analytics 4 login" }),
     ).toBeVisible();
@@ -87,20 +96,60 @@ test("a sign-in started on Integrations saves a workspace login and goes on to m
   const channel = `E2E Integrations ${info.project.name === "phone" ? "phone" : "desktop"} Videos`;
   await expect(page.getByLabel(channel)).toHaveValue("");
 
-  // "Connect Google", several products at once, is a brand's: never started without one.
-  const several = await getRetryingReset(
-    request,
-    `/api/connect/start/google?slug=demo&product=ga4`,
-    {
-      maxRedirects: 0,
-    },
-  );
-  expect(several.status()).toBe(404);
-  // Nor a sheet, which is named per brand by its link.
+  // A sheet, named per brand by its link, has no login to add here.
   const sheet = await getRetryingReset(request, `/api/connect/start/sheets?slug=demo`, {
     maxRedirects: 0,
   });
   expect(sheet.status()).toBe(404);
+});
+
+test("one Google sign-in on Integrations adds a login per product granted", async ({
+  page,
+  request,
+}, info) => {
+  await deleteGoogleGrant(grantToken(info.project.name));
+  // As the form sends it: every Google product switched on. A sheet's is left out with no brand.
+  const start = await getRetryingReset(
+    request,
+    `/api/connect/start/google?slug=demo&product=ga4&product=youtube&product=sheets`,
+    { maxRedirects: 0 },
+  );
+  expect(start.status()).toBe(307);
+  const asked = new URL(start.headers().location ?? "");
+  const YOUTUBE = [
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+  ];
+  expect(asked.searchParams.get("scope")?.split(" ")).toEqual([
+    "openid",
+    "https://www.googleapis.com/auth/analytics.readonly",
+    ...YOUTUBE,
+  ]);
+  // Google's screen had GA4 unticked: YouTube gets a login, GA4 is skipped and says why.
+  const grant = googleGrantFixture(grantToken(info.project.name));
+  const done = await getRetryingReset(
+    request,
+    `/api/connect/callback/google?code=${grant.code(["openid", ...YOUTUBE])}&state=${asked.searchParams.get("state") ?? ""}`,
+    { maxRedirects: 0 },
+  );
+  const to = new URL(done.headers().location ?? "", "http://x");
+  expect(to.pathname).toBe("/w/demo/settings/integrations");
+  expect(to.hash).toBe("#google");
+  expect(to.searchParams.getAll("skip")).toEqual(["ga4:scope"]);
+  await page.goto(`${to.pathname}${to.search}${to.hash}`);
+  await expect(
+    page.getByText(/Signed in with Google\. Added a login for YouTube: map its accounts/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Google didn't allow Backcast to read Google Analytics 4/),
+  ).toBeVisible();
+  // The new login is listed under Google, ready to map.
+  await expect(
+    page
+      .getByRole("list", { name: "Google logins" })
+      .getByText(/^YouTube · /)
+      .first(),
+  ).toBeVisible();
 });
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {

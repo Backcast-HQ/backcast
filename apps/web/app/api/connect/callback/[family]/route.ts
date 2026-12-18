@@ -81,15 +81,24 @@ export async function GET(
   // No brand: a login added on Integrations, whose accounts are mapped to brands after.
   const brandPath = (path: string) =>
     publicUrl(workspaceUrl(state.workspaceSlug, `/b/${state.brandId}${path}`), request.url);
+  // Integrations' Google row, where a sign-in for several products with no brand starts and ends.
+  const integrations = () => {
+    const url = publicUrl(workspaceUrl(state.workspaceSlug, "/settings/integrations"), request.url);
+    url.hash = "google";
+    return url;
+  };
   const back = (outcome: string) => {
     const url = state.brandId
       ? brandPath(`/connections/new${state.products ? "/google" : ""}`)
-      : publicUrl(
-          workspaceUrl(state.workspaceSlug, "/settings/integrations/logins/new"),
-          request.url,
-        );
-    if (state.products) for (const p of state.products) url.searchParams.append("product", p);
-    else url.searchParams.set("provider", state.provider);
+      : state.products
+        ? integrations()
+        : publicUrl(
+            workspaceUrl(state.workspaceSlug, "/settings/integrations/logins/new"),
+            request.url,
+          );
+    if (state.products) {
+      if (state.brandId) for (const p of state.products) url.searchParams.append("product", p);
+    } else url.searchParams.set("provider", state.provider);
     url.searchParams.set("oauth", outcome);
     return done(url);
   };
@@ -119,7 +128,7 @@ export async function GET(
   }
 
   const deps = connectDeps(ctx);
-  if (state.products && state.brandId) {
+  if (state.products) {
     let granted: Granted;
     try {
       granted = await exchangeCode(deps.http, state.provider, app, code, redirectUri("google"), {});
@@ -129,7 +138,9 @@ export async function GET(
     }
     // One login per product (a login serves one provider's connections, ADR 0010), each from the
     // same grant. A product Google didn't grant, or whose login fails, is skipped with a reason.
-    const next = brandPath("/connections/new/google/accounts");
+    // For a brand, its accounts are picked next; from Integrations, each login's are mapped to
+    // brands from the Google row.
+    const next = state.brandId ? brandPath("/connections/new/google/accounts") : integrations();
     for (const product of state.products) {
       const setup = providerSetup(product);
       if (!setup) continue;

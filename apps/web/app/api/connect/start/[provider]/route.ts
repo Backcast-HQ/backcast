@@ -47,13 +47,17 @@ export async function GET(
   const brandId = query.get("brandId") ?? "";
   // The workspace app to sign in through (absent: the server's own Google client).
   const appId = query.get("app") || undefined;
-  // "Connect Google": the products chosen, in a fixed order. One that isn't Google's starts nothing.
-  const products = provider === "google" ? googleProducts(query.getAll("product")) : null;
-  const first = products ? (products[0] ?? "ga4") : provider;
-  // No brand: a login added on Integrations, for one product at a time, never a sheet's (named
-  // per brand, by its link).
   const forBrand = brandId !== "";
-  const brandless = !products && !providerSetup(first)?.source;
+  // "Connect Google": the products chosen, in a fixed order. One that isn't Google's starts nothing.
+  // With no brand (Integrations), a sheet's is left out: a sheet's login is named per brand, by
+  // its link.
+  const products =
+    provider === "google"
+      ? googleProducts(query.getAll("product")).filter((p) => forBrand || !providerSetup(p)?.source)
+      : null;
+  const first = products ? (products[0] ?? "ga4") : provider;
+  // No brand: a login added on Integrations, never a sheet's.
+  const brandless = products !== null || !providerSetup(first)?.source;
   if (!OAUTH_PROVIDERS[first] || !slug || (forBrand ? !UUID.test(brandId) : !brandless)) {
     return notFound();
   }
@@ -74,11 +78,15 @@ export async function GET(
       ctx.workspace.slug,
       forBrand
         ? `/b/${brandId}/connections/new${products ? "/google" : ""}`
-        : "/settings/integrations/logins/new",
+        : products
+          ? "/settings/integrations"
+          : "/settings/integrations/logins/new",
     ),
     request.url,
   );
   if (!products) back.searchParams.set("provider", provider);
+  // Integrations opens the Google row, where its sign-in is.
+  if (!forBrand && products) back.hash = "google";
   // Nothing ticked: back to the list, which says so.
   if (products?.length === 0) {
     back.searchParams.set("oauth", "none");
