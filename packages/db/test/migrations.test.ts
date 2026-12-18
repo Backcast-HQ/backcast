@@ -1628,6 +1628,33 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0103 adds plugin_emails, gone with its workspace, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0103");
+    await migrateDown(c, before.at(-1) ?? null);
+    const exists = async () =>
+      (await c.query("select to_regclass('public.plugin_emails') as t")).rows[0]?.t !== null;
+    expect(await exists()).toBe(false);
+    expect(await migrateUp(c)).toContain("0103_plugin_emails");
+    const ws = "00000000-0000-4000-8000-000000000103";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0103')", [ws]);
+    const insert = (kind: string, result = "sent") =>
+      c.query(
+        `insert into plugin_emails (workspace_id, plugin, kind, audience, result)
+         values ($1, 'p', $2, 'owners', $3)`,
+        [ws, kind, result],
+      );
+    await insert("trial-ending");
+    await expect(insert("Bad Kind")).rejects.toThrow(/check/);
+    await expect(insert("ok", "maybe")).rejects.toThrow(/check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    expect((await c.query("select count(*)::int as n from plugin_emails")).rows[0]?.n).toBe(0);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await exists()).toBe(false);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

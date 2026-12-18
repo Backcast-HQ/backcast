@@ -181,6 +181,27 @@ wrapped keys with the rows; the self-host docs say so.
 - Deleting is not instant for owners, so a workspace that must go today needs a host or an
   operator to call `deleteWorkspace` with `immediately`.
 
+## Amended at build: email from plugins
+
+Added in response to the cloud's CR-22. A host emails people for more than support resends (a
+trial ending, a change support made), and running a second mail provider beside the core's would
+mean two sets of settings and limits. So plugins get `core.mail.send`, in the web app and the
+worker, which sends one notice through `sendEmail` in the core's layout (`noticeEmail`: plain-text
+paragraphs and one optional button, all escaped) to a workspace's owners, its members or one
+member. The plugin names who it's for, never an address, and each person gets their own copy.
+
+- **Limits** are counted in recipients over the last hour, per plugin and kind, in the workspace
+  (100) and on the install (1,000, `BACKCAST_PLUGIN_EMAILS_PER_HOUR`), under an advisory lock per
+  plugin and kind so concurrent sends can't both slip under. Recipients a send failed for don't
+  count.
+- **The record** is `plugin_emails` (migration 0103), reached by backcast_system only: plugin,
+  kind, workspace, audience, recipient user ids, those it failed for, the outcome and the time.
+  No addresses and no message, so it holds nothing a person typed, and it goes with its
+  workspace. `mail.sent` lists a plugin's own.
+- **Outcomes** follow the support actions' (`sent`, `failed`, `limited`, `off`, `not_needed`),
+  but `send` rejects a malformed request rather than answering `failed`, since that's a bug in
+  the plugin, not something to retry.
+
 ## Answered questions
 
 - Does a person who belonged only to the deleted workspace keep their account (empty, able to

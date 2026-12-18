@@ -188,3 +188,34 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
   }
   await transport.mailer.sendMail({ from: current.from, ...message });
 }
+
+/**
+ * A notice in the core's usual layout: plain-text paragraphs and, optionally, one button. For
+ * email a plugin sends (CR-22); every part is escaped, so nothing in it can add markup.
+ */
+export function noticeEmail(input: {
+  to: string;
+  subject: string;
+  paragraphs: readonly string[];
+  button?: { label: string; href: string };
+  /** A line under the message saying why it came, in smaller print. */
+  footer: string;
+}): EmailMessage {
+  const { button } = input;
+  const text = [
+    ...input.paragraphs.flatMap((p) => [p, ""]),
+    ...(button ? [`${button.label}: ${button.href}`, ""] : []),
+    input.footer,
+  ].join("\n");
+  const html = `<!doctype html><html><body style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#1b2a24">
+${input.paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("\n")}${
+    button
+      ? `
+<p><a href="${escapeHtml(button.href)}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#1f4d3f;color:#ffffff;text-decoration:none;font-weight:600">${escapeHtml(button.label)}</a></p>
+<p style="font-size:13px;color:#55635d">Or paste this link into your browser:<br>${escapeHtml(button.href)}</p>`
+      : ""
+  }
+<p style="font-size:13px;color:#55635d">${escapeHtml(input.footer)}</p>
+</body></html>`;
+  return { to: input.to, subject: input.subject, text, html };
+}

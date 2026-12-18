@@ -25,6 +25,7 @@ import {
   systemDatabase,
   templateReportServices,
   Vault,
+  pluginMailServices,
   workspaceDeletionServices,
   type SystemDatabase,
 } from "@backcast/db";
@@ -171,6 +172,19 @@ startPlugins(
     },
     // Deleting a workspace for the host (ADR 0039), as backcast_system.
     workspaces: workspaceDeletionServices(() => system),
+    // Email through the core's setup, as backcast_system.
+    mail: pluginMailServices(
+      {
+        system: () => system,
+        canSend: canSendEmail,
+        send: sendEmail,
+        onError: (error) =>
+          log.warn("a plugin's email failed", {
+            error: error instanceof Error ? error.name : "unknown",
+          }),
+      },
+      plugin.name,
+    ),
   }),
   (plugin, error) => log.error("a plugin's start failed", { plugin: plugin.name, error }),
 );

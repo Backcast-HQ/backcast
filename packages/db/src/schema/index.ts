@@ -33,6 +33,7 @@ import { pseudonymErasures } from "./pseudonym-erasures.ts";
 import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { syncRuns } from "./sync-runs.ts";
+import { pluginEmails } from "./plugin-emails.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
 import { workspaceDeletions } from "./workspace-deletions.ts";
@@ -114,6 +115,7 @@ export * from "./pseudonym-erasures.ts";
 export * from "./keys.ts";
 export * from "./query-logs.ts";
 export * from "./sync-runs.ts";
+export * from "./plugin-emails.ts";
 export * from "./rate-limits.ts";
 export * from "./release-check.ts";
 export * from "./workspace-deletions.ts";
@@ -208,6 +210,7 @@ export const allTables = {
   targetChanges,
   queryLogs,
   syncRuns,
+  pluginEmails,
   rateLimits,
   releaseCheck,
   invitations,

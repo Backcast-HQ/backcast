@@ -10,6 +10,7 @@ import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
+import { pluginMailStore, type PluginMailStore } from "./plugin-mail.ts";
 import { rateLimitStore, type RateLimitStore } from "./rate-limits.ts";
 import { releaseStore, type ReleaseStore } from "./releases.ts";
 import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace-deletion.ts";
@@ -211,6 +212,8 @@ export interface SystemDatabase {
   releases: ReleaseStore;
   /** Sessions as a member (ADR 0030): opened, checked, ended and swept across workspaces. */
   operateAs: OperateAsStore;
+  /** Email plugins send through the core (CR-22): limits, records and listing. */
+  pluginMail: PluginMailStore;
   /** Scheduled deletions and their purge, across workspaces (ADR 0039). */
   workspaceDeletions: WorkspaceDeletionStore;
   close(): Promise<void>;
@@ -696,6 +699,7 @@ export function systemDatabase(
     rateLimits: rateLimitStore(db),
     releases: releaseStore(db),
     operateAs: operateAsStore(db),
+    pluginMail: pluginMailStore(db),
     workspaceDeletions: workspaceDeletionStore(db),
     close: () => pool.end(),
   };
