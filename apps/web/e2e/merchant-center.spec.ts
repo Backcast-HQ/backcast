@@ -43,12 +43,16 @@ test("Merchant Center signs in with Google, asking for the content scope and say
   request,
 }) => {
   await page.goto(`${CONNECTIONS}/new`);
-  await page
-    .getByRole("list", { name: "Platforms" })
-    .getByRole("link", { name: /^Google Merchant Center/ })
-    .click();
+  const platforms = page.getByRole("list", { name: "Platforms" });
+  // In beta until it's been synced from a real account; Google Ads has been.
+  await expect(platforms.getByRole("link", { name: /^Google Merchant Center Beta/ })).toBeVisible();
+  await expect(platforms.getByRole("link", { name: /^Google Ads (Sign in|Paste)/ })).toBeVisible();
+  await platforms.getByRole("link", { name: /^Google Merchant Center/ }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Connect Google Merchant Center" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/^Google Merchant Center is in beta: it hasn't been checked against a real/),
   ).toBeVisible();
   await expect(page.getByText(/The Merchant API has no read-only permission/)).toBeVisible();
   const res = await request.get(`${START}/merchant-center?slug=demo&brandId=${DEMO_BRAND_ID}`, {

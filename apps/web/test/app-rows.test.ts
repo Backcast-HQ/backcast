@@ -165,14 +165,14 @@ describe("Integrations rows", () => {
     expect(loginTally(choozle, [])).toEqual({ total: 0, reauth: 0 });
   });
 
-  it("name each hidden connector as hidden on its row", () => {
+  it("name each connector in beta, and each hidden one, as such on its row", () => {
     const google = appsRows().find((r) => r.id === "google");
     if (!google) throw new Error("google");
     expect(appsRowDetail(google, new Set())).toBe(
-      "For Google Ads, Google Analytics 4, Google Merchant Center, Google Search Console, Google Sheets, YouTube",
+      "For Google Ads, Google Analytics 4, Google Merchant Center (beta), Google Search Console, Google Sheets (beta), YouTube",
     );
-    expect(appsRowDetail(google, new Set(["youtube", "hubspot"]))).toBe(
-      "For Google Ads, Google Analytics 4, Google Merchant Center, Google Search Console, Google Sheets, YouTube (hidden)",
+    expect(appsRowDetail(google, new Set(["youtube", "sheets", "hubspot"]))).toBe(
+      "For Google Ads, Google Analytics 4, Google Merchant Center (beta), Google Search Console, Google Sheets (beta, hidden), YouTube (hidden)",
     );
   });
 

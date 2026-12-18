@@ -16,6 +16,7 @@ import { LinkList, LinkListItem, PlatformTile } from "../../../../../../../../co
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { connectStepTitle } from "../../../../../../../../lib/connect-steps.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
+import { betaNote, isBeta } from "../../../../../../../../lib/connector-beta.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
 import { GOOGLE_PRODUCTS, OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
 import { GOOGLE_SEVERAL } from "../../../../../../../../lib/platform-tiles.ts";
@@ -95,6 +96,18 @@ export default async function NewConnectionPage({
       />
       {setup ? (
         <div className="flex max-w-xl flex-col gap-4">
+          {isBeta(setup.id) ? (
+            <p className="text-sm text-text-2">
+              {betaNote(setup.name)}{" "}
+              <a
+                href="https://github.com/Backcast-HQ/backcast/issues/new"
+                className="text-action underline underline-offset-2"
+              >
+                Report a difference
+              </a>
+              .
+            </p>
+          ) : null}
           {saved.length > 0 ? (
             <Card className="flex flex-col gap-3">
               <h2 className="font-display text-base font-semibold">Use a saved login</h2>
@@ -186,6 +199,7 @@ export default async function NewConnectionPage({
               href={`${base}/new?provider=${p.id}`}
               tile={<PlatformTile provider={p.id} name={p.name} />}
               name={p.name}
+              badge={isBeta(p.id) ? "Beta" : undefined}
               detail={
                 canSignIn(choices[p.id]) ? "Sign in or paste credentials" : "Paste credentials"
               }

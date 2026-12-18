@@ -14,24 +14,31 @@ platform side step by step, and what to do when it stops syncing.
 | [Shopify](./shopify.mdx)                        | Orders, sales, returns, products and customers                         | Available | A Shopify app, made in Shopify's Dev Dashboard                     |
 | [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram                                  | Available | A Meta app (sign-in), or a system user token (paste)               |
 | [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more                                  | Available | A Google client with Google Ads API access                         |
-| [Microsoft Advertising](./microsoft-ads.mdx)    | Paid search and Shopping on Bing                                       | Available | A Microsoft app and a Microsoft Advertising developer token        |
+| [Microsoft Advertising](./microsoft-ads.mdx)    | Paid search and Shopping on Bing                                       | Beta      | A Microsoft app and a Microsoft Advertising developer token        |
 | [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events, revenue, items and users               | Available | A Google client                                                    |
 | [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries                            | Available | A Google client                                                    |
-| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping, by product                           | Available | A Google client, registered with the Merchant API once             |
-| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                                            | Available | A Google client                                                    |
+| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping, by product                           | Beta      | A Google client, registered with the Merchant API once             |
+| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                                            | Beta      | A Google client                                                    |
 | [YouTube](./youtube.mdx)                        | A channel's organic views, watch time, traffic sources and subscribers | Available | A Google client                                                    |
-| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                                                  | Available | A TikTok app, approved by TikTok                                   |
-| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                                             | Available | A LinkedIn app with the Advertising API, approved by LinkedIn      |
-| [Amazon Ads](./amazon-ads.mdx)                  | Sponsored Products ads on Amazon, by campaign, keyword and search term | Available | A Login with Amazon client (sign-in), or a refresh token (paste)   |
-| [Pinterest Ads](./pinterest-ads.mdx)            | Paid social on Pinterest, by campaign, ad group and ad                 | Available | A Pinterest app with Standard access, approved by Pinterest        |
-| [Snapchat Ads](./snapchat-ads.mdx)              | Paid social on Snapchat, by campaign, ad squad and ad                  | Available | A Snap Marketing API app (sign-in), or a refresh token (paste)     |
-| [Reddit Ads](./reddit-ads.mdx)                  | Paid social on Reddit, by campaign, ad group and ad                    | Available | A Reddit Ads API app (sign-in), or a refresh token (paste)         |
-| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV, by campaign and ad group          | Available | An API profile's email and secret key (paste). No app.             |
-| [Criteo](./criteo.mdx)                          | Retargeting and display, by campaign and ad set                        | Available | A Criteo Partners Portal app (sign-in), or a refresh token (paste) |
-| [AdRoll](./adroll.mdx)                          | Retargeting and display, by campaign                                   | Available | An AdRoll app (sign-in), or a refresh token (paste)                |
+| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                                                  | Beta      | A TikTok app, approved by TikTok                                   |
+| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                                             | Beta      | A LinkedIn app with the Advertising API, approved by LinkedIn      |
+| [Amazon Ads](./amazon-ads.mdx)                  | Sponsored Products ads on Amazon, by campaign, keyword and search term | Beta      | A Login with Amazon client (sign-in), or a refresh token (paste)   |
+| [Pinterest Ads](./pinterest-ads.mdx)            | Paid social on Pinterest, by campaign, ad group and ad                 | Beta      | A Pinterest app with Standard access, approved by Pinterest        |
+| [Snapchat Ads](./snapchat-ads.mdx)              | Paid social on Snapchat, by campaign, ad squad and ad                  | Beta      | A Snap Marketing API app (sign-in), or a refresh token (paste)     |
+| [Reddit Ads](./reddit-ads.mdx)                  | Paid social on Reddit, by campaign, ad group and ad                    | Beta      | A Reddit Ads API app (sign-in), or a refresh token (paste)         |
+| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV, by campaign and ad group          | Beta      | An API profile's email and secret key (paste). No app.             |
+| [Criteo](./criteo.mdx)                          | Retargeting and display, by campaign and ad set                        | Beta      | A Criteo Partners Portal app (sign-in), or a refresh token (paste) |
+| [AdRoll](./adroll.mdx)                          | Retargeting and display, by campaign                                   | Beta      | An AdRoll app (sign-in), or a refresh token (paste)                |
 | [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows                                | Available | A Klaviyo app (sign-in), or a private API key (paste)              |
-| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                 | Available | A service key or private app token (paste). No app.                |
+| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                 | Beta      | A service key or private app token (paste). No app.                |
 | [CSV file](./csv.mdx)                           | Anything you can export to a file                                      | Available | Nothing for a public link; a header for a file behind a login      |
+
+**Beta** means the connector is built from the platform's API reference and tested against
+responses in its documented shape, but hasn't yet been synced from a real account and checked
+against the platform's own reporting. It connects and syncs like any other. Before you rely on its
+numbers, compare a few days' totals with what the platform reports, and
+[open an issue](https://github.com/Backcast-HQ/backcast/issues/new) if they differ. Each connector
+loses the label once it's been checked.
 
 A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
 connector, and every brand, once the project has each API turned on: see

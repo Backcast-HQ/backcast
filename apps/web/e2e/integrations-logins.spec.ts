@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(item).toContainText("Serves 1 connection");
     await expect(
       page.getByRole("button", { name: "Choozle", exact: true }),
-    ).toHaveAccessibleDescription(/^For Choozle (\d+ logins?|\d+ needs? reconnecting)$/);
+    ).toHaveAccessibleDescription(/^For Choozle \(beta\) (\d+ logins?|\d+ needs? reconnecting)$/);
     await expectAccessible(page);
     await screenshot(page, info, `integrations-logins-${theme}`);
     await item.getByRole("link", { name: `Map accounts for ${label}` }).click();
