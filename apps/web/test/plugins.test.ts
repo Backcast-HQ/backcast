@@ -26,6 +26,10 @@ vi.mock("@backcast/db", () => ({
     deleteWorkspace: async () => ({ status: "missing" }),
     cancelWorkspaceDeletion: async () => false,
   }),
+  pluginMailServices: (_deps: unknown, plugin: string) => ({
+    send: async () => ({ outcome: "off", emailId: `sent by ${plugin}`, sent: 0, failed: 0 }),
+    sent: async () => [],
+  }),
 }));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
@@ -118,13 +122,17 @@ describe("with a plugin", () => {
       registered.push(
         definePlugin({
           name: "@example/library",
-          start: async (core) => resolve(await core.reports.proposeDraft("w", {} as never)),
+          start: async (core) =>
+            resolve([
+              await core.reports.proposeDraft("w", {} as never),
+              (await core.mail?.send({} as never))?.emailId,
+            ]),
         }),
       );
     });
     const { register } = await import("../instrumentation.ts");
     await register();
-    expect(await answered).toBe("bound to @example/library");
+    expect(await answered).toEqual(["bound to @example/library", "sent by @example/library"]);
   });
 
   it("refuses to start when two plugins set the same host service", async () => {

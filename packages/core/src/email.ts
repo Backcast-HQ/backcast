@@ -67,12 +67,19 @@ export function workspaceBaseUrl(
   const base = appBaseUrl(env);
   if (!base) return null;
   const label = encodeURIComponent(slug);
-  const domain = env.BACKCAST_WORKSPACE_DOMAIN?.trim()
-    .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
+  const domain = trimDots(env.BACKCAST_WORKSPACE_DOMAIN?.trim().toLowerCase() ?? "");
   if (!domain) return `${base}/w/${label}`;
   const shared = new URL(base);
   return `${shared.protocol}//${label}.${domain}${shared.port ? `:${shared.port}` : ""}`;
+}
+
+/** Drops leading and trailing dots, in one pass (a regex for it can backtrack on long input). */
+function trimDots(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === ".") start++;
+  while (end > start && value[end - 1] === ".") end--;
+  return value.slice(start, end);
 }
 
 /** Escapes text for HTML. */
