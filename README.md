@@ -101,3 +101,7 @@ release: [Upgrading](https://docs.backcasthq.com/get-started/upgrading).
 ## License
 
 AGPL-3.0-only, except the SDK packages, which are Apache-2.0 and carry their own LICENSE file.
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Contributors sign a
+[Contributor License Agreement](CLA/README.md) once, which lets Backcast Cloud fund the open source
+core.

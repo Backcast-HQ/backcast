@@ -16,6 +16,7 @@
 - [ ] Tests are in this PR, not split into another
 - [ ] Tests added or updated (tenant isolation for new query paths, up and down for migrations)
 - [ ] No client data, tokens or credentials anywhere in the diff
+- [ ] Every commit author has signed the [Contributor License Agreement](https://github.com/Backcast-HQ/backcast/blob/main/CLA/individual-cla.md) (the `CLA signed` check asks if not)
 - [ ] Docs updated for anything user-facing
 
 ### UI changes only
