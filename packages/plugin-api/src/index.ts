@@ -11,6 +11,11 @@ import type {
   OperateAsRequest,
   OperateAsStaff,
   OperateAsWriteCheck,
+  PluginEmail,
+  PluginEmailOutcome,
+  PluginEmailReceipt,
+  PluginEmailRecord,
+  PluginEmailTo,
   ProposalOutcome,
   RateLimiter,
   RateLimitSpec,
@@ -21,6 +26,32 @@ import type {
 export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
 export type { TemplateReport };
 export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
+export type {
+  PluginEmail,
+  PluginEmailOutcome,
+  PluginEmailReceipt,
+  PluginEmailRecord,
+  PluginEmailTo,
+};
+
+/**
+ * Email through the core's own email setup (ADR 0039, "Amended at build: email from plugins"), in
+ * the web app and the worker. The plugin names who it's for, never an address. Both need
+ * DATABASE_SYSTEM_URL.
+ */
+export interface MailServices {
+  /**
+   * Sends one email, in the core's usual layout, to the workspace's owners, all its members, or
+   * one member (`{ userId }`), each getting a copy of their own with a line saying why it came.
+   * Each kind has hourly limits of its own, per workspace and for the install, counted in
+   * recipients (PLUGIN_EMAIL_CAP). Resolves to what happened ("sent", "failed", "limited", "off",
+   * "not_needed"), and every send is recorded, whatever its outcome. Rejects for a request that
+   * fails its checks (nothing recorded), an unknown workspace, or without DATABASE_SYSTEM_URL.
+   */
+  send(email: PluginEmail): Promise<PluginEmailReceipt>;
+  /** The plugin's own sends in a workspace, newest first, since `since` if given (up to 500). */
+  sent(workspaceId: string, since?: Date): Promise<PluginEmailRecord[]>;
+}
 
 /**
  * Deleting a workspace for a host (ADR 0039), with no signed-in session: for the host's own
@@ -382,6 +413,11 @@ export interface CoreServices {
    * this release, so check for it before use.
    */
   workspaces?: WorkspaceDeletionServices;
+  /**
+   * Email through the core's own email setup, in the web app and the worker. Absent from a core
+   * older than this release, so check for it before use.
+   */
+  mail?: MailServices;
 }
 
 export interface BackcastPlugin {

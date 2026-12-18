@@ -270,6 +270,20 @@ export {
   type BeginOperateAsDeps,
   type OperateAsWriteCheck,
 } from "./operate-as-session.ts";
+export {
+  checkPluginEmail,
+  PLUGIN_EMAIL_CAP,
+  PluginEmailError,
+  pluginMailServices,
+  pluginMailStore,
+  type PluginEmail,
+  type PluginEmailOutcome,
+  type PluginEmailReceipt,
+  type PluginEmailRecord,
+  type PluginEmailTo,
+  type PluginMailDeps,
+  type PluginMailStore,
+} from "./plugin-mail.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,

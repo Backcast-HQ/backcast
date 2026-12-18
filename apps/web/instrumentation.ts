@@ -43,7 +43,9 @@ export async function register(): Promise<void> {
   // time. A plugin's failure is logged; the app carries on.
   const { plugins } = await import("@backcast/plugins");
   const { startPlugins } = await import("@backcast/plugin-api");
-  const { templateReportServices, workspaceDeletionServices } = await import("@backcast/db");
+  const { pluginMailServices, templateReportServices, workspaceDeletionServices } =
+    await import("@backcast/db");
+  const { canSendEmail, sendEmail } = await import("@backcast/core/email");
   const { getDb, getSystemDb } = await import("./lib/db.ts");
   const { operateAsServices } = await import("./lib/operate-as-service.ts");
   startPlugins(
@@ -62,6 +64,20 @@ export async function register(): Promise<void> {
       // Deleting a workspace for the host (ADR 0039), as backcast_system.
       workspaces: workspaceDeletionServices(() =>
         process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined,
+      ),
+      // Email through the core's setup, as backcast_system.
+      mail: pluginMailServices(
+        {
+          system: () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
+          canSend: canSendEmail,
+          send: sendEmail,
+          // Only the error's class: an SMTP error can echo the message.
+          onError: (error) =>
+            console.warn(
+              `A plugin's email failed: ${error instanceof Error ? error.name : "unknown"}`,
+            ),
+        },
+        plugin.name,
       ),
     }),
     (plugin, error) => {

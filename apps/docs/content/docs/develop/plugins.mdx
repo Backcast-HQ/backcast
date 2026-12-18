@@ -578,6 +578,66 @@ outcome is one of:
 Neither rejects in the web app: anything unexpected answers `"failed"`. Both run in the web
 app's process; in the worker they reject.
 
+## Email from a plugin
+
+A host may need to email people too: a trial ending, a change support made. Rather than run a mail
+provider of its own, your plugin can send through the install's email setup
+(`BACKCAST_SMTP_URL`), in the core's usual layout. Your plugin gets `core.mail` in its `start`, in
+the web app and the worker (absent from a core older than this feature, so check for it). It needs
+`DATABASE_SYSTEM_URL`.
+
+```ts
+definePlugin({
+  name: "@example/billing",
+  start: (core) => {
+    const mail = core.mail;
+    if (!mail) return; // a core older than email from plugins
+    trials.onEndingSoon(async ({ workspaceId, days }) => {
+      const { outcome } = await mail.send({
+        workspaceId,
+        to: "owners",
+        kind: "trial-ending",
+        subject: `Your trial ends in ${days} days`,
+        paragraphs: ["Choose a plan to keep syncing your data and sharing your reports."],
+        button: { label: "Choose a plan", href: "https://example.com/billing" },
+      });
+      if (outcome === "limited") trials.retryLater(workspaceId);
+    });
+  },
+});
+```
+
+`mail.send({ workspaceId, to, kind, subject, paragraphs, button? })`:
+
+- `to` is `"owners"`, `"members"` or `{ userId }` for one member. You never handle addresses: the
+  core looks them up when it sends, and each person gets a copy of their own, so nobody sees who
+  else it went to. A line at the bottom says why it came ("You're getting this as an owner of
+  Acme on Backcast.").
+- `kind` is your name for this kind of email (1 to 64 of `a-z`, `0-9`, `-` and `_`). Each kind of
+  each plugin has its own hourly limits, counted in recipients: 100 per workspace and 1,000 for the
+  install (`BACKCAST_PLUGIN_EMAILS_PER_HOUR`).
+- `subject` is one line of up to 200 characters. `paragraphs` holds 1 to 20 paragraphs of plain
+  text, up to 2,000 characters each, never read as markup.
+- `button` is optional: a label of up to 60 characters and a link that's an https URL or a path
+  (`/settings`), which goes on the workspace's own address.
+
+It rejects a request that fails those checks, or names a workspace that doesn't exist, and records
+nothing. Otherwise it resolves to `{ outcome, emailId, sent, failed }`, where `sent` and `failed`
+count recipients:
+
+| Answer         | When                                                                   |
+| -------------- | ---------------------------------------------------------------------- |
+| `"sent"`       | It went to at least one recipient                                      |
+| `"failed"`     | It went to none of them (logged by the error's class, not the message) |
+| `"limited"`    | An hourly limit was reached: nothing was sent                          |
+| `"not_needed"` | Nobody to send to: no owners, or that user isn't a member              |
+| `"off"`        | Email isn't set up                                                     |
+
+The core records every send, whatever its outcome: the plugin, the kind, the workspace, who it was
+for (by user id) and who it failed for, and when. It keeps no addresses and not the message. Read
+your plugin's own with `mail.sent(workspaceId, since?)`, newest first (up to 500), to show what went
+out or to tell support whether a message did. The records go when the workspace does.
+
 ## Reading data as a host
 
 A host can read some of what the core records straight from the database, connected as
