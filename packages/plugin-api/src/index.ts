@@ -10,6 +10,7 @@ import type {
   MembershipRole,
   OperateAsRequest,
   OperateAsStaff,
+  OperateAsWriteCheck,
   ProposalOutcome,
   RateLimiter,
   RateLimitSpec,
@@ -17,7 +18,8 @@ import type {
   TemplateReportServices,
 } from "@backcast/db";
 
-export type { OperateAsRequest, OperateAsStaff, ProposalOutcome, TemplateReport };
+export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
+export type { TemplateReport };
 export type { DeleteWorkspaceOptions, DeleteWorkspaceResult };
 
 /**
@@ -336,6 +338,16 @@ export interface HostServices {
    * minute); a failure then is logged and not retried. The core keeps its own record either way.
    */
   onOperateAs?: (event: OperateAsEvent) => void | Promise<void>;
+  /**
+   * Whether a session that can make changes (`write: true`) may start: say false to refuse it, for
+   * instance when the workspace's owners have turned changes by support off. Asked by
+   * `sessions.operateAs` after the core records the session and before `onOperateAs` and the
+   * link, so if the host withdraws its permission once this has said yes, ending the workspace's
+   * running sessions that can make changes finds this one. Anything but true, a throw, a rejection
+   * or no answer within OPERATE_AS_HOOK_TIMEOUT_MS ends the session, and `operateAs` rejects.
+   * Never asked for a read-only session.
+   */
+  allowOperateAsWrite?: (check: OperateAsWriteCheck) => boolean | Promise<boolean>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -433,6 +445,28 @@ export function tellOperateAs(
   });
   const told = Promise.resolve().then(() => hook({ ...event, staff: { ...event.staff } }));
   return Promise.race([told.then(() => undefined), timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Asks the host's allowOperateAsWrite about a session, failing if it takes longer than
+ * `timeoutMs`.
+ */
+export function askOperateAsWrite(
+  hook: NonNullable<HostServices["allowOperateAsWrite"]>,
+  check: OperateAsWriteCheck,
+  timeoutMs = OPERATE_AS_HOOK_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's allowOperateAsWrite took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const asked = Promise.resolve().then(() => hook({ ...check, staff: { ...check.staff } }));
+  return Promise.race([asked.then((answer) => answer === true), timeout]).finally(() =>
+    clearTimeout(timer),
+  );
 }
 
 /** How long the core waits for a host's report templates before listing without them. */

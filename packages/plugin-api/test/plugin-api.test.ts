@@ -10,6 +10,7 @@ import {
   resolveHostServices,
   startHostKeyring,
   startPlugins,
+  askOperateAsWrite,
   tellOperateAs,
   THEME_TOKENS,
   themeCss,
@@ -158,6 +159,33 @@ describe("askHostTemplates", () => {
   it("fails a host that doesn't answer in time, so the pickers don't wait on it", async () => {
     await expect(
       askHostTemplates(() => new Promise<HostTemplate[]>(() => {}), workspace, brand, 20),
+    ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("askOperateAsWrite", () => {
+  const check = {
+    sessionId: "s",
+    workspaceId: "w",
+    userId: "u",
+    staff: { name: "Sam", email: "sam@example.com" },
+  };
+
+  it("answers true only for a true answer", async () => {
+    expect(await askOperateAsWrite(() => true, check)).toBe(true);
+    expect(await askOperateAsWrite(async () => true, check)).toBe(true);
+    expect(await askOperateAsWrite(() => false, check)).toBe(false);
+    expect(await askOperateAsWrite(() => "yes" as unknown as boolean, check)).toBe(false);
+  });
+
+  it("fails when the hook throws or takes too long", async () => {
+    await expect(
+      askOperateAsWrite(() => {
+        throw new Error("down");
+      }, check),
+    ).rejects.toThrow("down");
+    await expect(
+      askOperateAsWrite(() => new Promise<boolean>(() => undefined), check, 20),
     ).rejects.toThrow(/took longer than 20 ms/);
   });
 });

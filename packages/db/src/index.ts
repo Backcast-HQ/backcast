@@ -266,7 +266,9 @@ export {
   beginOperateAs,
   operateAsEvent,
   OperateAsHookError,
+  OperateAsWriteRefusedError,
   type BeginOperateAsDeps,
+  type OperateAsWriteCheck,
 } from "./operate-as-session.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {

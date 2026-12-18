@@ -16,6 +16,22 @@ export class OperateAsHookError extends Error {
   override readonly name = "OperateAsHookError";
 }
 
+/**
+ * A session that can make changes the host's allowOperateAsWrite turned down (CR-23): ended before
+ * its link was returned, and reported to the plugin.
+ */
+export class OperateAsWriteRefusedError extends Error {
+  override readonly name = "OperateAsWriteRefusedError";
+}
+
+/** What the host's write check is asked: who would make changes where, and the session's id. */
+export interface OperateAsWriteCheck {
+  sessionId: string;
+  workspaceId: string;
+  userId: string;
+  staff: OperateAsRecord["staff"];
+}
+
 /** What the host's hook is told: the record, and nothing else the start returned. */
 export function operateAsEvent(record: OperateAsRecord): OperateAsRecord {
   return {
@@ -41,6 +57,11 @@ export interface BeginOperateAsDeps {
   start: typeof startOperateAs;
   /** Ends a session whose hook failed, as backcast_system. */
   end: (sessionId: string) => Promise<unknown>;
+  /**
+   * Asks the host whether a session that can make changes may start, failing past its timeout;
+   * absent with no hook. Never asked for a read-only session.
+   */
+  allowWrite?: (check: OperateAsWriteCheck) => Promise<boolean>;
   /** Tells the host of the start, failing past its timeout; absent with no hook. */
   tell?: (event: OperateAsRecord) => Promise<void>;
   env?: Readonly<Record<string, string | undefined>>;
@@ -49,8 +70,9 @@ export interface BeginOperateAsDeps {
 /**
  * Starts a session for the plugin `pluginName` and returns its one-use link: checks the request,
  * then that the link can be built and is https (plain http on localhost only), so a refusal
- * records nothing and tells no one; starts it in the workspace (a non-member is refused); tells
- * the host before the link is returned, and ends the session if that fails.
+ * records nothing and tells no one; starts it in the workspace (a non-member is refused); for a
+ * session that can make changes, asks the host's write check, and ends the session unless it says
+ * yes; tells the host before the link is returned, and ends the session if that fails.
  */
 export async function beginOperateAs(
   deps: BeginOperateAsDeps,
@@ -65,6 +87,32 @@ export async function beginOperateAs(
   const started = await deps.tenant.withWorkspace(req.workspaceId, (tx) =>
     deps.start(tx, pluginName, req),
   );
+  if (started.write && deps.allowWrite) {
+    // Asked only once the session is recorded: if the host withdraws its permission after this
+    // says yes, its own "end every session that can make changes" finds this one running.
+    let allowed = false;
+    let cause: unknown;
+    try {
+      allowed =
+        (await deps.allowWrite({
+          sessionId: started.sessionId,
+          workspaceId: started.workspaceId,
+          userId: started.userId,
+          staff: { ...started.staff },
+        })) === true;
+    } catch (error) {
+      cause = error;
+    }
+    if (!allowed) {
+      await deps.end(started.sessionId);
+      throw new OperateAsWriteRefusedError(
+        cause === undefined
+          ? "The host didn't allow a session that can make changes, so it was ended before it started."
+          : "The host's allowOperateAsWrite failed, so the session was ended before it started.",
+        ...(cause === undefined ? [] : [{ cause }]),
+      );
+    }
+  }
   if (deps.tell) {
     try {
       await deps.tell(operateAsEvent(started));

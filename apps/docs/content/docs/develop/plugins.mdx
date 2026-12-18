@@ -97,17 +97,18 @@ A host service replaces one of the core's defaults. Every service is optional, a
 by one plugin only: if two plugins set the same service, the web app and the worker refuse to start
 and name both plugins.
 
-| Service           | Replaces                                               | Used by         |
-| ----------------- | ------------------------------------------------------ | --------------- |
-| `masterKeyring`   | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
-| `auth`            | Who may create an account (first person, then invited) | web (sign-up)   |
-| `slugPolicy`      | Nothing: adds rules for workspace addresses            | web (create)    |
-| `brandAllowance`  | Nothing: may refuse a new brand                        | web (add brand) |
-| `workspaceLinks`  | Nothing: adds links to the workspace's menu            | web (menu)      |
-| `workspaceAccess` | Nothing: may make a workspace read only                | web, worker     |
-| `reportTemplates` | Nothing: adds report templates to the pickers          | web (reports)   |
-| `rateLimiter`     | The sign-in limits' counts in Postgres                 | web (sign-in)   |
-| `onOperateAs`     | Nothing: hears when a session as a member starts, ends | web, worker     |
+| Service               | Replaces                                               | Used by         |
+| --------------------- | ------------------------------------------------------ | --------------- |
+| `masterKeyring`       | The master key from `BACKCAST_MASTER_KEY`              | web, worker     |
+| `auth`                | Who may create an account (first person, then invited) | web (sign-up)   |
+| `slugPolicy`          | Nothing: adds rules for workspace addresses            | web (create)    |
+| `brandAllowance`      | Nothing: may refuse a new brand                        | web (add brand) |
+| `workspaceLinks`      | Nothing: adds links to the workspace's menu            | web (menu)      |
+| `workspaceAccess`     | Nothing: may make a workspace read only                | web, worker     |
+| `reportTemplates`     | Nothing: adds report templates to the pickers          | web (reports)   |
+| `rateLimiter`         | The sign-in limits' counts in Postgres                 | web (sign-in)   |
+| `onOperateAs`         | Nothing: hears when a session as a member starts, ends | web, worker     |
+| `allowOperateAsWrite` | Nothing: may refuse a session that can make changes    | web, worker     |
 
 ### masterKeyring
 
@@ -429,6 +430,22 @@ once: when the session is ended (End session, signing out, `endOperateAs`), or w
 minute of it expiring or its link going unused (the worker's sweep). A session your hook refused or
 timed out on is told of too, by the sweep, in case your hook took it after the wait gave up. A
 failure then is logged and not retried; the core keeps its own record either way.
+
+### allowOperateAsWrite
+
+Asked whether a session that can make changes (`write: true`) may start, for instance to check
+that the workspace's owners still allow changes by support. It gets `{ sessionId, workspaceId,
+userId, staff }` and answers `true` to let the session start. Read-only sessions never ask it.
+
+It's asked after the core records the session and before `onOperateAs` and the link. That order
+matters: if your plugin ends every running session that can make changes when an owner turns
+changes off, a session your hook said yes to is already running, so that sweep finds it. A check
+made before calling `operateAs` can't promise that.
+
+Anything but `true`, a throw, a rejection or no answer within 10 seconds ends the session, and
+`operateAs` rejects (with a message saying the host didn't allow it, or that the check failed).
+`onOperateAs` hears only of the end, through the worker's sweep. In the worker, with this hook set,
+starting a session that can make changes needs `DATABASE_SYSTEM_URL`.
 
 ## Operate as
 
