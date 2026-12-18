@@ -58,6 +58,16 @@ describe("actions", () => {
   it("drops none and duplicates", () => {
     expect(actions(["none", "None.", "do a", "do a", "do b"])).toEqual(["do a", "do b"]);
   });
+
+  it("drops none followed by why, but not a sentence that starts with the word", () => {
+    expect(
+      actions([
+        "none. The migration runs on start.",
+        "None. Existing keys can't draft.",
+        "nonetheless, set BACKCAST_X.",
+      ]),
+    ).toEqual(["nonetheless, set BACKCAST_X."]);
+  });
 });
 
 const WEB = `# @backcast/web

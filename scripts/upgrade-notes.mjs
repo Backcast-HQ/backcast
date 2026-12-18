@@ -33,7 +33,8 @@ export const SECURITY_MARKER = "<!-- backcast:security-release -->";
 
 const UPGRADE = /^Upgrade:\s*/;
 const SECURITY = /^Security:\s*/;
-const NONE = /^none\.?$/i;
+// "none", alone or followed by why: "none. The migration runs on start." still asks nothing.
+const NONE = /^none(?:\.|$)/i;
 const CHANGELOG_ENTRY = /^[-*] [0-9a-f]{7,40}: /;
 
 /**
