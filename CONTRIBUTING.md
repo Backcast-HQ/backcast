@@ -145,7 +145,7 @@ refuses to start.
 Write it for the person upgrading: what to do and when. The changeset must name a package, even
 for a change only under `docker/` (use `"@backcast/web"`): one that names none reaches no
 changelog, and CI warns. Put code and placeholders in backticks,
-since the paragraph lands in an MDX page. `Upgrade: none` says you checked and nothing is
+since the paragraph lands in an MDX page. `Upgrade: none` (or `Upgrade: none.` followed by why) says you checked and nothing is
 needed.
 
 - **On pull requests**, CI warns (never fails) when a change touches `docker/` or the Dockerfile,
