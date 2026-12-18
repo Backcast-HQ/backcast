@@ -31,7 +31,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0024](0024-ai-assistant.md)                            | The AI assistant                                                  | Accepted |
 | [0025](0025-data-retention.md)                          | Optional warehouse data retention                                 | Accepted |
 | [0026](0026-email-rates-over-engaged-deliveries.md)     | HubSpot's marketing emails as their own source                    | Accepted |
-| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Proposed |
+| [0027](0027-http-request-connector.md)                  | An HTTP request connector a team configures itself                | Accepted |
 | [0028](0028-a-platforms-day-is-the-brands-day.md)       | A platform's day is the brand's day                               | Accepted |
 | [0029](0029-brand-theme.md)                             | A brand's theme: logo, accent and chart colors                    | Accepted |
 | [0030](0030-operate-as.md)                              | Operate as: a host-started, time-limited session as a member      | Accepted |
@@ -40,7 +40,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0033](0033-everything-useful-from-ga4.md)              | Everything useful from GA4                                        | Accepted |
 | [0034](0034-shopify-data.md)                            | Shopify data for marketing reports                                | Accepted |
 | [0035](0035-ad-platform-detail.md)                      | Ad platform detail below the campaign                             | Accepted |
-| [0036](0036-ahrefs-beside-semrush.md)                   | Ahrefs beside Semrush on the SEO tables                           | Proposed |
+| [0036](0036-ahrefs-beside-semrush.md)                   | Ahrefs beside Semrush on the SEO tables                           | Accepted |
 | [0037](0037-assistant-write-tools-as-drafts.md)         | The assistant's write tools return drafts                         | Accepted |
 | [0038](0038-marketing-mix-modeling.md)                  | Marketing mix modeling as an optional module                      | Proposed |
 | [0039](0039-workspace-deletion.md)                      | Deleting a workspace                                              | Accepted |
@@ -50,7 +50,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0043](0043-lookup-tables.md)                           | Lookup tables: name any dimension's values                        | Accepted |
 | [0044](0044-every-source-dimensions-and-metrics.md)     | Every source's dimensions and metrics on the Fields page          | Accepted |
 | [0045](0045-custom-metrics-replace-blends.md)           | Custom metrics replace blends                                     | Accepted |
-| [0046](0046-facebook-pages-and-instagram.md)            | Organic Facebook Pages and Instagram                              | Proposed |
+| [0046](0046-facebook-pages-and-instagram.md)            | Organic Facebook Pages and Instagram                              | Accepted |
 | [0047](0047-product-reviews-okendo-and-judge-me.md)     | Product reviews from Okendo and Judge.me                          | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
