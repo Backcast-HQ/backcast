@@ -17,11 +17,14 @@ import {
   TransientError,
   type ConnectorDefinition,
   type DateWindow,
+  type PickedReadRequest,
+  type PickedRow,
 } from "@backcast/connectors-sdk";
 import { createLogger } from "@backcast/core";
 import {
   brands,
   connect,
+  connectionFieldPicks,
   connectionLogins,
   connections,
   credentialStore,
@@ -29,7 +32,9 @@ import {
   linkLogin,
   logins,
   MissingCredentialsError,
+  pickedDaily,
   putCredentials,
+  rawLiveIdListings,
   rawRecords,
   saveLogin,
   syncState,
@@ -41,7 +46,7 @@ import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { generateDemo } from "@backcast/demo";
 import { mappings } from "@backcast/warehouse";
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   madeComplete,
@@ -122,6 +127,13 @@ const google = defineConnector({
   ],
 });
 
+// The shopify orders stream's live ids (ADR 0041): every order the read lands, unless a test
+// sets what the platform lists.
+let liveList: (() => AsyncIterable<string>) | null = null;
+async function* everyOrder() {
+  for (const o of data.streams["shopify/orders"]) yield o.orderId;
+}
+
 const shopify = defineConnector({
   ...common,
   id: "shopify",
@@ -139,6 +151,7 @@ const shopify = defineConnector({
           rows: data.streams["shopify/orders"].filter(inWindow(window)),
           cursor: null,
         }),
+      liveIds: { everyHours: 168, list: () => (liveList ?? everyOrder)() },
     }),
   ],
 });
@@ -340,7 +353,9 @@ describe("noLoginLeftCode", () => {
   });
 });
 
-describe.runIf(adminUrl)("syncConnection", () => {
+// Each test runs a whole sync against Postgres, which takes longer than 5 seconds under a
+// full parallel CI run.
+describe.runIf(adminUrl)("syncConnection", { timeout: 30_000 }, () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let deps: SyncDeps;
@@ -446,6 +461,7 @@ describe.runIf(adminUrl)("syncConnection", () => {
   // Each test starts from a never-synced connection with expired credentials.
   beforeEach(async () => {
     failWith = null;
+    liveList = null;
     onRead = null;
     rejectToken = null;
     tokensSeen.length = 0;
@@ -594,6 +610,151 @@ describe.runIf(adminUrl)("syncConnection", () => {
     expect(outcome.streams[0]).toMatchObject({ stream: "orders", status: "ok" });
     expect(outcome.streams[0]?.whRows).toBe(outcome.streams[0]?.rows);
     expect((await stateOf(ids.shopify))[0]?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+  });
+
+  // Each test runs several syncs that list every demo order: slower than one sync.
+  describe("live ids (ADR 0041)", { timeout: 30_000 }, () => {
+    const orderIds = async () =>
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          tx
+            .selectDistinct({ g: rawRecords.groupKey })
+            .from(rawRecords)
+            .where(eq(rawRecords.connectionId, ids.shopify)),
+        )
+      ).map((r) => r.g as string);
+    const whOrders = async () =>
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          tx.execute<{ n: string }>(
+            sql`select count(*) as n from wh.shopify_orders where connection_id = ${ids.shopify}`,
+          ),
+        )
+      ).rows[0]?.n;
+    // An order Backcast holds from long ago, which the platform no longer has.
+    const landGone = () =>
+      conn.tenant.withWorkspace(A, async (tx) => {
+        await tx.execute(
+          sql`select ensure_month_partitions('raw.records'::regclass, '2025-01-01'::date, '2025-01-01'::date)`,
+        );
+        await tx.insert(rawRecords).values({
+          workspaceId: A,
+          connectionId: ids.shopify,
+          stream: "orders",
+          date: "2025-01-01",
+          rowKey: '["gone"]',
+          groupKey: "gone",
+          payload: {},
+          runId: randomUUID(),
+          landedAt: new Date("2025-01-01T00:00:00Z"),
+        });
+      });
+
+    it("lists after a clean read and deletes what the platform no longer has", async () => {
+      await sync(ids.shopify);
+      await conn.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
+      await landGone();
+      const before = await orderIds();
+      expect(before).toContain("gone");
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]).toMatchObject({
+        status: "ok",
+        liveIds: { held: false, heldGroups: before.length, deleted: 1 },
+      });
+      expect(await orderIds()).not.toContain("gone");
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
+      expect(state?.liveIdsHeld).toBeNull();
+      // Listed this run: the next one doesn't list again.
+      expect((await sync(ids.shopify)).streams[0]?.liveIds).toBeUndefined();
+    });
+
+    it("holds a pass that would delete too much, and leaves the stream ok", async () => {
+      liveList = async function* () {};
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]).toMatchObject({
+        status: "ok",
+        liveIds: { held: expect.stringContaining("found no records on the platform") },
+      });
+      expect(Number(await whOrders())).toBeGreaterThan(0);
+      const [state] = await stateOf(ids.shopify);
+      expect(state).toMatchObject({ status: "ok", lastError: null });
+      expect(state?.liveIdsHeld).toContain("found no records on the platform");
+      expect(state?.liveIdsAt?.toISOString()).toBe(NOW);
+    });
+
+    it("deletes nothing when the listing fails, and tries again a day later", async () => {
+      await sync(ids.shopify);
+      await conn.tenant.withWorkspace(A, (tx) => tx.delete(syncState));
+      await landGone();
+      liveList = async function* () {
+        yield "1";
+        throw new PermanentError("the platform refused the list");
+      };
+      const outcome = await sync(ids.shopify);
+      expect(outcome.streams[0]?.status).toBe("ok");
+      expect(outcome.streams[0]?.liveIds).toBeUndefined();
+      expect(await orderIds()).toContain("gone");
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsTriedAt?.toISOString()).toBe(NOW);
+      expect(state?.liveIdsAt).toBeNull();
+    });
+
+    const release = (startedAt?: Date) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .update(rawLiveIdListings)
+          .set({ releasedAt: new Date(NOW), ...(startedAt ? { startedAt } : {}) })
+          .where(eq(rawLiveIdListings.connectionId, ids.shopify)),
+      );
+
+    it("runs a released pass once at the start of the next sync, with the hold lifted", async () => {
+      liveList = async function* () {
+        yield "only-this-one";
+      };
+      expect((await sync(ids.shopify)).streams[0]?.liveIds?.held).toEqual(expect.any(String));
+      const held = (await orderIds()).length;
+      expect(held).toBeGreaterThan(1);
+      await release();
+      liveList = null;
+      const outcome = await sync(ids.shopify);
+      // The run's own read lands its window again after the release ran.
+      expect(outcome.streams[0]?.status).toBe("ok");
+      expect((await orderIds()).length).toBeLessThan(held);
+      const [state] = await stateOf(ids.shopify);
+      expect(state?.liveIdsHeld).toBeNull();
+      const [listing] = await conn.tenant.withWorkspace(A, (tx) =>
+        tx.select().from(rawLiveIdListings).where(eq(rawLiveIdListings.connectionId, ids.shopify)),
+      );
+      expect(listing?.releasedAt).not.toBeNull();
+      // Run once: the next sync leaves the orders the last one landed.
+      const after = (await orderIds()).length;
+      await sync(ids.shopify);
+      expect((await orderIds()).length).toBe(after);
+    });
+
+    it("leaves a released pass over 7 days old", async () => {
+      liveList = async function* () {
+        yield "only-this-one";
+      };
+      await sync(ids.shopify);
+      const held = (await orderIds()).length;
+      await release(new Date(Date.parse(NOW) - 8 * 86_400_000));
+      liveList = null;
+      await sync(ids.shopify);
+      expect((await orderIds()).length).toBe(held);
+      expect((await stateOf(ids.shopify))[0]?.liveIdsHeld).not.toBeNull();
+    });
+
+    it("never lists on a backfill", async () => {
+      const outcome = await syncConnection(deps, {
+        workspaceId: A,
+        connectionId: ids.shopify,
+        mode: "backfill",
+      });
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(outcome.streams[0]?.liveIds).toBeUndefined();
+    });
   });
 
   it("marks a login the platform refuses as needing reauth, for every connection it serves", async () => {
@@ -998,6 +1159,211 @@ describe.runIf(adminUrl)("syncConnection", () => {
     }
     await sync(ids.google);
     expect(await stateOf(ids.google)).toHaveLength(1);
+  });
+
+  it("keeps a run's state when only the picked fields changed meanwhile (ADR 0044)", async () => {
+    const setConfig = (config: Record<string, unknown>) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.update(connections).set({ config }).where(eq(connections.id, ids.google)),
+      );
+    const picking = {
+      ...google,
+      streams: google.streams.map((s) => ({
+        ...s,
+        read: async (...args: Parameters<typeof s.read>) => {
+          await setConfig({ account: "1", picks: [] });
+          return s.read(...args);
+        },
+      })),
+    } as ConnectorDefinition<unknown, unknown>;
+    try {
+      const outcome = await syncConnection(
+        { ...deps, connectors: new Map([["google-ads", picking]]) },
+        { workspaceId: A, connectionId: ids.google, mode: "incremental" },
+      );
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(await stateOf(ids.google)).toHaveLength(1);
+    } finally {
+      await setConfig({ account: "1" });
+    }
+  });
+
+  describe("picked fields (ADR 0044)", () => {
+    const formId = {
+      id: "customEvent:form_id",
+      kind: "dimension" as const,
+      family: "event",
+      label: "Form ID",
+    };
+    let gone: string[] = [];
+    let catalogReads = 0;
+    const picking = {
+      ...google,
+      fields: {
+        families: [
+          {
+            id: "event",
+            label: "Events",
+            cutOf: "campaign_performance_daily",
+            baseDimensions: ["campaignId"],
+            standardMetrics: [
+              { id: "clicks", type: "count" as const, aggregation: "sum" as const, key: "clicks" },
+            ],
+            rankBy: "clicks",
+          },
+        ],
+        catalog: () => {
+          catalogReads++;
+          return Promise.resolve(
+            gone.includes(formId.id) ? [] : [{ ...formId, origin: "metadata" as const }],
+          );
+        },
+        check: () => Promise.resolve({ ok: true as const }),
+        read: (_ctx: unknown, request: PickedReadRequest) => {
+          const rows: PickedRow[] = [];
+          for (const unit of request.units) {
+            if (unit.dimensions.some((d) => gone.includes(d))) continue;
+            for (let d = request.window.from; d <= request.window.to; d = addDays(d, 1)) {
+              rows.push({
+                pick: unit.pick,
+                date: d,
+                period: "day",
+                dims: { [formId.id]: "contact" },
+                metric: "clicks",
+                value: "3",
+              });
+            }
+          }
+          return Promise.resolve({ rows, missing: gone });
+        },
+      },
+    } as ConnectorDefinition<unknown, unknown>;
+    const run = (mode: "incremental" | "backfill") =>
+      syncConnection(
+        { ...deps, connectors: new Map([["google-ads", picking]]) },
+        { workspaceId: A, connectionId: ids.google, mode },
+      );
+    const pickedRows = () =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx.select().from(pickedDaily).where(eq(pickedDaily.connectionId, ids.google)),
+      );
+    const pickStatus = async () =>
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          tx
+            .select({ status: connectionFieldPicks.status })
+            .from(connectionFieldPicks)
+            .where(eq(connectionFieldPicks.connectionId, ids.google)),
+        )
+      )[0]?.status;
+
+    beforeEach(async () => {
+      gone = [];
+      await conn.tenant.withWorkspace(A, async (tx) => {
+        await tx
+          .update(connections)
+          .set({ config: { account: "1", picks: [{ key: formId.id, fields: [formId] }] } })
+          .where(eq(connections.id, ids.google));
+        await tx
+          .insert(connectionFieldPicks)
+          .values({
+            workspaceId: A,
+            connectionId: ids.google,
+            pickKey: formId.id,
+            fields: [{ ...formId, key: "ga4.custom_event.form_id" }],
+            key: "ga4.custom_event.form_id",
+          })
+          .onConflictDoNothing();
+      });
+    });
+
+    afterEach(async () => {
+      await conn.tenant.withWorkspace(A, async (tx) => {
+        await tx.delete(pickedDaily).where(eq(pickedDaily.connectionId, ids.google));
+        await tx
+          .delete(connectionFieldPicks)
+          .where(eq(connectionFieldPicks.connectionId, ids.google));
+        await tx
+          .update(connections)
+          .set({ config: { account: "1" } })
+          .where(eq(connections.id, ids.google));
+        await tx
+          .delete(syncState)
+          .where(
+            and(eq(syncState.connectionId, ids.google), eq(syncState.stream, "picked_fields")),
+          );
+      });
+    });
+
+    it("lands picks after the standard streams, then backfills them until they're live", async () => {
+      const outcome = await run("incremental");
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(outcome.streams.map((s) => [s.stream, s.status])).toEqual([
+        ["campaign_performance_daily", "ok"],
+        ["picked_fields", "ok"],
+      ]);
+      const rows = await pickedRows();
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows[0]).toMatchObject({ pickKey: formId.id, metric: "clicks", sourceTz: TZ });
+      const raw = await conn.tenant.withWorkspace(A, (tx) =>
+        tx.select().from(rawRecords).where(eq(rawRecords.stream, "picked_fields")),
+      );
+      expect(raw.every((r) => r.groupKey === formId.id)).toBe(true);
+      // Every pick read through yesterday, so queries can read through it too.
+      const [picked] = (await stateOf(ids.google)).filter((s) => s.stream === "picked_fields");
+      expect(picked?.completeThrough).toBe(addDays(dayIn(NOW, TZ), -1));
+      expect(await pickStatus()).toBe("backfilling");
+      for (let i = 0; i < 10 && (await pickStatus()) !== "live"; i++) await run("backfill");
+      expect(await pickStatus()).toBe("live");
+      const days = new Set((await pickedRows()).map((r) => r.date));
+      expect(days.size).toBe(365);
+    });
+
+    it("marks a pick missing when the platform no longer has its field, keeping its rows", async () => {
+      await run("incremental");
+      const held = (await pickedRows()).length;
+      gone = [formId.id];
+      const outcome = await run("incremental");
+      if (outcome.skipped !== undefined) throw new Error(outcome.skipped);
+      expect(outcome.streams.find((s) => s.stream === "picked_fields")?.status).toBe("ok");
+      expect(await pickStatus()).toBe("missing");
+      expect(await pickedRows()).toHaveLength(held);
+    });
+
+    it("reads the catalog once a day: a field gone is missing, one back is backfilling again, family metrics written", async () => {
+      catalogReads = 0;
+      await run("incremental");
+      expect(catalogReads).toBe(1);
+      const [pick] = await conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .select()
+          .from(connectionFieldPicks)
+          .where(eq(connectionFieldPicks.connectionId, ids.google)),
+      );
+      expect(pick?.lastSeenAt).not.toBeNull();
+      expect(pick?.familyMetrics).toEqual({ clicks: "clicks" });
+      // Read today already: the next run doesn't ask again.
+      await run("incremental");
+      expect(catalogReads).toBe(1);
+      // A day on, the field's gone from the catalog, then back.
+      const dayAgo = new Date(Date.parse(NOW) - 25 * 3600 * 1000);
+      const age = () =>
+        conn.tenant.withWorkspace(A, (tx) =>
+          tx
+            .update(connectionFieldPicks)
+            .set({ lastSeenAt: dayAgo })
+            .where(eq(connectionFieldPicks.connectionId, ids.google)),
+        );
+      await age();
+      gone = [formId.id];
+      await run("incremental");
+      expect(catalogReads).toBe(2);
+      expect(await pickStatus()).toBe("missing");
+      gone = [];
+      await age();
+      await run("incremental");
+      expect(await pickStatus()).toBe("backfilling");
+    });
   });
 
   it("backfills only the days asked for, and leaves the stream's own state alone", async () => {

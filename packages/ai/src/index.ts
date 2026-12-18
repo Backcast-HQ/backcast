@@ -26,6 +26,8 @@ export {
   findNumbers,
   type CheckInput,
   type CheckResult,
+  type Flag,
+  type FlagReason,
   type StatedNumber,
 } from "./check.ts";
 export {
@@ -37,7 +39,9 @@ export {
 } from "./compute.ts";
 export {
   previousDay,
+  DRAFTS_WORDS,
   PROMPT_VERSION,
+  SOURCES_RULES,
   systemPrompt,
   type PromptBrand,
   type PromptPage,
@@ -52,5 +56,6 @@ export {
   type TurnLimits,
   type TurnRequest,
   type TurnResult,
+  type TurnSoFar,
 } from "./turn.ts";
 export type { LanguageModel } from "ai";

@@ -11,6 +11,15 @@ import type { AddressInfo } from "node:net";
 // - `e2e-chat`: the assistant's chat. First reads the brand with `list_brands`; once a tool result
 //   is in the conversation, answers in words with a number no tool returned, which the check flags.
 // - `local-model`: the same, but answers with DOCS_ANSWER, which has no number, for the docs pictures.
+// - `e2e-sum`: asks `query_metrics` for Google Ads' and Meta Ads' spend over last month, adds the
+//   two with `compute`, and states the sum as ad spend: a number made by adding sources, which the
+//   check flags (ADR 0042).
+// - `e2e-draft`: drafts a custom metric (ADR 0037) from the cost per click template over Google
+//   Ads, keyed by the first `e2edrafts_…` word in the question, then says it's waiting, with no
+//   number. Without draft_custom_metric among its tools, it says it can't draft. Asked with an
+//   `e2eld_…` word instead, it drafts a new lookup of GA4's event names keyed by it, naming two.
+//   Asked with "engagement <id>", it drafts a target on that engagement: Meta's spend to stay
+//   below 9000 each month from December 1.
 // - anything else: 404, as a server that doesn't have the model.
 // A request whose key contains "bad" gets a 401 that repeats the key, as some providers do, so a
 // spec can check the key never reaches the page.
@@ -38,6 +47,144 @@ export const DOCS_ANSWER =
   "I can read this brand's numbers from the metric catalog: revenue, orders, spend, ROAS and the rest, for any period, against the period before or the brand's targets. Ask me, for example, how last month's revenue compares with the month before.";
 
 const json = (status: number, body: unknown) => ({ status, body: JSON.stringify(body) });
+
+/** A tool result's JSON, out of the `<backcast-data>` element it reaches the model in. */
+function toolResult(content: unknown): Record<string, unknown> {
+  const text = typeof content === "string" ? content : JSON.stringify(content);
+  const inner = /<backcast-data[^>]*>([\s\S]*)<\/backcast-data>/.exec(text)?.[1] ?? "{}";
+  return JSON.parse(inner) as Record<string, unknown>;
+}
+
+/** The brand's id and today, from the system prompt's brand data. */
+function brandOf(req: ChatRequest): { id: string; today: string } {
+  const system = req.messages?.find((m) => m.role === "system")?.content;
+  const text = typeof system === "string" ? system : "";
+  return {
+    id: /"id":"([0-9a-f-]{36})"/.exec(text)?.[1] ?? "",
+    today: /"today":"(\d{4}-\d{2}-\d{2})"/.exec(text)?.[1] ?? "",
+  };
+}
+
+/** Last month's first and last days, from today. */
+function lastMonth(today: string): { from: string; to: string } {
+  const first = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+  const to = new Date(first.getTime() - 86_400_000);
+  return { from: `${to.toISOString().slice(0, 7)}-01`, to: to.toISOString().slice(0, 10) };
+}
+
+/** The `e2e-sum` model's next message, from the tool results so far. */
+function sumStep(req: ChatRequest): Record<string, unknown> {
+  const results = (req.messages ?? []).filter((m) => m.role === "tool");
+  const brand = brandOf(req);
+  const keys = ["spend@google-ads", "spend@meta-ads"];
+  const call = (name: string, args: unknown) => ({
+    role: "assistant",
+    content: null,
+    tool_calls: [
+      { id: `call_${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } },
+    ],
+  });
+  if (results.length === 0) {
+    return call("query_metrics", {
+      brand_id: brand.id,
+      metrics: keys,
+      ...lastMonth(brand.today),
+      granularity: "total",
+    });
+  }
+  if (results.length === 1) {
+    const rows = (toolResult(results[0]?.content).rows ?? []) as {
+      values: Record<string, string>;
+    }[];
+    const values = keys.map((k) => rows[0]?.values[k] ?? "0");
+    return call("compute", { op: "sum", values });
+  }
+  const sum = toolResult(results[1]?.content).result ?? "0";
+  return { role: "assistant", content: `You spent $${String(sum)} on ads last month.` };
+}
+
+/** What the `e2e-draft` model answers once its draft is made, with no number to check. */
+export const DRAFT_ANSWER = "A draft is waiting for you below.";
+
+/** The `e2e-draft` model's next message. */
+function draftStep(req: ChatRequest): Record<string, unknown> {
+  const offered = req.tools?.some((t) => t.function?.name === "draft_custom_metric") ?? false;
+  if (!offered) return { role: "assistant", content: "I can't draft metrics for you." };
+  if (req.messages?.some((m) => m.role === "tool")) {
+    return { role: "assistant", content: DRAFT_ANSWER };
+  }
+  const asked = [...(req.messages ?? [])].reverse().find((m) => m.role === "user")?.content;
+  const engagement = /\bengagement ([0-9a-f-]{36})\b/.exec(
+    typeof asked === "string" ? asked : "",
+  )?.[1];
+  if (engagement) {
+    const target = {
+      brand_id: brandOf(req).id,
+      summary: "A ceiling on Meta's spend, as last month ran high.",
+      engagement_id: engagement,
+      metric: "spend@meta-ads",
+      rule: "stay_below",
+      period: "month",
+      value: "9000",
+      valid_from: "2026-12-01",
+    };
+    return {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_draft",
+          type: "function",
+          function: { name: "draft_target", arguments: JSON.stringify(target) },
+        },
+      ],
+    };
+  }
+  const lookupKey = /\b(e2eld_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
+  if (lookupKey) {
+    const lookup = {
+      brand_id: brandOf(req).id,
+      summary: "Names the two events the funnel reads most.",
+      key: lookupKey,
+      label: `E2E drafts ${lookupKey}`,
+      source: "ga4",
+      dimension: "web.event_name",
+      entries: [
+        { key: "generate_lead", value: "Lead form" },
+        { key: "page_view", value: "Page view" },
+      ],
+    };
+    return {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_draft",
+          type: "function",
+          function: { name: "draft_lookup", arguments: JSON.stringify(lookup) },
+        },
+      ],
+    };
+  }
+  const key = /\b(e2edrafts_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
+  const args = {
+    brand_id: brandOf(req).id,
+    summary: "Cost per click on Google Ads: its spend over its clicks.",
+    template: { id: "cpc_ad_platforms", platforms: ["google-ads"] },
+    ...(key ? { key, label: `E2E drafts ${key}` } : {}),
+  };
+  return {
+    role: "assistant",
+    content: null,
+    tool_calls: [
+      {
+        id: "call_draft",
+        type: "function",
+        function: { name: "draft_custom_metric", arguments: JSON.stringify(args) },
+      },
+    ],
+  };
+}
 
 function answer(req: ChatRequest, authorization: string): { status: number; body: string } {
   if (authorization.includes("bad")) {
@@ -89,6 +236,22 @@ function answer(req: ChatRequest, authorization: string): { status: number; body
     return json(200, {
       ...base,
       choices: [{ index: 0, message, finish_reason: read ? "stop" : "tool_calls" }],
+      usage,
+    });
+  }
+  if (req.model === "e2e-sum") {
+    const message = sumStep(req);
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],
+      usage,
+    });
+  }
+  if (req.model === "e2e-draft") {
+    const message = draftStep(req);
+    return json(200, {
+      ...base,
+      choices: [{ index: 0, message, finish_reason: message.tool_calls ? "tool_calls" : "stop" }],
       usage,
     });
   }

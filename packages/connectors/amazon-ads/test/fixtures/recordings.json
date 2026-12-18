@@ -1,0 +1,188 @@
+[
+  {
+    "url": "https://advertising-api.amazon.com/v2/profiles",
+    "body": "[{\"profileId\":1000000000000001,\"countryCode\":\"US\",\"currencyCode\":\"USD\",\"dailyBudget\":999999999,\"timezone\":\"America/Los_Angeles\",\"accountInfo\":{\"marketplaceStringId\":\"ATVPDKIKX0DER\",\"id\":\"ADEMOSELLER0001\",\"type\":\"seller\",\"name\":\"Demo Seller\",\"validPaymentMethod\":true}},{\"profileId\":1000000000000002,\"countryCode\":\"CA\",\"currencyCode\":\"CAD\",\"timezone\":\"America/Los_Angeles\",\"accountInfo\":{\"marketplaceStringId\":\"A2EUQ1WTGCTBG2\",\"id\":\"ADEMOSELLER0001\",\"type\":\"seller\",\"name\":\"Demo Seller\",\"validPaymentMethod\":true}},{\"profileId\":1000000000000003,\"countryCode\":\"US\",\"currencyCode\":\"USD\",\"timezone\":\"America/Los_Angeles\",\"accountInfo\":{\"marketplaceStringId\":\"ATVPDKIKX0DER\",\"id\":\"ADEMOAGENCY0001\",\"type\":\"agency\",\"name\":\"Demo Agency\"}}]"
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/reporting/reports",
+    "bodyIncludes": [
+      "\"reportTypeId\":\"spCampaigns\"",
+      "\"groupBy\":[\"campaign\"]",
+      "\"startDate\":\"2026-11-08\"",
+      "\"endDate\":\"2026-12-07\""
+    ],
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000001",
+      "status": "PENDING",
+      "name": "Backcast spCampaigns",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "createdAt": "2026-12-07T12:00:00.000Z",
+      "updatedAt": "2026-12-07T12:00:00.000Z",
+      "url": null,
+      "urlExpiresAt": null,
+      "fileSize": null,
+      "failureReason": null
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/reporting/reports",
+    "bodyIncludes": [
+      "\"reportTypeId\":\"spCampaigns\"",
+      "\"groupBy\":[\"adGroup\"]",
+      "\"startDate\":\"2026-11-08\"",
+      "\"endDate\":\"2026-12-07\""
+    ],
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000002",
+      "status": "PENDING",
+      "name": "Backcast spCampaigns",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "createdAt": "2026-12-07T12:00:00.000Z",
+      "updatedAt": "2026-12-07T12:00:00.000Z",
+      "url": null,
+      "urlExpiresAt": null,
+      "fileSize": null,
+      "failureReason": null
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/reporting/reports",
+    "bodyIncludes": [
+      "\"reportTypeId\":\"spTargeting\"",
+      "\"groupBy\":[\"targeting\"]",
+      "\"startDate\":\"2026-11-08\"",
+      "\"endDate\":\"2026-12-07\""
+    ],
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000003",
+      "status": "PENDING",
+      "name": "Backcast spTargeting",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "createdAt": "2026-12-07T12:00:00.000Z",
+      "updatedAt": "2026-12-07T12:00:00.000Z",
+      "url": null,
+      "urlExpiresAt": null,
+      "fileSize": null,
+      "failureReason": null
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/reporting/reports",
+    "bodyIncludes": [
+      "\"reportTypeId\":\"spSearchTerm\"",
+      "\"groupBy\":[\"searchTerm\"]",
+      "\"startDate\":\"2026-11-08\"",
+      "\"endDate\":\"2026-12-07\""
+    ],
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000004",
+      "status": "PENDING",
+      "name": "Backcast spSearchTerm",
+      "startDate": "2026-11-08",
+      "endDate": "2026-12-07",
+      "createdAt": "2026-12-07T12:00:00.000Z",
+      "updatedAt": "2026-12-07T12:00:00.000Z",
+      "url": null,
+      "urlExpiresAt": null,
+      "fileSize": null,
+      "failureReason": null
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/reporting/reports",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000009",
+      "status": "PENDING",
+      "url": null,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://advertising-api.amazon.com/reporting/reports/00000000-0000-4000-8000-000000000001",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000001",
+      "status": "COMPLETED",
+      "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-1.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+      "urlExpiresAt": "2026-12-07T13:00:00.000Z",
+      "fileSize": 960,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-1.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+    "gzip": true,
+    "body": "[{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"campaignName\":\"Demo Campaign 1\",\"campaignStatus\":\"ENABLED\",\"impressions\":4210,\"clicks\":37,\"cost\":41.27,\"purchases7d\":3,\"sales7d\":89.85,\"purchases14d\":4,\"sales14d\":119.80,\"unitsSoldClicks7d\":4},{\"date\":\"2026-12-06\",\"campaignId\":300000000000000001,\"campaignName\":\"Demo Campaign 2\",\"campaignStatus\":\"PAUSED\",\"impressions\":1200,\"clicks\":9,\"cost\":7.05,\"purchases7d\":0,\"sales7d\":0,\"purchases14d\":0,\"sales14d\":0,\"unitsSoldClicks7d\":0},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"campaignName\":\"Demo Campaign 1\",\"campaignStatus\":\"ENABLED\",\"impressions\":4211,\"clicks\":38,\"cost\":41.27,\"purchases7d\":4,\"sales7d\":89.85,\"purchases14d\":5,\"sales14d\":119.80,\"unitsSoldClicks7d\":5},{\"date\":\"2026-12-07\",\"campaignId\":300000000000000001,\"campaignName\":\"Demo Campaign 2\",\"campaignStatus\":\"PAUSED\",\"impressions\":1201,\"clicks\":10,\"cost\":7.05,\"purchases7d\":0,\"sales7d\":0,\"purchases14d\":0,\"sales14d\":0,\"unitsSoldClicks7d\":0}]"
+  },
+  {
+    "url": "https://advertising-api.amazon.com/reporting/reports/00000000-0000-4000-8000-000000000002",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000002",
+      "status": "COMPLETED",
+      "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-2.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+      "urlExpiresAt": "2026-12-07T13:00:00.000Z",
+      "fileSize": 1245,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-2.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+    "gzip": true,
+    "body": "[{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"adGroupName\":\"Demo Ad Group 1\",\"adStatus\":\"ENABLED\",\"impressions\":3000,\"clicks\":25,\"cost\":30.02,\"purchases7d\":2,\"sales7d\":59.9},{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000002,\"adGroupName\":\"Demo Ad Group 2\",\"adStatus\":\"ENABLED\",\"impressions\":1210,\"clicks\":12,\"cost\":11.25,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-06\",\"campaignId\":300000000000000001,\"adGroupId\":300000000000000101,\"adGroupName\":\"Demo Ad Group 3\",\"adStatus\":\"PAUSED\",\"impressions\":1200,\"clicks\":9,\"cost\":7.05,\"purchases7d\":0,\"sales7d\":0},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"adGroupName\":\"Demo Ad Group 1\",\"adStatus\":\"ENABLED\",\"impressions\":3000,\"clicks\":25,\"cost\":30.02,\"purchases7d\":2,\"sales7d\":59.9},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000002,\"adGroupName\":\"Demo Ad Group 2\",\"adStatus\":\"ENABLED\",\"impressions\":1210,\"clicks\":12,\"cost\":11.25,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-07\",\"campaignId\":300000000000000001,\"adGroupId\":300000000000000101,\"adGroupName\":\"Demo Ad Group 3\",\"adStatus\":\"PAUSED\",\"impressions\":1200,\"clicks\":9,\"cost\":7.05,\"purchases7d\":0,\"sales7d\":0}]"
+  },
+  {
+    "url": "https://advertising-api.amazon.com/reporting/reports/00000000-0000-4000-8000-000000000003",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000003",
+      "status": "COMPLETED",
+      "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-3.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+      "urlExpiresAt": "2026-12-07T13:00:00.000Z",
+      "fileSize": 1021,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-3.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+    "gzip": true,
+    "body": "[{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"keywordId\":411000000000001,\"keyword\":\"demo widget\",\"matchType\":\"EXACT\",\"adKeywordStatus\":\"ENABLED\",\"impressions\":1800,\"clicks\":15,\"cost\":18.4,\"purchases7d\":2,\"sales7d\":59.9},{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"keywordId\":411000000000002,\"keyword\":\"demo widget large\",\"matchType\":\"PHRASE\",\"adKeywordStatus\":\"PAUSED\",\"impressions\":1200,\"clicks\":10,\"cost\":11.62,\"purchases7d\":0,\"sales7d\":0},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"keywordId\":411000000000001,\"keyword\":\"demo widget\",\"matchType\":\"EXACT\",\"adKeywordStatus\":\"ENABLED\",\"impressions\":1800,\"clicks\":15,\"cost\":18.4,\"purchases7d\":2,\"sales7d\":59.9},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"keywordId\":411000000000002,\"keyword\":\"demo widget large\",\"matchType\":\"PHRASE\",\"adKeywordStatus\":\"PAUSED\",\"impressions\":1200,\"clicks\":10,\"cost\":11.62,\"purchases7d\":0,\"sales7d\":0}]"
+  },
+  {
+    "url": "https://advertising-api.amazon.com/reporting/reports/00000000-0000-4000-8000-000000000004",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000004",
+      "status": "COMPLETED",
+      "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-4.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+      "urlExpiresAt": "2026-12-07T13:00:00.000Z",
+      "fileSize": 1815,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-4.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+    "gzip": true,
+    "body": "[{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"demo widget\",\"matchType\":\"EXACT\",\"keywordType\":\"EXACT\",\"impressions\":120,\"clicks\":6,\"cost\":7.2,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"demo widget\",\"matchType\":\"EXACT\",\"keywordType\":\"EXACT\",\"impressions\":31,\"clicks\":2,\"cost\":2.35,\"purchases7d\":0,\"sales7d\":0},{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"blue demo widget\",\"matchType\":\"PHRASE\",\"keywordType\":\"PHRASE\",\"impressions\":64,\"clicks\":3,\"cost\":3.1,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-06\",\"campaignId\":144000000000001,\"adGroupId\":211000000000002,\"searchTerm\":\"b0demo0001\",\"matchType\":\"TARGETING_EXPRESSION\",\"keywordType\":\"TARGETING_EXPRESSION\",\"impressions\":22,\"clicks\":1,\"cost\":0.95,\"purchases7d\":0,\"sales7d\":0},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"demo widget\",\"matchType\":\"EXACT\",\"keywordType\":\"EXACT\",\"impressions\":120,\"clicks\":6,\"cost\":7.2,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"demo widget\",\"matchType\":\"EXACT\",\"keywordType\":\"EXACT\",\"impressions\":31,\"clicks\":2,\"cost\":2.35,\"purchases7d\":0,\"sales7d\":0},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000001,\"searchTerm\":\"blue demo widget\",\"matchType\":\"PHRASE\",\"keywordType\":\"PHRASE\",\"impressions\":64,\"clicks\":3,\"cost\":3.1,\"purchases7d\":1,\"sales7d\":29.95},{\"date\":\"2026-12-07\",\"campaignId\":144000000000001,\"adGroupId\":211000000000002,\"searchTerm\":\"b0demo0001\",\"matchType\":\"TARGETING_EXPRESSION\",\"keywordType\":\"TARGETING_EXPRESSION\",\"impressions\":22,\"clicks\":1,\"cost\":0.95,\"purchases7d\":0,\"sales7d\":0}]"
+  },
+  {
+    "url": "https://advertising-api.amazon.com/reporting/reports/00000000-0000-4000-8000-000000000009",
+    "body": {
+      "reportId": "00000000-0000-4000-8000-000000000009",
+      "status": "COMPLETED",
+      "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-9.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+      "urlExpiresAt": "2026-12-07T13:00:00.000Z",
+      "fileSize": 2,
+      "failureReason": null
+    }
+  },
+  {
+    "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-9.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
+    "gzip": true,
+    "body": "[]"
+  }
+]

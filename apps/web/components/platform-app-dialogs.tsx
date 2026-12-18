@@ -9,7 +9,7 @@ import {
   removeApp,
   type EditAppState,
   type NewAppState,
-} from "../app/(app)/w/[slug]/settings/apps/actions.ts";
+} from "../app/(app)/w/[slug]/settings/integrations/actions.ts";
 import { APP_KINDS, type AppField } from "../lib/platform-app-forms.ts";
 
 function useFieldIds(prefix: string, errorField: AppField | undefined) {
@@ -49,6 +49,11 @@ export function AppHelp({ kind }: { kind: PlatformAppKind }) {
   );
 }
 
+/** "an" before an app's noun that starts with a vowel ("an Amazon app"), else "a". */
+function article(noun: string): "a" | "an" {
+  return /^[AEIOU]/i.test(noun) ? "an" : "a";
+}
+
 /** Adds one kind of app, in a dialog that closes once it's added. */
 export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKind }) {
   const copy = APP_KINDS[kind];
@@ -56,10 +61,10 @@ export function AddAppButton({ slug, kind }: { slug: string; kind: PlatformAppKi
   return (
     <>
       <Modal
-        title={`Add a ${copy.noun}`}
+        title={`Add ${article(copy.noun)} ${copy.noun}`}
         trigger={(open) => (
           <Button variant="secondary" size="sm" onClick={open}>
-            Add a {copy.noun}
+            Add {article(copy.noun)} {copy.noun}
           </Button>
         )}
       >
@@ -97,7 +102,11 @@ function AddForm({
     if (state.added) onAdded(state.added);
   }, [state]);
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label={`Add a ${copy.noun}`}>
+    <form
+      action={action}
+      className="flex flex-col gap-4"
+      aria-label={`Add ${article(copy.noun)} ${copy.noun}`}
+    >
       <AppHelp kind={kind} />
       {state.error ? (
         <Alert tone="danger" role="alert" id={errorId}>
@@ -144,6 +153,21 @@ function AddForm({
           {...invalid("secret")}
         />
       </Field>
+      {copy.token ? (
+        <Field id={id("developerToken")} label={copy.token.label} help={copy.token.help}>
+          <Input
+            id={id("developerToken")}
+            name="developerToken"
+            type="password"
+            required
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={described("developerToken", true)}
+            {...invalid("developerToken")}
+          />
+        </Field>
+      ) : null}
       <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Adding…" : `Add ${copy.noun}`}
@@ -236,7 +260,11 @@ function EditForm({
       <Field
         id={id("secret")}
         label={`New ${copy.secretLabel.toLowerCase()}`}
-        help="Leave blank to keep the current one. Replace it after rotating it on the platform."
+        help={
+          copy.token
+            ? `Leave both blank to keep the current ones. Replace them together, after rotating the secret on the platform.`
+            : "Leave blank to keep the current one. Replace it after rotating it on the platform."
+        }
       >
         <Input
           id={id("secret")}
@@ -249,6 +277,20 @@ function EditForm({
           {...invalid("secret")}
         />
       </Field>
+      {copy.token ? (
+        <Field id={id("developerToken")} label={`New ${copy.token.label.toLowerCase()}`}>
+          <Input
+            id={id("developerToken")}
+            name="developerToken"
+            type="password"
+            maxLength={200}
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={described("developerToken")}
+            {...invalid("developerToken")}
+          />
+        </Field>
+      ) : null}
       <ModalButtons onCancel={onCancel}>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save"}

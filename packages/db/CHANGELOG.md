@@ -1,5 +1,228 @@
 # @backcast/db
 
+## 0.18.0
+
+### Minor Changes
+
+- 60c7108: Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per
+  advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.
+  Workspaces can add AdRoll apps under Integrations and connect advertisables by signing in with
+  AdRoll (from a brand, or once for the workspace with its advertisables mapped to brands) or pasting
+  a refresh token. AdRoll's single-use refresh tokens are replaced on every renewal and saved before
+  use. Click-through and view-through conversions stay two separate actions, never added together;
+  click-through conversions are AdRoll's purchases. Every metric reads AdRoll as its own source
+  (`spend@adroll`, `ad_conversions@adroll`), and the Channel field template counts it as
+  programmatic.
+- 3e0ffbc: Storage for the assistant's drafts (ADR 0037): migration 0094 adds `ai_drafts`, where a draft is its person's alone until they accept it, and the daily sweep expires open drafts after 14 days and deletes expired and discarded ones 30 days later. Nothing makes drafts yet.
+
+  Upgrade: none. The migration runs on start.
+
+- 4879815: Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed
+  purchases and sales per advertiser profile, by campaign, ad group, keyword and search term. Connect
+  a profile by pasting a Login with Amazon client and refresh token in a brand, or paste the login
+  once on Integrations and map its profiles to brands. Every metric reads Amazon as its own source
+  (`spend@amazon-ads`, `ad_conversions@amazon-ads`); it's never added to another platform's numbers,
+  and the Channel field template gives it a value of its own, Retail media.
+- bef4869: Sign in with Amazon to connect Amazon Ads: migration 0098 adds the `amazon` platform app kind, so a workspace adds its Login with Amazon client under Integrations once and people sign in through it, picking the region (North America, Europe or Far East) the advertising accounts are in. A pasted refresh token still works.
+
+  Upgrade: none. The migration runs on start.
+
+- 38abddd: Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per
+  advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and
+  currency. Workspaces can add Criteo apps under Integrations and connect advertisers by signing in
+  with Criteo (from a brand, or once for the workspace with its advertisers mapped to brands) or
+  pasting a refresh token. Sales after a click and after a display stay two separate actions, never
+  added together; post-click sales are Criteo's purchases. Every metric reads Criteo as its own source
+  (`spend@criteo`, `ad_conversions@criteo`), and the Channel field template counts it as
+  programmatic.
+- 770780e: HubSpot marketing emails (ADR 0026). The HubSpot connector gains a `marketing_emails` stream: each email that has sent, on the day it was published, with its sent, delivered, bounced, open, click and unsubscribe counts, re-read for 60 days. They land in the email tables as HubSpot's own source (`delivered@hubspot`, `open_rate@hubspot` and so on), never added into Klaviyo's, and each email becomes an effort. HubSpot attributes no orders to an email, so migration 0101 lets an email's conversions be unknown (all three columns null together), and email conversions stay Klaviyo's alone. A portal without Marketing Hub, or a key without the `content` scope, reads no emails and stays healthy.
+
+  Upgrade: none. The migration runs on start. Add the `content` scope to a HubSpot key to load its portal's marketing emails.
+
+- f324170: A held weekly check of a stream's records (ADR 0041) now shows on the Health page, in its connection's row, and an owner or admin can accept its deletions there within a week. Accepting records who and when and queues the connection's sync, which runs the check once at its start on the ids it listed, sparing any record changed since. The daily sweep deletes listings a stopped worker left behind and the listed ids of held checks over a week old.
+
+  The check's reason is now plain words: "The weekly check of deals found 24 of 120 deals no longer on HubSpot (20%), over the 10% limit, so nothing was removed." The Health page names a HubSpot connection's platform HubSpot, not hubspot.
+
+  Upgrade: none.
+
+- 751282a: The first step of restating a record stream against its live ids (ADR 0041): a stream with `restateBy` may declare `liveIds` (how often, and an async listing of every group id the platform still has). The SDK adds `liveIdsDue` and `checkLiveIds` (the hold on a pass that would delete too much), and `StreamState` keeps when the last listing finished and started. Migration 0102 adds the staging tables `raw.live_id_listings` and `raw.live_ids` behind RLS, and three columns on `sync_state`. Nothing lists yet.
+
+  Upgrade: none. The migration runs on start.
+
+- aec9c9b: MCP clients can draft custom metrics (ADR 0037). Turning MCP on offers **Can draft**: a key made with it adds `draft_custom_metric`, which drafts for the owner or admin who made the key, answers with the draft's address on the Fields page, and flags every number in its text. Nothing changes until that person accepts the draft. Every key also gets `list_metric_templates`. Migration 0095 adds `api_keys.can_draft`, off for every key.
+
+  Upgrade: none. Existing MCP keys can't draft; to let an assistant draft, turn MCP off and on again with **Can draft** ticked.
+
+- d5410a8: Add the Microsoft Advertising connector: daily campaign spend, impressions, clicks, conversions and
+  revenue, conversions per goal, and the same by ad group, keyword and search term, in each account's
+  own time zone and currency. Workspaces can add Microsoft apps, with their developer token, under
+  Integrations, and connect accounts by signing in with Microsoft (from a brand, or once for the
+  workspace with its accounts mapped to brands) or pasting a refresh token. Every metric reads it as
+  its own source (`spend@microsoft-ads`); it's never added to another platform's numbers, and the
+  Channel field template puts its campaigns beside Google's.
+- 86636bc: Add the Pinterest Ads connector: daily campaign, ad group and ad spend, impressions, clicks, saves
+  and conversions per ad account, from Pinterest's asynchronous reports, in the account's own time
+  zone and currency. Workspaces can add Pinterest apps under Integrations and connect ad accounts
+  by signing in with Pinterest (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Pinterest campaign becomes an effort after its sync. Every
+  metric reads Pinterest as its own source (`spend@pinterest-ads`, `ad_conversions@pinterest-ads`);
+  it's never added to another platform's numbers, and the Channel field template counts it as paid
+  social.
+- a81f95d: Add the Reddit Ads connector: daily campaign, ad group and ad spend, impressions, clicks and
+  conversions per ad account, from Reddit's Ads API, in the account's own time zone and currency.
+  Workspaces can add Reddit apps under Integrations and connect ad accounts by signing in with Reddit
+  (from a brand, or once for the workspace with its accounts mapped to brands) or pasting a refresh
+  token. Every Reddit campaign becomes an effort after its sync. Every metric reads Reddit as its own
+  source (`spend@reddit-ads`, `ad_conversions@reddit-ads`); it's never added to another platform's
+  numbers, and the Channel field template counts it as paid social.
+- 036e1da: Add the Snapchat Ads connector: daily campaign, ad squad and ad spend, impressions, swipe ups,
+  video views and conversions per ad account, from Snap's Marketing API, in the account's own time
+  zone and currency. Workspaces can add Snapchat apps under Integrations and connect ad accounts by
+  signing in with Snapchat (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Snapchat campaign becomes an effort after its sync. Every
+  metric reads Snapchat as its own source (`spend@snapchat-ads`, `ad_conversions@snapchat-ads`); it's
+  never added to another platform's numbers, and the Channel field template counts it as paid social.
+
+### Patch Changes
+
+- 0bf0c5e: The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps. A draft changes nothing: it shows as a card under the answer, and the person opens it on the Fields page, changes anything in the builder, and accepts or discards it. It's checked as the builder checks a save, and the numbers in its name and summary are checked like an answer's. New read tool `list_metric_templates`.
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [62347bf]
+- Updated dependencies [78d80a9]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+- Updated dependencies [76e92f4]
+- Updated dependencies [afe3d8d]
+  - @backcast/core@0.18.0
+  - @backcast/reporting@0.18.0
+
+## 0.17.0
+
+### Minor Changes
+
+- a498410: Blends become custom metrics (ADR 0045). Migration 0093 copies each blend into a custom metric of the same key and name, across its sources (`metric.<key>`): a sum adds its parts, a ratio divides its sums times its multiplier, a calculated blend keeps its steps. Saved reports, report versions and templates, targets and custom metrics that read `blend.<key>` are rewritten to `metric.<key>`, and the blend tables go. The Blends section of the Fields page, the blend mark, a blend's parts under its number and beside it in CSV files, `blend.` keys, `meta.blends`, the rows' `parts`, MCP's `blends` and a target's `blend`, and the assistant's "blend not named" check are gone. A target on efforts across platforms still shows each platform's part, with no blend mark. Removed exports: the blend schemas of `@backcast/core` (`Blend`, `BlendDefinition`, `isBlendKey`, `QueryBlend`, `ToolBlend` and the rest), the blend helpers of `@backcast/db`, and `checkBlend`, `checkBlendDefinition` and `queryBlendedMetrics` of `@backcast/semantic`.
+
+  Upgrade: blends are custom metrics now, asked for as `metric.<key>` instead of `blend.<key>`. Saved reports, targets and templates are rewritten for you; change saved API calls, MCP prompts and dashboards outside Backcast that ask for `blend.` keys or read `meta.blends` or `parts`. A blend's change log becomes one entry, as it stands. Back up before you upgrade: the down migration brings the blend tables back empty.
+
+- b2947a5: A custom metric may read any sources your team picks (ADR 0045). The builder saves a custom metric whatever it reads: one of one source is still asked for as `metric.<key>@<source>`, and one of several as `metric.<key>`, with no source. There's no "it will be a blend" notice or **Save blend** button any more. In the query API, `meta.metrics` gives each custom metric's `source` (null across sources) and `sources`, every source it reads; one that adds more than one ad platform's own conversions carries `attribution_overlap`. Targets can be set on one. The demo's **Paid cost per order** is now a custom metric.
+- 71dba73: Connect once on **Integrations** and map to brands. Each row lists the workspace's logins for its connectors, with how many connections each serves and whether it needs reconnecting. Choozle and HubSpot have **Add a <name> login**: paste the key once for the whole workspace, then **Map accounts** lists every account it reaches with a brand to choose for each. Nothing is connected until you choose, and you can come back after adding a brand. New `providerConnections` query.
+- 4bb9b53: Remove a login from **Integrations**. A login's page ends with **Remove login…**, which lists the connections it's the only login of before you confirm. Those connections stay, with their data, and pause until another login is linked. Nothing is revoked at the platform. New `removeLogin` query.
+- f5aee50: No move to sources and no blend offers (ADR 0045). Backcast no longer rewrites saved reports, templates, Dashboards and targets to sources (neither as the web app starts nor when a report is opened, restored or made from a template), and offers no ready-made blends: none at brand setup, on the Overview, on the Fields page or in place of a total. Migration 0092 drops the offers and the record of brands moved. A module that still names a metric without its source says "Pick a metric", naming it. A target's change log and Backcast's own history entries stay. Removed: `offerReadyMadeBlends`, `BLEND_TEMPLATES` and the other ready-made blend exports of `@backcast/semantic`, the offer helpers of `@backcast/db`, `pointTargetsAt` and `linkProviders` of `@backcast/goals`, and `migrateDefinition` and the rest of `@backcast/reporting`'s migrate module.
+
+  Upgrade: nothing moves saved reports, targets or templates to sources any more. A module or target still on a metric without its source (`spend`) shows "Pick a metric" or isn't measured (`source_required`) until someone picks the metric on its source, or a custom metric your team builds over several sources. Open blend offers are dropped.
+
+### Patch Changes
+
+- 0bae06c: Every row on **Integrations** says what its platform takes and where it stands, instead of "Not needed". Choozle and HubSpot show the workspace's logins for them ("No login yet", "2 logins", "1 needs reconnecting"), and CSV file says it's added by a file link per brand. `listLogins` lists every provider's logins when no provider is named.
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/reporting@0.17.0
+
+## 0.16.0
+
+### Minor Changes
+
+- 5982125: Blends have a unit (ADR 0044, Stack B step 4): migration 0088 adds it, fills it in for existing blends from their parts (a sum is its parts' unit; a ratio times 100 a percent; an amount over anything else an amount; any other ratio a plain ratio), and requires it of a calculated blend. The semantic layer's blend check works it out where it can and takes the team's choice for a quotient or product. `meta.blends` gives each blend's `unit`, and a change of unit is in the blend's change log.
+
+  Upgrade: none
+
+- 9101414: Calculated blends (ADR 0044, Stack B step 3): a blend can now be built from a custom metric's filtered and calculated steps over any metric of more than one source, rates, blends and custom metrics included. `checkBlendDefinition` checks one on save as a custom metric is checked (loops through custom metrics and blends, units, rates, numbers, filters), and refuses one that reads a single source, which is a custom metric. Its parts are the metrics its own steps read, each answered under the filters above it, beside its value. A blend that another blend reads can't be deleted, only archived.
+
+  Upgrade: none
+
+- 0418167: Custom metrics in the database (ADR 0044, Stack B step 1): migration 0086 adds custom metrics and their change log, with the schemas and helpers to make, edit, archive, restore and delete them. A custom metric's definition is a tree of filtered and calculated steps over any metric with its source, a blend or another custom metric; it reads one source and is asked for as `metric.<key>@<source>`. One that a report, target, custom metric or blend reads can only be archived, and a blend a custom metric reads can't be deleted either. Nothing reads them yet, and they stay behind `BACKCAST_CUSTOM_METRICS`.
+
+  Upgrade: none
+
+- aea2c21: Targets on custom metrics (ADR 0044, Stack B step 5): migration 0089 lets a target name a custom metric (`metric.<key>@<source>`) or a picked field (`field.<id>@<source>`). With `BACKCAST_CUSTOM_METRICS` on, the target form lists the brand's custom metrics, a target on one is measured through the semantic layer and named with its source, and it's paced through the period only when the metric adds up over days.
+
+  Upgrade: none
+
+- f8b577a: Lookup tables in the database (ADR 0043, step 3): migration 0085 adds lookups, their entries and their change log, with the schemas and helpers to make, save whole, archive, restore and delete them. Each lookup names the values of one dimension of one source, and its key shares the brand's custom field keys. Nothing reads them yet, and they stay behind `BACKCAST_LOOKUP_TABLES`.
+- ef41507: More for lookups on the Fields page (ADR 0043, step 5), behind `BACKCAST_LOOKUP_TABLES`: undo a change from a lookup's log, copy a lookup to another source with its entries, save one as a workspace lookup every brand with its source reads, change it for one brand and reset it, and pick a lookup in a field's rules, with the preview evaluating it.
+- b2e0378: Lookups in reports and MCP (ADR 0043, step 7), behind `BACKCAST_LOOKUP_TABLES`: a report's breakdown and filter pickers list the brand's lookups under their source ("Funnel step · Google Analytics 4, from Event"), every report view, CSV and share page names them, a lookup a report or saved version reads can only be archived, and MCP's `list_dimensions` lists lookups with `kind: "lookup"` and the source, dimension and entry count they name. The demo brand gains an invented lookup naming its GA4 funnel events.
+- a09cf1f: A field family's standard metrics name the catalog key they land as (ADR 0044, Stack A step 5): `FamilyMetric.key`, such as `event_count` for GA4's `eventCount` or `spend` for Google Ads' `metrics.cost_micros`, filled in for GA4 and Google Ads, with `familyMetricKeys` to map a family's. Migration 0090 stores that map on each dimension pick (`connection_field_picks.family_metrics`), written by `saveFieldPick`, so a query can group a standard metric by a picked dimension. Nothing reads it yet.
+- e913b61: Picking a source's own fields, and reading picked dimensions in a team's own fields (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`. Server actions read a source's catalog and check, save, pause and remove picks through the connection's own login, never sending credentials to the browser; a pick something reads can only be paused. A custom dimension's rule, a lookup and a custom metric's filter can read a picked dimension such as `ga4.custom_event.form_id`, which the Fields page's editor now lists among the brand's dimensions.
+- 9a924d1: The daily catalog read of picked fields (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`. Once a day, before a connection's picks are read, the sync asks the connector's catalog which picked fields the platform still has: a pick with a field gone is marked missing, one that's back resumes backfilling, and each dimension pick's family metrics are written again from the connector. A failed read fails nothing.
+- 41d7329: The connector SDK gains the `fields` capability (ADR 0044, Stack A step 1): a connector can declare its platform's field families, list the account's catalog, check a pick before it's saved and read picked fields as long rows. The SDK plans each read, lands the rows (zeros dropped, long values cut, email-shaped values redacted, 2,000 values a pick a day with the tail folded into `(other)`, a `sum` added and any other metric never added) and keeps each pick's own backfill, so a new pick loads its year without re-reading the others. A stream can list the config keys it reads (`readsConfig`), and a config change resets only the streams reading a changed key; changing the picks resets none. Connecting an account again keeps its picks. Nothing reads picks yet: GA4 and Google Ads implement the capability in later steps, behind `source_fields`.
+- 1d2db8d: Storage for every source's own fields (ADR 0044, Stack A step 2). Migration 0087 adds `connection_field_picks`, the fields a team picked on a connection with their status and cadence, and two long warehouse tables they land in: `wh.picked_daily` (partitioned by month, one metric's value per pick, dimension values, day or `distinct` period) and `wh.picked_record_fields` (picked attributes of a record stream's records). Each carries `workspace_id` with Row Level Security forced, and goes with its connection. `@backcast/core` gains the pick's shapes (`FieldPickFields`) and the keys picked fields are asked for by (`<provider>.<field>`, `field.<field>@<source>`); `@backcast/db` gains helpers that save, pause, resume and remove picks, keeping the connection's config `picks` in step, and record each catalog read. Nothing writes picks yet: the Fields page does in a later step, behind `BACKCAST_SOURCE_FIELDS`.
+
+### Patch Changes
+
+- 419f12b: The demo brand comes with custom metrics (ADR 0044): Brand search spend (a filter), Brand search share of spend and Meta cost per click (calculations over one source), and Paid cost per order (a calculated blend across Google Ads, Meta Ads and Shopify). They're made once, through the same checks as the Fields page's builder, and kept whatever `BACKCAST_CUSTOM_METRICS` says. The custom metric and blend helpers take a null maker for what Backcast makes.
+
+  Upgrade: none
+
+- e8a5fae: Templates and older report versions move to sources when used (ADR 0042), behind `BACKCAST_SOURCED_METRICS`. A report made from a template saved before metrics by source, an older version restored, or a host template's new version taken is moved to the brand's sources at once, as Backcast, with the same blends offered as the move of saved reports; Add tab shows a page template as it would read for the brand.
+
+  Upgrade: none
+
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [311269b]
+- Updated dependencies [e913b61]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+  - @backcast/core@0.16.0
+  - @backcast/reporting@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- eb20048: Blends know the targets that read them (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. Accepting a ready-made blend points the brand's targets that were waiting for it, on the total it stands for, at the blend. A blend a target reads can't be deleted, and the Fields page offers **Delete blend** for one nothing reads.
+- 138c7df: Blends in the database (ADR 0042, step 2): tables for a team's blends, their change log and the ready-made blend offers, with the schemas and helpers to make, edit, archive, delete, accept and decline them. Nothing reads them yet, and they stay behind `BACKCAST_SOURCED_METRICS`.
+- 536893e: Owners and admins can hide a connector for the workspace from Settings → Apps, with a switch per connector in its platform's row. A hidden connector leaves every brand's **Add a connection** list, which says how many are hidden. Connections already made with it keep syncing and showing everywhere, and the switch says so before and after. Every connector shows until hidden. Migration 0081 adds `hidden_connectors`, behind row level security.
+- 3467998: Google sign-in asks with incremental authorization (`include_granted_scopes`), so a Google product added later extends the same grant, and reads back the scopes Google granted. They're recorded on the login (`logins.granted_scopes`, migration 0080), and a sign-in whose product box was unticked on Google's screen adds nothing and says so plainly.
+- f08cc25: Settings > MCP turns the MCP server on and off for a workspace. Turning it on asks what the key reads (all brands or one) and makes a dedicated read-only MCP key, shown once with the server URL and copy-ready setup for Claude Code, Cursor and Claude Desktop. **Make a new key** replaces it; **Turn off** revokes it, and `/mcp` then answers 403 to every key of the workspace, though the same keys keep working with `/v1/query`. Migration 0082 adds `workspaces.mcp_enabled` (off for new workspaces, on for existing ones with a live API key, so nothing that works today stops) and `api_keys.purpose`.
+- 4b7d7ba: Blends in the query API (ADR 0042, step 3), behind `BACKCAST_SOURCED_METRICS`: ask for a team's blend as `blend.<key>`, a sum or a ratio of sums of sourced parts, each converted on its own day first. Every row carries the blend's `parts`, `meta.blends` describes it, and a blend of several platforms' own claims warns `attribution_overlap`. A blend is checked against the metric catalog before it's stored.
+- 41ecdb0: Reports read sources and blends (ADR 0042, step 6), behind `BACKCAST_SOURCED_METRICS`: a module takes metrics with their source (`spend@meta-ads`) and a team's blends, each labeled with its source ("Spend · Meta Ads"), and a blend is marked **Blend** with its parts one step away. The builder lists metrics by source, then blends; a CSV names each source and puts a blend's parts beside it. A blend a report reads can't be deleted, only archived.
+- 7e4f378: What the move to sources changes is recorded as Backcast's (ADR 0042, step 9, behind `BACKCAST_SOURCED_METRICS`): a report's history entry can be Backcast's own, targets gain a change log (a target pointed at a blend a person accepted is now logged as theirs), an offer the migration makes keeps the old metric it replaces and that metric's value, and each brand's migration is recorded once it's done. Nothing writes these yet but the acceptance of a blend.
+- 2a2f340: Targets read one source or a team's blend (ADR 0042, step 7), behind `BACKCAST_SOURCED_METRICS`. A new target picks a metric under the source it reads, or a blend, and says so ("spend from Meta Ads"); a blend's target is marked **Blend** and lists each part's value. A target set before on a metric that adds several sources together isn't measured, and says which sources it added, until the team sets one on a source or a blend. MCP's `target_pacing` gives that as `source_required`.
+
+### Patch Changes
+
+- c6b3a10: The account picker is clearer about what it will do. An account the brand already has is marked **Connected**, and one this login already serves can't be ticked or counted again. **Connect accounts** stays off, with the reason beside it, until an account is ticked. When only some accounts connect, the page links to the Connections page, where the ones that did are marked **New**, and keeps the failed ones on screen with their reasons.
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [a120052]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [124b783]
+- Updated dependencies [2a2f340]
+  - @backcast/core@0.15.0
+  - @backcast/reporting@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

@@ -17,12 +17,59 @@ for (const theme of ["light", "dark"] as const) {
   test(`the Overview's Dashboard is accessible in ${theme} mode`, async ({ page }, info) => {
     await useTheme(page, theme);
     await page.goto(OVERVIEW);
-    await expect(page.getByRole("img", { name: /Revenue/ }).locator("svg")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Spend by platform" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Top campaigns" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("img", { name: /Revenue/ })
+        .locator("svg")
+        .first(),
+    ).toBeVisible();
+    // Spend is a bar per platform (Backcast never adds sources on its own), and the top
+    // campaigns are a table per platform (ADR 0042).
+    await expect(page.getByRole("heading", { name: "Spend by platform" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Top campaigns · Google Ads" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
     await expectAccessible(page);
     await screenshot(page, info, `overview-dashboard-${theme}`);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`each key number's trend line is inside its own tile, at every width, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(OVERVIEW);
+    await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible();
+    const sparks = page.locator('main svg[viewBox="0 0 100 24"]');
+    await expect(sparks.first()).toBeVisible();
+    const own = page.viewportSize() ?? { width: 1280, height: 900 };
+    for (const width of [own.width, 320, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      // For each trend line, the nearest box with a border round it: its tile, holding it and no
+      // other, never the card of all the tiles.
+      const placed = await sparks.evaluateAll((svgs) =>
+        svgs.map((svg) => {
+          let tile = svg.parentElement;
+          while (tile && parseFloat(getComputedStyle(tile).borderTopWidth) === 0) {
+            tile = tile.parentElement;
+          }
+          if (!tile) return { inside: false, alone: false };
+          const s = svg.getBoundingClientRect();
+          const t = tile.getBoundingClientRect();
+          return {
+            inside:
+              s.left >= t.left && s.right <= t.right && s.top >= t.top && s.bottom <= t.bottom,
+            alone: tile.querySelectorAll('svg[viewBox="0 0 100 24"]').length === 1,
+          };
+        }),
+      );
+      expect(placed.length, `at ${width} px`).toBeGreaterThan(0);
+      expect(placed, `at ${width} px`).toEqual(placed.map(() => ({ inside: true, alone: true })));
+    }
+    await page.setViewportSize(own);
+    await page.getByRole("heading", { name: "Key numbers" }).scrollIntoViewIfNeeded();
+    await expectAccessible(page);
+    await screenshot(page, info, `overview-key-numbers-${theme}`, { fullPage: false });
   });
 }
 
@@ -31,10 +78,12 @@ test("the Dashboard's numbers come from the catalog, for last month by default",
 }) => {
   await page.goto(OVERVIEW);
   await expect(page.getByText("Nov 1 – 30, 2026", { exact: false }).first()).toBeVisible();
-  for (const name of ["Revenue", "Orders", "Return on ad spend"]) {
+  // Each number says its source, and nothing adds two sources together on its own (ADR 0042).
+  for (const name of ["Revenue · Shopify", "Orders · Shopify", "Spend · Google Ads"]) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  await expect(page.getByRole("list", { name: "Spend by platform" })).toContainText("Google Ads");
+  await expect(page.getByText("Return on ad spend", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Meta Ads", exact: true })).toBeVisible();
 });
 
 test("Edit opens the Dashboard in the builder, which offers Reset but not Delete", async ({

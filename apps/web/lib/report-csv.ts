@@ -98,18 +98,22 @@ export function moduleCsv(
         ? module.rows.breakdown
         : undefined;
   const compared = main.compare_rows !== undefined;
+  const columns = module.metrics.map((m) => ({ head: opts.metricLabel(m), key: m }));
+  type Cells = Pick<CsvRow, "values">;
+  const cell = (row: Cells | undefined, c: (typeof columns)[number]) => row?.values[c.key] ?? null;
   const head = [
     ...(breakdown ? [opts.dimensionLabel(breakdown)] : ["From", "To"]),
-    ...module.metrics.map(opts.metricLabel),
-    ...(compared ? module.metrics.map((m) => `${opts.metricLabel(m)} (compared)`) : []),
+    ...columns.map((c) => c.head),
+    ...(compared ? columns.map((c) => `${c.head} (compared)`) : []),
   ];
   const lines = [csvLine(head)];
   for (const row of shownRows(module, main)) {
+    const before = row.previous ? { values: row.previous } : undefined;
     lines.push(
       csvLine([
         ...row.label,
-        ...module.metrics.map((m) => row.values[m] ?? null),
-        ...(compared ? module.metrics.map((m) => row.previous?.[m] ?? null) : []),
+        ...columns.map((c) => cell(row, c)),
+        ...(compared ? columns.map((c) => cell(before, c)) : []),
       ]),
     );
   }
@@ -119,8 +123,8 @@ export function moduleCsv(
     lines.push(
       csvLine([
         ...(breakdown ? ["Total"] : ["Total", ""]),
-        ...module.metrics.map((m) => total.values[m] ?? null),
-        ...(compared ? module.metrics.map((m) => before?.values[m] ?? null) : []),
+        ...columns.map((c) => cell(total, c)),
+        ...(compared ? columns.map((c) => cell(before, c)) : []),
       ]),
     );
   }

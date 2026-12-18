@@ -1,0 +1,138 @@
+---
+title: AdRoll
+description: Campaign spend, delivery and conversions from AdRoll, per day, and how to set up the AdRoll app people sign in through.
+---
+
+The AdRoll connector reads each advertisable's campaigns from AdRoll's GraphQL reporting API, per
+day. It only reads: it never changes a campaign, a budget or an ad. An advertisable is AdRoll's
+word for one advertiser's account.
+
+## What it loads
+
+| Stream                   | What it holds                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's impressions, clicks and spend per day, with its name.                   |
+| `campaign_actions_daily` | Each campaign's conversions per day: after a click and after a view, each with revenue. |
+
+- **Conversions.** AdRoll counts a conversion after a click (click-through) and after an ad was
+  seen but not clicked (view-through). Backcast keeps them as two actions, **Conversions
+  (click-through)** and **Conversions (view-through)**, each with its revenue, and never adds them
+  together. Click-through conversions are classed as purchases. View-through conversions are
+  stored on their own: pick them on the brand's purchase actions if you want them counted too.
+- **Metrics.** Every metric reads AdRoll as its own source, never added into another platform's.
+  **Spend**, **Impressions**, **Clicks** and the rates built on them read it, and its
+  click-through conversions are **Ad conversions** from AdRoll. A team that wants AdRoll added to
+  other platforms builds a custom metric on the **Fields** page.
+- **Channel.** The Channel field template counts AdRoll as programmatic.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement.
+- **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
+  from the counts, so they stay right over any range.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+- **How often.** About once an hour.
+- **What each read covers.** The last 30 days, so conversions AdRoll credits to past days land on
+  the right day.
+- **How it reads.** AdRoll's campaign metrics by date, for up to 50 campaigns and at most 31 days
+  per request.
+- **Time zone.** AdRoll's days are UTC days, so a connection's days can start and end at a
+  different hour from the brand's. The connection shows its zone.
+- **Currency.** Amounts are read in the advertisable's own currency, as AdRoll's settings show it,
+  and converted to the brand's reporting currency at each day's rate.
+- **Rate limits.** When AdRoll asks Backcast to slow down, the read waits and retries. If it still
+  doesn't clear, the connection says "The platform didn't answer after several tries." and the
+  next sync tries again.
+
+## Ways to connect
+
+AdRoll connects two ways, the recommended one first:
+
+1. **One AdRoll app for every brand** (recommended): Add your AdRoll developer app under Integrations once, then sign in as an AdRoll user who can reach each brand's advertisable.
+2. **A pasted refresh token**: Paste the app's client ID and secret with a refresh token from a sign-in to the app.
+
+## Before you start
+
+You need:
+
+- **An AdRoll user with access to each brand's advertisable.**
+- **An AdRoll app** from the NextRoll developer portal, added to the workspace under
+  **Integrations**. One app serves every brand.
+
+## Set up an AdRoll app
+
+The NextRoll developer portal changes from time to time. These steps match it at the time of
+writing.
+
+1. Sign in to the [NextRoll developer portal](https://developers.nextroll.com/) with your AdRoll
+   account and create an app.
+2. Add the redirect URI the **AdRoll** row on Backcast's Integrations page shows, exactly:
+
+   ```
+   https://<your-host>/api/connect/callback/adroll
+   ```
+
+3. Copy the app's **Client ID** and **Client secret**.
+
+Signing in asks for AdRoll's one scope, `all`, which lets the app read every advertisable the
+person can reach. Backcast only reads reports with it.
+
+## Add the app in Backcast
+
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
+2. Open the **AdRoll** row and select **Add an AdRoll app**.
+3. **Name**: something your team will recognize.
+4. **Client ID** and **Client secret**: from the app in the NextRoll developer portal.
+5. Select **Add AdRoll app**.
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand versus one for all.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **AdRoll**.
+2. Choose one way in:
+   - **Use a saved login**: an AdRoll login the workspace already has.
+   - **Sign in with AdRoll**: pick the **App** if there's more than one, and allow it.
+   - Or paste credentials into the form's fields: the app's **Client ID** and **Client secret**,
+     and a **Refresh token** from a sign-in to the app. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every advertisable the person can reach. Tick the brand's and
+   select **Connect** with the count of what you ticked. An advertisable that isn't listed can be
+   typed with **Type an account ID instead**: its EID, the string of letters and numbers AdRoll
+   shows in its URLs and settings.
+
+Each advertisable becomes its own connection, and its first sync starts within a few minutes.
+
+To connect several brands' advertisables with one sign-in, open the **AdRoll** row on
+**Integrations**, select **Add an AdRoll login** and sign in, then choose the brand for each
+advertisable the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on AdRoll                                   | What to do                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| **Needs a login**                                              | The refresh token ran out after a year, or was revoked. | Sign in with AdRoll again.                                                  |
+| **Failing**, "The login no longer has access to this account." | The person can no longer reach the advertisable.        | Give them access in AdRoll, or connect through another login.               |
+| "The platform didn't answer after several tries."              | AdRoll's rate limit or an outage didn't clear.          | Nothing: Backcast retries, waiting longer each time.                        |
+| The login lists no advertisables                               | The person has no advertisable in AdRoll.               | Sign in again as someone who can reach the brand's advertisable.            |
+| Sign-in fails                                                  | The app's redirect URI doesn't match Backcast's.        | Copy the redirect URI from the **AdRoll** row again and save it on the app. |
+
+## Limits
+
+- An access token lasts 24 hours. Backcast renews it with the refresh token as it syncs.
+- A refresh token lasts a year and works once: each renewal brings a new one, which Backcast saves
+  before using it. After a year without a sync, sign in with AdRoll again.
+- A pasted refresh token is spent on its first use, so don't paste the same one into two logins or
+  two Backcast installs.
+- One request spans at most 31 days; the connector splits longer windows.
+- Ad groups and ads below the campaign aren't read yet.
+- The connector was built from AdRoll's documented schema, not a live account, and the shape of its
+  answer, and that its days are UTC days, are assumed. Tell us on
+  [GitHub](https://github.com/Backcast-HQ/backcast/issues) if a number looks wrong.
+
+## Privacy
+
+Backcast stores, per campaign and day, its ID and name, and its counts, spend and conversions. It
+reads no audiences, products, creative or visitor data. The app's secret, the access token and the
+refresh token are stored encrypted with the workspace's key and only ever sent to AdRoll.

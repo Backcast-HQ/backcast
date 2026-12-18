@@ -1,11 +1,12 @@
 // How each connector gets access, in one place: the ways in it supports, the recommended one
-// first, and a sentence of guidance for each. The Apps page reads this; the table in the docs'
-// how-to/add-platform-apps.mdx mirrors it, so change both together. No database or connector code
-// here, so the browser can share it.
+// first, and a sentence of guidance for each. The Apps page groups connectors by it and links to
+// each one's docs page, whose "Ways to connect" section mirrors it (test/app-models.test.ts checks
+// the titles), as does the table in how-to/add-platform-apps.mdx: change them together. No
+// database or connector code here, so the browser can share it.
 import type { PlatformAppKind } from "@backcast/db";
 
 /**
- * - `agency-app`: one developer app the workspace adds under Apps, signed in through for every
+ * - `agency-app`: one developer app the workspace adds under Integrations, signed in through for every
  *   brand (each sign-in reaches whatever the signed-in user, or the installing account, can).
  * - `brand-app`: an app made for one brand's own account, signed in through or pasted.
  * - `token`: a token or refresh token pasted on the connection form.
@@ -16,7 +17,7 @@ export type AppModelKind = "agency-app" | "brand-app" | "token" | "key" | "link"
 
 export interface AppModel {
   kind: AppModelKind;
-  /** The workspace app it signs in through, added under Apps; absent where nothing is added. */
+  /** The workspace app it signs in through, added under Integrations; absent where nothing is added. */
   app?: PlatformAppKind;
   /** What it is, in a few words. */
   title: string;
@@ -36,7 +37,7 @@ const googleClient = (reach: string): AppModel => ({
   kind: "agency-app",
   app: "google",
   title: "One Google client for every brand",
-  guidance: `Add a Google client under Apps once, then sign in as a Google user who ${reach}. One client serves every Google connector.`,
+  guidance: `Add a Google client under Integrations once, then sign in as a Google user who ${reach}. One client serves every Google connector.`,
 });
 
 const googleToken: AppModel = {
@@ -91,7 +92,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "meta",
         title: "One Meta app for every brand",
         guidance:
-          "Add your Meta app under Apps once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.",
+          "Add your Meta app under Integrations once, then sign in as a person your business portfolio assigns each brand's ad accounts to, or who has access to them directly.",
       },
       {
         kind: "token",
@@ -110,7 +111,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "tiktok",
         title: "One TikTok app for every brand",
         guidance:
-          "Add your TikTok for Business developer app under Apps once, then sign in as a user your Business Center assigns the advertisers to.",
+          "Add your TikTok for Business developer app under Integrations once, then sign in as a user your Business Center assigns the advertisers to.",
       },
       {
         kind: "token",
@@ -129,13 +130,105 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "linkedin",
         title: "One LinkedIn app for every brand",
         guidance:
-          "Add your LinkedIn developer app, with the Advertising API product, under Apps once, then sign in as a member with a role on each brand's ad accounts.",
+          "Add your LinkedIn developer app, with the Advertising API product, under Integrations once, then sign in as a member with a role on each brand's ad accounts.",
       },
       {
         kind: "token",
         title: "A pasted refresh token",
         guidance:
           "Paste the app's client ID and secret with a refresh token from the Developer Portal's token tool.",
+      },
+    ],
+  },
+  {
+    provider: "microsoft-ads",
+    name: "Microsoft Advertising",
+    models: [
+      {
+        kind: "agency-app",
+        app: "microsoft",
+        title: "One Microsoft app for every brand",
+        guidance:
+          "Register an app with the Microsoft identity platform and add it under Integrations once, with your agency's Microsoft Advertising developer token, then sign in as a user who can open each brand's accounts, best through your manager account.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret and your developer token with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
+    provider: "amazon-ads",
+    name: "Amazon Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "amazon",
+        title: "One Amazon app for every brand",
+        guidance:
+          "Add your Login with Amazon client, approved for the Amazon Ads API, under Integrations once, then sign in as an Amazon user invited to each brand's advertising accounts, in their region.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.",
+      },
+    ],
+  },
+  {
+    provider: "pinterest-ads",
+    name: "Pinterest Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "pinterest",
+        title: "One Pinterest app for every brand",
+        guidance:
+          "Add your Pinterest developer app under Integrations once, then sign in as a person each brand's ad accounts are shared with through Business Access.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's ID and secret key with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
+    provider: "snapchat-ads",
+    name: "Snapchat Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "snapchat",
+        title: "One Snapchat app for every brand",
+        guidance:
+          "Add your Snap Marketing API app under Integrations once, then sign in as a member of each brand's organization with a role on its ad accounts.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's client ID and secret with a refresh token granted to the app.",
+      },
+    ],
+  },
+  {
+    provider: "reddit-ads",
+    name: "Reddit Ads",
+    models: [
+      {
+        kind: "agency-app",
+        app: "reddit",
+        title: "One Reddit app for every brand",
+        guidance:
+          "Add your Reddit Ads API app under Integrations once, then sign in as a Reddit user with access to each brand's ad accounts.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's client ID and secret with a refresh token granted to the app.",
       },
     ],
   },
@@ -148,21 +241,21 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "shopify",
         title: "One public Shopify app for every store",
         guidance:
-          "Make an app with Public distribution in your Dev Dashboard and add it under Apps once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.",
+          "Make an app with Public distribution in your Dev Dashboard and add it under Integrations once; each store installs it when someone signs in with the store's domain. It needs Shopify's App Store review, so it's worth it for many stores.",
       },
       {
         kind: "brand-app",
         app: "shopify",
         title: "A custom distribution app per store",
         guidance:
-          "For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Apps, and sign in through it.",
+          "For a few stores: in your own Dev Dashboard, make an app with Custom distribution for each store, with no review, add each under Integrations, and sign in through it.",
       },
       {
         kind: "brand-app",
         app: "shopify",
         title: "An app in the store's own organization",
         guidance:
-          "For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Apps and sign in.",
+          "For a brand connecting its own store: an app made in the Dev Dashboard of the store's own organization. Paste its client ID and secret, or add it under Integrations and sign in.",
       },
       {
         kind: "token",
@@ -181,7 +274,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "klaviyo",
         title: "One Klaviyo app for every account",
         guidance:
-          "Create an OAuth app in your agency's Klaviyo account and add it under Apps once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.",
+          "Create an OAuth app in your agency's Klaviyo account and add it under Integrations once. Each brand's account installs it when someone with access to that account signs in, so one app connects them all.",
       },
       {
         kind: "key",
@@ -199,7 +292,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         kind: "key",
         title: "A service key per portal",
         guidance:
-          "Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal and paste it.",
+          "Make a service key with the crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read scopes in each brand's portal, plus content for marketing emails with Marketing Hub, and paste it.",
       },
       {
         kind: "token",
@@ -217,6 +310,44 @@ const MODELS: readonly ConnectorAppModels[] = [
         title: "One API profile for every account it's added to",
         guidance:
           "Paste an API profile's email and the secret key Choozle sends for it. Ask an admin to add the profile to each brand's account, and one login reaches them all.",
+      },
+    ],
+  },
+  {
+    provider: "adroll",
+    name: "AdRoll",
+    models: [
+      {
+        kind: "agency-app",
+        app: "adroll",
+        title: "One AdRoll app for every brand",
+        guidance:
+          "Add your AdRoll developer app under Integrations once, then sign in as an AdRoll user who can reach each brand's advertisable.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret with a refresh token from a sign-in to the app.",
+      },
+    ],
+  },
+  {
+    provider: "criteo",
+    name: "Criteo",
+    models: [
+      {
+        kind: "agency-app",
+        app: "criteo",
+        title: "One Criteo app for every brand",
+        guidance:
+          "Add your Criteo Partners Portal app under Integrations once, then sign in as a Criteo user each brand's advertiser has consented for.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's client ID and secret with a refresh token from a consent to the app.",
       },
     ],
   },
@@ -248,11 +379,91 @@ export function connectorsUsing(kind: PlatformAppKind): string[] {
   return APP_MODELS.filter((c) => c.models.some((m) => m.app === kind)).map((c) => c.name);
 }
 
-/** What the kind of a way in is called, as a short tag beside it. */
-export const MODEL_KIND_LABELS: Readonly<Record<AppModelKind, string>> = {
-  "agency-app": "App for every brand",
-  "brand-app": "App per brand",
-  token: "Pasted token",
-  key: "Pasted key",
-  link: "Link",
+/**
+ * A platform people ask for that Backcast can't connect yet, because its public API returns no
+ * results to report, or its reporting API is open only to accounts the platform grants it to, with
+ * its docs behind a partner login: the Integrations page lists it, saying so, with its issue to
+ * follow.
+ */
+export interface PlatformWithoutApi {
+  /** A slug, unique among the Integrations rows. */
+  id: string;
+  name: string;
+  /** What a connector would read, for the row's line. */
+  reads: string;
+  /** Why it can't be connected yet, in a sentence. */
+  why: string;
+  /** Its GitHub issue in Backcast-HQ/backcast. */
+  issue: number;
+}
+
+/** The platforms with no API Backcast can read results from yet. */
+export const NO_API_YET: readonly PlatformWithoutApi[] = [
+  {
+    id: "attentive",
+    name: "Attentive",
+    reads: "SMS and email campaigns and journeys",
+    why: "Attentive's API takes subscribers, events and catalogs in, but has no endpoint that returns a campaign's or journey's sends, clicks, orders or revenue.",
+    issue: 330,
+  },
+  {
+    id: "postscript",
+    name: "Postscript",
+    reads: "SMS campaigns and automations",
+    why: "Postscript's API manages subscribers and takes custom events in, but has no endpoint that returns a campaign's or automation's sends, clicks, orders or revenue.",
+    issue: 331,
+  },
+  {
+    id: "stackadapt",
+    name: "StackAdapt",
+    reads: "programmatic native, display, video and CTV campaigns",
+    why: "StackAdapt gives out API keys only on request through its account team, and its GraphQL reporting docs are behind a login, so there's no public reference to build a connector against.",
+    issue: 352,
+  },
+  {
+    id: "the-trade-desk",
+    name: "The Trade Desk",
+    reads: "programmatic campaigns and ad groups",
+    why: "The Trade Desk turns on API access only through a seat's account team, and its Platform API and MyReports docs are behind its partner portal login, so there's no public reference to build a connector against.",
+    issue: 351,
+  },
+];
+
+/** An issue's page on GitHub. */
+export function issueUrl(issue: number): string {
+  return `https://github.com/Backcast-HQ/backcast/issues/${issue}`;
+}
+
+/** Each connector's page on the docs site, under `content/docs`, without `.mdx`. */
+export const DOCS_PAGES: Readonly<Record<string, string>> = {
+  choozle: "connectors/choozle",
+  criteo: "connectors/criteo",
+  adroll: "connectors/adroll",
+  csv: "connectors/csv",
+  ga4: "connectors/ga4",
+  "google-ads": "connectors/google-ads",
+  gsc: "connectors/search-console",
+  hubspot: "connectors/hubspot",
+  klaviyo: "connectors/klaviyo",
+  "linkedin-ads": "connectors/linkedin-ads",
+  "merchant-center": "connectors/merchant-center",
+  "meta-ads": "connectors/meta-ads",
+  sheets: "connectors/google-sheets",
+  shopify: "connectors/shopify",
+  "tiktok-ads": "connectors/tiktok-ads",
+  "microsoft-ads": "connectors/microsoft-ads",
+  "amazon-ads": "connectors/amazon-ads",
+  "pinterest-ads": "connectors/pinterest-ads",
+  "snapchat-ads": "connectors/snapchat-ads",
+  "reddit-ads": "connectors/reddit-ads",
+  youtube: "connectors/youtube",
 };
+
+/** Where the docs site is published. */
+export const DOCS_SITE = "https://docs.backcasthq.com";
+
+/** A connector's docs page, at the section on its ways in. */
+export function connectorDocsUrl(provider: string): string {
+  const page = DOCS_PAGES[provider];
+  return page ? `${DOCS_SITE}/${page}#ways-to-connect` : `${DOCS_SITE}/connectors`;
+}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEMO_BRAND_ID, deleteFakeMerchantConnections, makeDemoAdmin } from "./fixtures.ts";
-import { expectAccessible, screenshot, useTheme } from "./support.ts";
+import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // Connecting Google Merchant Center accounts, against the fake Merchant API in
 // e2e/fake-merchant.mjs: its refresh token lists invented accounts, and nothing reaches Google.
@@ -17,6 +17,7 @@ const pick = (project: string) => PICKS[project === "phone" ? "phone" : "desktop
 /** Pastes the fake Google login and lands on the account picker. */
 async function addFakeLogin(page: Page): Promise<void> {
   await page.goto(`${CONNECTIONS}/new?provider=merchant-center`);
+  await openPaste(page);
   const paste = page.locator("form").filter({ has: page.getByLabel("Refresh token") });
   await paste.getByLabel("OAuth client ID").fill("e2e-client.apps.example.com");
   await paste.getByLabel("OAuth client secret").fill("e2e-only-client-secret");
@@ -42,12 +43,16 @@ test("Merchant Center signs in with Google, asking for the content scope and say
   request,
 }) => {
   await page.goto(`${CONNECTIONS}/new`);
-  await page
-    .getByRole("list", { name: "Platforms" })
-    .getByRole("link", { name: /^Google Merchant Center/ })
-    .click();
+  const platforms = page.getByRole("list", { name: "Platforms" });
+  // In beta until it's been synced from a real account; Google Ads has been.
+  await expect(platforms.getByRole("link", { name: /^Google Merchant Center Beta/ })).toBeVisible();
+  await expect(platforms.getByRole("link", { name: /^Google Ads (Sign in|Paste)/ })).toBeVisible();
+  await platforms.getByRole("link", { name: /^Google Merchant Center/ }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Connect Google Merchant Center" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/^Google Merchant Center is in beta: it hasn't been checked against a real/),
   ).toBeVisible();
   await expect(page.getByText(/The Merchant API has no read-only permission/)).toBeVisible();
   const res = await request.get(`${START}/merchant-center?slug=demo&brandId=${DEMO_BRAND_ID}`, {

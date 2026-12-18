@@ -190,6 +190,151 @@ describe.runIf(adminUrl)("platform apps", () => {
     await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
   });
 
+  it("keeps an AdRoll app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "adroll",
+      label: "Agency AdRoll app",
+      clientId: "adroll-client-not-real",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "adroll")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "criteo")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "adroll")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "adroll"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
+  it("keeps a Criteo app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "criteo",
+      label: "Agency Criteo app",
+      clientId: "criteo-client-not-real",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "criteo")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "reddit")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "criteo")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "criteo"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
+  it("keeps a Reddit app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "reddit",
+      label: "Agency Reddit app",
+      clientId: "reddit-client-not-real",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "reddit")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "reddit")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "reddit"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
+  it("keeps a Snapchat app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "snapchat",
+      label: "Agency Snapchat app",
+      clientId: "00000000-0000-4000-8000-0000000005a9",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "pinterest")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "snapchat"))).toEqual(
+      [],
+    );
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
+  it("keeps an Amazon app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "amazon",
+      label: "Agency Login with Amazon client",
+      clientId: "amzn1.application-oa2-client.00000000000000000000000000000000",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "amazon")))
+        ?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "snapchat")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "amazon")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "amazon"))).toEqual([]);
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
+  it("keeps a Pinterest app to its own kind and workspace", async () => {
+    const added = await add(A, {
+      kind: "pinterest",
+      label: "Agency Pinterest app",
+      clientId: "1500001",
+      secret: SECRET,
+      createdBy: user,
+    });
+    if (!added.ok) throw new Error("not added");
+    expect(
+      (
+        await conn.tenant.withWorkspace(A, (tx) =>
+          openPlatformApp(tx, vault, added.id, "pinterest"),
+        )
+      )?.secret,
+    ).toBe(SECRET);
+    expect(
+      await conn.tenant.withWorkspace(A, (tx) => openPlatformApp(tx, vault, added.id, "tiktok")),
+    ).toBeNull();
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => openPlatformApp(tx, vault, added.id, "pinterest")),
+    ).toBeNull();
+    expect(await conn.tenant.withWorkspace(B, (tx) => listPlatformApps(tx, "pinterest"))).toEqual(
+      [],
+    );
+    await conn.tenant.withWorkspace(A, (tx) => removePlatformApp(tx, added.id));
+  });
+
   it("keeps each workspace's apps to itself", async () => {
     const [mine] = await conn.tenant.withWorkspace(A, (tx) => listPlatformApps(tx, "shopify"));
     if (!mine) throw new Error("no app");

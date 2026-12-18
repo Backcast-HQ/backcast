@@ -147,6 +147,56 @@ describe("warningNotices", () => {
       "custom.spend adds up Agency sheet, Offline sheet and Events.csv, which may count in different currencies or units.",
     ]);
   });
+
+  it("says a source's picked fields' overlaps, the accounts left out and the fields gone (ADR 0044)", () => {
+    const names: Record<string, string> = {
+      "ga4.custom_event.form_id": "Form ID",
+      "web_users@ga4": "Users · Google Analytics 4",
+      "event_count@ga4": "Event count · Google Analytics 4",
+      "field.custom_event.quote_value@ga4": "Quote value · Google Analytics 4",
+    };
+    const named = (key: string) => names[key] ?? key;
+    const site = { id: "8d1c3f0e-5a7b-4c2d-9e6f-000000000001", name: "Blog property" };
+    expect(
+      warningNotices(
+        [
+          {
+            code: "overlapping_values",
+            metric: "web_users@ga4",
+            input: "web_users",
+            dimension: "ga4.custom_event.form_id",
+          },
+          {
+            code: "picked_dimension_missing_connection",
+            dimension: "ga4.custom_event.form_id",
+            connection: site,
+          },
+          {
+            code: "picked_dimension_missing_connection",
+            dimension: "ga4.custom_event.form_id",
+            connection: site,
+            metric: "web_users@ga4",
+          },
+          {
+            code: "picked_field_missing",
+            metric: "field.custom_event.quote_value@ga4",
+            field: "customEvent:quote_value",
+            connection: site,
+            missing_since: "2026-12-03T00:00:00.000Z",
+          },
+        ],
+        named,
+        "en-US",
+      ),
+    ).toEqual([
+      "Users · Google Analytics 4 by Form ID counts each one under every value it had, so the values add up to more than the whole and there's no total.",
+      "Blog property didn't pick Form ID, so its numbers are left out of each value here. Pick the field on that account too.",
+      "Blog property didn't pick Form ID, so its Users · Google Analytics 4 is left out of each value here. Pick the field on that account too.",
+      expect.stringMatching(
+        /^Blog property no longer has Quote value · Google Analytics 4 since Dec 3, 2026, so later days have no value from it\.$/,
+      ),
+    ]);
+  });
 });
 
 describe("listOf", () => {

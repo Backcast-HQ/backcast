@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   brands,
   connect,
+  connections,
   memberships,
   users,
   workspaces,
@@ -42,10 +43,19 @@ describe.runIf(adminUrl)("loadReport", () => {
         reportingCurrency: "USD",
       });
       await tx.insert(memberships).values({ workspaceId: W, userId: user, role: "owner" });
+      // The store: its revenue is Shopify's (ADR 0042).
+      await tx.insert(connections).values({
+        workspaceId: W,
+        id: randomUUID(),
+        brandId: brand,
+        provider: "shopify",
+        externalAccountId: "store",
+        name: "Store",
+      });
       const shared = {
         workspaceId: W,
         brandId: brand,
-        metricKey: "revenue",
+        metricKey: "revenue@shopify",
         rule: "reach" as const,
         visibility: "shared" as const,
         createdBy: user,

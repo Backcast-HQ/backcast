@@ -150,3 +150,51 @@ Shopify fits without special cases: a shop token is a login that reaches one acc
 
 None left. EJ decided login order and scope; the cap and revoking follow the reasoning above,
 which EJ asked for.
+
+## Amended at build
+
+1. **Google scopes granted, recorded on the login.** A Google sign-in asks with
+   `include_granted_scopes=true` (incremental authorization), so a product added later extends the
+   same Google grant instead of starting a new consent. Google's consent screen lets people untick
+   scopes, so the callback reads back the `scope` the token response lists and keeps it on the
+   login as `logins.granted_scopes` (migration 0080; null for a paste or a login made before it).
+   A sign-in that didn't grant the product's scope adds no login and says so
+   (`?oauth=scope`). Signing in again or pasting replaces the recorded scopes, as it replaces the
+   credentials.
+2. **One Google sign-in for several products.** "Connect Google" (`connections/new/google`) asks
+   once for the union of the chosen products' scopes. A login still serves one provider's
+   connections (the composite keys above), so the callback saves one login per chosen product
+   Google granted, each holding the same grant's credentials and its granted scopes, keyed by the
+   same Google identity, and goes on to pick each product's accounts. A product whose
+   scope wasn't granted, or whose login fails, is skipped with a reason. Nothing about how syncs
+   pick, fail over or mark logins changes.
+3. **Every product's accounts picked at once.** After a "Connect Google" sign-in, one page lists
+   each product's accounts from its own login, and one submission connects each ticked account
+   with that product's login, as its own picker would: one product failing stops none.
+4. **Logins added and mapped from Integrations** (EJ, 2026-12-16). A login can be added once for
+   the whole workspace on Settings, **Integrations**, with no brand: pasted for the connectors with
+   no app (Choozle, HubSpot), proven and sealed exactly as on a brand's Add a connection. Each
+   row lists the workspace's logins for its connectors, and **Map accounts** lists the accounts a
+   login reaches (`listAccounts`) with a brand to choose for each, on "Don't map" until the person
+   chooses. Choosing a brand runs the same `connectAccounts` a brand's picker does: a new
+   connection, or this login linked to the brand's existing connection to that account. Only owners
+   and admins, and only the workspace's own brands.
+5. **Removing a login from Integrations** (EJ, 2026-12-16). The login's page ends with **Remove
+   login…**, which lists the connections it's the only login of before the person confirms.
+   `removeLogin` deletes the login, its credentials and links (they cascade), under a row lock so
+   a connect holding it finishes first, and leaves those connections with their history, paused
+   until another login is linked. Nothing is revoked at the platform, and the words say so.
+6. **Signing in from Integrations** (EJ, 2026-12-16). Where a platform has an app set up (or, for
+   Google, this server's own client), its row offers **Add a <connector> login** for each
+   connector, which signs in with no brand: the OAuth state's `brandId` is optional, and a
+   sign-in without one saves the login exactly as a brand's does, then goes on to map its accounts
+   instead of picking them for one brand. "Connect Google" (several products at once) and Google
+   Sheets stay a brand's: neither starts without one.
+7. **The platform's own page, linked** (EJ, 2026-12-16). **Remove login…** links the platform's page
+   for removing app access where the platform documents one (`revokeAccess` in
+   `apps/web/lib/revoke-access.ts`): Google's third-party apps and services for every Google
+   product, Meta's business integrations, Shopify's admin apps, LinkedIn's permitted services and
+   HubSpot's connected apps. TikTok's is inside Business Center with no address of its own,
+   Klaviyo's in each account's integrations, Microsoft's unconfirmed, and Choozle uses API keys:
+   those get the words without a link. The link opens in a new tab and says that removing access
+   there can end more than this login.

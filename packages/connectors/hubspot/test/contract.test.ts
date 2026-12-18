@@ -1,10 +1,12 @@
 import {
   AccessDeniedError,
   discoverAccounts,
+  initialStreamState,
   PermanentError,
   QuotaExhaustedError,
   RateLimitedError,
   ReauthRequiredError,
+  runLiveIds,
   runSync,
   TransientError,
 } from "@backcast/connectors-sdk";
@@ -15,7 +17,13 @@ import {
 } from "@backcast/connectors-sdk/testing";
 import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
-import { classifyHubSpotError, connector, readDeals } from "../src/index.ts";
+import {
+  classifyHubSpotError,
+  connector,
+  ENGAGEMENT_FLOOR,
+  readDeals,
+  readEmails,
+} from "../src/index.ts";
 import recordings from "./fixtures/recordings.json" with { type: "json" };
 import { replay, type Exchange } from "./replay.ts";
 
@@ -202,6 +210,144 @@ describe("hubspot deals", () => {
   it("refuses a token that reaches another portal", async () => {
     const { result } = await sync("deals", context(recordings as Exchange[], "4000002"));
     expect(String(result.error)).toMatch(/reaches portal 4000001, not 4000002/);
+  });
+});
+
+describe("hubspot live deal ids", () => {
+  const deals = connector.streams.find((s) => s.name === "deals");
+  const liveIds = (ctx = context()) => runLiveIds(connector, "deals", ctx, dest, state());
+  let dest: MemoryDestination;
+  const state = () => ({
+    state: initialStreamState(),
+    now: () => "2026-12-07T12:00:00.000Z",
+    sleep: async () => {},
+  });
+
+  it("lists every live deal, page by page, weekly, asking for no properties", async () => {
+    expect(deals?.liveIds?.everyHours).toBe(168);
+    const { http, requests } = replay(recordings as Exchange[]);
+    const listed: string[] = [];
+    for await (const id of deals?.liveIds?.list({ ...context(), http }) ?? []) listed.push(id);
+    expect(listed).toEqual(["601", "602", "603", "699"]);
+    expect(requests.map((r) => r.url)).toEqual([
+      "https://api.hubapi.com/crm/v3/objects/deals?limit=100",
+      "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603",
+    ]);
+  });
+
+  it("removes a deal Backcast holds that HubSpot no longer has", async () => {
+    dest = new MemoryDestination();
+    const ctx = context();
+    expect(
+      (
+        await runSync(connector, "deals", ctx, dest, {
+          today: "2026-12-07",
+          mode: "incremental",
+          state: null,
+          now: () => "2026-12-07T12:00:00.000Z",
+          sleep: async () => {},
+        })
+      ).error,
+    ).toBeUndefined();
+    // A deal deleted for good long ago, which no tombstone will ever name.
+    const gone = { date: "2026-01-05", dealId: "590", happenedAt: "2026-01-05T10:00:00.000Z" };
+    await dest.replaceGroups(ctx.connectionId, "deals", "dealId", ["590"], [gone as never]);
+    const result = await liveIds(ctx);
+    expect(result.error).toBeUndefined();
+    // 604's tombstone row goes too: HubSpot no longer lists it, and wh holds nothing for it.
+    expect(result.outcome).toEqual({ held: false, listed: 4, heldGroups: 5, deleted: 2 });
+    const left = dest.rows(ctx.connectionId, "deals") as unknown as { dealId: string }[];
+    expect(left.map((r) => r.dealId).sort()).toEqual(["601", "602", "603"]);
+  });
+
+  it("removes nothing when a page fails", async () => {
+    dest = new MemoryDestination();
+    const ctx = context(
+      (recordings as Exchange[]).map((e) =>
+        e.request.url.endsWith("deals?limit=100&after=603")
+          ? { ...e, response: { status: 403, body: { category: "MISSING_SCOPES" } } }
+          : e,
+      ),
+    );
+    const gone = { date: "2026-01-05", dealId: "590", happenedAt: "2026-01-05T10:00:00.000Z" };
+    await dest.replaceGroups(ctx.connectionId, "deals", "dealId", ["590"], [gone as never]);
+    const result = await liveIds(ctx);
+    expect(result.error).toBeDefined();
+    expect(dest.rows(ctx.connectionId, "deals")).toHaveLength(1);
+  });
+});
+
+describe("hubspot marketing emails", () => {
+  /** The recordings with each email's counters changed, or the email list answering `status`. */
+  const emails = (
+    change: (counters: Record<string, number>) => Record<string, number>,
+    status?: number,
+  ) =>
+    (recordings as Exchange[]).map((e) => {
+      if (!e.request.url.includes("/marketing/v3/emails")) return e;
+      if (status !== undefined) {
+        return { ...e, response: { status, body: { status: "error", category: "FORBIDDEN" } } };
+      }
+      const body = e.response.body as { results: { stats: { counters: object } }[] };
+      const results = body.results.map((r) => ({
+        ...r,
+        stats: { ...r.stats, counters: change(r.stats.counters as Record<string, number>) },
+      }));
+      return { ...e, response: { body: { ...body, results } } };
+    });
+
+  it("lands each sent email on the brand day it was published, every page, in the window only", async () => {
+    const { result, rows } = await sync("marketing_emails");
+    expect(result.error).toBeUndefined();
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          date: "2026-12-01",
+          emailId: "701",
+          emailName: "Demo newsletter 1",
+          recipients: 1000,
+          delivered: 990,
+          bounced: 10,
+          opens: 300,
+          clicks: 40,
+          unsubscribes: 3,
+          currency: "USD",
+        },
+        // 03:30 UTC on December 3 is December 2 in New York.
+        expect.objectContaining({ date: "2026-12-02", emailId: "704", recipients: 500 }),
+        // Counters HubSpot leaves out are none yet.
+        expect.objectContaining({ emailId: "706", bounced: 0, unsubscribes: 0 }),
+      ]),
+    );
+    // No draft, no scheduled email with nothing sent, nothing published before the window.
+    expect(rows.map((r) => r.emailId).sort()).toEqual(["701", "704", "706"]);
+    for (const row of rows) {
+      expect(mappings.marketingEmailsDaily.safeParse(row).success).toBe(true);
+    }
+  });
+
+  it("reads no emails from a portal without Marketing Hub, and stays healthy", async () => {
+    const { result, rows } = await sync("marketing_emails", context(emails((c) => c, 403)));
+    expect(result.error).toBeUndefined();
+    expect(rows).toEqual([]);
+  });
+
+  it("fails on stats that came back short, rather than store zeros", async () => {
+    const short = emails((c) =>
+      c.sent ? { ...c, delivered: ENGAGEMENT_FLOOR, open: 0, click: 0 } : c,
+    );
+    await expect(
+      readEmails(context(short), { from: "2026-12-01", to: "2026-12-06" }),
+    ).rejects.toThrow(PermanentError);
+    // A small send with no opens yet is believable.
+    const quiet = emails((c) => (c.sent ? { ...c, delivered: 10, open: 0, click: 0 } : c));
+    const rows = await readEmails(context(quiet), { from: "2026-12-01", to: "2026-12-06" });
+    expect(rows).toHaveLength(3);
+  });
+
+  it("still fails on any other error", async () => {
+    const { result } = await sync("marketing_emails", context(emails((c) => c, 500)));
+    expect(result.error).toBeInstanceOf(TransientError);
   });
 });
 

@@ -1,6 +1,9 @@
 // The platforms a person can connect from the app, and what each one asks for. The fields match
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
+import { connector as adroll } from "@backcast/connector-adroll";
+import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
+import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
@@ -10,6 +13,10 @@ import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
+import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
+import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
+import { connector as redditAds } from "@backcast/connector-reddit-ads";
+import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
@@ -170,6 +177,150 @@ const SETUPS: readonly ProviderSetup[] = [
     },
   },
   {
+    id: "microsoft-ads",
+    name: "Microsoft Advertising",
+    connector: as(microsoftAds),
+    pasteHelp:
+      "Use your Microsoft app's client ID and secret, your Microsoft Advertising developer token, and a refresh token granted to the app with the msads.manage and offline_access scopes.",
+    fields: [
+      { name: "clientId", label: "Application (client) ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "developerToken",
+        label: "Developer token",
+        secret: true,
+        help: "From the Microsoft Advertising Developer Portal, under Account.",
+      },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. Microsoft replaces it on every refresh, so Backcast keeps the newest.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ accountId: a.id, ...(a.parentId ? { customerId: a.parentId } : {}) }),
+    emptyHelp:
+      "Microsoft lists the accounts the signed-in user can open in Microsoft Advertising, directly or through a manager account. Under Settings → Account access, invite them to the account (Viewer is enough), or type the account ID.",
+    zoneHelp:
+      "In Microsoft Advertising, open Settings → Account settings and change the account's time zone.",
+    typedId: {
+      label: "Account ID",
+      help: "The account's ID, digits only: the aid= value in Microsoft Advertising's address bar, not the account number.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "amazon-ads",
+    name: "Amazon Ads",
+    connector: as(amazonAds),
+    pasteHelp:
+      "Use a Login with Amazon client approved for the Amazon Ads API, and a refresh token granted to it with the advertising::campaign_management and profile:user_id scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      { name: "refreshToken", label: "Refresh token", secret: true },
+      {
+        name: "region",
+        label: "Region",
+        secret: false,
+        optional: true,
+        help: "Where the refresh token was granted: NA (North America, the default), EU (Europe) or FE (Far East).",
+        normalize: (v) => v.toUpperCase(),
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ profileId: a.id }),
+    emptyHelp:
+      "Amazon lists the advertiser profiles the signed-in Amazon user can open, one per marketplace, in every region. Invite the user to the advertising account (a View and edit or Analyst role is enough), or type the profile ID.",
+    typedId: {
+      label: "Profile ID",
+      help: "The advertiser profile's ID, a long number, one per marketplace. Your Amazon Ads partner or the profiles API shows it.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "pinterest-ads",
+    name: "Pinterest Ads",
+    connector: as(pinterestAds),
+    pasteHelp:
+      "Use your Pinterest developer app's ID and secret key, and a refresh token granted to it with the ads:read and user_accounts:read scopes.",
+    fields: [
+      { name: "clientId", label: "App ID", secret: false },
+      { name: "clientSecret", label: "App secret key", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. It lasts 60 days and Backcast keeps it renewed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Pinterest lists the ad accounts the signed-in person owns or was given through Business Access. In Business Manager, give them access to the ad account (Analyst is enough), or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The number in the ad account's Ads Manager address, or under its name in the account menu.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "snapchat-ads",
+    name: "Snapchat Ads",
+    connector: as(snapchatAds),
+    pasteHelp:
+      "Use your Snap Marketing API app's client ID and secret, and a refresh token granted to it with the snapchat-marketing-api scope.",
+    fields: [
+      { name: "clientId", label: "OAuth client ID", secret: false },
+      { name: "clientSecret", label: "OAuth client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. Backcast trades it for an hour-long access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Snapchat lists the ad accounts in every organization the signed-in person is a member of. In Business Manager, give them a role on the ad account, or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The ID under the ad account's name in Ads Manager, in the form 8adc3db7-8148-4fbf-999c-8d2266369d74.",
+      normalize: (v) => v.trim().toLowerCase(),
+    },
+  },
+  {
+    id: "reddit-ads",
+    name: "Reddit Ads",
+    connector: as(redditAds),
+    pasteHelp:
+      "Use your Reddit Ads API app's App ID and secret, and a refresh token granted to it with the adsread scope.",
+    fields: [
+      { name: "clientId", label: "App ID", secret: false },
+      { name: "clientSecret", label: "Secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a permanent sign-in through the app. Backcast trades it for an access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ adAccountId: a.id }),
+    emptyHelp:
+      "Reddit lists the ad accounts in every business the signed-in person belongs to. In Ads Manager, give them access to the ad account, or type the ad account ID.",
+    typedId: {
+      label: "Ad account ID",
+      help: "The ID Reddit Ads Manager shows for the ad account, such as a2_abc123.",
+      normalize: (v) => v.trim(),
+    },
+  },
+  {
     id: "ga4",
     name: "Google Analytics 4",
     connector: as(ga4),
@@ -307,6 +458,64 @@ const SETUPS: readonly ProviderSetup[] = [
       "Choozle lists the accounts the API profile was created for. Ask an organization or advertiser admin to add the profile to the account, then try again.",
   },
   {
+    id: "adroll",
+    name: "AdRoll",
+    connector: as(adroll),
+    pasteHelp:
+      "Use your AdRoll app's client ID and secret, and a refresh token from a person's sign-in to the app.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app; it lasts a year and is used once. Backcast trades it for an access token and keeps each new one AdRoll sends.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ advertisableId: a.id }),
+    // AdRoll reports UTC days (no zone help: there's no zone to change).
+    emptyHelp:
+      "AdRoll lists the advertisables the signed-in person can reach. Sign in again as someone with access to the brand's advertisable, or type its EID.",
+    typedId: {
+      label: "Advertisable EID",
+      help: "The EID AdRoll shows for the advertisable in its URLs and settings, a string of letters and numbers.",
+      normalize: (v) => v.trim(),
+    },
+  },
+  {
+    id: "criteo",
+    name: "Criteo",
+    connector: as(criteo),
+    pasteHelp:
+      "Use your Criteo app's client ID and secret, and a refresh token from a person's consent to the app.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a consent through the app; it lasts 6 months. Backcast trades it for an access token as needed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    // Criteo reports in any zone and currency it's asked for: the brand's.
+    brandZone: true,
+    brandCurrency: true,
+    configFor: (a) => ({ advertiserId: a.id }),
+    emptyHelp:
+      "Criteo lists the advertisers the person consented for when signing in. Sign in again as someone with access to the brand's advertiser, or type its ID.",
+    typedId: {
+      label: "Advertiser ID",
+      help: "The numeric ID Criteo's Commerce Growth shows for the advertiser, such as 12345.",
+      normalize: (v) => v.trim(),
+    },
+  },
+  {
     id: "klaviyo",
     name: "Klaviyo",
     connector: as(klaviyo),
@@ -324,7 +533,7 @@ const SETUPS: readonly ProviderSetup[] = [
     name: "HubSpot",
     connector: as(hubspot),
     pasteHelp:
-      "In the brand's HubSpot portal, go to Development, then Keys, then Service keys, and create a key with the scopes crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read. A private app's access token with the same scopes works too. Paste it here. It starts with pat-.",
+      "In the brand's HubSpot portal, go to Development, then Keys, then Service keys, and create a key with the scopes crm.objects.contacts.read, crm.objects.deals.read and crm.schemas.deals.read, plus content to read marketing emails if the portal has Marketing Hub. A private app's access token with the same scopes works too. Paste it here. It starts with pat-.",
     fields: [{ name: "accessToken", label: "Service key or private app token", secret: true }],
     configFor: (a) => ({ portalId: a.id }),
     // Contacts and deals are counted on the brand's reporting days (ADR 0022).

@@ -1,0 +1,127 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DEMO_BRAND_ID, inDemo, makeDemoAdmin } from "./fixtures.ts";
+import { clickUntilShown, expectAccessible, screenshot } from "./support.ts";
+
+// Custom metrics on the Fields page (ADR 0044, Decision 9). Each Playwright project puts in and
+// takes out its own metrics, keyed e2emetrics_<project>_…, so phone and desktop never change each
+// other's.
+const FIELDS = `/w/demo/b/${DEMO_BRAND_ID}/fields`;
+const prefix = (project: string) => `e2emetrics_${project}_`;
+
+/** Takes out this project's custom metrics, so other specs' pages never show them. */
+const removeOwn = (project: string) =>
+  inDemo(async (c) => {
+    // By the exact prefix: in a like pattern, `_` would match any character.
+    await c.query("delete from custom_metrics where starts_with(key, $1)", [prefix(project)]);
+  });
+
+test.beforeEach(async ({ request }, info) => {
+  await makeDemoAdmin(request);
+  await removeOwn(info.project.name);
+});
+
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(async ({}, info) => {
+  await removeOwn(info.project.name);
+});
+
+async function openBuilder(page: Page) {
+  await page.goto(FIELDS);
+  const dialog = page.getByRole("dialog", { name: "New metric" });
+  await clickUntilShown(page.getByRole("button", { name: "New metric" }), dialog);
+  return dialog;
+}
+
+const name = (dialog: ReturnType<Page["getByRole"]>, label: string, key: string) =>
+  dialog
+    .getByLabel("Name")
+    .fill(label)
+    .then(() => dialog.getByLabel("Key").fill(key));
+
+test("a filtered metric counts only the rows its conditions keep, and shows like any metric", async ({
+  page,
+}, info) => {
+  const label = `E2E metrics ${info.project.name} brand spend`;
+  const key = `${prefix(info.project.name)}brand_spend`;
+  const dialog = await openBuilder(page);
+  await name(dialog, label, key);
+  await dialog.getByLabel("Filter a metric").check();
+
+  // Saving with nothing chosen is held back, with the problem on the metric.
+  await dialog.getByRole("button", { name: "Save metric" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Fix the marked problems first/);
+
+  await dialog.getByLabel("Metric to filter").selectOption("spend@google-ads");
+  const conditions = dialog.getByRole("group", { name: /For Google Ads data/ });
+  await conditions.getByLabel("Condition 1: value").fill("brand");
+  // The server says what it saves as: a metric of Google Ads, and its unit is what it adds up.
+  await expect(dialog.getByText(`metric.${key}@google-ads`)).toBeVisible();
+  await expect(dialog.getByLabel("Its value is")).toHaveValue("currency");
+  await expectAccessible(page);
+  await screenshot(page, info, "custom-metrics-builder-light");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expectAccessible(page);
+  await screenshot(page, info, "custom-metrics-builder-dark");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await dialog.getByRole("button", { name: "Save metric" }).click();
+  await expect(dialog).toBeHidden();
+
+  const card = page.getByRole("region", { name: label, exact: true });
+  await expect(card.getByText(`metric.${key}@google-ads`)).toBeVisible();
+  // The badge naming its one source.
+  await expect(card.getByText("Reads Google Ads", { exact: true })).toBeVisible();
+  await expect(
+    card.getByText("Made of: Spend · Google Ads where Campaign name contains “brand”"),
+  ).toBeVisible();
+  await expect(card.locator("dl")).toContainText(/Made:.*by E2E Owner/);
+  await card.getByText("Change log (1)").click();
+  await expectAccessible(page);
+  await card.scrollIntoViewIfNeeded();
+  await screenshot(page, info, "custom-metrics-card-light");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expectAccessible(page);
+  await screenshot(page, info, "custom-metrics-card-dark");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+
+  // Archived, it leaves the list and comes back, each change logged.
+  await card.getByRole("button", { name: "Archive" }).click();
+  await page.getByText(/Archived metrics \(\d+\)/).click();
+  await card.getByRole("button", { name: "Restore" }).click();
+  await expect(card.getByRole("button", { name: "Archive" })).toBeVisible();
+  await expect(card.getByText("Change log (3)")).toBeVisible();
+});
+
+test("a calculation over two sources is a custom metric too, asked for without a source", async ({
+  page,
+}, info) => {
+  const label = `E2E metrics ${info.project.name} spend per order`;
+  const key = `${prefix(info.project.name)}spend_per_order`;
+  const dialog = await openBuilder(page);
+  await name(dialog, label, key);
+  await dialog.getByLabel("First").selectOption("spend@google-ads");
+  await dialog.getByLabel("Then", { exact: true }).selectOption("divide");
+  await dialog.getByLabel("Second").selectOption("orders@google-ads");
+  await expect(dialog.getByText(`metric.${key}@google-ads`)).toBeVisible();
+
+  // A second source in it (ADR 0045): still a custom metric, whose key names no one source.
+  await dialog.getByLabel("Second").selectOption("orders@shopify");
+  await expect(dialog.getByText(`metric.${key}`, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/a metric of Google Ads and Shopify/)).toBeVisible();
+  // A quotient's unit is the team's to choose.
+  await dialog.getByLabel("Its value is").selectOption("currency");
+  await expectAccessible(page);
+  await screenshot(page, info, "custom-metrics-across-sources-light");
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expectAccessible(page);
+  await screenshot(page, info, "custom-metrics-across-sources-dark");
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await dialog.getByRole("button", { name: "Save metric" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Saved as a custom metric, its badge naming both sources.
+  const card = page.getByRole("region", { name: label, exact: true });
+  await expect(card.getByText(`metric.${key}`, { exact: true })).toBeVisible();
+  await expect(card.getByText("Reads Google Ads, Shopify", { exact: true })).toBeVisible();
+  await expect(card.getByText("Blend", { exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+});

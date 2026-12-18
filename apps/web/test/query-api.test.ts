@@ -56,7 +56,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
   const defer = (task: () => Promise<void>) => void pending.push(task());
   const query = (over: Record<string, unknown> = {}) => ({
     brand_id: brand,
-    metrics: ["spend"],
+    metrics: ["spend@google-ads"],
     from: "2026-03-01",
     to: "2026-03-31",
     granularity: "total",
@@ -135,8 +135,8 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
         startsOn: "2026-03-01",
       });
       for (const [metricKey, visibility] of [
-        ["spend", "shared"],
-        ["ctr", "internal"],
+        ["spend@google-ads", "shared"],
+        ["ctr@google-ads", "internal"],
       ] as const) {
         const id = randomUUID();
         await tx.insert(targets).values({
@@ -183,7 +183,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = QueryResponse.parse(await res.json());
     expect(body.rows).toEqual([
-      { from: "2026-03-01", to: "2026-03-31", values: { spend: "100.5" } },
+      { from: "2026-03-01", to: "2026-03-31", values: { "spend@google-ads": "100.5" } },
     ]);
     expect(body.meta).toMatchObject({ currency: "USD", complete_through: "2026-03-31" });
     expect(body.compare_rows).toHaveLength(1);
@@ -191,17 +191,20 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
 
   it("returns only the targets a key was made to see", async () => {
     const ask = async (key: string) => {
-      const res = await call(query({ metrics: ["spend", "ctr"], targets: true }), { key });
+      const res = await call(
+        query({ metrics: ["spend@google-ads", "ctr@google-ads"], targets: true }),
+        { key },
+      );
       expect(res.status).toBe(200);
       return QueryResponse.parse(await res.json()).targets?.map((t) => [t.metric, t.visibility]);
     };
     // Keys see shared targets only by default: an internal target never reaches one.
-    expect(await ask(keys.all)).toEqual([["spend", "shared"]]);
+    expect(await ask(keys.all)).toEqual([["spend@google-ads", "shared"]]);
     // A key for one brand never gets internal targets, whatever its row says.
-    expect(await ask(keys.scopedInternal)).toEqual([["spend", "shared"]]);
+    expect(await ask(keys.scopedInternal)).toEqual([["spend@google-ads", "shared"]]);
     expect(await ask(keys.team)).toEqual([
-      ["ctr", "internal"],
-      ["spend", "shared"],
+      ["ctr@google-ads", "internal"],
+      ["spend@google-ads", "shared"],
     ]);
   });
 
@@ -237,6 +240,17 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     const error = await errorOf(res);
     expect(error.code).toBe("invalid_request");
     expect(error.issues?.map((i) => i.path).sort()).toEqual(["granularity", "metrics"]);
+  });
+
+  it("refuses a metric without its source, naming the sources the brand has (ADR 0042)", async () => {
+    const res = await call(query({ metrics: ["spend", "cost_per_lead"] }));
+    expect(res.status).toBe(400);
+    const error = await errorOf(res);
+    expect(error.code).toBe("source_required");
+    expect(error.sources).toEqual({ spend: ["spend@google-ads"], cost_per_lead: [] });
+    expect(error.message).toMatch(/spend as spend@google-ads/);
+    // The log says why, as for any refusal.
+    expect((await logs()).some((l) => l.errorCode === "source_required")).toBe(true);
   });
 
   it("refuses an unknown metric, bad JSON, the wrong type and an oversized body", async () => {
@@ -276,7 +290,9 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
 
   it("logs each query's field names, outcome and timing, never its values", async () => {
     const before = new Set((await logs()).map((l) => l.id));
-    await call(query({ metrics: ["spend", "clicks"], compare: "previous_period" }));
+    await call(
+      query({ metrics: ["spend@google-ads", "clicks@google-ads"], compare: "previous_period" }),
+    );
     await call(query({ metrics: ["nonsense!"] }));
     await call(query({ brand_id: other }), { key: keys.scoped });
     // Matched by outcome, not order: rows made in the same millisecond have no order.
@@ -289,7 +305,7 @@ describe.runIf(adminUrl)("POST /v1/query", () => {
     ]);
     expect(by(200)).toMatchObject({
       brandId: brand,
-      metrics: ["spend", "clicks"],
+      metrics: ["spend@google-ads", "clicks@google-ads"],
       options: ["compare"],
       granularity: "total",
       days: 31,

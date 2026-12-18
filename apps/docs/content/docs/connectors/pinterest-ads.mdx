@@ -1,0 +1,147 @@
+---
+title: Pinterest Ads
+description: Campaign, ad group and ad spend, delivery, saves and conversions from Pinterest Ads, per day, and how to set up the Pinterest app people sign in through.
+---
+
+The Pinterest Ads connector reads each ad account's campaigns, ad groups and ads from Pinterest's
+API (v5), per day. It only reads: it never changes a campaign, a budget or a Pin.
+
+## What it loads
+
+| Stream                   | What it holds                                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's paid impressions, Pin clicks, outbound clicks, saves, engagements and spend per day, with its name and objective. |
+| `campaign_actions_daily` | Each campaign's conversions per day from the Pinterest tag: checkouts, add-to-carts, sign-ups and leads, each with its value.     |
+| `ad_group_report_daily`  | Each ad group's paid delivery and spend per day, with its name.                                                                   |
+| `ad_report_daily`        | Each ad's paid delivery and spend per day, with its name.                                                                         |
+| `ad_actions_daily`       | Each ad's conversions per day, as the campaign's are counted.                                                                     |
+
+- **Paid only.** Impressions, clicks and saves are the ones the spend bought. Earned ones, when
+  people save or share a promoted Pin onward, aren't read.
+- **Clicks.** **Pin clicks** are clicks anywhere on the Pin, Ads Manager's own "Pin clicks".
+  **Outbound clicks** are clicks through to the brand's site.
+- **Conversions.** Ads Manager's default attribution: 30 days after a click, 30 after an
+  engagement (a save, a close-up), and 1 after a view, each dated on the day of the ad action.
+  Checkouts are classed as purchases, add-to-carts as add to cart, sign-ups as sign-ups and leads
+  as lead forms. Each is its own tag event, so none counts another twice.
+- **Metrics.** Spend, impressions, Pin clicks and engagements are stored in the same ad tables as
+  the other ad platforms', so **Spend**, **Impressions**, **Clicks**, **Paid engagements** and the
+  rates built on them read them. Pinterest's checkouts aren't added into **Ad conversions**, and
+  aren't offered as the brand's purchases on **Conversions**. Outbound clicks are stored but don't
+  feed **Link clicks** yet, and saves are stored as Pinterest sent them but aren't a metric yet.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement.
+- **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
+  from the counts, so they stay right over any range.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+- **How often.** Campaign totals and conversions about once an hour. Ad groups and ads every 6
+  hours.
+- **What each read covers.** The last 30 days, Pinterest's longest attribution window, so
+  conversions it credits to past days land on the right day.
+- **How it reads.** Pinterest builds each report in the background. Backcast asks for it, waits for
+  it (usually seconds, at most 10 minutes before trying again on the next sync), then downloads it.
+- **Time zone and currency.** The ad account's own. An account with no time zone set reports in
+  UTC. Each of its days counts as [the brand's day of the same date](../how-to/time-zones.mdx), and
+  amounts are converted to the brand's currency when Backcast reports.
+- **Rate limits.** When Pinterest asks Backcast to slow down, the read waits and retries. If it
+  still doesn't clear, the connection says "The platform didn't answer after several tries." and
+  the next sync tries again.
+
+## Ways to connect
+
+Pinterest Ads connects two ways, the recommended one first:
+
+1. **One Pinterest app for every brand** (recommended): Add your Pinterest developer app under Integrations once, then sign in as a person each brand's ad accounts are shared with through Business Access.
+2. **A pasted refresh token**: Paste the app's ID and secret key with a refresh token granted to the app.
+
+## Before you start
+
+You need:
+
+- **A Pinterest business account with access to the ad accounts**, as their owner or through
+  Business Access. The **Analyst** role on an ad account is enough to read it.
+- **A Pinterest app** with Standard access, added to the workspace under **Integrations**. One app serves
+  every brand.
+
+## Set up a Pinterest app
+
+Pinterest's developer site changes from time to time. These steps match it at the time of writing.
+
+1. Sign in to [Pinterest Developers](https://developers.pinterest.com/) with a Pinterest business
+   account, open **My apps** and select **Connect app**.
+2. Fill in the app's name, a plain description of what it does (such as "Read-only reporting of our
+   clients' Pinterest Ads performance into our analytics platform"), and your company's website,
+   then submit. Pinterest reviews it and gives the app **Trial** access.
+3. Request **Standard** access from the app's page. Reporting on ad accounts other than your own
+   needs it. Pinterest publishes no timeline; it's usually a few business days.
+4. In the app's settings, add the redirect URI the **Pinterest** row on Backcast's Integrations
+   page shows, exactly:
+
+   ```
+   https://<your-host>/api/connect/callback/pinterest
+   ```
+
+5. The app's page shows its **App ID** and **App secret key**.
+
+Signing in asks only for `ads:read` and `user_accounts:read`: read-only access to ads, and the
+signed-in person's account, which keys the login.
+
+## Add the app in Backcast
+
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
+2. Open the **Pinterest** row and select **Add a Pinterest app**.
+3. **Name**: something your team will recognize.
+4. **App ID** and **App secret key**: from the app's page on Pinterest Developers.
+5. Select **Add Pinterest app**.
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand versus one for all.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Pinterest Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a Pinterest login the workspace already has.
+   - **Sign in with Pinterest**: pick the **App** if there's more than one, and approve access.
+   - Or paste credentials into the form's fields: the app's **App ID** and **App secret key**, and a
+     **Refresh token** granted to the app. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every ad account the signed-in person owns or was given
+   through Business Access. Tick the brand's and select **Connect** with the count of what you
+   ticked. An ad account that isn't listed can be typed with **Type an account ID instead**: the
+   number in its Ads Manager address.
+
+Each ad account becomes its own connection, and its first sync starts within a few minutes.
+
+To connect several brands' ad accounts with one sign-in, open the **Pinterest** row on
+**Integrations**, select **Add a Pinterest Ads login** and sign in, then choose the brand for each
+ad account the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Pinterest                                                                 | What to do                                                                         |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The refresh token went 60 days unused, or the person removed the app's access.           | Sign in with Pinterest again as the same person.                                   |
+| **Failing**, "The login no longer has access to this account." | The person lost their Business Access role on the ad account.                            | Give them access again (Analyst is enough), or connect through another login.      |
+| "The platform didn't answer after several tries."              | Pinterest's rate limit, an outage, or a report that took too long to build didn't clear. | Nothing: Backcast retries, waiting longer each time.                               |
+| The login lists no ad accounts                                 | The person owns none and wasn't given any through Business Access.                       | Share the ad account with them in Business Manager, or type the ad account ID.     |
+| Sign-in fails                                                  | The app doesn't have Standard access yet, or its redirect URI doesn't match Backcast's.  | Wait for Standard access; copy the redirect URI from the **Pinterest** card again. |
+
+## Limits
+
+- An access token lasts 30 days and the refresh token 60. Backcast renews both as it syncs, so a
+  login only lapses if none of its connections syncs for 60 days.
+- One report spans at most 186 days; the connector splits longer windows. Reports reach back 914
+  days.
+- Ads have no format or landing page in Backcast yet.
+- A campaign whose name the report leaves blank is named **Pinterest campaign** and its ID; an ad
+  with no name, **Pinterest ad** and its ID.
+
+## Privacy
+
+Backcast stores, per campaign, ad group and ad and day, their IDs and names, the campaign's
+objective, and their counts, spend and conversions. It reads no audiences, Pin images, Pin text or
+comments. The app's secret key, the access token and the refresh token are stored encrypted with
+the workspace's key and only ever sent to Pinterest.

@@ -1,5 +1,7 @@
 import {
+  heldLiveIdPasses,
   listWorkspaceConnections,
+  type HeldLiveIdPass,
   shopifyConnectionsToReconnect,
   type WorkspaceConnection,
 } from "@backcast/db";
@@ -10,11 +12,12 @@ import Link from "next/link";
 import { PageHeader } from "../../../../../components/app-shell.tsx";
 import { ConnectionSwitch } from "../../../../../components/connection-switch.tsx";
 import { EmptyState } from "../../../../../components/empty-state.tsx";
-import { InitialsTile } from "../../../../../components/list.tsx";
+import { PlatformTile } from "../../../../../components/list.tsx";
 import { ShopifyReconnect } from "../../../../../components/shopify-reconnect.tsx";
 import { SyncErrorNote } from "../../../../../components/sync-error.tsx";
 import { BackfillButton } from "../../../../../components/backfill-button.tsx";
 import { HealthRow as HealthRowShell } from "../../../../../components/health-actions.tsx";
+import { LiveIdHold } from "../../../../../components/live-id-hold.tsx";
 import { SyncNow } from "../../../../../components/sync-now.tsx";
 import {
   canManageConnections,
@@ -68,9 +71,11 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
   const requestedPage = healthPage(query.page);
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
-  const { role, connections, reconnect } = await inWorkspace(ctx, async (tx, role) => ({
+  const { role, connections, reconnect, holds } = await inWorkspace(ctx, async (tx, role) => ({
     role,
     connections: await listWorkspaceConnections(tx),
+    // Weekly checks of a stream's records held for a person (ADR 0041).
+    holds: await heldLiveIdPasses(tx, appNow()),
     reconnect: new Set(
       // Only owners and admins can reconnect, so only they are told to.
       canManageConnections(role) && shopifyReconnectOpen(appNow())
@@ -142,6 +147,7 @@ export default async function HealthPage({ params, searchParams }: PageProps<"/w
                 editable={editable}
                 locale={locale}
                 reconnect={reconnect}
+                holds={holds}
               />
               <HealthPager
                 slug={ctx.workspace.slug}
@@ -168,12 +174,14 @@ function HealthTable({
   editable,
   locale,
   reconnect,
+  holds,
 }: {
   connections: readonly WorkspaceConnection[];
   slug: string;
   editable: boolean;
   locale: string | undefined;
   reconnect: ReadonlySet<string>;
+  holds: readonly HeldLiveIdPass[];
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -210,6 +218,7 @@ function HealthTable({
               editable={editable}
               locale={locale}
               reconnect={reconnect.has(c.id)}
+              holds={holds.filter((h) => h.connectionId === c.id)}
             />
           ))}
         </tbody>
@@ -224,12 +233,14 @@ function HealthRow({
   editable,
   locale,
   reconnect,
+  holds,
 }: {
   c: WorkspaceConnection;
   slug: string;
   editable: boolean;
   locale: string | undefined;
   reconnect: boolean;
+  holds: readonly HeldLiveIdPass[];
 }) {
   const state = connectionState(c);
   const note = loginNote(c);
@@ -253,7 +264,7 @@ function HealthRow({
           {/* The row's header names the connection only: a screen reader repeats it per cell. */}
           <th scope="row" className="px-2 py-3 sm:px-3 font-normal">
             <div className="flex min-w-0 items-start gap-2">
-              <InitialsTile name={providerName(c.provider)} size={28} />
+              <PlatformTile provider={c.provider} name={providerName(c.provider)} size={28} />
               <div className="min-w-0">
                 <div className="font-semibold break-words">{c.name}</div>
                 <div className="text-xs break-words text-muted">
@@ -288,6 +299,20 @@ function HealthRow({
               </div>
             ) : null}
             {note ? <p className="mt-2 text-xs text-text-2">{note}</p> : null}
+            {holds.map((h) => (
+              <LiveIdHold
+                key={h.listingId}
+                {...target}
+                listingId={h.listingId}
+                name={c.name}
+                stream={h.stream}
+                platform={providerName(c.provider)}
+                reason={h.reason}
+                released={h.releasedAt !== null}
+                stale={h.stale}
+                editable={editable}
+              />
+            ))}
             {reconnect ? (
               <ShopifyReconnect
                 href={shopifyReconnectHref(

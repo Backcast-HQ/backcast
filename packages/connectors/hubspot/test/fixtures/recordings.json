@@ -335,5 +335,246 @@
         }
       }
     }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?limit=100"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "601",
+            "properties": {
+              "createdate": "2026-11-03T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-01T18:05:00.000Z",
+              "hs_object_id": "601"
+            },
+            "createdAt": "2026-11-03T14:00:00.000Z",
+            "updatedAt": "2026-12-01T18:05:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "602",
+            "properties": {
+              "createdate": "2026-06-01T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-02T09:00:00.000Z",
+              "hs_object_id": "602"
+            },
+            "createdAt": "2026-06-01T14:00:00.000Z",
+            "updatedAt": "2026-12-02T09:00:00.000Z",
+            "archived": false
+          }
+        ],
+        "paging": {
+          "next": {
+            "after": "603",
+            "link": "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/crm/v3/objects/deals?limit=100&after=603"
+    },
+    "response": {
+      "body": {
+        "results": [
+          {
+            "id": "603",
+            "properties": {
+              "createdate": "2026-10-01T14:00:00.000Z",
+              "hs_lastmodifieddate": "2026-12-03T09:00:00.000Z",
+              "hs_object_id": "603"
+            },
+            "createdAt": "2026-10-01T14:00:00.000Z",
+            "updatedAt": "2026-12-03T09:00:00.000Z",
+            "archived": false
+          },
+          {
+            "id": "699",
+            "properties": {
+              "createdate": "2025-01-10T14:00:00.000Z",
+              "hs_lastmodifieddate": "2025-02-01T09:00:00.000Z",
+              "hs_object_id": "699"
+            },
+            "createdAt": "2025-01-10T14:00:00.000Z",
+            "updatedAt": "2025-02-01T09:00:00.000Z",
+            "archived": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/marketing/v3/emails?limit=100&includeStats=true"
+    },
+    "response": {
+      "body": {
+        "total": 6,
+        "results": [
+          {
+            "id": "701",
+            "name": "Demo newsletter 1",
+            "subject": "Demo newsletter 1 subject",
+            "state": "PUBLISHED",
+            "type": "BATCH_EMAIL",
+            "isPublished": true,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "publishDate": "2026-12-01T14:00:00Z",
+            "publishedAt": "2026-12-01T14:00:00Z",
+            "stats": {
+              "counters": {
+                "sent": 1000,
+                "delivered": 990,
+                "open": 300,
+                "click": 40,
+                "bounce": 10,
+                "unsubscribed": 3,
+                "spamreport": 1
+              },
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          },
+          {
+            "id": "702",
+            "name": "Demo draft",
+            "subject": "Demo draft subject",
+            "state": "DRAFT",
+            "type": "BATCH_EMAIL",
+            "isPublished": false,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "stats": {
+              "counters": {},
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          },
+          {
+            "id": "703",
+            "name": "Demo scheduled offer",
+            "subject": "Demo scheduled offer subject",
+            "state": "SCHEDULED",
+            "type": "BATCH_EMAIL",
+            "isPublished": false,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "publishDate": "2026-12-08T14:00:00Z",
+            "publishedAt": "2026-12-08T14:00:00Z",
+            "stats": {
+              "counters": {
+                "sent": 0
+              },
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          }
+        ],
+        "paging": {
+          "next": {
+            "after": "3",
+            "link": "https://api.hubapi.com/marketing/v3/emails?limit=100&includeStats=true&after=3"
+          }
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "url": "https://api.hubapi.com/marketing/v3/emails?limit=100&includeStats=true&after=3"
+    },
+    "response": {
+      "body": {
+        "total": 6,
+        "results": [
+          {
+            "id": "704",
+            "name": "Demo newsletter 2",
+            "subject": "Demo newsletter 2 subject",
+            "state": "PUBLISHED",
+            "type": "BATCH_EMAIL",
+            "isPublished": true,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "publishDate": "2026-12-03T03:30:00Z",
+            "publishedAt": "2026-12-03T03:30:00Z",
+            "stats": {
+              "counters": {
+                "sent": 500,
+                "delivered": 480,
+                "open": 120,
+                "click": 15,
+                "bounce": 20,
+                "unsubscribed": 1,
+                "spamreport": 0
+              },
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          },
+          {
+            "id": "705",
+            "name": "Demo old update",
+            "subject": "Demo old update subject",
+            "state": "PUBLISHED",
+            "type": "BATCH_EMAIL",
+            "isPublished": true,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "publishDate": "2026-09-01T14:00:00Z",
+            "publishedAt": "2026-09-01T14:00:00Z",
+            "stats": {
+              "counters": {
+                "sent": 50,
+                "delivered": 50,
+                "open": 5
+              },
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          },
+          {
+            "id": "706",
+            "name": "Demo flash sale",
+            "subject": "Demo flash sale subject",
+            "state": "PUBLISHED",
+            "type": "BATCH_EMAIL",
+            "isPublished": true,
+            "createdAt": "2026-11-20T15:00:00Z",
+            "updatedAt": "2026-11-28T15:00:00Z",
+            "archived": false,
+            "publishDate": "2026-12-05T17:00:00Z",
+            "publishedAt": "2026-12-05T17:00:00Z",
+            "stats": {
+              "counters": {
+                "sent": 200,
+                "delivered": 200,
+                "open": 40,
+                "click": 6
+              },
+              "ratios": {},
+              "deviceBreakdown": {},
+              "qualifierStats": {}
+            }
+          }
+        ]
+      }
+    }
   }
 ]

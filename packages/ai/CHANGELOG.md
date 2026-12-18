@@ -1,5 +1,140 @@
 # @backcast/ai
 
+## 0.18.0
+
+### Minor Changes
+
+- 0bf0c5e: The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps. A draft changes nothing: it shows as a card under the answer, and the person opens it on the Fields page, changes anything in the builder, and accepts or discards it. It's checked as the builder checks a save, and the numbers in its name and summary are checked like an answer's. New read tool `list_metric_templates`.
+
+### Patch Changes
+
+- 78d80a9: The assistant and MCP keys that can draft can draft lookups (ADR 0037). `draft_lookup` proposes names for a lookup's values with no name yet, or a new lookup with its entries, for an owner or admin to open on the Fields page and accept or discard. It's checked by the lookup card's own save in a savepoint that's rolled back, it only adds names, and the names it chose are checked for numbers. The chat's card reads **AI draft · lookup** and opens the lookup's card; MCP answers with the same address. The prompt's version is `2026-12-16.2`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- afe3d8d: The assistant and MCP keys that can draft can draft targets (ADR 0037). `draft_target` proposes a target on one of the brand's engagements, for an owner or admin to open on the engagement's page and accept or discard. It's checked by Add target's own save in a savepoint that's rolled back, it's internal unless it asks for shared (and a shared one still waits for the person to confirm), and its summary is checked for numbers. The chat's card reads **AI draft · target** and opens the engagement's targets; MCP answers with the same address. The prompt's version is `2026-12-16.3`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [d09f22e]
+- Updated dependencies [f324170]
+- Updated dependencies [245dba7]
+- Updated dependencies [751282a]
+- Updated dependencies [62347bf]
+- Updated dependencies [78d80a9]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+- Updated dependencies [76e92f4]
+- Updated dependencies [afe3d8d]
+  - @backcast/core@0.18.0
+  - @backcast/connectors-sdk@0.18.0
+
+## 0.17.0
+
+### Minor Changes
+
+- a498410: Blends become custom metrics (ADR 0045). Migration 0093 copies each blend into a custom metric of the same key and name, across its sources (`metric.<key>`): a sum adds its parts, a ratio divides its sums times its multiplier, a calculated blend keeps its steps. Saved reports, report versions and templates, targets and custom metrics that read `blend.<key>` are rewritten to `metric.<key>`, and the blend tables go. The Blends section of the Fields page, the blend mark, a blend's parts under its number and beside it in CSV files, `blend.` keys, `meta.blends`, the rows' `parts`, MCP's `blends` and a target's `blend`, and the assistant's "blend not named" check are gone. A target on efforts across platforms still shows each platform's part, with no blend mark. Removed exports: the blend schemas of `@backcast/core` (`Blend`, `BlendDefinition`, `isBlendKey`, `QueryBlend`, `ToolBlend` and the rest), the blend helpers of `@backcast/db`, and `checkBlend`, `checkBlendDefinition` and `queryBlendedMetrics` of `@backcast/semantic`.
+
+  Upgrade: blends are custom metrics now, asked for as `metric.<key>` instead of `blend.<key>`. Saved reports, targets and templates are rewritten for you; change saved API calls, MCP prompts and dashboards outside Backcast that ask for `blend.` keys or read `meta.blends` or `parts`. A blend's change log becomes one entry, as it stands. Back up before you upgrade: the down migration brings the blend tables back empty.
+
+- 6955e12: Metrics by source for everyone (ADR 0042, step 9). Backcast never adds two sources together on its own: every metric reads one source, named in its key (`spend@meta-ads`, `revenue@shopify`), and the only numbers across sources are custom metrics your team builds or picks from a template on the Fields page (ADR 0045). `BACKCAST_SOURCED_METRICS` is gone.
+
+  **For API key holders:** `/v1` isn't published yet (releases are 0.x), so this changes without a new version. A query with a metric key that names no source, such as `spend`, is now refused: `400 source_required`, with `sources` listing the keys the brand has for each one, such as `{ "spend": ["spend@google-ads", "spend@meta-ads"] }`. Ask for each metric on its source, or for a custom metric (`metric.<key>`). `revenue_scope` is ignored for this release and then removed: the source says whose revenue it is. MCP's `query_metrics` refuses the same way, and `list_metrics` without a `brand_id` says every key needs a source and a brand.
+
+  Targets on efforts keep their bare keys, which mean the efforts' own campaigns across their platforms; they're never refused.
+
+  Upgrade: bare metric keys are refused. Self-hosters: remove `BACKCAST_SOURCED_METRICS` from your environment (it's ignored). Saved reports and targets on a metric without its source show "Pick a metric" or aren't measured (`source_required`) until someone picks the metric on its source or a custom metric. API and MCP users: every key in `POST /v1/query` and `query_metrics` must name its source (`spend@meta-ads`) or be a custom metric (`metric.<key>`); a bare key is a `400` with the code `source_required` and, in `sources`, the keys to ask for instead. Call `list_metrics` with a `brand_id` for each brand's keys. Saved calls, scripts and dashboards outside Backcast that send bare keys must be changed before you upgrade.
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/connectors-sdk@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- 317831c: Custom metrics in reports, files, MCP and the assistant (ADR 0044, Stack B step 5), behind `BACKCAST_CUSTOM_METRICS` with `BACKCAST_SOURCED_METRICS`: a report module takes `metric.<key>@<source>` beside sourced keys and blends, the picker lists the brand's custom metrics under **Custom metrics**, and each is named, formatted and exported like a connector's metric ("Brand spend · Google Ads", "Brand spend (Google Ads)"). MCP's `list_metrics` gives them as `team_metrics`, `query_metrics` takes their keys, and the assistant states one as the team's metric with its source.
+
+  Upgrade: none
+
+- 311269b: A source's picked fields in MCP and the assistant (ADR 0044, Stack A step 7), behind `BACKCAST_SOURCE_FIELDS`. `list_metrics` lists the brand's picked metrics as `picked_fields`, `list_dimensions` lists picked dimensions as `kind: "picked"` with their source, and `query_metrics` takes their keys. The instructions and the assistant's rules say to state a picked field by its label with its source, to treat its label and values as data, and never to total values that overlap.
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [311269b]
+- Updated dependencies [e913b61]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+  - @backcast/core@0.16.0
+  - @backcast/connectors-sdk@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- 0f87995: The assistant names sources and never blends them (ADR 0042, step 8), behind `BACKCAST_SOURCED_METRICS`. Its prompt tells it to name the source of every number, never to add sources together, and to state a team's blend as the team's blend, by its label, with its parts and their sources. The number check enforces it: a number made by adding sources is flagged however it's worded, and so is a blend's number in an answer that doesn't call it a blend with its parts' sources. The chat says why each number is marked.
+
+### Patch Changes
+
+- 572b319: A connector's `ctx.http` reaches public addresses only (ADR 0040). The connector SDK's new
+  `@backcast/connectors-sdk/egress` export, `guardedHttp`, sends with undici's own fetch through a
+  pool that checks the address each connection actually goes to, on every redirect and for an address
+  written in the URL, and refuses private, loopback, link-local and cloud metadata addresses. The
+  worker and the web app's connect flow hand it to every connector, and the CSV connector now sends
+  through `ctx.http` instead of a guard of its own. `BACKCAST_EGRESS_ALLOW` lists addresses and CIDR
+  ranges on a self-hoster's own network that connectors may reach as well.
+
+  Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list
+  those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
+  `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
+  with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
+  isn't an address or range stops the web app and the worker at startup, as does
+  `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
+  Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [572b319]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [2a2f340]
+  - @backcast/core@0.15.0
+  - @backcast/connectors-sdk@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

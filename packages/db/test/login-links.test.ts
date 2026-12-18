@@ -9,8 +9,10 @@ import {
   connections,
   credentialStore,
   envMasterKeyring,
+  getLogin,
   linkedLogins,
   linkLogin,
+  listLogins,
   markLoginReauth,
   recordLinkFailure,
   recordLinkOk,
@@ -93,6 +95,29 @@ describe.runIf(adminUrl)("login helpers", () => {
     ]);
     const stored = await credentialStore(conn, vault, A).withLock(first, async (s) => s);
     expect(stored.credentials).toEqual({ refreshToken: "new" });
+  });
+
+  it("records the scopes a sign-in granted, and signing in again or pasting replaces them", async () => {
+    const scopes = async (id: string) => (await inA((tx) => getLogin(tx, id)))?.grantedScopes;
+    const signedIn = await inA((tx) =>
+      saveLogin(tx, vault, A, {
+        ...google("user-scopes", "t1"),
+        grantedScopes: ["openid", "https://www.googleapis.com/auth/adwords", "openid"],
+      }),
+    );
+    expect(await scopes(signedIn)).toEqual(["https://www.googleapis.com/auth/adwords", "openid"]);
+    const again = await inA((tx) =>
+      saveLogin(tx, vault, A, { ...google("user-scopes", "t2"), grantedScopes: ["openid"] }),
+    );
+    expect(again).toBe(signedIn);
+    expect(await scopes(signedIn)).toEqual(["openid"]);
+    // A paste says nothing of scopes: what an earlier sign-in granted no longer describes it.
+    await inA((tx) => saveLogin(tx, vault, A, google("user-scopes", "t3")));
+    expect(await scopes(signedIn)).toBeNull();
+    expect(
+      (await inA((tx) => listLogins(tx, "google-ads"))).find((l) => l.id === signedIn)
+        ?.grantedScopes,
+    ).toBeNull();
   });
 
   it("puts each new link last, and linking twice changes nothing", async () => {

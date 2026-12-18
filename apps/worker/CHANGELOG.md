@@ -1,5 +1,307 @@
 # @backcast/worker
 
+## 0.18.0
+
+### Minor Changes
+
+- 60c7108: Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per
+  advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.
+  Workspaces can add AdRoll apps under Integrations and connect advertisables by signing in with
+  AdRoll (from a brand, or once for the workspace with its advertisables mapped to brands) or pasting
+  a refresh token. AdRoll's single-use refresh tokens are replaced on every renewal and saved before
+  use. Click-through and view-through conversions stay two separate actions, never added together;
+  click-through conversions are AdRoll's purchases. Every metric reads AdRoll as its own source
+  (`spend@adroll`, `ad_conversions@adroll`), and the Channel field template counts it as
+  programmatic.
+- 4879815: Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed
+  purchases and sales per advertiser profile, by campaign, ad group, keyword and search term. Connect
+  a profile by pasting a Login with Amazon client and refresh token in a brand, or paste the login
+  once on Integrations and map its profiles to brands. Every metric reads Amazon as its own source
+  (`spend@amazon-ads`, `ad_conversions@amazon-ads`); it's never added to another platform's numbers,
+  and the Channel field template gives it a value of its own, Retail media.
+- 38abddd: Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per
+  advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and
+  currency. Workspaces can add Criteo apps under Integrations and connect advertisers by signing in
+  with Criteo (from a brand, or once for the workspace with its advertisers mapped to brands) or
+  pasting a refresh token. Sales after a click and after a display stay two separate actions, never
+  added together; post-click sales are Criteo's purchases. Every metric reads Criteo as its own source
+  (`spend@criteo`, `ad_conversions@criteo`), and the Channel field template counts it as
+  programmatic.
+- f324170: A held weekly check of a stream's records (ADR 0041) now shows on the Health page, in its connection's row, and an owner or admin can accept its deletions there within a week. Accepting records who and when and queues the connection's sync, which runs the check once at its start on the ids it listed, sparing any record changed since. The daily sweep deletes listings a stopped worker left behind and the listed ids of held checks over a week old.
+
+  The check's reason is now plain words: "The weekly check of deals found 24 of 120 deals no longer on HubSpot (20%), over the 10% limit, so nothing was removed." The Health page names a HubSpot connection's platform HubSpot, not hubspot.
+
+  Upgrade: none.
+
+- 245dba7: HubSpot deals deleted permanently, or while syncing was off, now leave Backcast (ADR 0041). Once a week, after a clean sync, the worker lists every deal HubSpot still has and removes the ones it no longer has from raw and wh. A pass that would remove more than a tenth of the deals (and more than 10) removes none. It's logged, and the reason is kept on the stream's sync state. The SDK adds `runLiveIds`, which stages the listing in batches of 5,000 and removes nothing when the listing fails or stops.
+
+  Upgrade: none.
+
+- d5410a8: Add the Microsoft Advertising connector: daily campaign spend, impressions, clicks, conversions and
+  revenue, conversions per goal, and the same by ad group, keyword and search term, in each account's
+  own time zone and currency. Workspaces can add Microsoft apps, with their developer token, under
+  Integrations, and connect accounts by signing in with Microsoft (from a brand, or once for the
+  workspace with its accounts mapped to brands) or pasting a refresh token. Every metric reads it as
+  its own source (`spend@microsoft-ads`); it's never added to another platform's numbers, and the
+  Channel field template puts its campaigns beside Google's.
+- 86636bc: Add the Pinterest Ads connector: daily campaign, ad group and ad spend, impressions, clicks, saves
+  and conversions per ad account, from Pinterest's asynchronous reports, in the account's own time
+  zone and currency. Workspaces can add Pinterest apps under Integrations and connect ad accounts
+  by signing in with Pinterest (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Pinterest campaign becomes an effort after its sync. Every
+  metric reads Pinterest as its own source (`spend@pinterest-ads`, `ad_conversions@pinterest-ads`);
+  it's never added to another platform's numbers, and the Channel field template counts it as paid
+  social.
+- a81f95d: Add the Reddit Ads connector: daily campaign, ad group and ad spend, impressions, clicks and
+  conversions per ad account, from Reddit's Ads API, in the account's own time zone and currency.
+  Workspaces can add Reddit apps under Integrations and connect ad accounts by signing in with Reddit
+  (from a brand, or once for the workspace with its accounts mapped to brands) or pasting a refresh
+  token. Every Reddit campaign becomes an effort after its sync. Every metric reads Reddit as its own
+  source (`spend@reddit-ads`, `ad_conversions@reddit-ads`); it's never added to another platform's
+  numbers, and the Channel field template counts it as paid social.
+- 036e1da: Add the Snapchat Ads connector: daily campaign, ad squad and ad spend, impressions, swipe ups,
+  video views and conversions per ad account, from Snap's Marketing API, in the account's own time
+  zone and currency. Workspaces can add Snapchat apps under Integrations and connect ad accounts by
+  signing in with Snapchat (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Snapchat campaign becomes an effort after its sync. Every
+  metric reads Snapchat as its own source (`spend@snapchat-ads`, `ad_conversions@snapchat-ads`); it's
+  never added to another platform's numbers, and the Channel field template counts it as paid social.
+
+### Patch Changes
+
+- 3e0ffbc: Storage for the assistant's drafts (ADR 0037): migration 0094 adds `ai_drafts`, where a draft is its person's alone until they accept it, and the daily sweep expires open drafts after 14 days and deletes expired and discarded ones 30 days later. Nothing makes drafts yet.
+
+  Upgrade: none. The migration runs on start.
+
+- d09f22e: The second step of restating a record stream against its live ids (ADR 0041): the SDK's `Destination` gains `beginLiveIds`, `stageLiveIds`, `reconcileLiveIds` and `abandonLiveIds`. The warehouse stages a listing in `raw.live_ids` a batch at a time, then compares it with the groups raw and the stream's wh table hold, deleting the missing ones from both in one transaction or holding the pass. A group landed after the listing started is never deleted. The worker's destination and the SDK's `MemoryDestination` implement them too. Nothing lists yet.
+
+  Upgrade: none.
+
+- 751282a: The first step of restating a record stream against its live ids (ADR 0041): a stream with `restateBy` may declare `liveIds` (how often, and an async listing of every group id the platform still has). The SDK adds `liveIdsDue` and `checkLiveIds` (the hold on a pass that would delete too much), and `StreamState` keeps when the last listing finished and started. Migration 0102 adds the staging tables `raw.live_id_listings` and `raw.live_ids` behind RLS, and three columns on `sync_state`. Nothing lists yet.
+
+  Upgrade: none. The migration runs on start.
+
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [bef4869]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [770780e]
+- Updated dependencies [d09f22e]
+- Updated dependencies [f324170]
+- Updated dependencies [245dba7]
+- Updated dependencies [751282a]
+- Updated dependencies [62347bf]
+- Updated dependencies [78d80a9]
+- Updated dependencies [aec9c9b]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+- Updated dependencies [76e92f4]
+- Updated dependencies [afe3d8d]
+  - @backcast/connector-adroll@0.18.0
+  - @backcast/warehouse@0.18.0
+  - @backcast/db@0.18.0
+  - @backcast/goals@0.18.0
+  - @backcast/core@0.18.0
+  - @backcast/connector-amazon-ads@0.18.0
+  - @backcast/connector-criteo@0.18.0
+  - @backcast/connector-hubspot@0.18.0
+  - @backcast/connectors-sdk@0.18.0
+  - @backcast/connector-microsoft-ads@0.18.0
+  - @backcast/connector-pinterest-ads@0.18.0
+  - @backcast/connector-reddit-ads@0.18.0
+  - @backcast/connector-snapchat-ads@0.18.0
+  - @backcast/connector-ga4@0.18.0
+  - @backcast/connector-gsc@0.18.0
+  - @backcast/connector-klaviyo@0.18.0
+  - @backcast/connector-merchant-center@0.18.0
+  - @backcast/connector-youtube@0.18.0
+  - @backcast/demo@0.18.0
+  - @backcast/plugin-api@0.18.0
+  - @backcast/connector-choozle@0.18.0
+  - @backcast/connector-csv@0.18.0
+  - @backcast/connector-google-ads@0.18.0
+  - @backcast/connector-linkedin-ads@0.18.0
+  - @backcast/connector-meta-ads@0.18.0
+  - @backcast/connector-sheets@0.18.0
+  - @backcast/connector-shopify@0.18.0
+  - @backcast/connector-tiktok-ads@0.18.0
+  - @backcast/plugins@0.18.0
+
+## 0.17.0
+
+### Minor Changes
+
+- 31cad81: Lookups, custom metrics and the fields a team picks from its sources are always on: `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` are gone, with `lookupTablesEnabled`, `customMetricsEnabled` and `sourceFieldsEnabled` in `@backcast/core` (ADR 0043, 0044). An install that set one to `off` now shows, answers and syncs what it had turned off; what was saved while it was off is kept and comes back as it was.
+
+  Upgrade: the switches no longer exist. Self-hosters: remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and `BACKCAST_SOURCE_FIELDS` from your environment if you set them; they're ignored, and nothing turns these features off.
+
+- a4eaa1d: Every source's own fields are on by default (ADR 0044, Stack A): the Fields page's From your sources, picked GA4 and Google Ads fields in reports, targets, the API and MCP, and their sync.
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [575739c]
+- Updated dependencies [484b533]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [31cad81]
+- Updated dependencies [f5aee50]
+- Updated dependencies [bcae581]
+- Updated dependencies [a4eaa1d]
+- Updated dependencies [6955e12]
+  - @backcast/core@0.17.0
+  - @backcast/db@0.17.0
+  - @backcast/goals@0.17.0
+  - @backcast/demo@0.17.0
+  - @backcast/warehouse@0.17.0
+  - @backcast/plugin-api@0.17.0
+  - @backcast/connector-ga4@0.17.0
+  - @backcast/connector-gsc@0.17.0
+  - @backcast/connector-hubspot@0.17.0
+  - @backcast/connector-klaviyo@0.17.0
+  - @backcast/connector-merchant-center@0.17.0
+  - @backcast/connector-youtube@0.17.0
+  - @backcast/plugins@0.17.0
+  - @backcast/connectors-sdk@0.17.0
+  - @backcast/connector-choozle@0.17.0
+  - @backcast/connector-csv@0.17.0
+  - @backcast/connector-google-ads@0.17.0
+  - @backcast/connector-linkedin-ads@0.17.0
+  - @backcast/connector-meta-ads@0.17.0
+  - @backcast/connector-sheets@0.17.0
+  - @backcast/connector-shopify@0.17.0
+  - @backcast/connector-tiktok-ads@0.17.0
+
+## 0.16.0
+
+### Minor Changes
+
+- 9a924d1: The daily catalog read of picked fields (ADR 0044, Stack A step 6), behind `BACKCAST_SOURCE_FIELDS`. Once a day, before a connection's picks are read, the sync asks the connector's catalog which picked fields the platform still has: a pick with a field gone is marked missing, one that's back resumes backfilling, and each dimension pick's family metrics are written again from the connector. A failed read fails nothing.
+- 0c8c3e0: The worker syncs picked fields (ADR 0044, Stack A), behind `BACKCAST_SOURCE_FIELDS` (off unless `on`). After a connection's standard streams, each sync reads the fields a team picked on it, for a connector with the `fields` capability, through the SDK's picked sync: each pick's recent days, then its year of history, a pick at a time. Rows land in `raw.records` and `wh.picked_daily` together (`pickedDestination`), one pick's rows replaced without touching another's. A pick is marked live once its history is in, and missing when the platform no longer has its field, keeping its rows. No connector implements `fields` yet; GA4 is next.
+
+### Patch Changes
+
+- d5feecf: Picked metrics in queries (ADR 0044, Stack A step 5, first part), behind `BACKCAST_SOURCE_FIELDS` with `BACKCAST_SOURCED_METRICS`. The query API takes `field.<name>@<source>`, such as `field.all_conversions_value@google-ads`: a metric a team picked from a source, read from its own pick on that source's connections, added over days and connections with amounts converted, never added to another source's. `meta.picked_fields` says what each one is on each connection (the platform's id and label, type, unit, aggregation, status, cadence), and the `picked_field_missing` warning names one the platform no longer offers. Queries wait for the picked stream's complete day, which the worker now records. The OpenAPI spec is regenerated.
+- 41d7329: The connector SDK gains the `fields` capability (ADR 0044, Stack A step 1): a connector can declare its platform's field families, list the account's catalog, check a pick before it's saved and read picked fields as long rows. The SDK plans each read, lands the rows (zeros dropped, long values cut, email-shaped values redacted, 2,000 values a pick a day with the tail folded into `(other)`, a `sum` added and any other metric never added) and keeps each pick's own backfill, so a new pick loads its year without re-reading the others. A stream can list the config keys it reads (`readsConfig`), and a config change resets only the streams reading a changed key; changing the picks resets none. Connecting an account again keeps its picks. Nothing reads picks yet: GA4 and Google Ads implement the capability in later steps, behind `source_fields`.
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [317831c]
+- Updated dependencies [bf21b27]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [db9771f]
+- Updated dependencies [fcb2fa8]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [11a12c6]
+- Updated dependencies [b2e0378]
+- Updated dependencies [674251d]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [91a3f43]
+- Updated dependencies [78ada0b]
+- Updated dependencies [311269b]
+- Updated dependencies [a80c029]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [2b68136]
+- Updated dependencies [d5feecf]
+- Updated dependencies [c1577a3]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [0c8c3e0]
+- Updated dependencies [e8a5fae]
+  - @backcast/core@0.16.0
+  - @backcast/db@0.16.0
+  - @backcast/demo@0.16.0
+  - @backcast/connectors-sdk@0.16.0
+  - @backcast/connector-ga4@0.16.0
+  - @backcast/connector-google-ads@0.16.0
+  - @backcast/warehouse@0.16.0
+  - @backcast/goals@0.16.0
+  - @backcast/plugin-api@0.16.0
+  - @backcast/connector-choozle@0.16.0
+  - @backcast/connector-csv@0.16.0
+  - @backcast/connector-gsc@0.16.0
+  - @backcast/connector-hubspot@0.16.0
+  - @backcast/connector-klaviyo@0.16.0
+  - @backcast/connector-linkedin-ads@0.16.0
+  - @backcast/connector-merchant-center@0.16.0
+  - @backcast/connector-meta-ads@0.16.0
+  - @backcast/connector-sheets@0.16.0
+  - @backcast/connector-shopify@0.16.0
+  - @backcast/connector-tiktok-ads@0.16.0
+  - @backcast/connector-youtube@0.16.0
+  - @backcast/plugins@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- 572b319: A connector's `ctx.http` reaches public addresses only (ADR 0040). The connector SDK's new
+  `@backcast/connectors-sdk/egress` export, `guardedHttp`, sends with undici's own fetch through a
+  pool that checks the address each connection actually goes to, on every redirect and for an address
+  written in the URL, and refuses private, loopback, link-local and cloud metadata addresses. The
+  worker and the web app's connect flow hand it to every connector, and the CSV connector now sends
+  through `ctx.http` instead of a guard of its own. `BACKCAST_EGRESS_ALLOW` lists addresses and CIDR
+  ranges on a self-hoster's own network that connectors may reach as well.
+
+  Upgrade: if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list
+  those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as
+  `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release,
+  with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that
+  isn't an address or range stops the web app and the worker at startup, as does
+  `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
+  Security: CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [430dba1]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [572b319]
+- Updated dependencies [f08cc25]
+- Updated dependencies [d3c94f6]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [1b9ca86]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [4ed98fa]
+- Updated dependencies [b07f5cb]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/goals@0.15.0
+  - @backcast/core@0.15.0
+  - @backcast/connectors-sdk@0.15.0
+  - @backcast/connector-csv@0.15.0
+  - @backcast/demo@0.15.0
+  - @backcast/plugin-api@0.15.0
+  - @backcast/warehouse@0.15.0
+  - @backcast/connector-choozle@0.15.0
+  - @backcast/connector-ga4@0.15.0
+  - @backcast/connector-google-ads@0.15.0
+  - @backcast/connector-gsc@0.15.0
+  - @backcast/connector-hubspot@0.15.0
+  - @backcast/connector-klaviyo@0.15.0
+  - @backcast/connector-linkedin-ads@0.15.0
+  - @backcast/connector-merchant-center@0.15.0
+  - @backcast/connector-meta-ads@0.15.0
+  - @backcast/connector-sheets@0.15.0
+  - @backcast/connector-shopify@0.15.0
+  - @backcast/connector-tiktok-ads@0.15.0
+  - @backcast/connector-youtube@0.15.0
+  - @backcast/plugins@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

@@ -16,6 +16,7 @@ import {
 } from "@backcast/db";
 import { MISSING_CONNECTION, OUT_OF_RANGE, ROW_ERRORS } from "./errors.ts";
 import { and, between, count, eq, gte, inArray, sql } from "drizzle-orm";
+import { liveIdsDestination } from "./live-ids.ts";
 import { floorsNow } from "./retention.ts";
 
 /** What the raw load needs to know about a stream: its key, and its group if it restates by one. */
@@ -34,6 +35,11 @@ export interface RawDestinationOptions {
    * Defaults to BACKCAST_RAW_RETENTION_MONTHS, worked out at each write.
    */
   keepFrom?: string | null;
+  /**
+   * The connection's provider, for live-id passes (ADR 0041): a pass compares and deletes in the
+   * stream's wh group table too, so a destination without it refuses to list.
+   */
+  provider?: string;
 }
 
 // Rows per insert statement: 8 parameters each keeps a batch well under Postgres's 65,535.
@@ -181,7 +187,25 @@ export function rawDestination(opts: RawDestinationOptions): Destination {
     }
   };
 
+  const noProvider = async (): Promise<never> => {
+    throw new PermanentError("a live-id pass needs the connection's provider");
+  };
+  const liveIds = opts.provider
+    ? liveIdsDestination({
+        db: opts.db,
+        workspaceId: opts.workspaceId,
+        provider: opts.provider,
+        streams: opts.streams,
+      })
+    : {
+        beginLiveIds: noProvider,
+        stageLiveIds: noProvider,
+        reconcileLiveIds: noProvider,
+        abandonLiveIds: noProvider,
+      };
+
   return {
+    ...liveIds,
     async countRows(connectionId: string, stream: string, window: DateWindow): Promise<number> {
       const [row] = await inWorkspace<{ n: number }[]>((tx) =>
         tx

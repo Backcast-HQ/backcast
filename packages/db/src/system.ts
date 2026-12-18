@@ -5,7 +5,8 @@ import type { TargetVisibility } from "./schema/goals.ts";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
-import type { Logger } from "@backcast/core";
+import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
+import { aiDrafts } from "./schema/ai.ts";
 import { guardedPool } from "./pool.ts";
 import { parseApiKey, secretMatches } from "./api-keys.ts";
 import { operateAsStore, type OperateAsStore } from "./operate-as.ts";
@@ -18,6 +19,7 @@ import { connectionAlerts } from "./schema/connection-alerts.ts";
 import { invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
 import { syncRuns } from "./schema/sync-runs.ts";
+import { rawLiveIdListings, rawLiveIds } from "./schema/raw.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
@@ -66,6 +68,15 @@ export interface ApiKeyIdentity {
   brandId: string | null;
   /** Which targets its queries may return (ADR 0011). */
   targetVisibility: TargetVisibility;
+  /** Whether its workspace has MCP on (migration 0082): /mcp turns every key away while it's off. */
+  mcpEnabled: boolean;
+  /** Its workspace's address, for links to the app in what it's answered. */
+  workspaceSlug: string;
+  /**
+   * The member it drafts for (ADR 0037), when it may draft: set when the key was made with Can
+   * draft and the member who made it is still in the workspace. Null otherwise.
+   */
+  draftsFor: string | null;
 }
 
 /** What an invitation link leads to, for the page that opens it. */
@@ -147,6 +158,19 @@ export interface SystemDatabase {
    */
   sweepSyncRuns(before: Date): Promise<number>;
   /**
+   * Live-id listings (ADR 0041), in every workspace: deletes unfinished ones that started over
+   * LIVE_ID_UNFINISHED_HOURS before `now` (a dead worker's), and the staged ids of held ones over
+   * LIVE_ID_HOLD_DAYS old, whose row stays as the record of its hold or release until the stream's
+   * next listing replaces it. Returns how many listings and how many held listings' ids went.
+   */
+  sweepLiveIdListings(now: Date): Promise<{ unfinished: number; expired: number }>;
+  /**
+   * Marks open AI drafts past their time expired, and deletes expired and discarded ones resolved
+   * more than AI_DRAFT_KEEP_DAYS before `now`, in every workspace (ADR 0037). Accepted drafts stay.
+   * Returns how many were expired and how many deleted.
+   */
+  sweepAiDrafts(now: Date): Promise<{ expired: number; deleted: number }>;
+  /**
    * Every workspace's id, for the rare task that must look in each one, such as a Shopify store
    * asking for its data to be erased. The task itself runs inside each workspace, under RLS.
    */
@@ -199,6 +223,10 @@ const NO_HASH = "0".repeat(64);
 const FX_BATCH = 2000;
 /** Query log rows deleted per statement. */
 const SWEEP_BATCH = 10_000;
+/** A live-id listing unfinished this long was left by a dead worker (ADR 0041). */
+export const LIVE_ID_UNFINISHED_HOURS = 24;
+/** A held live-id pass can be released, and keeps its staged ids, this long (ADR 0041). */
+export const LIVE_ID_HOLD_DAYS = 7;
 
 export function systemDatabase(
   url: string,
@@ -230,6 +258,11 @@ export function systemDatabase(
           targetVisibility: apiKeys.targetVisibility,
           secretHash: apiKeys.secretHash,
           lastUsedAt: apiKeys.lastUsedAt,
+          mcpEnabled: workspaces.mcpEnabled,
+          workspaceSlug: workspaces.slug,
+          canDraft: apiKeys.canDraft,
+          // Set null when the member leaves (migration 0012), so a key outlives its maker.
+          createdBy: apiKeys.createdBy,
         })
         .from(apiKeys)
         .innerJoin(workspaces, eq(workspaces.id, apiKeys.workspaceId))
@@ -260,6 +293,9 @@ export function systemDatabase(
         keyId: row.keyId,
         brandId: row.brandId,
         targetVisibility: row.targetVisibility,
+        mcpEnabled: row.mcpEnabled,
+        workspaceSlug: row.workspaceSlug,
+        draftsFor: row.canDraft ? row.createdBy : null,
       };
     },
     async shareLinkByToken(token, now = new Date()) {
@@ -583,6 +619,59 @@ export function systemDatabase(
         total += done.rowCount ?? 0;
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
+    },
+    async sweepAiDrafts(now) {
+      const expired = await db
+        .update(aiDrafts)
+        .set({ status: "expired", resolvedAt: now })
+        .where(and(eq(aiDrafts.status, "open"), lt(aiDrafts.expiresAt, now)));
+      const deleted = await db
+        .delete(aiDrafts)
+        .where(
+          and(
+            inArray(aiDrafts.status, ["expired", "discarded"]),
+            lt(aiDrafts.resolvedAt, new Date(now.getTime() - AI_DRAFT_KEEP_DAYS * 86_400_000)),
+          ),
+        );
+      return { expired: expired.rowCount ?? 0, deleted: deleted.rowCount ?? 0 };
+    },
+    async sweepLiveIdListings(now) {
+      const unfinished = await db
+        .delete(rawLiveIdListings)
+        .where(
+          and(
+            isNull(rawLiveIdListings.heldReason),
+            lt(
+              rawLiveIdListings.startedAt,
+              new Date(now.getTime() - LIVE_ID_UNFINISHED_HOURS * 3_600_000),
+            ),
+          ),
+        );
+      const stale = db
+        .select({ id: rawLiveIdListings.id })
+        .from(rawLiveIdListings)
+        .where(
+          and(
+            isNotNull(rawLiveIdListings.heldReason),
+            lt(
+              rawLiveIdListings.startedAt,
+              new Date(now.getTime() - LIVE_ID_HOLD_DAYS * 86_400_000),
+            ),
+          ),
+        );
+      const expired = await db
+        .selectDistinct({ id: rawLiveIds.listingId })
+        .from(rawLiveIds)
+        .where(inArray(rawLiveIds.listingId, stale));
+      if (expired.length > 0) {
+        await db.delete(rawLiveIds).where(
+          inArray(
+            rawLiveIds.listingId,
+            expired.map((e) => e.id),
+          ),
+        );
+      }
+      return { unfinished: unfinished.rowCount ?? 0, expired: expired.length };
     },
     async sweepSyncRuns(before) {
       let total = 0;

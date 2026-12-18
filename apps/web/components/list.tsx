@@ -1,17 +1,86 @@
-import { Badge, Icon } from "@backcast/ui";
+import { Badge, cn, Icon } from "@backcast/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { initials } from "../lib/initials.ts";
+import { platformMark } from "../lib/platform-marks.ts";
+import { platformTile } from "../lib/platform-tiles.ts";
 
-/** A neutral initials tile (kit: Sources). */
-export function InitialsTile({ name, size = 32 }: { name: string; size?: number }) {
+/** A neutral initials tile (kit: Sources), or one with a short label of its own. */
+export function InitialsTile({
+  name,
+  label,
+  size = 32,
+}: {
+  name: string;
+  /** Up to four characters in place of the name's initials, such as a platform's "GA4". */
+  label?: string | undefined;
+  size?: number | undefined;
+}) {
+  const text = label ?? initials(name);
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-md bg-sunken font-mono text-xs font-semibold text-text-2"
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-md bg-sunken font-mono font-semibold text-text-2",
+        // Four characters fit the smallest tile a size down.
+        Array.from(text).length > 3 ? "text-[10px]" : "text-xs",
+      )}
     >
-      {initials(name)}
+      {text}
+    </span>
+  );
+}
+
+/**
+ * A platform's tile: its Simple Icons mark (lib/platform-marks.ts) on a white tile, the neutral file
+ * icon for CSV, or else its short label (lib/platform-tiles.ts), which no other platform shares.
+ * Always decorative: the platform's name is shown beside it.
+ */
+export function PlatformTile({
+  provider,
+  name,
+  size,
+}: {
+  provider: string;
+  name: string;
+  size?: number | undefined;
+}) {
+  const side = size ?? 32;
+  const glyph = Math.round(side * 0.6);
+  if (provider === "csv") {
+    return (
+      <span
+        aria-hidden="true"
+        data-platform-logo={provider}
+        style={{ width: side, height: side }}
+        className="flex shrink-0 items-center justify-center rounded-md bg-sunken text-text-2"
+      >
+        <Icon name="report" size={glyph} />
+      </span>
+    );
+  }
+  const mark = platformMark(provider);
+  if (!mark) return <InitialsTile name={name} label={platformTile(provider, name)} size={size} />;
+  // A white tile in both themes, so a dark mark never disappears on the dark surface; never
+  // recolored, except a mark too light for white, drawn on the tile its owner puts it on.
+  return (
+    <span
+      aria-hidden="true"
+      data-platform-logo={provider}
+      style={{ width: side, height: side, background: mark.onTile?.background ?? "#FFFFFF" }}
+      className="flex shrink-0 items-center justify-center rounded-md border border-border"
+    >
+      <svg
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 24 24"
+        fill={mark.onTile?.fill ?? mark.hex}
+        focusable="false"
+        aria-hidden="true"
+      >
+        <path d={mark.path} />
+      </svg>
     </span>
   );
 }

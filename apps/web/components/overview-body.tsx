@@ -1,4 +1,3 @@
-import { getMetric, type MetricDefinition } from "@backcast/semantic";
 import { Alert, Card, CardTitle, ChartLegend, formatValue, LineChart } from "@backcast/ui";
 import { warningNotices } from "../lib/notices.ts";
 import {
@@ -9,21 +8,17 @@ import {
 } from "../lib/retention.ts";
 import { EmptyValue } from "./empty-value.tsx";
 import type { OverviewData } from "../lib/overview-data.ts";
-import {
-  COMPARES,
-  formatDay,
-  formatDays,
-  type OverviewMetric,
-  type OverviewView,
-} from "../lib/overview.ts";
+import { COMPARES, formatDay, formatDays, type OverviewView } from "../lib/overview.ts";
 import { KpiTile } from "./kpi-tile.tsx";
-import { APPROXIMATE_NOTE, isApproximate } from "../lib/report-view.ts";
+import {
+  APPROXIMATE_NOTE,
+  isApproximate,
+  metricInfo,
+  type MetricInfo,
+} from "../lib/report-view.ts";
 
-function metric(key: string): MetricDefinition {
-  const m = getMetric(key);
-  if (!m) throw new Error(`${key} is not in the catalog`);
-  return m;
-}
+/** A tile's metric, with its source in its label ("Revenue · Shopify", ADR 0042). */
+const metric = (key: string): MetricInfo => metricInfo(key);
 
 /**
  * The Overview under its header and controls: the dates shown, a tile per headline metric against
@@ -40,7 +35,7 @@ export function OverviewBody({
   data: OverviewData;
   view: OverviewView;
   locale: string | undefined;
-  tileHref?: (metric: OverviewMetric) => string;
+  tileHref?: (metric: string) => string;
 }) {
   const { tiles, totals, unbound, charted, series, granularity } = data;
   const { meta } = totals;
@@ -48,7 +43,7 @@ export function OverviewBody({
   const previous = totals.compare_rows?.[0]?.values;
   const notices = warningNotices(
     [...meta.warnings, ...(meta.compare_warnings ?? [])],
-    (key) => getMetric(key)?.label ?? key,
+    (key) => metric(key).label,
     locale,
   );
   // Days the install's data retention setting removed say so, not "No data" (ADR 0025).

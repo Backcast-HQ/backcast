@@ -191,7 +191,7 @@ describe.runIf(adminUrl)("runQuery", () => {
         tx,
         QueryRequest.parse({
           brand_id: brand,
-          metrics: ["spend", "ctr"],
+          metrics: ["spend@google-ads", "ctr@google-ads"],
           from: "2026-03-01",
           to: "2026-03-31",
           granularity: "total",
@@ -294,7 +294,11 @@ describe.runIf(adminUrl)("runQuery", () => {
   it("answers in the wire format, values as decimal strings", async () => {
     const res = QueryResponse.parse(await query());
     expect(res.rows).toEqual([
-      { from: "2026-03-01", to: "2026-03-31", values: { spend: "100", ctr: "1" } },
+      {
+        from: "2026-03-01",
+        to: "2026-03-31",
+        values: { "spend@google-ads": "100", "ctr@google-ads": "1" },
+      },
     ]);
     expect(res.compare_rows).toBeUndefined();
     expect(res.meta).toMatchObject({
@@ -309,9 +313,9 @@ describe.runIf(adminUrl)("runQuery", () => {
     const prev = QueryResponse.parse(await query({ compare: "previous_period" }));
     // March is whole months, so it compares with all of February (ADR 0009, amended).
     expect(prev.meta.compare_range).toEqual({ from: "2026-02-01", to: "2026-02-28" });
-    expect(prev.compare_rows?.[0]?.values.spend).toBe("50");
+    expect(prev.compare_rows?.[0]?.values["spend@google-ads"]).toBe("50");
     const year = QueryResponse.parse(await query({ compare: "previous_year" }));
-    expect(year.compare_rows?.[0]?.values.spend).toBeNull();
+    expect(year.compare_rows?.[0]?.values["spend@google-ads"]).toBeNull();
     // The compared year's own warning is kept apart from the current period's, in snake_case.
     expect(year.meta.warnings).toEqual([]);
     expect(year.meta.compare_warnings).toEqual([
@@ -341,7 +345,7 @@ describe.runIf(adminUrl)("runQuery", () => {
           tx,
           QueryRequest.parse({
             brand_id: brand,
-            metrics: ["spend"],
+            metrics: ["spend@google-ads"],
             from: "2026-03-01",
             to: "2026-03-31",
             granularity: "total",
@@ -357,7 +361,7 @@ describe.runIf(adminUrl)("runQuery", () => {
         tx,
         QueryRequest.parse({
           brand_id: brandB,
-          metrics: ["spend"],
+          metrics: ["spend@google-ads"],
           from: "2026-03-01",
           to: "2026-03-31",
           granularity: "total",
@@ -366,8 +370,8 @@ describe.runIf(adminUrl)("runQuery", () => {
         { now },
       ),
     );
-    expect(res.rows[0]?.values.spend).toBeNull();
-    expect(res.compare_rows?.[0]?.values.spend).toBeNull();
+    expect(res.rows[0]?.values["spend@google-ads"]).toBeNull();
+    expect(res.compare_rows?.[0]?.values["spend@google-ads"]).toBeNull();
   });
 
   it("compares only the days reported, and nothing when none are", async () => {
@@ -401,15 +405,15 @@ describe.runIf(adminUrl)("runQuery", () => {
   });
 
   it("reaches the query and its comparison", async () => {
-    const net = await query({ metrics: ["revenue"], compare: "previous_period" });
+    const net = await query({ metrics: ["revenue@shopify"], compare: "previous_period" });
     const gross = await query({
-      metrics: ["revenue"],
+      metrics: ["revenue@shopify"],
       revenue_basis: "gross",
       compare: "previous_period",
     });
-    expect(net.rows[0]?.values.revenue).toBe("80");
-    expect(gross.rows[0]?.values.revenue).toBe("100");
-    expect(gross.compare_rows?.[0]?.values.revenue).toBe("100");
+    expect(net.rows[0]?.values["revenue@shopify"]).toBe("80");
+    expect(gross.rows[0]?.values["revenue@shopify"]).toBe("100");
+    expect(gross.compare_rows?.[0]?.values["revenue@shopify"]).toBe("100");
   });
 });
 

@@ -1,5 +1,124 @@
 # @backcast/docs
 
+## 0.18.0
+
+### Minor Changes
+
+- 60c7108: Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per
+  advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.
+  Workspaces can add AdRoll apps under Integrations and connect advertisables by signing in with
+  AdRoll (from a brand, or once for the workspace with its advertisables mapped to brands) or pasting
+  a refresh token. AdRoll's single-use refresh tokens are replaced on every renewal and saved before
+  use. Click-through and view-through conversions stay two separate actions, never added together;
+  click-through conversions are AdRoll's purchases. Every metric reads AdRoll as its own source
+  (`spend@adroll`, `ad_conversions@adroll`), and the Channel field template counts it as
+  programmatic.
+- 4879815: Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed
+  purchases and sales per advertiser profile, by campaign, ad group, keyword and search term. Connect
+  a profile by pasting a Login with Amazon client and refresh token in a brand, or paste the login
+  once on Integrations and map its profiles to brands. Every metric reads Amazon as its own source
+  (`spend@amazon-ads`, `ad_conversions@amazon-ads`); it's never added to another platform's numbers,
+  and the Channel field template gives it a value of its own, Retail media.
+- 38abddd: Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per
+  advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and
+  currency. Workspaces can add Criteo apps under Integrations and connect advertisers by signing in
+  with Criteo (from a brand, or once for the workspace with its advertisers mapped to brands) or
+  pasting a refresh token. Sales after a click and after a display stay two separate actions, never
+  added together; post-click sales are Criteo's purchases. Every metric reads Criteo as its own source
+  (`spend@criteo`, `ad_conversions@criteo`), and the Channel field template counts it as
+  programmatic.
+- d5410a8: Add the Microsoft Advertising connector: daily campaign spend, impressions, clicks, conversions and
+  revenue, conversions per goal, and the same by ad group, keyword and search term, in each account's
+  own time zone and currency. Workspaces can add Microsoft apps, with their developer token, under
+  Integrations, and connect accounts by signing in with Microsoft (from a brand, or once for the
+  workspace with its accounts mapped to brands) or pasting a refresh token. Every metric reads it as
+  its own source (`spend@microsoft-ads`); it's never added to another platform's numbers, and the
+  Channel field template puts its campaigns beside Google's.
+- 86636bc: Add the Pinterest Ads connector: daily campaign, ad group and ad spend, impressions, clicks, saves
+  and conversions per ad account, from Pinterest's asynchronous reports, in the account's own time
+  zone and currency. Workspaces can add Pinterest apps under Integrations and connect ad accounts
+  by signing in with Pinterest (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Pinterest campaign becomes an effort after its sync. Every
+  metric reads Pinterest as its own source (`spend@pinterest-ads`, `ad_conversions@pinterest-ads`);
+  it's never added to another platform's numbers, and the Channel field template counts it as paid
+  social.
+- 4065e53: Each platform's logo now shows next to its name in the platform picker, on the Connections page, on Health and in the Integrations rows. A platform with no logo to show keeps its short label.
+- 20352cf: Integrations lists StackAdapt and The Trade Desk as **No API yet**: each opens its reporting API
+  only to accounts its account team grants it to, with its docs behind a login, so there's no public
+  reference to build a connector against. Each row says why and links to its issue (#352, #351).
+
+  Upgrade: none.
+
+- a81f95d: Add the Reddit Ads connector: daily campaign, ad group and ad spend, impressions, clicks and
+  conversions per ad account, from Reddit's Ads API, in the account's own time zone and currency.
+  Workspaces can add Reddit apps under Integrations and connect ad accounts by signing in with Reddit
+  (from a brand, or once for the workspace with its accounts mapped to brands) or pasting a refresh
+  token. Every Reddit campaign becomes an effort after its sync. Every metric reads Reddit as its own
+  source (`spend@reddit-ads`, `ad_conversions@reddit-ads`); it's never added to another platform's
+  numbers, and the Channel field template counts it as paid social.
+- 036e1da: Add the Snapchat Ads connector: daily campaign, ad squad and ad spend, impressions, swipe ups,
+  video views and conversions per ad account, from Snap's Marketing API, in the account's own time
+  zone and currency. Workspaces can add Snapchat apps under Integrations and connect ad accounts by
+  signing in with Snapchat (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Snapchat campaign becomes an effort after its sync. Every
+  metric reads Snapchat as its own source (`spend@snapchat-ads`, `ad_conversions@snapchat-ads`); it's
+  never added to another platform's numbers, and the Channel field template counts it as paid social.
+
+### Patch Changes
+
+- 0bf0c5e: The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps. A draft changes nothing: it shows as a card under the answer, and the person opens it on the Fields page, changes anything in the builder, and accepts or discards it. It's checked as the builder checks a save, and the numbers in its name and summary are checked like an answer's. New read tool `list_metric_templates`.
+- ea67622: The docs build again: the Integrations how-to no longer writes a bare `<connector>` in bold, which MDX read as an unclosed tag. CI now builds the docs site, so a page that doesn't compile fails the required check.
+- f324170: A held weekly check of a stream's records (ADR 0041) now shows on the Health page, in its connection's row, and an owner or admin can accept its deletions there within a week. Accepting records who and when and queues the connection's sync, which runs the check once at its start on the ids it listed, sparing any record changed since. The daily sweep deletes listings a stopped worker left behind and the listed ids of held checks over a week old.
+
+  The check's reason is now plain words: "The weekly check of deals found 24 of 120 deals no longer on HubSpot (20%), over the 10% limit, so nothing was removed." The Health page names a HubSpot connection's platform HubSpot, not hubspot.
+
+  Upgrade: none.
+
+- 245dba7: HubSpot deals deleted permanently, or while syncing was off, now leave Backcast (ADR 0041). Once a week, after a clean sync, the worker lists every deal HubSpot still has and removes the ones it no longer has from raw and wh. A pass that would remove more than a tenth of the deals (and more than 10) removes none. It's logged, and the reason is kept on the stream's sync state. The SDK adds `runLiveIds`, which stages the listing in batches of 5,000 and removes nothing when the listing fails or stops.
+
+  Upgrade: none.
+
+- 78d80a9: The assistant and MCP keys that can draft can draft lookups (ADR 0037). `draft_lookup` proposes names for a lookup's values with no name yet, or a new lookup with its entries, for an owner or admin to open on the Fields page and accept or discard. It's checked by the lookup card's own save in a savepoint that's rolled back, it only adds names, and the names it chose are checked for numbers. The chat's card reads **AI draft · lookup** and opens the lookup's card; MCP answers with the same address. The prompt's version is `2026-12-16.2`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- a810776: Reports mark a value a lookup has no name for with "no name yet", in breakdowns and tables, linking an owner or admin to the Fields page's lookups. A report's filter by a lookup lists its names first, then the values with no name yet.
+- aec9c9b: MCP clients can draft custom metrics (ADR 0037). Turning MCP on offers **Can draft**: a key made with it adds `draft_custom_metric`, which drafts for the owner or admin who made the key, answers with the draft's address on the Fields page, and flags every number in its text. Nothing changes until that person accepts the draft. Every key also gets `list_metric_templates`. Migration 0095 adds `api_keys.can_draft`, off for every key.
+
+  Upgrade: none. Existing MCP keys can't draft; to let an assistant draft, turn MCP off and on again with **Can draft** ticked.
+
+- d891c94: Removing a login on **Integrations** links the platform's own page for removing app access where it has one: Google's third-party apps and services, Meta's business integrations, Shopify's apps, LinkedIn's permitted services and HubSpot's connected apps.
+- afe3d8d: The assistant and MCP keys that can draft can draft targets (ADR 0037). `draft_target` proposes a target on one of the brand's engagements, for an owner or admin to open on the engagement's page and accept or discard. It's checked by Add target's own save in a savepoint that's rolled back, it's internal unless it asks for shared (and a shared one still waits for the person to confirm), and its summary is checked for numbers. The chat's card reads **AI draft · target** and opens the engagement's targets; MCP answers with the same address. The prompt's version is `2026-12-16.3`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+## 0.17.0
+
+### Patch Changes
+
+- 71dba73: Connect once on **Integrations** and map to brands. Each row lists the workspace's logins for its connectors, with how many connections each serves and whether it needs reconnecting. Choozle and HubSpot have **Add a <name> login**: paste the key once for the whole workspace, then **Map accounts** lists every account it reaches with a brand to choose for each. Nothing is connected until you choose, and you can come back after adding a brand. New `providerConnections` query.
+- 4bb9b53: Remove a login from **Integrations**. A login's page ends with **Remove login…**, which lists the connections it's the only login of before you confirm. Those connections stay, with their data, and pause until another login is linked. Nothing is revoked at the platform. New `removeLogin` query.
+- 93174d9: Settings' **Apps** tab is now **Integrations**, at `/settings/integrations`. Links to the old `/settings/apps` address, including a `#<platform>` that opens a row, still land there.
+- 271bfa9: Sign in from **Integrations**. Where a platform has an app set up (or Google, with the server's own client), its row offers **Add a <connector> login**, which signs in with no brand and goes on to map the accounts the login reaches to brands. Connect Google (several products at once) and Google Sheets stay a brand's.
+- 0bae06c: Every row on **Integrations** says what its platform takes and where it stands, instead of "Not needed". Choozle and HubSpot show the workspace's logins for them ("No login yet", "2 logins", "1 needs reconnecting"), and CSV file says it's added by a file link per brand. `listLogins` lists every provider's logins when no provider is named.
+
+## 0.16.0
+
+### Patch Changes
+
+- a09cf1f: A field family's standard metrics name the catalog key they land as (ADR 0044, Stack A step 5): `FamilyMetric.key`, such as `event_count` for GA4's `eventCount` or `spend` for Google Ads' `metrics.cost_micros`, filled in for GA4 and Google Ads, with `familyMetricKeys` to map a family's. Migration 0090 stores that map on each dimension pick (`connection_field_picks.family_metrics`), written by `saveFieldPick`, so a query can group a standard metric by a picked dimension. Nothing reads it yet.
+- 91a3f43: GA4 implements the connector SDK's `fields` capability (ADR 0044, Stack A step 3), behind `BACKCAST_SOURCE_FIELDS`. Its catalog is the property's own, from the Data API's `getMetadata`, standard and custom fields alike, with rates GA4 gives without their parts, custom fields named for a person's details and revenue or cost metrics the login can't read marked as not offered. Picks are checked with `checkCompatibility`. Picked reads land each dimension with its scope's metrics and each metric by its scope's base dimensions, people counts per day, ISO week and month, fields GA4 renamed under their old ids, and fields it no longer has skipped. Picked reads report the property's hourly tokens and stop for the hour at half of what the standard reports left.
+- 78ada0b: Google Ads implements the connector SDK's `fields` capability (ADR 0044, Stack A step 4), behind `BACKCAST_SOURCE_FIELDS`. Its catalog is Google's own, from the Google Ads API's field service: every segment and metric of the campaign resource and the campaign and ad group attributes, with rates not offered. Picks are checked against each field's `selectable_with`. A picked segment or attribute lands with the core measures Google reports by it (only the conversion columns by conversion action), a picked metric lands by campaign or ad group, and unique users land per week and month. Fields Google no longer lists are skipped.
+- 2b68136: Picked dimensions in queries (ADR 0044, Stack A step 5), behind `BACKCAST_SOURCE_FIELDS`. `group_by` and `filter` take `<provider>.<field>`, such as `ga4.custom_event.form_id`: a dimension a team picked from a source, read from the pick's own rows. That source's standard metrics the pick landed (such as `event_count@ga4`) and its picked metrics of the same family split by it; any other metric answers null with `not_by_dimension`. Picked metrics that count people now answer at each stored day, week and month, never summed across them. New warnings: `overlapping_values` says a picked dimension's values overlap for a metric, so they have no total, and `picked_dimension_missing_connection` names a connection of the source that didn't pick the dimension. The OpenAPI spec is regenerated.
+- d5feecf: Picked metrics in queries (ADR 0044, Stack A step 5, first part), behind `BACKCAST_SOURCE_FIELDS` with `BACKCAST_SOURCED_METRICS`. The query API takes `field.<name>@<source>`, such as `field.all_conversions_value@google-ads`: a metric a team picked from a source, read from its own pick on that source's connections, added over days and connections with amounts converted, never added to another source's. `meta.picked_fields` says what each one is on each connection (the platform's id and label, type, unit, aggregation, status, cadence), and the `picked_field_missing` warning names one the platform no longer offers. Queries wait for the picked stream's complete day, which the worker now records. The OpenAPI spec is regenerated.
+- 41d7329: The connector SDK gains the `fields` capability (ADR 0044, Stack A step 1): a connector can declare its platform's field families, list the account's catalog, check a pick before it's saved and read picked fields as long rows. The SDK plans each read, lands the rows (zeros dropped, long values cut, email-shaped values redacted, 2,000 values a pick a day with the tail folded into `(other)`, a `sum` added and any other metric never added) and keeps each pick's own backfill, so a new pick loads its year without re-reading the others. A stream can list the config keys it reads (`readsConfig`), and a config change resets only the streams reading a changed key; changing the picks resets none. Connecting an account again keeps its picks. Nothing reads picks yet: GA4 and Google Ads implement the capability in later steps, behind `source_fields`.
+- 1d2db8d: Storage for every source's own fields (ADR 0044, Stack A step 2). Migration 0087 adds `connection_field_picks`, the fields a team picked on a connection with their status and cadence, and two long warehouse tables they land in: `wh.picked_daily` (partitioned by month, one metric's value per pick, dimension values, day or `distinct` period) and `wh.picked_record_fields` (picked attributes of a record stream's records). Each carries `workspace_id` with Row Level Security forced, and goes with its connection. `@backcast/core` gains the pick's shapes (`FieldPickFields`) and the keys picked fields are asked for by (`<provider>.<field>`, `field.<field>@<source>`); `@backcast/db` gains helpers that save, pause, resume and remove picks, keeping the connection's config `picks` in step, and record each catalog read. Nothing writes picks yet: the Fields page does in a later step, behind `BACKCAST_SOURCE_FIELDS`.
+- 0c8c3e0: The worker syncs picked fields (ADR 0044, Stack A), behind `BACKCAST_SOURCE_FIELDS` (off unless `on`). After a connection's standard streams, each sync reads the fields a team picked on it, for a connector with the `fields` capability, through the SDK's picked sync: each pick's recent days, then its year of history, a pick at a time. Rows land in `raw.records` and `wh.picked_daily` together (`pickedDestination`), one pick's rows replaced without touching another's. A pick is marked live once its history is in, and missing when the platform no longer has its field, keeping its rows. No connector implements `fields` yet; GA4 is next.
+
+## 0.15.0
+
+No changes in this release.
+
 ## 0.14.0
 
 ### Minor Changes

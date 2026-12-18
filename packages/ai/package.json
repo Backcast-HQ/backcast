@@ -1,6 +1,6 @@
 {
   "name": "@backcast/ai",
-  "version": "0.14.0",
+  "version": "0.18.0",
   "private": true,
   "description": "The AI assistant's provider layer, prompt, number checker and data marking (ADR 0024)",
   "license": "AGPL-3.0-only",
@@ -18,11 +18,10 @@
     "@ai-sdk/google": "^4.0.137",
     "@ai-sdk/openai": "^4.0.133",
     "@ai-sdk/openai-compatible": "^3.0.103",
-    "@backcast/connector-csv": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
     "@backcast/core": "workspace:*",
     "ai": "^7.1.4",
     "decimal.js": "^10.6.0",
-    "ipaddr.js": "^2.5.0",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   },

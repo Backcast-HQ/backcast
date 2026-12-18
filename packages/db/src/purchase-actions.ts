@@ -14,6 +14,13 @@ export const PURCHASE_ACTION_PROVIDERS = [
   "tiktok-ads",
   "linkedin-ads",
   "choozle",
+  "microsoft-ads",
+  "amazon-ads",
+  "pinterest-ads",
+  "snapchat-ads",
+  "reddit-ads",
+  "criteo",
+  "adroll",
 ] as const;
 /** More than any brand needs; it keeps one save bounded. */
 export const MAX_PURCHASE_ACTIONS = 200;

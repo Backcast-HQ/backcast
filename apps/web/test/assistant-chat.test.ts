@@ -3,9 +3,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   checkSummary,
+  draftHref,
   flagRuns,
+  flagWords,
   fromThisSite,
   readCheck,
+  readDrafts,
   toolWords,
 } from "../lib/assistant/chat.ts";
 import { chatMessage } from "../lib/assistant/panel.ts";
@@ -54,6 +57,75 @@ describe("checkSummary", () => {
     expect(checkSummary({ checked: 0, flagged: [], stale: false })).toBeNull();
     expect(checkSummary(null)).toBeNull();
   });
+
+  it("says why a number breaks the rule on sources (ADR 0042)", () => {
+    expect(
+      checkSummary({
+        checked: 2,
+        flagged: [
+          { text: "$9", start: 0, end: 2 },
+          { text: "$230", start: 5, end: 9, reason: "adds_sources" },
+        ],
+        stale: false,
+      }),
+    ).toBe(
+      "1 number couldn't be checked against the data. Check it before you pass it on. 1 number combines different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.",
+    );
+  });
+});
+
+describe("an answer's drafts", () => {
+  it("reads both kinds back, and opens each at its own section of the Fields page", () => {
+    const drafts = readDrafts({
+      drafts: [
+        { id: "m", kind: "custom_metric", label: "CPC", summary: "s", flagged: 1 },
+        { id: "l", kind: "lookup", label: "Forms", summary: "s" },
+        { id: "x", kind: "report", label: "No such kind", summary: "s" },
+      ],
+    });
+    expect(drafts.map((d) => [d.kind, d.flagged])).toEqual([
+      ["custom_metric", 1],
+      ["lookup", 0],
+    ]);
+    expect(drafts.map((d) => draftHref("/f", d))).toEqual([
+      "/f?draft=m#custom-metrics",
+      "/f?draft=l#lookups",
+    ]);
+  });
+
+  it("opens a target draft on its engagement's page, and drops one with no engagement", () => {
+    const drafts = readDrafts({
+      drafts: [
+        { id: "t", kind: "target", label: "Stay below", summary: "s", engagementId: "e1" },
+        { id: "u", kind: "target", label: "No engagement", summary: "s" },
+      ],
+    });
+    expect(drafts).toEqual([
+      {
+        id: "t",
+        kind: "target",
+        label: "Stay below",
+        summary: "s",
+        flagged: 0,
+        engagementId: "e1",
+      },
+    ]);
+    const [target] = drafts;
+    if (!target) throw new Error("no target draft");
+    expect(draftHref("/w/demo/b/b1/fields", target)).toBe(
+      "/w/demo/b/b1/engagements/e1?draft=t#targets",
+    );
+  });
+});
+
+describe("flagWords", () => {
+  it("tells a screen reader why a number is marked", () => {
+    expect(flagWords(undefined)).toBe("(not checked)");
+    expect(flagWords("adds_sources")).toBe("(combines sources)");
+    expect(flagRuns("$230", [{ start: 0, end: 4, reason: "adds_sources" }])).toEqual([
+      { text: "$230", flagged: true, reason: "adds_sources" },
+    ]);
+  });
 });
 
 describe("a saved message", () => {
@@ -88,6 +160,28 @@ describe("a saved message", () => {
   it("is Backcast's own words when the turn stopped or failed", () => {
     const stopped = chatMessage({ ...saved, checked: { outcome: "stopped" }, model: null });
     expect(stopped).toMatchObject({ byModel: false, model: null, check: null });
+  });
+
+  it("keeps a flag's reason, and drops one it doesn't know or no longer gives", () => {
+    expect(
+      readCheck({
+        checked: 3,
+        flagged: [
+          { text: "$230", start: 0, end: 4, reason: "adds_sources" },
+          { text: "$9", start: 6, end: 8, reason: "something_new" },
+          // Checked before blends became custom metrics (ADR 0045).
+          { text: "$7", start: 10, end: 12, reason: "blend_unnamed" },
+        ],
+      }),
+    ).toEqual({
+      checked: 3,
+      flagged: [
+        { text: "$230", start: 0, end: 4, reason: "adds_sources" },
+        { text: "$9", start: 6, end: 8 },
+        { text: "$7", start: 10, end: 12 },
+      ],
+      stale: false,
+    });
   });
 
   it("reads a check of another shape as none", () => {

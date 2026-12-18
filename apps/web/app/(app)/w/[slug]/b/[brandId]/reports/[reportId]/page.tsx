@@ -1,4 +1,5 @@
-import { getBrand, listBrandFields } from "@backcast/db";
+import { getBrand } from "@backcast/db";
+import { brandDimensionNames } from "../../../../../../../../lib/lookups-data.ts";
 import { readControlValues, readDefinition } from "@backcast/reporting";
 import { Alert, Badge, Button } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -23,6 +24,7 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/works
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
 import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
+import { canAddBrands } from "../../../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Report" };
@@ -54,8 +56,8 @@ export default async function SavedReportPage({
     const report = await shownReport(tx, brandId, reportId);
     if (!report) return null;
     const read = readDefinition(report.definition);
-    const fields = await listBrandFields(tx, brandId);
-    const names = new Map(fields.map((f) => [f.key, f.label] as const));
+    // The brand's fields and lookups by name (ADR 0043).
+    const names = await brandDimensionNames(tx, brandId);
     // This report's share links, as this member may see them (ADR 0020).
     const who = { workspaceId: ctx.workspace.id, userId: ctx.user.id, role };
     const links = await loadShareLinks(tx, who, brandId, now, reportId);
@@ -128,7 +130,7 @@ export default async function SavedReportPage({
             reportId={report.id}
             name={report.name}
           />
-          <PrintButton />
+          <PrintButton size="sm" />
         </>
       }
     />
@@ -191,6 +193,8 @@ export default async function SavedReportPage({
         pages={pages}
         all={all}
         choices={choices}
+        // Owners and admins name a lookup's values on the Fields page (ADR 0043).
+        unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields#lookups` : undefined}
         dimensions={names}
         locale={locale}
         picks={one(query.c)}

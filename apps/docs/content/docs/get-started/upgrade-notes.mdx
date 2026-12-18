@@ -13,6 +13,60 @@ later version, as soon as you can. Its GitHub release says so at the top too.
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.18.0
+
+**Action needed:**
+
+- none. MCP keys made with **Can draft** get the tool at once.
+- none. Existing MCP keys can't draft; to let an assistant draft, turn MCP off and on again with **Can draft** ticked.
+- none. The migration runs on start.
+- none. The migration runs on start. Add the `content` scope to a HubSpot key to load its portal's marketing emails.
+
+## 0.17.0
+
+**Action needed:** metrics are by source for everyone, and a metric key without a source is
+refused.
+
+- **API and MCP users:** every key in `POST /v1/query` and MCP's `query_metrics` must name its
+  source (`spend@meta-ads`, `revenue@shopify`) or be one of the brand's custom metrics
+  (`metric.paid_cost_per_order`). A bare key such as `spend` is a `400` with the code `source_required`,
+  and `sources` lists the keys to ask for instead. Change saved calls, scripts and outside
+  dashboards before you upgrade. `list_metrics` with a `brand_id` lists each brand's keys. See
+  [Metrics by source](../how-to/query-the-api.mdx#metrics-by-source).
+- **Self-hosters:** remove `BACKCAST_SOURCED_METRICS` from `docker/.env`. It's ignored, and
+  nothing turns metrics by source off.
+- **Self-hosters:** remove `BACKCAST_LOOKUP_TABLES`, `BACKCAST_CUSTOM_METRICS` and
+  `BACKCAST_SOURCE_FIELDS` from `docker/.env` if you set them. They're ignored: lookups, custom
+  metrics and the fields a team picks from its sources are always on, with no setting to turn
+  them off.
+- **After the upgrade:** Backcast doesn't move saved reports, targets, templates or Dashboards to
+  sources, and offers no blends. A module that still names a metric without its source says to
+  pick a metric; pick it on its source, or build a
+  [custom metric](../how-to/fields.mdx#custom-metrics-preview) over several sources. A target on
+  such a metric isn't measured (`source_required`) until it's set on one source or a custom
+  metric. Ready-made blends offered before are gone. Targets on efforts keep reading their own
+  campaigns across platforms.
+- **Blends are custom metrics now:** each blend your team made becomes a custom metric of the same
+  key and name, asked for as `metric.<key>` (it was `blend.<key>`), and saved reports, templates,
+  targets and custom metrics that read it are rewritten to read the custom metric. `blend.` keys,
+  `meta.blends`, the rows' `parts` and MCP's `blends` are gone: change saved API calls and
+  dashboards outside Backcast that ask for `blend.` keys. A blend's change log becomes one entry,
+  as it stands.
+
+## 0.16.0
+
+**No action needed.**
+
+## 0.15.0
+
+**Security release.** This version fixes security issues; upgrade as soon as you can.
+
+- CSV links can no longer reach a cloud metadata address that sits in public address space.
+
+**Action needed:**
+
+- if you set `BACKCAST_CSV_ALLOW_PRIVATE=on` to read CSV files from your own network, list those servers' addresses in `BACKCAST_EGRESS_ALLOW` instead, on the web app and the worker, such as `BACKCAST_EGRESS_ALLOW=192.168.1.20`. `BACKCAST_CSV_ALLOW_PRIVATE=on` still works in this release, with a warning at startup, and goes in the next minor release. A `BACKCAST_EGRESS_ALLOW` entry that isn't an address or range stops the web app and the worker at startup, as does `BACKCAST_E2E_FAKE_GOOGLE=on` with `NODE_ENV=production`: that flag is for browser checks only.
+
 ## 0.14.0
 
 **No action needed.**

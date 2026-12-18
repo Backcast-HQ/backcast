@@ -38,6 +38,7 @@ export default async function BrandLayout({
           brandName={launcher.brand.name}
           model={launcher.model}
           setUpHref={canManageAi(launcher.role) ? workspacePath(slug, "/settings/ai") : null}
+          fieldsHref={workspacePath(slug, `/b/${launcher.brand.id}/fields`)}
           deleteAction={deleteConversationAction}
         />
       ) : null}

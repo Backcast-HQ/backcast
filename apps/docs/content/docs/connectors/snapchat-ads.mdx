@@ -1,0 +1,143 @@
+---
+title: Snapchat Ads
+description: Campaign, ad squad and ad spend, delivery, video views and conversions from Snapchat Ads, per day, and how to set up the Snap app people sign in through.
+---
+
+The Snapchat Ads connector reads each ad account's campaigns, ad squads and ads from Snap's
+Marketing API (v1), per day. It only reads: it never changes a campaign, a budget or an ad.
+
+## What it loads
+
+| Stream                   | What it holds                                                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | Each campaign's impressions, swipe ups, video views and spend per day, with its name and objective.                                     |
+| `campaign_actions_daily` | Each campaign's conversions per day from the Snap Pixel and Conversions API: purchases, add-to-carts and sign ups, each with its value. |
+| `ad_squad_report_daily`  | Each ad squad's delivery and spend per day, with its name.                                                                              |
+| `ad_report_daily`        | Each ad's delivery and spend per day, with its name.                                                                                    |
+| `ad_actions_daily`       | Each ad's conversions per day, as the campaign's are counted.                                                                           |
+
+- **Clicks.** Snapchat's click is a **swipe up**: a swipe or tap through to the ad's attachment.
+  Swipe ups are stored as clicks.
+- **Video views.** Snap counts a view at two seconds watched in a row, or a swipe up. They're
+  stored as two-second video views.
+- **Conversions.** Ads Manager's default attribution: 28 days after a swipe up and 1 day after a
+  view, each dated on the day of the ad it followed. Purchases are classed as purchases,
+  add-to-carts as add to cart and sign ups as sign-ups. Each is its own event, so none counts
+  another twice.
+- **Metrics.** Every metric reads Snapchat as its own source, never added into another platform's.
+  **Spend**, **Impressions**, **Clicks**, **2-second video views** and the rates built on them read
+  it, and its purchases are **Ad conversions** from Snapchat. A team that wants Snapchat added to
+  other platforms builds a custom metric on the **Fields** page.
+- **Ad squads** are Snapchat's ad groups, and show as ad groups in Backcast.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement.
+- **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
+  from the counts, so they stay right over any range.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+- **How often.** Campaign totals and conversions about once an hour. Ad squads and ads every 6
+  hours.
+- **What each read covers.** The last 28 days, Snapchat's longest attribution window, so
+  conversions it credits to past days land on the right day.
+- **How it reads.** Snap's stats endpoint, by day, at most 31 days per request. When Snap says an
+  answer is too large, Backcast asks for half as many days at a time.
+- **Time zone and currency.** The ad account's own. Each of its days counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx), and amounts are converted to the
+  brand's currency when Backcast reports.
+- **Rate limits.** When Snap asks Backcast to slow down, the read waits and retries. If it still
+  doesn't clear, the connection says "The platform didn't answer after several tries." and the
+  next sync tries again.
+
+## Ways to connect
+
+Snapchat Ads connects two ways, the recommended one first:
+
+1. **One Snapchat app for every brand** (recommended): Add your Snap Marketing API app under Integrations once, then sign in as a member of each brand's organization with a role on its ad accounts.
+2. **A pasted refresh token**: Paste the app's client ID and secret with a refresh token granted to the app.
+
+## Before you start
+
+You need:
+
+- **A Snapchat account that's a member of each brand's organization** in Snap's Business Manager,
+  with a role on the ad accounts. Any role that can see reporting is enough.
+- **A Snap Marketing API app** (an OAuth app), added to the workspace under **Integrations**. One
+  app serves every brand.
+
+## Set up a Snapchat app
+
+Snap's Business Manager changes from time to time. These steps match it at the time of writing.
+
+1. Sign in to [Snap's Business Manager](https://business.snapchat.com/) as an **Organization
+   Admin** of your own organization, and open **Business Details**.
+2. Select **+ OAuth App**, give it a name your team will recognize, and add the redirect URI the
+   **Snapchat** row on Backcast's Integrations page shows, exactly:
+
+   ```
+   https://<your-host>/api/connect/callback/snapchat
+   ```
+
+3. Snap shows the app's **OAuth client ID** and **OAuth client secret**. Copy the secret now: Snap
+   shows it only once.
+
+Signing in asks only for `snapchat-marketing-api`. Backcast uses it to read reporting and never
+changes anything.
+
+## Add the app in Backcast
+
+1. Open **Settings** in the workspace's menu, then **Integrations**. Owners and admins can add apps.
+2. Open the **Snapchat** row and select **Add a Snapchat app**.
+3. **Name**: something your team will recognize.
+4. **OAuth client ID** and **OAuth client secret**: from Business Details in Snap's Business
+   Manager.
+5. Select **Add Snapchat app**.
+
+See [Add platform apps](../how-to/add-platform-apps.mdx) for one app per brand versus one for all.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Snapchat Ads**.
+2. Choose one way in:
+   - **Use a saved login**: a Snapchat login the workspace already has.
+   - **Sign in with Snapchat**: pick the **App** if there's more than one, and approve access.
+   - Or paste credentials into the form's fields: the app's **OAuth client ID** and **OAuth client
+     secret**, and a **Refresh token** granted to the app. Then **Check and continue**.
+3. **Pick accounts.** Backcast lists every ad account in every organization the signed-in person
+   is a member of. Tick the brand's and select **Connect** with the count of what you ticked. An ad
+   account that isn't listed can be typed with **Type an account ID instead**: the ID under its
+   name in Ads Manager.
+
+Each ad account becomes its own connection, and its first sync starts within a few minutes.
+
+To connect several brands' ad accounts with one sign-in, open the **Snapchat** row on
+**Integrations**, select **Add a Snapchat Ads login** and sign in, then choose the brand for each
+ad account the login reaches and select **Map accounts** (see
+[Logins, and mapping their accounts to brands](../how-to/add-platform-apps.mdx#logins-and-mapping-their-accounts-to-brands)).
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Snapchat                                        | What to do                                                                      |
+| -------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The person removed the app's access, or left the organization. | Sign in with Snapchat again as the same person.                                 |
+| **Failing**, "The login no longer has access to this account." | The person lost their role on the ad account.                  | Give them a role again, or connect through another login.                       |
+| "The platform didn't answer after several tries."              | Snap's rate limit or an outage didn't clear.                   | Nothing: Backcast retries, waiting longer each time.                            |
+| The login lists no ad accounts                                 | The person isn't a member of the brand's organization.         | Invite them to the organization in Business Manager, or type the ad account ID. |
+| Sign-in fails                                                  | The app's redirect URI doesn't match Backcast's.               | Copy the redirect URI from the **Snapchat** row again and save it on the app.   |
+
+## Limits
+
+- An access token lasts an hour. Backcast renews it with the refresh token as it syncs.
+- One request spans at most 31 days; the connector splits longer windows.
+- Ads have no format or landing page in Backcast yet.
+- A campaign, ad squad or ad that's been deleted is still read, by name. One Snap no longer lists
+  at all is named **Snapchat campaign** (or ad squad, or ad) and its ID; an ad squad or ad that
+  can't be placed under a campaign is left out of the detail, and counted in the campaign's totals.
+
+## Privacy
+
+Backcast stores, per campaign, ad squad and ad and day, their IDs and names, the campaign's
+objective, and their counts, spend and conversions. It reads no audiences, creative, Snap content
+or member email addresses. The app's secret, the access token and the refresh token are stored
+encrypted with the workspace's key and only ever sent to Snap.

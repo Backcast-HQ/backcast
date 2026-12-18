@@ -1,4 +1,4 @@
-// Signing in with Google, Meta, Shopify, TikTok, LinkedIn or Klaviyo to add a login: the authorization code flow, through one
+// Signing in with Google, Meta, Shopify, TikTok, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, AdRoll, Klaviyo or Microsoft to add a login: the authorization code flow, through one
 // of the workspace's own apps or, for Google, the server's client from the environment
 // (lib/sign-in-apps.ts). Shown only where one is set up.
 // The `state` is signed, expires in ten minutes, is bound to the person's session, workspace and
@@ -7,16 +7,69 @@
 // state's nonce with the server's secret, so nothing more is stored and only this server can
 // finish the sign-in.
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  AUTHORIZE_URL as ADROLL_AUTHORIZE_URL,
+  SCOPE as ADROLL_SCOPE,
+  TOKEN_URL as ADROLL_TOKEN_URL,
+} from "@backcast/connector-adroll";
+import {
+  REGION_NAMES as AMAZON_REGIONS,
+  REGIONS as AMAZON_HOSTS,
+  SCOPES as AMAZON_SCOPES,
+  type Region as AmazonRegion,
+} from "@backcast/connector-amazon-ads";
+import {
+  AUTHORIZE_URL as CRITEO_AUTHORIZE_URL,
+  TOKEN_URL as CRITEO_TOKEN_URL,
+} from "@backcast/connector-criteo";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
+import {
+  AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
+  SCOPES as MICROSOFT_SCOPES,
+  TOKEN_URL as MICROSOFT_TOKEN_URL,
+} from "@backcast/connector-microsoft-ads";
+import {
+  basicAuth as pinterestBasicAuth,
+  TOKEN_URL as PINTEREST_TOKEN_URL,
+} from "@backcast/connector-pinterest-ads";
+import {
+  AUTHORIZE_URL as REDDIT_AUTHORIZE_URL,
+  basicAuth as redditBasicAuth,
+  SCOPE as REDDIT_SCOPE,
+  TOKEN_URL as REDDIT_TOKEN_URL,
+  USER_AGENT as REDDIT_USER_AGENT,
+} from "@backcast/connector-reddit-ads";
 import { expiringToken } from "@backcast/connector-shopify";
+import {
+  AUTHORIZE_URL as SNAPCHAT_AUTHORIZE_URL,
+  SCOPE as SNAPCHAT_SCOPE,
+  TOKEN_URL as SNAPCHAT_TOKEN_URL,
+} from "@backcast/connector-snapchat-ads";
 import { SHOP_DOMAIN } from "@backcast/db";
 import { z } from "zod";
 
-export type OAuthFamily = "google" | "meta" | "shopify" | "tiktok" | "linkedin" | "klaviyo";
+export type OAuthFamily =
+  | "google"
+  | "meta"
+  | "shopify"
+  | "tiktok"
+  | "linkedin"
+  | "pinterest"
+  | "snapchat"
+  | "reddit"
+  | "amazon"
+  | "criteo"
+  | "adroll"
+  | "klaviyo"
+  | "microsoft";
+
+export { AMAZON_REGIONS, type AmazonRegion };
 
 export interface OAuthApp {
   clientId: string;
   clientSecret: string;
+  /** Microsoft Advertising's developer token, sealed with a Microsoft app's secret. */
+  developerToken?: string;
 }
 
 /** An app ready to sign in with: its credentials and the platform's scopes. */
@@ -75,13 +128,61 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "tiktok-ads": { family: "tiktok", scopes: [] },
   // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
+  // Pinterest's ad scope is read-only; user_accounts:read names the user, which keys the login.
+  "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
+  // Snap has one scope for the Marketing API; reading is all Backcast does with it.
+  "snapchat-ads": { family: "snapchat", scopes: [SNAPCHAT_SCOPE] },
+  // Reddit's read-only ads scope; it also reads the user's id, which keys the login.
+  "reddit-ads": { family: "reddit", scopes: [REDDIT_SCOPE] },
+  // The Ads API's one permission, and profile:user_id, which keys the login.
+  "amazon-ads": {
+    family: "amazon",
+    scopes: AMAZON_SCOPES,
+    fullAccessReason:
+      "Amazon Ads has no read-only permission, so it asks for access to manage campaigns but never changes anything.",
+  },
+  // Criteo sets an app's scopes on the app itself (Analytics, read); its consent takes none.
+  criteo: { family: "criteo", scopes: [] },
+  // AdRoll has one scope, `all`: every resource the person can reach.
+  adroll: { family: "adroll", scopes: [ADROLL_SCOPE] },
   shopify: { family: "shopify", scopes: ["read_orders", "read_all_orders"] },
   // What the connector reads: the account, campaigns, flows, and the metric conversions count on.
   klaviyo: {
     family: "klaviyo",
     scopes: ["accounts:read", "campaigns:read", "flows:read", "metrics:read"],
   },
+  // Microsoft Advertising's one scope, and offline_access for a refresh token.
+  "microsoft-ads": {
+    family: "microsoft",
+    scopes: MICROSOFT_SCOPES,
+    fullAccessReason:
+      "Microsoft Advertising has no read-only permission, so it asks for access to manage your accounts but never changes anything.",
+  },
 };
+
+/** The Google products Backcast has connectors for, in the order "Connect Google" lists them. */
+export const GOOGLE_PRODUCTS: readonly string[] = [
+  "ga4",
+  "gsc",
+  "google-ads",
+  "youtube",
+  "merchant-center",
+  "sheets",
+];
+
+/**
+ * The products named, as Google products, once each in the chooser's order; empty when any isn't
+ * one, so a tampered request starts nothing.
+ */
+export function googleProducts(named: readonly string[]): string[] {
+  if (named.some((p) => !GOOGLE_PRODUCTS.includes(p))) return [];
+  return GOOGLE_PRODUCTS.filter((p) => named.includes(p));
+}
+
+/** Every scope the products need, for one Google sign-in: openid first, each scope once. */
+export function googleScopes(products: readonly string[]): string[] {
+  return [...new Set(["openid", ...products.flatMap((p) => OAUTH_PROVIDERS[p]?.scopes ?? [])])];
+}
 
 /** The operator's Google OAuth client, from the environment, or null when it isn't set. */
 export function googleClient(
@@ -97,15 +198,23 @@ export const STATE_TTL_SECONDS = 600;
 export const oauthState = z.object({
   provider: z.string(),
   workspaceSlug: z.string(),
-  brandId: z.uuid(),
+  /** The brand being connected; absent for a login added on Integrations, mapped to brands after. */
+  brandId: z.uuid().optional(),
   userId: z.string().min(1),
   sessionId: z.string().min(1),
   nonce: z.string().min(16),
   /** Unix seconds. */
   expires: z.number().int(),
   shop: z.string().optional(),
+  /** Where an Amazon sign-in happens: Login with Amazon grants, and refreshes, per region. */
+  region: z.enum(AMAZON_REGIONS).optional(),
   /** The workspace app signed in through; absent for the server's own Google client. */
   app: z.uuid().optional(),
+  /**
+   * Several Google products chosen for one sign-in ("Connect Google"), `provider` being the first.
+   * Absent for a sign-in to one product.
+   */
+  products: z.array(z.string()).min(1).max(12).optional(),
 });
 export type OAuthState = z.infer<typeof oauthState>;
 
@@ -215,12 +324,23 @@ export function authorizeUrl(
   shop?: string,
   /** The PKCE challenge, which Klaviyo requires. */
   codeChallenge?: string,
+  /** Where an Amazon sign-in happens; North America unless said. */
+  region: AmazonRegion = "NA",
 ): URL {
   const params = {
     client_id: app.clientId,
     redirect_uri: redirectUri,
     state,
   };
+  if (app.family === "amazon") {
+    const url = new URL(AMAZON_HOSTS[region].authorize);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
   if (app.family === "google") {
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
@@ -230,6 +350,9 @@ export function authorizeUrl(
       // A refresh token, every time: without prompt=consent Google sends one only the first time.
       access_type: "offline",
       prompt: "consent",
+      // Incremental authorization: the grant adds these scopes to what this Google account already
+      // gave this client, so a product added later extends the same grant.
+      include_granted_scopes: "true",
     }).toString();
     return url;
   }
@@ -258,6 +381,62 @@ export function authorizeUrl(
       ...params,
       response_type: "code",
       scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "microsoft") {
+    const url = new URL(MICROSOFT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      response_mode: "query",
+      scope: app.scopes.join(" "),
+      // Many people have both a work and a personal Microsoft account: let them pick.
+      prompt: "select_account",
+    }).toString();
+    return url;
+  }
+  if (app.family === "snapchat") {
+    const url = new URL(SNAPCHAT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "adroll") {
+    const url = new URL(ADROLL_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "criteo") {
+    const url = new URL(CRITEO_AUTHORIZE_URL);
+    url.search = new URLSearchParams({ ...params, response_type: "code" }).toString();
+    return url;
+  }
+  if (app.family === "reddit") {
+    const url = new URL(REDDIT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      // A permanent grant brings a refresh token; a temporary one lasts an hour.
+      duration: "permanent",
+      scope: app.scopes.join(" "),
+    }).toString();
+    return url;
+  }
+  if (app.family === "pinterest") {
+    const url = new URL(PINTEREST_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      ...params,
+      response_type: "code",
+      // Pinterest takes its scopes comma-separated.
+      scope: app.scopes.join(","),
     }).toString();
     return url;
   }
@@ -375,6 +554,111 @@ async function klaviyoToken(
 export const LINKEDIN_AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 export const LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 
+export const PINTEREST_AUTHORIZE_URL = "https://www.pinterest.com/oauth/";
+export { PINTEREST_TOKEN_URL };
+
+/**
+ * Reddit's code exchange: the app's ID and secret in a Basic header, and a User-Agent naming
+ * Backcast, which Reddit asks of every client. A permanent grant brings a refresh token.
+ */
+async function redditToken(
+  http: Http,
+  app: OAuthApp,
+  code: string,
+  redirectUri: string,
+  now: () => number,
+): Promise<Granted> {
+  const res = await http(
+    new Request(REDDIT_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: redditBasicAuth(app.clientId, app.clientSecret),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        "User-Agent": REDDIT_USER_AGENT,
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+      }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(REDDIT_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({
+      access_token: z.string().min(1),
+      refresh_token: z.string().min(1),
+      expires_in: z.number().positive(),
+    })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("Reddit sent no refresh token");
+  return {
+    credentials: {
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      refreshToken: body.data.refresh_token,
+      accessToken: body.data.access_token,
+    },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
+/**
+ * Pinterest's code exchange: the app's ID and secret in a Basic header. The access token lasts 30
+ * days and the refresh token 60, replaced on every refresh. `continuous_refresh` asks for that kind
+ * of refresh token from an app made before Pinterest made it the only kind (2025-09-25); a newer
+ * app gets one anyway.
+ */
+async function pinterestToken(
+  http: Http,
+  app: OAuthApp,
+  code: string,
+  redirectUri: string,
+  now: () => number,
+): Promise<Granted> {
+  const res = await http(
+    new Request(PINTEREST_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        Authorization: pinterestBasicAuth(app.clientId, app.clientSecret),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        continuous_refresh: "true",
+      }).toString(),
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
+  if (!res.ok) {
+    throw new TokenExchangeError(`${new URL(PINTEREST_TOKEN_URL).host} returned ${res.status}`);
+  }
+  const body = z
+    .object({
+      access_token: z.string().min(1),
+      refresh_token: z.string().min(1),
+      expires_in: z.number().positive(),
+    })
+    .safeParse(await res.json().catch(() => null));
+  if (!body.success) throw new TokenExchangeError("Pinterest sent no refresh token");
+  return {
+    credentials: {
+      clientId: app.clientId,
+      clientSecret: app.clientSecret,
+      refreshToken: body.data.refresh_token,
+      accessToken: body.data.access_token,
+    },
+    expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+  };
+}
+
 export const TIKTOK_TOKEN_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/";
 
@@ -405,6 +689,23 @@ async function tiktokToken(http: Http, app: OAuthApp, code: string): Promise<str
 export interface Granted {
   credentials: Record<string, string>;
   expiresAt: string | null;
+  /**
+   * The scopes the platform says it granted, where it says (Google): people can untick scopes on
+   * Google's consent screen, and include_granted_scopes adds ones granted before.
+   */
+  scopes?: string[];
+}
+
+/**
+ * The scopes a provider needs that a sign-in didn't grant, `openid` aside (it names the person,
+ * and grants no data). Empty when the platform didn't say what it granted: the connector's own
+ * checks still refuse what it can't read.
+ */
+export function missingScopes(provider: string, granted: readonly string[] | undefined): string[] {
+  const spec = OAUTH_PROVIDERS[provider];
+  if (!spec || granted === undefined) return [];
+  const have = new Set(granted);
+  return spec.scopes.filter((s) => s !== "openid" && !have.has(s));
 }
 
 /**
@@ -413,32 +714,70 @@ export interface Granted {
  * expiring offline access token for the shop, with its refresh token. TikTok: an access token,
  * with the app's id and secret, which listing its advertisers needs. LinkedIn: a refresh token,
  * which the save trades for an access token as Google's is. Klaviyo: the install's refresh and
- * access tokens, with the app's ID and secret, which refreshing needs.
+ * access tokens, with the app's ID and secret, which refreshing needs. Pinterest, Snapchat,
+ * Reddit, Criteo and AdRoll: the same (AdRoll's refresh token is single-use, replaced on every
+ * refresh). Amazon: the same, with the region it was granted in, whose token host refreshes it.
+ * Microsoft:
+ * a refresh token, with the app's ID, secret and developer token, which the save trades for an
+ * access token as LinkedIn's is.
  */
 export async function exchangeCode(
   http: Http,
   provider: string,
-  app: Pick<SignInApp, "clientId" | "clientSecret" | "family">,
+  app: Pick<SignInApp, "clientId" | "clientSecret" | "family" | "developerToken">,
   code: string,
   redirectUri: string,
-  extra: { shop?: string; codeVerifier?: string },
+  extra: { shop?: string; codeVerifier?: string; region?: AmazonRegion },
   now: () => number = Date.now,
 ): Promise<Granted> {
   const app_ = { client_id: app.clientId, client_secret: app.clientSecret };
+  if (app.family === "amazon") {
+    const region = extra.region ?? "NA";
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        expires_in: z.number().positive(),
+      })
+      .safeParse(
+        await postForm(http, AMAZON_HOSTS[region].token, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) throw new TokenExchangeError("Amazon sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+        region,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+    };
+  }
   if (app.family === "klaviyo") {
     if (!extra.codeVerifier) throw new TokenExchangeError("no PKCE verifier to finish with");
     return klaviyoToken(http, app, code, redirectUri, extra.codeVerifier, now);
   }
+  if (app.family === "pinterest") return pinterestToken(http, app, code, redirectUri, now);
+  if (app.family === "reddit") return redditToken(http, app, code, redirectUri, now);
   if (app.family === "google") {
-    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
-      await postForm(http, "https://oauth2.googleapis.com/token", {
-        ...app_,
-        code,
-        redirect_uri: redirectUri,
-        grant_type: "authorization_code",
-      }),
-    );
+    const body = z
+      .object({ refresh_token: z.string().min(1), scope: z.string().optional() })
+      .safeParse(
+        await postForm(http, "https://oauth2.googleapis.com/token", {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
     if (!body.success) throw new TokenExchangeError("Google sent no refresh token");
+    const scope = body.data.scope?.split(" ").filter(Boolean);
     return {
       credentials: {
         clientId: app.clientId,
@@ -446,6 +785,7 @@ export async function exchangeCode(
         refreshToken: body.data.refresh_token,
       },
       expiresAt: null,
+      ...(scope ? { scopes: scope } : {}),
     };
   }
   if (app.family === "meta") {
@@ -476,6 +816,86 @@ export async function exchangeCode(
         appSecret: app.clientSecret,
       },
       expiresAt: null,
+    };
+  }
+  if (app.family === "microsoft") {
+    if (!app.developerToken)
+      throw new TokenExchangeError("the Microsoft app has no developer token");
+    const body = z.object({ refresh_token: z.string().min(1) }).safeParse(
+      await postForm(http, MICROSOFT_TOKEN_URL, {
+        ...app_,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+        scope: MICROSOFT_SCOPES.join(" "),
+      }),
+    );
+    if (!body.success) throw new TokenExchangeError("Microsoft sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        developerToken: app.developerToken,
+        refreshToken: body.data.refresh_token,
+      },
+      expiresAt: null,
+    };
+  }
+  if (app.family === "snapchat" || app.family === "criteo") {
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        expires_in: z.number().positive(),
+      })
+      .safeParse(
+        await postForm(http, app.family === "criteo" ? CRITEO_TOKEN_URL : SNAPCHAT_TOKEN_URL, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) {
+      throw new TokenExchangeError(
+        `${app.family === "criteo" ? "Criteo" : "Snapchat"} sent no refresh token`,
+      );
+    }
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
+    };
+  }
+  if (app.family === "adroll") {
+    const body = z
+      .object({
+        access_token: z.string().min(1),
+        refresh_token: z.string().min(1),
+        // AdRoll documents 24 hours; a reply without it is taken at that.
+        expires_in: z.coerce.number().positive().default(86_400),
+      })
+      .safeParse(
+        await postForm(http, ADROLL_TOKEN_URL, {
+          ...app_,
+          code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+      );
+    if (!body.success) throw new TokenExchangeError("AdRoll sent no refresh token");
+    return {
+      credentials: {
+        clientId: app.clientId,
+        clientSecret: app.clientSecret,
+        refreshToken: body.data.refresh_token,
+        accessToken: body.data.access_token,
+      },
+      expiresAt: new Date(now() + body.data.expires_in * 1000).toISOString(),
     };
   }
   if (app.family === "linkedin") {

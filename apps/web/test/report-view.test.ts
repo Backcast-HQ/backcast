@@ -1,4 +1,4 @@
-import { BUILT_IN_DIMENSIONS, type QueryResponse } from "@backcast/core";
+import { BUILT_IN_DIMENSIONS, isIdDimension, type QueryResponse } from "@backcast/core";
 import { pickChoices } from "../lib/report-run.ts";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,10 +24,63 @@ import {
   shade,
   sparkPaths,
   tableLines,
+  unnamedIn,
   tableNumbers,
   valueLabel,
   inColumns,
+  fileLabel,
+  metricNames,
 } from "../lib/report-view.ts";
+import { funnelCrossings, stepsCrossSources } from "../lib/funnel-sources.ts";
+
+const SHEET = "6f1c2a9e-4b7d-4c1e-9a2b-3d4e5f6a7b8c";
+/** An answer with a custom metric across sources and a sheet's column (ADR 0042, 0045). */
+const sourcedAnswer: QueryResponse = {
+  rows: [
+    {
+      from: "2026-11-01",
+      to: "2026-11-30",
+      values: { "metric.mer": "4", [`custom.calls@${SHEET}`]: "12" },
+    },
+  ],
+  meta: {
+    currency: "USD",
+    time_zone: "America/New_York",
+    complete_through: "2026-11-30",
+    warnings: [],
+    metrics: [
+      {
+        key: "metric.mer",
+        id: SHEET,
+        label: "Whole-store ROAS (MER)",
+        unit: "ratio",
+        direction: "up",
+        source: null,
+        sources: ["google-ads", "meta-ads", "shopify"],
+        definition: {
+          kind: "calculated",
+          op: "divide",
+          left: { kind: "metric", key: "revenue@shopify" },
+          right: {
+            kind: "calculated",
+            op: "add",
+            left: { kind: "metric", key: "spend@google-ads" },
+            right: { kind: "metric", key: "spend@meta-ads" },
+          },
+        },
+        archived_at: null,
+        created_at: "2026-12-01T00:00:00.000Z",
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+    ],
+    custom_metrics: [
+      {
+        metric: `custom.calls@${SHEET}`,
+        connections: [{ id: SHEET, name: "Call log", header: "Calls" }],
+      },
+    ],
+  },
+};
 
 const meta = { currency: "USD", time_zone: "UTC", complete_through: "2026-11-30", warnings: [] };
 const byPlatform: QueryResponse = {
@@ -120,9 +173,48 @@ describe("labels", () => {
     expect(metricInfo("custom.offline_leads")).toEqual({
       key: "custom.offline_leads",
       label: "Offline leads",
+      name: "Offline leads",
       unit: "count",
       direction: "neutral",
     });
+  });
+
+  it("says a sourced key's source after its name, and a custom metric's name comes from its answer", () => {
+    expect(metricInfo("spend@meta-ads")).toMatchObject({
+      label: "Spend · Meta Ads",
+      name: "Spend",
+      source: "Meta Ads",
+      unit: "currency",
+    });
+    expect(metricInfo("ctr@google-ads", { "ctr@google-ads": "down" })).toMatchObject({
+      label: "Click-through rate · Google Ads",
+      unit: "percent",
+      direction: "down",
+    });
+    expect(fileLabel(metricInfo("spend@meta-ads"))).toBe("Spend (Meta Ads)");
+    // A custom metric's answer names it; before one, the key's own words.
+    expect(metricInfo("metric.total_ad_spend")).toMatchObject({ label: "Total ad spend" });
+    const names = metricNames([sourcedAnswer]);
+    expect(metricInfo("metric.mer", undefined, names)).toEqual({
+      key: "metric.mer",
+      label: "Whole-store ROAS (MER)",
+      name: "Whole-store ROAS (MER)",
+      unit: "ratio",
+      direction: "up",
+    });
+    expect(metricInfo("metric.mer", { "metric.mer": "neutral" }, names).direction).toBe("neutral");
+    expect(fileLabel(metricInfo("metric.mer", undefined, names))).toBe("Whole-store ROAS (MER)");
+    expect(metricInfo(`custom.calls@${SHEET}`, undefined, names)).toMatchObject({
+      label: "Calls · Call log",
+      source: "Call log",
+      unit: "count",
+    });
+  });
+
+  it("never shows a custom metric or a rate as shares, whatever its source", () => {
+    expect(canShare("spend@meta-ads")).toBe(true);
+    expect(canShare("ctr@meta-ads")).toBe(false);
+    expect(canShare("metric.total_ad_spend")).toBe(false);
   });
 
   it("names dimensions and their values for people", () => {
@@ -161,7 +253,9 @@ describe("labels", () => {
     expect(dimensionLabel("search.device")).toBe("Search device");
     // A custom key named like a built-in's label is still the brand's own.
     expect(dimensionLabel("source", new Map([["source", "Lead source"]]))).toBe("Lead source");
+    // The id dimensions come with lookup tables (ADR 0043), on by default.
     expect(BUILT_IN_BREAKDOWNS).toEqual([...BUILT_IN_DIMENSIONS]);
+    expect(BUILT_IN_BREAKDOWNS.filter(isIdDimension)).toContain("campaign_id");
     expect(isBuiltInDimension("web.medium")).toBe(true);
     expect(BUILT_IN_BREAKDOWNS).toContain("geo.region");
     expect(dimensionPhrase("geo.region")).toBe("state or region");
@@ -368,15 +462,15 @@ describe("funnelSteps", () => {
   it("gives each step its share of the step before and a bar against the widest", () => {
     const steps = funnelSteps(
       total(
-        { impressions: "10000", clicks: "250", orders: "10" },
-        { impressions: "8000", clicks: "200", orders: "8" },
+        { "impressions@meta-ads": "10000", "clicks@meta-ads": "250", "orders@meta-ads": "10" },
+        { "impressions@meta-ads": "8000", "clicks@meta-ads": "200", "orders@meta-ads": "8" },
       ),
-      ["impressions", "clicks", "orders"],
+      ["impressions@meta-ads", "clicks@meta-ads", "orders@meta-ads"],
     );
     expect(steps.map((s) => [s.label, s.amount, s.previous, s.rate, s.width])).toEqual([
-      ["Impressions", "10000", "8000", null, 1],
-      ["Clicks", "250", "200", 0.025, 0.025],
-      ["Orders", "10", "8", 0.04, 0.001],
+      ["Impressions · Meta Ads", "10000", "8000", null, 1],
+      ["Clicks · Meta Ads", "250", "200", 0.025, 0.025],
+      ["Orders · Meta Ads", "10", "8", 0.04, 0.001],
     ]);
   });
 
@@ -391,6 +485,77 @@ describe("funnelSteps", () => {
     // Spend is its own scale; the counts share one.
     expect(steps.map((s) => s.width)).toEqual([1, 0, 1, 0]);
     expect(steps.map((s) => s.previous)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("never divides one source by another (ADR 0042), and names both sources", () => {
+    const steps = funnelSteps(
+      total({
+        "impressions@google-ads": "10000",
+        "clicks@google-ads": "250",
+        "orders@shopify": "10",
+        "sessions@ga4": "400",
+      }),
+      ["impressions@google-ads", "clicks@google-ads", "orders@shopify", "sessions@ga4"],
+    );
+    expect(steps.map((s) => [s.label, s.amount, s.rate, s.across])).toEqual([
+      ["Impressions · Google Ads", "10000", null, undefined],
+      // One source: a share of the step before, as always.
+      ["Clicks · Google Ads", "250", 0.025, undefined],
+      // Google Ads, then Shopify: both shown, no share between them.
+      ["Orders · Shopify", "10", null, { from: "Google Ads", to: "Shopify" }],
+      ["Sessions · Google Analytics 4", "400", null, { from: "Shopify", to: "Google Analytics 4" }],
+    ]);
+    // The bars still compare counts side by side, as any chart of two sources does.
+    expect(steps.map((s) => s.width)).toEqual([1, 0.025, 0.001, 0.04]);
+  });
+
+  it("keeps a share between two connections' columns only within one sheet", () => {
+    const other = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+    const steps = funnelSteps(
+      total({
+        [`custom.calls@${SHEET}`]: "100",
+        [`custom.visits@${SHEET}`]: "40",
+        [`custom.sales@${other}`]: "4",
+      }),
+      [`custom.calls@${SHEET}`, `custom.visits@${SHEET}`, `custom.sales@${other}`],
+    );
+    expect(steps.map((s) => s.rate)).toEqual([null, 0.4, null]);
+    expect(steps[2]?.across).toEqual({ from: "a sheet or file", to: "a sheet or file" });
+  });
+
+  it("never divides a custom metric across sources by a source, or the other way", () => {
+    const steps = funnelSteps(
+      total({ "clicks@meta-ads": "300", "metric.total_ad_clicks": "900" }),
+      ["clicks@meta-ads", "metric.total_ad_clicks"],
+      undefined,
+      new Map([
+        [
+          "metric.total_ad_clicks",
+          {
+            key: "metric.total_ad_clicks",
+            label: "Total ad clicks",
+            name: "Total ad clicks",
+            unit: "count" as const,
+            direction: "up" as const,
+          },
+        ],
+      ]),
+    );
+    expect(steps[1]?.rate).toBeNull();
+    expect(steps[1]?.across).toEqual({ from: "Meta Ads", to: "Total ad clicks" });
+  });
+});
+
+describe("funnelCrossings", () => {
+  it("lists neighboring steps of different sources", () => {
+    expect(
+      funnelCrossings(["impressions@google-ads", "clicks@google-ads", "orders@shopify"]),
+    ).toEqual([{ from: "clicks@google-ads", to: "orders@shopify" }]);
+    expect(funnelCrossings(["clicks@meta-ads", "metric.total_ad_clicks"])).toEqual([
+      { from: "clicks@meta-ads", to: "metric.total_ad_clicks" },
+    ]);
+    expect(funnelCrossings(["metric.ad_clicks", "metric.ad_clicks"])).toEqual([]);
+    expect(stepsCrossSources("clicks@google-ads", "clicks@google-ads")).toBe(false);
   });
 });
 
@@ -441,6 +606,67 @@ describe("pivotGrid", () => {
     };
     const grid = pivotGrid(pivot, byPlatform, cells, (r) => r.from);
     expect(grid.columns.map((c) => c.from)).toEqual(["2026-11-23", "2026-11-30"]);
+  });
+});
+
+describe("values a lookup has no name for (ADR 0043)", () => {
+  const byLookup: QueryResponse = {
+    rows: [
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: "Contact form" },
+        values: { leads: "9" },
+      },
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: "f_77" },
+        values: { leads: "4" },
+      },
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        dimensions: { form_name: null },
+        values: { leads: "1" },
+      },
+    ],
+    meta: {
+      ...meta,
+      lookups: [
+        {
+          key: "form_name",
+          label: "Form name",
+          source: "ga4",
+          dimension: "web.event_name",
+          fallback: "raw",
+          entries: 1,
+          updated_at: "2026-11-01T00:00:00Z",
+          unnamed: ["f_77"],
+        },
+      ],
+    },
+  };
+
+  it("are read from the answer's lookups, only for that dimension", () => {
+    expect([...unnamedIn(byLookup, "form_name")]).toEqual(["f_77"]);
+    expect([...unnamedIn(byLookup, "platform")]).toEqual([]);
+    expect([...unnamedIn(byPlatform, "form_name")]).toEqual([]);
+  });
+
+  it("are marked in a breakdown's bars and a table's rows, never a name or (not set)", () => {
+    const { bars } = breakdownBars(byLookup, "form_name", "leads", undefined);
+    expect(bars.map((b) => [b.label, b.unnamed ?? false])).toEqual([
+      ["Contact form", false],
+      ["f_77", true],
+      ["(not set)", false],
+    ]);
+    const { lines } = tableLines(
+      { rows: { breakdown: "form_name" }, metrics: ["leads"] },
+      byLookup,
+      () => "",
+    );
+    expect(lines.filter((l) => l.unnamed).map((l) => l.label)).toEqual(["f_77"]);
   });
 });
 

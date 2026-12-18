@@ -44,7 +44,7 @@ describe("metric reference", () => {
   });
 
   it("names the connectors feeding a metric, and those that need the brand's setup", () => {
-    expect(entry("open_rate").sources).toEqual(["klaviyo"]);
+    expect(entry("open_rate").sources).toEqual(["hubspot", "klaviyo"]);
     expect(entry("leads")).toMatchObject({ sources: [], afterSetup: ["ga4"] });
     expect(entry("leads").unbound).toMatch(/no lead events chosen/);
     expect(entry("ad_leads").afterSetup).toEqual(["google-ads"]);
@@ -55,7 +55,10 @@ describe("metric reference", () => {
 
   it("splits by a dimension only where the query can, naming the platforms when not all", () => {
     const dims = (key: string) => entry(key).dimensions;
-    expect(dims("spend")).toContainEqual({ key: "ad.keyword", only: ["google-ads"] });
+    expect(dims("spend")).toContainEqual({
+      key: "ad.keyword",
+      only: ["amazon-ads", "google-ads", "microsoft-ads"],
+    });
     expect(dims("spend")).toContainEqual({ key: "campaign_name", only: null });
     expect(dims("orders").map((d) => d.key)).not.toContain("campaign_name");
     expect(dims("reach").map((d) => d.key)).toEqual(["platform", "campaign_name"]);
@@ -64,7 +67,10 @@ describe("metric reference", () => {
     expect(dims("roas")).toEqual([]);
     expect(entry("roas").attributedDimensions.map((d) => d.key)).toContain("campaign_name");
     // A split that leaves out a source added by setup names the ones it covers.
-    expect(dims("ad_leads")).toContainEqual({ key: "ad.ad", only: ["linkedin-ads", "meta-ads"] });
+    expect(dims("ad_leads")).toContainEqual({
+      key: "ad.ad",
+      only: ["linkedin-ads", "meta-ads", "pinterest-ads"],
+    });
     // Campaign groups are LinkedIn's alone.
     expect(dims("ad_conversions").map((d) => d.key)).not.toContain("ad.campaign_group");
   });

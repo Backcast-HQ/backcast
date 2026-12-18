@@ -1,5 +1,5 @@
 import { Alert, Button, Field, Input, Select } from "@backcast/ui";
-import type { OAuthFamily } from "../lib/oauth.ts";
+import type { AmazonRegion, OAuthFamily } from "../lib/oauth.ts";
 import type { SignInChoice, SignInOptions } from "../lib/sign-in-apps.ts";
 import { OAUTH_OUTCOMES, signInNote } from "../lib/oauth-copy.ts";
 
@@ -8,8 +8,22 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   meta: "Meta",
   shopify: "Shopify",
   tiktok: "TikTok",
+  microsoft: "Microsoft",
   linkedin: "LinkedIn",
+  pinterest: "Pinterest",
+  snapchat: "Snapchat",
+  reddit: "Reddit",
+  amazon: "Amazon",
+  criteo: "Criteo",
+  adroll: "AdRoll",
   klaviyo: "Klaviyo",
+};
+
+/** Login with Amazon's regions, as Amazon names them, North America first (the default). */
+const AMAZON_REGION_NAMES: Record<AmazonRegion, string> = {
+  NA: "North America",
+  EU: "Europe",
+  FE: "Far East",
 };
 
 /**
@@ -30,25 +44,22 @@ export function OAuthSignIn({
   provider: string;
   family: OAuthFamily;
   slug: string;
-  brandId: string;
+  /** The brand being connected; absent on Integrations, which adds a workspace login. */
+  brandId?: string | undefined;
   outcome: string | undefined;
   /** A shop domain already known, so reconnecting doesn't ask for it again. */
   shop?: string | undefined;
 }) {
   const message = outcome ? OAUTH_OUTCOMES[outcome] : undefined;
   return (
-    <form
-      method="get"
-      action={`/api/connect/start/${provider}`}
-      className="flex flex-col gap-3 border-b border-sunken pb-4"
-    >
+    <form method="get" action={`/api/connect/start/${provider}`} className="flex flex-col gap-3">
       {message ? (
         <Alert tone="warning" role="status">
           {message}
         </Alert>
       ) : null}
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="brandId" value={brandId} />
+      {brandId === undefined ? null : <input type="hidden" name="brandId" value={brandId} />}
       <Picker
         id="oauth-app"
         name="app"
@@ -73,6 +84,21 @@ export function OAuthSignIn({
           />
         </Field>
       ) : null}
+      {family === "amazon" ? (
+        <Field
+          id="oauth-region"
+          label="Region"
+          help="Where the advertising accounts are. Amazon signs you in, and keeps the login, per region."
+        >
+          <Select id="oauth-region" name="region" aria-describedby="oauth-region-help">
+            {Object.entries(AMAZON_REGION_NAMES).map(([r, name]) => (
+              <option key={r} value={r}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
       <Button type="submit" className="sm:self-start">
         Sign in with {FAMILY_NAMES[family]}
       </Button>
@@ -81,8 +107,8 @@ export function OAuthSignIn({
   );
 }
 
-/** A picker when there's a choice to make; with one choice, a hidden field. */
-function Picker({
+/** A picker when there's a choice to make; with one choice, a hidden field. Also "Connect Google"'s. */
+export function Picker({
   id,
   name,
   label,

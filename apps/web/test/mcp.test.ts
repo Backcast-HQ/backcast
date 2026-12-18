@@ -1,7 +1,8 @@
 // /mcp end to end against a real database, driven by the official MCP client: the key check, the
 // tool list generated from the core schemas, every tool's answer, and isolation (a key for one
 // workspace never sees another's, a brand-scoped key never sees another brand, and an internal
-// target never reaches a key that reads shared ones). Text in the data stays marked as data.
+// target never reaches a key that reads shared ones). Text in the data stays marked as data. A
+// workspace with MCP off turns every key away.
 import { randomUUID } from "node:crypto";
 import {
   ListBrandsOutput,
@@ -22,6 +23,7 @@ import {
   connections,
   createApiKey,
   createField,
+  createLookup,
   efforts,
   engagements,
   queryLogs,
@@ -29,6 +31,8 @@ import {
   syncState,
   systemDatabase,
   targets,
+  turnOffMcp,
+  turnOnMcp,
   targetVersions,
   workspaces,
   type Connection,
@@ -45,7 +49,9 @@ import { DATA_TAG, inertJson } from "../lib/mcp/server.ts";
 import { handleQuery } from "../lib/query-api.ts";
 
 // A host that has made every workspace read only: reads must keep working, and never ask it.
-const askedAccess = vi.fn(() => ({ mode: "read_only" as const, message: "Paused." }));
+const askedAccess = vi.hoisted(() =>
+  vi.fn(() => ({ mode: "read_only" as const, message: "Paused." })),
+);
 vi.mock("@backcast/plugins", () => ({
   plugins: [definePlugin({ name: "paused", services: { workspaceAccess: askedAccess } })],
 }));
@@ -67,6 +73,7 @@ const TOOLS = [
   "list_dimensions",
   "list_efforts",
   "list_engagements",
+  "list_metric_templates",
   "list_metrics",
   "query_metrics",
   "sync_status",
@@ -128,7 +135,7 @@ describe.runIf(adminUrl)("/mcp", () => {
       "select ensure_month_partitions('wh.ad_campaign_daily'::regclass, '2026-03-01', '2026-03-31')",
     );
     await conn.tenant.withWorkspace(A, async (tx) => {
-      await tx.insert(workspaces).values({ id: A, name: "a", slug: "a" });
+      await tx.insert(workspaces).values({ id: A, name: "a", slug: "a", mcpEnabled: true });
       for (const [id, name] of [
         [brand, HOSTILE],
         [other, "Other"],
@@ -176,6 +183,21 @@ describe.runIf(adminUrl)("/mcp", () => {
         rules: [],
         fallback: null,
       });
+      // A lookup naming Google Ads' campaign names (ADR 0043).
+      await createLookup(
+        tx,
+        A,
+        brand,
+        {
+          key: "campaign_names",
+          label: "Campaign names",
+          source: "google-ads",
+          dimension: "campaign_name",
+          fallback: { kind: "raw" },
+        },
+        [{ key: "Brand search", value: "Brand" }],
+        null,
+      );
       keys.all = (await createApiKey(tx, A, { name: "all", brandId: null })).token;
       keys.scoped = (await createApiKey(tx, A, { name: "one", brandId: brand })).token;
       keys.team = (
@@ -203,8 +225,8 @@ describe.runIf(adminUrl)("/mcp", () => {
       });
       // A shared spend target and an internal CTR target on the engagement.
       for (const [metricKey, visibility, value] of [
-        ["spend", "shared", "310"],
-        ["ctr", "internal", "2"],
+        ["spend@google-ads", "shared", "310"],
+        ["ctr@google-ads", "internal", "2"],
       ] as const) {
         const id = randomUUID();
         await tx.insert(targets).values({
@@ -222,7 +244,8 @@ describe.runIf(adminUrl)("/mcp", () => {
           .insert(targetVersions)
           .values({ workspaceId: A, targetId: id, validFrom: "2026-03-01", value });
       }
-      // And an internal target on the effort itself, which is listed but not judged yet.
+      // And an internal target on the effort itself. It has no campaigns linked yet, so its
+      // metric has no source among them (ADR 0042, item 64).
       const onEffort = randomUUID();
       await tx.insert(targets).values({
         workspaceId: A,
@@ -239,7 +262,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         .values({ workspaceId: A, targetId: onEffort, validFrom: "2026-03-01", value: "40" });
     });
     await conn.tenant.withWorkspace(B, async (tx) => {
-      await tx.insert(workspaces).values({ id: B, name: "b", slug: "b" });
+      await tx.insert(workspaces).values({ id: B, name: "b", slug: "b", mcpEnabled: true });
       await tx.insert(brands).values({
         workspaceId: B,
         id: brandB,
@@ -279,6 +302,32 @@ describe.runIf(adminUrl)("/mcp", () => {
         expect(res.headers.get("www-authenticate")).toBe('Bearer realm="backcast"');
         expect(ApiError.parse(await res.json()).error.code).toBe("unauthorized");
       }
+    });
+
+    it("turns away every key of a workspace with MCP off, 403, though the key still works", async () => {
+      const C = randomUUID();
+      const other = await conn.tenant.withWorkspace(C, async (tx) => {
+        // Off for a new workspace.
+        await tx.insert(workspaces).values({ id: C, name: "c", slug: "c" });
+        return (await createApiKey(tx, C, { name: "Looker", brandId: null })).token;
+      });
+      expect((await post(other)).status).toBe(403);
+      const { token: mcp } = await conn.tenant.withWorkspace(C, (tx) =>
+        turnOnMcp(tx, C, { brandId: null }),
+      );
+      for (const key of [mcp, other]) expect((await post(key)).status).toBe(200);
+      await conn.tenant.withWorkspace(C, (tx) => turnOffMcp(tx, C));
+      // The MCP key is revoked; the other is refused by the switch, with words saying so.
+      expect((await post(mcp)).status).toBe(401);
+      const res = await post(other);
+      expect(res.status).toBe(403);
+      expect(ApiError.parse(await res.json()).error).toMatchObject({
+        code: "forbidden",
+        message: expect.stringContaining("Settings > MCP"),
+      });
+      expect(await system.authenticateApiKey(other)).toMatchObject({ workspaceId: C });
+      // Other workspaces keep answering.
+      expect((await post(keys.b)).status).toBe(200);
     });
 
     it("refuses a body larger than the query API would take, before any tool runs", async () => {
@@ -355,7 +404,7 @@ describe.runIf(adminUrl)("/mcp", () => {
   describe("query_metrics", () => {
     const q = {
       brand_id: brand,
-      metrics: ["spend", "ctr"],
+      metrics: ["spend@google-ads", "ctr@google-ads"],
       from: "2026-03-01",
       to: "2026-03-31",
       granularity: "total",
@@ -376,7 +425,7 @@ describe.runIf(adminUrl)("/mcp", () => {
         expect(viaMcp).toEqual(QueryResponse.parse(await res.json()));
       }
       const answer = await call(await client(keys.all), "query_metrics", q, QueryResponse);
-      expect(answer.rows[0]?.values.spend).toBe("201");
+      expect(answer.rows[0]?.values["spend@google-ads"]).toBe("201");
       // Complete through yesterday, and a shared key's targets are shared ones only.
       expect(answer.meta.complete_through).toBe("2026-03-19");
       expect(answer.targets?.map((t) => t.visibility)).toEqual(["shared"]);
@@ -426,7 +475,11 @@ describe.runIf(adminUrl)("/mcp", () => {
       );
       await Promise.all(pending.splice(0));
       const rows = await conn.tenant.withWorkspace(A, (tx) => tx.select().from(queryLogs));
-      expect(rows.some((r) => r.status === 200 && r.metrics.join() === "spend,ctr")).toBe(true);
+      expect(
+        rows.some(
+          (r) => r.status === 200 && r.metrics.join() === "spend@google-ads,ctr@google-ads",
+        ),
+      ).toBe(true);
       expect(rows.some((r) => r.status === 403 && r.errorCode === "forbidden")).toBe(true);
     });
   });
@@ -440,15 +493,15 @@ describe.runIf(adminUrl)("/mcp", () => {
       expect(team.today).toBe("2026-03-20");
       expect(team.targets.map((t) => [t.metric, t.visibility]).sort()).toEqual([
         ["clicks", "internal"],
-        ["ctr", "internal"],
-        ["spend", "shared"],
+        ["ctr@google-ads", "internal"],
+        ["spend@google-ads", "shared"],
       ]);
       expect(team.targets.find((t) => t.metric === "clicks")).toMatchObject({
         effort_id: effort,
         value: "40",
-        pacing: { measured: false, reason: "efforts" },
+        pacing: { measured: false, reason: "no_source" },
       });
-      const spend = team.targets.find((t) => t.metric === "spend");
+      const spend = team.targets.find((t) => t.metric === "spend@google-ads");
       expect(spend?.value).toBe("310");
       // 201 spent by March 19 against 310 for March: 19 of 31 days gone, so 190 expected.
       expect(spend?.pacing).toMatchObject({
@@ -489,15 +542,52 @@ describe.runIf(adminUrl)("/mcp", () => {
         denominator: "spend",
       });
       expect(plain.custom_metrics).toBeUndefined();
+      // Without a brand, it says every key needs a source and a brand (ADR 0042).
+      expect(plain.note).toMatch(/call list_metrics with brand_id/);
       const forBrand = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
       expect(forBrand.custom_metrics).toEqual([]);
+      expect(forBrand.note).toBeUndefined();
+    });
+
+    it("names sources and blends (ADR 0042)", async () => {
+      const c = await client(keys.all);
+      expect(c.getInstructions()).toMatch(/never adds sources together on its own/);
+      const { tools } = await c.listTools();
+      expect(tools.find((t) => t.name === "query_metrics")?.description).toMatch(
+        /a key without one is refused with source_required/,
+      );
+      // The SDK checks each answer against its output schema: these pass it.
+      const metrics = await call(c, "list_metrics", { brand_id: brand }, ListMetricsOutput);
+      expect(metrics.sources).toBeDefined();
+      expect(metrics).not.toHaveProperty("blends");
+      const pacing = await call(c, "target_pacing", { brand_id: brand }, TargetPacingOutput);
+      for (const t of pacing.targets) expect(t.label, t.metric).toBeDefined();
+      // A bare key is refused as the API refuses it, with the sourced keys the brand has.
+      const bare = await refusal(c, "query_metrics", {
+        brand_id: brand,
+        metrics: ["spend"],
+        from: "2026-03-01",
+        to: "2026-03-31",
+        granularity: "total",
+      });
+      expect(bare).toMatchObject({
+        code: "source_required",
+        sources: { spend: ["spend@google-ads"] },
+      });
     });
 
     it("lists dimensions, engagements, efforts and sync status", async () => {
       const c = await client(keys.scoped);
       const args = { brand_id: brand };
       expect((await call(c, "list_dimensions", args, ListDimensionsOutput)).dimensions).toEqual([
-        { key: "search_type", label: "Search type", source: "brand" },
+        { key: "search_type", label: "Search type", source: "brand", kind: "field" },
+        {
+          key: "campaign_names",
+          label: "Campaign names",
+          source: "brand",
+          kind: "lookup",
+          lookup: { source: "google-ads", dimension: "campaign_name", entries: 1 },
+        },
       ]);
       expect(
         (await call(c, "list_engagements", args, ListEngagementsOutput)).engagements,

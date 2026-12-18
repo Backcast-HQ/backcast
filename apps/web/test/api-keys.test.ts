@@ -1,6 +1,7 @@
 // The API keys settings page's reads and writes, against a real database and through withMember as
 // the app runs them: each workspace sees and changes only its own keys, only owners and admins
-// make or revoke them, and a new key's token never comes back in the list.
+// make or revoke them, and a new key's token never comes back in the list. The MCP tab's too:
+// only owners and admins turn MCP on and off, and its key stays in its workspace.
 import { randomUUID } from "node:crypto";
 import {
   brands,
@@ -25,7 +26,17 @@ import {
   RevokeKeyForm,
   type NewKeyInput,
 } from "../lib/api-key-forms.ts";
-import { describeKeys, loadApiKeys, makeApiKey, revokeKey } from "../lib/api-keys.ts";
+import {
+  describeKeys,
+  loadApiKeys,
+  loadMcp,
+  makeApiKey,
+  regenerateMcpKeyFor,
+  revokeKey,
+  turnOffMcpFor,
+  turnOnMcpFor,
+} from "../lib/api-keys.ts";
+import { mcpClientSetups, mcpServerUrl } from "../lib/mcp-setup.ts";
 
 describe("canManageApiKeys", () => {
   it("lets owners and admins manage keys, not members", () => {
@@ -67,6 +78,8 @@ describe("describeKeys", () => {
     keyId: "k",
     name: "n",
     targetVisibility: "shared" as const,
+    purpose: "api" as const,
+    canDraft: false,
     createdAt: new Date(0),
     lastUsedAt: null,
     revokedAt: null,
@@ -78,6 +91,7 @@ describe("describeKeys", () => {
         { ...key, brandId: null },
         { ...key, brandId: "c1", targetVisibility: "internal" },
         { ...key, brandId: "gone" },
+        { ...key, brandId: null, purpose: "mcp" },
       ],
       [
         {
@@ -92,11 +106,47 @@ describe("describeKeys", () => {
         },
       ],
     );
-    expect(rows.map((r) => [r.scope, r.internal, r.stopped])).toEqual([
-      ["All brands", false, false],
-      ["Store", true, false],
-      ["An archived brand", false, true],
+    expect(rows.map((r) => [r.scope, r.internal, r.stopped, r.mcp])).toEqual([
+      ["All brands", false, false, false],
+      ["Store", true, false, false],
+      ["An archived brand", false, true, false],
+      ["All brands", false, false, true],
     ]);
+  });
+});
+
+describe("MCP setup", () => {
+  const token = `bck_abcdefgh12345678_${"a".repeat(43)}`;
+
+  it("serves at the base URL's /mcp, and has no address without one", () => {
+    expect(mcpServerUrl({ BACKCAST_BASE_URL: "https://app.example.com" })).toBe(
+      "https://app.example.com/mcp",
+    );
+    expect(mcpServerUrl({ BACKCAST_BASE_URL: "https://app.example.com/" })).toBe(
+      "https://app.example.com/mcp",
+    );
+    expect(mcpServerUrl({})).toBeNull();
+    expect(mcpServerUrl({ BACKCAST_BASE_URL: "not a url" })).toBeNull();
+  });
+
+  it("fills the address and key into each client's setup", () => {
+    const setups = mcpClientSetups("https://app.example.com/mcp", token);
+    expect(setups.map((s) => s.client)).toEqual(["Claude Code", "Cursor", "Claude Desktop"]);
+    for (const s of setups) expect(s.code).toContain(token);
+    expect(setups[0]?.code).toContain("--transport http backcast https://app.example.com/mcp");
+    expect(JSON.parse(setups[1]?.code ?? "")).toEqual({
+      mcpServers: {
+        backcast: {
+          url: "https://app.example.com/mcp",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      },
+    });
+    // The bridge takes the host, not /mcp.
+    expect(JSON.parse(setups[2]?.code ?? "").mcpServers.backcast.env).toEqual({
+      BACKCAST_URL: "https://app.example.com",
+      BACKCAST_API_KEY: token,
+    });
   });
 });
 
@@ -253,5 +303,96 @@ describe.runIf(adminUrl)("API keys settings", () => {
     expect(await system.authenticateApiKey(theirs.token)).not.toBeNull();
     // And B's owner can't open A at all.
     await expect(load(ownerB, A)).rejects.toThrow("not a member");
+  });
+
+  it("turns MCP on with a key scoped as asked, regenerates it, and turns it off", async () => {
+    const on = (userId: string, scope: string = brandA) =>
+      as(userId, A, (tx, role) =>
+        turnOnMcpFor(tx, { workspaceId: A, userId, role }, { scope, visibility: "shared" }),
+      );
+    // Members can't, and changing nothing.
+    expect(await on(member)).toMatchObject({ ok: false });
+    expect(await as(member, A, (tx, role) => turnOffMcpFor(tx, { workspaceId: A, role }))).toBe(
+      "forbidden",
+    );
+    expect(
+      await as(member, A, (tx, role) =>
+        regenerateMcpKeyFor(tx, { workspaceId: A, userId: member, role }),
+      ),
+    ).toMatchObject({ ok: false });
+    expect(await as(owner, A, (tx) => loadMcp(tx, A))).toMatchObject({ enabled: false, key: null });
+    // Nothing to regenerate before it's on.
+    expect(
+      await as(owner, A, (tx, role) =>
+        regenerateMcpKeyFor(tx, { workspaceId: A, userId: owner, role }),
+      ),
+    ).toMatchObject({ ok: false });
+    // An archived brand, or one with internal targets, is refused.
+    expect(await on(owner, archivedA)).toMatchObject({ ok: false, field: "scope" });
+    expect(
+      await as(owner, A, (tx, role) =>
+        turnOnMcpFor(
+          tx,
+          { workspaceId: A, userId: owner, role },
+          { scope: brandA, visibility: "internal" },
+        ),
+      ),
+    ).toMatchObject({ ok: false, field: "visibility" });
+
+    const first = await on(owner);
+    if (!first.ok) throw new Error(first.error);
+    const loaded = await as(owner, A, (tx) => loadMcp(tx, A));
+    expect(loaded).toMatchObject({
+      enabled: true,
+      key: { keyId: first.keyId, name: "MCP", mcp: true, scope: "Store A" },
+    });
+    expect(JSON.stringify(loaded)).not.toContain(first.token);
+    // The API keys list marks it, never with its token.
+    const listed = await load(owner, A);
+    expect(listed.keys.find((k) => k.keyId === first.keyId)?.mcp).toBe(true);
+
+    const second = await as(owner, A, (tx, role) =>
+      regenerateMcpKeyFor(tx, { workspaceId: A, userId: owner, role }),
+    );
+    if (!second.ok) throw new Error(second.error);
+    expect(await system.authenticateApiKey(first.token)).toBeNull();
+    expect(await system.authenticateApiKey(second.token)).toMatchObject({
+      brandId: brandA,
+      mcpEnabled: true,
+    });
+
+    expect(await as(owner, A, (tx, role) => turnOffMcpFor(tx, { workspaceId: A, role }))).toBe(
+      "off",
+    );
+    expect(await system.authenticateApiKey(second.token)).toBeNull();
+    expect(await as(owner, A, (tx) => loadMcp(tx, A))).toMatchObject({ enabled: false, key: null });
+  });
+
+  it("keeps each workspace's MCP to itself", async () => {
+    const theirs = await as(ownerB, B, (tx, role) =>
+      turnOnMcpFor(
+        tx,
+        { workspaceId: B, userId: ownerB, role },
+        { scope: ALL_BRANDS, visibility: "shared" },
+      ),
+    );
+    if (!theirs.ok) throw new Error(theirs.error);
+    // A's owner, naming B from inside A, neither turns it off nor sees it.
+    await as(owner, A, (tx, role) => turnOffMcpFor(tx, { workspaceId: B, role }));
+    expect(await as(owner, A, (tx) => loadMcp(tx, B))).toMatchObject({ enabled: false, key: null });
+    expect(await system.authenticateApiKey(theirs.token)).toMatchObject({
+      workspaceId: B,
+      mcpEnabled: true,
+    });
+    // Nor scopes A's MCP key to B's brand.
+    expect(
+      await as(owner, A, (tx, role) =>
+        turnOnMcpFor(
+          tx,
+          { workspaceId: A, userId: owner, role },
+          { scope: brandB, visibility: "shared" },
+        ),
+      ),
+    ).toMatchObject({ ok: false, field: "scope" });
   });
 });

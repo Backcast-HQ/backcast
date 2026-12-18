@@ -22,6 +22,13 @@ async function deleteKeys(project: string) {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteKeys(info.project.name);
+  // A workspace made after migration 0082 has MCP off; these specs use the demo's with any key.
+  // Never turned off here: e2e/mcp-settings.create.spec.ts does that in a workspace of its own.
+  await inDemo((c) =>
+    c
+      .query("update workspaces set mcp_enabled = true where id = $1", [DEMO_WORKSPACE_ID])
+      .then(() => undefined),
+  );
 });
 
 // Playwright reads fixtures from a destructured first argument, so it must be there, even empty.
@@ -78,7 +85,7 @@ test("an MCP client reads the demo brand through /mcp, as the API does", async (
 
     const query = {
       brand_id: DEMO_BRAND_ID,
-      metrics: ["spend", "revenue", "roas"],
+      metrics: ["spend@meta-ads", "revenue@shopify", "roas@meta-ads"],
       from: "2026-11-01",
       to: "2026-11-30",
       granularity: "week",
@@ -91,7 +98,18 @@ test("an MCP client reads the demo brand through /mcp, as the API does", async (
       data: query,
     });
     expect(viaApi.status()).toBe(200);
-    expect(viaMcp.structuredContent).toEqual(await viaApi.json());
+    // Each key names its source (ADR 0042). meta.sources lists the brand's connections of each at
+    // that moment, and other specs add and take out connections of the demo brand while this one
+    // runs, so both answers must name the same sources, and the rest must match exactly.
+    type Answer = { meta: { sources?: { key: string }[] } };
+    const withoutConnections = (a: Answer) => ({
+      ...a,
+      meta: { ...a.meta, sources: a.meta.sources?.map((x) => x.key) },
+    });
+    const mcpAnswer = viaMcp.structuredContent as Answer;
+    const apiAnswer = (await viaApi.json()) as Answer;
+    expect(apiAnswer.meta.sources?.map((x) => x.key)).toEqual(["meta-ads", "shopify"]);
+    expect(withoutConnections(mcpAnswer)).toEqual(withoutConnections(apiAnswer));
     // The text form is marked as data.
     const [text] = viaMcp.content as { type: string; text: string }[];
     expect(text?.text).toMatch(/^<backcast-data tool="query_metrics">\{.*\}<\/backcast-data>$/s);

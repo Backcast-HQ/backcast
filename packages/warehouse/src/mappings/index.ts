@@ -1,4 +1,5 @@
 // Every stream's wh mapping, by provider. A connector's mapping ships in the same PR as its stream.
+import type { PgColumn } from "drizzle-orm/pg-core";
 import {
   loadWhGroups,
   type LoadWhGroupsOptions,
@@ -36,7 +37,7 @@ import {
 } from "./google-ads.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
-import { hubspotContacts, hubspotDeals } from "./hubspot.ts";
+import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import {
@@ -64,6 +65,13 @@ import {
   choozleCampaignReport,
 } from "./choozle.ts";
 import {
+  criteoAdGroupActions,
+  criteoAdGroups,
+  criteoCampaignActions,
+  criteoCampaignReport,
+} from "./criteo.ts";
+import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
+import {
   linkedinCampaignActions,
   linkedinCampaignReport,
   linkedinCreativeActions,
@@ -71,6 +79,27 @@ import {
   linkedinReachMonthly,
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
+import {
+  pinterestAdActions,
+  pinterestAdGroups,
+  pinterestAds,
+  pinterestCampaignActions,
+  pinterestCampaignReport,
+} from "./pinterest-ads.ts";
+import {
+  redditAdActions,
+  redditAdGroups,
+  redditAds,
+  redditCampaignActions,
+  redditCampaignReport,
+} from "./reddit-ads.ts";
+import {
+  snapchatAdActions,
+  snapchatAdSquads,
+  snapchatAds,
+  snapchatCampaignActions,
+  snapchatCampaignReport,
+} from "./snapchat-ads.ts";
 import {
   tiktokAdActions,
   tiktokAdGroups,
@@ -80,6 +109,20 @@ import {
   tiktokReachMonthly,
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
+import {
+  microsoftAdGroups,
+  microsoftCampaignPerformance,
+  microsoftConversionGoals,
+  microsoftKeywords,
+  microsoftSearchTerms,
+} from "./microsoft-ads.ts";
+import {
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignReport,
+  amazonKeywords,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 export { csvTableDaily } from "./csv.ts";
 import { csvTableDaily } from "./csv.ts";
 
@@ -118,7 +161,14 @@ export {
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
-export { contactsDaily, dealRecord, hubspotContacts, hubspotDeals } from "./hubspot.ts";
+export {
+  contactsDaily,
+  dealRecord,
+  hubspotContacts,
+  hubspotDeals,
+  hubspotEmails,
+  marketingEmailsDaily,
+} from "./hubspot.ts";
 export {
   adDailyRow,
   adGroupDailyRow,
@@ -189,6 +239,26 @@ export {
   choozleCampaignReportDaily,
 } from "./choozle.ts";
 export {
+  criteoActionCategory,
+  criteoActionName,
+  criteoAdGroupActions,
+  criteoAdGroupActionsDaily,
+  criteoAdGroupReportDaily,
+  criteoAdGroups,
+  criteoCampaignActions,
+  criteoCampaignActionsDaily,
+  criteoCampaignReport,
+  criteoCampaignReportDaily,
+} from "./criteo.ts";
+export {
+  adrollActionCategory,
+  adrollActionName,
+  adrollCampaignActions,
+  adrollCampaignActionsDaily,
+  adrollCampaignReport,
+  adrollCampaignReportDaily,
+} from "./adroll.ts";
+export {
   linkedinActionCategory,
   linkedinActionName,
   linkedinCampaignActions,
@@ -202,6 +272,48 @@ export {
   linkedinReachMonthly,
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
+export {
+  pinterestActionCategory,
+  pinterestActionName,
+  pinterestAdActions,
+  pinterestAdActionsDaily,
+  pinterestAdGroupReportDaily,
+  pinterestAdGroups,
+  pinterestAdReportDaily,
+  pinterestAds,
+  pinterestCampaignActions,
+  pinterestCampaignActionsDaily,
+  pinterestCampaignReport,
+  pinterestCampaignReportDaily,
+} from "./pinterest-ads.ts";
+export {
+  redditActionCategory,
+  redditActionName,
+  redditAdActions,
+  redditAdActionsDaily,
+  redditAdGroupReportDaily,
+  redditAdGroups,
+  redditAdReportDaily,
+  redditAds,
+  redditCampaignActions,
+  redditCampaignActionsDaily,
+  redditCampaignReport,
+  redditCampaignReportDaily,
+} from "./reddit-ads.ts";
+export {
+  snapchatActionCategory,
+  snapchatActionName,
+  snapchatAdActions,
+  snapchatAdActionsDaily,
+  snapchatAdReportDaily,
+  snapchatAds,
+  snapchatAdSquadReportDaily,
+  snapchatAdSquads,
+  snapchatCampaignActions,
+  snapchatCampaignActionsDaily,
+  snapchatCampaignReport,
+  snapchatCampaignReportDaily,
+} from "./snapchat-ads.ts";
 export {
   tiktokActionCategory,
   tiktokActionName,
@@ -218,6 +330,32 @@ export {
   tiktokReachMonthly,
   tiktokReachWeekly,
 } from "./tiktok-ads.ts";
+export {
+  microsoftAdGroupDaily,
+  microsoftAdGroups,
+  microsoftCampaignPerformance,
+  microsoftCampaignPerformanceDaily,
+  microsoftConversionGoalDaily,
+  microsoftConversionGoals,
+  microsoftKeywordDaily,
+  microsoftKeywords,
+  microsoftSearchTermDaily,
+  microsoftSearchTerms,
+} from "./microsoft-ads.ts";
+export {
+  amazonActionCategory,
+  amazonActionName,
+  amazonAdGroupReportDaily,
+  amazonAdGroups,
+  amazonCampaignActions,
+  amazonCampaignActionsDaily,
+  amazonCampaignReport,
+  amazonCampaignReportDaily,
+  amazonKeywordDaily,
+  amazonKeywords,
+  amazonSearchTermDaily,
+  amazonSearchTerms,
+} from "./amazon-ads.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -282,10 +420,41 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(linkedinCreativeActions),
   entry(linkedinReachWeekly),
   entry(linkedinReachMonthly),
+  entry(microsoftCampaignPerformance),
+  entry(microsoftConversionGoals),
+  entry(microsoftAdGroups),
+  entry(microsoftKeywords),
+  entry(microsoftSearchTerms),
+  entry(amazonCampaignReport),
+  entry(amazonCampaignActions),
+  entry(amazonAdGroups),
+  entry(amazonKeywords),
+  entry(amazonSearchTerms),
+  entry(pinterestCampaignReport),
+  entry(pinterestCampaignActions),
+  entry(pinterestAdGroups),
+  entry(pinterestAds),
+  entry(pinterestAdActions),
+  entry(snapchatCampaignReport),
+  entry(snapchatCampaignActions),
+  entry(snapchatAdSquads),
+  entry(snapchatAds),
+  entry(snapchatAdActions),
+  entry(redditCampaignReport),
+  entry(redditCampaignActions),
+  entry(redditAdGroups),
+  entry(redditAds),
+  entry(redditAdActions),
   entry(choozleCampaignReport),
   entry(choozleCampaignActions),
   entry(choozleAdGroups),
   entry(choozleAdGroupActions),
+  entry(criteoCampaignReport),
+  entry(criteoCampaignActions),
+  entry(criteoAdGroups),
+  entry(criteoAdGroupActions),
+  entry(adrollCampaignReport),
+  entry(adrollCampaignActions),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),
@@ -309,6 +478,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(youtubeTrafficDaily),
   entry(youtubeChannelSnapshot),
   entry(hubspotContacts),
+  entry(hubspotEmails),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
 ];
@@ -327,6 +497,8 @@ interface GroupEntry {
   provider: string;
   stream: string;
   table: WhGroupTable;
+  /** The table's column holding the stream's `restateBy` value. */
+  group: PgColumn;
   load: GroupLoader;
 }
 
@@ -337,6 +509,7 @@ function groupEntry<Payload, Table extends WhGroupTable>(
     provider: mapping.provider,
     stream: mapping.stream,
     table: mapping.table,
+    group: mapping.group,
     load: (opts) => loadWhGroups({ ...opts, mapping }),
   };
 }
@@ -351,6 +524,15 @@ export const groupMappings: readonly GroupEntry[] = [
 /** The loader for a provider's group-restated stream, if it has one. */
 export function groupLoaderFor(provider: string, stream: string): GroupLoader | undefined {
   return groupMappings.find((m) => m.provider === provider && m.stream === stream)?.load;
+}
+
+/** The wh table and group column of a provider's group-restated stream, if it has a mapping. */
+export function groupTableFor(
+  provider: string,
+  stream: string,
+): { table: WhGroupTable; group: PgColumn } | undefined {
+  const entry = groupMappings.find((m) => m.provider === provider && m.stream === stream);
+  return entry && { table: entry.table, group: entry.group };
 }
 
 /** Every mapping, window and group, for checkWhMappings: one stream per provider and table. */

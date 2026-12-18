@@ -14,13 +14,17 @@ property. Open a brand, then **Connections**, to see them all.
 ## Add a connection
 
 Owners and admins add connections. Open the brand's **Connections**, then **Add a connection**,
-and pick the platform. If the workspace has an app for that platform (see
+and pick the platform. Each page says which of the three steps it is (pick the platform, sign in
+or paste, pick the accounts), and **Cancel** goes back to the brand's **Connections**. A login
+already saved by then stays with the workspace, under [Use a saved login](#use-a-saved-login). A platform the workspace has hidden isn't listed (see
+[Show or hide connectors](./add-platform-apps.mdx#show-or-hide-connectors)). If the workspace has an app for that platform (see
 [Add platform apps](./add-platform-apps.mdx)), signing in with Shopify, Meta, TikTok, LinkedIn,
 Klaviyo or Google is offered first: pick the app if there's more than one, approve access, and you
 come back to pick the account. Google Ads, Analytics, Search Console, Merchant Center, YouTube and
 Sheets sign in through one of the workspace's Google clients, or the server's own if it has one.
-Otherwise, or if you prefer, paste what it asks for. Each platform's page under
-[Connectors](../connectors/index.mdx) says how to get these:
+To paste credentials instead, open **Paste credentials instead** under the sign-in button; where
+there's no way to sign in, the form to paste into is shown straight away. Each platform's page
+under [Connectors](../connectors/index.mdx) says what to paste and how to get it:
 
 | Platform               | What to paste                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -35,7 +39,7 @@ Otherwise, or if you prefer, paste what it asks for. Each platform's page under
 | Google Merchant Center | The OAuth client's ID and secret, and a refresh token with the `content` scope, from a project registered with the Merchant API                                                                                                                                                                                                                                                                                       |
 | YouTube                | The OAuth client's ID and secret, and a refresh token with the `youtube.readonly` and `yt-analytics.readonly` scopes, granted as the channel                                                                                                                                                                                                                                                                          |
 | Choozle                | The **API profile email** and **Secret key**                                                                                                                                                                                                                                                                                                                                                                          |
-| HubSpot                | A service key or private app token with the `crm.objects.contacts.read`, `crm.objects.deals.read` and `crm.schemas.deals.read` scopes                                                                                                                                                                                                                                                                                 |
+| HubSpot                | A service key or private app token with the `crm.objects.contacts.read`, `crm.objects.deals.read` and `crm.schemas.deals.read` scopes, plus `content` for marketing emails                                                                                                                                                                                                                                            |
 | Klaviyo                | A private API key with read-only access (it starts with `pk_`)                                                                                                                                                                                                                                                                                                                                                        |
 | CSV file               | Nothing for public files; for files behind a login, the `Authorization` header that opens them, such as `Bearer` and a token, and the host they're on                                                                                                                                                                                                                                                                 |
 
@@ -43,12 +47,33 @@ Backcast checks the credentials with the platform, lists the accounts they reach
 encrypted as a **login** of the workspace. They're never shown again, not even after a mistake:
 paste them again to retry. Syncing starts on the worker's next round.
 
+## Connect several Google products at once
+
+With a Google client set up, **Add a connection** offers **Google, several products** first, and
+each Google product's own page links to it as **Connect several with one sign-in**, with that
+product ticked.
+
+1. Tick the products to connect for the brand: Google Analytics 4, Search Console, Google Ads,
+   YouTube, Merchant Center and Google Sheets. A product the workspace already has a working login
+   for is marked **Signed in**; tick it to sign in again or as someone else. Google Tag Manager
+   isn't listed, since it has no reporting data.
+2. Select **Sign in with Google**. Google asks once, for every ticked product's permission, and
+   adds them to what that Google account already gave your client.
+3. Pick accounts for every product on one page, then **Connect**. Each ticked account becomes its
+   own connection, and you land on the brand's **Connections**.
+
+Google's screen can show a box for each permission. A product whose box you untick is skipped,
+with **Sign in again for** it to ask once more. Google Sheets connects a tab at a time, so it links
+to its own page. YouTube signs in as one channel: if the channel belongs to a Brand Account,
+connect YouTube on its own, or the other products would read as that Brand Account too.
+
 ## Use a saved login
 
 Logins belong to the workspace, not to one brand. When the workspace already has a login for the
 platform, **Use a saved login** lists it first: choose it to go straight to its accounts for this
-brand, without signing in or pasting again. Each shows when it was last saved and how many
-connections it serves. A login the platform has stopped accepting is listed last, as needing to sign in again;
+brand, without signing in or pasting again. Each shows when it was last saved, to the minute, and
+how many connections it serves, which tells apart logins with the same name; the account picker
+shows the same for the login it's using. A login the platform has stopped accepting is listed last, as needing to sign in again;
 signing in again as the same user revives it for every connection it serves.
 
 ## Pick the accounts
@@ -58,7 +83,17 @@ becomes its own connection. A long list has a search box that matches names and 
 without dashes; ticked accounts stay ticked while the search hides them. For each one, Backcast
 checks it can read the account, records its time zone and currency, and adds the connection. If
 one fails, the rest still connect, and the page says which didn't and why, with those left ticked
-to try again.
+to try again, and links to the Connections page, where the ones that did connect are marked
+**New**. **Connect accounts** stays off until you tick at least one account, and says so beside
+it.
+
+An account the brand already has is marked **Connected**. If this login already serves it, it
+can't be ticked and isn't counted: there's nothing to add. If it's connected through another
+login, you can still tick it, to add this login to it as another way in.
+
+When every account connects, you're back on the brand's Connections page. The list keeps its
+order, by platform and then name, so it scrolls to the first new connection, marks each new one
+**New** and says what was connected. A sheet or CSV file you connect is shown the same way.
 
 **Type an account ID** connects an account the list leaves out, such as one shared with the
 login in a way the platform doesn't list. Backcast asks the platform to describe the account and
@@ -86,8 +121,7 @@ ID, a login whose account list the platform refuses is still saved, so you can t
 Shopify, Klaviyo, HubSpot and Choozle, a login that reaches nothing isn't saved.
 
 The same login added again is updated, not duplicated, and one login can serve accounts for many
-brands. If the brand already has a connection to the account you pick, the login is added to it
-as another way in.
+brands.
 
 ## Connect a Google Sheet
 
@@ -170,6 +204,8 @@ To read files from your own network on a server you host yourself, see
 
 ## What each connection shows
 
+- **The platform**: its logo and name, as in the platform list and on Integrations. A platform
+  without a logo to show, such as Klaviyo or LinkedIn, gets its initials instead.
 - **The account**: its name and id on the platform, the time zone its days are counted in, and its
   currency. When that zone isn't the brand's, a line under the name says so: each of the
   platform's days counts as the brand's day of the same date (see
@@ -177,7 +213,8 @@ To read files from your own network on a server you host yourself, see
   reports.
 - **Its state**, in a word:
   - **Syncing**: every stream synced cleanly last time.
-  - **Not synced yet**: it's waiting for its first sync.
+  - **Not synced yet**: it's waiting for its first sync, which starts on its own within a few
+    minutes of connecting. The card says so until it has synced.
   - **Needs a login**: every login for the account needs signing in again, so nothing syncs until
     someone does.
   - **Loaded**: it has data but no login is linked at all, as with the demo workspace's
@@ -294,7 +331,8 @@ take a few minutes for an account with years of history. It deletes:
 
 Removing a login from Backcast doesn't revoke its access at the platform. To cut it off there too,
 remove Backcast's app in the platform's own settings (for a Shopify app, uninstall it or
-rotate its token).
+rotate its token). Removing a login from **Integrations** links the platform's page for this where
+it has one (see [platform apps](./add-platform-apps.mdx)).
 
 A connection's data can't be kept without the connection. To stop syncing an account but keep what
 it loaded, turn **Load new data** off instead. Connecting the same account again later starts it

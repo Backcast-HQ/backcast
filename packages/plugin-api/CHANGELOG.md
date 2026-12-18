@@ -1,5 +1,81 @@
 # @backcast/plugin-api
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [bef4869]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [770780e]
+- Updated dependencies [f324170]
+- Updated dependencies [751282a]
+- Updated dependencies [aec9c9b]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+  - @backcast/db@0.18.0
+  - @backcast/auth@0.18.0
+  - @backcast/branding@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- Updated dependencies [a498410]
+- Updated dependencies [b2947a5]
+- Updated dependencies [71dba73]
+- Updated dependencies [4bb9b53]
+- Updated dependencies [0bae06c]
+- Updated dependencies [f5aee50]
+  - @backcast/db@0.17.0
+  - @backcast/auth@0.17.0
+  - @backcast/branding@0.17.0
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [5982125]
+- Updated dependencies [9101414]
+- Updated dependencies [0418167]
+- Updated dependencies [aea2c21]
+- Updated dependencies [419f12b]
+- Updated dependencies [f8b577a]
+- Updated dependencies [ef41507]
+- Updated dependencies [b2e0378]
+- Updated dependencies [a09cf1f]
+- Updated dependencies [e913b61]
+- Updated dependencies [9a924d1]
+- Updated dependencies [41d7329]
+- Updated dependencies [1d2db8d]
+- Updated dependencies [e8a5fae]
+  - @backcast/db@0.16.0
+  - @backcast/auth@0.16.0
+  - @backcast/branding@0.16.0
+
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [c6b3a10]
+- Updated dependencies [eb20048]
+- Updated dependencies [138c7df]
+- Updated dependencies [536893e]
+- Updated dependencies [3467998]
+- Updated dependencies [f08cc25]
+- Updated dependencies [4b7d7ba]
+- Updated dependencies [41ecdb0]
+- Updated dependencies [7e4f378]
+- Updated dependencies [2a2f340]
+  - @backcast/db@0.15.0
+  - @backcast/auth@0.15.0
+  - @backcast/branding@0.15.0
+
 ## 0.14.0
 
 ### Minor Changes

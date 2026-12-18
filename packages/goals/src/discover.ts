@@ -46,8 +46,17 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   "meta-ads": "paid_social",
   "tiktok-ads": "paid_social",
   "linkedin-ads": "paid_social",
+  "microsoft-ads": "paid_search",
+  // Sponsored Products: keyword ads in Amazon's search.
+  "amazon-ads": "paid_search",
+  "pinterest-ads": "paid_social",
+  "snapchat-ads": "paid_social",
+  "reddit-ads": "paid_social",
   // Programmatic display, video and CTV. No channel names it yet; this line moves it to one.
   choozle: "other",
+  // Retargeting and display; no channel names it yet, as for Choozle.
+  criteo: "other",
+  adroll: "other",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */
@@ -116,7 +125,8 @@ export async function platformObjects(
       )
       .sort(byKey);
   }
-  if (connection.provider !== "klaviyo") return [];
+  // Klaviyo's campaigns and flows, and HubSpot's marketing emails as campaigns (ADR 0026).
+  if (connection.provider !== "klaviyo" && connection.provider !== "hubspot") return [];
   // One row per object and send channel, with how many it sent there.
   const campaigns = await tx
     .select({

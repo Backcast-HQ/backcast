@@ -26,7 +26,10 @@ describe("provider setups", () => {
     const ids = PROVIDERS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.sort()).toEqual([
+      "adroll",
+      "amazon-ads",
       "choozle",
+      "criteo",
       "csv",
       "ga4",
       "google-ads",
@@ -36,8 +39,12 @@ describe("provider setups", () => {
       "linkedin-ads",
       "merchant-center",
       "meta-ads",
+      "microsoft-ads",
+      "pinterest-ads",
+      "reddit-ads",
       "sheets",
       "shopify",
+      "snapchat-ads",
       "tiktok-ads",
       "youtube",
     ]);
@@ -54,6 +61,15 @@ describe("provider setups", () => {
       ["merchant-center", "accounts/123456789", { accountId: "123456789" }],
       ["tiktok-ads", " 7000000000000000001 ", { advertiserId: "7000000000000000001" }],
       ["linkedin-ads", "512 345 678", { adAccountId: "512345678" }],
+      ["microsoft-ads", " 130 000 001 ", { accountId: "130000001" }],
+      ["amazon-ads", " 1000000000000001 ", { profileId: "1000000000000001" }],
+      ["pinterest-ads", " 549 700 000 001 ", { adAccountId: "549700000001" }],
+      [
+        "snapchat-ads",
+        " 8ADC3DB7-8148-4FBF-999C-8D2266369D74 ",
+        { adAccountId: "8adc3db7-8148-4fbf-999c-8d2266369d74" },
+      ],
+      ["reddit-ads", " a2_abc123 ", { adAccountId: "a2_abc123" }],
       ["youtube", " UCexampleexampleexample1 ", { channelId: "UCexampleexampleexample1" }],
       [
         "youtube",
@@ -77,6 +93,28 @@ describe("provider setups", () => {
       expect(() => typedAccountId(setup, "anything")).toThrow("can't be typed in");
     }
     for (const p of PROVIDERS) expect(p.emptyHelp.length).toBeGreaterThan(40);
+  });
+
+  it("read AdRoll in its own UTC days, with a typed advertisable EID", () => {
+    const setup = providerSetup("adroll");
+    if (!setup) throw new Error("no adroll setup");
+    expect(setup.brandZone).toBeUndefined();
+    expect(setup.brandCurrency).toBeUndefined();
+    const id = typedAccountId(setup, " ABC123 ");
+    expect(setup.configFor({ id, name: id, timeZone: "UTC", currency: "USD" })).toEqual({
+      advertisableId: "ABC123",
+    });
+  });
+
+  it("read Criteo in the brand's own zone and currency, with a typed advertiser ID", () => {
+    const setup = providerSetup("criteo");
+    if (!setup) throw new Error("no criteo setup");
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBe(true);
+    const id = typedAccountId(setup, " 12345 ");
+    expect(setup.configFor({ id, name: id, timeZone: null, currency: null })).toEqual({
+      advertiserId: "12345",
+    });
   });
 
   it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
@@ -104,7 +142,10 @@ describe("provider setups", () => {
 
   it("are listed alphabetically by name", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
+      "AdRoll",
+      "Amazon Ads",
       "Choozle",
+      "Criteo",
       "CSV file",
       "Google Ads",
       "Google Analytics 4",
@@ -115,7 +156,11 @@ describe("provider setups", () => {
       "Klaviyo",
       "LinkedIn Ads",
       "Meta Ads",
+      "Microsoft Advertising",
+      "Pinterest Ads",
+      "Reddit Ads",
       "Shopify",
+      "Snapchat Ads",
       "TikTok Ads",
       "YouTube",
     ]);

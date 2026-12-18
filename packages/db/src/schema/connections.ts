@@ -95,6 +95,11 @@ export const syncState = pgTable(
     /** Why the last run failed (migration 0031): set by a failure, cleared by a clean run. */
     lastError: text("last_error", { enum: SYNC_ERRORS }),
     lastErrorAt: instant("last_error_at"),
+    /** When the last live-id listing finished and started (migration 0102, ADR 0041). */
+    liveIdsAt: instant("live_ids_at"),
+    liveIdsTriedAt: instant("live_ids_tried_at"),
+    /** Why the last live-id pass was held, cleared by the next one that isn't. */
+    liveIdsHeld: text("live_ids_held"),
     updatedAt: instant("updated_at").notNull().defaultNow(),
   },
   (t) => [
@@ -126,6 +131,8 @@ export const logins = pgTable(
     status: text("status", { enum: LOGIN_STATUSES }).notNull().default("ok"),
     createdAt: instant("created_at").notNull().defaultNow(),
     updatedAt: instant("updated_at").notNull().defaultNow(),
+    /** The scopes its sign-in granted, as the platform listed them; null where it didn't say (0080). */
+    grantedScopes: text("granted_scopes").array(),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),

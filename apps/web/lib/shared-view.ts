@@ -5,18 +5,24 @@
 import {
   getBrand,
   getPublishedReport,
-  listBrandFields,
   recordShareView,
   type BrandSummary,
   type Connection,
   type SystemDatabase,
 } from "@backcast/db";
 import { readControlValues, readDefinition, type ReadDefinition } from "@backcast/reporting";
+import { brandDimensionNames } from "./lookups-data.ts";
 import { loadOverview, type OverviewData } from "./overview-data.ts";
 import { todayIn, type CompareKey, type OverviewView, type RangeKey } from "./overview.ts";
 import { loadReport, type ReportData } from "./report-data.ts";
 import { lastCompleteMonth, recentMonths, type ReportView } from "./report.ts";
-import { asksAllPages, filterChoices, runReportPages, type TabRun } from "./report-run.ts";
+import {
+  asksAllPages,
+  filterChoices,
+  type FilterChoice,
+  runReportPages,
+  type TabRun,
+} from "./report-run.ts";
 import { readerControls, readShareView, type SharedView } from "./share-views.ts";
 
 /** What a link may read. Built only from the link's own row. */
@@ -40,7 +46,7 @@ export type SharedData =
       pages: [TabRun, ...TabRun[]];
       all: boolean;
       /** Each filter control's values to pick from, under the report's fixed filters. */
-      choices: Record<string, (string | null)[]>;
+      choices: Record<string, FilterChoice>;
       /** Custom dimensions' names, by key. */
       dimensions: ReadonlyMap<string, string>;
       /** The reader's picks, as the `c` parameter carried them, to keep across pages. */
@@ -116,7 +122,6 @@ export async function loadSharedView(
         resolved: pages[0].resolved,
         now,
       });
-      const fields = await listBrandFields(tx, scope.brandId);
       data = {
         kind: view.kind,
         brand,
@@ -125,7 +130,7 @@ export async function loadSharedView(
         pages,
         all,
         choices,
-        dimensions: new Map(fields.map((f) => [f.key, f.label] as const)),
+        dimensions: await brandDimensionNames(tx, scope.brandId),
         picks,
       };
     } else if (view.kind === "brand_report") {

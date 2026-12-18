@@ -1,5 +1,7 @@
+import { AI_DRAFT_SOURCES, AI_DRAFT_STATUSES, type AiDraftChecks } from "@backcast/core";
 import {
   bigint,
+  boolean,
   foreignKey,
   index,
   integer,
@@ -128,5 +130,57 @@ export const aiUsage = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.id] }),
     index("ai_usage_month").on(t.workspaceId, t.createdAt),
+  ],
+);
+
+// Mirrors migrations/0094_ai_drafts/up.sql (ADR 0037).
+
+/** What a write tool proposed, for a person to accept or discard in the app's own editor. */
+export const aiDrafts = pgTable(
+  "ai_drafts",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    id: uuid("id").notNull(),
+    brandId: uuid("brand_id").notNull(),
+    /** The person it was drafted for: only they see it until it's accepted. */
+    createdBy: uuid("created_by").notNull(),
+    source: text("source", { enum: AI_DRAFT_SOURCES }).notNull(),
+    conversationId: uuid("conversation_id"),
+    apiKeyId: text("api_key_id"),
+    /** The MCP client's name as it reported it. */
+    clientName: text("client_name"),
+    kind: text("kind").notNull(),
+    subjectId: uuid("subject_id"),
+    subjectSeen: instant("subject_seen"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    summary: text("summary").notNull(),
+    checks: jsonb("checks").$type<AiDraftChecks>().notNull().default({ checked: 0, flagged: [] }),
+    provider: text("provider"),
+    model: text("model"),
+    promptVersion: text("prompt_version"),
+    status: text("status", { enum: AI_DRAFT_STATUSES }).notNull().default("open"),
+    edited: boolean("edited").notNull().default(false),
+    resolvedBy: uuid("resolved_by"),
+    resolvedAt: instant("resolved_at"),
+    resultId: uuid("result_id"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.id] }),
+    foreignKey({
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.createdBy],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }).onDelete("cascade"),
+    // ON DELETE SET NULL (conversation_id) in the migration, which Drizzle can't express.
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [aiConversations.workspaceId, aiConversations.id],
+    }),
+    index("ai_drafts_sweep").on(t.status, t.expiresAt),
   ],
 );

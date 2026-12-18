@@ -1,46 +1,56 @@
-import { getBrand, listLogins, SHOP_DOMAIN, type SavedLogin } from "@backcast/db";
+import {
+  getBrand,
+  listHiddenConnectors,
+  listLogins,
+  SHOP_DOMAIN,
+  type SavedLogin,
+} from "@backcast/db";
 import { Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
+import { ConnectHeader } from "../../../../../../../../components/connect-header.tsx";
 import { CredentialsForm } from "../../../../../../../../components/credentials-form.tsx";
-import { LinkList, LinkListItem } from "../../../../../../../../components/list.tsx";
+import { LinkList, LinkListItem, PlatformTile } from "../../../../../../../../components/list.tsx";
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
+import { connectStepTitle } from "../../../../../../../../lib/connect-steps.ts";
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
+import { betaNote, isBeta } from "../../../../../../../../lib/connector-beta.ts";
 import { PROVIDERS, providerSetup } from "../../../../../../../../lib/connectors.ts";
-import { OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import { GOOGLE_PRODUCTS, OAUTH_PROVIDERS } from "../../../../../../../../lib/oauth.ts";
+import { GOOGLE_SEVERAL } from "../../../../../../../../lib/platform-tiles.ts";
 import {
   canSignIn,
   signInChoices,
   type SignInOptions,
 } from "../../../../../../../../lib/sign-in-apps.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
+import { savedLoginDetail } from "../../../../../../../../lib/saved-logins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
 
-export const metadata: Metadata = { title: "Add a connection" };
+/** Step one picks the platform; step two, at `?provider=`, signs in or pastes for it. */
+export async function generateMetadata({
+  searchParams,
+}: PageProps<"/w/[slug]/b/[brandId]/connections/new">): Promise<Metadata> {
+  const { provider } = await searchParams;
+  const setup = typeof provider === "string" ? providerSetup(provider) : undefined;
+  return {
+    title: setup
+      ? connectStepTitle(`Connect ${setup.name}`, 2)
+      : connectStepTitle("Add a connection", 1),
+  };
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Add a connection: pick the platform, then paste its credentials. Owners and admins only; anyone
- * else gets a 404, as for a brand they can't see.
+ * Add a connection: pick the platform, then sign in or paste its credentials. Owners and admins only; anyone
+ * else gets a 404, as for a brand they can't see. The picker leaves out the connectors the
+ * workspace hid on its Integrations page; a link straight to one (`?provider=`, as reconnecting a store
+ * uses) still opens, so its existing connections can be signed in again.
  */
-/** Enough to tell saved logins apart, as their labels can match. */
-function savedDetail(login: SavedLogin, zone: string, locale: string | undefined): string {
-  // Short, so it fits one line at 375 px.
-  const when = new Intl.DateTimeFormat(locale, {
-    timeZone: zone,
-    month: "short",
-    day: "numeric",
-  }).format(new Date(login.updatedAt));
-  const serves = login.connections === 1 ? "1 connection" : `${login.connections} connections`;
-  if (login.status !== "ok") return `Sign in again below · ${serves}`;
-  return `${when} · ${serves}`;
-}
-
 export default async function NewConnectionPage({
   params,
   searchParams,
@@ -57,30 +67,47 @@ export default async function NewConnectionPage({
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
     // One query at a time: they share the transaction's connection.
+    const hidden = new Set(setup ? [] : await listHiddenConnectors(tx));
+    const offered = setup ? [setup] : PROVIDERS.filter((p) => !hidden.has(p.id));
     const choices: Record<string, SignInOptions> = {};
-    for (const p of setup ? [setup] : PROVIDERS) choices[p.id] = await signInChoices(tx, p.id);
+    for (const p of offered) choices[p.id] = await signInChoices(tx, p.id);
     const saved: SavedLogin[] = setup ? await listLogins(tx, setup.id) : [];
-    return { brand, choices, saved };
+    // "Google, several products" signs in through a Google client, and offers the shown ones.
+    const google = setup ? undefined : await signInChoices(tx, "ga4");
+    const googleProducts = GOOGLE_PRODUCTS.filter((p) => !hidden.has(p)).length;
+    return { brand, choices, saved, platforms: offered, google, googleProducts };
   });
   if (!found) notFound();
-  const { brand, choices, saved } = found;
+  const { brand, choices, saved, platforms, google, googleProducts } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
-  const apps = workspacePath(ctx.workspace.slug, `/settings/apps`);
+  const apps = workspacePath(ctx.workspace.slug, `/settings/integrations`);
   const family = setup ? OAUTH_PROVIDERS[setup.id]?.family : undefined;
   const offered = setup ? choices[setup.id] : undefined;
+  // Signing in is the way offered first; pasting stays a click away.
+  const signIn = Boolean(family && offered && canSignIn(offered));
 
   return (
     <>
-      <PageHeader
-        eyebrow={
-          <Link href={base} className="underline-offset-2 hover:underline">
-            {brand.name}: connections
-          </Link>
-        }
+      <ConnectHeader
+        brandName={brand.name}
+        connections={base}
+        step={setup ? 2 : 1}
         title={setup ? `Connect ${setup.name}` : "Add a connection"}
       />
       {setup ? (
         <div className="flex max-w-xl flex-col gap-4">
+          {isBeta(setup.id) ? (
+            <p className="text-sm text-text-2">
+              {betaNote(setup.name)}{" "}
+              <a
+                href="https://github.com/Backcast-HQ/backcast/issues/new"
+                className="text-action underline underline-offset-2"
+              >
+                Report a difference
+              </a>
+              .
+            </p>
+          ) : null}
           {saved.length > 0 ? (
             <Card className="flex flex-col gap-3">
               <h2 className="font-display text-base font-semibold">Use a saved login</h2>
@@ -94,7 +121,12 @@ export default async function NewConnectionPage({
                     key={l.id}
                     {...(l.status === "ok" ? { href: `${base}/new/${l.id}` } : {})}
                     name={l.label}
-                    detail={savedDetail(l, brand.reportingTimeZone, locale)}
+                    detail={
+                      // Wraps rather than cutting off at 375 px: the time tells them apart.
+                      <span className="whitespace-normal">
+                        {savedLoginDetail(l, brand.reportingTimeZone, locale)}
+                      </span>
+                    }
                   />
                 ))}
               </LinkList>
@@ -104,7 +136,19 @@ export default async function NewConnectionPage({
             {saved.length > 0 ? (
               <h2 className="font-display text-base font-semibold">Or add another login</h2>
             ) : null}
-            {family && offered && canSignIn(offered) ? (
+            {family === "google" && signIn ? (
+              <p className="text-sm text-text-2">
+                Connecting other Google products too?{" "}
+                <Link
+                  href={`${base}/new/google?product=${setup.id}`}
+                  className="text-action underline underline-offset-2"
+                >
+                  Connect several with one sign-in
+                </Link>
+                .
+              </p>
+            ) : null}
+            {family && offered && signIn ? (
               <OAuthSignIn
                 choices={offered}
                 provider={setup.id}
@@ -118,32 +162,44 @@ export default async function NewConnectionPage({
               <p className="border-b border-sunken pb-4 text-sm text-text-2">
                 {signInMissing(setup.id, setup.name)}{" "}
                 <Link href={apps} className="text-action underline underline-offset-2">
-                  Apps
+                  Integrations
                 </Link>
                 .
               </p>
             ) : null}
-            <p className="text-sm text-text-2">{setup.pasteHelp}</p>
-            <p className="text-xs text-muted">
-              Backcast checks the credentials with {setup.name}, then stores them encrypted.
-              They&apos;re never shown again.
-            </p>
             <CredentialsForm
               slug={ctx.workspace.slug}
               brandId={brand.id}
               provider={setup.id}
               fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
               olderChoice={setup.olderChoice}
-            />
+              collapsed={signIn}
+            >
+              <p className="text-sm text-text-2">{setup.pasteHelp}</p>
+              <p className="text-xs text-muted">
+                Backcast checks the credentials with {setup.name}, then stores them encrypted.
+                They&apos;re never shown again.
+              </p>
+            </CredentialsForm>
           </Card>
         </div>
       ) : (
         <LinkList label="Platforms">
-          {PROVIDERS.map((p) => (
+          {googleProducts > 0 && canSignIn(google) ? (
+            <LinkListItem
+              href={`${base}/new/google`}
+              tile={<PlatformTile provider={GOOGLE_SEVERAL} name="Google, several products" />}
+              name="Google, several products"
+              detail="Pick GA4, Search Console, Ads and more, then sign in once"
+            />
+          ) : null}
+          {platforms.map((p) => (
             <LinkListItem
               key={p.id}
               href={`${base}/new?provider=${p.id}`}
+              tile={<PlatformTile provider={p.id} name={p.name} />}
               name={p.name}
+              badge={isBeta(p.id) ? "Beta" : undefined}
               detail={
                 canSignIn(choices[p.id]) ? "Sign in or paste credentials" : "Paste credentials"
               }
@@ -151,11 +207,22 @@ export default async function NewConnectionPage({
           ))}
         </LinkList>
       )}
+      {!setup && platforms.length < PROVIDERS.length ? (
+        <p className="text-sm text-text-2">
+          {PROVIDERS.length - platforms.length === 1
+            ? "1 platform is hidden in this workspace. Show it again under"
+            : `${PROVIDERS.length - platforms.length} platforms are hidden in this workspace. Show them again under`}{" "}
+          <Link href={apps} className="text-action underline underline-offset-2">
+            Integrations
+          </Link>
+          .
+        </p>
+      ) : null}
     </>
   );
 }
 
-/** What to add in Apps before people can sign in to this platform instead of pasting. */
+/** What to add in Integrations before people can sign in to this platform instead of pasting. */
 function signInMissing(provider: string, name: string): string {
   return OAUTH_PROVIDERS[provider]?.family === "google"
     ? "To sign in with Google instead of pasting, add a Google client in"

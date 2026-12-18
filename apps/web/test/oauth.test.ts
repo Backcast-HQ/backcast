@@ -6,6 +6,7 @@ import {
   exchangeCode,
   newNonce,
   googleClient,
+  missingScopes,
   nonceLedger,
   OAUTH_PROVIDERS,
   pkceChallenge,
@@ -31,8 +32,23 @@ const ENV = {
   TIKTOK_APP_SECRET: "tiktok-secret-not-real",
   LINKEDIN_CLIENT_ID: "linkedin-client",
   LINKEDIN_CLIENT_SECRET: "linkedin-secret-not-real",
+  PINTEREST_APP_ID: "1500001",
+  PINTEREST_APP_SECRET: "pinterest-secret-not-real",
+  SNAPCHAT_CLIENT_ID: "00000000-0000-4000-8000-0000000005a9",
+  SNAPCHAT_CLIENT_SECRET: "snapchat-secret-not-real",
+  REDDIT_CLIENT_ID: "reddit-client-not-real",
+  REDDIT_CLIENT_SECRET: "reddit-secret-not-real",
+  AMAZON_CLIENT_ID: "amzn1.application-oa2-client.00000000000000000000000000000000",
+  AMAZON_CLIENT_SECRET: "amazon-secret-not-real",
+  CRITEO_CLIENT_ID: "criteo-client-not-real",
+  CRITEO_CLIENT_SECRET: "criteo-secret-not-real",
+  ADROLL_CLIENT_ID: "adroll-client-not-real",
+  ADROLL_CLIENT_SECRET: "adroll-secret-not-real",
   KLAVIYO_CLIENT_ID: "klaviyo-client",
   KLAVIYO_CLIENT_SECRET: "klaviyo-secret-not-real",
+  MICROSOFT_CLIENT_ID: "00000000-0000-4000-8000-00000000c11e",
+  MICROSOFT_CLIENT_SECRET: "microsoft-secret-not-real",
+  MICROSOFT_DEVELOPER_TOKEN: "developer-token-not-real",
 };
 const NOW = new Date("2026-12-07T12:00:00Z");
 const state = (over: Partial<OAuthState> = {}): OAuthState => ({
@@ -56,11 +72,19 @@ const appFor = (provider: string): SignInApp => {
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
+    pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
+    snapchat: [ENV.SNAPCHAT_CLIENT_ID, ENV.SNAPCHAT_CLIENT_SECRET],
+    reddit: [ENV.REDDIT_CLIENT_ID, ENV.REDDIT_CLIENT_SECRET],
+    amazon: [ENV.AMAZON_CLIENT_ID, ENV.AMAZON_CLIENT_SECRET],
+    criteo: [ENV.CRITEO_CLIENT_ID, ENV.CRITEO_CLIENT_SECRET],
+    adroll: [ENV.ADROLL_CLIENT_ID, ENV.ADROLL_CLIENT_SECRET],
     klaviyo: [ENV.KLAVIYO_CLIENT_ID, ENV.KLAVIYO_CLIENT_SECRET],
+    microsoft: [ENV.MICROSOFT_CLIENT_ID, ENV.MICROSOFT_CLIENT_SECRET],
   }[spec.family] as [string, string];
   return {
     clientId: creds[0],
     clientSecret: creds[1],
+    ...(spec.family === "microsoft" ? { developerToken: ENV.MICROSOFT_DEVELOPER_TOKEN } : {}),
     ...spec,
     appId: null,
   };
@@ -85,6 +109,8 @@ describe("oauth apps", () => {
     );
     expect(google.searchParams.get("access_type")).toBe("offline");
     expect(google.searchParams.get("prompt")).toBe("consent");
+    // Incremental: a product added later extends the same Google grant.
+    expect(google.searchParams.get("include_granted_scopes")).toBe("true");
     expect(google.searchParams.get("state")).toBe("st");
     expect(google.searchParams.has("client_secret")).toBe(false);
     const sheets = authorizeUrl("sheets", appFor("sheets"), "https://t.example/cb", "st");
@@ -117,6 +143,28 @@ describe("oauth apps", () => {
     });
   });
 
+  it("asks Microsoft for its Ads scope and a refresh token, through the common tenant", () => {
+    const url = authorizeUrl(
+      "microsoft-ads",
+      appFor("microsoft-ads"),
+      "https://t.example/cb",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe(
+      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.MICROSOFT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      response_mode: "query",
+      scope: "https://ads.microsoft.com/msads.manage offline_access",
+      prompt: "select_account",
+    });
+    expect(OAUTH_PROVIDERS["microsoft-ads"]?.fullAccessReason).toMatch(/no read-only permission/);
+  });
+
   it("asks LinkedIn for its read-only ad scopes and the member's profile", () => {
     const url = authorizeUrl("linkedin-ads", appFor("linkedin-ads"), "https://t.example/cb", "st");
     expect(url.origin + url.pathname).toBe("https://www.linkedin.com/oauth/v2/authorization");
@@ -126,6 +174,108 @@ describe("oauth apps", () => {
       state: "st",
       response_type: "code",
       scope: "r_ads r_ads_reporting r_basicprofile",
+    });
+  });
+
+  it("asks Pinterest for its read-only ad scope and the user's account, comma-separated", () => {
+    const url = authorizeUrl(
+      "pinterest-ads",
+      appFor("pinterest-ads"),
+      "https://t.example/cb",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe("https://www.pinterest.com/oauth/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.PINTEREST_APP_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "ads:read,user_accounts:read",
+    });
+  });
+
+  it("asks Login with Amazon for the Ads API and the user's id, in the region picked", () => {
+    const app = appFor("amazon-ads");
+    const url = authorizeUrl("amazon-ads", app, "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.amazon.com/ap/oa");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.AMAZON_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "advertising::campaign_management profile:user_id",
+    });
+    const at = (region: "EU" | "FE") => {
+      const u = authorizeUrl(
+        "amazon-ads",
+        app,
+        "https://t.example/cb",
+        "st",
+        undefined,
+        undefined,
+        region,
+      );
+      return u.origin + u.pathname;
+    };
+    expect(at("EU")).toBe("https://eu.account.amazon.com/ap/oa");
+    expect(at("FE")).toBe("https://apac.account.amazon.com/ap/oa");
+    // The region rides in the signed state, so the callback trades the code where it was granted.
+    const signed = signState(state({ provider: "amazon-ads", region: "EU" }), SECRET);
+    expect(
+      verifyState(signed, SECRET, {
+        nonce: "n".repeat(32),
+        userId: "user-1",
+        sessionId: "session-1",
+        now: NOW,
+      })?.region,
+    ).toBe("EU");
+  });
+
+  it("asks Snapchat for its Marketing API scope", () => {
+    const url = authorizeUrl("snapchat-ads", appFor("snapchat-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://accounts.snapchat.com/login/oauth2/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.SNAPCHAT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "snapchat-marketing-api",
+    });
+  });
+
+  it("asks AdRoll for its one scope, all", () => {
+    const url = authorizeUrl("adroll", appFor("adroll"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://services.adroll.com/auth/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.ADROLL_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      scope: "all",
+    });
+  });
+
+  it("sends Criteo's consent no scope: the app sets its own", () => {
+    const url = authorizeUrl("criteo", appFor("criteo"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://consent.criteo.com/request");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.CRITEO_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+    });
+  });
+
+  it("asks Reddit for its read-only ads scope, permanently", () => {
+    const url = authorizeUrl("reddit-ads", appFor("reddit-ads"), "https://t.example/cb", "st");
+    expect(url.origin + url.pathname).toBe("https://www.reddit.com/api/v1/authorize");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: ENV.REDDIT_CLIENT_ID,
+      redirect_uri: "https://t.example/cb",
+      state: "st",
+      response_type: "code",
+      duration: "permanent",
+      scope: "adsread",
     });
   });
 
@@ -198,6 +348,12 @@ describe("oauth state", () => {
   it("round-trips for the session, browser and time that started it", () => {
     const token = signState(state(), SECRET);
     expect(verifyState(token, SECRET, expect_)).toEqual(state());
+  });
+
+  it("round-trips with no brand, for a login added on Integrations, but never a bad brand id", () => {
+    const { brandId: _none, ...rest } = state();
+    expect(verifyState(signState(rest, SECRET), SECRET, expect_)).toEqual(rest);
+    expect(() => signState(state({ brandId: "not-a-brand" }), SECRET)).toThrow();
   });
 
   it("is refused when tampered with, expired, or finished elsewhere", () => {
@@ -282,6 +438,30 @@ describe("trading the code", () => {
     expect(await sent[0]?.text()).toContain("grant_type=authorization_code");
   });
 
+  it("reads back the scopes Google says it granted", async () => {
+    const { http } = replies({
+      body: {
+        refresh_token: "r-not-real",
+        scope: "openid https://www.googleapis.com/auth/analytics.readonly",
+      },
+    });
+    const granted = await exchangeCode(http, "ga4", appFor("ga4"), "c", "https://t.example/cb", {});
+    expect(granted.scopes).toEqual([
+      "openid",
+      "https://www.googleapis.com/auth/analytics.readonly",
+    ]);
+    expect(missingScopes("ga4", granted.scopes)).toEqual([]);
+    // Unticked on the consent screen: GA4's scope is missing, and openid never counts.
+    expect(missingScopes("ga4", ["openid"])).toEqual([
+      "https://www.googleapis.com/auth/analytics.readonly",
+    ]);
+    expect(missingScopes("youtube", ["https://www.googleapis.com/auth/youtube.readonly"])).toEqual([
+      "https://www.googleapis.com/auth/yt-analytics.readonly",
+    ]);
+    // Google didn't say: nothing to hold against it.
+    expect(missingScopes("ga4", undefined)).toEqual([]);
+  });
+
   it("trades Meta's short-lived token for a long-lived one", async () => {
     const { http, sent } = replies(
       { body: { access_token: "short" } },
@@ -334,6 +514,55 @@ describe("trading the code", () => {
     expect(error.message).toBe("TikTok sent no access token");
   });
 
+  it("trades Microsoft's code for a refresh token, with the app's developer token", async () => {
+    const { http, sent } = replies({
+      body: {
+        token_type: "Bearer",
+        access_token: "microsoft-access-not-real",
+        expires_in: 3599,
+        refresh_token: "microsoft-refresh-not-real",
+      },
+    });
+    const app = appFor("microsoft-ads");
+    expect(
+      await exchangeCode(http, "microsoft-ads", app, "c-1", "https://t.example/cb", {}),
+    ).toEqual({
+      credentials: {
+        clientId: ENV.MICROSOFT_CLIENT_ID,
+        clientSecret: ENV.MICROSOFT_CLIENT_SECRET,
+        developerToken: ENV.MICROSOFT_DEVELOPER_TOKEN,
+        refreshToken: "microsoft-refresh-not-real",
+      },
+      expiresAt: null,
+    });
+    expect(sent[0]?.url).toBe("https://login.microsoftonline.com/common/oauth2/v2.0/token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(body.get("grant_type")).toBe("authorization_code");
+    expect(body.get("scope")).toBe("https://ads.microsoft.com/msads.manage offline_access");
+    // Without offline_access granted, there's no refresh token: not a login worth saving.
+    const short = replies({ body: { access_token: "a", expires_in: 3599 } });
+    const error = await exchangeCode(
+      short.http,
+      "microsoft-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Microsoft sent no refresh token");
+    const { developerToken: _, ...noToken } = app;
+    const missing = await exchangeCode(
+      replies().http,
+      "microsoft-ads",
+      noToken,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(missing).toBeInstanceOf(TokenExchangeError);
+  });
+
   it("trades LinkedIn's code for a refresh token, and refuses a grant without one", async () => {
     const { http, sent } = replies({
       body: {
@@ -370,6 +599,317 @@ describe("trading the code", () => {
     ).catch((e) => e);
     expect(error).toBeInstanceOf(TokenExchangeError);
     expect(error.message).toBe("LinkedIn sent no refresh token");
+  });
+
+  it("trades Pinterest's code with the app's Basic header for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "pinterest-access-not-real",
+        refresh_token: "pinterest-refresh-not-real",
+        response_type: "authorization_code",
+        token_type: "bearer",
+        expires_in: 2_592_000,
+        refresh_token_expires_in: 5_184_000,
+        scope: "ads:read,user_accounts:read",
+      },
+    });
+    const app = appFor("pinterest-ads");
+    const granted = await exchangeCode(
+      http,
+      "pinterest-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.PINTEREST_APP_ID,
+        clientSecret: ENV.PINTEREST_APP_SECRET,
+        refreshToken: "pinterest-refresh-not-real",
+        accessToken: "pinterest-access-not-real",
+      },
+      expiresAt: "2027-01-06T12:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://api.pinterest.com/v5/oauth/token");
+    expect(sent[0]?.headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`${ENV.PINTEREST_APP_ID}:${ENV.PINTEREST_APP_SECRET}`).toString("base64")}`,
+    );
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+      continuous_refresh: "true",
+    });
+    // The secret never goes in the body.
+    expect(body.has("client_secret")).toBe(false);
+
+    const short = replies({ body: { access_token: "a", expires_in: 2_592_000 } });
+    const error = await exchangeCode(
+      short.http,
+      "pinterest-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Pinterest sent no refresh token");
+  });
+
+  it("trades Amazon's code at the region's token host, keeping the region", async () => {
+    const reply = {
+      body: {
+        access_token: "amazon-access-not-real",
+        refresh_token: "amazon-refresh-not-real",
+        token_type: "bearer",
+        expires_in: 3600,
+      },
+    };
+    const app = appFor("amazon-ads");
+    for (const [region, host] of [
+      [undefined, "https://api.amazon.com/auth/o2/token"],
+      ["EU", "https://api.amazon.co.uk/auth/o2/token"],
+      ["FE", "https://api.amazon.co.jp/auth/o2/token"],
+    ] as const) {
+      const { http, sent } = replies(reply);
+      const granted = await exchangeCode(
+        http,
+        "amazon-ads",
+        app,
+        "c-1",
+        "https://t.example/cb",
+        region ? { region } : {},
+        () => NOW.getTime(),
+      );
+      expect(granted).toEqual({
+        credentials: {
+          clientId: ENV.AMAZON_CLIENT_ID,
+          clientSecret: ENV.AMAZON_CLIENT_SECRET,
+          refreshToken: "amazon-refresh-not-real",
+          accessToken: "amazon-access-not-real",
+          region: region ?? "NA",
+        },
+        expiresAt: "2026-12-07T13:00:00.000Z",
+      });
+      expect(sent[0]?.url).toBe(host);
+      expect(Object.fromEntries(new URLSearchParams((await sent[0]?.text()) ?? ""))).toEqual({
+        client_id: ENV.AMAZON_CLIENT_ID,
+        client_secret: ENV.AMAZON_CLIENT_SECRET,
+        grant_type: "authorization_code",
+        code: "c-1",
+        redirect_uri: "https://t.example/cb",
+      });
+    }
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "amazon-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Amazon sent no refresh token");
+  });
+
+  it("trades Snapchat's code, the app's ID and secret in the form, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "snapchat-access-not-real",
+        refresh_token: "snapchat-refresh-not-real",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: "snapchat-marketing-api",
+      },
+    });
+    const app = appFor("snapchat-ads");
+    const granted = await exchangeCode(
+      http,
+      "snapchat-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.SNAPCHAT_CLIENT_ID,
+        clientSecret: ENV.SNAPCHAT_CLIENT_SECRET,
+        refreshToken: "snapchat-refresh-not-real",
+        accessToken: "snapchat-access-not-real",
+      },
+      expiresAt: "2026-12-07T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://accounts.snapchat.com/login/oauth2/access_token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      client_id: ENV.SNAPCHAT_CLIENT_ID,
+      client_secret: ENV.SNAPCHAT_CLIENT_SECRET,
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "snapchat-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Snapchat sent no refresh token");
+  });
+
+  it("trades Reddit's code with the app's Basic header and a User-Agent, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "reddit-access-not-real",
+        refresh_token: "reddit-refresh-not-real",
+        token_type: "bearer",
+        expires_in: 3600,
+        scope: "adsread",
+      },
+    });
+    const app = appFor("reddit-ads");
+    const granted = await exchangeCode(
+      http,
+      "reddit-ads",
+      app,
+      "c-1",
+      "https://t.example/cb",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.REDDIT_CLIENT_ID,
+        clientSecret: ENV.REDDIT_CLIENT_SECRET,
+        refreshToken: "reddit-refresh-not-real",
+        accessToken: "reddit-access-not-real",
+      },
+      expiresAt: "2026-12-07T13:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://www.reddit.com/api/v1/access_token");
+    expect(sent[0]?.headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`${ENV.REDDIT_CLIENT_ID}:${ENV.REDDIT_CLIENT_SECRET}`).toString("base64")}`,
+    );
+    expect(sent[0]?.headers.get("user-agent")).toMatch(/^backcast:/);
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 3600 } });
+    const error = await exchangeCode(
+      short.http,
+      "reddit-ads",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Reddit sent no refresh token");
+  });
+
+  it("trades AdRoll's code with the app's ID and secret in the form, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "adroll-access-not-real",
+        refresh_token: "adroll-refresh-not-real",
+        token_type: "Bearer",
+        expires_in: 86400,
+      },
+    });
+    const app = appFor("adroll");
+    const granted = await exchangeCode(http, "adroll", app, "c-1", "https://t.example/cb", {}, () =>
+      NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.ADROLL_CLIENT_ID,
+        clientSecret: ENV.ADROLL_CLIENT_SECRET,
+        refreshToken: "adroll-refresh-not-real",
+        accessToken: "adroll-access-not-real",
+      },
+      expiresAt: "2026-12-08T12:00:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://services.adroll.com/auth/token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      client_id: ENV.ADROLL_CLIENT_ID,
+      client_secret: ENV.ADROLL_CLIENT_SECRET,
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+      grant_type: "authorization_code",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 86400 } });
+    const error = await exchangeCode(
+      short.http,
+      "adroll",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("AdRoll sent no refresh token");
+  });
+
+  it("trades Criteo's code with the app's ID and secret in the form, for both tokens", async () => {
+    const { http, sent } = replies({
+      body: {
+        access_token: "criteo-access-not-real",
+        refresh_token: "criteo-refresh-not-real",
+        token_type: "Bearer",
+        expires_in: 900,
+      },
+    });
+    const app = appFor("criteo");
+    const granted = await exchangeCode(http, "criteo", app, "c-1", "https://t.example/cb", {}, () =>
+      NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        clientId: ENV.CRITEO_CLIENT_ID,
+        clientSecret: ENV.CRITEO_CLIENT_SECRET,
+        refreshToken: "criteo-refresh-not-real",
+        accessToken: "criteo-access-not-real",
+      },
+      expiresAt: "2026-12-07T12:15:00.000Z",
+    });
+    expect(sent[0]?.url).toBe("https://api.criteo.com/oauth2/token");
+    const body = new URLSearchParams((await sent[0]?.text()) ?? "");
+    expect(Object.fromEntries(body)).toEqual({
+      client_id: ENV.CRITEO_CLIENT_ID,
+      client_secret: ENV.CRITEO_CLIENT_SECRET,
+      code: "c-1",
+      redirect_uri: "https://t.example/cb",
+      grant_type: "authorization_code",
+    });
+
+    const short = replies({ body: { access_token: "a", expires_in: 900 } });
+    const error = await exchangeCode(
+      short.http,
+      "criteo",
+      app,
+      "c",
+      "https://t.example/cb",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(error.message).toBe("Criteo sent no refresh token");
   });
 
   it("trades Klaviyo's code with the app's Basic header and the PKCE verifier", async () => {

@@ -24,6 +24,7 @@ import {
   getAiSettings,
   getBrand,
   getConversation,
+  linkAiDraftsToConversation,
   openAiKey,
   reserveAiUsage,
   withMember,
@@ -35,8 +36,9 @@ import { appNow } from "../clock.ts";
 import { todayIn } from "../overview.ts";
 import { dashboardDays } from "../dashboard.ts";
 import { shownReport } from "../report-shown.ts";
+import { canAddBrands } from "../tenancy-forms.ts";
 import { readPage } from "./page-context.ts";
-import { assistantTools, METRIC_WORDS } from "./tools.ts";
+import { assistantTools, METRIC_WORDS, type MadeDraft } from "./tools.ts";
 
 /** Each person may ask this many questions in RATE_WINDOW_MS. */
 export const RATE_LIMIT = 30;
@@ -74,6 +76,11 @@ export interface AskInput {
   active?: boolean;
   /** Told as each tool call starts: the chat shows what's being read while the model works. */
   onToolCall?: (tool: string) => void;
+  /**
+   * The host made the workspace read only (ADR 0017): no draft tools, since nothing could accept
+   * a draft. Reading stays.
+   */
+  readOnly?: boolean;
 }
 
 export type AskRefusal =
@@ -92,6 +99,8 @@ export type AskOutcome =
       model: string;
       /** Which tools ran, with what input; never their results. */
       toolCalls: { tool: string; input: unknown }[];
+      /** The drafts this turn made (ADR 0037), for the person to open and accept. */
+      drafts: MadeDraft[];
     }
   | { ok: false; reason: AskRefusal; message: string };
 
@@ -179,7 +188,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     deps.db.tenant,
     userId,
     workspaceId,
-    async (tx) => {
+    async (tx, role) => {
       const brand = await getBrand(tx, brandId);
       if (!brand) return "not_found" as const;
       const settings = await getAiSettings(tx, workspaceId);
@@ -198,12 +207,12 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
       );
       if (!reserved.ok) return reserved.reason;
       const page = await pageFor(tx, brand, input.page, now);
-      return { brand, settings, key, usageId: reserved.id, page };
+      return { brand, settings, key, usageId: reserved.id, page, role };
     },
     { active: input.active === true },
   );
   if (typeof found === "string") return refuse(found);
-  const { brand, settings, key, usageId, page } = found;
+  const { brand, settings, key, usageId, page, role } = found;
 
   const model = deps.model
     ? deps.model(settings, key)
@@ -211,6 +220,9 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
   // In the core every member reads internal and shared targets; a brand-scoped role (PRO) would
   // narrow this through the same rule the brand's pages use (ADR 0011).
   const reader = { workspaceId, brandId: brand.id, targets: "internal" as const };
+  // Drafts only for someone who could accept one: an owner or admin, in a workspace not read only.
+  const canDraft = canAddBrands(role) && input.readOnly !== true;
+  const drafts: MadeDraft[] = [];
   const tools = assistantTools(
     {
       db: deps.db,
@@ -218,6 +230,23 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
       ...(deps.report ? { report: deps.report } : {}),
     },
     reader,
+    canDraft
+      ? {
+          writer: {
+            workspaceId,
+            userId,
+            brandId: brand.id,
+            origin: {
+              source: "assistant",
+              conversationId: input.conversationId,
+              provider: settings.provider,
+              model: settings.model,
+              promptVersion: PROMPT_VERSION,
+            },
+          },
+          made: (draft) => drafts.push(draft),
+        }
+      : undefined,
   );
   const turn = await runTurnSafely({
     model,
@@ -230,6 +259,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
       },
       todayIn(brand.reportingTimeZone, now),
       page,
+      { drafts: canDraft },
     ),
     history: (history?.messages ?? []).map((m) => ({ role: m.role, content: m.content })),
     question,
@@ -273,10 +303,16 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
           outcome: turn.outcome,
           prompt: PROMPT_VERSION,
           ...(turn.check ?? {}),
+          ...(drafts.length > 0 ? { drafts } : {}),
         },
         model: turn.outcome === "answered" ? settings.model : null,
       },
     ]);
+    await linkAiDraftsToConversation(
+      tx,
+      drafts.map((d) => d.id),
+      id,
+    );
     return id;
   });
   return {
@@ -288,6 +324,7 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
     check: turn.check,
     model: settings.model,
     toolCalls: turn.toolCalls.map((c) => ({ tool: c.tool, input: inputWithoutNul(c.input) })),
+    drafts,
   };
 }
 

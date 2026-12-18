@@ -410,6 +410,8 @@ async function addEntry(
     templateVersion?: number;
     /** For a proposal waiting beside an unlocked report's draft chain. */
     proposed?: boolean;
+    /** Written by Backcast itself (ADR 0042, migration 0084); `userId` is then null. */
+    byBackcast?: boolean;
   },
 ): Promise<void> {
   await tx.insert(reportVersions).values({
@@ -423,6 +425,7 @@ async function addEntry(
     restoredFrom: entry.restoredFrom ?? null,
     templateVersion: entry.templateVersion ?? null,
     proposedVersion: entry.proposed ? (entry.templateVersion ?? null) : null,
+    byBackcast: entry.byBackcast ?? false,
     // The clock, not the transaction's start, so two entries one change writes keep their order.
     savedAt: sql`clock_timestamp()`,
   });
@@ -617,6 +620,8 @@ export interface ReportHistoryEntry {
   templateVersion: number | null;
   /** Set on a template's proposal waiting for the report's people to review. */
   proposedVersion: number | null;
+  /** Written by Backcast itself, not a member (ADR 0042). */
+  byBackcast: boolean;
 }
 
 /** A report's history, newest first: every kept save and every publish. Empty for no such report. */
@@ -635,6 +640,7 @@ export async function listReportHistory(
       restoredFrom: reportVersions.restoredFrom,
       templateVersion: reportVersions.templateVersion,
       proposedVersion: reportVersions.proposedVersion,
+      byBackcast: reportVersions.byBackcast,
     })
     .from(reportVersions)
     .innerJoin(

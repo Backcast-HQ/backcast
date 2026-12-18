@@ -22,8 +22,9 @@ describe("the Settings tabs", () => {
   it("hold the pages that were in the menu, at their old addresses", () => {
     expect(settingsNav("acme").map((i) => [i.label, i.href])).toEqual([
       ["Members", "/w/acme/settings/members"],
-      ["Apps", "/w/acme/settings/apps"],
+      ["Integrations", "/w/acme/settings/integrations"],
       ["API keys", "/w/acme/settings/api-keys"],
+      ["MCP", "/w/acme/settings/mcp"],
       ["AI", "/w/acme/settings/ai"],
       ["Notifications", "/w/acme/settings/notifications"],
     ]);

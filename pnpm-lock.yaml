@@ -102,9 +102,18 @@ importers:
       '@backcast/branding':
         specifier: workspace:*
         version: link:../../packages/branding
+      '@backcast/connector-adroll':
+        specifier: workspace:*
+        version: link:../../packages/connectors/adroll
+      '@backcast/connector-amazon-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/amazon-ads
       '@backcast/connector-choozle':
         specifier: workspace:*
         version: link:../../packages/connectors/choozle
+      '@backcast/connector-criteo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/criteo
       '@backcast/connector-csv':
         specifier: workspace:*
         version: link:../../packages/connectors/csv
@@ -132,12 +141,24 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-microsoft-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/microsoft-ads
+      '@backcast/connector-pinterest-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/pinterest-ads
+      '@backcast/connector-reddit-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/reddit-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-snapchat-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/snapchat-ads
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
@@ -253,9 +274,18 @@ importers:
 
   apps/worker:
     dependencies:
+      '@backcast/connector-adroll':
+        specifier: workspace:*
+        version: link:../../packages/connectors/adroll
+      '@backcast/connector-amazon-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/amazon-ads
       '@backcast/connector-choozle':
         specifier: workspace:*
         version: link:../../packages/connectors/choozle
+      '@backcast/connector-criteo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/criteo
       '@backcast/connector-csv':
         specifier: workspace:*
         version: link:../../packages/connectors/csv
@@ -283,12 +313,24 @@ importers:
       '@backcast/connector-meta-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/meta-ads
+      '@backcast/connector-microsoft-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/microsoft-ads
+      '@backcast/connector-pinterest-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/pinterest-ads
+      '@backcast/connector-reddit-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/reddit-ads
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-snapchat-ads':
+        specifier: workspace:*
+        version: link:../../packages/connectors/snapchat-ads
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
@@ -359,9 +401,9 @@ importers:
       '@ai-sdk/openai-compatible':
         specifier: ^3.0.103
         version: 3.0.103(zod@4.6.7)
-      '@backcast/connector-csv':
+      '@backcast/connectors-sdk':
         specifier: workspace:*
-        version: link:../connectors/csv
+        version: link:../connectors-sdk
       '@backcast/core':
         specifier: workspace:*
         version: link:../core
@@ -371,9 +413,6 @@ importers:
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0
-      ipaddr.js:
-        specifier: ^2.5.0
-        version: 2.5.0
       undici:
         specifier: ^7.30.5
         version: 7.30.5
@@ -411,9 +450,33 @@ importers:
 
   packages/connectors-sdk:
     dependencies:
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
+      undici:
+        specifier: ^7.30.5
+        version: 7.30.5
       vitest:
         specifier: '>=4'
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/adroll:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/amazon-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -427,17 +490,20 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/connectors/criteo:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/connectors/csv:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../connectors-sdk
-      ipaddr.js:
-        specifier: ^2.5.0
-        version: 2.5.0
-      undici:
-        specifier: ^7.30.5
-        version: 7.30.5
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -534,6 +600,33 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/connectors/microsoft-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/pinterest-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/reddit-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/connectors/sheets:
     dependencies:
       '@backcast/connector-csv':
@@ -547,6 +640,15 @@ importers:
         version: 4.6.7
 
   packages/connectors/shopify:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/snapchat-ads:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*
@@ -638,12 +740,18 @@ importers:
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../connectors-sdk
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@backcast/db':
         specifier: workspace:*
         version: link:../db
       '@backcast/goals':
         specifier: workspace:*
         version: link:../goals
+      '@backcast/semantic':
+        specifier: workspace:*
+        version: link:../semantic
       '@backcast/warehouse':
         specifier: workspace:*
         version: link:../warehouse

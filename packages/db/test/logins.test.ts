@@ -12,10 +12,13 @@ import {
   connections,
   holdLogin,
   listLogins,
+  loginBrandConnections,
   markLoginReauth,
   loginCredentials,
+  providerConnections,
   logins,
   postgresError,
+  removeLogin,
   workspaces,
   type Connection,
 } from "../src/index.ts";
@@ -35,6 +38,7 @@ const ids = {
   loginA: randomUUID(), // a Google login in A
   loginA2: randomUUID(), // a second Google login in A
   loginB: randomUUID(),
+  metaLoginA: randomUUID(), // a Meta login in A, serving nothing
 };
 
 async function failure(promise: Promise<unknown>) {
@@ -185,6 +189,7 @@ describe.runIf(adminUrl)("logins and connection links", () => {
     expect(inAList[1]?.connections).toBe(2);
     expect(Object.keys(inAList[0] ?? {}).sort()).toEqual([
       "connections",
+      "grantedScopes",
       "id",
       "label",
       "provider",
@@ -204,6 +209,158 @@ describe.runIf(adminUrl)("logins and connection links", () => {
       ]);
     } finally {
       await inA((tx) => tx.update(logins).set({ status: "ok" }).where(eq(logins.id, ids.loginA2)));
+    }
+  });
+
+  it("lists every provider's logins in its own workspace only, when no provider is named", async () => {
+    await inA((tx) =>
+      tx.insert(logins).values(login(A, ids.metaLoginA, "meta-user-1", "meta-ads")),
+    );
+    try {
+      const all = await inA((tx) => listLogins(tx));
+      expect(all.map((l) => [l.provider, l.id]).sort()).toEqual(
+        [
+          ["google-ads", ids.loginA],
+          ["google-ads", ids.loginA2],
+          ["meta-ads", ids.metaLoginA],
+        ].sort(),
+      );
+      expect(all.find((l) => l.id === ids.metaLoginA)?.connections).toBe(0);
+      // B sees only its own, never A's.
+      const inB = await conn.tenant.withWorkspace(B, (tx) => listLogins(tx));
+      expect(inB.map((l) => l.id)).toEqual([ids.loginB]);
+    } finally {
+      await inA((tx) => tx.delete(logins).where(eq(logins.id, ids.metaLoginA)));
+    }
+  });
+
+  it("removes a login with its credentials and links, naming the connections left with none", async () => {
+    const only = randomUUID(); // served by the removed login alone
+    const shared = randomUUID(); // served by it and another
+    const gone = randomUUID();
+    const kept = randomUUID();
+    await inA(async (tx) => {
+      await tx
+        .insert(connections)
+        .values([
+          connection(A, ids.brandA, only, "meta-ads"),
+          connection(A, ids.brandA, shared, "meta-ads"),
+        ]);
+      await tx
+        .insert(logins)
+        .values([
+          login(A, gone, "meta-remove-1", "meta-ads"),
+          login(A, kept, "meta-remove-2", "meta-ads"),
+        ]);
+      await tx.insert(loginCredentials).values({ workspaceId: A, loginId: gone, sealed: SEALED });
+      await tx
+        .insert(connectionLogins)
+        .values([
+          link(A, only, gone, 0, "meta-ads"),
+          link(A, shared, gone, 0, "meta-ads"),
+          link(A, shared, kept, 1, "meta-ads"),
+        ]);
+    });
+    try {
+      // Another workspace can't remove it, even by its id.
+      expect(await conn.tenant.withWorkspace(B, (tx) => removeLogin(tx, gone))).toBeNull();
+      expect(await inA((tx) => removeLogin(tx, gone))).toEqual({
+        provider: "meta-ads",
+        leftWithout: [only],
+      });
+      const after = await inA(async (tx) => ({
+        login: (await tx.select().from(logins).where(eq(logins.id, gone))).length,
+        credentials: (
+          await tx.select().from(loginCredentials).where(eq(loginCredentials.loginId, gone))
+        ).length,
+        links: (await tx.select().from(connectionLogins))
+          .filter((l) => l.connectionId === only || l.connectionId === shared)
+          .map((l) => [l.connectionId, l.loginId]),
+        connections: (await tx.select().from(connections))
+          .filter((c) => c.id === only || c.id === shared)
+          .map((c) => c.id)
+          .sort(),
+      }));
+      expect(after).toEqual({
+        login: 0,
+        credentials: 0,
+        links: [[shared, kept]],
+        // The connections stay, with their history.
+        connections: [only, shared].sort(),
+      });
+      expect(await inA((tx) => removeLogin(tx, gone))).toBeNull();
+    } finally {
+      await inA(async (tx) => {
+        await tx.delete(connections).where(sql`${connections.id} in (${only}, ${shared})`);
+        await tx.delete(logins).where(sql`${logins.id} in (${gone}, ${kept})`);
+      });
+    }
+  });
+
+  it("lists a provider's connections across brands, saying which a login serves", async () => {
+    const pick = (
+      rows: { id: string; brandId: string; servedByLogin: boolean; logins: number }[],
+    ) =>
+      rows
+        .map((r) => ({ id: r.id, brandId: r.brandId, served: r.servedByLogin, logins: r.logins }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+    const byId = <T extends { id: string }>(rows: T[]) =>
+      [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    expect(pick(await inA((tx) => providerConnections(tx, "google-ads", ids.loginA)))).toEqual(
+      byId([
+        { id: ids.googleA, brandId: ids.brandA, served: true, logins: 2 },
+        { id: ids.googleA2, brandId: ids.brandA2, served: true, logins: 1 },
+      ]),
+    );
+    expect(pick(await inA((tx) => providerConnections(tx, "google-ads", ids.loginA2)))).toEqual(
+      byId([
+        { id: ids.googleA, brandId: ids.brandA, served: true, logins: 2 },
+        { id: ids.googleA2, brandId: ids.brandA2, served: false, logins: 1 },
+      ]),
+    );
+    const [meta] = await inA((tx) => providerConnections(tx, "meta-ads", ids.loginA));
+    expect(meta).toMatchObject({ id: ids.metaA, brandName: "brand", servedByLogin: false });
+    // B sees only its own connections, and A's login serves none of them.
+    expect(
+      pick(
+        await conn.tenant.withWorkspace(B, (tx) =>
+          providerConnections(tx, "google-ads", ids.loginA),
+        ),
+      ),
+    ).toEqual([{ id: ids.googleB, brandId: ids.brandB, served: false, logins: 1 }]);
+  });
+
+  it("lists the brand's connections a login serves, in its own workspace only", async () => {
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA, ids.loginA))).toEqual([
+      ids.googleA,
+    ]);
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA2, ids.loginA))).toEqual([
+      ids.googleA2,
+    ]);
+    expect(await inA((tx) => loginBrandConnections(tx, ids.brandA2, ids.loginA2))).toEqual([]);
+    // Another workspace sees none of A's, even with A's ids.
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => loginBrandConnections(tx, ids.brandA, ids.loginA)),
+    ).toEqual([]);
+    expect(
+      await conn.tenant.withWorkspace(B, (tx) => loginBrandConnections(tx, ids.brandB, ids.loginB)),
+    ).toEqual([ids.googleB]);
+    // A removed connection isn't served any more.
+    await inA((tx) =>
+      tx
+        .update(connections)
+        .set({ removedAt: new Date(), enabled: false, inReports: false })
+        .where(eq(connections.id, ids.googleA)),
+    );
+    try {
+      expect(await inA((tx) => loginBrandConnections(tx, ids.brandA, ids.loginA))).toEqual([]);
+    } finally {
+      await inA((tx) =>
+        tx
+          .update(connections)
+          .set({ removedAt: null, enabled: true, inReports: true })
+          .where(eq(connections.id, ids.googleA)),
+      );
     }
   });
 

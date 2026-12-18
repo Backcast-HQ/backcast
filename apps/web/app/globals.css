@@ -3,3 +3,42 @@
 
 /* Build the classes the shared components use, too. */
 @source "../../../packages/ui/src";
+
+/*
+ * A connection just added (Connections page, components/added-connections.tsx): a spruce ring
+ * that holds a few seconds, then fades. With less motion asked for, it holds, then goes at once.
+ */
+@keyframes connection-added {
+  0%,
+  70% {
+    outline-color: var(--color-action);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+.connection-added {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  animation: connection-added 5s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .connection-added {
+    animation-timing-function: step-end;
+  }
+}
+
+/*
+ * Brand pages carry the assistant's launcher at the foot of the screen (components/
+ * assistant-launcher.tsx). Scrolling something into view, as moving focus with the keyboard does,
+ * stops short of it, so a focused control is never left under it: below 1024px above the bar that
+ * holds it, from 1024px above the floating button.
+ */
+html:has([data-assistant-launcher]) {
+  scroll-padding-bottom: 5rem;
+}
+@media (width >= 64rem) {
+  html:has([data-assistant-launcher]) {
+    scroll-padding-bottom: 6rem;
+  }
+}

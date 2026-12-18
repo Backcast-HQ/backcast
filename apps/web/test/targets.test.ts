@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { MetricNames } from "../lib/report-view.ts";
+import type { MetricNode } from "@backcast/core";
+import { isCumulative } from "../lib/target-progress.ts";
 import {
   describeProgress,
   describeTarget,
   newTargetForm,
+  partsText,
+  targetKeyAllowed,
   targetValue,
   targetValueField,
 } from "../lib/targets.ts";
@@ -12,7 +17,7 @@ const form = (over: Record<string, string> = {}) => ({
   slug: "demo",
   brandId: ID,
   engagementId: ID,
-  metricKey: "revenue",
+  metricKey: "revenue@shopify",
   rule: "reach",
   period: "month",
   value: "25,000",
@@ -52,9 +57,11 @@ describe("target wording", () => {
 });
 
 describe("the new-target form", () => {
-  it("takes a catalog metric and a plain number", () => {
+  it("takes a metric with its source and a plain number", () => {
     const parsed = newTargetForm.parse(form());
-    expect(parsed).toMatchObject({ metricKey: "revenue", value: "25000" });
+    expect(parsed).toMatchObject({ metricKey: "revenue@shopify", value: "25000" });
+    // A bare key adds every source the brand has (ADR 0042): never one to set a target on.
+    expect(newTargetForm.safeParse(form({ metricKey: "revenue" })).success).toBe(false);
   });
 
   it("refuses a metric the catalog doesn't have", () => {
@@ -178,5 +185,148 @@ describe("describeProgress", () => {
         "en-US",
       ),
     ).toBe("Starts Nov 1.");
+  });
+});
+
+describe("targets on a source or a custom metric (ADR 0042, 0045)", () => {
+  const custom: MetricNames = new Map([
+    [
+      "metric.total_ad_spend",
+      {
+        key: "metric.total_ad_spend",
+        label: "Total ad spend",
+        name: "Total ad spend",
+        unit: "currency",
+        direction: "neutral",
+      },
+    ],
+  ]);
+
+  it("names the one source, or a custom metric across sources by its label", () => {
+    expect(
+      describeTarget(
+        { metricKey: "spend@meta-ads", rule: "stay_below", period: "month", value: "5000" },
+        "USD",
+        "en-US",
+      ),
+    ).toBe("Stay below $5,000 spend from Meta Ads each month");
+    expect(
+      describeTarget(
+        { metricKey: "metric.total_ad_spend", rule: "stay_below", period: "month", value: "9000" },
+        "USD",
+        "en-US",
+        custom,
+      ),
+    ).toBe("Stay below $9,000 Total ad spend each month");
+    expect(targetValue("roas@meta-ads", "4", "USD", "en-US")).toBe("4.00×");
+  });
+
+  it("takes sourced keys and custom metrics, and never a bare key or a blend's", () => {
+    expect(targetKeyAllowed("spend@meta-ads")).toBe(true);
+    expect(targetKeyAllowed("metric.total_ad_spend")).toBe(true);
+    expect(targetKeyAllowed("blend.total_ad_spend")).toBe(false);
+    expect(targetKeyAllowed(`custom.calls@${ID}`)).toBe(true);
+    expect(targetKeyAllowed("spend")).toBe(false);
+    // Ad spend over GA4's leads has no one source: only a custom metric answers it.
+    expect(targetKeyAllowed("cost_per_lead@google-ads")).toBe(false);
+    expect(targetKeyAllowed("thruplays@google-ads")).toBe(false);
+  });
+
+  it("takes a custom metric's key (ADR 0044)", () => {
+    expect(targetKeyAllowed("metric.brand_spend@google-ads")).toBe(true);
+    expect(targetKeyAllowed("metric.Brand@google-ads")).toBe(false);
+  });
+
+  it("says why a bare key on several sources isn't measured", () => {
+    expect(
+      describeProgress(
+        { kind: "unmeasured", reason: "source_required", sources: ["google-ads", "meta-ads"] },
+        { metricKey: "spend" },
+        "USD",
+        "en-US",
+      ),
+    ).toBe(
+      "This read Google Ads and Meta Ads added together. Backcast doesn't add sources on its own: set this target on one source, or on a custom metric your team builds on the Fields page.",
+    );
+  });
+
+  it("lists an effort target's parts with their values, an empty part as no data", () => {
+    const view = {
+      kind: "measured",
+      parts: [
+        { key: "spend@google-ads", value: "1200" },
+        { key: "spend@meta-ads", value: null },
+      ],
+    };
+    expect(partsText(view, "USD", "en-US", custom)).toBe(
+      "Spend · Google Ads $1,200, Spend · Meta Ads no data",
+    );
+    expect(partsText({ kind: "measured" }, "USD")).toBeNull();
+  });
+
+  it("paces a sum of amounts, never a ratio", () => {
+    expect(isCumulative("spend@meta-ads")).toBe(true);
+    expect(isCumulative("roas@meta-ads")).toBe(false);
+  });
+
+  it("paces a custom metric that adds up over days, never a rate it makes (ADR 0044)", () => {
+    const metric = (key: string): MetricNode => ({ kind: "metric", key });
+    const num = (value: number): MetricNode => ({ kind: "number", value });
+    const filtered: MetricNode = {
+      kind: "filtered",
+      of: metric("spend@google-ads"),
+      where: [
+        {
+          source: "google-ads",
+          match: "all",
+          when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+        },
+      ],
+    };
+    const custom = new Map<string, MetricNode>([
+      ["metric.brand@google-ads", filtered],
+      [
+        "metric.doubled@google-ads",
+        {
+          kind: "calculated",
+          op: "multiply",
+          left: metric("metric.brand@google-ads"),
+          right: num(2),
+        },
+      ],
+      [
+        "metric.cpc@google-ads",
+        {
+          kind: "calculated",
+          op: "divide",
+          left: metric("spend@google-ads"),
+          right: metric("clicks@google-ads"),
+        },
+      ],
+      [
+        "metric.net@google-ads",
+        {
+          kind: "calculated",
+          op: "subtract",
+          left: metric("spend@google-ads"),
+          right: metric("metric.brand@google-ads"),
+        },
+      ],
+      [
+        "metric.loop@google-ads",
+        {
+          kind: "calculated",
+          op: "multiply",
+          left: metric("metric.loop@google-ads"),
+          right: num(1),
+        },
+      ],
+    ]);
+    expect(isCumulative("metric.brand@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.doubled@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.net@google-ads", custom)).toBe(true);
+    expect(isCumulative("metric.cpc@google-ads", custom)).toBe(false);
+    expect(isCumulative("metric.loop@google-ads", custom)).toBe(false);
+    expect(isCumulative("metric.unknown@google-ads", custom)).toBe(false);
   });
 });

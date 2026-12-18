@@ -1,5 +1,41 @@
 # @backcast/connector-google-ads
 
+## 0.18.0
+
+### Patch Changes
+
+- Updated dependencies [d09f22e]
+- Updated dependencies [f324170]
+- Updated dependencies [245dba7]
+- Updated dependencies [751282a]
+  - @backcast/connectors-sdk@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.17.0
+
+## 0.16.0
+
+### Minor Changes
+
+- 78ada0b: Google Ads implements the connector SDK's `fields` capability (ADR 0044, Stack A step 4), behind `BACKCAST_SOURCE_FIELDS`. Its catalog is Google's own, from the Google Ads API's field service: every segment and metric of the campaign resource and the campaign and ad group attributes, with rates not offered. Picks are checked against each field's `selectable_with`. A picked segment or attribute lands with the core measures Google reports by it (only the conversion columns by conversion action), a picked metric lands by campaign or ad group, and unique users land per week and month. Fields Google no longer lists are skipped.
+
+### Patch Changes
+
+- a09cf1f: A field family's standard metrics name the catalog key they land as (ADR 0044, Stack A step 5): `FamilyMetric.key`, such as `event_count` for GA4's `eventCount` or `spend` for Google Ads' `metrics.cost_micros`, filled in for GA4 and Google Ads, with `familyMetricKeys` to map a family's. Migration 0090 stores that map on each dimension pick (`connection_field_picks.family_metrics`), written by `saveFieldPick`, so a query can group a standard metric by a picked dimension. Nothing reads it yet.
+- Updated dependencies [a09cf1f]
+- Updated dependencies [41d7329]
+  - @backcast/connectors-sdk@0.16.0
+
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [572b319]
+  - @backcast/connectors-sdk@0.15.0
+
 ## 0.14.0
 
 ### Patch Changes

@@ -28,6 +28,7 @@ export function AssistantLauncher({
   brandName,
   model,
   setUpHref,
+  fieldsHref,
   deleteAction,
 }: {
   slug: string;
@@ -37,6 +38,8 @@ export function AssistantLauncher({
   model: string | null;
   /** Where an owner or admin sets it up; null for everyone else. */
   setUpHref: string | null;
+  /** The brand's Fields page, where a draft's card opens it (ADR 0037). */
+  fieldsHref: string;
   deleteAction: (form: FormData) => Promise<{ error?: string }>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -131,14 +134,23 @@ export function AssistantLauncher({
 
   return (
     <>
+      {/* Below 1024px the launcher sits in a bar across the foot of the screen, like the bar at
+          the top, so the page scrolls behind it rather than under a floating button. The builder's
+          sheet (z-40) covers both while it's open. */}
+      <div
+        aria-hidden
+        data-assistant-bar
+        className="fixed inset-x-0 bottom-0 z-30 h-16 border-t border-border bg-sidebar lg:hidden print:hidden"
+      />
       <button
         ref={launcher}
+        data-assistant-launcher
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={open ? "Close the assistant" : "Assistant"}
         onClick={() => (open ? hide() : show())}
-        className="fixed right-4 bottom-4 z-40 inline-flex size-12 items-center justify-center gap-2 rounded-full bg-action font-semibold text-action-text shadow-[0_4px_14px_rgb(var(--shadow-color)/0.25)] transition-colors hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action motion-reduce:transition-none sm:w-auto sm:px-5 lg:right-6 lg:bottom-6 print:hidden"
+        className="fixed right-4 bottom-2 z-30 inline-flex size-12 items-center justify-center gap-2 rounded-full bg-action font-semibold text-action-text shadow-[0_4px_14px_rgb(var(--shadow-color)/0.25)] transition-colors hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action motion-reduce:transition-none sm:w-auto sm:px-5 lg:right-6 lg:bottom-6 lg:z-40 print:hidden"
       >
         <Icon name={open ? "close" : "spark"} size={20} />
         <span aria-hidden className="hidden text-sm sm:inline">
@@ -288,6 +300,8 @@ export function AssistantLauncher({
                 brandName={brandName}
                 conversationId={shown?.id ?? null}
                 messages={shown?.messages ?? []}
+                onLeave={hide}
+                fieldsHref={fieldsHref}
                 onAnswered={(id) => {
                   setCurrent(id);
                   setOpenError(false);

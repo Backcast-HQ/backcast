@@ -50,9 +50,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm api-sunset
+      # Builds the docs site, so an MDX page that doesn't compile fails here (CR-21).
+      - run: pnpm --filter @backcast/docs build
 
   # The browser checks run in parallel parts, each with its own app and database: phone and desktop
-  # split in three shards, and one part for the create and update specs (which change the whole
+  # split in four shards, and one part for the create and update specs (which change the whole
   # install, so they run apart) and the email verification pass. "Browser checks (Playwright)"
   # below passes only when every part did.
   e2e-part:
@@ -63,15 +65,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 1/3
+          - name: 1/4
             id: shard-1
-            args: --project=phone --project=desktop --shard=1/3
-          - name: 2/3
+            args: --project=phone --project=desktop --shard=1/4
+          - name: 2/4
             id: shard-2
-            args: --project=phone --project=desktop --shard=2/3
-          - name: 3/3
+            args: --project=phone --project=desktop --shard=2/4
+          - name: 3/4
             id: shard-3
-            args: --project=phone --project=desktop --shard=3/3
+            args: --project=phone --project=desktop --shard=3/4
+          - name: 4/4
+            id: shard-4
+            args: --project=phone --project=desktop --shard=4/4
           - name: create, updates and email verification
             id: last
             args: --project=create-phone --project=create-desktop --project=updates-phone --project=updates-desktop
@@ -293,7 +298,10 @@ jobs:
       - name: Health through Caddy, worker connected
         working-directory: docker
         run: |
-          curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health | grep -q '"version":"dev"'
+          # Caddy reports healthy before its first certificate is ready, so the first handshake can be
+          # reset; retry until it serves.
+          curl -fsSk --retry 15 --retry-delay 2 --retry-all-errors \
+            --resolve localhost:8443:127.0.0.1 https://localhost:8443/api/health | grep -q '"version":"dev"'
           # The map outlines ship in the image and are served signed out.
           curl -fsSk --resolve localhost:8443:127.0.0.1 https://localhost:8443/geo/us-states.json | grep -q '"California"'
           [ "$(docker run --rm backcast:ci --version)" = dev ]
@@ -351,6 +359,12 @@ jobs:
           }
           healthy
           curl -fsS http://localhost:3100/api/health
+          # The script says what it did on first start, then that it's ready, as the docs show.
+          wait_log "backcast: ready (dev). Open http://localhost:3000 and create the first account." 30 "$SECONDS"
+          logs=$(docker logs quickstart 2>&1)
+          grep -q "backcast: generated database passwords" <<< "$logs"
+          grep -q "backcast: created the database" <<< "$logs"
+          grep -qE "backcast: applied [0-9]+ database migrations" <<< "$logs"
           grep -q "job runner started" <<< "$(docker logs quickstart 2>&1)"
           # The demo workspace loads on first boot. Five minutes is this runner's budget, to catch a
           # load that has grown slow; the job itself is kept alive by a heartbeat and only expires
@@ -371,7 +385,13 @@ jobs:
           restarted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           docker restart quickstart
           healthy
-          grep -q "up: nothing to do" <<< "$(docker logs --since "$restarted" quickstart 2>&1)"
+          wait_log "backcast: ready (dev). Open http://localhost:3000" 30 "$SECONDS" "$restarted"
+          logs=$(docker logs --since "$restarted" quickstart 2>&1)
+          grep -q "backcast: the database is up to date" <<< "$logs"
+          if grep -qE "backcast: (generated|created)" <<< "$logs"; then
+            echo "::error::A restart repeated the first-start steps."
+            exit 1
+          fi
           # Loaded once: a restart doesn't load it again.
           wait_log "demo workspace already loaded" 30 "$SECONDS" "$restarted"
       - name: Quick start logs on failure

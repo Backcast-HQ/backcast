@@ -3,6 +3,8 @@
 // charts, and text split into paragraphs. Numbers stay exact decimal strings until they're drawn.
 import {
   BUILT_IN_DIMENSIONS,
+  isCustomMetricQueryKey,
+  PickedMetricKey,
   type BuiltInDimension,
   type QueryResponse,
   type QueryRow,
@@ -18,45 +20,159 @@ import {
   type Direction,
   type TableModule,
 } from "@backcast/reporting";
-import { getMetric, type MetricDirection } from "@backcast/semantic";
+import {
+  getMetric,
+  isSourcedKey,
+  parseSourcedKey,
+  pickedMetricUnit,
+  type MetricDirection,
+} from "@backcast/semantic";
 import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
 import { providerName } from "./connections.ts";
+import { stepsCrossSources } from "./funnel-sources.ts";
 import { inSentence } from "./labels.ts";
 import type { TabRun } from "./report-run.ts";
 
 export interface MetricInfo {
   key: string;
+  /** What people read: the metric's name, with its source when it names one ("Spend · Meta Ads"). */
   label: string;
   unit: ValueUnit;
   direction: MetricDirection;
+  /** The metric's own name, without its source ("Spend"). */
+  name: string;
+  /** The one source a sourced key reads, by name ("Meta Ads"), ADR 0042. */
+  source?: string | undefined;
 }
+
+/**
+ * Names the query answers give for keys the catalog can't name: a team's custom metrics
+ * (`meta.metrics`), picked fields, and sheets' columns, whose source is a sheet or file
+ * (`meta.custom_metrics`).
+ */
+export type MetricNames = ReadonlyMap<string, MetricInfo>;
+
+/** The catalog metric a key reads: `spend` for `spend@meta-ads`. */
+const baseKey = (key: string) => parseSourcedKey(key)?.metric ?? key;
 
 /**
  * Whether a metric's value is approximate: the platform estimates what it's out of (ADR 0035).
  * Shown with "≈" and this note.
  */
 export function isApproximate(key: string): boolean {
-  const m = getMetric(key);
+  const m = getMetric(baseKey(key));
   return m !== undefined && m.aggregation === "ratio" && m.approximate === true;
 }
 export const APPROXIMATE_NOTE =
   "Approximate: Google estimates the impressions the ads were eligible for, so this share is an estimate too.";
 
-/** A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a key is a field a connection picked (ADR 0044): `field.<name>@<source>`. */
+const isPickedMetricKey = (key: string) => PickedMetricKey.safeParse(key).success;
+
+/** A key's own words: `custom.offline_leads` as "Offline leads", `metric.mer` as "Mer". */
+function keyWords(key: string): string {
+  const own = key.replace(/^(custom|metric|field)\./, "").replaceAll("_", " ");
+  return own.charAt(0).toUpperCase() + own.slice(1);
+}
+
+/**
+ * A metric's name, unit and good direction; a `custom.` metric is a plain number (ADR 0015). A
+ * sourced key (ADR 0042) says its source after its name, "Spend · Meta Ads", and a custom metric is
+ * named by the team's label, from `names`.
+ */
 export function metricInfo(
   key: string,
   directions?: Partial<Record<string, Direction>> | undefined,
+  names?: MetricNames | undefined,
 ): MetricInfo {
-  const m = getMetric(key);
   const own = directions?.[key];
-  if (m) return { key, label: m.label, unit: m.unit, direction: own ?? m.direction };
-  const name = key.startsWith("custom.") ? key.slice("custom.".length).replaceAll("_", " ") : key;
+  const named = names?.get(key);
+  if (named) return { ...named, direction: own ?? named.direction };
+  const sourced = parseSourcedKey(key);
+  if (sourced) {
+    const base = metricInfo(sourced.metric);
+    const source = UUID.test(sourced.source) ? "a sheet or file" : providerName(sourced.source);
+    return {
+      ...base,
+      key,
+      label: `${base.name} · ${source}`,
+      source,
+      direction: own ?? base.direction,
+    };
+  }
+  const m = getMetric(key);
+  if (m) {
+    return { key, label: m.label, name: m.label, unit: m.unit, direction: own ?? m.direction };
+  }
+  const name = keyWords(key);
   return {
     key,
-    label: name.charAt(0).toUpperCase() + name.slice(1),
+    label: name,
+    name,
     unit: "count",
     direction: own ?? "neutral",
   };
+}
+
+/**
+ * The names a module's answers give: each custom metric by its label, unit and direction, each
+ * picked field by its platform's label, and each sheet's column by its header and its sheet's name.
+ */
+export function metricNames(responses: readonly QueryResponse[]): Map<string, MetricInfo> {
+  const out = new Map<string, MetricInfo>();
+  for (const r of responses) {
+    // A team's custom metrics (ADR 0044): its label, unit and direction, and its one source, or
+    // its own name alone when it reads several (ADR 0045).
+    for (const m of r.meta.metrics ?? []) {
+      const source =
+        m.source === null
+          ? undefined
+          : UUID.test(m.source)
+            ? "a sheet or file"
+            : providerName(m.source);
+      out.set(m.key, {
+        key: m.key,
+        label: source === undefined ? m.label : `${m.label} · ${source}`,
+        name: m.label,
+        ...(source === undefined ? {} : { source }),
+        unit: m.unit,
+        direction: m.direction,
+      });
+    }
+    // A field a connection picked (ADR 0044): its platform's label and type, and its one source.
+    for (const p of r.meta.picked_fields ?? []) {
+      if (out.has(p.metric)) continue;
+      const source = providerName(parseSourcedKey(p.metric)?.source ?? "");
+      out.set(p.metric, {
+        key: p.metric,
+        label: `${p.label} · ${source}`,
+        name: p.label,
+        source,
+        unit: pickedMetricUnit(p.type),
+        direction: "neutral",
+      });
+    }
+    for (const c of r.meta.custom_metrics ?? []) {
+      const one = c.connections[0];
+      if (!isSourcedKey(c.metric) || !one) continue;
+      out.set(c.metric, {
+        key: c.metric,
+        label: `${one.header} · ${one.name}`,
+        name: one.header,
+        source: one.name,
+        unit: "count",
+        direction: "neutral",
+      });
+    }
+  }
+  return out;
+}
+
+/** A metric's column name in a file: its source in brackets, "Spend (Meta Ads)" (ADR 0042). */
+export function fileLabel(m: MetricInfo): string {
+  return m.source ? `${m.name} (${m.source})` : m.label;
 }
 
 const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
@@ -108,6 +224,13 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "ad.campaign_group": "Campaign group",
   "social.traffic_source": "Traffic source",
   "social.content_type": "Content type",
+  // The ids beside the names (ADR 0043), for lookups to name.
+  campaign_id: "Campaign ID",
+  "email.campaign": "Email campaign",
+  "email.campaign_id": "Email campaign ID",
+  "email.flow": "Email flow",
+  "email.flow_id": "Email flow ID",
+  "product.id": "Product ID",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -236,6 +359,16 @@ export interface Bar {
   label: string;
   amount: string | null;
   previous?: string | null | undefined;
+  /** A raw value the breakdown's lookup has no name for yet (ADR 0043). */
+  unnamed?: true;
+}
+
+/**
+ * The raw values a lookup had no name for in this answer (ADR 0043, `meta.lookups`), when the
+ * dimension is a lookup: they show as they are, with a "no name yet" mark.
+ */
+export function unnamedIn(response: QueryResponse, dimension: string): ReadonlySet<string> {
+  return new Set(response.meta.lookups?.find((l) => l.key === dimension)?.unnamed ?? []);
 }
 
 /**
@@ -249,12 +382,17 @@ export function breakdownBars(
   limit: number | undefined,
 ): { bars: Bar[]; more: number } {
   const compare = response.compare_rows;
-  const all = response.rows.map((row, i) => ({
-    value: groupOf(row, dimension),
-    label: valueLabel(dimension, groupOf(row, dimension)),
-    amount: row.values[metric] ?? null,
-    previous: compare ? (compare[i]?.values[metric] ?? null) : undefined,
-  }));
+  const unnamed = unnamedIn(response, dimension);
+  const all = response.rows.map((row, i): Bar => {
+    const value = groupOf(row, dimension);
+    return {
+      value,
+      label: valueLabel(dimension, value),
+      amount: row.values[metric] ?? null,
+      previous: compare ? (compare[i]?.values[metric] ?? null) : undefined,
+      ...(value !== null && unnamed.has(value) ? { unnamed: true as const } : {}),
+    };
+  });
   all.sort((a, b) => {
     const x = num(a.amount);
     const y = num(b.amount);
@@ -333,12 +471,15 @@ export function breakdownRows(
  * The metrics bars by a breakdown draw: those in the first metric's unit, so one value axis holds
  * them all; the rest are `left`. Stacked only when asked and every metric drawn adds up.
  */
-export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "stacked">): {
+export function barParts(
+  module: Pick<ChartModule, "metrics" | "directions" | "stacked">,
+  names?: MetricNames,
+): {
   parts: MetricInfo[];
   left: MetricInfo[];
   stacked: boolean;
 } {
-  const all = module.metrics.map((k) => metricInfo(k, module.directions));
+  const all = module.metrics.map((k) => metricInfo(k, module.directions, names));
   const unit = all[0]?.unit;
   const parts = all.filter((m) => m.unit === unit);
   return {
@@ -353,7 +494,11 @@ export function barParts(module: Pick<ChartModule, "metrics" | "directions" | "s
  * that can't be added across values (a snapshot, weekly reach). A custom metric is a sum.
  */
 export function canShare(key: string): boolean {
-  const m = getMetric(key);
+  // A custom metric (ADR 0044) may be a rate, or a total across sources, which never add up into
+  // a whole, so it isn't drawn as shares; nor is a picked field, which may count people per
+  // period, or overlap across a picked dimension's values.
+  if (isCustomMetricQueryKey(key) || isPickedMetricKey(key)) return false;
+  const m = getMetric(baseKey(key));
   if (!m) return true;
   return m.aggregation === "sum" && m.additive;
 }
@@ -422,7 +567,10 @@ export interface ComboPart extends MetricInfo {
  * has at most two value axes, one per unit (ADR 0019), so a metric in a third unit is left out,
  * named in `left` for the chart to say so. `axes` are the units drawn, left axis first.
  */
-export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "directions">): {
+export function comboParts(
+  module: Pick<ChartModule, "metrics" | "lines" | "directions">,
+  names?: MetricNames,
+): {
   parts: ComboPart[];
   left: MetricInfo[];
   axes: ValueUnit[];
@@ -432,7 +580,7 @@ export function comboParts(module: Pick<ChartModule, "metrics" | "lines" | "dire
   const parts: ComboPart[] = [];
   const left: MetricInfo[] = [];
   for (const key of module.metrics) {
-    const m = metricInfo(key, module.directions);
+    const m = metricInfo(key, module.directions, names);
     if (!units.includes(m.unit)) {
       if (units.length === 2) {
         left.push(m);
@@ -453,19 +601,34 @@ export interface Step {
   previous?: string | null | undefined;
   /** Of the step before, 0 up; null for the first step, or when it can't be worked out. */
   rate: number | null;
+  /**
+   * Set when this step and the one before read different sources (ADR 0042), each by name: Backcast
+   * never divides one source by another, so there's no rate between them.
+   */
+  across?: { from: string; to: string } | undefined;
   /** Of the widest step in the same unit, 0 to 1, for the bar. */
   width: number;
 }
 
+/** A step's source by name: "Google Ads", a sheet's, or a custom metric's label. */
+function sourceName(key: string, names?: MetricNames): string {
+  const info = metricInfo(key, undefined, names);
+  // A custom metric across sources (ADR 0045) is its own: named by its label.
+  if (isCustomMetricQueryKey(key)) return info.source ?? info.label;
+  return info.source ?? "every source";
+}
+
 /**
  * A funnel's steps, in the module's order, from its one total row. A step's rate is its total over
- * the step before's (a ratio of sums), only between two counts that add up: there's no rate from
- * spend to clicks, or from a step with no data or zero.
+ * the step before's (a ratio of sums), only between two counts that add up and read the same
+ * source: there's no rate from spend to clicks, from a step with no data or zero, or from Google
+ * Ads clicks to Shopify orders (ADR 0042: Backcast never divides one source by another).
  */
 export function funnelSteps(
   response: QueryResponse,
   metrics: readonly string[],
   directions?: Partial<Record<string, Direction>> | undefined,
+  names?: MetricNames,
 ): Step[] {
   const row = response.rows[0];
   const before = response.compare_rows?.[0];
@@ -473,17 +636,20 @@ export function funnelSteps(
   // A bar is against the widest step in the same unit: dollars and clicks never share a scale.
   const widest = new Map<string, number>();
   metrics.forEach((key, i) => {
-    const unit = metricInfo(key).unit;
+    const unit = metricInfo(key, undefined, names).unit;
     widest.set(unit, Math.max(widest.get(unit) ?? 0, num(values[i]) ?? 0));
   });
-  const counts = (key: string) => metricInfo(key).unit === "count" && canShare(key);
+  const counts = (key: string) =>
+    metricInfo(key, undefined, names).unit === "count" && canShare(key);
   return metrics.map((key, i) => {
     const amount = values[i] ?? null;
     const n = num(amount);
     const prevKey = metrics[i - 1];
     const prev = i > 0 ? num(values[i - 1]) : null;
+    const across = prevKey !== undefined && stepsCrossSources(prevKey, key);
     const rate =
       prevKey !== undefined &&
+      !across &&
       counts(key) &&
       counts(prevKey) &&
       n !== null &&
@@ -493,11 +659,15 @@ export function funnelSteps(
         : null;
     return {
       key,
-      label: metricInfo(key, directions).label,
+      label: metricInfo(key, directions, names).label,
       amount,
       previous: response.compare_rows ? (before?.values[key] ?? null) : undefined,
       rate,
-      width: n !== null && n > 0 ? n / (widest.get(metricInfo(key).unit) ?? n) : 0,
+      ...(across && prevKey !== undefined
+        ? { across: { from: sourceName(prevKey, names), to: sourceName(key, names) } }
+        : {}),
+      width:
+        n !== null && n > 0 ? n / (widest.get(metricInfo(key, undefined, names).unit) ?? n) : 0,
     };
   });
 }
@@ -507,6 +677,8 @@ export interface TableLine {
   label: string;
   /** By a breakdown: the row's value, null for "(not set)". */
   value?: string | null | undefined;
+  /** A raw value the breakdown's lookup has no name for yet (ADR 0043). */
+  unnamed?: true;
   key: string;
   /** The row's days. */
   from: string;
@@ -528,11 +700,13 @@ export function tableLines(
 ): { lines: TableLine[]; more: number } {
   const compare = response.compare_rows;
   const byBreakdown = "breakdown" in module.rows ? module.rows.breakdown : null;
+  const unnamed = byBreakdown ? unnamedIn(response, byBreakdown) : new Set<string>();
   const lines = response.rows.map((row, i): TableLine => {
     const value = byBreakdown ? groupOf(row, byBreakdown) : null;
     return {
       label: byBreakdown ? valueLabel(byBreakdown, value) : periodLabel(row),
       ...(byBreakdown ? { value } : {}),
+      ...(value !== null && unnamed.has(value) ? { unnamed: true as const } : {}),
       key: byBreakdown ? `v:${value ?? ""}:${i}` : row.from,
       from: row.from,
       to: row.to,

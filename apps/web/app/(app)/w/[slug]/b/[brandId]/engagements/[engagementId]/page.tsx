@@ -1,4 +1,4 @@
-import { getBrand } from "@backcast/db";
+import { getBrand, listTargetChanges } from "@backcast/db";
 import {
   listEfforts,
   listEngagements,
@@ -16,7 +16,12 @@ import { EmptyState } from "../../../../../../../../components/empty-state.tsx";
 import { EngagementForm } from "../../../../../../../../components/engagement-form.tsx";
 import { EngagementStatusButton } from "../../../../../../../../components/engagement-status-button.tsx";
 import { TargetsCard } from "../../../../../../../../components/targets-card.tsx";
-import { loadTargetProgress } from "../../../../../../../../lib/target-progress.ts";
+import {
+  effortMetricChoices,
+  loadTargetNames,
+  loadTargetProgress,
+  targetMetricChoices,
+} from "../../../../../../../../lib/target-progress.ts";
 import { appNow } from "../../../../../../../../lib/clock.ts";
 import {
   campaignCount,
@@ -26,6 +31,13 @@ import {
   formatSpan,
 } from "../../../../../../../../lib/goals.ts";
 import { pickLocale } from "../../../../../../../../lib/locale.ts";
+import { dayText } from "../../../../../../../../lib/retention.ts";
+import { describeTarget, targetChangeText } from "../../../../../../../../lib/targets.ts";
+import {
+  lastPeriodText,
+  loadTargetDraft,
+  targetDraftValues,
+} from "../../../../../../../../lib/target-drafts.ts";
 import { todayIn } from "../../../../../../../../lib/overview.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
@@ -41,8 +53,12 @@ const LIMIT = 500;
  */
 export default async function EngagementPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/engagements/[engagementId]">) {
   const { slug, brandId, engagementId } = await params;
+  // An AI draft of a target to review (ADR 0037), from the assistant's card.
+  const asked = (await searchParams).draft;
+  const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
   if (!UUID.test(brandId) || !UUID.test(engagementId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
@@ -69,7 +85,76 @@ export default async function EngagementPage({
       today,
       now: appNow(),
     });
-    return { brand, role, engagement, efforts, today, targets, history, progress };
+    // Only someone who could accept it opens a draft: an owner or admin, as Add target asks.
+    const opened =
+      draftId && canManageGoals(role)
+        ? await loadTargetDraft(tx, ctx.user.id, brandId, draftId)
+        : undefined;
+    const draft =
+      opened && opened !== "gone" && opened.draft.engagement_id === engagementId
+        ? opened
+        : undefined;
+    const draftGone = opened !== undefined && draft === undefined;
+    const names = await loadTargetNames(tx, brandId, [
+      ...targets.map((t) => t.metricKey),
+      ...(draft ? [draft.draft.metric_key] : []),
+    ]);
+    // What the drafted metric did over its last complete period, measured as a target would be.
+    const lastPeriod = draft
+      ? await lastPeriodText(
+          draft.draft,
+          today,
+          async (t, versions, asOf) =>
+            (
+              await loadTargetProgress(
+                tx,
+                brandId,
+                [t],
+                () => ({ startsOn: null, endsOn: null }),
+                new Map([[t.id, versions]]),
+                { today, now: appNow(), asOf },
+              )
+            ).get(t.id),
+          brand.reportingCurrency,
+          locale,
+          names,
+        )
+      : null;
+    const metrics = await targetMetricChoices(tx, brandId);
+    const effortMetrics = await effortMetricChoices(tx, brandId);
+    // Who changed what each target reads (ADR 0042): Backcast's move to sources, or a member.
+    const logs = await listTargetChanges(
+      tx,
+      brandId,
+      targets.map((t) => t.id),
+    );
+    const changes = new Map(
+      [...logs].map(([id, entries]) => [
+        id,
+        entries.map((e) => ({
+          text: targetChangeText(e, locale, names),
+          at: e.changedAt.toISOString(),
+          when: dayText(e.changedAt.toISOString().slice(0, 10), locale),
+        })),
+      ]),
+    );
+    return {
+      brand,
+      role,
+      engagement,
+      efforts,
+      today,
+      targets,
+      history,
+      progress,
+      names,
+      metrics,
+      effortMetrics,
+      changes,
+      draft,
+      draftGone,
+      lastPeriod,
+    };
   });
   if (!data) notFound();
   const { brand, engagement } = data;
@@ -125,7 +210,35 @@ export default async function EngagementPage({
         editable={editable && !archived}
         today={data.today}
         currency={brand.reportingCurrency}
+        names={data.names}
+        metrics={data.metrics}
+        effortMetrics={data.effortMetrics}
+        changes={data.changes}
         locale={locale}
+        {...(data.draft && editable && !archived
+          ? {
+              draft: {
+                id: data.draft.id,
+                by: data.draft.by,
+                title: describeTarget(
+                  {
+                    metricKey: data.draft.draft.metric_key,
+                    rule: data.draft.draft.rule,
+                    period: data.draft.draft.period,
+                    value: data.draft.draft.value,
+                  },
+                  brand.reportingCurrency,
+                  locale,
+                  data.names,
+                ),
+                summary: data.draft.summary,
+                flags: data.draft.flags,
+                values: targetDraftValues(data.draft.draft),
+                lastPeriod: data.lastPeriod ?? "",
+              },
+            }
+          : {})}
+        draftGone={data.draftGone}
       />
       <Card className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

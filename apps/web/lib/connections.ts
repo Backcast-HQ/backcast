@@ -38,11 +38,19 @@ const PROVIDERS: Record<string, string> = {
   "google-ads": "Google Ads",
   "meta-ads": "Meta Ads",
   "tiktok-ads": "TikTok Ads",
+  "microsoft-ads": "Microsoft Advertising",
   "linkedin-ads": "LinkedIn Ads",
+  "amazon-ads": "Amazon Ads",
+  "pinterest-ads": "Pinterest Ads",
+  "snapchat-ads": "Snapchat Ads",
+  "reddit-ads": "Reddit Ads",
   choozle: "Choozle",
+  criteo: "Criteo",
+  adroll: "AdRoll",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",
+  hubspot: "HubSpot",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",
@@ -125,6 +133,19 @@ export function connectionState(
   c: Pick<BrandConnection, "enabled" | "logins" | "streams">,
 ): StateWord {
   return CONNECTION_STATES[connectionKind(c)];
+}
+
+/**
+ * What a connection that has never synced is waiting for, in a sentence, while the worker would
+ * sync it: the first sync is the worker's to start, so nobody needs to press Sync now. Null once
+ * it has synced, or when something else stops it (`syncBlocked`, `loginNote` say what).
+ */
+export function firstSyncNote(
+  c: Pick<BrandConnection, "provider" | "enabled" | "logins" | "streams">,
+  runs: ReadonlySet<string>,
+): string | null {
+  if (connectionKind(c) !== "new" || syncBlocked(c, runs) !== null) return null;
+  return "Its first sync starts on its own within a few minutes.";
 }
 
 /**

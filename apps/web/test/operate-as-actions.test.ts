@@ -16,7 +16,8 @@ const B = `${W}b/[brandId]/`;
 const NEVER_FILES = [
   `${W}settings/members/actions.ts`,
   `${W}settings/api-keys/actions.ts`,
-  `${W}settings/apps/actions.ts`,
+  `${W}settings/mcp/actions.ts`,
+  `${W}settings/integrations/actions.ts`,
   `${W}settings/ai/actions.ts`,
   `${W}settings/notifications/actions.ts`,
   `${B}sharing/actions.ts`,
@@ -25,7 +26,7 @@ const NEVER_FILES = [
 /** Names that delete something: never a session's, whatever the file. */
 const DELETES = /delete|remove|revoke|discard/i;
 /** The only actions a read-only session may run: they read and change nothing. */
-const READS = ["reportHistoryAction"];
+const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unnamedLookupValues"];
 /**
  * The only changes a session started with `write` may make: the brand's own setup and reporting.
  * Adding to this list is a security decision (ADR 0030). Left off on purpose: adding a brand (it
@@ -34,23 +35,37 @@ const READS = ["reportHistoryAction"];
  * from its template.
  */
 const WRITES = [
+  "acceptLookupDraft",
+  "acceptMetricDraft",
+  "acceptTargetDraft",
   "addEngagement",
   "addField",
+  "addLookup",
+  "addMetric",
   "addTarget",
+  "addTemplateMetric",
+  "archiveLookup",
+  "archiveMetric",
   "changeBrandPart",
   "changeEfforts",
   "changeTargetValue",
+  "checkPick",
+  "copyLookup",
   "createReportAction",
   "duplicateReportAction",
   "editEffort",
   "editEngagement",
+  "editMetric",
   "keepMineAction",
+  "pausePick",
   "publishReportAction",
   "resetDashboardToType",
   "restoreReportAction",
   "saveBrandSettings",
   "saveField",
   "saveLeadEvents",
+  "saveLookup",
+  "savePick",
   "savePurchaseActions",
   "saveReportAction",
   "saveTemplateAction",
@@ -58,7 +73,9 @@ const WRITES = [
   "setEngagementStatus",
   "setFieldEnabled",
   "setSwitch",
+  "sourceCatalog",
   "syncNow",
+  "undoLookupChange",
   "updateTemplateAction",
   "useTemplateProposalAction",
 ];

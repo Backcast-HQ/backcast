@@ -44,17 +44,19 @@ demo_month() {
   echo "${to:0:8}01 $to"
 }
 
-# Orders in the demo brand's last month, through POST /v1/query with the test's API key.
+# Orders in the demo brand's last month, through POST /v1/query with the test's API key. Every
+# release since 0.17 refuses a key without its source (ADR 0042), so both sides read
+# `orders@shopify`.
 read_orders() {
-  local month from to
+  local key=orders@shopify month from to
   month=$(demo_month)
   from=${month% *}
   to=${month#* }
   curl -fsS "http://localhost:$PORT/v1/query" \
     -H "Authorization: Bearer $(cat "$WORK/key")" \
     -H "Content-Type: application/json" \
-    -d "{\"brand_id\":\"$(cat "$WORK/brand")\",\"metrics\":[\"orders\"],\"from\":\"$from\",\"to\":\"$to\",\"granularity\":\"total\"}" |
-    jq -r '.rows[0].values.orders // "null"'
+    -d "{\"brand_id\":\"$(cat "$WORK/brand")\",\"metrics\":[\"$key\"],\"from\":\"$from\",\"to\":\"$to\",\"granularity\":\"total\"}" |
+    jq -r --arg key "$key" '.rows[0].values[$key] // "null"'
 }
 
 wait_healthy() {

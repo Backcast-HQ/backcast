@@ -1,0 +1,1669 @@
+[
+  {
+    "method": "POST",
+    "url": "https://services.adroll.com/reporting/api/v1/query?apikey=demo-client-id",
+    "request": {
+      "query": "query Advertisable($advertisable: String!) {\n  advertisable {\n    byEID(advertisable: $advertisable) { eid name currency campaigns { eid name } }\n  }\n}",
+      "variables": {
+        "advertisable": "DEMOADVERTISABLE000001"
+      }
+    },
+    "body": {
+      "data": {
+        "advertisable": {
+          "byEID": {
+            "eid": "DEMOADVERTISABLE000001",
+            "name": "Demo Advertisable",
+            "currency": "USD",
+            "campaigns": [
+              {
+                "eid": "DEMOCAMPAIGN0000000001",
+                "name": "Demo Retargeting"
+              },
+              {
+                "eid": "DEMOCAMPAIGN0000000002",
+                "name": "Demo Prospecting"
+              },
+              {
+                "eid": "DEMOCAMPAIGN0000000003",
+                "name": ""
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://services.adroll.com/reporting/api/v1/query?apikey=demo-client-id",
+    "request": {
+      "query": "query CampaignMetrics($eids: [String!]!, $start: Date!, $end: Date!, $currency: String!) {\n  campaign {\n    byEIDs(eids: $eids) {\n      eid\n      metrics(start: $start, end: $end, currency: $currency) {\n        byDate { date impressions clicks cost viewThroughs clickThroughs viewRevenue clickRevenue }\n      }\n    }\n  }\n}",
+      "variables": {
+        "eids": ["DEMOCAMPAIGN0000000001", "DEMOCAMPAIGN0000000002", "DEMOCAMPAIGN0000000003"],
+        "start": "2026-11-08",
+        "end": "2026-12-08",
+        "currency": "USD"
+      }
+    },
+    "body": {
+      "data": {
+        "campaign": {
+          "byEIDs": [
+            {
+              "eid": "DEMOCAMPAIGN0000000001",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-11-08",
+                    "impressions": 1160,
+                    "clicks": 7,
+                    "cost": 17.4,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-09",
+                    "impressions": 1173,
+                    "clicks": 8,
+                    "cost": 17.77,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-10",
+                    "impressions": 1186,
+                    "clicks": 9,
+                    "cost": 18.14,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-11",
+                    "impressions": 1199,
+                    "clicks": 10,
+                    "cost": 18.51,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-12",
+                    "impressions": 1212,
+                    "clicks": 11,
+                    "cost": 18.88,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-13",
+                    "impressions": 1225,
+                    "clicks": 12,
+                    "cost": 19.25,
+                    "viewThroughs": 1,
+                    "clickThroughs": 0,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-14",
+                    "impressions": 1238,
+                    "clicks": 13,
+                    "cost": 19.62,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-15",
+                    "impressions": 1251,
+                    "clicks": 5,
+                    "cost": 19.99,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-16",
+                    "impressions": 1264,
+                    "clicks": 6,
+                    "cost": 20.36,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-17",
+                    "impressions": 1277,
+                    "clicks": 7,
+                    "cost": 20.73,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-18",
+                    "impressions": 1290,
+                    "clicks": 8,
+                    "cost": 21.1,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-19",
+                    "impressions": 1303,
+                    "clicks": 9,
+                    "cost": 21.47,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-20",
+                    "impressions": 1316,
+                    "clicks": 10,
+                    "cost": 21.84,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-21",
+                    "impressions": 1329,
+                    "clicks": 11,
+                    "cost": 22.21,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-22",
+                    "impressions": 1342,
+                    "clicks": 12,
+                    "cost": 22.58,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-23",
+                    "impressions": 1355,
+                    "clicks": 13,
+                    "cost": 22.95,
+                    "viewThroughs": 3,
+                    "clickThroughs": 0,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-24",
+                    "impressions": 1368,
+                    "clicks": 5,
+                    "cost": 23.32,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-25",
+                    "impressions": 1381,
+                    "clicks": 6,
+                    "cost": 23.69,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-26",
+                    "impressions": 1394,
+                    "clicks": 7,
+                    "cost": 24.06,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-27",
+                    "impressions": 1407,
+                    "clicks": 8,
+                    "cost": 24.43,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-28",
+                    "impressions": 1420,
+                    "clicks": 9,
+                    "cost": 24.8,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-29",
+                    "impressions": 1433,
+                    "clicks": 10,
+                    "cost": 25.17,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-30",
+                    "impressions": 1446,
+                    "clicks": 11,
+                    "cost": 25.54,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-12-01",
+                    "impressions": 1459,
+                    "clicks": 12,
+                    "cost": 25.91,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-02",
+                    "impressions": 1472,
+                    "clicks": 13,
+                    "cost": 26.28,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-03",
+                    "impressions": 1485,
+                    "clicks": 5,
+                    "cost": 26.65,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-12-04",
+                    "impressions": 1498,
+                    "clicks": 6,
+                    "cost": 27.02,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-05",
+                    "impressions": 1511,
+                    "clicks": 7,
+                    "cost": 27.39,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-06",
+                    "impressions": 1524,
+                    "clicks": 8,
+                    "cost": 27.76,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-12-07",
+                    "impressions": 1537,
+                    "clicks": 9,
+                    "cost": 28.13,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  }
+                ]
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000002",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-11-08",
+                    "impressions": 1251,
+                    "clicks": 5,
+                    "cost": 19.99,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-09",
+                    "impressions": 1264,
+                    "clicks": 6,
+                    "cost": 20.36,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-10",
+                    "impressions": 1277,
+                    "clicks": 7,
+                    "cost": 20.73,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-11",
+                    "impressions": 1290,
+                    "clicks": 8,
+                    "cost": 21.1,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-12",
+                    "impressions": 1303,
+                    "clicks": 9,
+                    "cost": 21.47,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-13",
+                    "impressions": 1316,
+                    "clicks": 10,
+                    "cost": 21.84,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-14",
+                    "impressions": 1329,
+                    "clicks": 11,
+                    "cost": 22.21,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-15",
+                    "impressions": 1342,
+                    "clicks": 12,
+                    "cost": 22.58,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-16",
+                    "impressions": 1355,
+                    "clicks": 13,
+                    "cost": 22.95,
+                    "viewThroughs": 3,
+                    "clickThroughs": 0,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-17",
+                    "impressions": 1368,
+                    "clicks": 5,
+                    "cost": 23.32,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-18",
+                    "impressions": 1381,
+                    "clicks": 6,
+                    "cost": 23.69,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-19",
+                    "impressions": 1394,
+                    "clicks": 7,
+                    "cost": 24.06,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-20",
+                    "impressions": 1407,
+                    "clicks": 8,
+                    "cost": 24.43,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-21",
+                    "impressions": 1420,
+                    "clicks": 9,
+                    "cost": 24.8,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-22",
+                    "impressions": 1433,
+                    "clicks": 10,
+                    "cost": 25.17,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-23",
+                    "impressions": 1446,
+                    "clicks": 11,
+                    "cost": 25.54,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-24",
+                    "impressions": 1459,
+                    "clicks": 12,
+                    "cost": 25.91,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-25",
+                    "impressions": 1472,
+                    "clicks": 13,
+                    "cost": 26.28,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-26",
+                    "impressions": 1485,
+                    "clicks": 5,
+                    "cost": 26.65,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-27",
+                    "impressions": 1498,
+                    "clicks": 6,
+                    "cost": 27.02,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-28",
+                    "impressions": 1511,
+                    "clicks": 7,
+                    "cost": 27.39,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-29",
+                    "impressions": 1524,
+                    "clicks": 8,
+                    "cost": 27.76,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-30",
+                    "impressions": 1537,
+                    "clicks": 9,
+                    "cost": 28.13,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-01",
+                    "impressions": 1550,
+                    "clicks": 10,
+                    "cost": 28.5,
+                    "viewThroughs": 2,
+                    "clickThroughs": 0,
+                    "viewRevenue": 43,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-12-02",
+                    "impressions": 1563,
+                    "clicks": 11,
+                    "cost": 28.87,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-12-03",
+                    "impressions": 1576,
+                    "clicks": 12,
+                    "cost": 29.24,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-04",
+                    "impressions": 1589,
+                    "clicks": 13,
+                    "cost": 29.61,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-05",
+                    "impressions": 1602,
+                    "clicks": 5,
+                    "cost": 29.98,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-12-06",
+                    "impressions": 1615,
+                    "clicks": 6,
+                    "cost": 30.35,
+                    "viewThroughs": 3,
+                    "clickThroughs": 0,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-12-07",
+                    "impressions": 1628,
+                    "clicks": 7,
+                    "cost": 30.72,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  }
+                ]
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000003",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-11-08",
+                    "impressions": 1342,
+                    "clicks": 12,
+                    "cost": 22.58,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-09",
+                    "impressions": 1355,
+                    "clicks": 13,
+                    "cost": 22.95,
+                    "viewThroughs": 3,
+                    "clickThroughs": 0,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-10",
+                    "impressions": 1368,
+                    "clicks": 5,
+                    "cost": 23.32,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-11",
+                    "impressions": 1381,
+                    "clicks": 6,
+                    "cost": 23.69,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-12",
+                    "impressions": 1394,
+                    "clicks": 7,
+                    "cost": 24.06,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-13",
+                    "impressions": 1407,
+                    "clicks": 8,
+                    "cost": 24.43,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-14",
+                    "impressions": 1420,
+                    "clicks": 9,
+                    "cost": 24.8,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-15",
+                    "impressions": 1433,
+                    "clicks": 10,
+                    "cost": 25.17,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-16",
+                    "impressions": 1446,
+                    "clicks": 11,
+                    "cost": 25.54,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-17",
+                    "impressions": 1459,
+                    "clicks": 12,
+                    "cost": 25.91,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-18",
+                    "impressions": 1472,
+                    "clicks": 13,
+                    "cost": 26.28,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-19",
+                    "impressions": 1485,
+                    "clicks": 5,
+                    "cost": 26.65,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-20",
+                    "impressions": 1498,
+                    "clicks": 6,
+                    "cost": 27.02,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-21",
+                    "impressions": 1511,
+                    "clicks": 7,
+                    "cost": 27.39,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-22",
+                    "impressions": 1524,
+                    "clicks": 8,
+                    "cost": 27.76,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-23",
+                    "impressions": 1537,
+                    "clicks": 9,
+                    "cost": 28.13,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-24",
+                    "impressions": 1550,
+                    "clicks": 10,
+                    "cost": 28.5,
+                    "viewThroughs": 2,
+                    "clickThroughs": 0,
+                    "viewRevenue": 43,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-25",
+                    "impressions": 1563,
+                    "clicks": 11,
+                    "cost": 28.87,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-26",
+                    "impressions": 1576,
+                    "clicks": 12,
+                    "cost": 29.24,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-27",
+                    "impressions": 1589,
+                    "clicks": 13,
+                    "cost": 29.61,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-28",
+                    "impressions": 1602,
+                    "clicks": 5,
+                    "cost": 29.98,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-29",
+                    "impressions": 1615,
+                    "clicks": 6,
+                    "cost": 30.35,
+                    "viewThroughs": 3,
+                    "clickThroughs": 0,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-30",
+                    "impressions": 1628,
+                    "clicks": 7,
+                    "cost": 30.72,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-01",
+                    "impressions": 1641,
+                    "clicks": 8,
+                    "cost": 31.09,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-12-02",
+                    "impressions": 1654,
+                    "clicks": 9,
+                    "cost": 31.46,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-03",
+                    "impressions": 1667,
+                    "clicks": 10,
+                    "cost": 31.83,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-04",
+                    "impressions": 1680,
+                    "clicks": 11,
+                    "cost": 32.2,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-12-05",
+                    "impressions": 1693,
+                    "clicks": 12,
+                    "cost": 32.57,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-12-06",
+                    "impressions": 1706,
+                    "clicks": 13,
+                    "cost": 32.94,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-12-07",
+                    "impressions": 1719,
+                    "clicks": 5,
+                    "cost": 33.31,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://services.adroll.com/reporting/api/v1/query?apikey=demo-client-id",
+    "request": {
+      "query": "query CampaignMetrics($eids: [String!]!, $start: Date!, $end: Date!, $currency: String!) {\n  campaign {\n    byEIDs(eids: $eids) {\n      eid\n      metrics(start: $start, end: $end, currency: $currency) {\n        byDate { date impressions clicks cost viewThroughs clickThroughs viewRevenue clickRevenue }\n      }\n    }\n  }\n}",
+      "variables": {
+        "eids": ["DEMOCAMPAIGN0000000001", "DEMOCAMPAIGN0000000002", "DEMOCAMPAIGN0000000003"],
+        "start": "2026-10-09",
+        "end": "2026-11-08",
+        "currency": "USD"
+      }
+    },
+    "body": {
+      "data": {
+        "campaign": {
+          "byEIDs": [
+            {
+              "eid": "DEMOCAMPAIGN0000000001",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-10-20",
+                    "impressions": 913,
+                    "clicks": 6,
+                    "cost": 10.37,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-21",
+                    "impressions": 926,
+                    "clicks": 7,
+                    "cost": 10.74,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-22",
+                    "impressions": 939,
+                    "clicks": 8,
+                    "cost": 11.11,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-23",
+                    "impressions": 952,
+                    "clicks": 9,
+                    "cost": 11.48,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-24",
+                    "impressions": 965,
+                    "clicks": 10,
+                    "cost": 11.85,
+                    "viewThroughs": 1,
+                    "clickThroughs": 0,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-25",
+                    "impressions": 978,
+                    "clicks": 11,
+                    "cost": 12.22,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-26",
+                    "impressions": 991,
+                    "clicks": 12,
+                    "cost": 12.59,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-27",
+                    "impressions": 1004,
+                    "clicks": 13,
+                    "cost": 12.96,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-28",
+                    "impressions": 1017,
+                    "clicks": 5,
+                    "cost": 13.33,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-29",
+                    "impressions": 1030,
+                    "clicks": 6,
+                    "cost": 13.7,
+                    "viewThroughs": 2,
+                    "clickThroughs": 0,
+                    "viewRevenue": 43,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-30",
+                    "impressions": 1043,
+                    "clicks": 7,
+                    "cost": 14.07,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-31",
+                    "impressions": 1056,
+                    "clicks": 8,
+                    "cost": 14.44,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-01",
+                    "impressions": 1069,
+                    "clicks": 9,
+                    "cost": 14.81,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-02",
+                    "impressions": 1082,
+                    "clicks": 10,
+                    "cost": 15.18,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-03",
+                    "impressions": 1095,
+                    "clicks": 11,
+                    "cost": 15.55,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-04",
+                    "impressions": 1108,
+                    "clicks": 12,
+                    "cost": 15.92,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-05",
+                    "impressions": 1121,
+                    "clicks": 13,
+                    "cost": 16.29,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-06",
+                    "impressions": 1134,
+                    "clicks": 5,
+                    "cost": 16.66,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-07",
+                    "impressions": 1147,
+                    "clicks": 6,
+                    "cost": 17.03,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  }
+                ]
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000002",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-10-20",
+                    "impressions": 1004,
+                    "clicks": 13,
+                    "cost": 12.96,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-21",
+                    "impressions": 1017,
+                    "clicks": 5,
+                    "cost": 13.33,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-22",
+                    "impressions": 1030,
+                    "clicks": 6,
+                    "cost": 13.7,
+                    "viewThroughs": 2,
+                    "clickThroughs": 0,
+                    "viewRevenue": 43,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-23",
+                    "impressions": 1043,
+                    "clicks": 7,
+                    "cost": 14.07,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-24",
+                    "impressions": 1056,
+                    "clicks": 8,
+                    "cost": 14.44,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-25",
+                    "impressions": 1069,
+                    "clicks": 9,
+                    "cost": 14.81,
+                    "viewThroughs": 1,
+                    "clickThroughs": 2,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-26",
+                    "impressions": 1082,
+                    "clicks": 10,
+                    "cost": 15.18,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-27",
+                    "impressions": 1095,
+                    "clicks": 11,
+                    "cost": 15.55,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-28",
+                    "impressions": 1108,
+                    "clicks": 12,
+                    "cost": 15.92,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-29",
+                    "impressions": 1121,
+                    "clicks": 13,
+                    "cost": 16.29,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-30",
+                    "impressions": 1134,
+                    "clicks": 5,
+                    "cost": 16.66,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-31",
+                    "impressions": 1147,
+                    "clicks": 6,
+                    "cost": 17.03,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-01",
+                    "impressions": 1160,
+                    "clicks": 7,
+                    "cost": 17.4,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-02",
+                    "impressions": 1173,
+                    "clicks": 8,
+                    "cost": 17.77,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-03",
+                    "impressions": 1186,
+                    "clicks": 9,
+                    "cost": 18.14,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-04",
+                    "impressions": 1199,
+                    "clicks": 10,
+                    "cost": 18.51,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-05",
+                    "impressions": 1212,
+                    "clicks": 11,
+                    "cost": 18.88,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-06",
+                    "impressions": 1225,
+                    "clicks": 12,
+                    "cost": 19.25,
+                    "viewThroughs": 1,
+                    "clickThroughs": 0,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-07",
+                    "impressions": 1238,
+                    "clicks": 13,
+                    "cost": 19.62,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  }
+                ]
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000003",
+              "metrics": {
+                "byDate": [
+                  {
+                    "date": "2026-10-20",
+                    "impressions": 1095,
+                    "clicks": 11,
+                    "cost": 15.55,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-21",
+                    "impressions": 1108,
+                    "clicks": 12,
+                    "cost": 15.92,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-22",
+                    "impressions": 1121,
+                    "clicks": 13,
+                    "cost": 16.29,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-23",
+                    "impressions": 1134,
+                    "clicks": 5,
+                    "cost": 16.66,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-24",
+                    "impressions": 1147,
+                    "clicks": 6,
+                    "cost": 17.03,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-25",
+                    "impressions": 1160,
+                    "clicks": 7,
+                    "cost": 17.4,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-26",
+                    "impressions": 1173,
+                    "clicks": 8,
+                    "cost": 17.77,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-27",
+                    "impressions": 1186,
+                    "clicks": 9,
+                    "cost": 18.14,
+                    "viewThroughs": 2,
+                    "clickThroughs": 2,
+                    "viewRevenue": 43,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-10-28",
+                    "impressions": 1199,
+                    "clicks": 10,
+                    "cost": 18.51,
+                    "viewThroughs": 3,
+                    "clickThroughs": 3,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-10-29",
+                    "impressions": 1212,
+                    "clicks": 11,
+                    "cost": 18.88,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-10-30",
+                    "impressions": 1225,
+                    "clicks": 12,
+                    "cost": 19.25,
+                    "viewThroughs": 1,
+                    "clickThroughs": 0,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-10-31",
+                    "impressions": 1238,
+                    "clicks": 13,
+                    "cost": 19.62,
+                    "viewThroughs": 2,
+                    "clickThroughs": 3,
+                    "viewRevenue": 43,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-01",
+                    "impressions": 1251,
+                    "clicks": 5,
+                    "cost": 19.99,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  },
+                  {
+                    "date": "2026-11-02",
+                    "impressions": 1264,
+                    "clicks": 6,
+                    "cost": 20.36,
+                    "viewThroughs": 0,
+                    "clickThroughs": 2,
+                    "viewRevenue": 0,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-03",
+                    "impressions": 1277,
+                    "clicks": 7,
+                    "cost": 20.73,
+                    "viewThroughs": 1,
+                    "clickThroughs": 3,
+                    "viewRevenue": 21.5,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-04",
+                    "impressions": 1290,
+                    "clicks": 8,
+                    "cost": 21.1,
+                    "viewThroughs": 0,
+                    "clickThroughs": 0,
+                    "viewRevenue": 0,
+                    "clickRevenue": 0
+                  },
+                  {
+                    "date": "2026-11-05",
+                    "impressions": 1303,
+                    "clicks": 9,
+                    "cost": 21.47,
+                    "viewThroughs": 3,
+                    "clickThroughs": 2,
+                    "viewRevenue": 64.5,
+                    "clickRevenue": 97.98
+                  },
+                  {
+                    "date": "2026-11-06",
+                    "impressions": 1316,
+                    "clicks": 10,
+                    "cost": 21.84,
+                    "viewThroughs": 0,
+                    "clickThroughs": 3,
+                    "viewRevenue": 0,
+                    "clickRevenue": 146.97
+                  },
+                  {
+                    "date": "2026-11-07",
+                    "impressions": 1329,
+                    "clicks": 11,
+                    "cost": 22.21,
+                    "viewThroughs": 0,
+                    "clickThroughs": 1,
+                    "viewRevenue": 0,
+                    "clickRevenue": 48.99
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://services.adroll.com/reporting/api/v1/query?apikey=demo-client-id",
+    "request": {
+      "query": "query CampaignMetrics($eids: [String!]!, $start: Date!, $end: Date!, $currency: String!) {\n  campaign {\n    byEIDs(eids: $eids) {\n      eid\n      metrics(start: $start, end: $end, currency: $currency) {\n        byDate { date impressions clicks cost viewThroughs clickThroughs viewRevenue clickRevenue }\n      }\n    }\n  }\n}",
+      "variables": {
+        "eids": ["DEMOCAMPAIGN0000000001", "DEMOCAMPAIGN0000000002", "DEMOCAMPAIGN0000000003"],
+        "start": "2026-09-09",
+        "end": "2026-10-09",
+        "currency": "USD"
+      }
+    },
+    "body": {
+      "data": {
+        "campaign": {
+          "byEIDs": [
+            {
+              "eid": "DEMOCAMPAIGN0000000001",
+              "metrics": {
+                "byDate": []
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000002",
+              "metrics": {
+                "byDate": []
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000003",
+              "metrics": {
+                "byDate": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://services.adroll.com/reporting/api/v1/query?apikey=demo-client-id",
+    "request": {
+      "query": "query CampaignMetrics($eids: [String!]!, $start: Date!, $end: Date!, $currency: String!) {\n  campaign {\n    byEIDs(eids: $eids) {\n      eid\n      metrics(start: $start, end: $end, currency: $currency) {\n        byDate { date impressions clicks cost viewThroughs clickThroughs viewRevenue clickRevenue }\n      }\n    }\n  }\n}",
+      "variables": {
+        "eids": ["DEMOCAMPAIGN0000000001", "DEMOCAMPAIGN0000000002", "DEMOCAMPAIGN0000000003"],
+        "start": "2026-08-10",
+        "end": "2026-09-09",
+        "currency": "USD"
+      }
+    },
+    "body": {
+      "data": {
+        "campaign": {
+          "byEIDs": [
+            {
+              "eid": "DEMOCAMPAIGN0000000001",
+              "metrics": {
+                "byDate": []
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000002",
+              "metrics": {
+                "byDate": []
+              }
+            },
+            {
+              "eid": "DEMOCAMPAIGN0000000003",
+              "metrics": {
+                "byDate": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

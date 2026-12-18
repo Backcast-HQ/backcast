@@ -19,11 +19,46 @@ export interface ChatMessage {
   toolCalls: ChatToolCall[];
   /** The number check, on an answer that was checked. */
   check: ChatCheck | null;
+  /** The drafts the answer made (ADR 0037), each shown as a card to open or discard. */
+  drafts?: ChatDraft[];
+}
+
+/** The kinds of draft an answer makes (ADR 0037). */
+export type ChatDraftKind = "custom_metric" | "lookup" | "target";
+
+/** What a draft's card calls its kind. */
+export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
+  custom_metric: "custom metric",
+  lookup: "lookup",
+  target: "target",
+};
+
+/** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
+export interface ChatDraft {
+  id: string;
+  kind: ChatDraftKind;
+  label: string;
+  summary: string;
+  /** Numbers in its text (name, summary, a lookup's names) the check couldn't trace. */
+  flagged: number;
+  /** A target draft's engagement, whose page opens it. */
+  engagementId?: string;
+}
+
+/** Why a number is flagged besides not tracing (ADR 0042): it adds sources together. */
+export type ChatFlagReason = "adds_sources";
+
+export interface ChatFlag {
+  text: string;
+  start: number;
+  end: number;
+  /** Absent for a number that couldn't be checked against the data. */
+  reason?: ChatFlagReason;
 }
 
 export interface ChatCheck {
   checked: number;
-  flagged: { text: string; start: number; end: number }[];
+  flagged: ChatFlag[];
   /** The data changed while it answered. */
   stale: boolean;
 }
@@ -43,6 +78,10 @@ const TOOL_WORDS: Record<string, string> = {
   list_targets: "Reading targets",
   list_target_versions: "Reading target history",
   sync_status: "Checking sync status",
+  list_metric_templates: "Reading the metric templates",
+  draft_custom_metric: "Drafting a custom metric",
+  draft_lookup: "Drafting a lookup",
+  draft_target: "Drafting a target",
   compute: "Working out a number",
 };
 
@@ -58,25 +97,81 @@ export function readCheck(checked: Record<string, unknown> | null): ChatCheck | 
   }
   const flagged = checked.flagged.flatMap((f: unknown) => {
     if (!f || typeof f !== "object") return [];
-    const { text, start, end } = f as Record<string, unknown>;
-    return typeof text === "string" && typeof start === "number" && typeof end === "number"
-      ? [{ text, start, end }]
-      : [];
+    const { text, start, end, reason } = f as Record<string, unknown>;
+    if (typeof text !== "string" || typeof start !== "number" || typeof end !== "number") return [];
+    // An answer checked before blends became custom metrics (ADR 0045) may say `blend_unnamed`:
+    // it reads as a number that didn't check.
+    return reason === "adds_sources" ? [{ text, start, end, reason }] : [{ text, start, end }];
   });
   return { checked: checked.checked, flagged, stale: checked.stale === true };
+}
+
+/** Reads the drafts saved with an answer's `checked` column; anything malformed is left out. */
+export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[] {
+  const drafts = checked?.drafts;
+  if (!Array.isArray(drafts)) return [];
+  return drafts.flatMap((d: unknown) => {
+    if (!d || typeof d !== "object") return [];
+    const { id, kind, label, summary, flagged, engagementId } = d as Record<string, unknown>;
+    if (
+      typeof id !== "string" ||
+      (kind !== "custom_metric" && kind !== "lookup" && kind !== "target") ||
+      typeof label !== "string" ||
+      typeof summary !== "string" ||
+      // A target draft opens on its engagement's page, so it can't be shown without one.
+      (kind === "target" && typeof engagementId !== "string")
+    ) {
+      return [];
+    }
+    return [
+      {
+        id,
+        kind,
+        label,
+        summary,
+        flagged: typeof flagged === "number" ? flagged : 0,
+        ...(kind === "target" && typeof engagementId === "string" ? { engagementId } : {}),
+      },
+    ];
+  });
+}
+
+/**
+ * Where a draft's card opens it: on the brand's Fields page, as the workspace links to it, at its
+ * kind's section, or for a target, on its engagement's page beside the Fields page, at its targets.
+ */
+export function draftHref(
+  fields: string,
+  draft: Pick<ChatDraft, "id" | "kind" | "engagementId">,
+): string {
+  if (draft.kind === "target") {
+    const brand = fields.replace(/\/fields$/, "");
+    return `${brand}/engagements/${draft.engagementId ?? ""}?draft=${draft.id}#targets`;
+  }
+  return `${fields}?draft=${draft.id}#${draft.kind === "lookup" ? "lookups" : "custom-metrics"}`;
+}
+
+/** What a flagged number says to a screen reader, after it. */
+export function flagWords(reason: ChatFlagReason | undefined): string {
+  if (reason === "adds_sources") return "(combines sources)";
+  return "(not checked)";
 }
 
 /** An answer as runs of plain text and flagged numbers, in order. Bad spans are left plain. */
 export function flagRuns(
   text: string,
-  flagged: readonly { start: number; end: number }[],
-): { text: string; flagged: boolean }[] {
-  const runs: { text: string; flagged: boolean }[] = [];
+  flagged: readonly { start: number; end: number; reason?: ChatFlagReason }[],
+): { text: string; flagged: boolean; reason?: ChatFlagReason }[] {
+  const runs: { text: string; flagged: boolean; reason?: ChatFlagReason }[] = [];
   let at = 0;
   for (const f of [...flagged].sort((a, b) => a.start - b.start)) {
     if (f.start < at || f.end <= f.start || f.end > text.length) continue;
     if (f.start > at) runs.push({ text: text.slice(at, f.start), flagged: false });
-    runs.push({ text: text.slice(f.start, f.end), flagged: true });
+    runs.push({
+      text: text.slice(f.start, f.end),
+      flagged: true,
+      ...(f.reason ? { reason: f.reason } : {}),
+    });
     at = f.end;
   }
   if (at < text.length) runs.push({ text: text.slice(at), flagged: false });
@@ -86,13 +181,21 @@ export function flagRuns(
 /** The line under an answer that says how its numbers checked out. */
 export function checkSummary(check: ChatCheck | null): string | null {
   if (!check) return null;
-  const n = check.flagged.length;
+  const n = check.flagged.filter((f) => !f.reason).length;
+  const adds = check.flagged.filter((f) => f.reason === "adds_sources").length;
   const parts: string[] = [];
+  const count = (k: number) => `${k} ${k === 1 ? "number" : "numbers"}`;
   if (n > 0) {
     parts.push(
-      `${n} ${n === 1 ? "number" : "numbers"} couldn't be checked against the data. Check ${n === 1 ? "it" : "them"} before you pass ${n === 1 ? "it" : "them"} on.`,
+      `${count(n)} couldn't be checked against the data. Check ${n === 1 ? "it" : "them"} before you pass ${n === 1 ? "it" : "them"} on.`,
     );
-  } else if (check.checked > 0) {
+  }
+  if (adds > 0) {
+    parts.push(
+      `${count(adds)} ${adds === 1 ? "combines" : "combine"} different sources, which Backcast never does on its own. Use each source's own number, or a custom metric your team built.`,
+    );
+  }
+  if (check.flagged.length === 0 && check.checked > 0) {
     parts.push(
       `${check.checked === 1 ? "Its number matches" : `All ${check.checked} numbers match`} the data.`,
     );

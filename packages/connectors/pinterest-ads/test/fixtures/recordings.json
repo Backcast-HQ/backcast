@@ -1,0 +1,1427 @@
+[
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001",
+    "body": {
+      "id": "549700000001",
+      "name": "Demo Ad Account",
+      "owner": {
+        "id": "1000000000000001",
+        "username": "demo_brand"
+      },
+      "country": "US",
+      "currency": "USD",
+      "permissions": ["ADMIN"],
+      "created_time": 1735689600,
+      "updated_time": 1764547200,
+      "time_zone": "America/Denver"
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/user_account",
+    "body": {
+      "account_type": "BUSINESS",
+      "id": "1000000000000001",
+      "username": "demo_agency",
+      "business_name": "Demo Agency",
+      "profile_image": "https://i.pinimg.com/600x600_R/00/00/00/demo.jpg",
+      "website_url": "https://demo.example"
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts?include_shared_accounts=true&page_size=250",
+    "body": {
+      "items": [
+        {
+          "id": "549700000001",
+          "name": "Demo Ad Account",
+          "owner": {
+            "id": "1000000000000001",
+            "username": "demo_brand"
+          },
+          "country": "US",
+          "currency": "USD",
+          "permissions": ["ADMIN"],
+          "time_zone": "America/Denver"
+        }
+      ],
+      "bookmark": "ZGVtby1ib29rbWFyay0y"
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts?include_shared_accounts=true&page_size=250&bookmark=ZGVtby1ib29rbWFyay0y",
+    "body": {
+      "items": [
+        {
+          "id": "549700000002",
+          "name": "Demo Shared Account",
+          "owner": {
+            "id": "1000000000000002",
+            "username": "demo_other"
+          },
+          "country": "GB",
+          "currency": "GBP",
+          "permissions": ["ANALYST"]
+        }
+      ],
+      "bookmark": null
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-11-08",
+      "end_date": "2026-12-07",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "CAMPAIGN_NAME",
+        "CAMPAIGN_OBJECTIVE_TYPE",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-01",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-01",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-01.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-01.json?X-Amz-Signature=demo",
+    "body": {
+      "626700000001": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000001,
+          "CAMPAIGN_NAME": "Demo Campaign 1",
+          "CAMPAIGN_OBJECTIVE_TYPE": "WEB_CONVERSION",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000001,
+          "CAMPAIGN_NAME": "Demo Campaign 1",
+          "CAMPAIGN_OBJECTIVE_TYPE": "WEB_CONVERSION",
+          "IMPRESSION_1": 4037,
+          "CLICKTHROUGH_1": 61,
+          "SPEND_IN_MICRO_DOLLAR": 44420000,
+          "OUTBOUND_CLICK_1": 31,
+          "REPIN_1": 13,
+          "ENGAGEMENT_1": 112
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000001,
+          "CAMPAIGN_NAME": "Demo Campaign 1",
+          "CAMPAIGN_OBJECTIVE_TYPE": "WEB_CONVERSION",
+          "IMPRESSION_1": 4074,
+          "CLICKTHROUGH_1": 62,
+          "SPEND_IN_MICRO_DOLLAR": 45670000,
+          "OUTBOUND_CLICK_1": 32,
+          "REPIN_1": 14,
+          "ENGAGEMENT_1": 114
+        }
+      ],
+      "626700000002": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000002,
+          "CAMPAIGN_NAME": "Demo Campaign 2",
+          "CAMPAIGN_OBJECTIVE_TYPE": "CONSIDERATION",
+          "IMPRESSION_1": 4111,
+          "CLICKTHROUGH_1": 63,
+          "SPEND_IN_MICRO_DOLLAR": 46920000,
+          "OUTBOUND_CLICK_1": 33,
+          "REPIN_1": 15,
+          "ENGAGEMENT_1": 116
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000002,
+          "CAMPAIGN_NAME": "Demo Campaign 2",
+          "CAMPAIGN_OBJECTIVE_TYPE": "CONSIDERATION",
+          "IMPRESSION_1": 4148,
+          "CLICKTHROUGH_1": 64,
+          "SPEND_IN_MICRO_DOLLAR": 48170000,
+          "OUTBOUND_CLICK_1": 34,
+          "REPIN_1": 16,
+          "ENGAGEMENT_1": 118
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000002,
+          "CAMPAIGN_NAME": "Demo Campaign 2",
+          "CAMPAIGN_OBJECTIVE_TYPE": "CONSIDERATION",
+          "IMPRESSION_1": 4185,
+          "CLICKTHROUGH_1": 65,
+          "SPEND_IN_MICRO_DOLLAR": 49420000,
+          "OUTBOUND_CLICK_1": 35,
+          "REPIN_1": 17,
+          "ENGAGEMENT_1": 120
+        }
+      ],
+      "626700000003": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": "626700000003",
+          "CAMPAIGN_NAME": "",
+          "IMPRESSION_1": 4333,
+          "CLICKTHROUGH_1": 69,
+          "SPEND_IN_MICRO_DOLLAR": 12345678.4,
+          "OUTBOUND_CLICK_1": 39,
+          "REPIN_1": 21,
+          "ENGAGEMENT_1": 128
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-10-09",
+      "end_date": "2026-11-07",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "CAMPAIGN_NAME",
+        "CAMPAIGN_OBJECTIVE_TYPE",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-02",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-02",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-02.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-02.json?X-Amz-Signature=demo",
+    "body": {
+      "626700000001": [
+        {
+          "DATE": "2026-11-01",
+          "CAMPAIGN_ID": 626700000001,
+          "CAMPAIGN_NAME": "Demo Campaign 1",
+          "CAMPAIGN_OBJECTIVE_TYPE": "WEB_CONVERSION",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-09-09",
+      "end_date": "2026-10-08",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "CAMPAIGN_NAME",
+        "CAMPAIGN_OBJECTIVE_TYPE",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-03",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-03",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-03.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-03.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-08-10",
+      "end_date": "2026-09-08",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "CAMPAIGN_NAME",
+        "CAMPAIGN_OBJECTIVE_TYPE",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-04",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-04",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-04.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-04.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-11-08",
+      "end_date": "2026-12-07",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-05",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-05",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-05.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-05.json?X-Amz-Signature=demo",
+    "body": {
+      "626700000001": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000001,
+          "TOTAL_CHECKOUT": 2,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 189990000,
+          "TOTAL_ADD_TO_CART": 9,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000,
+          "TOTAL_SIGNUP": 0,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 0,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000001,
+          "TOTAL_CHECKOUT": 3,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 199990000,
+          "TOTAL_ADD_TO_CART": 10,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000,
+          "TOTAL_SIGNUP": 1,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 0,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000001,
+          "TOTAL_CHECKOUT": 4,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 209990000,
+          "TOTAL_ADD_TO_CART": 11,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000,
+          "TOTAL_SIGNUP": 0,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 0,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        }
+      ],
+      "626700000002": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000002,
+          "TOTAL_CHECKOUT": 0,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_ADD_TO_CART": 0,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_SIGNUP": 0,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 0,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000002,
+          "TOTAL_CHECKOUT": 0,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_ADD_TO_CART": 0,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_SIGNUP": 0,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 1,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000002,
+          "TOTAL_CHECKOUT": 0,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_ADD_TO_CART": 0,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_SIGNUP": 0,
+          "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR": 0,
+          "TOTAL_LEAD": 2,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-10-09",
+      "end_date": "2026-11-07",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-06",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-06",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-06.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-06.json?X-Amz-Signature=demo",
+    "body": {
+      "626700000001": [
+        {
+          "DATE": "2026-11-01",
+          "CAMPAIGN_ID": 626700000001,
+          "TOTAL_CHECKOUT": 1,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 54000000
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-09-09",
+      "end_date": "2026-10-08",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-07",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-07",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-07.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-07.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-08-10",
+      "end_date": "2026-09-08",
+      "granularity": "DAY",
+      "level": "CAMPAIGN",
+      "columns": [
+        "CAMPAIGN_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-08",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-08",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-08.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-08.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-11-08",
+      "end_date": "2026-12-07",
+      "granularity": "DAY",
+      "level": "AD_GROUP",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_GROUP_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-09",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-09",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-09.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-09.json?X-Amz-Signature=demo",
+    "body": {
+      "626800000011": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_GROUP_NAME": "Demo Ad Group 1",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_GROUP_NAME": "Demo Ad Group 1",
+          "IMPRESSION_1": 4037,
+          "CLICKTHROUGH_1": 61,
+          "SPEND_IN_MICRO_DOLLAR": 44420000,
+          "OUTBOUND_CLICK_1": 31,
+          "REPIN_1": 13,
+          "ENGAGEMENT_1": 112
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_GROUP_NAME": "Demo Ad Group 1",
+          "IMPRESSION_1": 4074,
+          "CLICKTHROUGH_1": 62,
+          "SPEND_IN_MICRO_DOLLAR": 45670000,
+          "OUTBOUND_CLICK_1": 32,
+          "REPIN_1": 14,
+          "ENGAGEMENT_1": 114
+        }
+      ],
+      "626800000021": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_GROUP_NAME": "Demo Ad Group 2",
+          "IMPRESSION_1": 4111,
+          "CLICKTHROUGH_1": 63,
+          "SPEND_IN_MICRO_DOLLAR": 46920000,
+          "OUTBOUND_CLICK_1": 33,
+          "REPIN_1": 15,
+          "ENGAGEMENT_1": 116
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_GROUP_NAME": "Demo Ad Group 2",
+          "IMPRESSION_1": 4148,
+          "CLICKTHROUGH_1": 64,
+          "SPEND_IN_MICRO_DOLLAR": 48170000,
+          "OUTBOUND_CLICK_1": 34,
+          "REPIN_1": 16,
+          "ENGAGEMENT_1": 118
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_GROUP_NAME": "Demo Ad Group 2",
+          "IMPRESSION_1": 4185,
+          "CLICKTHROUGH_1": 65,
+          "SPEND_IN_MICRO_DOLLAR": 49420000,
+          "OUTBOUND_CLICK_1": 35,
+          "REPIN_1": 17,
+          "ENGAGEMENT_1": 120
+        }
+      ],
+      "626800000099": [
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": null,
+          "AD_GROUP_ID": "626800000099",
+          "AD_GROUP_NAME": "Demo Ad Group 9",
+          "IMPRESSION_1": 4037,
+          "CLICKTHROUGH_1": 61,
+          "SPEND_IN_MICRO_DOLLAR": 44420000,
+          "OUTBOUND_CLICK_1": 31,
+          "REPIN_1": 13,
+          "ENGAGEMENT_1": 112
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-10-09",
+      "end_date": "2026-11-07",
+      "granularity": "DAY",
+      "level": "AD_GROUP",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_GROUP_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-10",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-10",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-10.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-10.json?X-Amz-Signature=demo",
+    "body": {
+      "626800000011": [
+        {
+          "DATE": "2026-11-01",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_GROUP_NAME": "Demo Ad Group 1",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-09-09",
+      "end_date": "2026-10-08",
+      "granularity": "DAY",
+      "level": "AD_GROUP",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_GROUP_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-11",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-11",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-11.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-11.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-08-10",
+      "end_date": "2026-09-08",
+      "granularity": "DAY",
+      "level": "AD_GROUP",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_GROUP_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-12",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-12",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-12.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-12.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-11-08",
+      "end_date": "2026-12-07",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "AD_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-13",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-13",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-13.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-13.json?X-Amz-Signature=demo",
+    "body": {
+      "687200000111": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "AD_NAME": "Demo Ad 1",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "AD_NAME": "Demo Ad 1",
+          "IMPRESSION_1": 4037,
+          "CLICKTHROUGH_1": 61,
+          "SPEND_IN_MICRO_DOLLAR": 44420000,
+          "OUTBOUND_CLICK_1": 31,
+          "REPIN_1": 13,
+          "ENGAGEMENT_1": 112
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "AD_NAME": "Demo Ad 1",
+          "IMPRESSION_1": 4074,
+          "CLICKTHROUGH_1": 62,
+          "SPEND_IN_MICRO_DOLLAR": 45670000,
+          "OUTBOUND_CLICK_1": 32,
+          "REPIN_1": 14,
+          "ENGAGEMENT_1": 114
+        }
+      ],
+      "687200000211": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "AD_NAME": "",
+          "IMPRESSION_1": 4111,
+          "CLICKTHROUGH_1": 63,
+          "SPEND_IN_MICRO_DOLLAR": 46920000,
+          "OUTBOUND_CLICK_1": 33,
+          "REPIN_1": 15,
+          "ENGAGEMENT_1": 116
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "AD_NAME": "",
+          "IMPRESSION_1": 4148,
+          "CLICKTHROUGH_1": 64,
+          "SPEND_IN_MICRO_DOLLAR": 48170000,
+          "OUTBOUND_CLICK_1": 34,
+          "REPIN_1": 16,
+          "ENGAGEMENT_1": 118
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "AD_NAME": "",
+          "IMPRESSION_1": 4185,
+          "CLICKTHROUGH_1": 65,
+          "SPEND_IN_MICRO_DOLLAR": 49420000,
+          "OUTBOUND_CLICK_1": 35,
+          "REPIN_1": 17,
+          "ENGAGEMENT_1": 120
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-10-09",
+      "end_date": "2026-11-07",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "AD_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-14",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-14",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-14.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-14.json?X-Amz-Signature=demo",
+    "body": {
+      "687200000111": [
+        {
+          "DATE": "2026-11-01",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "AD_NAME": "Demo Ad 1",
+          "IMPRESSION_1": 4000,
+          "CLICKTHROUGH_1": 60,
+          "SPEND_IN_MICRO_DOLLAR": 43170000,
+          "OUTBOUND_CLICK_1": 30,
+          "REPIN_1": 12,
+          "ENGAGEMENT_1": 110
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-09-09",
+      "end_date": "2026-10-08",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "AD_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-15",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-15",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-15.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-15.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-08-10",
+      "end_date": "2026-09-08",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "AD_NAME",
+        "IMPRESSION_1",
+        "CLICKTHROUGH_1",
+        "SPEND_IN_MICRO_DOLLAR",
+        "OUTBOUND_CLICK_1",
+        "REPIN_1",
+        "ENGAGEMENT_1"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-16",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-16",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-16.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-16.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-11-08",
+      "end_date": "2026-12-07",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-17",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-17",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-17.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-17.json?X-Amz-Signature=demo",
+    "body": {
+      "687200000111": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "TOTAL_CHECKOUT": 2,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 189990000,
+          "TOTAL_ADD_TO_CART": 9,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "TOTAL_CHECKOUT": 3,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 199990000,
+          "TOTAL_ADD_TO_CART": 10,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "TOTAL_CHECKOUT": 4,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 209990000,
+          "TOTAL_ADD_TO_CART": 11,
+          "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR": 401500000
+        }
+      ],
+      "687200000211": [
+        {
+          "DATE": "2026-12-05",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "TOTAL_LEAD": 0,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-06",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "TOTAL_LEAD": 1,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        },
+        {
+          "DATE": "2026-12-07",
+          "CAMPAIGN_ID": 626700000002,
+          "AD_GROUP_ID": 626800000021,
+          "AD_ID": 687200000211,
+          "TOTAL_LEAD": 2,
+          "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR": 0
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-10-09",
+      "end_date": "2026-11-07",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-18",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-18",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-18.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-18.json?X-Amz-Signature=demo",
+    "body": {
+      "687200000111": [
+        {
+          "DATE": "2026-11-01",
+          "CAMPAIGN_ID": 626700000001,
+          "AD_GROUP_ID": 626800000011,
+          "AD_ID": 687200000111,
+          "TOTAL_CHECKOUT": 1,
+          "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR": 54000000
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-09-09",
+      "end_date": "2026-10-08",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-19",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-19",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-19.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-19.json?X-Amz-Signature=demo",
+    "body": {}
+  },
+  {
+    "method": "POST",
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports",
+    "requestBody": {
+      "start_date": "2026-08-10",
+      "end_date": "2026-09-08",
+      "granularity": "DAY",
+      "level": "PIN_PROMOTION",
+      "columns": [
+        "CAMPAIGN_ID",
+        "AD_GROUP_ID",
+        "AD_ID",
+        "TOTAL_CHECKOUT",
+        "TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_ADD_TO_CART",
+        "TOTAL_ADD_TO_CART_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_SIGNUP",
+        "TOTAL_SIGNUP_VALUE_IN_MICRO_DOLLAR",
+        "TOTAL_LEAD",
+        "TOTAL_LEAD_VALUE_IN_MICRO_DOLLAR"
+      ],
+      "click_window_days": 30,
+      "engagement_window_days": 30,
+      "view_window_days": 1,
+      "conversion_report_time": "TIME_OF_AD_ACTION",
+      "reporting_timezone": "AD_ACCOUNT_TIME_ZONE",
+      "report_format": "JSON"
+    },
+    "body": {
+      "report_status": "IN_PROGRESS",
+      "token": "demo-report-token-20",
+      "message": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/reports?token=demo-report-token-20",
+    "body": {
+      "report_status": "FINISHED",
+      "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-20.json?X-Amz-Signature=demo",
+      "size": 2048
+    }
+  },
+  {
+    "url": "https://pinterest-analytics-reports.s3.amazonaws.com/demo/demo-report-token-20.json?X-Amz-Signature=demo",
+    "body": {}
+  }
+]

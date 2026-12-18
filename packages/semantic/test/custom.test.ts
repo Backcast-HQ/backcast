@@ -225,54 +225,43 @@ describe.runIf(adminUrl)("custom metrics, queried", () => {
     expect(fromB.map((m) => m.connections.map((s) => s.id))).toEqual([[sheet.other]]);
   });
 
-  it("answers the query API with each custom metric's sources and the warning", async () => {
-    const response = await inA((tx) =>
-      runQuery(
-        tx,
-        {
-          brand_id: brand,
-          metrics: ["custom.calls", "spend", "custom.nothing"],
-          from: "2026-03-02",
-          to: "2026-03-04",
-          granularity: "total",
-          compare: "previous_period",
-        },
-        { now: new Date("2026-03-10T12:00:00Z") },
-      ),
-    );
-    // Sources in reports only: the hidden sheet isn't read.
+  it("answers the query API with each sheet's column on its own, and refuses one added up", async () => {
+    const asked = (metrics: string[]) =>
+      inA((tx) =>
+        runQuery(
+          tx,
+          {
+            brand_id: brand,
+            metrics,
+            from: "2026-03-02",
+            to: "2026-03-04",
+            granularity: "total",
+            compare: "previous_period",
+          },
+          { now: new Date("2026-03-10T12:00:00Z") },
+        ),
+      );
+    // A bare custom key adds every sheet with the column (ADR 0042): refused, naming each one in
+    // reports (the hidden sheet isn't read).
+    await expect(asked(["custom.calls"])).rejects.toMatchObject({
+      reason: "source_required",
+      sources: { "custom.calls": [`custom.calls@${sheet.two}`, `custom.calls@${sheet.one}`] },
+    });
+    const response = await asked([`custom.calls@${sheet.one}`, `custom.calls@${sheet.two}`]);
     expect(response.meta.custom_metrics).toEqual([
       {
-        metric: "custom.calls",
-        connections: [
-          { id: sheet.two, name: "Agency sheet", header: "calls header" },
-          { id: sheet.one, name: "Offline sheet", header: "calls header" },
-        ],
+        metric: `custom.calls@${sheet.one}`,
+        connections: [{ id: sheet.one, name: "Offline sheet", header: "calls header" }],
       },
-      { metric: "custom.nothing", connections: [] },
+      {
+        metric: `custom.calls@${sheet.two}`,
+        connections: [{ id: sheet.two, name: "Agency sheet", header: "calls header" }],
+      },
     ]);
-    expect(response.meta.warnings).toContainEqual({
-      code: "custom_metric_mixed_sources",
-      metric: "custom.calls",
-      connections: [
-        { id: sheet.two, name: "Agency sheet" },
-        { id: sheet.one, name: "Offline sheet" },
-      ],
-    });
-    // The compared days have no rows, so nothing is summed there.
-    expect(response.meta.compare_warnings).not.toContainEqual(
+    // Each sheet is its own source, so nothing is ever summed across them.
+    expect(response.meta.warnings).not.toContainEqual(
       expect.objectContaining({ code: "custom_metric_mixed_sources" }),
     );
-    const plain = await inA((tx) =>
-      runQuery(tx, {
-        brand_id: brand,
-        metrics: ["spend"],
-        from: "2026-03-02",
-        to: "2026-03-04",
-        granularity: "total",
-      }),
-    );
-    expect(plain.meta).not.toHaveProperty("custom_metrics");
   });
 
   it("answers null for a key no sheet has", async () => {

@@ -1,18 +1,21 @@
 {
   "name": "@backcast/connectors-sdk",
-  "version": "0.14.0",
+  "version": "0.18.0",
   "private": true,
   "description": "Contract and test harness every connector builds against",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./egress": "./src/egress.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "ipaddr.js": "^2.5.0",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

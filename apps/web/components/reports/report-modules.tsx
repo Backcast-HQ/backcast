@@ -26,6 +26,7 @@ import {
   WORLD,
 } from "@backcast/ui";
 import { Fragment, type ReactNode } from "react";
+import { inSentence } from "../../lib/labels.ts";
 import { changeTone, formatDay, formatDays } from "../../lib/overview.ts";
 import { describeChange } from "../../lib/report.ts";
 import type { Answer, ModuleRun } from "../../lib/report-run.ts";
@@ -54,7 +55,9 @@ import {
   type MapPlace,
   APPROXIMATE_NOTE,
   isApproximate,
+  metricNames,
   type MetricInfo,
+  type MetricNames,
   type Slice,
   type Step,
 } from "../../lib/report-view.ts";
@@ -87,6 +90,33 @@ export interface ViewContext {
   csvHref?: ((moduleId: string) => string) | undefined;
   /** Module titles' heading level, 3 when they sit under a page's own heading. Default 2. */
   titleLevel?: 3 | undefined;
+  /** Custom metrics' and sheets' names, from the module's own answers (`metricNames`). */
+  metrics?: MetricNames | undefined;
+  /** Where an owner or admin names a lookup's values: the "no name yet" mark links there. */
+  unnamedHref?: string | undefined;
+}
+
+/**
+ * The mark after a raw value a lookup has no name for yet (ADR 0043): a link to the Fields page's
+ * lookups for an owner or admin, plain words for everyone else.
+ */
+function NoName({ ctx }: { ctx: ViewContext }) {
+  // The space keeps the mark a word of its own, for a screen reader as for the eye.
+  return (
+    <>
+      {" "}
+      {ctx.unnamedHref ? (
+        <a
+          href={ctx.unnamedHref}
+          className="text-xs whitespace-nowrap text-action underline underline-offset-2 print:no-underline"
+        >
+          no name yet
+        </a>
+      ) : (
+        <span className="text-xs whitespace-nowrap text-muted">no name yet</span>
+      )}
+    </>
+  );
 }
 
 /** One tab's modules on a grid: one column on a phone, the modules' widths from 640 px. */
@@ -136,7 +166,11 @@ export function ModuleGrid({ runs, ctx }: { runs: readonly ModuleRun[]; ctx: Vie
 
 /** One module as a report shows it, or why it can't be: the grid's cell, and the builder's. */
 export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
-  if (run.kind === "ready") return <ModuleCard run={run} ctx={ctx} />;
+  if (run.kind === "ready") {
+    // A custom metric or a sheet's column is named by the answers that read it (ADR 0042).
+    const answered = Object.values(run.answers).flatMap((a) => (a?.ok ? [a.response] : []));
+    return <ModuleCard run={run} ctx={{ ...ctx, metrics: metricNames(answered) }} />;
+  }
   return (
     <Card className="flex h-full flex-col gap-2">
       <CardTitle>This module can&apos;t be shown</CardTitle>
@@ -231,14 +265,16 @@ function ModuleCard({
 
 export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
   if (module.type === "chart" && module.breakdown) {
-    return `${metricInfo(module.metrics[0] ?? "").label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
+    return `${metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
   }
-  if (module.type === "chart") return module.metrics.map((m) => metricInfo(m).label).join(", ");
+  if (module.type === "chart")
+    return module.metrics.map((m) => metricInfo(m, undefined, ctx.metrics).label).join(", ");
   if (module.type === "table" && "breakdown" in module.rows) {
     return `By ${dimensionPhrase(module.rows.breakdown, ctx.dimensions)}`;
   }
   if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
-  if (module.type === "scorecard") return metricInfo(module.metrics[0] ?? "").label;
+  if (module.type === "scorecard")
+    return metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label;
   return DEFAULT_TITLES[module.type];
 }
 
@@ -326,7 +362,7 @@ function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewCont
   const label = (key: string) =>
     isBuiltInDimension(key) || ctx.dimensions.has(key)
       ? dimensionPhrase(key, ctx.dimensions)
-      : metricInfo(key).label;
+      : metricInfo(key, undefined, ctx.metrics).label;
   // Days data retention removed from the compared period say so too (ADR 0025).
   const compared = (response.meta.compare_warnings ?? []).filter(
     (w) => w.code === "data_retention",
@@ -427,7 +463,7 @@ function Scorecard({
   compared: boolean;
 }) {
   const key = module.metrics[0] ?? "";
-  const m = metricInfo(key, module.directions);
+  const m = metricInfo(key, module.directions, ctx.metrics);
   const removed = removedOf(response);
   const main = response.rows[0];
   const before = response.compare_rows?.[0];
@@ -497,30 +533,32 @@ function Kpis({
     // full-width card four, as before.
     <div className="grid grid-cols-[repeat(auto-fill,minmax(max(min(100%,9rem),calc(25%-0.5rem)),1fr))] gap-2.5">
       {module.metrics.map((key) => {
-        const m = metricInfo(key, module.directions);
+        const m = metricInfo(key, module.directions, ctx.metrics);
         const target = module.targets ? targetFor(response.targets, key) : null;
         const path = trend ? sparkPaths(trend.map((r) => r.values[key] ?? null)) : null;
+        // The trend line and target go inside the tile, as a scorecard's do: beside it they
+        // read as part of the next tile.
         return (
-          <div key={key} className="flex min-w-0 flex-col gap-1">
-            <KpiTile
-              label={m.label}
-              unit={m.unit}
-              direction={m.direction}
-              value={values[key] ?? null}
-              previous={before ? (before[key] ?? null) : undefined}
-              unavailable={unbound.has(key)}
-              removed={mainTo ? removedFor(removed, mainTo) : undefined}
-              previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
-              noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
-              currency={ctx.currency}
-              locale={ctx.locale}
-              approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
-              selected={false}
-              fitToTile
-            />
+          <KpiTile
+            key={key}
+            label={m.label}
+            unit={m.unit}
+            direction={m.direction}
+            value={values[key] ?? null}
+            previous={before ? (before[key] ?? null) : undefined}
+            unavailable={unbound.has(key)}
+            removed={mainTo ? removedFor(removed, mainTo) : undefined}
+            previousRemoved={compareTo ? comparedRemovedFor(removed, compareTo) : undefined}
+            noChange={changeCaveat(removed, response.rows[0], response.compare_rows?.[0])}
+            currency={ctx.currency}
+            locale={ctx.locale}
+            approximateNote={isApproximate(key) ? APPROXIMATE_NOTE : undefined}
+            selected={false}
+            fitToTile
+          >
             {path ? <Spark path={path} /> : null}
             {target ? <TargetLine target={target} metric={m} ctx={ctx} /> : null}
-          </div>
+          </KpiTile>
         );
       })}
     </div>
@@ -543,7 +581,7 @@ function Chart({
 }) {
   if (module.breakdown) {
     const key = module.metrics[0] ?? "";
-    const m = metricInfo(key, module.directions);
+    const m = metricInfo(key, module.directions, ctx.metrics);
     if (module.chart === "map") {
       const { places, unplaced, blank } = mapPlaces(response, module.breakdown, key);
       return (
@@ -620,7 +658,7 @@ function Chart({
   if (module.chart === "funnel") {
     return (
       <Funnel
-        steps={funnelSteps(response, module.metrics, module.directions)}
+        steps={funnelSteps(response, module.metrics, module.directions, ctx.metrics)}
         ctx={ctx}
         title={title}
         directions={module.directions}
@@ -656,7 +694,7 @@ function Chart({
         )}
       >
         {module.metrics.map((key) => {
-          const m = metricInfo(key, module.directions);
+          const m = metricInfo(key, module.directions, ctx.metrics);
           return (
             <figure key={key} className="flex min-w-0 flex-col gap-1">
               {module.metrics.length > 1 ? (
@@ -704,13 +742,13 @@ function Chart({
       </div>
       <DataTable
         caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={response.rows.map((r, i) => [
           labels[i] ?? r.from,
           ...module.metrics.map(
             (k) =>
               formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k).unit,
+                unit: metricInfo(k, undefined, ctx.metrics).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
                 approximate: isApproximate(k),
@@ -739,7 +777,7 @@ function Combo({
   title: string;
   labels: string[];
 }) {
-  const { parts, left, axes } = comboParts(module);
+  const { parts, left, axes } = comboParts(module, ctx.metrics);
   const compared = response.compare_rows;
   const series = parts.map((p) => ({
     name: p.label,
@@ -789,13 +827,13 @@ function Combo({
       ) : null}
       <DataTable
         caption={`${title}, as a table`}
-        head={["Period", ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={["Period", ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={response.rows.map((r, i) => [
           labels[i] ?? r.from,
           ...module.metrics.map(
             (k) =>
               formatValue(r.values[k] ?? null, {
-                unit: metricInfo(k).unit,
+                unit: metricInfo(k, undefined, ctx.metrics).unit,
                 currency: ctx.currency,
                 locale: ctx.locale,
                 approximate: isApproximate(k),
@@ -877,7 +915,7 @@ function BreakdownBars({
   /** Why there's no change to show, when data retention removed the compared days. */
   noChange: string | undefined;
 }) {
-  const { parts, left, stacked } = barParts(module);
+  const { parts, left, stacked } = barParts(module, ctx.metrics);
   // Every metric's rows, so the table shows the ones not drawn; the chart draws `parts`.
   const { rows, more } = breakdownRows(response, breakdown, module.metrics, module.limit);
   const compared = response.compare_rows !== undefined && noChange === undefined;
@@ -893,7 +931,7 @@ function BreakdownBars({
   const tall = (module.height ?? 1) > 1;
   const fmt = (k: string, v: string | null | undefined) =>
     formatValue(v ?? null, {
-      unit: metricInfo(k).unit,
+      unit: metricInfo(k, undefined, ctx.metrics).unit,
       currency: ctx.currency,
       locale: ctx.locale,
     });
@@ -946,7 +984,7 @@ function BreakdownBars({
       ) : null}
       <DataTable
         caption={`${title}, as a table`}
-        head={[by, ...module.metrics.map((k) => metricInfo(k).label)]}
+        head={[by, ...module.metrics.map((k) => metricInfo(k, undefined, ctx.metrics).label)]}
         rows={rows.map((r) => [
           r.label,
           ...module.metrics.map((k) => {
@@ -1301,7 +1339,7 @@ function Funnel({
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col gap-3" aria-label={title}>
         {steps.map((s, i) => {
-          const m = metricInfo(s.key, directions);
+          const m = metricInfo(s.key, directions, ctx.metrics);
           const opts = {
             unit: m.unit,
             currency: ctx.currency,
@@ -1309,18 +1347,25 @@ function Funnel({
             approximate: isApproximate(m.key),
           };
           const before = steps[i - 1];
+          // A share is only ever of the same source's step, so it's named without the source.
+          const of = before ? inSentence(metricInfo(before.key, directions, ctx.metrics).name) : "";
           return (
             <li key={s.key} className="flex flex-col gap-1">
               {before ? (
                 <span className="text-xs text-text-2">
-                  {s.rate === null ? (
-                    <>No rate from {before.label.toLowerCase()}</>
+                  {s.across ? (
+                    // ADR 0042: one source is never divided by another.
+                    <>
+                      No share between sources ({s.across.from}, then {s.across.to})
+                    </>
+                  ) : s.rate === null ? (
+                    <>No rate from {of}</>
                   ) : (
                     <>
                       <span className="tabular font-mono font-medium text-text">
                         {percent(s.rate)}
                       </span>{" "}
-                      of {before.label.toLowerCase()}
+                      of {of}
                     </>
                   )}
                 </span>
@@ -1392,7 +1437,10 @@ function Bars({
           return (
             <li key={`${b.value ?? ""}-${i}`} className="flex flex-col gap-1">
               <span className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">{b.label}</span>
+                <span className="min-w-0 truncate">
+                  {b.label}
+                  {b.unnamed ? <NoName ctx={ctx} /> : null}
+                </span>
                 <span className="tabular shrink-0 font-mono">
                   {formatValue(b.amount, opts) ?? <span className="text-muted">No data</span>}
                   {b.previous !== undefined && noChange === undefined ? (
@@ -1486,7 +1534,7 @@ function Pivot({
     whole: totals?.ok ? totals.response : undefined,
     columns: columnTotals?.ok ? columnTotals.response : undefined,
   });
-  const m = metricInfo(module.metrics[0] ?? "", module.directions);
+  const m = metricInfo(module.metrics[0] ?? "", module.directions, ctx.metrics);
   const cell = (v: string | null) =>
     formatValue(v, {
       unit: m.unit,
@@ -1612,7 +1660,7 @@ function Table({
 }) {
   const removed = removedOf(response);
   const { lines, more } = tableLines(module, response, (r) => periodLabel(r, ctx.locale));
-  const metrics = module.metrics.map((k) => metricInfo(k, module.directions));
+  const metrics = module.metrics.map((k) => metricInfo(k, module.directions, ctx.metrics));
   const compared = response.compare_rows !== undefined;
   // The change in its own column after each metric, or under each value.
   const changeColumns = compared && module.change_columns === true;
@@ -1687,6 +1735,7 @@ function Table({
                   <tr key={line.key} className="border-t border-sunken align-top">
                     <th scope="row" className="max-w-56 py-2 font-normal break-words">
                       {line.label}
+                      {line.unnamed ? <NoName ctx={ctx} /> : null}
                       {caveat ? <span className="block text-xs text-muted">{caveat}</span> : null}
                     </th>
                     {gone ? (

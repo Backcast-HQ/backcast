@@ -18,8 +18,20 @@ import {
   type ReadTab,
   type ResolvedControls,
 } from "@backcast/reporting";
-import { QueryError, runQuery } from "@backcast/semantic";
+import { getMetric, QueryError, runQuery } from "@backcast/semantic";
 import { loadRunningTargets, type RunningTargets } from "./report-data.ts";
+
+/**
+ * What a module saved with a metric that names no source says (ADR 0045): pick one. Nothing
+ * rewrites it for the team.
+ */
+export function pickAMetric(sources: Readonly<Record<string, readonly string[]>> | undefined) {
+  const names = Object.keys(sources ?? {}).map((k) => getMetric(k)?.label ?? k);
+  const list = new Intl.ListFormat("en-US", { type: "conjunction" }).format(names);
+  return names.length === 0
+    ? "Pick a metric: edit the report and pick each metric on its source."
+    : `Pick a metric: ${list} ${names.length === 1 ? "names" : "name"} no source. Edit the report and pick ${names.length === 1 ? "it" : "each"} on its source, or a custom metric.`;
+}
 
 /** One request's answer, or why there isn't one. */
 export type Answer = { ok: true; response: QueryResponse } | { ok: false; message: string };
@@ -81,7 +93,13 @@ export async function answerTab(
       found = run(request).then(
         (response): Answer => ({ ok: true, response }),
         (error: unknown): Answer => {
-          if (error instanceof QueryError) return { ok: false, message: error.message };
+          if (error instanceof QueryError) {
+            return {
+              ok: false,
+              message:
+                error.reason === "source_required" ? pickAMetric(error.sources) : error.message,
+            };
+          }
           throw error;
         },
       );
@@ -98,9 +116,30 @@ export async function answerTab(
     }
     const got: Partial<Record<QueryRole, Answer>> = {};
     for (const q of c.queries) got[q.role] = await answer(q.request);
-    runs.push({ kind: "ready", module: read.module, compiled: c, answers: got });
+    runs.push({
+      kind: "ready",
+      module: read.module,
+      compiled: c,
+      answers: withoutOverlapTotals(got),
+    });
   }
   return runs;
+}
+
+/**
+ * A module's answers without its totals when its rows' values overlap (ADR 0044, Decision 5): by
+ * a picked dimension that counts one session or person under each value it had, each value is
+ * right, but none adds them up, so the table, the pivot and the file show no total row.
+ */
+export function withoutOverlapTotals(
+  answers: Partial<Record<QueryRole, Answer>>,
+): Partial<Record<QueryRole, Answer>> {
+  const overlaps = [answers.main, answers.cells].some(
+    (a) => a?.ok && a.response.meta.warnings.some((w) => w.code === "overlapping_values"),
+  );
+  if (!overlaps) return answers;
+  const { totals: _totals, column_totals: _columns, ...rest } = answers;
+  return rest;
 }
 
 /** The most values one filter control offers. */
@@ -131,9 +170,19 @@ export function pickChoices(
 }
 
 /**
+ * A filter control's values, and for a lookup (ADR 0043) the raw values among them with no name
+ * yet, which the picker lists after the names.
+ */
+export interface FilterChoice {
+  values: (string | null)[];
+  unnamed: string[];
+}
+
+/**
  * The values each interactive filter control offers: what the brand's data has for its dimension
  * in the report's days, read with the report's metrics and under its locked filters, so a picker
  * never lists a value they keep out (ADR 0019). A dimension the brand has turned off offers none.
+ * By a lookup, the raw values it has no name for are `unnamed` (its answer's `meta.lookups`).
  */
 export async function filterChoices(
   tx: ScopedTx,
@@ -143,14 +192,14 @@ export async function filterChoices(
     resolved: ResolvedControls;
     now: Date;
   },
-): Promise<Record<string, (string | null)[]>> {
+): Promise<Record<string, FilterChoice>> {
   const { brandId, definition, resolved, now } = opts;
   const metrics = metricsOf(definition).slice(0, MAX_QUERY_METRICS);
-  const out: Record<string, (string | null)[]> = {};
+  const out: Record<string, FilterChoice> = {};
   for (const c of definition.controls) {
     if (c.type !== "filter" || !c.interactive) continue;
     if (metrics.length === 0) {
-      out[c.id] = [];
+      out[c.id] = { values: [], unnamed: [] };
       continue;
     }
     const locked = pickerFilters(definition.controls, c.id).filter(
@@ -171,10 +220,16 @@ export async function filterChoices(
         // Which targets a reader may see doesn't matter here: none are asked for.
         { now, reader: "shared" },
       );
-      out[c.id] = pickChoices(answer.rows, metrics, c.dimension);
+      const values = pickChoices(answer.rows, metrics, c.dimension);
+      const lookup = answer.meta.lookups?.find((l) => l.key === c.dimension);
+      const unnamed = new Set(lookup?.unnamed ?? []);
+      out[c.id] = {
+        values,
+        unnamed: values.filter((v): v is string => v !== null && unnamed.has(v)),
+      };
     } catch (error) {
       if (!(error instanceof QueryError)) throw error;
-      out[c.id] = [];
+      out[c.id] = { values: [], unnamed: [] };
     }
   }
   return out;

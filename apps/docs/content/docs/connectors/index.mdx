@@ -9,26 +9,53 @@ platform side step by step, and what to do when it stops syncing.
 
 ## Every connector
 
-| Connector                                       | Reads                                                                  | Status    | What you need to connect it                                   |
-| ----------------------------------------------- | ---------------------------------------------------------------------- | --------- | ------------------------------------------------------------- |
-| [Shopify](./shopify.mdx)                        | Orders, sales, returns, products and customers                         | Available | A Shopify app, made in Shopify's Dev Dashboard                |
-| [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram                                  | Available | A Meta app (sign-in), or a system user token (paste)          |
-| [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more                                  | Available | A Google client with Google Ads API access                    |
-| [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events, revenue, items and users               | Available | A Google client                                               |
-| [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries                            | Available | A Google client                                               |
-| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping, by product                           | Available | A Google client, registered with the Merchant API once        |
-| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                                            | Available | A Google client                                               |
-| [YouTube](./youtube.mdx)                        | A channel's organic views, watch time, traffic sources and subscribers | Available | A Google client                                               |
-| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                                                  | Available | A TikTok app, approved by TikTok                              |
-| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                                             | Available | A LinkedIn app with the Advertising API, approved by LinkedIn |
-| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV, by campaign and ad group          | Available | An API profile's email and secret key (paste). No app.        |
-| [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows                                | Available | A Klaviyo app (sign-in), or a private API key (paste)         |
-| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                 | Available | A service key or private app token (paste). No app.           |
-| [CSV file](./csv.mdx)                           | Anything you can export to a file                                      | Available | Nothing for a public link; a header for a file behind a login |
+| Connector                                       | Reads                                                                  | Status    | What you need to connect it                                        |
+| ----------------------------------------------- | ---------------------------------------------------------------------- | --------- | ------------------------------------------------------------------ |
+| [Shopify](./shopify.mdx)                        | Orders, sales, returns, products and customers                         | Available | A Shopify app, made in Shopify's Dev Dashboard                     |
+| [Meta Ads](./meta-ads.mdx)                      | Paid social on Facebook and Instagram                                  | Available | A Meta app (sign-in), or a system user token (paste)               |
+| [Google Ads](./google-ads.mdx)                  | Paid search, Shopping, video and more                                  | Available | A Google client with Google Ads API access                         |
+| [Microsoft Advertising](./microsoft-ads.mdx)    | Paid search and Shopping on Bing                                       | Beta      | A Microsoft app and a Microsoft Advertising developer token        |
+| [Google Analytics 4](./ga4.mdx)                 | Sessions, channels, key events, revenue, items and users               | Available | A Google client                                                    |
+| [Google Search Console](./search-console.mdx)   | Organic search clicks, impressions, queries                            | Available | A Google client                                                    |
+| [Google Merchant Center](./merchant-center.mdx) | Free listings on Google Shopping, by product                           | Beta      | A Google client, registered with the Merchant API once             |
+| [Google Sheets](./google-sheets.mdx)            | Numbers you keep in a sheet                                            | Beta      | A Google client                                                    |
+| [YouTube](./youtube.mdx)                        | A channel's organic views, watch time, traffic sources and subscribers | Available | A Google client                                                    |
+| [TikTok Ads](./tiktok-ads.mdx)                  | Paid social on TikTok                                                  | Beta      | A TikTok app, approved by TikTok                                   |
+| [LinkedIn Ads](./linkedin-ads.mdx)              | Paid social for B2B brands                                             | Beta      | A LinkedIn app with the Advertising API, approved by LinkedIn      |
+| [Amazon Ads](./amazon-ads.mdx)                  | Sponsored Products ads on Amazon, by campaign, keyword and search term | Beta      | A Login with Amazon client (sign-in), or a refresh token (paste)   |
+| [Pinterest Ads](./pinterest-ads.mdx)            | Paid social on Pinterest, by campaign, ad group and ad                 | Beta      | A Pinterest app with Standard access, approved by Pinterest        |
+| [Snapchat Ads](./snapchat-ads.mdx)              | Paid social on Snapchat, by campaign, ad squad and ad                  | Beta      | A Snap Marketing API app (sign-in), or a refresh token (paste)     |
+| [Reddit Ads](./reddit-ads.mdx)                  | Paid social on Reddit, by campaign, ad group and ad                    | Beta      | A Reddit Ads API app (sign-in), or a refresh token (paste)         |
+| [Choozle](./choozle.mdx)                        | Programmatic display, video and CTV, by campaign and ad group          | Beta      | An API profile's email and secret key (paste). No app.             |
+| [Criteo](./criteo.mdx)                          | Retargeting and display, by campaign and ad set                        | Beta      | A Criteo Partners Portal app (sign-in), or a refresh token (paste) |
+| [AdRoll](./adroll.mdx)                          | Retargeting and display, by campaign                                   | Beta      | An AdRoll app (sign-in), or a refresh token (paste)                |
+| [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows                                | Available | A Klaviyo app (sign-in), or a private API key (paste)              |
+| [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                 | Beta      | A service key or private app token (paste). No app.                |
+| [CSV file](./csv.mdx)                           | Anything you can export to a file                                      | Available | Nothing for a public link; a header for a file behind a login      |
+
+**Beta** means the connector is built from the platform's API reference and tested against
+responses in its documented shape, but hasn't yet been synced from a real account and checked
+against the platform's own reporting. It connects and syncs like any other. Before you rely on its
+numbers, compare a few days' totals with what the platform reports, and
+[open an issue](https://github.com/Backcast-HQ/backcast/issues/new) if they differ. Each connector
+loses the label once it's been checked.
 
 A **Google client** is one OAuth client from a Google Cloud project. One client serves every Google
 connector, and every brand, once the project has each API turned on: see
 [Set up a Google client](./google-client.mdx).
+
+Attentive and Postscript, the two leading SMS platforms for Shopify, can't be connected yet:
+neither's public API returns a campaign's or flow's sends, clicks, orders or revenue. Integrations
+lists both as **No API yet**. Follow [Attentive (#330)](https://github.com/Backcast-HQ/backcast/issues/330)
+and [Postscript (#331)](https://github.com/Backcast-HQ/backcast/issues/331) to hear when that
+changes. SMS sent through Klaviyo is read by the [Klaviyo](./klaviyo.mdx) connector.
+
+StackAdapt and The Trade Desk can't be connected yet either: each opens its reporting API only to
+accounts its account team grants it to, with the docs behind a login, so there's no public
+reference to build against. Integrations lists both as **No API yet**. Until that changes, bring
+their numbers in from an export with the [CSV file](./csv.mdx) or [Google Sheets](./google-sheets.mdx)
+connector. Follow [StackAdapt (#352)](https://github.com/Backcast-HQ/backcast/issues/352) and
+[The Trade Desk (#351)](https://github.com/Backcast-HQ/backcast/issues/351).
 
 For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source
 yourself, see [Write a connector](./write-a-connector.mdx).
@@ -38,8 +65,8 @@ yourself, see [Write a connector](./write-a-connector.mdx).
 Four things fit together. Knowing them makes every connector's page shorter.
 
 - **Apps** belong to the workspace. An app is your own developer app on a platform (a Google
-  client, a Meta app, a Shopify app, a TikTok app, a LinkedIn app or a Klaviyo app) that people sign in through. Owners and admins
-  add them under **Settings**, **Apps** in the workspace's menu. A workspace can have any number of each: one app
+  client, a Meta app, a Shopify app, a TikTok app, a LinkedIn app, a Pinterest app, a Snapchat app, a Reddit app, an Amazon app, a Criteo app, an AdRoll app, a Klaviyo app or a Microsoft app) that people sign in through. Owners and admins
+  add them under **Settings**, **Integrations** in the workspace's menu. A workspace can have any number of each: one app
   for every brand, one for each brand, or both. See [Add platform apps](../how-to/add-platform-apps.mdx).
 - **Logins** belong to the workspace too. A login is one person's grant on a platform (a Google
   account's refresh token, a Meta user's token, a Shopify store's token, a Klaviyo key), made by
@@ -52,7 +79,7 @@ Four things fit together. Knowing them makes every connector's page shorter.
 
 So connecting an account for a brand goes like this:
 
-1. **Once per workspace,** add the platform's app under **Apps**, if you want people to sign in
+1. **Once per workspace,** add the platform's app under **Integrations**, if you want people to sign in
    rather than paste credentials. Choozle, HubSpot and CSV files have no app: you always paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.

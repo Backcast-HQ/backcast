@@ -37,7 +37,8 @@ To delete one of the brand's own fields, select **Remove field** at the bottom o
 ### Conditions
 
 A condition tests one field: a campaign's name, type, platform or account, or another of your
-fields. Text is matched ignoring case.
+fields. Text is matched ignoring case. "Is", "is not", "is one of" and "is none of" also ignore
+spaces at either end, so a value of `Brand` is the same as `brand`.
 
 | Test                       | Matches when the field…                                          |
 | -------------------------- | ---------------------------------------------------------------- |
@@ -76,6 +77,23 @@ tried.
 
 A field can read another field, but not itself, even through others.
 
+## Start from a template
+
+**Field templates**, beside **New field**, lists starting rules for the fields teams make most.
+Backcast never adds one for you: it's a list you open and pick from.
+
+| Template      | What its rules start with                                                                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel       | Google Ads Search campaigns are Paid search; Shopping and Performance Max, Shopping; Video, Display and Demand Gen, Video and display; Meta, TikTok and LinkedIn, Paid social; Choozle, Criteo and AdRoll, Programmatic; the rest Other |
+| Funnel stage  | A campaign name containing "brand" is Brand; "retarget", "remarketing", "rmkt", "cart" or "visitors", Retargeting; "prospect", "lookalike", "broad", "acquisition" or "cold", Prospecting; the rest Other                               |
+| Campaign type | Each platform's campaign type or objective in words that match across platforms: Search, Shopping, Performance Max, Video, Display, Sales, Leads, Traffic, Awareness, Engagement; any other as the platform names it                    |
+
+Select **Use** beside one. The field editor opens with its rules filled in and the preview showing
+what they make of your campaigns: change the name, key and rules to fit how your campaigns are
+named, then select **Save field**. Nothing is saved until you do. Saved, it's your own field, with
+nothing linking it back to the template. Its key is the template's (`channel`, `funnel_stage`,
+`campaign_kind`), numbered if the brand already has a field of that key.
+
 ## Turn a field off
 
 The switch on each field turns it off for reports and the API, without losing its rules. A field
@@ -101,6 +119,300 @@ The [query API](./query-the-api.mdx) splits a query by a field with `group_by`, 
 only some of its values with `filter`. Fields read campaigns, so they split spend, impressions,
 clicks and the rates built from them: click-through rate, cost per click and cost per thousand
 impressions. Each rate is worked out within its group from that group's totals.
+
+## Fields over a source's own dimensions
+
+A rule can read more than campaigns: any
+dimension a source reports, such as a Google Analytics page or landing page, a Shopify order's UTM
+source, or an ad group. Pick it as the condition's field, after the campaign fields. Then the
+value can also be **A field as it is**: "otherwise, the page as it is" keeps every page no rule
+names, so a new one shows up in reports under its own name.
+
+A field can read any dimension of any source, in any of its rules, together with campaign fields
+and other fields. It's worked out row by row: on a source that doesn't report a dimension, a
+condition on that dimension isn't met, so the next rule is tried. A rule on a Google Analytics page
+and a rule on a Shopify UTM source can sit in one field, and each source's rows are grouped by the
+rule it meets. A source that reports none of what the field reads goes under its fallback, and a
+fallback that reads what that source doesn't report leaves it out, with a note. Each metric still
+comes from its own source: grouping by a field never adds two sources together. People counted
+once per period, such as Shopify customers or Google Analytics users by week, aren't grouped by a
+field, since one person under two values would be counted twice.
+
+The condition's field lists the campaign fields, every dimension the brand's sources report
+(each labeled with those sources), and the brand's other fields.
+
+While you write the rules, **Resolves to** lists the values of each dimension the field reads over
+the last 30 complete days, a table for each source that has it, each source by its own measure: page views for a page, sessions
+for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
+store's. Two sources are never added together.
+
+## Lookups
+
+**Lookups** names the raw values of one source's dimension: Meta's campaign
+ids, Google Analytics event names, Shopify product ids. Reports and the API then show the names
+instead. A lookup is grouped and filtered by its key, like a field.
+
+### Make a lookup
+
+Owners and admins choose **New lookup**, then:
+
+1. Pick a **Source** and one of its **Dimensions**. Only the brand's sources in reports are
+   listed, each with the dimensions it reports.
+2. Give it a **Name**. The **Key** is suggested from the name and can't be changed later. A field
+   and a lookup can't share a key.
+3. Choose what **Values with no name** show as: **Keep the raw value** (the default, so a new value
+   shows up as it is and someone names it), **A fixed name** such as "Other forms", or **Not set**.
+
+A lookup names its own source's values only. Naming Google Analytics event names says nothing about
+Shopify, and a metric of another source grouped by the lookup has no value, with a note. To use the
+same names on two sources, make a lookup for each.
+
+### Add entries
+
+On the lookup's card, type values and names in the table, or open **Paste or import a list** and
+paste two columns from a spreadsheet (the value, then its name) or pick a CSV file. A header row is
+skipped. **Preview** shows what it would do before anything changes: rows added, renamed,
+unchanged and refused (a blank value or name, one too long, or a value listed twice). **Merge**
+adds and renames; **Replace** makes the list exactly what you pasted. **Put it in the list**, then
+**Save lookup**. Nothing reaches reports until you save, and the whole list is saved at once.
+
+Matching ignores case and spaces at either end, so `Frm_1 ` and `frm_1` are one value, and a value
+can be listed only once. A lookup holds up to 10,000 entries and a brand up to 50 lookups: they're
+for names a team manages by hand. A pasted list or file can be up to 2 MB.
+
+**Download CSV** gives the list as a file, so you can keep it in a spreadsheet and import it back.
+Anyone in the workspace can download it.
+
+### Copy to another source
+
+**Copy to another source** makes a new lookup with the same entries on another source's
+dimension, such as the same UTM source names for Shopify that you made for Google Analytics. The
+copy is separate from then on, with its own log and its own values without a name.
+
+### Use a lookup in a field
+
+A field's rule can read a lookup like any field: pick it, listed as "(lookup · its source)", as the
+condition's field. "Form name is one of Contact, Quote" then answers "Lead form". Such a field
+applies to the lookup's source only.
+
+### Share a lookup with every brand
+
+**Save as template** makes a copy of the lookup for the whole workspace. Every brand with its
+source and no lookup of its own with the same key reads it, marked **Workspace lookup**: an
+agency's standard UTM source names, once for every brand. On a brand, **Change for this brand**
+makes the brand its own copy to edit, marked **Changed for this brand**, and **Reset to the
+workspace's** goes back. Workspace lookups themselves are changed from the brand they were saved
+from and saved again for now.
+
+### Values without a name
+
+Open **Values without a name** on a lookup's card to see what its source reported over the last
+90 complete days that the lookup has no entry for, biggest first, by the dimension's own measure:
+events for an event name, page views for a page, sessions for a landing page, spend for a
+campaign, net sales for a product. A line above it says what share of that measure is under a
+value with no name, and each value says on how many days it was seen. Up to 100 are listed.
+
+Type a name beside a value and choose **Add** to put it in the list, then **Save lookup**.
+**Download unnamed** gives the values as a CSV file with blank names, to fill in and import.
+
+In reports, a value a lookup has no name for shows as it is, with **no name yet** after it, in a
+breakdown and a table. For an owner or admin the mark links here, to the lookups. A report's filter
+by a lookup lists its names first, then the values with no name yet.
+
+### Drafts of lookups from the assistant
+
+The [assistant](./set-up-ai.mdx#drafts), and an [MCP key](./connect-mcp-clients.mdx#drafts) made
+with **Can draft**, can draft a lookup for an owner or admin: names for a lookup's values with no
+name yet, or a new lookup with its entries. Its **Open** brings you here, with the draft in the
+lookup's card, labeled **AI draft**, with who drafted it and its summary:
+
+- **Names for a lookup** open on that lookup's card, put first: its entries, then the drafted
+  names, each marked **AI draft**. A value someone named since the draft was made keeps their name.
+- **A new lookup** opens as a card of its own above the others, with its key, name, values with no
+  name and entries to change. Nothing is made until you accept it.
+
+Change anything, then select **Accept**: it saves as **Save lookup** or **New lookup** would, with
+the same checks. **Discard draft** drops it. A draft only adds names; it never renames or removes
+one. A number in a drafted name that couldn't be checked against the data is marked, and keeps
+**Accept** off until you change the name or tick that you checked it, since reports will show it.
+
+### Change log, archive and delete
+
+Every save is in the card's **Change log**: who changed what, the entries added, renamed and
+removed. A lookup applies its names to every date, earlier ones included. **Undo** on a change
+puts the lookup back as it was just before it, as a new change, so the log keeps both. A change
+that touched more than 1,000 entries, or the making of the lookup, can't be undone that way.
+
+**Archive** keeps a lookup answering reports but leaves it out of pickers, and **Restore** brings
+it back. **Delete lookup** removes it, its entries and its change log, and is offered only while no
+field reads it.
+
+## Custom metrics (preview)
+
+The **Custom metrics** section of **Fields** lists the brand's own metrics, and the query API answers them (see
+[Custom metrics](./query-the-api.mdx#custom-metrics-preview)).
+
+A **custom metric** is your team's own metric, built from any metric Backcast has: a source's own
+metric (Sessions · GA4, CTR · Google Ads), a sheet's column, or another custom metric,
+which may itself be built from custom metrics, to any depth, from one source or several. There's no formula to type: every
+custom metric is steps you can read. Each side is added up over the period first, then the
+calculation is done, so a rate is always a ratio of totals, never an average of daily rates.
+
+Each card shows the metric's value over the last 30 complete days, the sources it reads, its key, its
+steps in words, who made it and last changed it, and its **Change log**. A metric of one source is
+asked for with it (`metric.<key>@<source>`, such as `metric.purchases@ga4`); one that reads several
+sources is asked for without one (`metric.<key>`, such as `metric.paid_cost_per_order`).
+
+The demo brand comes with a few to try: **Brand search spend** (Google Ads spend where the
+campaign name contains "brand"), **Brand search share of spend** (that divided by all Google Ads
+spend, times 100), **Meta cost per click**, and **Paid cost per order** (Google Ads and Meta Ads
+spend over Shopify orders), which reads three sources.
+
+### Build a custom metric
+
+Owners and admins choose **New metric**, or **Edit** on a custom metric.
+
+1. Give it a **Name**. The **Key** is made from it. It can't change once the metric is saved.
+2. Choose which way is good news under **Good news is**.
+3. Under **How**, choose one:
+   - **Filter a metric:** pick the **Metric to filter**, then, for each source it reads, the
+     conditions a row must meet to count: a field (a campaign's name, type, platform or account, a
+     dimension the source has, or one of your fields or lookups), a test (is, is not, contains,
+     starts with, ends with, is empty, is set) and a value. **All of these** or **Any of these**
+     must hold. For example: Spend · Google Ads, counting rows where the campaign name contains
+     "brand".
+   - **Calculate:** pick the **First** metric (or a number), what's done **Then** (plus, minus,
+     times or divided by), and the **Second**. A number only multiplies or divides. **Then multiply
+     by** 100 makes a percentage, or 1,000 a per-thousand rate.
+4. **Its value is** says what it's in. For a filter, a sum or a difference, it's what it adds up,
+   filled in for you. For one metric divided by or times another, you choose: a count, an amount,
+   a percent, a ratio or a duration.
+5. Select **Save metric**.
+
+As you build it, the builder says the key it saves as and the sources it reads. Backcast never adds
+sources together on its own, so a custom metric is the one way to put several sources' numbers in
+one: total ad spend, or ad spend over Shopify orders. A custom metric that adds more than one ad
+platform's own conversions or attributed sales says so wherever it shows, since each platform
+credits itself.
+
+Backcast checks it again when you save. A custom metric can't read itself, directly or through
+others; what it reads must exist, not be archived, and be of a source the brand has; a rate is
+never added to or subtracted from anything; and what's added must share a unit. A saved metric of
+one source keeps its source: an edit that would read another source is refused, since what reads it
+names it by its source. One saved over several sources can be changed to read any. A change
+applies to every date and is kept in the change log.
+
+### Templates
+
+**Metric templates**, beside **New metric**, lists common metrics you can save as your own custom metric
+in a couple of clicks. Backcast never adds one for you or suggests one: it's a list you open and
+pick from. Each template comes in one variant per source it can be worked out from, named by that
+source, since the numbers differ: **ROAS (Shopify sales)** divides Shopify's net sales by ad
+spend, and **ROAS (GA4 sales)** divides GA4's purchase revenue by it.
+
+| Group | Templates                                                                                                                                                                                                                                                                       |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Paid  | ROAS (Shopify sales, GA4 sales), MER (Shopify total sales, GA4 total revenue), CAC (Shopify new customers, GA4 new users), CPA (Shopify orders, GA4 purchases), CPC, CPM and CTR (ad platforms), cost per lead (GA4 leads, HubSpot new contacts), total ad spend (ad platforms) |
+| Store | AOV (Shopify, GA4), new customer revenue share (Shopify), returning customer rate (Shopify; GA4 returning users), revenue per session (Shopify sales, GA4 sales), conversion rate (Shopify orders, GA4 purchases)                                                               |
+| Email | Revenue per recipient, click rate and placed order rate (Klaviyo)                                                                                                                                                                                                               |
+
+A template whose sources the brand doesn't have is grayed, saying what to connect ("Connect GA4 to
+use"). Shopify's revenue per session and conversion rate read GA4's sessions, since Shopify has
+none.
+
+1. Select **Metric templates**, then **Use** beside one.
+2. Change its **Name** and **Key** if you like. The key is the template's, numbered if the brand
+   already has a metric of that key.
+3. For a template with ad spend, clicks or impressions in it, tick the ad platforms it adds up
+   under **Add up these ad platforms**. Each of the brand's ad platforms is ticked to start with;
+   untick any to leave out. Total ad spend needs two.
+4. Select **Save metric**. Nothing is saved until you do.
+
+It's saved as an ordinary custom metric, stored as its steps, with nothing linking it back to the
+template: rename it, edit its steps or archive it like any other. Each side is added up over the
+period before it's divided, so ROAS is all the sales over all the ticked platforms' spend, never an
+average of daily ROAS.
+
+### Drafts from the assistant
+
+The [assistant](./set-up-ai.mdx#drafts) can draft a custom metric for an owner or admin. Its card's
+**Open** brings you here, to a panel above the custom metrics labeled **AI draft**, with the
+assistant's summary. **Review and accept** opens the builder filled in: change anything, then
+select **Accept**. **Discard** drops it. Nothing is added until you accept it, and the builder
+checks it again when you do.
+
+### Archive or delete a custom metric
+
+**Archive** keeps a custom metric answering whatever reads it but leaves it out of pickers;
+**Restore** brings it back. A custom metric nothing reads can be deleted with **Delete metric**,
+with its change log. While a report, a target or another custom metric reads it, its card
+says which, and it can only be archived.
+
+## From your sources
+
+The **From your sources** section of **Fields** has a card for each source in reports that offers
+more than what Backcast lands for every brand: Google Analytics 4 and Google Ads for now.
+
+Each card lists the fields picked on the source's accounts: a **Dimension**, **Dimensions
+together** or a **Metric**, its status, and the key reports and the API ask for it by
+(`ga4.custom_event.form_id` for a dimension, `field.scrolled_users@ga4` for a metric). The status
+is **Backfilling** while its last year lands, **Live** once it has, **Paused**, or **Missing** when
+the platform no longer has it, with the day it went. A pick that doesn't fit the platform's
+allowance beside the standard data says how often it updates, such as every 4 hours.
+
+The demo brand comes with three: GA4's **Form ID** and an invented **Quote value**, and Google
+Ads' **Ad network type**.
+
+### Add fields
+
+Owners and admins choose **Add fields** on a source's card. Backcast reads the source's catalog
+through each account's own sign-in, so it lists what that property or account really has, custom
+fields included. Search it, or browse it by the platform's own groups.
+
+- A field Backcast already lands says **Already in Backcast**.
+- A field that can't be offered is grayed, with the reason: it identifies a person, the sign-in
+  isn't allowed to read it, or it's a rate the platform gives without its parts, which can't be
+  added up honestly.
+- Pick two to four dimensions of one kind and turn on **Land these together** to land them as one
+  combination, so a field's rule or a custom metric can read them side by side.
+- When the brand has several accounts of the source, **Pick on every account** is on: the field is
+  picked on each account that has it, and they stay one source. Turn it off to pick on one.
+
+The platform checks each pick before it's saved. Saving lands the field's last year, without
+reloading anything else. An account that refuses it is named, with its reason, and the others keep
+it.
+
+### Use a picked dimension
+
+A picked dimension is one of its source's dimensions everywhere: a field's rule can read it, a lookup
+can name its values, and a custom metric's filter can count rows by it, as they read Page or Event
+name. It reads its own source only: another source's metric by it has no value, never an unsplit
+total.
+
+### Use picked fields in reports and targets
+
+The report builder lists a picked metric under its source with the source's own metrics, as
+**Quote value · Google Analytics 4**, and a picked dimension among the breakdowns and filters, as
+**Form ID · Google Analytics 4**. Reports show both by the names the platform gives them.
+
+- When an account of the source didn't pick a dimension a module splits by, the module names it:
+  its numbers are in no value, so the values add up to less than the source's whole. Pick the
+  field on that account too.
+- Some dimensions count one session or person under each value it had, such as users by a form
+  they used. Each value is right, but they add up to more than the whole, so the module says so
+  and its table, and the table's CSV file, have no total row.
+- A picked metric is never drawn as shares of a whole, as a donut or pie.
+
+A [target](./targets.mdx) can be set on a picked metric too, named with its source ("Reach $9,000
+quote value from Google Analytics 4 each month"). A metric that adds up over days is paced; one
+that counts people per day, week or month isn't.
+
+### Pause or remove a pick
+
+**Pause** stops a pick landing and keeps its rows, which still answer; **Resume** starts it again
+and fills what it missed. **Remove** deletes its rows too, so it's only allowed while nothing reads
+it: while a report, a target, a field, a lookup or a custom metric does, Backcast names it
+and asks you to pause the pick instead.
 
 ## Lead events
 

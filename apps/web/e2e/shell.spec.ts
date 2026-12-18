@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
+import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import {
   appMenu,
   expectAccessible,
   openMenu,
+  openPaste,
   screenshot,
-  useTheme,
   type Theme,
+  useTheme,
 } from "./support.ts";
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -68,6 +70,33 @@ test("the theme toggle switches and remembers", async ({ page }, info) => {
 // The demo brand's Efforts page: hundreds of efforts, many screens long.
 const LONG = "/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002/efforts";
 
+for (const theme of ["light", "dark"] satisfies Theme[]) {
+  // With a brand open the menu has the brand's pages too, taller than the sidebar on a laptop
+  // screen: the card must keep the workspace's name, not shrink it away.
+  test(`the workspace card shows only the workspace's name with a brand open, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto("/w/demo/b/8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002");
+    await expect(page.getByRole("heading", { name: "Key numbers" })).toBeVisible();
+    const menu = await appMenu(page);
+    // "(switch workspace)" when a create spec has made another, "(workspace list)" otherwise.
+    const card = menu.getByRole("link", { name: /^Demo \((switch workspace|workspace list)\)$/ });
+    // No "Workspace" label: the initials, the name and the link's sr-only words.
+    await expect(card).toHaveText(/^DEDemo\(/);
+    const name = card.locator("[title]");
+    await expect(name).toHaveAttribute("title", "Demo");
+    await expect(name).toBeVisible();
+    const { height, lineHeight } = await name.evaluate((el) => ({
+      height: el.getBoundingClientRect().height,
+      lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+    }));
+    expect(height).toBeGreaterThanOrEqual(lineHeight - 1);
+    await expectAccessible(page);
+    await screenshot(page, info, `workspace-card-brand-${theme}`, { fullPage: false });
+  });
+}
+
 const bottom = (box: { y: number; height: number } | null) => (box ? box.y + box.height : 0);
 
 for (const theme of ["light", "dark"] satisfies Theme[]) {
@@ -126,3 +155,72 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await screenshot(page, info, `shell-menu-long-${theme}`, { fullPage: false });
   });
 }
+
+// The assistant's launcher sits at the foot of every brand page. Moving focus through a page never
+// leaves the focused control under it (WCAG 2.4.11): below 1024px it sits in a bar the page scrolls
+// behind, and scrolling stops short of it at any width. Pages from the add-a-connection flow and
+// the brand's longest forms.
+const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
+const LAUNCHER_PAGES = [
+  `${BRAND}/connections/new?provider=meta-ads`,
+  `${BRAND}/connections`,
+  `${BRAND}/settings`,
+  `${BRAND}/conversions`,
+  `${BRAND}/engagements`,
+];
+
+test.describe("the assistant launcher", () => {
+  test.beforeAll(async ({ request }) => {
+    await makeDemoAdmin(request);
+  });
+
+  test("never covers a focused control", async ({ page }) => {
+    test.setTimeout(180_000);
+    for (const path of LAUNCHER_PAGES) {
+      await page.goto(path);
+      const launcher = page.getByRole("button", { name: "Assistant", exact: true });
+      await expect(launcher).toBeVisible();
+      // Each control in the page, in order, focused as the keyboard would move to it.
+      const covered = await page.evaluate(() => {
+        const button = document.querySelector("[data-assistant-launcher]");
+        if (!button) return ["no launcher"];
+        const found: string[] = [];
+        const controls = document.querySelectorAll<HTMLElement>(
+          "main a[href], main button, main input:not([type=hidden]), main select, main textarea, main summary",
+        );
+        for (const el of controls) {
+          if (el === button || el.closest("dialog") || el.getClientRects().length === 0) continue;
+          el.focus();
+          if (document.activeElement !== el) continue;
+          const r = el.getBoundingClientRect();
+          const x = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1);
+          // Its foot, just inside, where the launcher would cover it first.
+          const y = Math.min(r.bottom - 2, innerHeight - 1);
+          const top = document.elementFromPoint(x, y);
+          const b = button.getBoundingClientRect();
+          const under =
+            r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+          if (under || top?.closest("[data-assistant-launcher], [data-assistant-bar]")) {
+            found.push(
+              `${el.tagName} "${(el.textContent ?? el.getAttribute("aria-label") ?? "").trim().slice(0, 40)}"`,
+            );
+          }
+        }
+        return found;
+      });
+      expect(covered, path).toEqual([]);
+    }
+  });
+
+  for (const theme of ["light", "dark"] satisfies Theme[]) {
+    test(`stays out of the page's way in ${theme} mode`, async ({ page }, info) => {
+      await useTheme(page, theme);
+      await page.goto(`${BRAND}/connections/new?provider=meta-ads`);
+      await expect(page.getByRole("button", { name: "Assistant", exact: true })).toBeVisible();
+      await openPaste(page);
+      await page.getByRole("button", { name: "Check and continue" }).focus();
+      await expectAccessible(page);
+      await screenshot(page, info, `assistant-launcher-${theme}`, { fullPage: false });
+    });
+  }
+});
