@@ -10,6 +10,7 @@ import {
   type ConnectorAppModels,
   type PlatformWithoutApi,
 } from "./app-models.ts";
+import { isBeta } from "./connector-beta.ts";
 import { APP_KINDS, KIND_ORDER } from "./platform-app-forms.ts";
 
 export interface AppsRow {
@@ -132,12 +133,16 @@ export function appsRowStatus(
 }
 
 /**
- * The row's line under its name: the connectors it covers, each hidden one said to be, or what a
- * platform with no API yet would be read for.
+ * The row's line under its name: the connectors it covers, each one in beta or hidden said to be,
+ * or what a platform with no API yet would be read for.
  */
 export function appsRowDetail(row: AppsRow, hidden: ReadonlySet<string>): string {
   if (row.noApi) return `For ${row.noApi.reads}, once there's an API`;
-  const names = row.connectors.map((c) => (hidden.has(c.provider) ? `${c.name} (hidden)` : c.name));
+  const names = row.connectors.map((c) => {
+    const notes = [isBeta(c.provider) ? "beta" : "", hidden.has(c.provider) ? "hidden" : ""];
+    const said = notes.filter(Boolean).join(", ");
+    return said ? `${c.name} (${said})` : c.name;
+  });
   return `For ${names.join(", ")}`;
 }
 

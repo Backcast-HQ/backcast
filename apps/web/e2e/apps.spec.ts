@@ -91,7 +91,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     // Logins come and go as other specs connect HubSpot, so its status is matched by shape; a CSV
     // file always says how it's added.
     await expect(hubspot).toHaveAccessibleDescription(
-      /^For HubSpot (No login yet|\d+ logins?|\d+ needs? reconnecting)$/,
+      /^For HubSpot \(beta\) (No login yet|\d+ logins?|\d+ needs? reconnecting)$/,
     );
     await expect(
       page.getByRole("button", { name: "CSV file", exact: true }),
@@ -100,7 +100,9 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(page.getByRole("region", { name: "HubSpot", exact: true })).toBeHidden();
     await expect(
       page.getByRole("button", { name: "Google", exact: true }),
-    ).toHaveAccessibleDescription(/^For Google Ads, Google Analytics 4, .*Google Sheets, YouTube /);
+    ).toHaveAccessibleDescription(
+      /^For Google Ads, Google Analytics 4, .*Google Sheets \(beta\), YouTube /,
+    );
     await expectAccessible(page);
     await screenshot(page, info, `apps-table-${theme}`);
 
@@ -364,7 +366,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await expect(toggle).toHaveAccessibleDescription(/^Hidden from Add a connection\./);
     await expect(
       page.getByRole("button", { name: fixture.row, exact: true }),
-    ).toHaveAccessibleDescription(new RegExp(`^For ${fixture.name} \\(hidden\\) `));
+    ).toHaveAccessibleDescription(new RegExp(`^For ${fixture.name} \\((beta, )?hidden\\) `));
     await expectAccessible(page);
     await screenshot(page, info, `apps-connector-hidden-${theme}`);
 
