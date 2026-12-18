@@ -52,5 +52,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0045](0045-custom-metrics-replace-blends.md)           | Custom metrics replace blends                                     | Accepted |
 | [0046](0046-facebook-pages-and-instagram.md)            | Organic Facebook Pages and Instagram                              | Accepted |
 | [0047](0047-product-reviews-okendo-and-judge-me.md)     | Product reviews from Okendo and Judge.me                          | Proposed |
+| [0048](0048-subscriptions-from-recharge.md)             | Subscriptions from Recharge                                       | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
