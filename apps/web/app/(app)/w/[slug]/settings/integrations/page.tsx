@@ -7,7 +7,7 @@ import {
   type PlatformAppKind,
   type SavedLogin,
 } from "@backcast/db";
-import { Badge, Button } from "@backcast/ui";
+import { Alert, Badge, Button } from "@backcast/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
@@ -35,13 +35,22 @@ import {
 } from "../../../../../../lib/app-rows.ts";
 import { providerSetup } from "../../../../../../lib/connectors.ts";
 import { redirectUri } from "../../../../../../lib/oauth-server.ts";
-import { googleClient } from "../../../../../../lib/oauth.ts";
+import { Picker } from "../../../../../../components/oauth-sign-in.tsx";
+import { GOOGLE_PRODUCTS, googleClient } from "../../../../../../lib/oauth.ts";
+import { OAUTH_OUTCOMES, skippedProduct } from "../../../../../../lib/oauth-copy.ts";
+import { canSignIn, signInChoices, type SignInChoice } from "../../../../../../lib/sign-in-apps.ts";
 import { APP_KINDS, canManageApps } from "../../../../../../lib/platform-app-forms.ts";
 import { shopifyWebhookUrl } from "../../../../../../lib/shopify-webhooks.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Integrations" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Said when YouTube is among the products: its grant is one channel's. */
+const YOUTUBE_NOTE =
+  "YouTube signs in as one channel. If yours belongs to a Brand Account, Google asks you to pick it, and the other products would read as that Brand Account too: sign in to YouTube on its own instead.";
 
 /**
  * The workspace's own platform apps: the Google clients, Meta apps and Shopify apps people sign in
@@ -55,20 +64,28 @@ export const metadata: Metadata = { title: "Integrations" };
  */
 export default async function IntegrationsPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/settings/integrations">) {
   const { slug } = await params;
+  const query = await searchParams;
   const ctx = await requireWorkspace(slug);
   // One query at a time: they share the transaction's connection.
-  const { apps, hidden, counts, logins, role } = await inWorkspace(ctx, async (tx, role) => ({
-    apps: await listPlatformApps(tx),
-    hidden: new Set(await listHiddenConnectors(tx)),
-    counts: await connectionCountsByProvider(tx),
-    logins: await listLogins(tx),
-    role,
-  }));
+  const { apps, hidden, counts, logins, role, google } = await inWorkspace(
+    ctx,
+    async (tx, role) => ({
+      apps: await listPlatformApps(tx),
+      hidden: new Set(await listHiddenConnectors(tx)),
+      counts: await connectionCountsByProvider(tx),
+      logins: await listLogins(tx),
+      role,
+      // The Google clients to sign in through, for the one Google sign-in.
+      google: await signInChoices(tx, "ga4"),
+    }),
+  );
   const editable = canManageApps(role);
   const workspaceId = ctx.workspace.id;
   const serverGoogle = googleClient() !== null;
+  const signedIn = googleSignInResult(query, logins);
 
   return (
     <>
@@ -89,6 +106,11 @@ export default async function IntegrationsPage({
           Only owners and admins can add or change apps, or show and hide connectors.
         </p>
       )}
+      {signedIn.map((m) => (
+        <Alert key={m.key} tone={m.tone} role="status" className="max-w-[65ch]">
+          {m.message}
+        </Alert>
+      ))}
       <AppsTable
         rows={appsRows().map((row) => {
           const ofKind = row.app ? apps.filter((a) => a.kind === row.app) : [];
@@ -127,6 +149,8 @@ export default async function IntegrationsPage({
                     editable={editable}
                     // Signing in needs an app (or, for Google, this server's own client).
                     signIn={ofKind.length > 0 || (row.app === "google" && serverGoogle)}
+                    hidden={hidden}
+                    googleChoices={canSignIn(google) ? google.apps : []}
                   />
                 )}
                 <div className="border-t border-sunken pt-4">
@@ -165,6 +189,8 @@ function LoginsPanel({
   slug,
   editable,
   signIn,
+  hidden,
+  googleChoices,
 }: {
   row: AppsRow;
   logins: readonly SavedLogin[];
@@ -172,6 +198,10 @@ function LoginsPanel({
   editable: boolean;
   /** Whether people can sign in to the row's platform here: it has an app set up. */
   signIn: boolean;
+  /** The connectors hidden from "Add a connection". */
+  hidden: ReadonlySet<string>;
+  /** The Google clients to sign in through. */
+  googleChoices: readonly SignInChoice[];
 }) {
   const connectors = row.connectors.filter((c) => !providerSetup(c.provider)?.source);
   const mine = logins.filter((l) => connectors.some((c) => c.provider === l.provider));
@@ -190,9 +220,11 @@ function LoginsPanel({
       {mine.length === 0 ? (
         <p className="text-sm text-text-2">
           No {row.name} logins yet.{" "}
-          {addable.length > 0
-            ? "Add one here, once for every brand it reaches, or from a brand's Connections."
-            : "They're added when someone signs in or pastes credentials in a brand's Connections."}
+          {row.app === "google" && signIn && editable
+            ? null
+            : addable.length > 0
+              ? "Add one here, once for every brand it reaches, or from a brand's Connections."
+              : "They're added when someone signs in or pastes credentials in a brand's Connections."}
         </p>
       ) : (
         <ul
@@ -228,22 +260,134 @@ function LoginsPanel({
           ))}
         </ul>
       )}
-      {editable
-        ? addable.map((c) => (
-            <Button key={c.provider} asChild variant="secondary" className="self-start">
-              <Link
-                href={workspacePath(
-                  slug,
-                  `/settings/integrations/logins/new?provider=${c.provider}`,
-                )}
-              >
-                Add {/^[AEIOU]/.test(c.name) ? "an" : "a"} {c.name} login
-              </Link>
-            </Button>
-          ))
-        : null}
+      {editable && row.app === "google" && signIn ? (
+        <GoogleSignIn
+          slug={slug}
+          products={connectors.filter((c) => !hidden.has(c.provider))}
+          all={connectors}
+          choices={googleChoices}
+        />
+      ) : editable ? (
+        addable.map((c) => (
+          <Button key={c.provider} asChild variant="secondary" className="self-start">
+            <Link
+              href={workspacePath(slug, `/settings/integrations/logins/new?provider=${c.provider}`)}
+            >
+              Add {/^[AEIOU]/.test(c.name) ? "an" : "a"} {c.name} login
+            </Link>
+          </Button>
+        ))
+      ) : null}
     </section>
   );
+}
+
+/**
+ * One Google sign-in for every Google product shown when adding a connection (the switches below):
+ * one consent screen asking for all their scopes, then a login per product Google granted, whose
+ * accounts are mapped to brands from here. Signing in to one product alone stays a link away, for
+ * a YouTube channel on a Brand Account, or a product that's switched off.
+ */
+function GoogleSignIn({
+  slug,
+  products,
+  all,
+  choices,
+}: {
+  slug: string;
+  products: readonly { provider: string; name: string }[];
+  all: readonly { provider: string; name: string }[];
+  choices: readonly SignInChoice[];
+}) {
+  const names = products.map((p) => p.name);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  const one = (
+    <span className="text-xs text-muted">
+      Or sign in to one product only:{" "}
+      {all.map((c, i) => (
+        <span key={c.provider}>
+          {i > 0 ? ", " : null}
+          <Link
+            href={workspacePath(slug, `/settings/integrations/logins/new?provider=${c.provider}`)}
+            className="text-action underline underline-offset-2"
+            aria-label={`Sign in to ${c.name} only`}
+          >
+            {c.name}
+          </Link>
+        </span>
+      ))}
+    </span>
+  );
+  if (products.length === 0) {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-sm text-text-2">
+          Every Google product is switched off below. Switch on the ones to sign in for.
+        </p>
+        {one}
+      </div>
+    );
+  }
+  return (
+    <form method="get" action="/api/connect/start/google" className="flex flex-col gap-3">
+      <input type="hidden" name="slug" value={slug} />
+      {products.map((p) => (
+        <input key={p.provider} type="hidden" name="product" value={p.provider} />
+      ))}
+      <p className="text-sm text-text-2">
+        Sign in with Google once for {list}: the products switched on below. Each gets a login whose
+        accounts you then map to brands.
+      </p>
+      <Picker
+        id="google-sign-in-app"
+        name="app"
+        label="Google client"
+        help="The OAuth client to sign in through."
+        choices={choices}
+      />
+      <Button type="submit" className="self-start">
+        Sign in with Google
+      </Button>
+      <p className="text-xs text-muted">
+        Backcast only reads data.
+        {products.some((p) => p.provider === "youtube") ? ` ${YOUTUBE_NOTE}` : ""}
+      </p>
+      {one}
+    </form>
+  );
+}
+
+/**
+ * What the Google sign-in from here said when it came back (the callback's `login`, `skip` and
+ * `oauth` parameters): the logins added, the products skipped and why, or why nothing was. Fixed
+ * words, and only logins this workspace has, so nothing in the link can say anything else.
+ */
+function googleSignInResult(
+  query: Record<string, string | string[] | undefined>,
+  logins: readonly SavedLogin[],
+): { key: string; tone: "info" | "warning"; message: string }[] {
+  const ids = new Set([query.login ?? []].flat().filter((id) => UUID.test(id)));
+  const added = logins.filter((l) => ids.has(l.id) && GOOGLE_PRODUCTS.includes(l.provider));
+  const out: { key: string; tone: "info" | "warning"; message: string }[] = [];
+  if (added.length > 0) {
+    const names = [...new Set(added.map((l) => providerSetup(l.provider)?.name ?? l.provider))];
+    const list =
+      names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    out.push({
+      key: "added",
+      tone: "info",
+      message: `Signed in with Google. Added ${added.length === 1 ? "a login" : "logins"} for ${list}: map ${added.length === 1 ? "its" : "each one's"} accounts to brands under Google, below.`,
+    });
+  }
+  for (const skip of [query.skip ?? []].flat().slice(0, GOOGLE_PRODUCTS.length)) {
+    const [product = "", reason = ""] = skip.split(":");
+    if (!GOOGLE_PRODUCTS.includes(product) || !reason) continue;
+    const name = providerSetup(product)?.name ?? product;
+    out.push({ key: `skip-${product}`, tone: "warning", message: skippedProduct(name, reason) });
+  }
+  const outcome = typeof query.oauth === "string" ? OAUTH_OUTCOMES[query.oauth] : undefined;
+  if (outcome) out.push({ key: "oauth", tone: "warning", message: outcome });
+  return out;
 }
 
 /** Links to each connector's ways in, on the docs site. */
