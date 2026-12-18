@@ -77,9 +77,13 @@ test("starting sends the person to Google with read-only scopes and a bound stat
 });
 
 test("a callback with a state this browser didn't start goes nowhere", async ({ request }) => {
-  const res = await getRetryingReset(request, "/api/connect/callback/google?code=c&state=forged.state", {
-    maxRedirects: 0,
-  });
+  const res = await getRetryingReset(
+    request,
+    "/api/connect/callback/google?code=c&state=forged.state",
+    {
+      maxRedirects: 0,
+    },
+  );
   expect(res.status()).toBe(307);
   expect(new URL(res.headers().location ?? "", "http://x").pathname).toBe("/");
 });
@@ -143,7 +147,8 @@ test("Google Ads signs in through any of the workspace's Google clients", async 
   // The client picked goes into the start request, which signs in with it.
   await clients.selectOption({ label: `${prefix} client` });
   const client = await clients.inputValue();
-  const res = await getRetryingReset(request, 
+  const res = await getRetryingReset(
+    request,
     `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=${client}`,
     { maxRedirects: 0 },
   );
@@ -152,7 +157,8 @@ test("Google Ads signs in through any of the workspace's Google clients", async 
   expect(to.origin).toBe("https://accounts.google.com");
   expect(to.searchParams.get("client_id")).toBe(`e2e-gclient-${info.project.name}.apps.example`);
   // A client that isn't this workspace's has nothing to start.
-  const other = await getRetryingReset(request, 
+  const other = await getRetryingReset(
+    request,
     `${START}/google-ads?slug=demo&brandId=${DEMO_BRAND_ID}&app=00000000-0000-4000-8000-000000000000`,
     { maxRedirects: 0 },
   );
@@ -161,9 +167,13 @@ test("Google Ads signs in through any of the workspace's Google clients", async 
 
 /** Starts a Google sign-in, as the button does, and gives back the state Google would return. */
 async function startGoogle(request: APIRequestContext, provider: string): Promise<string> {
-  const res = await getRetryingReset(request, `${START}/${provider}?slug=demo&brandId=${DEMO_BRAND_ID}`, {
-    maxRedirects: 0,
-  });
+  const res = await getRetryingReset(
+    request,
+    `${START}/${provider}?slug=demo&brandId=${DEMO_BRAND_ID}`,
+    {
+      maxRedirects: 0,
+    },
+  );
   expect(res.status()).toBe(307);
   return new URL(res.headers().location ?? "").searchParams.get("state") ?? "";
 }
@@ -174,7 +184,8 @@ test("a scope unticked on Google's screen adds nothing and says so; a granted on
 }, info) => {
   const grant = googleGrantFixture(grantToken(info.project.name));
   // GA4's box left unticked: Google grants only openid.
-  const refused = await getRetryingReset(request, 
+  const refused = await getRetryingReset(
+    request,
     `/api/connect/callback/google?code=${grant.code(["openid"])}&state=${await startGoogle(request, "ga4")}`,
     { maxRedirects: 0 },
   );
@@ -191,7 +202,8 @@ test("a scope unticked on Google's screen adds nothing and says so; a granted on
 
   // Sheets granted: the login is saved and the person goes on to the sheet's link.
   const sheets = "https://www.googleapis.com/auth/spreadsheets.readonly";
-  const granted = await getRetryingReset(request, 
+  const granted = await getRetryingReset(
+    request,
     `/api/connect/callback/google?code=${grant.code(["openid", sheets])}&state=${await startGoogle(request, "sheets")}`,
     { maxRedirects: 0 },
   );
