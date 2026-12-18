@@ -247,7 +247,7 @@ commits need to be linked to your GitHub account (commit with an email that's on
 the check to recognise you. If you contribute as part of your job, your employer may need to sign
 the [Entity CLA](CLA/entity-cla.md): ask a maintainer on your pull request.
 
-Both agreements are drafts awaiting legal review, so the check isn't switched on yet. Once they're
-final, a maintainer will ask anyone who contributed in the meantime to sign. Members of the
+Both agreements are final (version 1.0). Anyone who contributed before the check was switched on
+will be asked to sign once it is. Members of the
 Backcast-HQ organization and bots such as Dependabot don't need to sign: their work is covered
 separately. [CLA/README.md](CLA/README.md) explains how the check is set up.

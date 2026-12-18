@@ -1,17 +1,9 @@
 # Backcast Individual Contributor License Agreement
 
-> **DRAFT, pending legal review. Do not sign yet.**
->
-> This text was drafted by an AI assistant, modelled on the Apache Software Foundation's
-> Individual Contributor License Agreement (ICLA). It is not legal advice and has not been
-> reviewed by a lawyer. Bracketed text such as `[LEGAL ENTITY NAME]` is a placeholder still to be
-> filled in. The CLA check on pull requests stays switched off, and is not a required check, until
-> a lawyer has approved this text and the maintainers publish it as final.
-
-Version 1.0 (draft)
+Version 1.0
 
 Thank you for your interest in Backcast. This agreement sets out the terms on which you
-contribute to the Backcast project, which [LEGAL ENTITY NAME], a [JURISDICTION AND ENTITY TYPE]
+contribute to the Backcast project, which Backcast LLC, a Colorado limited liability company
 ("the Company"), manages. It protects you as a contributor as well as the Company and the people
 who use Backcast. It does not change your rights to use your own contributions for any other
 purpose.
@@ -85,10 +77,10 @@ Except for the licenses granted in this agreement, You reserve all right, title 
 and to Your Contributions. Nothing in this agreement transfers ownership of Your copyright or
 patents to the Company.
 
-[OPTIONAL, FOR LEGAL REVIEW: The Company agrees that, for as long as it distributes a Contribution
+The Company agrees that, for as long as it distributes a Contribution
 as part of the Work, it will also keep that Contribution available under the open source license
 the Work used when the Contribution was Submitted, or under another license approved by the Open
-Source Initiative.]
+Source Initiative.
 
 ## 5. Your right to grant these licenses
 
@@ -140,7 +132,7 @@ to all Contributions You Submit after signing it.
 
 ## 12. General
 
-This agreement is governed by the laws of [GOVERNING LAW], without regard to its conflict of laws
+This agreement is governed by the laws of the State of Colorado, without regard to its conflict of laws
 rules. If any provision of this agreement is held unenforceable, the remaining provisions remain
 in effect. This agreement is the entire agreement between You and the Company about Your
 Contributions to the Work and supersedes any prior understanding about them.

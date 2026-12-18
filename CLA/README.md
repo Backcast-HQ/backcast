@@ -1,8 +1,5 @@
 # Contributor License Agreements
 
-> **Both agreements are drafts pending legal review.** They were drafted by an AI assistant and
-> are not legal advice. The CLA check is switched off until the maintainers publish final texts.
-
 - [individual-cla.md](individual-cla.md): for anyone contributing as an individual.
 - [entity-cla.md](entity-cla.md): for a company or other organization that lets its employees or
   contractors contribute.
@@ -39,10 +36,10 @@ a required check.
 
 ## Setting up the CLA check (maintainers)
 
-Do this only once both agreements are approved and final.
+Both agreements are final (version 1.0), so the remaining steps can be done at any time.
 
-1. **Finalize the texts.** Fill in every bracketed placeholder, decide on the optional clause in
-   section 4, remove the draft notices, and merge that change to `main`.
+1. **Finalize the texts.** Done: Backcast LLC, Colorado law, `legal@backcasthq.com`, and section 4's
+   open source promise kept.
 2. **Create the signatures repository.** Create a private repository `Backcast-HQ/cla-signatures`
    with a `main` branch (initialize it with a README). Don't add a ruleset or branch protection to
    it: the action commits straight to `main`.

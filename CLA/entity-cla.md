@@ -1,18 +1,10 @@
 # Backcast Entity Contributor License Agreement
 
-> **DRAFT, pending legal review. Do not sign yet.**
->
-> This text was drafted by an AI assistant, modelled on the Apache Software Foundation's Software
-> Grant and Corporate Contributor License Agreement (CCLA). It is not legal advice and has not
-> been reviewed by a lawyer. Bracketed text such as `[LEGAL ENTITY NAME]` is a placeholder still to
-> be filled in. Do not sign it until a lawyer has approved it and the maintainers publish it as
-> final.
-
-Version 1.0 (draft)
+Version 1.0
 
 Thank you for your interest in Backcast. This agreement sets out the terms on which a company or
 other organization (the "Entity") lets its employees and contractors contribute to the Backcast
-project, which [LEGAL ENTITY NAME], a [JURISDICTION AND ENTITY TYPE] ("the Company"), manages. It
+project, which Backcast LLC, a Colorado limited liability company ("the Company"), manages. It
 protects the Entity as a contributor as well as the Company and the people who use Backcast. It
 does not change the Entity's rights to use its own contributions for any other purpose.
 
@@ -30,7 +22,7 @@ the CLA check without signing individually. Individuals not listed must sign the
 [Individual Contributor License Agreement](individual-cla.md).
 
 To sign, fill in the details below, have an authorized signatory sign it, and send it to the
-Company at [CLA CONTACT EMAIL]. Keep a copy for your records. To add or remove people later, send
+Company at legal@backcasthq.com. Keep a copy for your records. To add or remove people later, send
 an updated Schedule A signed by an authorized signatory or by the CLA Manager named below.
 
 ```
@@ -113,10 +105,10 @@ Except for the licenses granted in this agreement, You reserve all right, title 
 and to Your Contributions. Nothing in this agreement transfers ownership of Your copyright or
 patents to the Company.
 
-[OPTIONAL, FOR LEGAL REVIEW: The Company agrees that, for as long as it distributes a Contribution
+The Company agrees that, for as long as it distributes a Contribution
 as part of the Work, it will also keep that Contribution available under the open source license
 the Work used when the Contribution was Submitted, or under another license approved by the Open
-Source Initiative.]
+Source Initiative.
 
 ## 5. Your right to grant these licenses
 
@@ -168,7 +160,7 @@ Contributions You Submit after signing it.
 
 ## 12. General
 
-This agreement is governed by the laws of [GOVERNING LAW], without regard to its conflict of laws
+This agreement is governed by the laws of the State of Colorado, without regard to its conflict of laws
 rules. If any provision of this agreement is held unenforceable, the remaining provisions remain
 in effect. This agreement is the entire agreement between You and the Company about Your
 Contributions to the Work and supersedes any prior understanding about them.
