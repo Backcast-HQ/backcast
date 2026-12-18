@@ -1,5 +1,41 @@
 # @backcast/ai
 
+## 0.18.0
+
+### Minor Changes
+
+- 0bf0c5e: The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps. A draft changes nothing: it shows as a card under the answer, and the person opens it on the Fields page, changes anything in the builder, and accepts or discards it. It's checked as the builder checks a save, and the numbers in its name and summary are checked like an answer's. New read tool `list_metric_templates`.
+
+### Patch Changes
+
+- 78d80a9: The assistant and MCP keys that can draft can draft lookups (ADR 0037). `draft_lookup` proposes names for a lookup's values with no name yet, or a new lookup with its entries, for an owner or admin to open on the Fields page and accept or discard. It's checked by the lookup card's own save in a savepoint that's rolled back, it only adds names, and the names it chose are checked for numbers. The chat's card reads **AI draft · lookup** and opens the lookup's card; MCP answers with the same address. The prompt's version is `2026-12-16.2`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- afe3d8d: The assistant and MCP keys that can draft can draft targets (ADR 0037). `draft_target` proposes a target on one of the brand's engagements, for an owner or admin to open on the engagement's page and accept or discard. It's checked by Add target's own save in a savepoint that's rolled back, it's internal unless it asks for shared (and a shared one still waits for the person to confirm), and its summary is checked for numbers. The chat's card reads **AI draft · target** and opens the engagement's targets; MCP answers with the same address. The prompt's version is `2026-12-16.3`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [d09f22e]
+- Updated dependencies [f324170]
+- Updated dependencies [245dba7]
+- Updated dependencies [751282a]
+- Updated dependencies [62347bf]
+- Updated dependencies [78d80a9]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+- Updated dependencies [76e92f4]
+- Updated dependencies [afe3d8d]
+  - @backcast/core@0.18.0
+  - @backcast/connectors-sdk@0.18.0
+
 ## 0.17.0
 
 ### Minor Changes
