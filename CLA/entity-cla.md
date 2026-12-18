@@ -17,7 +17,7 @@ combines the open source core with proprietary code. The license below lets the 
 with the Entity's contributions, and so lets Backcast Cloud fund the open source core.
 
 This agreement lets an authorized signatory of the Entity sign once for everyone listed in
-Schedule A. Each person in Schedule A whose commits appear in a pull request is then recognised by
+Schedule A. Each person in Schedule A whose commits appear in a pull request is then recognized by
 the CLA check without signing individually. Individuals not listed must sign the
 [Individual Contributor License Agreement](individual-cla.md).
 

@@ -149,7 +149,7 @@ I have read the Backcast CLA and I hereby sign it
 The check records Your GitHub username, GitHub user ID, the pull request and the time of signing.
 You sign once; the signature covers all Your Contributions. Your commits must be linked to Your
 GitHub account (the commit email must be one of the addresses on the account) for the check to
-recognise You.
+recognize You.
 
 If You contribute as part of Your job, Your employer may need to sign the
 [Backcast Entity Contributor License Agreement](entity-cla.md) instead or as well. Ask a

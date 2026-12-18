@@ -21,7 +21,7 @@ on:
 permissions: {}
 
 # No concurrency group: GitHub keeps only one pending run per group and cancels the rest, which
-# could leave a pull request's check cancelled, and a cancelled check isn't re-run on signing.
+# could leave a pull request's check canceled, and a canceled check isn't re-run on signing.
 
 jobs:
   cla:
