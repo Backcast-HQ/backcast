@@ -1,5 +1,163 @@
 # @backcast/web
 
+## 0.18.0
+
+### Minor Changes
+
+- 60c7108: Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per
+  advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.
+  Workspaces can add AdRoll apps under Integrations and connect advertisables by signing in with
+  AdRoll (from a brand, or once for the workspace with its advertisables mapped to brands) or pasting
+  a refresh token. AdRoll's single-use refresh tokens are replaced on every renewal and saved before
+  use. Click-through and view-through conversions stay two separate actions, never added together;
+  click-through conversions are AdRoll's purchases. Every metric reads AdRoll as its own source
+  (`spend@adroll`, `ad_conversions@adroll`), and the Channel field template counts it as
+  programmatic.
+- 4879815: Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed
+  purchases and sales per advertiser profile, by campaign, ad group, keyword and search term. Connect
+  a profile by pasting a Login with Amazon client and refresh token in a brand, or paste the login
+  once on Integrations and map its profiles to brands. Every metric reads Amazon as its own source
+  (`spend@amazon-ads`, `ad_conversions@amazon-ads`); it's never added to another platform's numbers,
+  and the Channel field template gives it a value of its own, Retail media.
+- bef4869: Sign in with Amazon to connect Amazon Ads: migration 0098 adds the `amazon` platform app kind, so a workspace adds its Login with Amazon client under Integrations once and people sign in through it, picking the region (North America, Europe or Far East) the advertising accounts are in. A pasted refresh token still works.
+
+  Upgrade: none. The migration runs on start.
+
+- 0bf0c5e: The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps. A draft changes nothing: it shows as a card under the answer, and the person opens it on the Fields page, changes anything in the builder, and accepts or discards it. It's checked as the builder checks a save, and the numbers in its name and summary are checked like an answer's. New read tool `list_metric_templates`.
+- 38abddd: Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per
+  advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and
+  currency. Workspaces can add Criteo apps under Integrations and connect advertisers by signing in
+  with Criteo (from a brand, or once for the workspace with its advertisers mapped to brands) or
+  pasting a refresh token. Sales after a click and after a display stay two separate actions, never
+  added together; post-click sales are Criteo's purchases. Every metric reads Criteo as its own source
+  (`spend@criteo`, `ad_conversions@criteo`), and the Channel field template counts it as
+  programmatic.
+- f324170: A held weekly check of a stream's records (ADR 0041) now shows on the Health page, in its connection's row, and an owner or admin can accept its deletions there within a week. Accepting records who and when and queues the connection's sync, which runs the check once at its start on the ids it listed, sparing any record changed since. The daily sweep deletes listings a stopped worker left behind and the listed ids of held checks over a week old.
+
+  The check's reason is now plain words: "The weekly check of deals found 24 of 120 deals no longer on HubSpot (20%), over the 10% limit, so nothing was removed." The Health page names a HubSpot connection's platform HubSpot, not hubspot.
+
+  Upgrade: none.
+
+- 62347bf: Lookups can be drafted (ADR 0037). A second kind of AI draft, `lookup`, holds a new lookup with its entries, or names for one of the brand's lookups' values with no name yet. The Fields page opens one in the lookup card's draft mode: a new lookup as a card of its own, names on the lookup they're for, marked. Change anything, then **Accept** runs New lookup's or Save lookup's own save with every check again; **Discard draft** drops it. A drafted name with a number the check couldn't trace keeps Accept off until it's changed or ticked as checked. The assistant and MCP tools that make these drafts follow in the next change.
+
+  Upgrade: none.
+
+- 78d80a9: The assistant and MCP keys that can draft can draft lookups (ADR 0037). `draft_lookup` proposes names for a lookup's values with no name yet, or a new lookup with its entries, for an owner or admin to open on the Fields page and accept or discard. It's checked by the lookup card's own save in a savepoint that's rolled back, it only adds names, and the names it chose are checked for numbers. The chat's card reads **AI draft · lookup** and opens the lookup's card; MCP answers with the same address. The prompt's version is `2026-12-16.2`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+- a810776: Reports mark a value a lookup has no name for with "no name yet", in breakdowns and tables, linking an owner or admin to the Fields page's lookups. A report's filter by a lookup lists its names first, then the values with no name yet.
+- aec9c9b: MCP clients can draft custom metrics (ADR 0037). Turning MCP on offers **Can draft**: a key made with it adds `draft_custom_metric`, which drafts for the owner or admin who made the key, answers with the draft's address on the Fields page, and flags every number in its text. Nothing changes until that person accepts the draft. Every key also gets `list_metric_templates`. Migration 0095 adds `api_keys.can_draft`, off for every key.
+
+  Upgrade: none. Existing MCP keys can't draft; to let an assistant draft, turn MCP off and on again with **Can draft** ticked.
+
+- d5410a8: Add the Microsoft Advertising connector: daily campaign spend, impressions, clicks, conversions and
+  revenue, conversions per goal, and the same by ad group, keyword and search term, in each account's
+  own time zone and currency. Workspaces can add Microsoft apps, with their developer token, under
+  Integrations, and connect accounts by signing in with Microsoft (from a brand, or once for the
+  workspace with its accounts mapped to brands) or pasting a refresh token. Every metric reads it as
+  its own source (`spend@microsoft-ads`); it's never added to another platform's numbers, and the
+  Channel field template puts its campaigns beside Google's.
+- 86636bc: Add the Pinterest Ads connector: daily campaign, ad group and ad spend, impressions, clicks, saves
+  and conversions per ad account, from Pinterest's asynchronous reports, in the account's own time
+  zone and currency. Workspaces can add Pinterest apps under Integrations and connect ad accounts
+  by signing in with Pinterest (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Pinterest campaign becomes an effort after its sync. Every
+  metric reads Pinterest as its own source (`spend@pinterest-ads`, `ad_conversions@pinterest-ads`);
+  it's never added to another platform's numbers, and the Channel field template counts it as paid
+  social.
+- 4065e53: Each platform's logo now shows next to its name in the platform picker, on the Connections page, on Health and in the Integrations rows. A platform with no logo to show keeps its short label.
+- 20352cf: Integrations lists StackAdapt and The Trade Desk as **No API yet**: each opens its reporting API
+  only to accounts its account team grants it to, with its docs behind a login, so there's no public
+  reference to build a connector against. Each row says why and links to its issue (#352, #351).
+
+  Upgrade: none.
+
+- a81f95d: Add the Reddit Ads connector: daily campaign, ad group and ad spend, impressions, clicks and
+  conversions per ad account, from Reddit's Ads API, in the account's own time zone and currency.
+  Workspaces can add Reddit apps under Integrations and connect ad accounts by signing in with Reddit
+  (from a brand, or once for the workspace with its accounts mapped to brands) or pasting a refresh
+  token. Every Reddit campaign becomes an effort after its sync. Every metric reads Reddit as its own
+  source (`spend@reddit-ads`, `ad_conversions@reddit-ads`); it's never added to another platform's
+  numbers, and the Channel field template counts it as paid social.
+- d891c94: Removing a login on **Integrations** links the platform's own page for removing app access where it has one: Google's third-party apps and services, Meta's business integrations, Shopify's apps, LinkedIn's permitted services and HubSpot's connected apps.
+- c1c3b8d: Integrations lists Attentive and Postscript as **No API yet**: neither's public API returns a campaign's or flow's sends, clicks, orders or revenue, so neither can be connected. Each row says why and links to its issue (#330, #331).
+
+  Upgrade: none.
+
+- 036e1da: Add the Snapchat Ads connector: daily campaign, ad squad and ad spend, impressions, swipe ups,
+  video views and conversions per ad account, from Snap's Marketing API, in the account's own time
+  zone and currency. Workspaces can add Snapchat apps under Integrations and connect ad accounts by
+  signing in with Snapchat (from a brand, or once for the workspace with its accounts mapped to
+  brands) or pasting a refresh token. Every Snapchat campaign becomes an effort after its sync. Every
+  metric reads Snapchat as its own source (`spend@snapchat-ads`, `ad_conversions@snapchat-ads`); it's
+  never added to another platform's numbers, and the Channel field template counts it as paid social.
+- 76e92f4: AI drafts of targets (ADR 0037): a third draft kind, `target`, opens on its engagement's page, filled into the target form beside what the metric did over its last complete month or quarter. Accept saves it as Add target does; a draft drafted as shared still needs the form's confirmation ticked. The tools that make target drafts come in a later change.
+- afe3d8d: The assistant and MCP keys that can draft can draft targets (ADR 0037). `draft_target` proposes a target on one of the brand's engagements, for an owner or admin to open on the engagement's page and accept or discard. It's checked by Add target's own save in a savepoint that's rolled back, it's internal unless it asks for shared (and a shared one still waits for the person to confirm), and its summary is checked for numbers. The chat's card reads **AI draft · target** and opens the engagement's targets; MCP answers with the same address. The prompt's version is `2026-12-16.3`.
+
+  Upgrade: none. MCP keys made with **Can draft** get the tool at once.
+
+### Patch Changes
+
+- 770780e: HubSpot marketing emails (ADR 0026). The HubSpot connector gains a `marketing_emails` stream: each email that has sent, on the day it was published, with its sent, delivered, bounced, open, click and unsubscribe counts, re-read for 60 days. They land in the email tables as HubSpot's own source (`delivered@hubspot`, `open_rate@hubspot` and so on), never added into Klaviyo's, and each email becomes an effort. HubSpot attributes no orders to an email, so migration 0101 lets an email's conversions be unknown (all three columns null together), and email conversions stay Klaviyo's alone. A portal without Marketing Hub, or a key without the `content` scope, reads no emails and stays healthy.
+
+  Upgrade: none. The migration runs on start. Add the `content` scope to a HubSpot key to load its portal's marketing emails.
+
+- Updated dependencies [60c7108]
+- Updated dependencies [3e0ffbc]
+- Updated dependencies [4879815]
+- Updated dependencies [bef4869]
+- Updated dependencies [0bf0c5e]
+- Updated dependencies [38abddd]
+- Updated dependencies [770780e]
+- Updated dependencies [d09f22e]
+- Updated dependencies [f324170]
+- Updated dependencies [245dba7]
+- Updated dependencies [751282a]
+- Updated dependencies [62347bf]
+- Updated dependencies [78d80a9]
+- Updated dependencies [aec9c9b]
+- Updated dependencies [d5410a8]
+- Updated dependencies [86636bc]
+- Updated dependencies [a81f95d]
+- Updated dependencies [036e1da]
+- Updated dependencies [76e92f4]
+- Updated dependencies [afe3d8d]
+  - @backcast/connector-adroll@0.18.0
+  - @backcast/db@0.18.0
+  - @backcast/goals@0.18.0
+  - @backcast/semantic@0.18.0
+  - @backcast/core@0.18.0
+  - @backcast/connector-amazon-ads@0.18.0
+  - @backcast/ai@0.18.0
+  - @backcast/connector-criteo@0.18.0
+  - @backcast/connector-hubspot@0.18.0
+  - @backcast/connectors-sdk@0.18.0
+  - @backcast/connector-microsoft-ads@0.18.0
+  - @backcast/connector-pinterest-ads@0.18.0
+  - @backcast/connector-reddit-ads@0.18.0
+  - @backcast/connector-snapchat-ads@0.18.0
+  - @backcast/connector-ga4@0.18.0
+  - @backcast/connector-gsc@0.18.0
+  - @backcast/connector-klaviyo@0.18.0
+  - @backcast/connector-merchant-center@0.18.0
+  - @backcast/connector-youtube@0.18.0
+  - @backcast/demo@0.18.0
+  - @backcast/auth@0.18.0
+  - @backcast/plugin-api@0.18.0
+  - @backcast/reporting@0.18.0
+  - @backcast/connector-choozle@0.18.0
+  - @backcast/connector-csv@0.18.0
+  - @backcast/connector-google-ads@0.18.0
+  - @backcast/connector-linkedin-ads@0.18.0
+  - @backcast/connector-meta-ads@0.18.0
+  - @backcast/connector-sheets@0.18.0
+  - @backcast/connector-shopify@0.18.0
+  - @backcast/connector-tiktok-ads@0.18.0
+  - @backcast/plugins@0.18.0
+  - @backcast/branding@0.18.0
+  - @backcast/ui@0.18.0
+
 ## 0.17.0
 
 ### Minor Changes
