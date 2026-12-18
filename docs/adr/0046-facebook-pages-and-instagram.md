@@ -1,14 +1,15 @@
 # 0046. Organic Facebook Pages and Instagram
 
-- Status: Proposed
+- Status: Accepted (2026-12-18)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (new `social_account_daily`
   columns `views`, `saves` and `platform_engagements`; a `wh.social_reach` period table; a
   platform that reports its follower total by day fills past snapshot days),
   [0002](0002-warehouse.md) (Meta's rolling `days_28` period beside `day`, `week` and `month`),
   [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics `social_views`, `social_saves`,
-  `social_reach` and `social_platform_engagements`), [0010](0010-logins-and-connections.md) (the
-  Meta login asks for Page and Instagram scopes). Follows [0042](0042-never-blend-sources.md) and
-  [0045](0045-custom-metrics-replace-blends.md): Facebook Pages and Instagram are two sources.
+  `social_reach`, `social_platform_engagements` and `social_view_engagement_rate`),
+  [0010](0010-logins-and-connections.md) (the Meta login asks for Page and Instagram scopes, and
+  choosing a Page offers its linked Instagram account in the same step). Follows
+  [0042](0042-never-blend-sources.md) and [0045](0045-custom-metrics-replace-blends.md): Facebook Pages and Instagram are two sources.
 - Date: 2026-12-16
 
 ## Context
@@ -71,6 +72,11 @@ names one of them (`social_views@instagram`), and Backcast never adds a Page's f
 Instagram account's, nor either to Meta Ads' paid figures: a team that wants a number across them
 builds a custom metric (ADR 0045). A connection is one Page or one Instagram account.
 
+Choosing a Facebook Page after the Meta sign-in offers the Instagram professional account linked to
+it in the same step. Picking both still makes two connections, one per source, each with its own
+sync state, health and reports; one sign-in only saves a second trip through the chooser. An
+Instagram account can also be added on its own, through the Page it's linked to.
+
 Instagram is read through the Facebook Page it's linked to, on `graph.facebook.com`, with the
 existing Meta app and login. Business Login for Instagram (`graph.instagram.com`) is left out:
 it's a second app setup and lacks `viewers` and `total_views`.
@@ -106,24 +112,26 @@ two years, Meta's limit.
 
 `page_daily_follows` has no definition in Meta's docs and the unfollow figure is an estimate of
 unique accounts. The connector PR checks both against the day-to-day change in `page_follows`, as
-ADR 0022 had LinkedIn do: if the pair doesn't track the total, the connector stores the change in
-`page_follows` as `followers_net_change` instead and leaves gained and lost null.
+ADR 0022 had LinkedIn do: if the pair doesn't track the total, the connector stores only the
+day-to-day change in `page_follows` as `followers_net_change`, and leaves `followers_gained` and
+`followers_lost` null rather than store figures that don't add up to the total.
 
 **Instagram account, by day** (`source_tz` provisionally `America/Los_Angeles`, like the Page;
 the connector PR checks it against the app's own insights):
 
-| Meta metric                                    | Lands in                                                |
-| ---------------------------------------------- | ------------------------------------------------------- |
-| `views`                                        | `views`                                                 |
-| `likes`, `comments`, `shares`, `saves`         | `likes`, `comments`, `shares`, `saves`                  |
-| `total_interactions`                           | `platform_engagements`                                  |
-| `follows_and_unfollows` by `follow_type`       | `followers_gained`, `followers_lost`                    |
-| `reach` (day)                                  | `wh.social_reach`                                       |
-| the account's `followers_count`, `media_count` | `social_account_snapshot` (`followers`, `posts`), today |
+| Meta metric                                      | Lands in                                                |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| `views`                                          | `views`                                                 |
+| `likes`, `comments`, `shares`, `saves`           | `likes`, `comments`, `shares`, `saves`                  |
+| `total_interactions`                             | `platform_engagements`                                  |
+| `follows_and_unfollows` by `follow_type`         | `followers_gained`, `followers_lost`                    |
+| `reach` (day, Monday-start week, calendar month) | `wh.social_reach`                                       |
+| the account's `followers_count`, `media_count`   | `social_account_snapshot` (`followers`, `posts`), today |
 
 Each day is one request with `metric_type=total_value` over that day, so a 60-day restatement is
-about 120 requests an account a run. `impressions`, `video_views`, `watch_minutes` and `clicks`
-are null. Under 100 followers the follower columns are null, which is no data, not 0. Backfill is
+about 120 requests an account a run, plus one `reach` request over each complete Monday-start week
+and calendar month in the window, about a dozen more. `impressions`, `video_views`,
+`watch_minutes` and `clicks` are null. Under 100 followers the follower columns are null, which is no data, not 0. Backfill is
 two years.
 
 Account and Page names land in `wh.social_accounts`; the Page's and Instagram account's ids are
@@ -150,9 +158,12 @@ All in the `wh` contract, through a migration with up and down tests:
   0002's rule holds: a reach value is never summed across periods, days or accounts. A query
   answers `social_reach` only where its result row covers exactly one stored row (a single day,
   the 7 or 28 days ending on a stored day, or a month where one is stored) for one account, and
-  null with `not_by_period` otherwise. Instagram stores `day` only, unless the connector PR shows
-  that `total_value` over a range is a deduplicated count, in which case it adds Monday weeks and
-  calendar months as `week` and `month` rows, as TikTok's reach does.
+  null with `not_by_period` otherwise. Instagram stores `day`, `week` and `month` rows: Instagram
+  reports reach over a range as one deduplicated count, so the connector reads `total_value` reach
+  over each Monday-start week (stored as `week` with `period_end` on its Sunday, the same 7 days
+  ending there that Meta's Page `week` means) and each calendar month, as TikTok's reach does. Only
+  complete weeks and months are written, restated with the days. None of them is ever summed into
+  another (ADR 0002).
 - **Past snapshot days.** ADR 0022's snapshot is dated the day read and never backfilled, because
   the platforms it had couldn't say what the total was before. `page_follows` can, so a Facebook
   Page fills `social_account_snapshot.followers` for every day it reports, restated like the
@@ -167,13 +178,18 @@ All in the `wh` contract, through a migration with up and down tests:
 | `social_saves`                | sum                                        | up        |
 | `social_platform_engagements` | sum, labeled as each platform's own figure | up        |
 | `social_reach`                | period measure, one stored row (above)     | up        |
+| `social_view_engagement_rate` | ratio: `social_engagements / social_views` | up        |
 
 `social_engagements` adds saves: `likes + comments + shares + coalesce(saves, 0)`, each summed
 first, so YouTube's and LinkedIn's don't change. A row binds only where likes, comments and shares
 are all reported, so a Facebook Page, with no comments or shares by day, has no
 `social_engagements` rather than an undercount; its `social_platform_engagements` is Meta's
 figure. `social_engagement_rate` divides by impressions, which neither platform reports, so it
-doesn't bind for them (open question 1). `followers_gained`, `followers_lost`, `net_followers` and
+stays impressions-based and doesn't bind for them. `social_view_engagement_rate` is the rate for
+platforms with views but no impressions: `social_engagements` over `social_views`, each summed
+over the rows first, a ratio of sums like the others, never an average of daily rates. It binds
+where both inputs bind, so Instagram has it and a Facebook Page, with no `social_engagements`,
+doesn't. It's a separate metric, never mixed with the impressions-based rate. `followers_gained`, `followers_lost`, `net_followers` and
 `followers` bind as ADR 0022 defines them. Each metric is asked for by sourced key under ADR 0042.
 
 ### Posts and reels aren't efforts
@@ -218,14 +234,17 @@ Meta Ads campaign. Posts and reels land in `wh.social_posts` (format `image`, `v
   someone signs in; until then, the Page and Instagram choices say a fresh sign-in is needed.
 - No PRO code is involved.
 
-## Open questions
+## Settled at acceptance
 
-1. **A views-based engagement rate.** Should `social_engagement_rate` gain a views denominator for
-   platforms with no impressions (a separate `social_view_engagement_rate`), or stay unbound for
-   Meta?
-2. **Instagram reach periods.** If `total_value` reach over a range is deduplicated, store Monday
-   weeks and calendar months as well as days, or days only?
-3. **One sign-in, two connections.** Should choosing a Page offer its linked Instagram account in
-   the same step, or are they always added one at a time?
+A maintainer accepted this ADR on December 18, 2026, with these answers to its open questions.
+
+1. **A views-based engagement rate.** A separate catalog metric, `social_view_engagement_rate`
+   (engagements over views, a ratio of sums, direction up), for platforms with views but no
+   impressions. `social_engagement_rate` stays impressions-based and doesn't bind for Meta.
+2. **Instagram reach periods.** Instagram reports deduplicated reach over a range, so
+   `wh.social_reach` stores Monday-start weeks and calendar months as well as days for it. No
+   reach value is ever summed across periods (ADR 0002).
+3. **One sign-in, two connections.** Choosing a Facebook Page offers its linked Instagram account
+   in the same step. They remain two connections and two sources.
 4. **Facebook followers.** If `page_daily_follows` and `page_daily_unfollows_unique` don't track
-   `page_follows`, is `followers_net_change` alone enough, with gains and losses left null?
+   `page_follows`, the connector stores `followers_net_change` only, with gains and losses null.

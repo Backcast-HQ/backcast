@@ -1,6 +1,6 @@
 # 0027. An HTTP request connector a team configures itself
 
-- Status: Proposed
+- Status: Accepted (2026-12-18)
 - Extends: [0015](0015-custom-data.md): a third source of custom data, landing in
   `wh.custom_daily` as sheets and CSV files do.
 - Date: 2026-12-11
@@ -377,20 +377,18 @@ never against a client's API. The same server stands in for the API in the end-t
 - One more setting for self-hosters, `BACKCAST_HTTP_ALLOW_PRIVATE`, which the self-hosting docs and
   `docker/.env.example` must list.
 
-## Open questions
+## Settled at acceptance
 
-- **Per-connection restatement and backfill** (contract): should a team be able to set the
-  restatement window (say 1 to 90 days) and the backfill length per connection? APIs differ more
-  than platforms do, and Signal allowed a per-source lookback. It needs the SDK to let a connection
-  override a stream's `restatementWindowDays` and `backfillDays`, so it's an SDK change through its
-  own ADR. This ADR assumes fixed 30 and 365.
-- **Finer failure codes** (not a contract, but a migration): should Health tell "the records path
-  leads nowhere" from "the API refused" by adding codes to `sync_state.last_error` (migration 0031's
-  check)? This ADR reuses the existing codes and leaves detail to the test request.
-- **OAuth2 client credentials in v1**, or dropped to a later release if the first four PRs land
-  without it?
-- **Plain http on a private network**: when `BACKCAST_HTTP_ALLOW_PRIVATE=on`, should http (not
-  https) be allowed for hosts on the self-hoster's own network, where internal tools often lack TLS?
-- **Cloud cost**: on Cloud, every HTTP connection's requests run on Backcast's workers. Should
-  plans cap HTTP connections or requests per day? That's a pricing call for the cloud repo, not
-  this one.
+A maintainer accepted this ADR as proposed on December 18, 2026: each open question takes its
+recommended answer.
+
+- **Per-connection restatement and backfill.** Fixed, as the ADR assumes: a 30-day restatement
+  window and 365 days of backfill. A per-connection override would be an SDK change through its
+  own ADR.
+- **Finer failure codes.** No new codes. The connector reuses the existing
+  `sync_state.last_error` codes and leaves detail to the test request.
+- **OAuth2 client credentials in v1.** In, as the last PR of the stack, as the Decision has it.
+- **Plain http on a private network.** No: https only in v1, even with
+  `BACKCAST_HTTP_ALLOW_PRIVATE=on`, as the Decision has it.
+- **Cloud cost.** The ADR gives no recommendation; it's a pricing call for the cloud repo, so it
+  stays open there and doesn't block the build PRs here.

@@ -1,6 +1,6 @@
 # 0036. Ahrefs beside Semrush on the SEO tables
 
-- Status: Proposed
+- Status: Accepted (2026-12-18)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (a second SEO provider on the
   Semrush tables, a `provider` column, `database` renamed `market`, a location in the rank keys,
   new columns and metrics, and step 6 of the build order), [0009](0009-semantic-layer-and-query-api.md)
@@ -225,21 +225,19 @@ recorded responses. Ahrefs needs nothing Semrush doesn't except `domain_rating` 
 - Self-hosters pay for an Ahrefs plan, and the budget check means a run may skip rather than spend.
 - No PRO code is involved.
 
-## Open questions
+## Settled at acceptance
 
-1. **Brand SEO provider.** Is a brand setting the right way to pick the default provider, or
-   should a brand with both see each metric twice, labeled by provider, with no default?
-2. **Daily domain figures.** Ahrefs has Domain Rating, referring domains and traffic by day. Is a
-   daily view of those (a sparkline between monthly points) worth a day-grain table later, or is
-   month enough for reporting?
-3. **Rank Tracker competitors.** Ahrefs returns competitors' positions on the tracked keywords for
-   free. Store them now (a `competitor_domain` on `rank_keyword_daily`), or wait for a competitor
-   view?
-4. **Ahrefs Connect for Cloud.** An approved OAuth app would spare Cloud users creating a key. It
-   still spends their units, so it's not reselling. Worth applying for once the key-based connector
-   ships?
-5. **Default budget.** Is 10,000 units a month the right default, and should the budget be per
-   workspace (one Ahrefs account shared by many brands) rather than per connection?
-6. **Row cap.** If Lite's 100-row cap applies to Rank Tracker, a larger project needs paging by
-   tag or keyword. The connector PR finds out; if it can't page, it fails loudly rather than load a
-   partial project.
+A maintainer accepted this ADR as proposed on December 18, 2026: each open question takes its
+recommended answer.
+
+1. **Brand SEO provider.** A brand setting, set to the first SEO connection's provider and
+   changeable in brand settings, as the Decision has it.
+2. **Daily domain figures.** Month grain only, as the Decision has it. No day-grain table.
+3. **Rank Tracker competitors.** The ADR gives no recommendation, and the Decision doesn't store
+   them. It stays open for the Ahrefs connector PR to settle with a maintainer.
+4. **Ahrefs Connect for Cloud.** The ADR gives no recommendation; every edition brings its own key
+   for now. It stays open for the Ahrefs connector PR to raise once the key-based connector ships.
+5. **Default budget.** 10,000 units a month, per connection, as the Decision has it.
+6. **Row cap.** The connector PR finds out whether Lite's 100-row cap applies to Rank Tracker and
+   pages by tag or keyword if so; if it can't page, it fails loudly rather than load a partial
+   project.
