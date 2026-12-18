@@ -21,6 +21,7 @@ vi.mock("@backcast/db", async (importOriginal) => ({
       ...record(started.length),
       workspaceId: request.workspaceId,
       userId: request.userId,
+      write: request.write === true,
       endedAt: null,
       workspaceSlug: "acme",
       linkToken: "T".repeat(43),
@@ -194,6 +195,64 @@ describe("workerOperateAs", () => {
     const d = { ...deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }), system: undefined };
     const link = await workerOperateAs("mine", { ...d, hook: undefined }).operateAs(START);
     expect(link.url).toMatch(/^https:\/\/backcast\.example\.com\/operate-as\//);
+  });
+
+  it("asks the host's write check only for a session that can make changes", async () => {
+    const asked: unknown[] = [];
+    const d = {
+      ...deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }),
+      allowWrite: (check: unknown) => {
+        asked.push(check);
+        return true;
+      },
+    };
+    await workerOperateAs("mine", d).operateAs(START);
+    expect(asked).toEqual([]);
+    const link = await workerOperateAs("mine", d).operateAs({ ...START, write: true });
+    expect(asked).toEqual([
+      // The fake start records its own staff; the check gets the recorded session's.
+      { sessionId: link.sessionId, workspaceId: WS, userId: USER, staff: record(0).staff },
+    ]);
+    expect(told.map((e) => e.write)).toEqual([false, true]);
+    expect(ended).toEqual([]);
+  });
+
+  it("ends a session that can make changes when the host's write check says no or fails", async () => {
+    const base = deps({ BACKCAST_BASE_URL: "https://backcast.example.com" });
+    await expect(
+      workerOperateAs("mine", { ...base, allowWrite: () => false }).operateAs({
+        ...START,
+        write: true,
+      }),
+    ).rejects.toThrow(/didn't allow a session that can make changes/);
+    await expect(
+      workerOperateAs("mine", {
+        ...base,
+        allowWrite: () => Promise.reject(new Error("grants down")),
+      }).operateAs({ ...START, write: true }),
+    ).rejects.toThrow(/allowOperateAsWrite failed/);
+    expect(started).toHaveLength(2);
+    expect(ended).toEqual([
+      ["s1", "hook_failed"],
+      ["s2", "hook_failed"],
+    ]);
+    // Refused before the host heard of the start.
+    expect(told).toEqual([]);
+  });
+
+  it("needs the system role to start a session the write check could refuse", async () => {
+    const d = {
+      ...deps({ BACKCAST_BASE_URL: "https://backcast.example.com" }),
+      system: undefined,
+      hook: undefined,
+      allowWrite: () => true,
+    };
+    await expect(workerOperateAs("mine", d).operateAs({ ...START, write: true })).rejects.toThrow(
+      /DATABASE_SYSTEM_URL/,
+    );
+    // A read-only one never asks, so it doesn't need it.
+    await expect(workerOperateAs("mine", d).operateAs(START)).resolves.toBeTruthy();
+    expect(started).toHaveLength(1);
   });
 
   it("ends only the plugin's own session", async () => {

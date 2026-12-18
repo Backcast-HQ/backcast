@@ -12,7 +12,12 @@ import {
   type TenantDatabase,
 } from "@backcast/db";
 import type { PgBoss } from "pg-boss";
-import { tellOperateAs, type HostServices, type OperateAsServices } from "@backcast/plugin-api";
+import {
+  askOperateAsWrite,
+  tellOperateAs,
+  type HostServices,
+  type OperateAsServices,
+} from "@backcast/plugin-api";
 
 export interface WorkerOperateAsDeps {
   system: Pick<SystemDatabase, "operateAs"> | undefined;
@@ -23,6 +28,8 @@ export interface WorkerOperateAsDeps {
 export interface WorkerSessionsDeps extends WorkerOperateAsDeps {
   /** The app role's pool: a session is started inside its workspace, under RLS. */
   tenant: Pick<TenantDatabase, "withWorkspace">;
+  /** The host's check on a session that can make changes, if it set one. */
+  allowWrite?: HostServices["allowOperateAsWrite"];
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -42,17 +49,21 @@ export async function announceEnd(deps: WorkerOperateAsDeps, record: OperateAsRe
 export function workerOperateAs(pluginName: string, deps: WorkerSessionsDeps): OperateAsServices {
   return {
     async operateAs(request) {
-      // Ending a session whose hook failed needs the system role: checked first, so a worker
-      // without it records nothing.
+      // Ending a session whose hook failed, or whose write the host refused, needs the system
+      // role: checked first, so a worker without it records nothing.
       const system = deps.system;
-      if (deps.hook && !system) throw new Error("starting a session needs DATABASE_SYSTEM_URL");
       const hook = deps.hook;
+      const allow = request.write ? deps.allowWrite : undefined;
+      if ((hook || allow) && !system) {
+        throw new Error("starting a session needs DATABASE_SYSTEM_URL");
+      }
       return beginOperateAs(
         {
           tenant: deps.tenant,
           start: startOperateAs,
           end: (sessionId) =>
             system ? system.operateAs.end(sessionId, "hook_failed") : Promise.resolve(),
+          ...(allow ? { allowWrite: (c) => askOperateAsWrite(allow, c) } : {}),
           ...(hook ? { tell: (e) => tellOperateAs(hook, e) } : {}),
           ...(deps.env ? { env: deps.env } : {}),
         },

@@ -9,6 +9,7 @@ import {
   type SystemDatabase,
 } from "@backcast/db";
 import {
+  askOperateAsWrite,
   tellOperateAs,
   type OperateAsLink,
   type OperateAsRequest,
@@ -64,12 +65,13 @@ export async function lookupOperateAs(
 export function operateAsServices(pluginName: string): OperateAsServices {
   return {
     async operateAs(request: OperateAsRequest): Promise<OperateAsLink> {
-      const hook = hostServices().onOperateAs;
+      const { onOperateAs: hook, allowOperateAsWrite: allow } = hostServices();
       return beginOperateAs(
         {
           tenant: getDb().tenant,
           start: startOperateAs,
           end: (sessionId) => getSystemDb().operateAs.end(sessionId, "hook_failed"),
+          ...(allow ? { allowWrite: (c) => askOperateAsWrite(allow, c) } : {}),
           ...(hook ? { tell: (e) => tellOperateAs(hook, e) } : {}),
         },
         pluginName,

@@ -77,11 +77,13 @@ let retention: RetentionSettings = { rawMonths: null, whMonths: null };
 let vault: Vault;
 let workspaceAccess: HostServices["workspaceAccess"];
 let onOperateAs: HostServices["onOperateAs"];
+let allowOperateAsWrite: HostServices["allowOperateAsWrite"];
 try {
   // Two plugins setting the same host service stops the worker here, as it stops the web app.
   const services = resolveHostServices(plugins);
   workspaceAccess = services.workspaceAccess;
   onOperateAs = services.onOperateAs;
+  allowOperateAsWrite = services.allowOperateAsWrite;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
   vault = new Vault(
@@ -155,7 +157,13 @@ startPlugins(
   (plugin) => ({
     reports: templateReportServices(db.tenant, plugin.name),
     // Sessions as a member (ADR 0030), started and ended here as in the web app.
-    sessions: workerOperateAs(plugin.name, { system, tenant: db.tenant, hook: onOperateAs, log }),
+    sessions: workerOperateAs(plugin.name, {
+      system,
+      tenant: db.tenant,
+      hook: onOperateAs,
+      ...(allowOperateAsWrite ? { allowWrite: allowOperateAsWrite } : {}),
+      log,
+    }),
     // Support actions send what the web app sends, through its auth server and limits.
     support: {
       resendVerification: () => Promise.reject(new Error(SUPPORT_WEB_ONLY)),

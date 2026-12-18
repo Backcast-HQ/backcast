@@ -234,6 +234,17 @@ a host show owners an activity entry for each session.
 - The worker runs one more sweep each minute, on every install with a system database, so the
   record says when every session ended whether or not a host hook is set.
 
+## Amended at build: a host's check on sessions that can make changes
+
+Added in response to the cloud's CR-23. A host that lets owners turn changes by support on and off
+checked that before calling `operateAs`, so an owner turning changes off between that check and the
+session's start could still let one start. The `allowOperateAsWrite` host service closes the gap:
+`beginOperateAs` asks it for a session that can make changes after recording the session and
+before telling `onOperateAs`. When the host withdraws its permission it ends every running session
+that can make changes, and a session its check allowed is already one of them. Anything but `true`
+ends the session with `hook_failed`, the same end reason as a failed `onOperateAs`, so the table
+needs no new value. Read-only sessions never ask.
+
 ## Open questions
 
 - Should owners see the sessions in the workspace's settings? The table has what a page would
