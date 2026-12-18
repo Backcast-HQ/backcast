@@ -12,6 +12,7 @@ import {
 import {
   APPS_PAGE,
   expectAccessible,
+  getRetryingReset,
   openAppsRow,
   screenshot,
   useTheme,
@@ -87,12 +88,18 @@ test("a sign-in started on Integrations saves a workspace login and goes on to m
   await expect(page.getByLabel(channel)).toHaveValue("");
 
   // "Connect Google", several products at once, is a brand's: never started without one.
-  const several = await request.get(`/api/connect/start/google?slug=demo&product=ga4`, {
-    maxRedirects: 0,
-  });
+  const several = await getRetryingReset(
+    request,
+    `/api/connect/start/google?slug=demo&product=ga4`,
+    {
+      maxRedirects: 0,
+    },
+  );
   expect(several.status()).toBe(404);
   // Nor a sheet, which is named per brand by its link.
-  const sheet = await request.get(`/api/connect/start/sheets?slug=demo`, { maxRedirects: 0 });
+  const sheet = await getRetryingReset(request, `/api/connect/start/sheets?slug=demo`, {
+    maxRedirects: 0,
+  });
   expect(sheet.status()).toBe(404);
 });
 

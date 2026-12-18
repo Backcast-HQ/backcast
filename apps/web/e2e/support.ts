@@ -1,7 +1,14 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type APIResponse,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
 export type Theme = "light" | "dark";
 
@@ -55,6 +62,25 @@ function mailTo(to: string): { file: string; raw: string }[] {
 }
 
 /** The newest message the app sent to `to`, as raw text, waiting for it to arrive. */
+/**
+ * A GET through the test's request context, sent again if the connection was reset. The context
+ * keeps its connection to the dev server open between requests; after a few idle seconds (a page
+ * load in between) the server can close it just as the next request goes out, which Playwright
+ * reports as `read ECONNRESET`. The request never reached the app, so sending it again is safe.
+ */
+export async function getRetryingReset(
+  request: APIRequestContext,
+  url: string,
+  options?: Parameters<APIRequestContext["get"]>[1],
+): Promise<APIResponse> {
+  try {
+    return await request.get(url, options);
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("ECONNRESET")) throw error;
+    return request.get(url, options);
+  }
+}
+
 export async function lastMailTo(to: string, timeoutMs = 15_000): Promise<string> {
   const until = Date.now() + timeoutMs;
   for (;;) {
