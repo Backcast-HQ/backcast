@@ -383,3 +383,73 @@ The connector PRs make the checks these answers call for.
    charges for a merchant-made token as the reference says; and how many distinct cancellation
    reasons a real store has. Recommended: the connector PR records each answer in its description
    and amends this ADR's "Amended at build" section.
+
+## Amended at build
+
+Built as decided, as migration `0106_wh_subscriptions` (0105 is another change's), the
+`@backcast/connector-recharge` connector (Beta), the catalog metrics and bindings, the
+`same_orders_overlap` warning and the revenue per charge template. Its fixtures are built by hand
+from the 2021-11 reference, so every point of open question 7 waits on a recording from a real
+store, listed in `packages/connectors/recharge/test/fixtures/README.md`. The build settled what the
+decision left open this way:
+
+1. **Tables.** As decided, plus `source_tz` and `report_tz` on both record tables and `source_tz`
+   on the snapshot, as on every warehouse table. `product_id` and `variant_id` are `''` where
+   Recharge has none, so the snapshot's key has no nulls. `drop_expired_partition` refuses
+   `wh.subscriptions` as it does `wh.crm_deals`, and `KEPT_WHOLE` lists it.
+2. **Days.** The connection takes the brand's reporting zone when it's made (`timeZone: null`, as
+   HubSpot's does), so raw's days and the snapshot's day are the brand's; the store's
+   `timezone.iana_name` lands on each row as `source_tz`. Report dates are computed in the brand's
+   zone at load, and a change of zone reloads the groups as Shopify's and HubSpot's records do: no
+   job of its own was added.
+3. **Reading.** An incremental read's cursor is its own start; the next reads `updated_at_min` from
+   it less two days (a first read, from the window's first day less one). Subscriptions backfill
+   by `updated_at` over ten years, the most the SDK plans, and the oldest window reads everything
+   changed before its end, so every subscription the store has had loads. Charges backfill a year
+   by `processed_at`. A subscription's raw row is dated its last change, as a table kept whole
+   needs; a charge's, the day it was processed. A paid charge is assumed never to go back to
+   unpaid, so charges carry no tombstones.
+4. **Token.** Listing, `check` and every read check `/token_information` and `/store`. A token's
+   `expires_at` never changes, so it's recorded once, when it's pasted, as the login's credential
+   expiry (a new `tokenExpiry` on the web's provider setup, only for a connector that can't
+   refresh); the brand's connection card shows the date, and in its last seven days, or once it
+   has passed, says to paste a new token. The client spaces each token's calls 500 ms apart, and
+   on a 429 sleeps at least 2 seconds (longer if `Retry-After` says) and sends the call again, five
+   times at most, before leaving it to the runner.
+5. **Breakdowns** are named `subscription.`: `subscription.charge_type`,
+   `subscription.interval` ("1 month", "2 weeks"), `subscription.is_prepaid` (`prepaid` or
+   `not prepaid`) and `subscription.cancellation_reason`. The decision's one `product` split is
+   two, as Shopify's `product.title` and `product.variant` are: `subscription.product`, the product's
+   name by its id, which the snapshot can carry too, so churn splits by product; and
+   `subscription.variant`, the variant's name, on new and canceled subscriptions only.
+6. **What the snapshot can't split.** Its key has no `is_prepaid` and no variant, so
+   `subscriptions_active` and `subscription_churn_rate` by `subscription.is_prepaid` or
+   `subscription.variant` answer null with `not_by_dimension`.
+7. **Churn.** Its denominator is a new internal input, `subscriptions_active_before`: the same
+   snapshot binding, read as a level on exactly the day before each period (a new `opening` flag on
+   a `last` input). A period with no snapshot that day is null with the new `no_snapshot` warning,
+   naming the first such day. As for CRM deals, a day with no cancellations has no rows, so it's no
+   data rather than 0, and a daily churn rate is null on such a day.
+8. **Revenue.** `subscription_revenue` is `subtotal_price - total_refunds`, unclamped: a refund that
+   includes tax or shipping can take a charge below 0. Whether `subtotal_price` is after discounts
+   is still to be checked against a real store (open question 7).
+9. **Cancellation reasons** fold past the 50 most common for the connection, counted over its
+   history at query time, into `(other)`. With no real store to measure, the threshold stays the
+   decision's 50.
+10. **`same_orders_overlap`** names `recharge` and `shopify` on a custom metric whose run of
+    additions holds `subscription_revenue@recharge` and `revenue@shopify` or
+    `gross_sales@shopify`. Every query of it returns the warning, and the builder shows it as the
+    metric is built; it can still be saved.
+11. **Starter (open question 3).** "Revenue per charge (Recharge)",
+    `subscription_revenue@recharge / subscription_charges@recharge`, joins the Fields page's store
+    templates. The subscription share of Shopify's revenue isn't offered.
+12. **Shopify's view (open question 4).** The docs page advises Shopify's `sales_channel` for
+    renewals only, with first orders read from Recharge's `charge_type`. The app name Recharge's
+    orders carry on Shopify waits on a real store.
+13. **Open question 7, pending a recording:** the connector refuses any timestamp without an
+    offset rather than trust it; `subtotal_price` is assumed after discounts; `read_orders` is
+    assumed to cover charges; the number of distinct reasons is unknown. The 2021-11 subscription
+    names its product in `product_title`, not the `title` the table above says: the connector reads
+    `product_title`, then `title`.
+14. **No reporting lag** is declared. The record streams' 60-day restatement window is nominal:
+    their reads go by `updated_at`, not by it.

@@ -98,6 +98,12 @@ export interface ProviderSetup {
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */
   emptyHelp: string;
   /**
+   * When pasted credentials stop working, for a platform whose pasted tokens expire and can't be
+   * refreshed (Recharge, ADR 0048): recorded with the login, so its connections show the date and
+   * warn a week before. Null when the token never expires.
+   */
+  tokenExpiry?: (ctx: AccountContext<unknown>) => Promise<string | null>;
+  /**
    * How to set an account's time zone on the platform, shown on a connection whose days are in
    * another zone than the brand's (ADR 0028). Absent where the zone can't be changed.
    */
@@ -327,6 +333,12 @@ export async function addLogin(
       ? { shop: pasted.shop ?? "", clientId: pasted.clientId ?? "", way: "client_credentials" }
       : null;
   const ctx = accountContext(deps, stored.credentials);
+  // A pasted token made to expire (Recharge): its date goes with the login. Only for a connector
+  // that can't refresh, whose stored expiry nothing else reads.
+  const expiring =
+    setup.tokenExpiry && !setup.connector.refresh
+      ? { ...stored, expiresAt: await setup.tokenExpiry(ctx) }
+      : stored;
   const identity = await loginIdentity(setup.connector, ctx);
   let label = setup.loginLabel?.(pasted) ?? `${setup.name} login`;
   // A Klaviyo app's install on one account: its tokens are new at every sign-in, so the login is
@@ -363,7 +375,7 @@ export async function addLogin(
       provider: setup.id,
       label,
       identityKey,
-      stored,
+      stored: expiring,
       grantedScopes: opts.grantedScopes ?? null,
     });
   });

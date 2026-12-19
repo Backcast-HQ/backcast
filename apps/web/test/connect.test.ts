@@ -298,6 +298,21 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(logged.join("\n")).not.toContain(KEY);
   });
 
+  it("records when a pasted token made to expire stops working (ADR 0048)", async () => {
+    const expiring: ProviderSetup = {
+      ...keyedSetup,
+      id: "fake-expiring",
+      connector: { ...keyed, id: "fake-expiring" } as never,
+      tokenExpiry: async () => "2027-03-01T00:00:00.000Z",
+    };
+    const login = await addLogin(deps, expiring, { apiKey: `${KEY}-expiring` });
+    const stored = await credentialStore(conn, vault, A).withLock(login, async (s) => s);
+    expect(stored).toEqual({
+      credentials: { apiKey: `${KEY}-expiring` },
+      expiresAt: "2027-03-01T00:00:00.000Z",
+    });
+  });
+
   it("records the app a sign-in granted, without it changing which login it is", async () => {
     // A login saved before the app was recorded, then the same sign-in again with it.
     const before = await addLogin(deps, grantedSetup, { apiKey: `${KEY}-granted` });

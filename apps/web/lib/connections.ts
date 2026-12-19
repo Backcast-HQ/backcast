@@ -170,6 +170,44 @@ export function loginNote(
     : "No login is linked, so it doesn't sync.";
 }
 
+/** How long before a pasted token expires its connections warn (ADR 0048). */
+export const TOKEN_EXPIRY_WARNING_DAYS = 7;
+
+/**
+ * When a connection's pasted token expires, in a sentence, and whether that's within a week, so
+ * someone makes a new one in time. For a platform whose tokens expire and can't be refreshed
+ * (Recharge); null when its logins never expire, or none works.
+ */
+export function tokenExpiryNote(
+  c: Pick<BrandConnection, "credentialsExpireAt" | "logins">,
+  platform: string,
+  now: Date,
+  timeZone: string,
+  locale?: string,
+): { text: string; soon: boolean } | null {
+  if (!c.credentialsExpireAt || c.logins.ok === 0) return null;
+  const at = Date.parse(c.credentialsExpireAt);
+  const day = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(at));
+  if (at <= now.getTime()) {
+    return {
+      text: `Its ${platform} token expired on ${day}. Make a new one in ${platform} and add it as a login.`,
+      soon: true,
+    };
+  }
+  const soon = at - now.getTime() <= TOKEN_EXPIRY_WARNING_DAYS * 86_400_000;
+  return {
+    text: soon
+      ? `Its ${platform} token expires on ${day}, within a week. Make a new one in ${platform} and add it as a login before then, or syncing stops.`
+      : `Its ${platform} token expires on ${day}.`,
+    soon,
+  };
+}
+
 const SYNC_ERROR_WORDS: Record<SyncError, string> = {
   no_login: "No login could reach the account. Sign in to the platform again.",
   access_denied: "The login no longer has access to this account.",
