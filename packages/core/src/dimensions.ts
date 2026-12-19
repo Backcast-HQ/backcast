@@ -14,7 +14,9 @@
  * code and last visit (`order.`), and a customer's cohort, the month of their first order
  * (`customer.cohort`, ADR 0034). The ids the warehouse holds beside the names (ADR 0043), so a
  * lookup can name them: every ad platform's `campaign_id`, Klaviyo's campaign and flow and their
- * ids (`email.`), and Shopify's `product.id`.
+ * ids (`email.`), and Shopify's `product.id`. Recharge's subscriptions (ADR 0048): the product and
+ * variant subscribed to, by name, the interval ("1 month"), whether prepaid, the cancellation
+ * reason a customer picked, and a charge's type, checkout or recurring (`subscription.`).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -69,6 +71,12 @@ export const BUILT_IN_DIMENSIONS = [
   "email.flow",
   "email.flow_id",
   "product.id",
+  "subscription.product",
+  "subscription.variant",
+  "subscription.interval",
+  "subscription.is_prepaid",
+  "subscription.cancellation_reason",
+  "subscription.charge_type",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */

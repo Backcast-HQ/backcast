@@ -198,7 +198,13 @@
                   "email.campaign_id",
                   "email.flow",
                   "email.flow_id",
-                  "product.id"
+                  "product.id",
+                  "subscription.product",
+                  "subscription.variant",
+                  "subscription.interval",
+                  "subscription.is_prepaid",
+                  "subscription.cancellation_reason",
+                  "subscription.charge_type"
                 ]
               },
               { "type": "string", "enum": ["connection"] },
@@ -268,7 +274,13 @@
                           "email.campaign_id",
                           "email.flow",
                           "email.flow_id",
-                          "product.id"
+                          "product.id",
+                          "subscription.product",
+                          "subscription.variant",
+                          "subscription.interval",
+                          "subscription.is_prepaid",
+                          "subscription.cancellation_reason",
+                          "subscription.charge_type"
                         ]
                       },
                       { "type": "string", "enum": ["connection"] },
@@ -354,7 +366,13 @@
                             "email.campaign_id",
                             "email.flow",
                             "email.flow_id",
-                            "product.id"
+                            "product.id",
+                            "subscription.product",
+                            "subscription.variant",
+                            "subscription.interval",
+                            "subscription.is_prepaid",
+                            "subscription.cancellation_reason",
+                            "subscription.charge_type"
                           ]
                         },
                         { "type": "string", "enum": ["connection"] },
@@ -810,6 +828,29 @@
               }
             },
             "required": ["code", "currency", "date"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "no_snapshot" },
+              "metric": { "type": "string" },
+              "input": { "type": "string" },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": ["code", "metric", "input", "date"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "same_orders_overlap" },
+              "metric": { "type": "string" },
+              "providers": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["code", "metric", "providers"]
           },
           {
             "type": "object",

@@ -58,7 +58,7 @@ import {
   type SourceRead,
 } from "./sources.ts";
 import { inOrder } from "./in-order.ts";
-import { addedRuns, overlapOf } from "./overlap.ts";
+import { addedRuns, overlapOf, sameOrdersOf } from "./overlap.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
@@ -318,14 +318,28 @@ export async function builtMetricKey(
   brandId: string | null,
   key: string,
   definition: MetricNode,
-): Promise<{ key: string; sources: string[]; unit: MetricUnit | null } | { problem: string }> {
+): Promise<
+  | {
+      key: string;
+      sources: string[];
+      unit: MetricUnit | null;
+      /** The sources it counts the same orders' money twice from (ADR 0048): warn, never refuse. */
+      sameOrders: string[];
+    }
+  | { problem: string }
+> {
   const shaped = shapeOf(await definitions(tx, brandId), definition, `metric.${key}`);
   if ("problem" in shaped) return shaped;
   // What it adds up, or null where the team chooses (a product or quotient of two metrics).
   const { sources, unit } = shaped.shape;
   const [one, ...more] = sources;
   if (one === undefined) return { problem: "Read at least one metric" };
-  return { key: customMetricQueryKey(key, more.length > 0 ? null : one), sources, unit };
+  return {
+    key: customMetricQueryKey(key, more.length > 0 ? null : one),
+    sources,
+    unit,
+    sameOrders: sameOrdersOf(addedRuns(definition)),
+  };
 }
 
 /**
@@ -385,8 +399,9 @@ export interface CustomMetricResult extends SourcedResult {
  * - a value null for want of an FX rate, or because what it reads can't split by the query's
  *   dimension or add up its period, nulls everything that reads it (`missing_fx_rate`,
  *   `not_by_dimension`, `not_by_period` name the asked key and the key it read).
- * One that adds more than one platform's own claims warns `attribution_overlap` (ADR 0045).
- * Archived metrics answer too.
+ * One that adds more than one platform's own claims warns `attribution_overlap` (ADR 0045), and
+ * one that adds a source's own revenue to the store's for the same orders, `same_orders_overlap`
+ * (ADR 0048). Archived metrics answer too.
  */
 export async function queryCustomMetrics(
   tx: ScopedTx,
@@ -664,6 +679,10 @@ export async function queryCustomMetrics(
     for (const m of customMetrics) {
       const providers = overlapOf(addedRuns(m.definition));
       if (providers.length > 1) add({ code: "attribution_overlap", metric: m.queryKey, providers });
+      // One that adds a source's own revenue to the store's for the same orders (ADR 0048).
+      const same = sameOrdersOf(addedRuns(m.definition));
+      if (same.length > 0)
+        add({ code: "same_orders_overlap", metric: m.queryKey, providers: same });
     }
     return out;
   }

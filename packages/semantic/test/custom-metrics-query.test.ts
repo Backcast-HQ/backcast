@@ -747,11 +747,13 @@ describe.runIf(adminUrl)("custom metrics, checked and queried", () => {
         key: "metric.draft@google-ads",
         sources: ["google-ads"],
         unit: "currency",
+        sameOrders: [],
       });
       expect(await key(calc("add", metric("spend@google-ads"), metric("spend@meta-ads")))).toEqual({
         key: "metric.draft",
         sources: ["google-ads", "meta-ads"],
         unit: "currency",
+        sameOrders: [],
       });
       expect(await key(calc("add", metric("spend@google-ads"), num(1)))).toMatchObject({
         problem: expect.stringMatching(/^A number only multiplies or divides/),

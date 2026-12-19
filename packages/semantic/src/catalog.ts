@@ -54,6 +54,12 @@ export interface InputMetric extends BaseMetric {
    * but metric pickers, the MCP server's list and the assistant never offer it.
    */
   internal?: boolean;
+  /**
+   * For a level (`last`): read on the day before each period starts, not its latest day in the
+   * period (ADR 0048: churn's denominator is the active count the day before). A period whose day
+   * before has no value has none, with `no_snapshot`.
+   */
+  opening?: boolean;
 }
 
 export interface RateMetric extends BaseMetric {
@@ -95,6 +101,7 @@ const input = (
     additive?: boolean;
     internal?: boolean;
     byPeriod?: boolean;
+    opening?: boolean;
   } = {},
 ): InputMetric => ({
   key,
@@ -106,6 +113,7 @@ const input = (
   additive: opts.additive ?? opts.aggregation !== "distinct",
   ...(opts.internal ? { internal: true } : {}),
   ...(opts.byPeriod ? { byPeriod: true } : {}),
+  ...(opts.opening ? { opening: true } : {}),
 });
 
 const rate = (
@@ -290,6 +298,21 @@ export const METRICS: readonly MetricDefinition[] = [
   input("won_revenue", "Won revenue", { unit: "currency" }),
   // Won deals that have an amount, so deals with none don't pull the average down.
   input("won_deals_with_amount", "Won deals with an amount"),
+  // Recharge (ADR 0048), its own source beside Shopify's: subscription revenue is never store
+  // revenue. New and canceled count subscriptions on the day each was created or canceled; active
+  // is the daily snapshot alone, from the day the store was connected.
+  input("subscriptions_new", "New subscriptions"),
+  input("subscriptions_canceled", "Canceled subscriptions", { direction: "down" }),
+  input("subscriptions_active", "Active subscriptions", { aggregation: "last" }),
+  input("subscriptions_active_before", "Active subscriptions the day before", {
+    aggregation: "last",
+    internal: true,
+    opening: true,
+  }),
+  input("subscription_charges", "Subscription charges"),
+  // Net of discounts and refunds, before tax and shipping: the closest match to net sales.
+  input("subscription_revenue", "Subscription revenue", { unit: "currency" }),
+  input("subscription_refunds", "Subscription refunds", { unit: "currency", direction: "down" }),
   // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
   input("paid_engagements", "Paid engagements"),
   // The platforms' own conversions, with no setup (ADR 0032): Google Ads' primary actions plus
@@ -479,6 +502,14 @@ export const METRICS: readonly MetricDefinition[] = [
     "listing_clicks",
   ),
   rate("deal_win_rate", "Deal win rate", "deals_won", "deals_closed"),
+  // Cancellations in the period over the active count the day before it starts (ADR 0048).
+  rate(
+    "subscription_churn_rate",
+    "Subscription churn rate",
+    "subscriptions_canceled",
+    "subscriptions_active_before",
+    { direction: "down" },
+  ),
   rate("average_deal_size", "Average deal size", "won_revenue", "won_deals_with_amount", {
     unit: "currency",
   }),
