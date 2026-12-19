@@ -123,3 +123,4 @@ export {
   queryCustomMetrics,
   type CustomMetricResult,
 } from "./custom-metrics.ts";
+export { flagConnections, queryFlags, type FlagConnection, type FlagQuery } from "./flags.ts";

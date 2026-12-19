@@ -120,6 +120,11 @@ export function warningNotices(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
         );
         break;
+      case "flags_truncated":
+        add(
+          `There were more flags than a chart shows, so only the latest ${w.kept.toLocaleString(locale)} are marked.`,
+        );
+        break;
     }
   }
   for (const [input, metrics] of unbound) {

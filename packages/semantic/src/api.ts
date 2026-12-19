@@ -30,6 +30,7 @@ import {
   type SourceRead,
 } from "./sources.ts";
 import { pickedDimensionInfo, pickedMetricInfo } from "./picked.ts";
+import { queryFlags } from "./flags.ts";
 import { queryTargets, type TargetReader } from "./targets.ts";
 
 export type Compare = NonNullable<QueryRequest["compare"]>;
@@ -78,8 +79,8 @@ export async function runQuery(
   opts: {
     now?: Date;
     /**
-     * Who is reading, for `targets`: `internal` sees every target, `shared` only shared ones.
-     * Default: shared, so a caller that forgets can't leak an internal target.
+     * Who is reading, for `targets` and `flags`: `internal` sees every target and note, `shared`
+     * only shared ones. Default: shared, so a caller that forgets can't leak an internal one.
      */
     reader?: TargetReader;
     /**
@@ -278,6 +279,33 @@ export async function runQuery(
       ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
       ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
     });
+  }
+  if (request.flags) {
+    // A flag belongs to its source (ADR 0042): the sources the metrics read, as their keys name
+    // them, and those a custom metric reads.
+    const sources = new Set<string>();
+    for (const key of request.metrics) {
+      const parsed = parseSourcedKey(key);
+      if (parsed) sources.add(parsed.source);
+    }
+    for (const m of main.customMetrics ?? []) for (const s of m.sources) sources.add(s);
+    const filters = request.filter
+      ? Array.isArray(request.filter)
+        ? request.filter
+        : [request.filter]
+      : [];
+    const { flags, truncated } = await queryFlags(tx, {
+      brandId: request.brand_id,
+      from: request.from,
+      to: request.to,
+      kinds: request.flags === true ? true : request.flags,
+      sources: [...sources],
+      platforms: filters.find((f) => f.dimension === "platform")?.values,
+      connectionIds: filters.find((f) => f.dimension === "connection")?.values,
+      reader: opts.reader ?? "shared",
+    });
+    response.flags = flags;
+    if (truncated) response.meta.warnings.push({ code: "flags_truncated", kept: flags.length });
   }
   return response;
 }

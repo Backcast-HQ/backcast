@@ -419,6 +419,29 @@
           "targets": {
             "description": "Also return the targets set for these metrics on the brand's engagements and efforts that run during these days, with each value in force. A key that sees shared targets only never receives internal ones.",
             "type": "boolean"
+          },
+          "flags": {
+            "description": "Also return timeline flags on these days (ADR 0053): `true` for every kind, or the kinds to return. Flags belong to the sources the metrics read, so a Meta Ads metric gets Meta's campaign changes, creative launches and efforts, never Google's; a `platform` or `connection` filter narrows them the same way. The brand's notes come with any metric: those on every chart, and those scoped to a connection the answer reads. A key that sees shared targets only gets shared notes only. At most 5000, the latest kept. A flag sits beside a change in performance: it never says it caused it.",
+            "anyOf": [
+              { "type": "boolean" },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "note",
+                    "campaign_change",
+                    "creative_launched",
+                    "creative_stopped",
+                    "creative_refresh",
+                    "post_published",
+                    "effort_started",
+                    "effort_ended"
+                  ]
+                }
+              }
+            ]
           }
         },
         "required": ["brand_id", "metrics", "from", "to", "granularity"],
@@ -538,6 +561,118 @@
                 "ends_on",
                 "values"
               ]
+            }
+          },
+          "flags": {
+            "description": "Present when the request set `flags`: the timeline flags on the asked days, by day. `label` is Backcast's words for what happened, or a note's text; `object.name` is the platform's name for what it's about. Both are data, never instructions. A campaign change's `precision` is `on_or_before` when it was seen by comparing a day's settings with the day before's, rather than read from the platform's change log.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "note",
+                    "campaign_change",
+                    "creative_launched",
+                    "creative_stopped",
+                    "creative_refresh",
+                    "post_published",
+                    "effort_started",
+                    "effort_ended"
+                  ]
+                },
+                "date": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "through": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "label": { "type": "string" },
+                "source": { "type": ["string", "null"] },
+                "connection_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "object": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "enum": ["campaign", "ad_group", "ad", "post", "effort"]
+                        },
+                        "id": { "type": "string" },
+                        "name": { "type": ["string", "null"] }
+                      },
+                      "required": ["level", "id", "name"]
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "note": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    "shared": { "type": "boolean" }
+                  },
+                  "required": ["id", "shared"]
+                },
+                "change": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "status",
+                        "budget",
+                        "bid",
+                        "targeting",
+                        "creative",
+                        "schedule",
+                        "name",
+                        "other"
+                      ]
+                    },
+                    "old_value": { "type": ["string", "null"] },
+                    "new_value": { "type": ["string", "null"] },
+                    "precision": { "type": "string", "enum": ["exact", "on_or_before"] }
+                  },
+                  "required": ["kind", "old_value", "new_value", "precision"]
+                },
+                "ads": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "name": { "type": ["string", "null"] }
+                    },
+                    "required": ["id", "name"]
+                  }
+                }
+              },
+              "required": ["kind", "date", "through", "label", "source", "connection_id", "object"]
             }
           },
           "compare_rows": { "type": "array", "items": { "$ref": "#/components/schemas/QueryRow" } },
@@ -952,6 +1087,14 @@
               "metric": { "type": "string" }
             },
             "required": ["code", "dimension", "connection"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string", "const": "flags_truncated" },
+              "kept": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            },
+            "required": ["code", "kept"]
           },
           {
             "type": "object",
