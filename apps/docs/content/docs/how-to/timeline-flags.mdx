@@ -1,0 +1,36 @@
+---
+title: Read timeline flags
+description: See notes, campaign changes, creative launches and posts on a brand's charts, beside the numbers they explain.
+---
+
+A dip or a spike on a chart is easier to read with what happened that day beside it. Backcast marks
+those days with **flags**, like the annotations in Google Analytics: some a person writes (notes),
+and some Backcast places itself from the data.
+
+| Flag              | Where it comes from                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Note              | Someone on the team, on a day or a run of days                                                              |
+| Campaign change   | The ad platform's change history, or a change Backcast saw comparing a day's settings with the day before's |
+| Creative launched | An ad's first day with impressions; several in one ad set on one day are one **creative refresh**           |
+| Creative stopped  | An ad's last day with impressions, once 7 days have followed with none                                      |
+| Post published    | An organic post, on the day it went out                                                                     |
+| Effort started    | An [effort](./efforts.mdx)'s first or last day                                                              |
+
+A flag belongs to its source: a chart of Meta Ads spend shows Meta's campaign changes and creative
+launches, never Google's. Notes show on every chart of the brand, unless a note is about one
+connection. A flag sits beside a change in the numbers; it never says it caused it.
+
+## Campaign changes
+
+Google Ads and Meta Ads keep a history of changes: Backcast reads it and flags each change on its
+day, with what changed (status, budget, bid, targeting, creative, schedule or name) and its old and
+new values where the platform gives them. It never reads who made a change. Google keeps 30 days
+of history, so changes from before then aren't there.
+
+Where a platform keeps no history Backcast can read (TikTok), or the login can't read it, Backcast
+compares each campaign's and ad set's status, daily budget and bid strategy with the day before's,
+and flags what changed as **on or before** the day it saw it.
+
+## In the API
+
+Flags come beside a time series in the query API: see [Flags](./query-the-api.mdx#flags).

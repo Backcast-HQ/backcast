@@ -120,6 +120,13 @@ export function warningNotices(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,
         );
         break;
+      case "change_log_unavailable":
+        add(
+          w.fallback === "snapshot"
+            ? `${providerName(w.provider)} campaign changes come from comparing each day's settings with the day before's, so each is marked on or before its day: this connection can't read the change log.`
+            : `${providerName(w.provider)} campaign changes aren't shown: this connection can't read the change log. Reconnect it with a login that has access to the account's change history.`,
+        );
+        break;
       case "flags_truncated":
         add(
           `There were more flags than a chart shows, so only the latest ${w.kept.toLocaleString(locale)} are marked.`,

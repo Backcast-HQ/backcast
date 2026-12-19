@@ -176,3 +176,41 @@ Choices the ADR left open, made in the build.
 6. **`ads_launched`** (catalog, neutral direction) reads `wh.ad_daily` like the `ad.` re-cut:
    the same platforms, splitting by the `ad.` dimensions, campaign and custom dimensions, 0 on a
    day the account reported ads but launched none.
+7. **`wh.ad_change_events`** (migration 0109) is restated a change at a time, like Shopify's
+   orders: each change log is a `record` stream (`change_events`) restated by `eventId`, so a read
+   that finds no changes deletes nothing, and a change lands on the day it was made in the
+   brand's zone at load time (`report_date`, `report_tz`), as the ADR asks. Beside the columns it
+   names it keeps `precision` (`exact` from a log, `on_or_before` from comparing, with no
+   `changed_at`) and `origin` (`log` or `snapshot`). A change that changed several kinds of thing
+   at once (paused and renamed) is a row per kind.
+8. **`wh.ad_settings_snapshot`**, a table the ADR describes but doesn't name, holds the settings
+   compared: each campaign's and ad set's `status`, `daily_budget` (with its currency) and
+   `bid_strategy`, per day read, from a `snapshot` stream (`settings_snapshot`) every 6 hours.
+   Comparing runs after each load: a day's settings against the latest earlier day's within 31
+   days, as `on_or_before` changes of kind `status`, `budget` or `bid` on the day seen (in the
+   stream's own zone), rebuilt for the days loaded. 0109 also adds an index on `wh.ad_daily`
+   (`workspace_id`, `connection_id`, `ad_id`, `date`) where impressions are above 0, for creative
+   flags and `ads_launched`.
+9. **Google Ads** reads `change_event` (never `user_email`) every 6 hours over the last 7 days, and
+   backfills 29 (Google keeps 30). Kinds come from the changed resource and its changed fields;
+   old and new values are kept for statuses, names, budgets (from micros) and bids (a CPC bid, or
+   a bidding strategy's type). A new campaign, ad group or ad is a `status` change to `CREATED`, a
+   removed one to `REMOVED`; criteria are only `targeting`, with no values.
+10. **Meta Ads** reads `/act_{id}/activities` (never the actor) every 6 hours over the last 7 days,
+    backfilling 90. An activity has no id of its own, so its time, type and object make one. The
+    kind comes from `event_type`; `extra_data`'s old and new values are kept when they're plain
+    text or whole numbers, and an audience's never.
+11. **The fallback** (open question 2's principle, and ADR 0052 section 6's): a change log refused
+    for want of a permission doesn't fail the stream; it lands nothing and keeps `{"denied": [...]}`
+    in its cursor. Meta's `settings_snapshot` is compared only while that cursor says denied, so a
+    connection never gets both. Google has no settings snapshot yet, so a Google connection that
+    can't read its change log has no campaign changes; either way the query API warns
+    `change_log_unavailable` with its `fallback` (`snapshot` or `none`), which the app shows above
+    the chart.
+12. **The settings snapshot is built for TikTok Ads** only among the other ad platforms, with
+    status, daily budget (only a daily one, `BUDGET_MODE_DAY`) and the ad group's `bid_type`.
+    Microsoft, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN are
+    left for later builds, each by the same mapping (`settingsSnapshotMapping`), as is a Google
+    settings snapshot for its fallback.
+13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
+    budget changed", "Campaign created"), with the object's current name from the names tables.

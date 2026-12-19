@@ -28,6 +28,8 @@ import {
   socialTrafficDaily,
   socialReach,
   socialPostSnapshot,
+  adChangeEvents,
+  adSettingsSnapshot,
   adGroups,
   adKeywordDaily,
   adKeywords,
@@ -136,6 +138,8 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(socialTrafficDaily, socialTrafficDaily.date),
     byDay(socialReach, socialReach.date),
     byDay(socialPostSnapshot, socialPostSnapshot.date),
+    byDay(adChangeEvents, adChangeEvents.reportDate),
+    byDay(adSettingsSnapshot, adSettingsSnapshot.date),
     // A listing's staged ids go with it (ADR 0041).
     whole(rawLiveIdListings),
     whole(adCampaigns),

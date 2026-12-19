@@ -364,6 +364,17 @@ export const QueryWarning = z.discriminatedUnion("code", [
      */
     metric: z.string().optional(),
   }),
+  /**
+   * With campaign changes in `flags` (ADR 0053): this connection lacks the access to read its
+   * platform's change log. `snapshot`: its changes come from comparing daily settings snapshots,
+   * on or before the day seen; `none`: it has no campaign changes until the access is granted.
+   */
+  z.object({
+    code: z.literal("change_log_unavailable"),
+    connection_id: Id,
+    provider: z.string(),
+    fallback: z.enum(["snapshot", "none"]),
+  }),
   /** There were more flags than one answer holds: only the latest `kept` are in `flags`. */
   z.object({ code: z.literal("flags_truncated"), kept: z.int().nonnegative() }),
   z.object({

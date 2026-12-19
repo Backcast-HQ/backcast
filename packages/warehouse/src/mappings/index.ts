@@ -1,5 +1,5 @@
 // Every stream's wh mapping, by provider. A connector's mapping ships in the same PR as its stream.
-import { socialPosts, socialPostSnapshot } from "@backcast/db";
+import { adChangeEvents, socialPosts, socialPostSnapshot } from "@backcast/db";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
   loadWhGroups,
@@ -36,6 +36,12 @@ import {
   googleReachMonthly,
   googleReachWeekly,
 } from "./google-ads.ts";
+import {
+  googleChangeLog,
+  metaChangeLog,
+  metaSettingsSnapshot,
+  tiktokSettingsSnapshot,
+} from "./ad-changes.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
@@ -144,6 +150,17 @@ import {
   amazonSearchTerms,
 } from "./amazon-ads.ts";
 export { csvTableDaily } from "./csv.ts";
+export {
+  changeEventRecord,
+  changeLogMapping,
+  compareSettings,
+  googleChangeLog,
+  metaChangeLog,
+  metaSettingsSnapshot,
+  settingsSnapshotMapping,
+  settingsSnapshotRow,
+  tiktokSettingsSnapshot,
+} from "./ad-changes.ts";
 import { csvTableDaily } from "./csv.ts";
 
 export {
@@ -556,6 +573,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(rechargeSnapshot),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
+  entry(metaSettingsSnapshot),
+  entry(tiktokSettingsSnapshot),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */
@@ -596,6 +615,8 @@ export const groupMappings: readonly GroupEntry[] = [
   groupEntry(hubspotDeals),
   groupEntry(rechargeSubscriptions),
   groupEntry(rechargeCharges),
+  groupEntry(googleChangeLog),
+  groupEntry(metaChangeLog),
 ];
 
 /** The loader for a provider's group-restated stream, if it has one. */
@@ -631,6 +652,9 @@ export const derivedFeeds: readonly { provider: string; stream: string; table: P
   { provider: "instagram", stream: "account_daily", table: socialPosts },
   { provider: "youtube", stream: "video_daily", table: socialPosts },
   { provider: "youtube", stream: "video_daily", table: socialPostSnapshot },
+  // Changes seen by comparing settings snapshots (ADR 0053).
+  { provider: "meta-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "tiktok-ads", stream: "settings_snapshot", table: adChangeEvents },
 ];
 
 /** Every stream that fills a table, by mapping or beside one: which providers a table holds. */

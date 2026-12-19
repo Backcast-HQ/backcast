@@ -2376,5 +2376,61 @@
         }
       }
     }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/campaign/get/?advertiser_id=7000000000000000001&fields=%5B%22campaign_id%22%2C%22operation_status%22%2C%22budget%22%2C%22budget_mode%22%5D&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "202612071200000000000000000000091",
+      "data": {
+        "list": [
+          {
+            "campaign_id": "1800000000000000001",
+            "operation_status": "ENABLE",
+            "budget": 150.0,
+            "budget_mode": "BUDGET_MODE_DAY"
+          },
+          {
+            "campaign_id": "1800000000000000002",
+            "operation_status": "DISABLE",
+            "budget": 0,
+            "budget_mode": "BUDGET_MODE_INFINITE"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 2,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  {
+    "url": "https://business-api.tiktok.com/open_api/v1.3/adgroup/get/?advertiser_id=7000000000000000001&fields=%5B%22adgroup_id%22%2C%22campaign_id%22%2C%22operation_status%22%2C%22budget%22%2C%22budget_mode%22%2C%22bid_type%22%5D&page=1&page_size=1000",
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "202612071200000000000000000000092",
+      "data": {
+        "list": [
+          {
+            "adgroup_id": "1810000000000000001",
+            "campaign_id": "1800000000000000002",
+            "operation_status": "ENABLE",
+            "budget": 40.5,
+            "budget_mode": "BUDGET_MODE_DAY",
+            "bid_type": "BID_TYPE_NO_BID"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
   }
 ]

@@ -3,8 +3,10 @@
 // another source's; the brand's notes come with every query. Who is reading decides which notes
 // come back, here and nowhere else: a reader outside the team only ever gets shared notes, as with
 // targets. Names and note text are data, carried as they are, never instructions.
-import { MAX_QUERY_FLAGS, type FlagKind, type QueryFlag } from "@backcast/core";
+import { MAX_QUERY_FLAGS, type ChangeKind, type FlagKind, type QueryFlag } from "@backcast/core";
 import {
+  adCampaigns,
+  adChangeEvents,
   adDaily,
   adGroups,
   ads,
@@ -14,6 +16,7 @@ import {
   efforts,
   listBrandNotes,
   socialPosts,
+  syncState,
   type ScopedTx,
 } from "@backcast/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -340,12 +343,164 @@ const creativeFlags: FlagReader = async (tx, q, read) => {
   return out;
 };
 
+const LEVEL_WORDS = { account: "Account", campaign: "Campaign", ad_group: "Ad set", ad: "Ad" };
+const CHANGE_WORDS: Record<ChangeKind, string> = {
+  status: "status changed",
+  budget: "budget changed",
+  bid: "bid changed",
+  targeting: "targeting changed",
+  creative: "creative changed",
+  schedule: "schedule changed",
+  name: "renamed",
+  other: "changed",
+};
+
+/** A change in Backcast's words: "Campaign budget changed", "Ad created". */
+export function changeLabel(
+  level: keyof typeof LEVEL_WORDS,
+  kind: ChangeKind,
+  newValue: string | null,
+): string {
+  const what = LEVEL_WORDS[level];
+  if (kind === "status" && newValue === "CREATED") return `${what} created`;
+  if (kind === "status" && newValue === "REMOVED") return `${what} removed`;
+  return `${what} ${CHANGE_WORDS[kind]}`;
+}
+
+/**
+ * Campaign changes (ADR 0053, section 3), from wh.ad_change_events: the platform's change log, or
+ * changes seen by comparing settings snapshots, on or before the day seen. Each is named by what it
+ * changed, with the campaign's, ad set's or ad's name as the platform gives it now.
+ */
+const changeFlags: FlagReader = async (tx, q, read) => {
+  if (read.length === 0) return [];
+  const ids = read.map((c) => c.id);
+  const rows = await tx
+    .select({
+      connectionId: adChangeEvents.connectionId,
+      day: sql<string>`${adChangeEvents.reportDate}::text`,
+      level: adChangeEvents.level,
+      campaignId: adChangeEvents.campaignId,
+      adGroupId: adChangeEvents.adGroupId,
+      adId: adChangeEvents.adId,
+      kind: adChangeEvents.changeKind,
+      oldValue: adChangeEvents.oldValue,
+      newValue: adChangeEvents.newValue,
+      precision: adChangeEvents.precision,
+      campaignName: adCampaigns.name,
+      adGroupName: adGroups.name,
+      adName: ads.name,
+    })
+    .from(adChangeEvents)
+    .leftJoin(
+      adCampaigns,
+      and(
+        eq(adCampaigns.connectionId, adChangeEvents.connectionId),
+        eq(adCampaigns.campaignId, adChangeEvents.campaignId),
+      ),
+    )
+    .leftJoin(
+      adGroups,
+      and(
+        eq(adGroups.connectionId, adChangeEvents.connectionId),
+        eq(adGroups.adGroupId, adChangeEvents.adGroupId),
+      ),
+    )
+    .leftJoin(
+      ads,
+      and(eq(ads.connectionId, adChangeEvents.connectionId), eq(ads.adId, adChangeEvents.adId)),
+    )
+    .where(
+      and(
+        inArray(adChangeEvents.connectionId, ids),
+        sql`${adChangeEvents.reportDate} between ${q.from}::date and ${q.to}::date`,
+      ),
+    );
+  const provider = providerOf(read);
+  return rows.map((r) => {
+    const object =
+      r.level === "ad" && r.adId
+        ? { level: "ad" as const, id: r.adId, name: r.adName }
+        : r.level === "ad_group" && r.adGroupId
+          ? { level: "ad_group" as const, id: r.adGroupId, name: r.adGroupName }
+          : r.level !== "account" && r.campaignId
+            ? { level: "campaign" as const, id: r.campaignId, name: r.campaignName }
+            : null;
+    return {
+      kind: "campaign_change" as const,
+      date: r.day,
+      through: null,
+      label: changeLabel(r.level, r.kind, r.newValue),
+      source: provider.get(r.connectionId) ?? null,
+      connection_id: r.connectionId,
+      object,
+      change: {
+        kind: r.kind,
+        old_value: r.oldValue,
+        new_value: r.newValue,
+        precision: r.precision,
+      },
+    };
+  });
+};
+
+/**
+ * The platforms whose connectors read a change log, by its stream, and what Backcast falls back
+ * to when the connection lacks the access to read it (ADR 0053): Meta's settings snapshot is
+ * compared instead; Google's isn't read yet.
+ */
+export const CHANGE_LOGS: Readonly<
+  Record<string, { stream: string; fallback: "snapshot" | "none" }>
+> = {
+  "google-ads": { stream: "change_events", fallback: "none" },
+  "meta-ads": { stream: "change_events", fallback: "snapshot" },
+};
+
+/** The connections read whose change log couldn't be read, as its stream's cursor says. */
+export async function changeLogsUnread(
+  tx: ScopedTx,
+  read: readonly FlagConnection[],
+): Promise<{ connectionId: string; provider: string; fallback: "snapshot" | "none" }[]> {
+  const logged = read.filter((c) => CHANGE_LOGS[c.provider]);
+  if (logged.length === 0) return [];
+  const rows = await tx
+    .select({ connectionId: syncState.connectionId, cursor: syncState.cursor })
+    .from(syncState)
+    .where(
+      and(
+        inArray(
+          syncState.connectionId,
+          logged.map((c) => c.id),
+        ),
+        eq(syncState.stream, "change_events"),
+      ),
+    );
+  const denied = (cursor: string | null) => {
+    if (!cursor) return false;
+    try {
+      const value = (JSON.parse(cursor) as { denied?: unknown }).denied;
+      return Array.isArray(value) && value.length > 0;
+    } catch {
+      return false;
+    }
+  };
+  const unread = new Set(rows.filter((r) => denied(r.cursor)).map((r) => r.connectionId));
+  return logged
+    .filter((c) => unread.has(c.id))
+    .map((c) => ({
+      connectionId: c.id,
+      provider: c.provider,
+      fallback: CHANGE_LOGS[c.provider]?.fallback ?? "none",
+    }));
+}
+
 /** Each kind's reader. Kinds read together share one reader. */
 const READERS: readonly { kinds: readonly FlagKind[]; read: FlagReader }[] = [
   { kinds: ["note"], read: noteFlags },
   { kinds: ["effort_started", "effort_ended"], read: effortFlags },
   { kinds: ["post_published"], read: postFlags },
   { kinds: ["creative_launched", "creative_stopped", "creative_refresh"], read: creativeFlags },
+  { kinds: ["campaign_change"], read: changeFlags },
 ];
 
 const KIND_ORDER = new Map<string, number>(
@@ -368,9 +523,15 @@ const KIND_ORDER = new Map<string, number>(
 export async function queryFlags(
   tx: ScopedTx,
   q: FlagQuery,
-): Promise<{ flags: QueryFlag[]; truncated: boolean }> {
+): Promise<{
+  flags: QueryFlag[];
+  truncated: boolean;
+  /** With campaign changes asked for: connections whose change log couldn't be read. */
+  unread: Awaited<ReturnType<typeof changeLogsUnread>>;
+}> {
   const wanted = (k: FlagKind) => q.kinds === true || q.kinds.includes(k);
   const read = await flagConnections(tx, q);
+  const unread = wanted("campaign_change") ? await changeLogsUnread(tx, read) : [];
   const flags: QueryFlag[] = [];
   for (const reader of READERS) {
     if (!reader.kinds.some(wanted)) continue;
@@ -384,6 +545,6 @@ export async function queryFlags(
       (a.object?.id ?? "").localeCompare(b.object?.id ?? "") ||
       a.label.localeCompare(b.label),
   );
-  if (flags.length <= MAX_QUERY_FLAGS) return { flags, truncated: false };
-  return { flags: flags.slice(-MAX_QUERY_FLAGS), truncated: true };
+  if (flags.length <= MAX_QUERY_FLAGS) return { flags, truncated: false, unread };
+  return { flags: flags.slice(-MAX_QUERY_FLAGS), truncated: true, unread };
 }

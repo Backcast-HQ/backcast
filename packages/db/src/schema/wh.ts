@@ -4,6 +4,7 @@ import {
   char,
   date,
   foreignKey,
+  index,
   integer,
   jsonb,
   numeric,
@@ -15,6 +16,7 @@ import {
   unique,
   type PgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { connections } from "./connections.ts";
 
 // Mirrors the wh migrations (0006 ads, 0008 Shopify, 0009 web, search and email). Fact tables
@@ -1171,6 +1173,10 @@ export const adDaily = whSchema.table(
     unique("ad_daily_key")
       .on(t.workspaceId, t.connectionId, t.date, t.campaignId, t.adGroupId, t.adId)
       .nullsNotDistinct(),
+    // An ad's days with impressions (ADR 0053): its first and last, for creative flags.
+    index("ad_daily_served")
+      .on(t.workspaceId, t.connectionId, t.adId, t.date)
+      .where(sql`impressions > 0`),
     factKeys(t),
   ],
 );
@@ -1525,6 +1531,76 @@ export const socialReach = whSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.accountId, t.period, t.date] }),
+    factKeys(t),
+  ],
+);
+
+/** Every change a platform made to a campaign, ad set or ad, as `ad_change_events` keeps them. */
+export const AD_CHANGE_KINDS = [
+  "status",
+  "budget",
+  "bid",
+  "targeting",
+  "creative",
+  "schedule",
+  "name",
+  "other",
+] as const;
+export type AdChangeKind = (typeof AD_CHANGE_KINDS)[number];
+
+/**
+ * Campaign changes (ADR 0053): from a platform's change log (`origin` log, `precision` exact), or
+ * seen by comparing a day's settings snapshot with the one before (snapshot, on_or_before). Dated
+ * in the brand's zone at load time. Never who made a change.
+ */
+export const adChangeEvents = whSchema.table(
+  "ad_change_events",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    eventId: text("event_id").notNull(),
+    changedAt: timestamp("changed_at", { withTimezone: true }),
+    reportDate: date("report_date").notNull(),
+    reportTz: text("report_tz").notNull(),
+    precision: text("precision").$type<"exact" | "on_or_before">().notNull(),
+    origin: text("origin").$type<"log" | "snapshot">().notNull(),
+    level: text("level").$type<"account" | "campaign" | "ad_group" | "ad">().notNull(),
+    campaignId: text("campaign_id"),
+    adGroupId: text("ad_group_id"),
+    adId: text("ad_id"),
+    changeKind: text("change_kind").$type<AdChangeKind>().notNull(),
+    oldValue: text("old_value"),
+    newValue: text("new_value"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.eventId, t.reportDate] }),
+    factKeys(t),
+  ],
+);
+
+/**
+ * The settings a connector reads of each campaign and ad set on a day (ADR 0053): compared day to
+ * day where a platform has no change log. A setting the platform doesn't give is null.
+ */
+export const adSettingsSnapshot = whSchema.table(
+  "ad_settings_snapshot",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    level: text("level").$type<"campaign" | "ad_group">().notNull(),
+    objectId: text("object_id").notNull(),
+    campaignId: text("campaign_id").notNull(),
+    sourceTz: sourceTz(),
+    status: text("status"),
+    dailyBudget: money("daily_budget"),
+    currency: char("currency", { length: 3 }),
+    bidStrategy: text("bid_strategy"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.level, t.objectId] }),
     factKeys(t),
   ],
 );

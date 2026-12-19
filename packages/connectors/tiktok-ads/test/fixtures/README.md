@@ -16,3 +16,9 @@ app id and secret appear only on `oauth2/advertiser/get`, which takes them as qu
 
 **Before release, re-record every file here from a real development advertiser**, strip tokens,
 ids and names, and check the connector still passes.
+
+The `campaign/get` and `adgroup/get` exchanges (ADR 0053's `settings_snapshot`) are made up from
+the Business API reference. A real recording must confirm that `budget` comes as a number in the
+advertiser's currency, `budget_mode` names a daily budget `BUDGET_MODE_DAY` (or
+`BUDGET_MODE_DYNAMIC_DAILY_BUDGET`), and `operation_status` and `bid_type` are filled for every
+campaign and ad group listed.

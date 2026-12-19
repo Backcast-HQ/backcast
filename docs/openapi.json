@@ -1091,6 +1091,20 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "change_log_unavailable" },
+              "connection_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              "provider": { "type": "string" },
+              "fallback": { "type": "string", "enum": ["snapshot", "none"] }
+            },
+            "required": ["code", "connection_id", "provider", "fallback"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "flags_truncated" },
               "kept": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
             },

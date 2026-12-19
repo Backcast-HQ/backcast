@@ -117,6 +117,20 @@ export {
 } from "./rows.ts";
 export type { AdGroupRow, AdRow, CampaignRow, ConversionActionRow, Credentials, DeviceRow };
 export { periodSpans, reachQuery, toReachRow } from "./reach.ts";
+import {
+  CHANGE_EVENT_LIMIT,
+  changeEventQuery,
+  changeEventRow,
+  type ChangeEventRow,
+  toChangeEventRows,
+} from "./changes.ts";
+export {
+  changeEventQuery,
+  changeLogAccess,
+  instantIn,
+  toChangeEventRows,
+  type ChangeEventRow,
+} from "./changes.ts";
 export type { ReachRow } from "./reach.ts";
 
 const customerId = z
@@ -483,5 +497,50 @@ export const connector = defineConnector<Config, Credentials>({
     }),
     reachStream("week"),
     reachStream("month"),
+    // The account's change log (ADR 0053): Google keeps 30 days, so a connection starts with the
+    // last 29 and keeps what it read. Each change is its own group, so a read that finds none
+    // deletes nothing. Without access to it, the stream lands nothing and says so in its cursor.
+    defineStream<Config, Credentials, ChangeEventRow>({
+      name: "change_events",
+      grain: "record",
+      timeZone: "account",
+      timestampColumn: "changedAt",
+      restateBy: "eventId",
+      restatementWindowDays: 7,
+      backfillDays: 29,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: changeEventRow,
+      key: ["eventId"],
+      async read(ctx, { window }) {
+        const { customerId: id, loginCustomerId } = ctx.config;
+        const run = (w: DateWindow) =>
+          asAccount(ctx, id, loginCustomerId, (login) =>
+            searchStream(ctx, id, changeEventQuery(w), login),
+          );
+        let results: unknown[];
+        try {
+          results = await run(window);
+          // At Google's limit there may be more: read the window a day at a time instead.
+          if (results.length >= CHANGE_EVENT_LIMIT) {
+            results = [];
+            for (let day = window.from; day <= window.to; day = nextDay(day)) {
+              results.push(...(await run({ from: day, to: day })));
+            }
+          }
+        } catch (error) {
+          if (error instanceof AccessDeniedError) {
+            ctx.log("google-ads change log not readable", { window });
+            return { rows: [], cursor: JSON.stringify({ denied: ["change_event"] }) };
+          }
+          throw error;
+        }
+        const rows = results.flatMap((r) => toChangeEventRows(r, ctx.accountTimeZone));
+        ctx.log("google-ads change events read", { window, events: results.length });
+        return { rows, cursor: null };
+      },
+    }),
   ],
 });
+
+const nextDay = (day: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

@@ -1970,6 +1970,38 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0109 adds wh.ad_change_events, wh.ad_settings_snapshot and an index of ads' days served, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0109");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const present = async () =>
+      (
+        await c.query(
+          "select to_regclass('wh.ad_change_events') is not null as changes, to_regclass('wh.ad_settings_snapshot') is not null as settings, to_regclass('wh.ad_daily_served') is not null as served",
+        )
+      ).rows[0];
+    expect(await present()).toEqual({ changes: false, settings: false, served: false });
+
+    expect(await migrateUp(c)).toContain("0109_ad_change_events");
+    expect(await present()).toEqual({ changes: true, settings: true, served: true });
+    expect(
+      (
+        await c.query(
+          "select relname as t, relrowsecurity as on, relforcerowsecurity as forced, relkind as kind from pg_class where oid in ('wh.ad_change_events'::regclass, 'wh.ad_settings_snapshot'::regclass) order by 1",
+        )
+      ).rows,
+    ).toEqual([
+      { t: "ad_change_events", on: true, forced: true, kind: "p" },
+      { t: "ad_settings_snapshot", on: true, forced: true, kind: "p" },
+    ]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await present()).toEqual({ changes: false, settings: false, served: false });
+    await migrateUp(c);
+  });
+
   it("0108 adds brand_notes and their change log with row level security, and its down drops them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

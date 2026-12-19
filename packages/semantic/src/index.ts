@@ -123,4 +123,13 @@ export {
   queryCustomMetrics,
   type CustomMetricResult,
 } from "./custom-metrics.ts";
-export { flagConnections, queryFlags, type FlagConnection, type FlagQuery } from "./flags.ts";
+export {
+  CHANGE_LOGS,
+  changeLabel,
+  changeLogsUnread,
+  flagConnections,
+  queryFlags,
+  STOPPED_AFTER_DAYS,
+  type FlagConnection,
+  type FlagQuery,
+} from "./flags.ts";

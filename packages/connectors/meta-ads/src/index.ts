@@ -92,6 +92,24 @@ export type {
   ReachRow,
 };
 export { reachParams, toReachRow } from "./reach.ts";
+import {
+  activityParams,
+  changeEventRow,
+  type ChangeEventRow,
+  settingsRow,
+  type SettingsRow,
+  toChangeEventRows,
+  toSettingsRow,
+} from "./changes.ts";
+export {
+  activityParams,
+  budgetAmount,
+  dayStartSeconds,
+  toChangeEventRows,
+  toSettingsRow,
+  type ChangeEventRow,
+  type SettingsRow,
+} from "./changes.ts";
 
 export const configSchema = z.object({
   /** The ad account, as Meta's `act_` id. */
@@ -243,6 +261,14 @@ async function creatives(ctx: Ctx, adIds: readonly string[]): Promise<Map<string
   return out;
 }
 
+/** A refusal no retry fixes, for want of a permission on this account or app. */
+function refusedForPermission(error: unknown): boolean {
+  return (
+    error instanceof AccessDeniedError ||
+    (error instanceof PermanentError && / code 10[:/]/.test(error.message))
+  );
+}
+
 function info(a: z.infer<typeof account>) {
   return {
     id: `act_${a.account_id}`,
@@ -307,6 +333,78 @@ export const connector = defineConnector<Config, Credentials>({
   },
 
   streams: [
+    // The ad account's activity log (ADR 0053), each activity its own group, so a read finding
+    // none deletes nothing. A refusal for want of a permission lands nothing, keeps what to grant
+    // in the cursor, and the settings snapshot below is compared instead.
+    defineStream<Config, Credentials, ChangeEventRow>({
+      name: "change_events",
+      grain: "record",
+      timeZone: "account",
+      timestampColumn: "changedAt",
+      restateBy: "eventId",
+      restatementWindowDays: 7,
+      backfillDays: 90,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: changeEventRow,
+      key: ["eventId"],
+      async read(ctx, { window }) {
+        let items: unknown[];
+        try {
+          items = await graphPages(
+            ctx,
+            new UsageGuard(ctx.config.adAccountId),
+            `${ctx.config.adAccountId}/activities`,
+            activityParams(window, ctx.accountTimeZone),
+          );
+        } catch (error) {
+          if (refusedForPermission(error)) {
+            ctx.log("meta activities not readable", { window });
+            return { rows: [], cursor: JSON.stringify({ denied: ["ads_read"] }) };
+          }
+          throw error;
+        }
+        const rows = toChangeEventRows(items, ctx.accountTimeZone).filter(
+          (r) => r.date >= window.from && r.date <= window.to,
+        );
+        ctx.log("meta activities read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    // Each campaign's and ad set's status, daily budget and bid strategy today (ADR 0053).
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const guard = new UsageGuard(ctx.config.adAccountId);
+        const { currency } = z
+          .object({ currency: z.string().regex(/^[A-Z]{3}$/) })
+          .parse(await graph(ctx, guard, ctx.config.adAccountId, { fields: "currency" }));
+        const params = { fields: "id,status,daily_budget,bid_strategy", limit: "500" };
+        const campaigns = await graphPages(
+          ctx,
+          guard,
+          `${ctx.config.adAccountId}/campaigns`,
+          params,
+        );
+        const adSets = await graphPages(ctx, guard, `${ctx.config.adAccountId}/adsets`, {
+          ...params,
+          fields: `campaign_id,${params.fields}`,
+        });
+        const rows = [
+          ...campaigns.map((c) => toSettingsRow(c, "campaign", window.to, currency)),
+          ...adSets.map((a) => toSettingsRow(a, "ad_group", window.to, currency)),
+        ].filter((r) => r !== null);
+        ctx.log("meta settings read", { campaigns: campaigns.length, adSets: adSets.length });
+        return { rows, cursor: null };
+      },
+    }),
     defineStream<Config, Credentials, CampaignRow>({
       name: "campaign_insights_daily",
       grain: "day",
