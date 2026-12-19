@@ -1,0 +1,138 @@
+# 0053. Timeline flags: notes, campaign changes and creative launches on charts
+
+- Status: Accepted (2026-12-19)
+- Amends: [0004](0004-core-data-model.md) (a brand's notes), [0009](0009-semantic-layer-and-query-api.md)
+  (flags beside a time series). Follows [0042](0042-never-blend-sources.md) (a flag belongs to its
+  source) and [0052](0052-organic-post-performance-and-categories.md) (posts on its timeline are
+  one kind of flag).
+- Date: 2026-12-19
+
+## Context
+
+The maintainer asked, after ADR 0052:
+
+> Maybe it would be cool to apply the categorization to ad sets as well on the paid side? Also do
+> we have data on creative refreshes? And changes to campaigns? I'm thinking we could perhaps show
+> performance metrics on a timeline and show little flags when changes were made? […] Like the
+> annotations in Google Analytics.
+
+GA's annotations are notes pinned to a date on its charts, so anyone reading a dip or a spike sees
+"site migration" or "sale started" beside it. The ask goes further: flags Backcast can place by
+itself from the data, when a campaign changed or new creative went live.
+
+### What Backcast has today
+
+- **Categorizing ad sets and ads already works.** A field (ADR 0014) can read any built-in column
+  dimension (ADR 0043), and `ad.ad_group` (ad sets, ad groups) and `ad.ad` are column dimensions.
+  A rule like "ad set name contains UGC → UGC" splits ad metrics by category today. What's missing
+  is a template and a mention in the docs, not a build.
+- **Creative launches can be read from the data.** `wh.ad_daily` has each ad's numbers by day, so
+  the first day an ad had impressions is when it started serving, and its last day when it
+  stopped. `wh.ads` keeps each ad's name, status, type and final URL as they are now, with no
+  history.
+- **Campaign changes aren't stored.** `wh.ad_campaigns` and `wh.ad_groups` hold each campaign and
+  ad set as it is now (name, status, type). There is no budget, bid or targeting, and no history.
+- **Platforms' change logs, where they exist:**
+  - Google Ads: the `change_event` resource, the last 30 days, with the old and new values of what
+    changed.
+  - Meta: the ad account's activity log (`/act_{id}/activities`), with the kind of change and when.
+  - Others vary, and some have none. To confirm per platform at build.
+- **No notes.** Nothing lets a team pin text to a date.
+
+## Decision
+
+### 1. One flag layer, many kinds
+
+A **flag** is a dated marker shown on time-series charts: a date (in the brand's reporting time
+zone), a kind, a short label, optional detail, and what it belongs to (the brand, or one source's
+connection, campaign, ad set, ad or post). Kinds:
+
+| Kind                        | Placed by | From                                                     |
+| --------------------------- | --------- | -------------------------------------------------------- |
+| Note                        | A person  | Typed on the chart or a Notes list                       |
+| Campaign change             | Backcast  | The platform's change log, else daily comparison (below) |
+| Creative launched / stopped | Backcast  | An ad's first and last day with impressions              |
+| Post published              | Backcast  | `wh.social_posts` (ADR 0052)                             |
+| Effort started / ended      | Backcast  | Efforts' dates (ADR 0011)                                |
+
+Every chart with a date axis can show flags: the channel dashboards, the Overview, efforts, and
+the Posts tab. A chart shows the flags that belong to what it charts (a Meta Ads chart shows
+Meta's changes and the brand's notes, never Google's), and a toggle per kind hides them. Several
+flags on one day collapse into one marker with a count; tapping it lists them. At 375px the
+markers sit under the axis as a row of dots.
+
+### 2. Notes
+
+`brand_notes`: workspace, brand, date (or a date range for something like a sale), text (up to 500
+characters), optional scope (a connection or campaign), who wrote it and when, edited and deleted
+with a change log. Notes are internal by default. A note marked **shared** is shown to anyone the
+brand reports to, as targets are (ADR 0011). Notes are data, never instructions to the assistant.
+
+The assistant can read notes as context ("traffic fell on the 12th, the day of the site migration
+note") and can propose a note, as a draft a person accepts.
+
+### 3. Campaign changes
+
+A new fact table, `wh.ad_change_events`: connection, campaign, ad set or ad, the time of the change,
+a change kind (`status`, `budget`, `bid`, `targeting`, `creative`, `schedule`, `name`, `other`),
+and the old and new values where the platform gives them. **No names of who made a change**: the
+platform's user is personal data no report needs.
+
+- **Where the platform has a change log**, the connector reads it each sync and keeps what it read.
+  Google's log reaches back 30 days, so history before the connection starts on the first sync.
+- **Where it doesn't, Backcast compares.** Each sync, the connector stores the campaign's and ad
+  set's settings it can read (status, daily budget, bid strategy) in a snapshot, and a change from
+  one day's snapshot to the next is a change event of the kinds it can see. It shows "changed on
+  or before" because it's only as precise as the sync.
+- **Without the access the change log needs**, the connector falls back to comparing, and says so.
+
+### 4. Creative launches and refreshes
+
+Read from `wh.ad_daily`, no new API: an ad's **first day with impressions** is a "creative
+launched" flag, and its **last day**, when no impressions follow for 7 days, a "creative stopped"
+flag. Several launches in one ad set on the same day are one "creative refresh" flag listing the
+ads. A new metric, `ads_launched`, counts ads by their first day with impressions, so "how often do
+we refresh creative" is a chart, by platform, campaign or ad set category.
+
+### 5. Categories on the paid side
+
+Ad set and ad categories are fields, as they are today. This ADR adds **field templates** for
+common ones (Creative type: UGC, static, video; Funnel stage: prospecting, retargeting) built from
+name rules, and the same assistant suggestions as ADR 0052 (drafts a person accepts). With
+`ads_launched` and the flags, a team can see, for example, whether UGC ad sets lose performance
+sooner after launch than static ones.
+
+### Left out
+
+- **Causal claims.** A flag sits beside a change in performance; Backcast never says it caused it.
+- **Undoing or making changes on the platforms.** Read only.
+- **Targeting details** beyond "targeting changed". The old and new audiences aren't kept.
+
+## Consequences
+
+- Every chart reads more like GA's: the "why" sits next to the "what".
+- Connectors gain a change-log stream where the platform has one, and a settings snapshot where
+  it doesn't. The settings snapshot is also what a future budget-pacing view would read.
+- Flags come through the query API and MCP beside a time series (`flags` on a result, by date),
+  so exports and the assistant see the same ones.
+- New UI: the marker row, the day list, the Notes list and the toggles need phone and desktop
+  screenshots and accessibility checks.
+
+## Alternatives considered
+
+- **Notes only, like GA.** Rejected as the whole answer: the changes teams care most about are
+  already in the platforms' data, and typing them in by hand is what they'd forget.
+- **Inferring changes from performance** (a jump in spend means a budget change). Rejected: it
+  guesses. Flags come from what the platform or a person said.
+
+## Open questions
+
+All settled at acceptance on 2026-12-19, with the recommended answers:
+
+1. **Notes** are internal by default, with a per-note "shared" switch.
+2. **Platforms without a change log** fall back to comparing daily settings snapshots, labeled
+   "changed on or before".
+3. **Creative "stopped"** after 7 days without impressions.
+4. **Google Ads and Meta change logs first**; the settings snapshot for the rest.
+5. **Notes and campaign changes show by default**; creative and post flags show in the ad and Posts
+   views, and are off on the Overview.
