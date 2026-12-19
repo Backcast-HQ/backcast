@@ -254,6 +254,33 @@ before. `subscription_churn_rate` divides the subscriptions canceled in a row's 
 active on the day before the period starts; with no count that day it's `null`, with a
 `no_snapshot` warning naming the first such day.
 
+### Organic posts
+
+Organic posts (Facebook Pages, Instagram and YouTube) are measured at the same age: each post's
+lifetime counts 1, 7 or 30 days after it was published (`post_views_7d`, `post_reach_7d`,
+`post_engagements_7d`, `post_engagement_rate_7d`, and `_1d` and `_30d`). A post younger than the
+age, or not read that day, has no value. A period's post metrics add up the posts published in it;
+`posts_measured_7d` counts the posts with a value, and `post_views_per_post_7d`,
+`post_reach_per_post_7d` and `post_engagements_per_post_7d` divide by it, a ratio of sums.
+`social_posts_published` counts posts by the day they were published. Each is asked for with its
+source, such as `post_views_7d@instagram`; YouTube's post views are its video views, and it has no
+post reach.
+
+Post metrics and posts published split by the post's own dimensions, which no account metric
+splits by:
+
+| Dimension             | What it is                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| `post.id`             | The platform's id for the post                                                             |
+| `post.caption`        | The post's caption or title, its first 300 characters                                      |
+| `post.format`         | `image`, `video`, `carousel`, `reel`, `link`, `status`; YouTube's `video`, `short`, `live` |
+| `post.published_date` | The day it was published, in the brand's time zone                                         |
+| `post.weekday`        | The weekday it was published, `Monday` to `Sunday`, in the brand's time zone               |
+| `post.hour`           | The hour it was published, `00` to `23`, in the brand's time zone                          |
+
+A custom field's rules can read these, so a brand can sort posts into its own categories, and a
+lookup on `post.id` names posts one by one.
+
 ### Ids
 
 The ids Backcast holds beside the names are dimensions too, so a report or a lookup can use them.

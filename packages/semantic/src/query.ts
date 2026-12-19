@@ -503,7 +503,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const readsProvider = (b: Binding, provider: string) =>
       b.providers
         ? b.providers.includes(provider)
-        : mappings.allMappings.some((m) => m.table === b.table && m.provider === provider);
+        : mappings.tableFeeds.some((m) => m.table === b.table && m.provider === provider);
     for (const [input, bindings] of bound) {
       const picked = isPickedMetricKey(input) ? pickedMetrics?.get(input) : undefined;
       if (isPickedMetricKey(input) && !picked) continue;
@@ -591,7 +591,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
                 b.connectionId,
                 others.map((a) => a.id),
               ),
-              between(b.date, addDays(query.from, -(b.lookBack ?? 0)), through),
+              daysBetweenOf(b.date, addDays(query.from, -(b.lookBack ?? 0)), through),
               b.rows,
             ),
           );
@@ -750,7 +750,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
                   totals.connectionId,
                   others.map((a) => a.id),
                 ),
-                between(totals.date, query.from, through),
+                daysBetweenOf(totals.date, query.from, through),
                 totals.rows,
               ),
             );
@@ -1714,7 +1714,7 @@ export async function syncedThrough(
   /** A table read only on these platforms waits only for their streams; absent or null, all. */
   onlyFor?: ReadonlyMap<PgTable, ReadonlySet<string> | null>,
 ): Promise<{ connectionId: string; stream: string; completeThrough: string }[]> {
-  const feeding = mappings.allMappings.filter(
+  const feeding = mappings.tableFeeds.filter(
     (m) => tables.has(m.table) && (onlyFor?.get(m.table)?.has(m.provider) ?? true),
   );
   // Picked fields land through the picked stream of whichever connector picked them (ADR 0044).
@@ -1919,7 +1919,7 @@ async function readBinding(
     .filter((a) => (!only || only.includes(a.id)) && (!platforms || platforms.includes(a.provider)))
     .map((a) => a.id);
   if (reading.length === 0) return [];
-  const where = and(inArray(b.connectionId, reading), between(b.date, from, to), b.rows);
+  const where = and(inArray(b.connectionId, reading), daysBetweenOf(b.date, from, to), b.rows);
   // A distinct binding's days only say what was reported: it's counted per period (readDistinct).
   const value = b.distinct
     ? sql`0`
@@ -2021,7 +2021,7 @@ async function readDistinct(
   );
   const where = and(
     inArray(b.connectionId, [...read]),
-    between(b.date, from, to),
+    daysBetweenOf(b.date, from, to),
     b.rows,
     b.filter,
     ...kept,
@@ -2108,6 +2108,14 @@ export function retentionWarning(
   const removedBefore = keptFrom(kept, now);
   if (kept === null || removedBefore === null || from >= removedBefore) return null;
   return { code: "data_retention", months: kept, removedBefore };
+}
+
+/**
+ * A binding's day within `from` to `to`: a column, or an expression (a post's publish day in the
+ * brand's zone, ADR 0052).
+ */
+function daysBetweenOf(day: PgColumn | SQL, from: string, to: string): SQL {
+  return sql`${day} between ${from}::date and ${to}::date`;
 }
 
 /** The calendar day it is now in a time zone. */

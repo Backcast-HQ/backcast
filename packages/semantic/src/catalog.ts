@@ -146,6 +146,11 @@ const rate = (
   };
 };
 
+/** The ages organic posts are compared at, in days (ADR 0052): 7 by default, 1 and 30 beside it. */
+export const POST_AGES = [1, 7, 30] as const;
+export type PostAge = (typeof POST_AGES)[number];
+const ageLabel = (age: number) => (age === 1 ? "1 day" : `${age} days`);
+
 export const METRICS: readonly MetricDefinition[] = [
   // Inputs: raw counts and amounts, as connectors land them.
   input("impressions", "Impressions"),
@@ -281,6 +286,18 @@ export const METRICS: readonly MetricDefinition[] = [
   input("followers_lost", "Followers lost", { direction: "down" }),
   input("net_followers", "Net followers"),
   input("followers", "Followers", { aggregation: "last" }),
+  // Posting activity (ADR 0052): posts by the day they were published, in the brand's zone.
+  input("social_posts_published", "Posts published"),
+  // Organic posts measured at the same age (ADR 0052): each post's lifetime counters 1, 7 or 30
+  // days after it was published, read from that day's snapshot, by the day it was published. A post
+  // younger than the age, or without that day's snapshot, has no value. Over many posts they add
+  // up; reach counts people, who can be reached by more than one post.
+  ...POST_AGES.flatMap((age) => [
+    input(`post_views_${age}d`, `Post views (${ageLabel(age)})`),
+    input(`post_reach_${age}d`, `Post reach (${ageLabel(age)})`, { additive: false }),
+    input(`post_engagements_${age}d`, `Post engagements (${ageLabel(age)})`),
+    input(`posts_measured_${age}d`, `Posts measured (${ageLabel(age)})`, { direction: "neutral" }),
+  ]),
   // Merchant Center free listings (ADR 0022): neither paid clicks nor organic search clicks, so
   // they have names of their own and never add into either.
   input("listing_impressions", "Free listing impressions"),
@@ -489,6 +506,38 @@ export const METRICS: readonly MetricDefinition[] = [
     "social_views",
     { pairedRows: true },
   ),
+  // Per post (ADR 0052, settled answer 3): a total over the posts measured at the age, the posts
+  // with a value, as a ratio of sums. Paired rows: each part reads only the posts reporting both.
+  ...POST_AGES.flatMap((age) => [
+    rate(
+      `post_engagement_rate_${age}d`,
+      `Post engagement rate (${ageLabel(age)})`,
+      `post_engagements_${age}d`,
+      `post_views_${age}d`,
+      { pairedRows: true },
+    ),
+    rate(
+      `post_views_per_post_${age}d`,
+      `Views per post (${ageLabel(age)})`,
+      `post_views_${age}d`,
+      `posts_measured_${age}d`,
+      { unit: "ratio", pairedRows: true },
+    ),
+    rate(
+      `post_reach_per_post_${age}d`,
+      `Reach per post (${ageLabel(age)})`,
+      `post_reach_${age}d`,
+      `posts_measured_${age}d`,
+      { unit: "ratio", pairedRows: true },
+    ),
+    rate(
+      `post_engagements_per_post_${age}d`,
+      `Engagements per post (${ageLabel(age)})`,
+      `post_engagements_${age}d`,
+      `posts_measured_${age}d`,
+      { unit: "ratio", pairedRows: true },
+    ),
+  ]),
   // Impressions per person reached, within one stored week or month (ADR 0035).
   rate("frequency", "Frequency", "reach_impressions", "reach", {
     unit: "ratio",

@@ -1,5 +1,6 @@
 // Every stream's wh mapping, by provider. A connector's mapping ships in the same PR as its stream.
-import type { PgColumn } from "drizzle-orm/pg-core";
+import { socialPosts, socialPostSnapshot } from "@backcast/db";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import {
   loadWhGroups,
   type LoadWhGroupsOptions,
@@ -608,3 +609,22 @@ export const allMappings: readonly {
   table: WhDailyTable | WhGroupTable;
   period?: WhPeriod | undefined;
 }[] = [...windowMappings, ...groupMappings];
+
+/**
+ * Tables a stream fills beside its own mapping: post names, which the day streams carry (ADR
+ * 0046) and posts published reads (ADR 0052), and YouTube's post snapshots, running totals of
+ * its per-video days that its video load computes (social.ts). Never checked by checkWhMappings:
+ * no load replaces these by window.
+ */
+export const derivedFeeds: readonly { provider: string; stream: string; table: PgTable }[] = [
+  { provider: "facebook-pages", stream: "page_daily", table: socialPosts },
+  { provider: "instagram", stream: "account_daily", table: socialPosts },
+  { provider: "youtube", stream: "video_daily", table: socialPosts },
+  { provider: "youtube", stream: "video_daily", table: socialPostSnapshot },
+];
+
+/** Every stream that fills a table, by mapping or beside one: which providers a table holds. */
+export const tableFeeds: readonly { provider: string; stream: string; table: PgTable }[] = [
+  ...allMappings,
+  ...derivedFeeds,
+];
