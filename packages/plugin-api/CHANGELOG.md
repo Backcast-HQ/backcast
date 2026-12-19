@@ -1,5 +1,23 @@
 # @backcast/plugin-api
 
+## 0.19.0
+
+### Minor Changes
+
+- 1b85b5b: A plugin can refuse a session that can make changes just before it starts, with the new `allowOperateAsWrite` host service (cloud request CR-23). The core asks it after recording the session, so a plugin that ends running sessions when an owner turns changes off can't miss one.
+- 44c3fd2: Plugins can send email through the install's own email setup with `core.mail.send` (cloud request CR-22): to a workspace's owners, its members or one member, in the core's layout, within hourly limits per kind, with every send recorded and listed by `core.mail.sent`.
+
+### Patch Changes
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [dd29922]
+  - @backcast/db@0.19.0
+  - @backcast/auth@0.19.0
+  - @backcast/branding@0.19.0
+
 ## 0.18.0
 
 ### Patch Changes

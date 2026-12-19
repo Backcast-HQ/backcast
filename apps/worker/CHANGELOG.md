@@ -1,5 +1,77 @@
 # @backcast/worker
 
+## 0.19.0
+
+### Minor Changes
+
+- 071f0ff: New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app
+  as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows,
+  unfollows, follower count and reach by day, and an Instagram professional account's views, likes,
+  comments, shares, saves, total interactions, follows, unfollows, follower count and reach. Choosing
+  a Page after signing in offers its linked Instagram account in the same step; each stays its own
+  connection and source. New metrics **Social views**, **Social saves**, **Platform's own
+  engagements**, **Social engagement rate (views)** and **Social reach**, which is stored at the
+  platform's own periods (a day, 7 or 28 days, a week or a month) and never added up. **Social
+  engagements** now counts saves where a platform reports them, and only rows reporting likes,
+  comments and shares. Every Meta sign-in asks for the Page and
+  Instagram permissions beside ads_read; an existing Meta Ads login keeps working.
+
+  Upgrade: none.
+
+- 85a4e65: New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key. Clicks are read only when MNTN offers them to the advertiser and are otherwise unknown, never 0; clicks and the click rates aren't offered for MNTN until a real account shows what its clicks count (ADR 0051).
+
+  Upgrade: none.
+
+- 1b85b5b: A plugin can refuse a session that can make changes just before it starts, with the new `allowOperateAsWrite` host service (cloud request CR-23). The core asks it after recording the session, so a plugin that ends running sessions when an owner turns changes off can't miss one.
+- 44c3fd2: Plugins can send email through the install's own email setup with `core.mail.send` (cloud request CR-22): to a workspace's owners, its members or one member, in the core's layout, within hourly limits per kind, with every send recorded and listed by `core.mail.sent`.
+- dd29922: New Recharge connector, in beta (ADR 0048): a subscription store's subscriptions, the charges that took money and a daily count of active subscriptions, from a pasted API token with read access only. Recharge is its own source and never adds into Shopify's revenue or orders. No customer data is read: no ids, names, emails, addresses or the customer's own cancellation comments.
+
+  The warehouse gains `wh.subscriptions` and `wh.subscription_charges` as records, the products they name in `wh.subscription_products`, and `wh.subscription_snapshot` for the daily count. Subscriptions are kept whole under retention, as CRM deals are.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [85a4e65]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [dd29922]
+  - @backcast/db@0.19.0
+  - @backcast/warehouse@0.19.0
+  - @backcast/core@0.19.0
+  - @backcast/connector-meta-ads@0.19.0
+  - @backcast/connector-facebook-pages@0.19.0
+  - @backcast/connector-instagram@0.19.0
+  - @backcast/connector-mntn@0.19.0
+  - @backcast/goals@0.19.0
+  - @backcast/plugin-api@0.19.0
+  - @backcast/connector-recharge@0.19.0
+  - @backcast/demo@0.19.0
+  - @backcast/connector-ga4@0.19.0
+  - @backcast/connector-gsc@0.19.0
+  - @backcast/connector-hubspot@0.19.0
+  - @backcast/connector-klaviyo@0.19.0
+  - @backcast/connector-merchant-center@0.19.0
+  - @backcast/connector-youtube@0.19.0
+  - @backcast/plugins@0.19.0
+  - @backcast/connectors-sdk@0.19.0
+  - @backcast/connector-adroll@0.19.0
+  - @backcast/connector-amazon-ads@0.19.0
+  - @backcast/connector-choozle@0.19.0
+  - @backcast/connector-criteo@0.19.0
+  - @backcast/connector-csv@0.19.0
+  - @backcast/connector-google-ads@0.19.0
+  - @backcast/connector-linkedin-ads@0.19.0
+  - @backcast/connector-microsoft-ads@0.19.0
+  - @backcast/connector-pinterest-ads@0.19.0
+  - @backcast/connector-reddit-ads@0.19.0
+  - @backcast/connector-sheets@0.19.0
+  - @backcast/connector-shopify@0.19.0
+  - @backcast/connector-snapchat-ads@0.19.0
+  - @backcast/connector-tiktok-ads@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes

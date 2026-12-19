@@ -1,5 +1,45 @@
 # @backcast/warehouse
 
+## 0.19.0
+
+### Minor Changes
+
+- 071f0ff: New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app
+  as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows,
+  unfollows, follower count and reach by day, and an Instagram professional account's views, likes,
+  comments, shares, saves, total interactions, follows, unfollows, follower count and reach. Choosing
+  a Page after signing in offers its linked Instagram account in the same step; each stays its own
+  connection and source. New metrics **Social views**, **Social saves**, **Platform's own
+  engagements**, **Social engagement rate (views)** and **Social reach**, which is stored at the
+  platform's own periods (a day, 7 or 28 days, a week or a month) and never added up. **Social
+  engagements** now counts saves where a platform reports them, and only rows reporting likes,
+  comments and shares. Every Meta sign-in asks for the Page and
+  Instagram permissions beside ads_read; an existing Meta Ads login keeps working.
+
+  Upgrade: none.
+
+- 85a4e65: New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key. Clicks are read only when MNTN offers them to the advertiser and are otherwise unknown, never 0; clicks and the click rates aren't offered for MNTN until a real account shows what its clicks count (ADR 0051).
+
+  Upgrade: none.
+
+- dd29922: New Recharge connector, in beta (ADR 0048): a subscription store's subscriptions, the charges that took money and a daily count of active subscriptions, from a pasted API token with read access only. Recharge is its own source and never adds into Shopify's revenue or orders. No customer data is read: no ids, names, emails, addresses or the customer's own cancellation comments.
+
+  The warehouse gains `wh.subscriptions` and `wh.subscription_charges` as records, the products they name in `wh.subscription_products`, and `wh.subscription_snapshot` for the daily count. Subscriptions are kept whole under retention, as CRM deals are.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [85a4e65]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [dd29922]
+  - @backcast/db@0.19.0
+  - @backcast/core@0.19.0
+  - @backcast/connectors-sdk@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes

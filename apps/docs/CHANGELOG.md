@@ -1,5 +1,45 @@
 # @backcast/docs
 
+## 0.19.0
+
+### Patch Changes
+
+- 67fd1f8: Ad clicks can be unknown (ADR 0051). A platform with nothing to click, like streaming TV, leaves
+  clicks empty rather than writing 0. Clicks, CTR and cost per click then show no data for it instead
+  of 0, and the click rates count impressions, spend and conversions only where clicks are reported.
+
+  Upgrade: none.
+
+- d757ca2: Connectors not yet checked against a real account are labeled Beta: on Integrations, in Add a connection, on their connect page and in the docs' connector table. Each loses the label once it's been synced from a real account and its totals compared with the platform's.
+- 071f0ff: New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app
+  as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows,
+  unfollows, follower count and reach by day, and an Instagram professional account's views, likes,
+  comments, shares, saves, total interactions, follows, unfollows, follower count and reach. Choosing
+  a Page after signing in offers its linked Instagram account in the same step; each stays its own
+  connection and source. New metrics **Social views**, **Social saves**, **Platform's own
+  engagements**, **Social engagement rate (views)** and **Social reach**, which is stored at the
+  platform's own periods (a day, 7 or 28 days, a week or a month) and never added up. **Social
+  engagements** now counts saves where a platform reports them, and only rows reporting likes,
+  comments and shares. Every Meta sign-in asks for the Page and
+  Instagram permissions beside ads_read; an existing Meta Ads login keeps working.
+
+  Upgrade: none.
+
+- 6975a3d: Integrations signs in to Google once for every Google product switched on, in place of a button per product. Each product Google grants gets a workspace login to map to brands, and any left unticked on Google's screen are named.
+- 85a4e65: New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key. Clicks are read only when MNTN offers them to the advertiser and are otherwise unknown, never 0; clicks and the click rates aren't offered for MNTN until a real account shows what its clicks count (ADR 0051).
+
+  Upgrade: none.
+
+- 1b85b5b: A plugin can refuse a session that can make changes just before it starts, with the new `allowOperateAsWrite` host service (cloud request CR-23). The core asks it after recording the session, so a plugin that ends running sessions when an owner turns changes off can't miss one.
+- 44c3fd2: Plugins can send email through the install's own email setup with `core.mail.send` (cloud request CR-22): to a workspace's owners, its members or one member, in the core's layout, within hourly limits per kind, with every send recorded and listed by `core.mail.sent`.
+- dd29922: New Recharge connector, in beta (ADR 0048): a subscription store's subscriptions, the charges that took money and a daily count of active subscriptions, from a pasted API token with read access only. Recharge is its own source and never adds into Shopify's revenue or orders. No customer data is read: no ids, names, emails, addresses or the customer's own cancellation comments.
+
+  The warehouse gains `wh.subscriptions` and `wh.subscription_charges` as records, the products they name in `wh.subscription_products`, and `wh.subscription_snapshot` for the daily count. Subscriptions are kept whole under retention, as CRM deals are.
+
+  Upgrade: none.
+
+- 270df78: The 0.18.0 upgrade notes say no action is needed, and an `Upgrade: none.` paragraph followed by an explanation no longer shows up as an action.
+
 ## 0.18.0
 
 ### Minor Changes

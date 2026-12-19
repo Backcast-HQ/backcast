@@ -1,5 +1,18 @@
 # @backcast/auth
 
+## 0.19.0
+
+### Patch Changes
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [85a4e65]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [dd29922]
+  - @backcast/db@0.19.0
+  - @backcast/core@0.19.0
+
 ## 0.18.0
 
 ### Patch Changes
