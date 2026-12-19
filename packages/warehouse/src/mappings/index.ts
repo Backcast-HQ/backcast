@@ -80,6 +80,13 @@ import {
   facebookReachWeek,
 } from "./facebook-pages.ts";
 import {
+  instagramAccountDaily,
+  instagramAccountSnapshot,
+  instagramReachDay,
+  instagramReachMonth,
+  instagramReachWeek,
+} from "./instagram.ts";
+import {
   linkedinCampaignActions,
   linkedinCampaignReport,
   linkedinCreativeActions,
@@ -375,6 +382,15 @@ export {
   facebookPageDay,
   metaPost,
 } from "./facebook-pages.ts";
+export {
+  instagramAccountDaily,
+  instagramAccountSnapshot,
+  instagramDay,
+  instagramReachDay,
+  instagramReachMonth,
+  instagramReachWeek,
+  instagramSnapshot,
+} from "./instagram.ts";
 export { socialReachMapping, socialReachRow } from "./social-reach.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
@@ -503,6 +519,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(facebookReachDay),
   entry(facebookReachWeek),
   entry(facebookReachDays28),
+  entry(instagramAccountDaily),
+  entry(instagramAccountSnapshot),
+  entry(instagramReachDay),
+  entry(instagramReachWeek),
+  entry(instagramReachMonth),
   entry(hubspotContacts),
   entry(hubspotEmails),
   entry(sheetsTableDaily),

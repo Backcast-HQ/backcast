@@ -132,6 +132,9 @@ importers:
       '@backcast/connector-hubspot':
         specifier: workspace:*
         version: link:../../packages/connectors/hubspot
+      '@backcast/connector-instagram':
+        specifier: workspace:*
+        version: link:../../packages/connectors/instagram
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -310,6 +313,9 @@ importers:
       '@backcast/connector-hubspot':
         specifier: workspace:*
         version: link:../../packages/connectors/hubspot
+      '@backcast/connector-instagram':
+        specifier: workspace:*
+        version: link:../../packages/connectors/instagram
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -573,6 +579,25 @@ importers:
 
   packages/connectors/hubspot:
     dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../warehouse
+
+  packages/connectors/instagram:
+    dependencies:
+      '@backcast/connector-facebook-pages':
+        specifier: workspace:*
+        version: link:../facebook-pages
+      '@backcast/connector-meta-ads':
+        specifier: workspace:*
+        version: link:../meta-ads
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../connectors-sdk

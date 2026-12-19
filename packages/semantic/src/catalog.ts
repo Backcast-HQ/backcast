@@ -260,6 +260,7 @@ export const METRICS: readonly MetricDefinition[] = [
   // Meta's views (ADR 0046): times content was played or displayed, counted differently from
   // impressions, so never added to them; nor video views, which are plays of video only.
   input("social_views", "Social views"),
+  input("social_saves", "Social saves"),
   // A platform's own engagement figure (Meta's total interactions and post engagements), kept
   // beside social_engagements, never in it: each platform counts it its own way.
   input("social_platform_engagements", "Platform's own engagements"),
@@ -454,6 +455,15 @@ export const METRICS: readonly MetricDefinition[] = [
     "Social engagement rate",
     "social_engagements",
     "social_impressions",
+    { pairedRows: true },
+  ),
+  // For platforms with views but no impressions (ADR 0046, settled answer 1): a separate rate,
+  // never mixed with the impressions-based one. Paired rows: only the days reporting both.
+  rate(
+    "social_view_engagement_rate",
+    "Social engagement rate (views)",
+    "social_engagements",
+    "social_views",
     { pairedRows: true },
   ),
   // Impressions per person reached, within one stored week or month (ADR 0035).

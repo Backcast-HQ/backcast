@@ -32,6 +32,7 @@ describe("platform marks", () => {
       "merchant-center",
       "mntn",
       "facebook-pages",
+      "instagram",
       "csv",
     ]) {
       expect(platformMark(id), id).toBeUndefined();

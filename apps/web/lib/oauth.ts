@@ -130,6 +130,7 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   // insights beside ads_read, and business_management lists the Pages a portfolio assigns.
   "meta-ads": { family: "meta", scopes: META_SCOPES },
   "facebook-pages": { family: "meta", scopes: META_SCOPES },
+  instagram: { family: "meta", scopes: META_SCOPES },
   // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
   // app should have only Ad Account Management (read) and Reporting.
   "tiktok-ads": { family: "tiktok", scopes: [] },

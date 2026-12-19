@@ -1,0 +1,131 @@
+---
+title: Instagram
+description: An Instagram professional account's organic views, likes, comments, shares, saves, followers and reach by day, from Meta's Instagram insights, and how to connect it through the Facebook Page it's linked to.
+---
+
+The Instagram connector reads how a brand's own Instagram professional (business or creator)
+account performs organically, from Meta's Instagram insights on the Graph API (v26.0), through the
+Facebook Page the account is linked to: views, likes, comments, shares, saves, Meta's total
+interactions, follows and unfollows, and reach, by day, with the follower count. It only reads.
+Ads and boosted posts are Meta Ads' and stay in [Meta Ads](./meta-ads.mdx). The account is its
+own source, never added to its Page's [Facebook Pages](./facebook-pages.mdx) figures.
+
+This connector is in **beta**: it's built from Meta's Graph API reference and tested against
+responses shaped from it, but not yet synced from a real account. Compare a few days with the
+account's own insights before you rely on them.
+
+## What it loads
+
+| Stream             | What it holds                                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `account_daily`    | The account's day: views, likes, comments, shares, saves, total interactions, follows and unfollows, with the posts, carousels and reels published that day. No stories. |
+| `account_snapshot` | The follower and media counts, as read at each sync, and the account's name and username.                                                                                |
+| `reach_day`        | People the account reached each day.                                                                                                                                     |
+| `reach_week`       | People reached over each Monday-to-Sunday week, counted once each.                                                                                                       |
+| `reach_month`      | People reached over each calendar month, counted once each.                                                                                                              |
+
+- **Metrics.** The account's days feed the organic social metrics every organic platform shares,
+  by the sourced key `<metric>@instagram`:
+
+  | Metric                             | What it is                                                    |
+  | ---------------------------------- | ------------------------------------------------------------- |
+  | **Social views**                   | Times the account's content was played or displayed           |
+  | **Social likes**                   | Likes                                                         |
+  | **Social comments**                | Comments                                                      |
+  | **Social shares**                  | Shares                                                        |
+  | **Social saves**                   | Saves                                                         |
+  | **Social engagements**             | Likes, comments, shares and saves                             |
+  | **Social engagement rate (views)** | Social engagements over social views                          |
+  | **Platform's own engagements**     | Meta's total interactions, its own count                      |
+  | **New followers**                  | Follows                                                       |
+  | **Followers lost**                 | Unfollows                                                     |
+  | **Net followers**                  | Follows less unfollows                                        |
+  | **Followers**                      | The follower count                                            |
+  | **Social reach**                   | People reached, for a day, a Monday-to-Sunday week or a month |
+
+- **Views aren't impressions.** Meta retired Instagram's impressions in April 2025 and counts views
+  differently, so Instagram has no **Social impressions** and no **Social engagement rate**, which
+  is impressions-based. **Social engagement rate (views)** is its rate, a ratio of the period's
+  sums, never mixed with the impressions-based one.
+- **Reach is people.** A row has a reach value only when it's exactly one day, one Monday-to-Sunday
+  week or one calendar month, of one account. A partial week, a total over two accounts, or any
+  other range shows no value, with a note: reach is never added up.
+- **Followers under 100.** Meta gives no follows and unfollows for an account with fewer than 100
+  followers, so those days have no **New followers** or **Followers lost**, never 0.
+
+## History and syncing
+
+- **History.** A new connection loads the last two years, Meta's limit, newest first, a few months
+  per sync. The follower count starts on the day you connect: Meta has no history of it.
+- **How often.** About once an hour, reading the last 3 days; once a day, the last 60.
+- **Requests.** Meta gives most daily counts only as one figure for a whole range, so each day is
+  two requests: about 120 for a 60-day pass, plus one for each week and month.
+- **Lag.** Instagram's insights can trail by up to 48 hours, so a day isn't read until it's two days
+  old. A week or month is read once it has ended.
+- **Time zone.** Backcast counts Instagram's days midnight to midnight Pacific time, as Meta counts
+  a Page's. Each counts as [the brand's day of the same date](../how-to/time-zones.mdx). There's no
+  currency.
+
+## Ways to connect
+
+Instagram connects two ways, the recommended one first:
+
+1. **The same Meta app as Meta Ads** (recommended): Sign in through your Meta app as a person with a task on the Facebook Page each brand's Instagram professional account is linked to.
+2. **A pasted user token**: Paste a long-lived user token with pages_show_list, instagram_basic and instagram_manage_insights, from a person with a task on the linked Page.
+
+## Before you start
+
+You need:
+
+- **An Instagram professional account** (business or creator) **linked to a Facebook Page**, and a
+  Facebook account with a task on that Page. Backcast reaches the account through the Page.
+- **A Meta app**, added to the workspace under **Integrations**: the same one Meta Ads and Facebook
+  Pages sign in through, with the **Manage messaging & content on Instagram** use case added. See
+  [Set up the Meta app](./facebook-pages.mdx#set-up-the-meta-app).
+
+Backcast doesn't use Business Login for Instagram (`graph.instagram.com`): it would be a second app
+setup.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Instagram**.
+2. Choose one way in:
+   - **Use a saved login**: an Instagram login the workspace already has.
+   - **Sign in with Meta**: approve the Instagram permissions for the Facebook account you sign in
+     as.
+   - Or open **Paste credentials instead** and fill in the **Access token** (a long-lived user token
+     with `pages_show_list`, `instagram_basic` and `instagram_manage_insights`). Fill in **App
+     secret** only if your app requires `appsecret_proof`. Then select **Check and continue**.
+3. **Pick the account**, listed by its username, and select **Connect**.
+
+Before it saves the connection, Backcast reads a day of the account's insights. Each account
+becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Instagram                                                                                                     | What to do                                                                           |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Needs a login**                                              | The user token expired (about 60 days after sign-in), or the login was made before Backcast asked for Instagram permissions. | Sign in with Meta again as the same person.                                          |
+| **Failing**, "The login no longer has access to this account." | The account was unlinked from its Page, or the person lost their task on the Page.                                           | Link it again in the Page's settings, or sign in as someone with a task on the Page. |
+| The login lists no Instagram accounts                          | No Page the person has a task on is linked to a professional account.                                                        | Switch the account to professional and link it to the Page.                          |
+| No new or lost followers                                       | The account has fewer than 100 followers.                                                                                    | Nothing: Meta reports them from 100 followers.                                       |
+| The newest two days are missing                                | Instagram's insights haven't landed yet.                                                                                     | Nothing: they arrive within about two days.                                          |
+
+## Limits
+
+- **No impressions, video views, watch time or clicks.** Meta retired impressions and video plays
+  for Instagram.
+- **No per-post stats.** Posts, carousels and reels are kept with their caption and format, but not
+  their lifetime counts, and aren't [efforts](../how-to/connections.mdx).
+- **No stories, demographics, reposts, replies or profile link taps.**
+- **Two years of history**, Meta's limit.
+- **Organic only.** Ads are read by [Meta Ads](./meta-ads.mdx).
+
+## Privacy
+
+Backcast stores the account's daily totals, its name, username and follower and media counts, its
+reach, and the posts it published with their first 300 characters, publish time and format. It
+reads no follower lists, comments, messages or anyone's personal data. The user token and app
+secret are stored encrypted with the workspace's key and only ever sent to Meta. To cut off access
+at Meta, remove Backcast's app from the Facebook account's
+[business integrations](https://www.facebook.com/settings?tab=business_tools).

@@ -122,6 +122,25 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "instagram",
+    name: "Instagram",
+    models: [
+      {
+        kind: "agency-app",
+        app: "meta",
+        title: "The same Meta app as Meta Ads",
+        guidance:
+          "Sign in through your Meta app as a person with a task on the Facebook Page each brand's Instagram professional account is linked to.",
+      },
+      {
+        kind: "token",
+        title: "A pasted user token",
+        guidance:
+          "Paste a long-lived user token with pages_show_list, instagram_basic and instagram_manage_insights, from a person with a task on the linked Page.",
+      },
+    ],
+  },
+  {
     provider: "tiktok-ads",
     name: "TikTok Ads",
     models: [
@@ -480,6 +499,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   "merchant-center": "connectors/merchant-center",
   "meta-ads": "connectors/meta-ads",
   "facebook-pages": "connectors/facebook-pages",
+  instagram: "connectors/instagram",
   sheets: "connectors/google-sheets",
   shopify: "connectors/shopify",
   "tiktok-ads": "connectors/tiktok-ads",

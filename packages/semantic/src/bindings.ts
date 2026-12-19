@@ -1479,6 +1479,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
     },
   ],
   social_views: [social("views")],
+  social_saves: [social("saves")],
   social_platform_engagements: [social("platformEngagements")],
   followers_gained: [
     {

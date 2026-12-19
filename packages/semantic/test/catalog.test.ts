@@ -165,6 +165,8 @@ const twoDays = [
     "social_video_views~social_watch_minutes": "100",
     "social_engagements~social_impressions": "10",
     "social_impressions~social_engagements": "1000",
+    "social_engagements~social_views": "20",
+    "social_views~social_engagements": "1000",
     deals_won: "1",
     deals_closed: "4",
     won_revenue: "1000",
@@ -249,6 +251,8 @@ const twoDays = [
     "social_video_views~social_watch_minutes": "300",
     "social_engagements~social_impressions": "190",
     "social_impressions~social_engagements": "3000",
+    "social_engagements~social_views": "80",
+    "social_views~social_engagements": "3000",
     deals_won: "2",
     deals_closed: "4",
     won_revenue: "500",
@@ -367,6 +371,7 @@ describe("derived rates are a ratio of sums", () => {
     ["returning_customer_share", "25"], // 1 / 4 * 100
     ["social_average_view_duration", "150"], // 1000 / 400 * 60 seconds, not the days' mean of 120
     ["social_engagement_rate", "5"], // 200 / 4000 * 100, not the days' mean of 3.67
+    ["social_view_engagement_rate", "2.5"], // 100 / 4000 * 100, not the days' mean of 2.33
   ];
 
   it("covers every rate in the catalog", () => {

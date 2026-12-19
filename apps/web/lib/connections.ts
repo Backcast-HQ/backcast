@@ -56,6 +56,7 @@ const PROVIDERS: Record<string, string> = {
   csv: "CSV",
   youtube: "YouTube",
   "facebook-pages": "Facebook Pages",
+  instagram: "Instagram",
 };
 
 /** The platform's name for people, or its id if it's one we don't know. */
