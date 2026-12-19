@@ -82,17 +82,26 @@ A field can read another field, but not itself, even through others.
 **Field templates**, beside **New field**, lists starting rules for the fields teams make most.
 Backcast never adds one for you: it's a list you open and pick from.
 
-| Template      | What its rules start with                                                                                                                                                                                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel       | Google Ads Search campaigns are Paid search; Shopping and Performance Max, Shopping; Video, Display and Demand Gen, Video and display; Meta, TikTok and LinkedIn, Paid social; Choozle, Criteo and AdRoll, Programmatic; the rest Other |
-| Funnel stage  | A campaign name containing "brand" is Brand; "retarget", "remarketing", "rmkt", "cart" or "visitors", Retargeting; "prospect", "lookalike", "broad", "acquisition" or "cold", Prospecting; the rest Other                               |
-| Campaign type | Each platform's campaign type or objective in words that match across platforms: Search, Shopping, Performance Max, Video, Display, Sales, Leads, Traffic, Awareness, Engagement; any other as the platform names it                    |
+| Template            | What its rules start with                                                                                                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel             | Google Ads Search campaigns are Paid search; Shopping and Performance Max, Shopping; Video, Display and Demand Gen, Video and display; Meta, TikTok and LinkedIn, Paid social; Choozle, Criteo and AdRoll, Programmatic; the rest Other  |
+| Funnel stage        | A campaign name containing "brand" is Brand; "retarget", "remarketing", "rmkt", "cart" or "visitors", Retargeting; "prospect", "lookalike", "broad", "acquisition" or "cold", Prospecting; the rest Other                                |
+| Campaign type       | Each platform's campaign type or objective in words that match across platforms: Search, Shopping, Performance Max, Video, Display, Sales, Leads, Traffic, Awareness, Engagement; any other as the platform names it                     |
+| Creative type       | An ad set or ad whose name contains "ugc", "creator", "testimonial", "influencer" or "unboxing" is UGC; "video", "reel" or "vid", Video; "static", "image", "carousel" or "still", Static; otherwise the ad's own format; the rest Other |
+| Ad set funnel stage | An ad set name containing "retarget", "remarketing", "rmkt", "cart", "visitors" or "warm" is Retargeting; "prospect", "lookalike", "lal", "broad", "interest" or "cold", Prospecting; the rest Other                                     |
 
 Select **Use** beside one. The field editor opens with its rules filled in and the preview showing
 what they make of your campaigns: change the name, key and rules to fit how your campaigns are
 named, then select **Save field**. Nothing is saved until you do. Saved, it's your own field, with
 nothing linking it back to the template. Its key is the template's (`channel`, `funnel_stage`,
-`campaign_kind`), numbered if the brand already has a field of that key.
+`campaign_kind`, `creative_type`, `ad_set_funnel_stage`), numbered if the brand already has a
+field of that key.
+
+**Creative type** and **Ad set funnel stage** read ad sets' and ads' names, so they split ad
+metrics on the platforms that report ad sets and ads (Google Ads' ad groups count). With
+**Ads launched** and the [timeline flags](./timeline-flags.mdx), you can see, for example, whether
+UGC ad sets lose performance sooner after launch than static ones. The assistant can also suggest
+each ad set's category from its name, as a lookup on the ad set that you accept on this page.
 
 ## Turn a field off
 

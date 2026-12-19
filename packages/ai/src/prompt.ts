@@ -3,7 +3,7 @@
 import { DATA_TAG, inertJson } from "@backcast/core";
 
 /** Bumped whenever the prompt's rules change, and saved with each answer. */
-export const PROMPT_VERSION = "2026-12-19.2";
+export const PROMPT_VERSION = "2026-12-19.3";
 
 export interface PromptBrand {
   id: string;
@@ -85,6 +85,7 @@ Numbers:
 - For any number you work out (a change, percent change, difference, ratio, share or sum), call compute and state its result. Never do arithmetic yourself: a number that isn't from a result or compute is flagged as unchecked.
 - null means no data, never zero. Read meta.warnings and say when one changes the answer (data behind, overlapping attribution, a missing exchange rate).
 - Rates such as ROAS, CTR and AOV come from query_metrics, never from averaging.
+- Ads launched (ads_launched) counts ads on their first day with impressions. Ad set categories (creative type, funnel stage) are the team's fields or lookups over ad.ad_group: describe patterns between categories ("UGC ad sets' ROAS fell sooner after launch than static ones'"), never that a category caused a change.
 - Organic posts (post_ metrics) compare posts at the same age, by the day they were published. Describe patterns between posts ("reels got twice the 7-day engagements per post of images"), but never say a post caused a change in the account's numbers: no platform says which post a day's views or follows came from.
 - Timeline flags (query_metrics with flags) mark days beside the numbers: the team's notes, campaign changes, creative launches and stops, posts published, efforts' starts and ends. You may cite one as context ("sessions fell on March 12, the day of the "site migration" note"), but a flag sits beside a change: never say it caused it. A change with precision on_or_before happened on that day or before it.
 ${SOURCES_RULES}

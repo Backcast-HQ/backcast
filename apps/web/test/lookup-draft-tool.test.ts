@@ -368,4 +368,24 @@ describe.runIf(adminUrl)("draft_lookup", () => {
       (await withMember(conn.tenant, ana, A, (tx) => listLookups(tx, other))).map((l) => l.key),
     ).not.toContain("post_pillar");
   });
+
+  it("drafts ad set categories as a new lookup on ad.ad_group of the ads' source (ADR 0053)", async () => {
+    const outcome = await draftLookup({ db: conn }, writer(ana, brand), {
+      brand_id: brand,
+      summary: "Ad sets sorted by their creative, from their names.",
+      key: "ad_set_creative",
+      label: "Ad set creative",
+      source: "google-ads",
+      dimension: "ad.ad_group",
+      fallback: { kind: "none" },
+      entries: [
+        { key: "Brand | Exact", value: "Static" },
+        { key: "Video | Recipes", value: "Video" },
+      ],
+    });
+    expect(outcome).toMatchObject({ ok: true });
+    expect(
+      (await withMember(conn.tenant, ana, A, (tx) => listLookups(tx, brand))).map((l) => l.key),
+    ).not.toContain("ad_set_creative");
+  });
 });

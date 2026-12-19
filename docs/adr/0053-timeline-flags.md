@@ -235,3 +235,9 @@ Choices the ADR left open, made in the build.
     the Notes page (`?draft=`); its text and summary are checked for numbers.
 18. **Efforts have no date-axis chart** of their own (the Efforts and engagement pages are lists),
     so their flags appear on the charts of their sources rather than on an efforts chart.
+19. **Paid categories**: two field templates, `creative_type` ("Creative type": UGC, Video,
+    Static, by words in the ad set's or ad's name, else the ad's own format, `ad.ad_type`; the rest
+    Other) and `ad_set_funnel_stage` ("Ad set funnel stage": Retargeting or Prospecting by words in
+    the ad set's name). The campaign-level `funnel_stage` template stays as it was. The
+    assistant's suggestions for ad sets are a `draft_lookup` of a new lookup on `ad.ad_group` of
+    the ads' source, as ADR 0052's post suggestions are on `post.id`: no new draft kind.

@@ -45,6 +45,36 @@ describe("FIELD_TEMPLATES", () => {
     ]);
   });
 
+  it("sorts ad sets and ads by creative type and funnel stage, by their names, else the ad's format (ADR 0053)", () => {
+    const fields = new Map(FIELD_TEMPLATES.map((t) => [t.key, t]));
+    const ad = (adGroup: string, adName: string, adType: string | null) =>
+      fieldValues(
+        fields,
+        {
+          platform: "meta-ads",
+          campaign_type: "OUTCOME_SALES",
+          campaign_name: "Spring",
+          account_name: null,
+        },
+        { "ad.ad_group": adGroup, "ad.ad": adName, "ad.ad_type": adType },
+      );
+    expect(
+      [
+        ad("Prospecting · UGC testimonials", "Barista review", "video"),
+        ad("Retargeting · cart viewers", "Spring reel", "video"),
+        ad("LAL 1% · static", "Bag shot", "image"),
+        ad("Broad", "Price card", "carousel"),
+        ad("Interests", "Hello", null),
+      ].map((v) => [v("creative_type"), v("ad_set_funnel_stage")]),
+    ).toEqual([
+      ["UGC", "Prospecting"],
+      ["Video", "Retargeting"],
+      ["Static", "Prospecting"],
+      ["Static", "Prospecting"],
+      ["Other", "Prospecting"],
+    ]);
+  });
+
   it("names a campaign type it doesn't know as the platform does", () => {
     const fields = new Map(FIELD_TEMPLATES.map((t) => [t.key, t]));
     const campaign = {
