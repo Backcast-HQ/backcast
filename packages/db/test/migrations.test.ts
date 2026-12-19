@@ -1855,6 +1855,56 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0106 adds the subscription tables with row level security, kept whole, and its down drops them", async () => {
+    const tables = [
+      "wh.subscription_charges",
+      "wh.subscription_products",
+      "wh.subscription_snapshot",
+      "wh.subscriptions",
+    ];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0106");
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    expect(await migrateUp(c)).toContain("0106_wh_subscriptions");
+    expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
+    for (const table of tables) {
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        [table.slice("wh.".length)],
+      );
+      expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = $1::regclass",
+        [table],
+      );
+      expect(rls).toEqual([{ on: true, forced: true }]);
+    }
+    // This month's partitions: refused as kept whole before any other check, as CRM deals are.
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    const refusal = (table: string) =>
+      c
+        .query("select ensure_month_partitions($1::regclass, $2::date, $2::date)", [table, month])
+        .then(() =>
+          c.query("select * from drop_expired_partition($1, '2000-01-01')", [
+            `${table}_p${month.slice(0, 7).replace("-", "")}`,
+          ]),
+        )
+        .then(
+          () => "dropped",
+          (e: { message: string }) => e.message,
+        );
+    expect(await refusal("wh.subscriptions")).toMatch(/kept whole/);
+    expect(await refusal("wh.crm_deals")).toMatch(/kept whole/);
+    expect(await refusal("wh.subscription_charges")).toMatch(/is not entirely before/);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    expect(await refusal("wh.crm_deals")).toMatch(/kept whole/);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

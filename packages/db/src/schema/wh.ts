@@ -933,6 +933,124 @@ export const crmPipelines = whSchema.table(
   ],
 );
 
+// Subscriptions from Recharge (ADR 0048, migration 0106): subscriptions and charges as records
+// with no customer data, the products they name, and a daily snapshot of the active ones.
+
+/** One row per subscription, replaced whole when it changes; kept whole under retention. */
+export const subscriptions = whSchema.table(
+  "subscriptions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    subscriptionId: text("subscription_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    reportDate: date("created_report_date").notNull(),
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    canceledReportDate: date("canceled_report_date"),
+    /** Recharge's own status value. */
+    status: text("status").notNull(),
+    cancellationReason: text("cancellation_reason"),
+    /** The store platform's ids, '' where Recharge has none. */
+    productId: text("product_id").notNull(),
+    variantId: text("variant_id").notNull(),
+    intervalUnit: text("interval_unit").notNull(),
+    intervalFrequency: integer("interval_frequency").notNull(),
+    isPrepaid: boolean("is_prepaid").notNull(),
+    price: money("price").notNull(),
+    quantity: integer("quantity").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    sourceTz: text("source_tz").notNull(),
+    reportTz: text("report_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.subscriptionId, t.reportDate] }),
+    factKeys(t),
+  ],
+);
+
+/** Each subscribed product and variant's names, so a rename applies to all history. */
+export const subscriptionProducts = whSchema.table(
+  "subscription_products",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    productId: text("product_id").notNull(),
+    variantId: text("variant_id").notNull(),
+    title: text("title").notNull(),
+    variantTitle: text("variant_title").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.productId, t.variantId] }),
+    factKeys(t),
+  ],
+);
+
+/** One row per charge that took money, replaced whole when it changes (a refund). */
+export const subscriptionCharges = whSchema.table(
+  "subscription_charges",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    processedAt: timestamp("processed_at", { withTimezone: true }).notNull(),
+    reportDate: date("report_date").notNull(),
+    /** checkout (a first order) or recurring (a renewal). */
+    chargeType: text("charge_type").notNull(),
+    status: text("status").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    subtotalPrice: money("subtotal_price").notNull(),
+    totalDiscounts: money("total_discounts").notNull(),
+    totalTax: money("total_tax").notNull(),
+    shipping: money("shipping").notNull(),
+    totalRefunds: money("total_refunds").notNull(),
+    totalPrice: money("total_price").notNull(),
+    subscriptionLines: money("subscription_lines").notNull(),
+    onetimeLines: money("onetime_lines").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    reportTz: text("report_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.chargeId, t.reportDate] }),
+    factKeys(t),
+  ],
+);
+
+/** Active subscriptions as a run read them, by product, interval and currency (a snapshot). */
+export const subscriptionSnapshot = whSchema.table(
+  "subscription_snapshot",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    productId: text("product_id").notNull(),
+    intervalUnit: text("interval_unit").notNull(),
+    intervalFrequency: integer("interval_frequency").notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    activeSubscriptions: count("active_subscriptions").notNull(),
+    activeQuantity: count("active_quantity").notNull(),
+    activePrice: money("active_price").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [
+        t.workspaceId,
+        t.connectionId,
+        t.date,
+        t.productId,
+        t.intervalUnit,
+        t.intervalFrequency,
+        t.currency,
+      ],
+    }),
+    factKeys(t),
+  ],
+);
+
 // Ad platform detail below the campaign (ADR 0035, migration 0065). Facts carry ids; names live in
 // the dimension tables. Each daily table is a re-cut of ad_campaign_daily, never summed with it.
 
