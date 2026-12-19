@@ -1,6 +1,6 @@
 # 0047. Product reviews from Okendo and Judge.me
 
-- Status: Proposed
+- Status: Accepted (2026-12-19)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (its review metrics `new_reviews`,
   `new_review_rating_sum`, `new_rated_reviews`, `new_review_rating`, `reviews_total`,
   `rating_sum_total`, `rated_reviews_total` and `review_rating` bind to a second subject, product
@@ -284,6 +284,9 @@ Klaviyo is already an effort through Klaviyo.
 - **One "reviews" source across apps.** ADR 0042 forbids it.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 19, 2026.
+The connector PRs make the checks these answers call for.
 
 1. **Okendo access.** The Merchant API is described as for "enterprise customers" and the docs
    name no plan. Should the connector also read the public Storefront API (published reviews,

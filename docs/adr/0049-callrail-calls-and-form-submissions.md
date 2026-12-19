@@ -1,6 +1,6 @@
 # 0049. Phone calls and form submissions from CallRail
 
-- Status: Proposed
+- Status: Accepted (2026-12-19)
 - Amends: [0002](0002-warehouse.md) (new `wh` tables `call_daily`, `form_submission_daily` and
   `call_trackers`), [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics for calls
   and form submissions), [0013](0013-leads-are-chosen-key-events.md) (`leads` gains a CallRail
@@ -336,6 +336,9 @@ gains `call_tracker` with its UI; until then a team reads it with `call.tracker`
   answered or qualified, so no catalog metric binds. Kept as the fallback.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 19, 2026.
+The connector PRs make the checks these answers call for.
 
 1. **Spam calls.** The docs show a `spam` flag on update but not whether the list excludes calls
    marked spam. Recommended: the connector PR checks on a real account; if spam calls are listed,
