@@ -16,6 +16,7 @@ import {
   isRate,
   isRevenueMetric,
   METRICS,
+  pairsOf,
   type MetricDefinition,
 } from "./catalog.ts";
 import { isPeriodInput } from "./period.ts";
@@ -221,15 +222,21 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
       out.push(
         "Reads only the rows that report both parts, so a source that reports one part and not the other adds to neither.",
       );
-    } else if (m.pairedOn) {
-      const on = link(m.pairedOn, entries, e.area);
+    } else if (pairsOf(m).length > 0) {
+      const links = (ps: readonly string[]) => list(ps.map((p) => link(p, entries, e.area)));
       // Bindings that name their platforms pair by platform, not by row (bindings.ts resolvePaired).
-      const pairing = bindingsOf(m.pairedOn, CHOSEN);
-      const byPlatform = typeof pairing !== "string" && pairing.every((b) => b.providers);
+      const byPlatform = pairsOf(m).filter((p) => {
+        const pairing = bindingsOf(p, CHOSEN);
+        return typeof pairing !== "string" && pairing.every((b) => b.providers);
+      });
+      const byRow = pairsOf(m).filter((p) => !byPlatform.includes(p));
+      const platforms = `the platforms (and, for chosen actions, the accounts) that report ${links(byPlatform)}`;
       out.push(
-        byPlatform
-          ? `Both parts read only the platforms (and, for chosen actions, the accounts) that report ${on}: their whole spend or clicks count, not only the campaigns with one.`
-          : `Both parts read only the rows that report ${on}: a source that doesn't report it adds nothing to either part.`,
+        byRow.length === 0
+          ? `Both parts read only ${platforms}: their whole spend or clicks count, not only the campaigns with one.`
+          : byPlatform.length === 0
+            ? `Both parts read only the rows that report ${links(byRow)}: a source that doesn't report it adds nothing to either part.`
+            : `Both parts read only ${platforms}, and of theirs only the rows that report ${links(byRow)}.`,
       );
     }
   } else {

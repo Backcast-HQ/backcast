@@ -86,7 +86,8 @@ export const adCampaignDaily = whSchema.table(
     sourceTz: text("source_tz").notNull(),
     currency: char("currency", { length: 3 }).notNull(),
     impressions: count("impressions").notNull(),
-    clicks: count("clicks").notNull(),
+    /** Null when the platform doesn't report clicks (a TV screen has none, ADR 0051), never 0. */
+    clicks: count("clicks"),
     spend: money("spend").notNull(),
     /** Google's metrics.conversions; null where the platform has no single field (Meta). */
     conversions: money("conversions"),
@@ -1000,7 +1001,8 @@ const adMeasures = () => ({
   sourceTz: sourceTz(),
   currency: char("currency", { length: 3 }).notNull(),
   impressions: count("impressions").notNull(),
-  clicks: count("clicks").notNull(),
+  // Null exactly when the campaign total's is (ADR 0051).
+  clicks: count("clicks"),
   spend: money("spend").notNull(),
   conversions: money("conversions"),
   conversionsValue: money("conversions_value"),

@@ -380,6 +380,10 @@ Key `ctr` · Percent · By default higher is better
 
 **Split by:** `platform`, `campaign_name`, `ad.ad_group` (Amazon Ads, Choozle, Criteo, Google Ads, Meta Ads, Microsoft Advertising, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.match_type` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.search_term` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
 
+**Notes:**
+
+- Both parts read only the rows that report [Clicks](#clicks): a source that doesn't report it adds nothing to either part.
+
 ## Cost per click [#cost_per_click]
 
 Key `cost_per_click` · Amount in the brand's reporting currency · By default lower is better
@@ -391,6 +395,10 @@ Key `cost_per_click` · Amount in the brand's reporting currency · By default l
 **Sources:** [AdRoll](../connectors/adroll.mdx), [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Criteo](../connectors/criteo.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx), [Reddit Ads](../connectors/reddit-ads.mdx), [Snapchat Ads](../connectors/snapchat-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
 
 **Split by:** `platform`, `campaign_name`, `ad.ad_group` (Amazon Ads, Choozle, Criteo, Google Ads, Meta Ads, Microsoft Advertising, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.ad` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.ad_type` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.landing_page` (Google Ads, LinkedIn Ads, Meta Ads, Pinterest Ads, Reddit Ads, Snapchat Ads and TikTok Ads only), `ad.device` (Google Ads and Meta Ads only), `ad.keyword` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.match_type` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.search_term` (Amazon Ads, Google Ads and Microsoft Advertising only), `ad.campaign_group` (values from LinkedIn Ads only), and your custom dimensions.
+
+**Notes:**
+
+- Both parts read only the rows that report [Clicks](#clicks): a source that doesn't report it adds nothing to either part.
 
 ## Cost per thousand impressions [#cpm]
 
@@ -625,7 +633,7 @@ Key `ad_conversion_rate` · Percent · By default higher is better
 
 **Notes:**
 
-- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad conversions](#ad_conversions): their whole spend or clicks count, not only the campaigns with one.
+- Both parts read only the platforms (and, for chosen actions, the accounts) that report [Ad conversions](#ad_conversions), and of theirs only the rows that report [Clicks](#clicks).
 - Each platform credits itself, so a total across Google Ads, Meta Ads, TikTok Ads, Microsoft Advertising, Amazon Ads, Pinterest Ads, Snapchat Ads, Reddit Ads, Criteo and AdRoll can count one conversion or lead twice.
 
 ## Ad conversion ROAS [#ad_roas]

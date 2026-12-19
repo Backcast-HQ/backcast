@@ -1655,6 +1655,112 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0104 lets ad clicks be unknown on every ad table, and its down refuses while any are", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0104");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const tables = [
+      "ad_campaign_daily",
+      "ad_group_daily",
+      "ad_daily",
+      "ad_device_daily",
+      "ad_keyword_daily",
+      "ad_search_term_daily",
+    ];
+    const nullable = async () =>
+      (
+        await c.query<{ name: string; required: boolean }>(
+          `select t.relname as name, a.attnotnull as required
+           from pg_attribute a
+           join pg_class t on t.oid = a.attrelid
+           join pg_namespace n on n.oid = t.relnamespace
+           where n.nspname = 'wh' and a.attname = 'clicks' and t.relname = any($1::text[])
+           order by t.relname`,
+          [tables],
+        )
+      ).rows.map((r) => `${r.name}:${r.required ? "NO" : "YES"}`);
+    expect(await nullable()).toEqual([...tables].sort().map((t) => `${t}:NO`));
+    const ws = "00000000-0000-4000-8000-000000000104";
+    const brand = "00000000-0000-4000-8000-000000000204";
+    const conn = "00000000-0000-4000-8000-000000000304";
+    const run = "00000000-0000-4000-8000-000000000504";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0104')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'google-ads', 'a', 'c')`,
+      [ws, conn, brand],
+    );
+    for (const table of ["wh.ad_campaign_daily", "wh.ad_group_daily"]) {
+      await c.query(
+        `select ensure_month_partitions('${table}'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+    }
+    const campaign = (id: string, clicks: number | null) =>
+      c.query(
+        `insert into wh.ad_campaign_daily (workspace_id, connection_id, date, campaign_id, source_tz,
+           currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', $3, 'UTC', 'USD', 100, $4, 5, $5)`,
+        [ws, conn, id, clicks, run],
+      );
+    const group = (id: string, clicks: number | null) =>
+      c.query(
+        `insert into wh.ad_group_daily (workspace_id, connection_id, date, campaign_id, ad_group_id,
+           source_tz, currency, impressions, clicks, spend, run_id)
+         values ($1, $2, '2026-03-02', 'c1', $3, 'UTC', 'USD', 100, $4, 5, $5)`,
+        [ws, conn, id, clicks, run],
+      );
+    const clicks = async () =>
+      (
+        await c.query<{ id: string; clicks: string | null }>(
+          `select campaign_id as id, clicks from wh.ad_campaign_daily where workspace_id = $1
+           order by 1`,
+          [ws],
+        )
+      ).rows;
+    await campaign("c1", 7);
+    await campaign("c0", 0);
+    await expect(campaign("tv", null)).rejects.toThrow(/null value/);
+
+    expect(await migrateUp(c)).toContain("0104_ad_clicks_nullable");
+    expect(await nullable()).toEqual([...tables].sort().map((t) => `${t}:YES`));
+    // Existing values keep, a reported 0 included; a null lands in a partition and in a re-cut.
+    await campaign("tv", null);
+    await group("g1", null);
+    await expect(campaign("neg", -1)).rejects.toThrow(/clicks_check/);
+    expect(await clicks()).toEqual([
+      { id: "c0", clicks: "0" },
+      { id: "c1", clicks: "7" },
+      { id: "tv", clicks: null },
+    ]);
+
+    // Down refuses while any row lacks clicks, naming the table, and changes nothing.
+    await expect(migrateDown(c, before.at(-1) ?? null)).rejects.toThrow(
+      /wh\.ad_campaign_daily has 1 rows with no clicks/,
+    );
+    expect(await nullable()).toEqual([...tables].sort().map((t) => `${t}:YES`));
+    await c.query("delete from wh.ad_campaign_daily where clicks is null");
+    await expect(migrateDown(c, before.at(-1) ?? null)).rejects.toThrow(
+      /wh\.ad_group_daily has 1 rows with no clicks/,
+    );
+    await c.query("delete from wh.ad_group_daily where clicks is null");
+    // With none left, clicks are required again.
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await nullable()).toEqual([...tables].sort().map((t) => `${t}:NO`));
+    expect(await clicks()).toEqual([
+      { id: "c0", clicks: "0" },
+      { id: "c1", clicks: "7" },
+    ]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
