@@ -215,6 +215,26 @@ MNTN uses it: see the open questions.
 - The down migration can block a rollback once a click-less connector has synced. That is
   deliberate.
 
+## Amended at build
+
+Built as decided, as migration `0104_ad_clicks_nullable`, with three details the decision didn't
+settle:
+
+- **A conversion action's rows pair on their campaign day's clicks.** Meta's, TikTok's and the
+  other platforms' purchases live on the action tables, which have no clicks column, so pairing
+  `ad_conversions` on clicks row by row would have dropped them. Each action row (and each of its
+  re-cuts) counts only when its campaign has a row for that day with clicks reported, read from
+  `wh.ad_campaign_daily`. That is the same row set, since a re-cut's clicks are null exactly when
+  its campaign total's are (Decision 1).
+- **An effort adds the click rates across platforms.** An effort's CTR or cost per click on two
+  platforms is the ratio of the platforms' summed parts, as before. Every platform in
+  `REPORTED_BY.clicks` reports clicks on all its rows, so each platform's paired parts are its plain
+  ones. A rate paired on anything else (ad conversion rate included) is still refused across
+  platforms, as it was.
+- **The refusal tests use YouTube, not MNTN.** MNTN has no mapping until its connector lands, so the
+  tests show that a provider with no clicks (YouTube's channel data) is refused for clicks, CTR, cost
+  per click and ad conversion rate, and never offered. The MNTN connector adds its own case.
+
 ## Open questions
 
 1. **Does MNTN report clicks for CTV?** Its spec lists `Graph.Clicks`, but the docs don't say

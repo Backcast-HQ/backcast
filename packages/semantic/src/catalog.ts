@@ -65,9 +65,10 @@ export interface RateMetric extends BaseMetric {
   /**
    * Paired rows (ADR 0023): both parts read only the rows that report this input, so a source
    * that doesn't report it adds nothing to the other part. Cost per video view counts only the
-   * spend of rows with video views, not Meta's spend over LinkedIn's views.
+   * spend of rows with video views, not Meta's spend over LinkedIn's views. Several inputs pair on
+   * all of them (ADR 0051: ad conversion rate counts only rows with both conversions and clicks).
    */
-  pairedOn?: string;
+  pairedOn?: string | readonly string[];
   /**
    * Paired rows (ADR 0022): each part reads only the rows that report the other, so only the rows
    * (subject-days) where both are reported count. For a rate whose parts share a table, where
@@ -116,7 +117,7 @@ const rate = (
     unit?: MetricUnit;
     direction?: MetricDirection;
     multiplier?: number;
-    pairedOn?: string;
+    pairedOn?: string | readonly string[];
     pairedRows?: true;
     approximate?: true;
   } = {},
@@ -333,10 +334,12 @@ export const METRICS: readonly MetricDefinition[] = [
   }),
 
   // Rates: derived from the inputs above, never stored, never averaged.
-  rate("ctr", "Click-through rate", "clicks", "impressions"),
+  // Paired on clicks (ADR 0051): a platform that doesn't report clicks adds no impressions or spend.
+  rate("ctr", "Click-through rate", "clicks", "impressions", { pairedOn: "clicks" }),
   rate("cost_per_click", "Cost per click", "spend", "clicks", {
     unit: "currency",
     direction: "down",
+    pairedOn: "clicks",
   }),
   rate("cpm", "Cost per thousand impressions", "spend", "impressions", {
     unit: "currency",
@@ -513,7 +516,7 @@ export const METRICS: readonly MetricDefinition[] = [
     pairedOn: "ad_conversions",
   }),
   rate("ad_conversion_rate", "Ad conversion rate", "ad_conversions", "clicks", {
-    pairedOn: "ad_conversions",
+    pairedOn: ["ad_conversions", "clicks"],
   }),
   rate("ad_roas", "Ad conversion ROAS", "ad_conversion_value", "spend", {
     unit: "ratio",
@@ -604,12 +607,17 @@ export function partKey(metric: RateMetric, part: "numerator" | "denominator"): 
   if (metric.pairedRows) {
     return `${input}${PAIRED}${metric[part === "numerator" ? "denominator" : "numerator"]}`;
   }
-  return metric.pairedOn && metric.pairedOn !== input
-    ? `${input}${PAIRED}${metric.pairedOn}`
-    : input;
+  const on = pairsOf(metric).filter((p) => p !== input);
+  return on.length > 0 ? [input, ...on].join(PAIRED) : input;
 }
 
-/** The catalog input a part key reads: `spend~video_views` reads `spend`. */
+/** The inputs a rate's parts are read on (ADR 0023, 0051): none unless it's paired on some. */
+export function pairsOf(metric: RateMetric): readonly string[] {
+  const on = metric.pairedOn;
+  return on === undefined ? [] : typeof on === "string" ? [on] : on;
+}
+
+/** The catalog input a part key reads: `spend~video_views` reads `spend`, as does `spend~a~b`. */
 export function baseInput(key: string): string {
   return key.split(PAIRED)[0] ?? key;
 }

@@ -400,6 +400,21 @@ const AD_RECUTS = [
  * filling one of these columns is added here.
  */
 const REPORTED_BY = {
+  // Every ad platform but the click-less ones (streaming TV, ADR 0051), whose rows leave it null.
+  clicks: [
+    "adroll",
+    "amazon-ads",
+    "choozle",
+    "criteo",
+    "google-ads",
+    "linkedin-ads",
+    "meta-ads",
+    "microsoft-ads",
+    "pinterest-ads",
+    "reddit-ads",
+    "snapchat-ads",
+    "tiktok-ads",
+  ],
   videoViews: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
   likes: ["linkedin-ads", "tiktok-ads"],
   comments: ["linkedin-ads", "tiktok-ads"],
@@ -1328,7 +1343,7 @@ const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] =
 /** Inputs whose meaning doesn't depend on a revenue scope. */
 const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   impressions: adInput("impressions"),
-  clicks: adInput("clicks"),
+  clicks: adInput("clicks", { reportedOnly: true }),
   spend: adInput("spend", { currency: true }),
   paid_engagements: engagement("engagements"),
   video_views: adInput("videoViews", { reportedOnly: true }),
@@ -1762,9 +1777,10 @@ export function resolveInput(
 }
 
 /**
- * An input read only on the rows that report another (a paired rate's part, ADR 0023): the
- * input's own bindings, each narrowed to the rows its table's binding of the other reads. A binding
- * on a table the other isn't bound to reads nothing.
+ * An input read only on the rows that report another (a paired rate's part, ADR 0023), or each of
+ * several in turn (`ad_conversions~clicks`, ADR 0051): the input's own bindings, each narrowed to
+ * the rows its table's binding of the other reads. A binding on a table the other isn't bound to
+ * reads nothing, except a conversion action's rows, which read their campaign day's (below).
  */
 function resolvePaired(
   key: string,
@@ -1772,19 +1788,40 @@ function resolvePaired(
   basis: RevenueBasis,
   brand: BrandChoices,
 ): Resolved {
-  const [input = "", on = ""] = key.split(PAIRED);
-  const own = resolveInput(input, scope, basis, brand);
-  const other = resolveInput(on, scope, basis, brand);
-  if ("unbound" in own) return own;
-  if ("unbound" in other) return other;
+  const [input = "", ...ons] = key.split(PAIRED);
+  let own = resolveInput(input, scope, basis, brand);
+  for (const on of ons) {
+    if ("unbound" in own) return own;
+    const other = resolveInput(on, scope, basis, brand);
+    if ("unbound" in other) return other;
+    own = pairWith(own.bindings, other.bindings, input, on);
+  }
+  return own;
+}
+
+const ACTION_TABLES: readonly PgTable[] = [
+  adConversionActionDaily,
+  adDetailActionDaily,
+  adDeviceActionDaily,
+];
+
+/**
+ * Narrows `own` to the rows that report the input `other` is bound for (`on`).
+ */
+function pairWith(
+  ownBindings: readonly Binding[],
+  otherBindings: readonly Binding[],
+  input: string,
+  on: string,
+): Resolved {
   // Paired by platform (ADR 0032): the other input names the platforms it reads, on whichever
   // tables, so this part, and each of its re-cuts, reads only those platforms' connections; and
   // where the other reads only some of a platform's connections (Google's chosen lead actions),
   // only those.
-  const named = other.bindings.map((o) => o.providers);
+  const named = otherBindings.map((o) => o.providers);
   if (named.every((p) => p !== undefined)) {
     const limits = new Map<string, Set<string> | null>(); // provider -> connections, null: all
-    for (const o of other.bindings) {
+    for (const o of otherBindings) {
       for (const p of o.providers ?? []) {
         const seen = limits.get(p);
         if (seen === null) continue;
@@ -1810,7 +1847,7 @@ function resolvePaired(
         : narrowed;
     };
     return {
-      bindings: own.bindings.flatMap((b) => {
+      bindings: ownBindings.flatMap((b) => {
         const reads = b.providers ? b.providers.filter((p) => limits.has(p)) : [...limits.keys()];
         const free = reads.filter((p) => limits.get(p) === null);
         const limited = reads.filter((p) => limits.get(p) !== null);
@@ -1828,8 +1865,24 @@ function resolvePaired(
     const narrowed = and(...[b.rows, pair.rows, pair.filter].filter((r) => r !== undefined));
     return narrowed ? { ...b, rows: narrowed } : b;
   };
-  const bindings = own.bindings.flatMap((b) => {
-    const pair = other.bindings.find((o) => o.table === b.table);
+  // A conversion action's rows have no clicks of their own, so they count only on the days their
+  // campaign reports the other input (clicks, ADR 0051): a re-cut's clicks are null exactly when its
+  // campaign total's are.
+  const onCampaign = otherBindings.find((o) => o.table === adCampaignDaily && o.rows);
+  const campaignDay = (b: Binding): Binding => {
+    const reported = sql`exists (select 1 from ${adCampaignDaily} where ${adCampaignDaily.connectionId} = ${b.connectionId} and ${adCampaignDaily.campaignId} = ${b.campaignId} and ${adCampaignDaily.date} = ${b.date} and ${onCampaign?.rows})`;
+    const { recuts, ...base } = b;
+    return {
+      ...base,
+      rows: b.rows ? (and(b.rows, reported) ?? reported) : reported,
+      ...(recuts ? { recuts: recuts.map(campaignDay) } : {}),
+    };
+  };
+  const bindings = ownBindings.flatMap((b) => {
+    const pair = otherBindings.find((o) => o.table === b.table);
+    if (!pair && onCampaign && b.campaignId && ACTION_TABLES.includes(b.table)) {
+      return [campaignDay(b)];
+    }
     if (!pair) return [];
     const { recuts, ...base } = b;
     const paired = (recuts ?? []).flatMap((r) => {

@@ -18,6 +18,7 @@ import {
   isCustomMetricKey,
   isPickedMetricKey,
   isRate,
+  pairsOf,
   REVENUE_SCOPES,
   type RevenueScope,
 } from "./catalog.ts";
@@ -122,12 +123,7 @@ export function metricSources(key: string): string[] | undefined {
   if (!metric) return undefined;
   const generic = genericProviders();
   const parts = isRate(metric)
-    ? [
-        ...new Set([
-          ...inputsOf(metric).map(baseInput),
-          ...(metric.pairedOn ? [metric.pairedOn] : []),
-        ]),
-      ]
+    ? [...new Set([...inputsOf(metric).map(baseInput), ...pairsOf(metric)])]
     : [metric.key];
   const [first = new Set<string>(), ...rest] = parts.map(inputSources);
   return [...first].filter((p) => !generic.includes(p) && rest.every((s) => s.has(p))).sort();
@@ -149,12 +145,7 @@ export function bareKeyReads(
   if (!metric) return [];
   const generic = genericProviders();
   const parts = isRate(metric)
-    ? [
-        ...new Set([
-          ...inputsOf(metric).map(baseInput),
-          ...(metric.pairedOn ? [metric.pairedOn] : []),
-        ]),
-      ]
+    ? [...new Set([...inputsOf(metric).map(baseInput), ...pairsOf(metric)])]
     : [metric.key];
   const each = parts.map((part) =>
     [...scopedSources(part, scope)].filter((p) => providers.has(p) && !generic.includes(p)),

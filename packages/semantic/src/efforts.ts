@@ -15,7 +15,7 @@
 import { brands, connections, effortLinks, efforts, type ScopedTx } from "@backcast/db";
 import Decimal from "decimal.js";
 import { and, eq, inArray } from "drizzle-orm";
-import { getMetric, isRate } from "./catalog.ts";
+import { getMetric, isRate, pairsOf } from "./catalog.ts";
 import { overlapOf } from "./overlap.ts";
 import { EFFORT_DIMENSION, scopeConnections, type EffortScope } from "./effort-scope.ts";
 import {
@@ -130,7 +130,9 @@ export function effortTotal(metric: string, providers: readonly string[]): Effor
   if (!isRate(definition) || sources.length === 1) {
     return { metric, parts, definition: { kind: "sum", parts } };
   }
-  if (definition.pairedOn || definition.pairedRows) {
+  // A rate paired on clicks alone adds across platforms (ADR 0051): every platform that reports
+  // clicks reports them on all its rows, so each one's paired parts are its plain ones.
+  if (definition.pairedRows || pairsOf(definition).some((p) => p !== "clicks")) {
     throw new QueryError(
       `${metric} reads only rows paired on another input, so it can't be added across ${sources.join(", ")}: set it on one source`,
     );
