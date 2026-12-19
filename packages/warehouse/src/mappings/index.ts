@@ -98,6 +98,7 @@ import {
   linkedinReachMonthly,
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
+import { linkedinPageDaily, linkedinPageFollowers } from "./linkedin-pages.ts";
 import {
   pinterestAdActions,
   pinterestAdGroups,
@@ -397,6 +398,13 @@ export {
   instagramReachWeek,
   instagramSnapshot,
 } from "./instagram.ts";
+export {
+  linkedinPageDaily,
+  linkedinPageDay,
+  linkedinPageFollowers,
+  linkedinPageFollowersSnapshot,
+  linkedinPost,
+} from "./linkedin-pages.ts";
 export { socialReachMapping, socialReachRow } from "./social-reach.ts";
 export {
   chargeRecord,
@@ -541,6 +549,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(instagramReachWeek),
   entry(instagramReachMonth),
   entry(instagramPostSnapshots),
+  entry(linkedinPageDaily),
+  entry(linkedinPageFollowers),
   entry(hubspotContacts),
   entry(hubspotEmails),
   entry(rechargeSnapshot),

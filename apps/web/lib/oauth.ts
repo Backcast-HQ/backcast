@@ -23,6 +23,7 @@ import {
   TOKEN_URL as CRITEO_TOKEN_URL,
 } from "@backcast/connector-criteo";
 import { ORGANIC_SCOPES } from "@backcast/connector-facebook-pages";
+import { PAGE_SCOPES as LINKEDIN_PAGE_SCOPES } from "@backcast/connector-linkedin-pages";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import {
   AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
@@ -136,6 +137,14 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "tiktok-ads": { family: "tiktok", scopes: [] },
   // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
+  // LinkedIn Pages signs in through an app with the Community Management API (ADR 0022). Follower
+  // statistics come only with the page admin scope, which LinkedIn offers read-write only.
+  "linkedin-pages": {
+    family: "linkedin",
+    scopes: LINKEDIN_PAGE_SCOPES,
+    fullAccessReason:
+      "LinkedIn has no read-only permission for a page's follower statistics, so it asks for page admin access but never changes anything.",
+  },
   // Pinterest's ad scope is read-only; user_accounts:read names the user, which keys the login.
   "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
   // Snap has one scope for the Marketing API; reading is all Backcast does with it.

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   APP_MODELS,
   appModels,
+  appNeeds,
   connectorDocsUrl,
   connectorsUsing,
   DOCS_PAGES,
@@ -77,6 +78,29 @@ describe("app models", () => {
       });
       if (c.models.length > 1) expect(section).toContain("(recommended)");
       else expect(section).not.toContain("(recommended)");
+    }
+  });
+
+  it("say what a connector needs of its app beyond its platform's other connectors", () => {
+    expect(APP_MODELS.filter((c) => c.needs).map((c) => c.provider)).toEqual(["linkedin-pages"]);
+    expect(appNeeds("linkedin-pages")).toMatchObject({
+      product: "the Community Management API",
+      href: "https://docs.backcasthq.com/connectors/linkedin-pages#set-up-a-linkedin-app",
+    });
+    expect(appNeeds("linkedin-ads")).toBeUndefined();
+    // Each docs anchor names a section the page has.
+    for (const c of APP_MODELS.filter((m) => m.needs)) {
+      const text = readFileSync(
+        new URL(`../../docs/content/docs/${DOCS_PAGES[c.provider]}.mdx`, import.meta.url),
+        "utf8",
+      );
+      const headings = [...text.matchAll(/^## (.+)$/gm)].map((m) =>
+        (m[1] ?? "")
+          .toLowerCase()
+          .replace(/[^a-z0-9 ]/g, "")
+          .replace(/ /g, "-"),
+      );
+      expect(headings, c.provider).toContain(c.needs?.anchor);
     }
   });
 

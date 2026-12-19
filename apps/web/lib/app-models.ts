@@ -31,6 +31,21 @@ export interface ConnectorAppModels {
   name: string;
   /** Recommended first. */
   models: readonly AppModel[];
+  /**
+   * A product the platform app must have for this connector beyond what its other connectors need
+   * (ADR 0052, section 6): said on the connection form, and on Integrations until a working login
+   * shows an app has it.
+   */
+  needs?: AppNeeds;
+}
+
+export interface AppNeeds {
+  /** The product, as the platform names it, for a short label ("needs …"). */
+  product: string;
+  /** What to set up and why, in a sentence or two. */
+  text: string;
+  /** The docs page's section on setting it up. */
+  anchor: string;
 }
 
 const googleClient = (reach: string): AppModel => ({
@@ -177,6 +192,30 @@ const MODELS: readonly ConnectorAppModels[] = [
           "Paste the app's client ID and secret with a refresh token from the Developer Portal's token tool.",
       },
     ],
+  },
+  {
+    provider: "linkedin-pages",
+    name: "LinkedIn Pages",
+    models: [
+      {
+        kind: "agency-app",
+        app: "linkedin",
+        title: "A LinkedIn app with the Community Management API",
+        guidance:
+          "Add a second LinkedIn developer app under Integrations, with the Community Management API as its only product, then sign in as a super admin of each brand's LinkedIn Page.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste that app's client ID and secret with a refresh token granted to it by a page super admin.",
+      },
+    ],
+    needs: {
+      product: "the Community Management API",
+      text: "LinkedIn Pages signs in through a LinkedIn app with the Community Management API product. LinkedIn allows that product only alone on an app, so it's a different app from the one LinkedIn Ads uses, which keeps working as it is.",
+      anchor: "set-up-a-linkedin-app",
+    },
   },
   {
     provider: "microsoft-ads",
@@ -509,6 +548,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   recharge: "connectors/recharge",
   klaviyo: "connectors/klaviyo",
   "linkedin-ads": "connectors/linkedin-ads",
+  "linkedin-pages": "connectors/linkedin-pages",
   "merchant-center": "connectors/merchant-center",
   "meta-ads": "connectors/meta-ads",
   "facebook-pages": "connectors/facebook-pages",
@@ -528,8 +568,14 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
 /** Where the docs site is published. */
 export const DOCS_SITE = "https://docs.backcasthq.com";
 
-/** A connector's docs page, at the section on its ways in. */
-export function connectorDocsUrl(provider: string): string {
+/** A connector's docs page, at the section on its ways in, or at another section. */
+export function connectorDocsUrl(provider: string, section = "ways-to-connect"): string {
   const page = DOCS_PAGES[provider];
-  return page ? `${DOCS_SITE}/${page}#ways-to-connect` : `${DOCS_SITE}/connectors`;
+  return page ? `${DOCS_SITE}/${page}#${section}` : `${DOCS_SITE}/connectors`;
+}
+
+/** What a connector needs of its platform app, and where its docs say how to set it up. */
+export function appNeeds(provider: string): (AppNeeds & { href: string }) | undefined {
+  const needs = APP_MODELS.find((c) => c.provider === provider)?.needs;
+  return needs && { ...needs, href: connectorDocsUrl(provider, needs.anchor) };
 }

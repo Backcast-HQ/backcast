@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "../../../../../../components/app-shell.tsx";
 import { AppsTable } from "../../../../../../components/apps-table.tsx";
+import { AppNeedsNote } from "../../../../../../components/app-needs.tsx";
 import { ConnectorVisibility } from "../../../../../../components/connector-visibility.tsx";
 import {
   AddAppButton,
@@ -30,6 +31,7 @@ import {
   appsRowStatus,
   linkOnly,
   loginTally,
+  needingApp,
   pasteLoginProviders,
   type AppsRow,
 } from "../../../../../../lib/app-rows.ts";
@@ -86,6 +88,7 @@ export default async function IntegrationsPage({
   const workspaceId = ctx.workspace.id;
   const serverGoogle = googleClient() !== null;
   const signedIn = googleSignInResult(query, logins);
+  const needing = needingApp(logins);
 
   return (
     <>
@@ -118,7 +121,7 @@ export default async function IntegrationsPage({
             id: row.id,
             name: row.name,
             tile: row.tile,
-            detail: appsRowDetail(row, hidden),
+            detail: appsRowDetail(row, hidden, needing),
             status: appsRowStatus(row, {
               apps: ofKind.length,
               serverGoogleClient: serverGoogle,
@@ -137,6 +140,7 @@ export default async function IntegrationsPage({
                     workspaceId={workspaceId}
                     editable={editable}
                     serverGoogle={serverGoogle}
+                    needing={needing}
                   />
                 ) : (
                   <NoAppPanel row={row} />
@@ -459,6 +463,7 @@ function PlatformPanel({
   workspaceId,
   editable,
   serverGoogle,
+  needing,
 }: {
   row: AppsRow;
   kind: PlatformAppKind;
@@ -467,11 +472,18 @@ function PlatformPanel({
   workspaceId: string;
   editable: boolean;
   serverGoogle: boolean;
+  /** The connectors whose app needs a product no working login shows one has yet. */
+  needing: ReadonlySet<string>;
 }) {
   const copy = APP_KINDS[kind];
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-text-2">{copy.description}</p>
+      {row.connectors
+        .filter((c) => needing.has(c.provider))
+        .map((c) => (
+          <AppNeedsNote key={c.provider} provider={c.provider} />
+        ))}
       {kind === "google" && serverGoogle ? (
         <p className="text-xs text-muted">
           This server&apos;s own Google client is offered too, after these.

@@ -1,0 +1,161 @@
+---
+title: LinkedIn Pages
+description: A LinkedIn company page's organic impressions, clicks, reactions, comments, shares and followers by day, from LinkedIn's Community Management API, and how to set up the separate LinkedIn app it signs in through.
+---
+
+The LinkedIn Pages connector reads how a brand's own LinkedIn company page performs organically,
+from LinkedIn's Community Management API (version 202610): impressions, clicks, reactions,
+comments and shares across the page's posts, follower gains and the follower count, by day, with
+the posts the page published. It only reads. Sponsored content and ads are LinkedIn Ads' and stay
+in [LinkedIn Ads](./linkedin-ads.mdx).
+
+This connector is in **beta**: it's built from LinkedIn's API reference and tested against
+responses shaped from it, but not yet synced from a real page. Compare a few days with the page's
+own analytics before you rely on them.
+
+## What it loads
+
+| Stream           | What it holds                                                                                                                                                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page_daily`     | The page's day: impressions, clicks, reactions, comments and shares on its posts, its organic and paid follower gains, and the posts published that day (their text cut short, format). |
+| `page_followers` | The page's follower count on the day it's read, and its name and vanity name.                                                                                                           |
+
+- **Metrics.** The page's days feed the organic social metrics every organic platform shares, by
+  the sourced key `<metric>@linkedin-pages`:
+
+  | Metric                     | What it is                                                             |
+  | -------------------------- | ---------------------------------------------------------------------- |
+  | **Social impressions**     | Times the page's posts were shown                                      |
+  | **Social clicks**          | Clicks on the page's posts                                             |
+  | **Social likes**           | Every reaction (like, celebrate, support and so on)                    |
+  | **Social comments**        | Comments on the page's posts                                           |
+  | **Social shares**          | Reposts of the page's posts                                            |
+  | **Social engagements**     | Reactions, comments and shares                                         |
+  | **Social engagement rate** | Social engagements over social impressions                             |
+  | **Paid followers gained**  | Followers gained from ads                                              |
+  | **New followers**          | Paid followers gained only, as LinkedIn's organic gain is a net change |
+  | **Net followers**          | LinkedIn's organic gain, which counts unfollows, plus paid followers   |
+  | **Followers**              | The page's follower count                                              |
+
+- **Engagement rate.** It's reactions, comments and shares over impressions, the same on every
+  platform, so it won't match LinkedIn's own engagement rate, which adds clicks and follows.
+- **Followers by day.** LinkedIn's organic follower gain already takes unfollows away, so it's
+  kept as the net change: **Net followers** has it, and **Followers lost** has no LinkedIn source.
+  **Followers** has history only from the day the page is connected: LinkedIn gives the count
+  only as it stands.
+- **Posts.** Each published post is kept with its first 300 characters (hashtags and mentions as
+  people read them), publish time and format: image, video, document, carousel, link, poll,
+  repost or text. Drafts and posts made only for ads aren't kept.
+
+## History and syncing
+
+- **History.** A new connection loads the last 364 days, LinkedIn's limit for page statistics,
+  newest first, a few months per sync. Older days stay once Backcast has them.
+- **How often.** About once an hour.
+- **What each sync reads again.** LinkedIn revises recent days, so each sync reads the last 60
+  days again.
+- **Lag.** A day isn't read until it's over.
+- **Time zone.** LinkedIn counts a page's days in UTC, so each counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
+- **Requests.** Up to 31 days a request; a sync makes a handful.
+
+## Ways to connect
+
+LinkedIn Pages connects two ways, the recommended one first:
+
+1. **A LinkedIn app with the Community Management API** (recommended): Add a second LinkedIn developer app under Integrations, with the Community Management API as its only product, then sign in as a super admin of each brand's LinkedIn Page.
+2. **A pasted refresh token**: Paste that app's client ID and secret with a refresh token granted to it by a page super admin.
+
+## Before you start
+
+You need:
+
+- **A super admin of each brand's page.** LinkedIn gives page statistics only to a page's
+  admins. The person who signs in needs the **Super admin** role on the page: a super admin adds
+  them under the page's **Settings**, then **Manage admins**.
+- **A LinkedIn app with the Community Management API**, added to the workspace under
+  **Integrations**. It's a different app from the one [LinkedIn Ads](./linkedin-ads.mdx) signs in
+  through: LinkedIn allows the Community Management API only as the one product on an app, so an
+  app that has the Advertising API can't have it too. Your LinkedIn Ads app and its logins keep
+  working as they are.
+- **Time.** LinkedIn reviews each request for the Community Management API, in two steps, and is
+  open only to registered businesses. Apply early.
+
+Until a LinkedIn Pages login works, the **LinkedIn** row on the Integrations page says LinkedIn
+Pages needs the Community Management API, and the connection form says so too.
+
+## Set up a LinkedIn app
+
+1. **Create the app.** In the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps/new),
+   create a new app (not your LinkedIn Ads app): give it a name, the LinkedIn Page it belongs to,
+   your privacy policy's URL and a logo, agree to the terms, and create it.
+2. **Verify the Page link.** On the app's **Settings** tab, select **Verify**, then **Generate
+   URL**, and send the link to a super admin of that Page.
+3. **Request the Community Management API.** On the app's **Products** tab, request the
+   **Community Management API** and complete the access form
+   ([Community Management API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview)).
+   LinkedIn reviews it in two steps: the **Development** tier first, then the **Standard** tier,
+   which asks for a screencast of the app in use. A rejected request means starting again with a new app. The product brings the
+   `r_organization_social` and `rw_organization_admin` scopes Backcast asks for, with
+   `r_basicprofile` to tell one login from another. LinkedIn offers the page admin scope only as
+   read-write; Backcast never changes anything on the page.
+4. **Allow the redirect URL.** On the app's **Auth** tab, under **OAuth 2.0 settings**, add the
+   **Redirect URL to allow** that Backcast's Integrations page shows for LinkedIn:
+   `https://<your domain>/api/connect/callback/linkedin`, the same as LinkedIn Ads'.
+5. **Copy the credentials.** The **Client ID** and **Client secret** are under **Application
+   credentials** on the same **Auth** tab.
+
+## Add the app in Backcast
+
+1. In Backcast, open **Settings** in the workspace's menu, then **Integrations** (owners and admins only).
+2. Under **LinkedIn**, select **Add a LinkedIn app**, name it so people can tell it from your
+   LinkedIn Ads app (such as "LinkedIn pages"), and paste the **Client ID** and **Client secret**.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **LinkedIn Pages**.
+2. Choose one way in:
+   - **Use a saved login**: a LinkedIn Pages login the workspace already has.
+   - **Sign in with LinkedIn**: pick the **App** with the Community Management API, and sign in as
+     a super admin of the page.
+   - Or paste the app's **Client ID** and **Client secret** with a **Refresh token** from a sign-in
+     through the app, then **Check and continue**.
+3. **Pick the page**, and select **Connect**. A page that isn't listed can be typed with **Type an
+   account ID instead**: its **Organization ID**, the number in the page's admin view address,
+   `linkedin.com/company/<number>/admin`.
+
+Before it saves the connection, Backcast reads a day of the page's follower statistics. Each page
+becomes its own connection, and its first sync starts within a few minutes.
+
+Access tokens last 60 days, and Backcast refreshes them before they run out. The refresh token
+itself lasts a year from sign-in: sign in again once a year.
+
+## Troubleshooting
+
+| What you see                                                                                            | Usual cause on LinkedIn                                                                                               | What to do                                                                                       |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| "The app you signed in through doesn't have the platform product this connector needs" after signing in | The app you picked has no Community Management API, such as your LinkedIn Ads app.                                    | Sign in through the app with the Community Management API, set up as above.                      |
+| **Needs a login**, naming `r_organization_social` or `rw_organization_admin`                            | The app lost the Community Management API, or the grant no longer has that scope. Only the streams that need it stop. | Sign in with LinkedIn again through the app with the Community Management API.                   |
+| **Needs a login**                                                                                       | The refresh token reached the end of its year, or the member removed the app's access.                                | Sign in with LinkedIn again as the same member.                                                  |
+| **Failing**, "The login no longer has access to this account."                                          | The member is no longer a super admin of the page.                                                                    | Have a super admin give them the role again, or connect the page through someone who has it.     |
+| The login lists no pages                                                                                | The signed-in member isn't a super admin of any page.                                                                 | Give them the role under the page's **Settings**, then **Manage admins**, or type the page's ID. |
+
+## Limits
+
+- **No views, video views, saves or unfollows by day.** LinkedIn's page statistics don't give
+  them.
+- **No per-post stats yet.** Posts are kept with their text and format, but not their own counts,
+  and aren't [efforts](../how-to/connections.mdx): a sponsored post is already one through its
+  LinkedIn Ads campaign.
+- **No unique impressions, demographics, page visitors or comment text.**
+- **364 days of history**, LinkedIn's limit for page statistics.
+- **Organic only.** Sponsored content and ads are read by [LinkedIn Ads](./linkedin-ads.mdx).
+
+## Privacy
+
+Backcast stores the page's daily totals, its name, vanity name and follower count, and the posts
+it published with their first 300 characters, publish time and format. It reads no follower
+lists, comments, messages or anyone's personal data. The app's client secret and each login's
+refresh token are stored encrypted with the workspace's key and only ever sent to LinkedIn. To cut
+off access at LinkedIn, the member opens **Settings & Privacy**, then **Data privacy**, selects
+**Change** next to **Permitted Services**, and removes the app.

@@ -6,6 +6,7 @@ import {
   appsRowStatus,
   linkOnly,
   loginTally,
+  needingApp,
   pasteLoginProviders,
   visibilityNote,
 } from "../lib/app-rows.ts";
@@ -176,6 +177,28 @@ describe("Integrations rows", () => {
     );
     expect(appsRowDetail(google, new Set(["youtube", "sheets", "hubspot"]))).toBe(
       "For Google Ads, Google Analytics 4, Google Merchant Center (beta), Google Search Console, Google Sheets (beta, hidden), YouTube (hidden)",
+    );
+  });
+
+  it("cover LinkedIn Ads and LinkedIn Pages in one row, Pages needing its own product", () => {
+    const linkedin = appsRows().find((r) => r.id === "linkedin");
+    if (!linkedin) throw new Error("linkedin");
+    expect(linkedin.connectors.map((c) => c.provider)).toEqual(["linkedin-ads", "linkedin-pages"]);
+    expect(linkedin.tile).toBe("linkedin");
+    // ADR 0052, section 6: said until a working LinkedIn Pages login shows an app has it.
+    expect([...needingApp([])]).toEqual(["linkedin-pages"]);
+    expect([...needingApp([{ provider: "linkedin-pages", status: "reauth" }])]).toEqual([
+      "linkedin-pages",
+    ]);
+    expect(needingApp([{ provider: "linkedin-pages", status: "ok" }]).size).toBe(0);
+    expect(needingApp([{ provider: "linkedin-ads", status: "ok" }]).has("linkedin-pages")).toBe(
+      true,
+    );
+    expect(appsRowDetail(linkedin, new Set(), needingApp([]))).toBe(
+      "For LinkedIn Ads (beta), LinkedIn Pages (beta, needs the Community Management API)",
+    );
+    expect(appsRowDetail(linkedin, new Set())).toBe(
+      "For LinkedIn Ads (beta), LinkedIn Pages (beta)",
     );
   });
 

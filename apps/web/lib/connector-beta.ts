@@ -14,6 +14,7 @@ export const BETA_CONNECTORS: ReadonlySet<string> = new Set([
   "hubspot",
   "instagram",
   "linkedin-ads",
+  "linkedin-pages",
   "merchant-center",
   "microsoft-ads",
   "mntn",

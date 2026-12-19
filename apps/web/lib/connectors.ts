@@ -13,6 +13,7 @@ import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
+import { connector as linkedinPages } from "@backcast/connector-linkedin-pages";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
@@ -226,6 +227,32 @@ const SETUPS: readonly ProviderSetup[] = [
     typedId: {
       label: "Ad account ID",
       help: "The number shown beside the account's name in Campaign Manager.",
+      normalize: (v) => v.replace(/\s/g, ""),
+    },
+  },
+  {
+    id: "linkedin-pages",
+    name: "LinkedIn Pages",
+    connector: as(linkedinPages),
+    pasteHelp:
+      "Use the client ID and secret of your LinkedIn app with the Community Management API, and a refresh token granted to it by a super admin of the page, with the r_organization_social, rw_organization_admin and r_basicprofile scopes.",
+    fields: [
+      { name: "clientId", label: "Client ID", secret: false },
+      { name: "clientSecret", label: "Client secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app.",
+      },
+    ],
+    refreshFirst: true,
+    configFor: (a) => ({ organizationId: a.id }),
+    emptyHelp:
+      "LinkedIn lists the pages the signed-in member is a super admin of. Have a super admin give them that role under the page's Settings, then Manage admins, or type the page's organization ID.",
+    typedId: {
+      label: "Organization ID",
+      help: "The number in the page's admin view address, linkedin.com/company/<number>/admin.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
   },

@@ -180,6 +180,21 @@ describe("oauth apps", () => {
     });
   });
 
+  it("asks LinkedIn for a page's statistics through the same family, on its own app (ADR 0022)", () => {
+    const url = authorizeUrl(
+      "linkedin-pages",
+      appFor("linkedin-pages"),
+      "https://t.example/cb",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe("https://www.linkedin.com/oauth/v2/authorization");
+    expect(url.searchParams.get("scope")).toBe(
+      "r_organization_social rw_organization_admin r_basicprofile",
+    );
+    expect(OAUTH_PROVIDERS["linkedin-pages"]?.family).toBe("linkedin");
+    expect(OAUTH_PROVIDERS["linkedin-pages"]?.fullAccessReason).toMatch(/page admin access/);
+  });
+
   it("asks Pinterest for its read-only ad scope and the user's account, comma-separated", () => {
     const url = authorizeUrl(
       "pinterest-ads",

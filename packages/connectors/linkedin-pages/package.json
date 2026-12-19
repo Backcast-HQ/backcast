@@ -1,0 +1,22 @@
+{
+  "name": "@backcast/connector-linkedin-pages",
+  "version": "0.18.0",
+  "private": true,
+  "description": "LinkedIn Pages connector",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connector-linkedin-ads": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@backcast/warehouse": "workspace:*"
+  }
+}

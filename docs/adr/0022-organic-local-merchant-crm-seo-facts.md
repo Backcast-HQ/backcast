@@ -590,3 +590,51 @@ soon as this ADR is accepted, because both reviews take weeks.
     `wh.email_campaign_daily` as `send_channel` `email`, with the three conversion columns null
     (migration 0101). A 403 (no Marketing Hub, or no `content` scope) reads no emails and leaves
     contacts and deals healthy; thousands delivered with no opens or clicks fails the read.
+11. **LinkedIn Pages is its own connector and login, on a LinkedIn app of its own.**
+    `@backcast/connector-linkedin-pages` (provider `linkedin-pages`) signs in through the
+    workspace's `linkedin` app kind, like LinkedIn Ads, but through a second app: LinkedIn's docs
+    say the Community Management API must be the only product on its app, so it can't share LinkedIn
+    Ads' app, and a real app review is to confirm it. Both apps sit under the one LinkedIn row on
+    Integrations, and the person picks the app when signing in. LinkedIn Ads' `/rest` client
+    (version header, Rest.li 2.0, error sorting, refresh) is exported and reused, not copied.
+    Following ADR 0052 section 6: the connection form says the app needs the Community Management
+    API, with a link to the setup steps; Integrations names LinkedIn Pages as needing it until the
+    workspace has a working LinkedIn Pages login; a sign-in LinkedIn refuses with
+    `unauthorized_scope_error` comes back saying the app lacks the product, never "canceled"; and
+    LinkedIn Ads logins on their own app are untouched.
+12. **LinkedIn scopes.** `r_organization_social` (posts and share statistics),
+    `rw_organization_admin` (follower statistics, `networkSizes` and the organization lookup) and
+    `r_basicprofile` (the member's id, which keys the login). LinkedIn offers no read-only admin
+    scope, so the sign-in says it asks for page admin access but never changes anything. Each
+    stream names the scopes it needs; a 403 is checked against the token's scopes through
+    LinkedIn's token introspection, and a needed scope that's gone asks for a fresh sign-in and
+    stops only the streams that need it. With every scope in place, a 403 is lost access to the
+    page.
+13. **LinkedIn's organic gain is net.** LinkedIn's `organicFollowerGain` can go below zero, so it
+    nets unfollows in: it lands in `followers_net_change` with `followers_gained` and
+    `followers_lost` null, and `paidFollowerGain` in `followers_gained_paid`. So `followers_gained`
+    for LinkedIn is its paid gains, as this ADR foresaw, and `net_followers` is the organic gain
+    plus paid gains. Comparing it with `networkSizes` from one day to the next waits for a real
+    page (the connector is Beta until then); if the gain turns out gross, it moves to
+    `followers_gained`.
+14. **LinkedIn's streams.** `page_daily` reads both statistics finders by `DAY`, 31 days a
+    request, lag 1 day, restated 60 days, backfilled 364; a day either finder reports is a row,
+    the other's columns 0, and a count an element leaves out is 0. Unique impressions and
+    LinkedIn's engagement rate aren't stored. Its rows carry the posts published that day into
+    `wh.social_posts`, names only: the post's URN as its id (`urn:li:share:…` or
+    `urn:li:ugcPost:…`, which its statistics are asked by), the commentary with LinkedIn's little
+    text format undone (hashtags as `#word`, mentions as the name), cut to 300 characters, the
+    publish time, and a format of `image`, `video`, `document`, `carousel`, `link`, `poll`,
+    `reshare` or `status`. Drafts and dark posts (made for ads, never in the feed) are left out.
+    The post list is read newest created first, back 92 days past the window, for posts scheduled
+    ahead. `page_followers` is a snapshot: `networkSizes` dated the day read, with the page's name
+    and vanity name (`handle`) into `wh.social_accounts`; `posts` is null.
+15. **LinkedIn in the catalog.** `SOCIAL_REPORTED_BY` names `linkedin-pages` the one source of
+    `impressions`, `clicks` and `followers_gained_paid` (YouTube, which never filled them, stops
+    being their listed source), adds it to `comments`, `shares` and `social_engagements`, and lists
+    `followers_lost`'s sources without it. `social_engagement_rate` therefore answers for LinkedIn
+    Pages. No metric, table or column changed.
+16. **LinkedIn post snapshots follow.** ADR 0052's `wh.social_post_snapshot` stream for LinkedIn
+    isn't in this build. It reads the posts `postsByDay` lists, by URN, through
+    `organizationalEntityShareStatistics` with `shares=List(…)` and `ugcPosts=List(…)` and no time
+    range (lifetime counters), needing `r_organization_social`, which `page_daily` needs too.

@@ -22,6 +22,11 @@ const META: RevokeAccess = {
   page: "Business integrations in your Facebook settings",
 };
 
+const LINKEDIN: RevokeAccess = {
+  href: "https://www.linkedin.com/psettings/permitted-services",
+  page: "Permitted services in your LinkedIn settings",
+};
+
 /** Each provider's page, where the platform documents one. */
 export const REVOKE_ACCESS: Readonly<Record<string, RevokeAccess>> = {
   "google-ads": GOOGLE,
@@ -37,10 +42,8 @@ export const REVOKE_ACCESS: Readonly<Record<string, RevokeAccess>> = {
     href: "https://admin.shopify.com/settings/apps",
     page: "Apps in your Shopify admin's settings",
   },
-  "linkedin-ads": {
-    href: "https://www.linkedin.com/psettings/permitted-services",
-    page: "Permitted services in your LinkedIn settings",
-  },
+  "linkedin-ads": LINKEDIN,
+  "linkedin-pages": LINKEDIN,
   hubspot: {
     href: "https://app.hubspot.com/l/connected-apps/installed",
     page: "Connected apps in your HubSpot settings",
