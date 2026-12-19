@@ -72,6 +72,7 @@ import {
 } from "./criteo.ts";
 import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
 import { mntnCampaignPerformance } from "./mntn.ts";
+import { rechargeCharges, rechargeSnapshot, rechargeSubscriptions } from "./recharge.ts";
 import {
   facebookPageDaily,
   facebookPageFollowers,
@@ -392,6 +393,14 @@ export {
   instagramSnapshot,
 } from "./instagram.ts";
 export { socialReachMapping, socialReachRow } from "./social-reach.ts";
+export {
+  chargeRecord,
+  rechargeCharges,
+  rechargeSnapshot,
+  rechargeSubscriptions,
+  subscriptionRecord,
+  subscriptionSnapshotRow,
+} from "./recharge.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -526,6 +535,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(instagramReachMonth),
   entry(hubspotContacts),
   entry(hubspotEmails),
+  entry(rechargeSnapshot),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
 ];
@@ -561,11 +571,13 @@ function groupEntry<Payload, Table extends WhGroupTable>(
   };
 }
 
-/** The group mappings: streams restated by group (Shopify's orders). */
+/** The group mappings: streams restated by group (Shopify's orders, Recharge's records). */
 export const groupMappings: readonly GroupEntry[] = [
   groupEntry(shopifySaleLines),
   groupEntry(shopifyOrderRows),
   groupEntry(hubspotDeals),
+  groupEntry(rechargeSubscriptions),
+  groupEntry(rechargeCharges),
 ];
 
 /** The loader for a provider's group-restated stream, if it has one. */

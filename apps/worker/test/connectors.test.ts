@@ -34,6 +34,7 @@ describe("the connector registry", () => {
         "microsoft-ads",
         "mntn",
         "pinterest-ads",
+        "recharge",
         "reddit-ads",
         "sheets",
         "shopify",

@@ -156,6 +156,9 @@ importers:
       '@backcast/connector-pinterest-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest-ads
+      '@backcast/connector-recharge':
+        specifier: workspace:*
+        version: link:../../packages/connectors/recharge
       '@backcast/connector-reddit-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/reddit-ads
@@ -337,6 +340,9 @@ importers:
       '@backcast/connector-pinterest-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest-ads
+      '@backcast/connector-recharge':
+        specifier: workspace:*
+        version: link:../../packages/connectors/recharge
       '@backcast/connector-reddit-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/reddit-ads
@@ -672,6 +678,15 @@ importers:
         version: 4.6.7
 
   packages/connectors/pinterest-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/recharge:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

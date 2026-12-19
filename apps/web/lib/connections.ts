@@ -52,6 +52,7 @@ const PROVIDERS: Record<string, string> = {
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",
   hubspot: "HubSpot",
+  recharge: "Recharge",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",
