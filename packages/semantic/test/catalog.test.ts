@@ -7,6 +7,7 @@ import {
   isRevenueMetric,
   LISTED_METRICS,
   METRICS,
+  POST_AGES,
   type DailyValues,
 } from "../src/index.ts";
 
@@ -103,6 +104,9 @@ describe("catalog integrity", () => {
       "search_position_impressions",
       "reach_impressions",
       "followers_gained_paid",
+      "posts_measured_1d",
+      "posts_measured_7d",
+      "posts_measured_30d",
       "deals_closed",
       "search_share_impressions",
       "search_eligible_impressions",
@@ -141,9 +145,28 @@ describe("catalog integrity", () => {
   });
 });
 
+/**
+ * One publish day's post parts at every age (ADR 0052): the 2026-11-01 posts got 100 engagements
+ * on 1000 views over 2 posts, the 2026-11-02 posts 300 on 2000 over 1.
+ */
+const postDay = (engagements: number, views: number, posts: number) =>
+  Object.fromEntries(
+    POST_AGES.flatMap((age) => [
+      [`post_engagements_${age}d~post_views_${age}d`, String(engagements)],
+      [`post_views_${age}d~post_engagements_${age}d`, String(views)],
+      [`post_views_${age}d~posts_measured_${age}d`, String(views)],
+      [`posts_measured_${age}d~post_views_${age}d`, String(posts)],
+      [`post_reach_${age}d~posts_measured_${age}d`, String(views / 2)],
+      [`posts_measured_${age}d~post_reach_${age}d`, String(posts)],
+      [`post_engagements_${age}d~posts_measured_${age}d`, String(engagements)],
+      [`posts_measured_${age}d~post_engagements_${age}d`, String(posts)],
+    ]),
+  );
+
 // Two days chosen so the average of daily rates differs from the ratio of sums.
 const twoDays = [
   day("2026-11-01", {
+    ...postDay(100, 1000, 2),
     impressions: "1000",
     clicks: "10",
     spend: "100.00",
@@ -233,6 +256,7 @@ const twoDays = [
     subscriptions_canceled: "1",
   }),
   day("2026-11-02", {
+    ...postDay(300, 2000, 1),
     impressions: "9000",
     clicks: "990",
     spend: "300.00",
@@ -385,6 +409,13 @@ describe("derived rates are a ratio of sums", () => {
     ["social_engagement_rate", "5"], // 200 / 4000 * 100, not the days' mean of 3.67
     ["social_view_engagement_rate", "2.5"], // 100 / 4000 * 100, not the days' mean of 2.33
     ["subscription_churn_rate", "6"], // 3 canceled / 50 active the day before * 100
+    // Posts (ADR 0052): 400 / 3000 * 100, not the days' mean of 12.5; per post, over 3 posts.
+    ...POST_AGES.flatMap((age): [string, string][] => [
+      [`post_engagement_rate_${age}d`, "13.33333333333333333333333333333333"],
+      [`post_views_per_post_${age}d`, "1000"], // 3000 / 3, not the days' mean of 1250
+      [`post_reach_per_post_${age}d`, "500"],
+      [`post_engagements_per_post_${age}d`, "133.3333333333333333333333333333333"],
+    ]),
   ];
 
   it("covers every rate in the catalog", () => {

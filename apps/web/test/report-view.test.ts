@@ -233,6 +233,9 @@ describe("labels", () => {
     expect(valueLabel("social.traffic_source", "related_video")).toBe("Suggested videos");
     expect(valueLabel("social.traffic_source", "some_new_source")).toBe("Some new source");
     expect(valueLabel("social.content_type", "short")).toBe("Shorts");
+    expect(valueLabel("post.format", "reel")).toBe("Reel");
+    expect(valueLabel("post.format", "status")).toBe("Text");
+    expect(valueLabel("post.hour", "09")).toBe("09:00");
     expect(valueLabel("geo.country", "US")).toBe("United States");
     expect(valueLabel("geo.country", "CA")).toBe("Canada");
     expect(valueLabel("geo.country", null)).toBe("(not set)");

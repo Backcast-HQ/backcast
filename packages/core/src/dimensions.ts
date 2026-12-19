@@ -65,6 +65,12 @@ export const BUILT_IN_DIMENSIONS = [
   "ad.campaign_group",
   "social.traffic_source",
   "social.content_type",
+  "post.id",
+  "post.caption",
+  "post.format",
+  "post.published_date",
+  "post.weekday",
+  "post.hour",
   "campaign_id",
   "email.campaign",
   "email.campaign_id",
@@ -99,6 +105,7 @@ export const ID_DIMENSIONS = [
   "email.flow",
   "email.flow_id",
   "product.id",
+  "post.id",
 ] as const satisfies readonly ColumnDimension[];
 const IDS = new Set<string>(ID_DIMENSIONS);
 

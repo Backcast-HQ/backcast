@@ -29,7 +29,11 @@ import {
   merchantPerformanceDaily,
   socialAccountDaily,
   socialAccountSnapshot,
+  socialPosts,
+  socialPostSnapshot,
   socialTrafficDaily,
+  brands,
+  connections,
   searchDeviceDaily,
   subscriptionCharges,
   subscriptionProducts,
@@ -66,6 +70,7 @@ import {
   METRICS,
   isRate,
   PAIRED,
+  POST_AGES,
   type RevenueBasis,
   type RevenueScope,
 } from "./catalog.ts";
@@ -73,8 +78,11 @@ import {
 export interface Binding {
   table: PgTable;
   connectionId: PgColumn;
-  /** The reporting day: the platform's own day, or Shopify's report_date. */
-  date: PgColumn;
+  /**
+   * The reporting day: the platform's own day, or Shopify's report_date; for a post, the day it
+   * was published in the brand's zone (ADR 0052), an expression.
+   */
+  date: PgColumn | SQL;
   /**
    * The platform campaign each row is for. Only a binding with one can be split or filtered by a
    * custom dimension (ADR 0014).
@@ -213,6 +221,12 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "ad.campaign_group",
   "social.traffic_source",
   "social.content_type",
+  "post.id",
+  "post.caption",
+  "post.format",
+  "post.published_date",
+  "post.weekday",
+  "post.hour",
   "campaign_id",
   "email.campaign",
   "email.campaign_id",
@@ -917,6 +931,93 @@ const NET_FOLLOWERS = sql`(case
   end)`;
 
 /**
+ * Organic posts (ADR 0052). A post's day is the day it was published in the brand's zone, so
+ * posts published and post metrics count the same posts on the same day; its weekday and hour are
+ * in that zone too. The post's caption, format and publish time are read off wh.social_posts, the
+ * names table every post lands in.
+ */
+const brandZoneOf = (connectionId: PgColumn) =>
+  sql`(select ${brands.reportingTimeZone} from ${connections} join ${brands} on ${brands.workspaceId} = ${connections.workspaceId} and ${brands.id} = ${connections.brandId} where ${connections.id} = ${connectionId})`;
+const inBrandZone = (instant: PgColumn | SQL, connectionId: PgColumn) =>
+  sql`(${instant} at time zone ${brandZoneOf(connectionId)})`;
+/** The post dimensions, given where a row's post id, publish time and caption and format are. */
+const postColumns = (
+  t: { connectionId: PgColumn; postId: PgColumn },
+  of: (column: "title" | "format" | "publishedAt") => PgColumn | SQL,
+): Partial<Record<BindingColumn, PgColumn | SQL>> => {
+  const local = inBrandZone(of("publishedAt"), t.connectionId);
+  return {
+    "post.id": t.postId,
+    "post.caption": of("title"),
+    "post.format": of("format"),
+    "post.published_date": sql`(${local})::date`,
+    // English weekday names, as a rule compares them: Monday, Tuesday...
+    "post.weekday": sql`to_char(${local}, 'FMDay')`,
+    // The hour as two digits, so they sort: 00 to 23.
+    "post.hour": sql`to_char(${local}, 'HH24')`,
+  };
+};
+/** One of a snapshot's post's columns, from wh.social_posts. */
+const snapshotPost = (column: "title" | "format" | "publishedAt") =>
+  sql`(select ${socialPosts[column]} from ${socialPosts} where ${socialPosts.connectionId} = ${socialPostSnapshot.connectionId} and ${socialPosts.postId} = ${socialPostSnapshot.postId})`;
+const snapshotColumns = postColumns(socialPostSnapshot, snapshotPost);
+/** A post read at one age, by its publish day in the brand's zone. */
+const postAt = (
+  age: number,
+  measure: SQL,
+  reported: SQL,
+  sources?: readonly string[],
+): Binding => ({
+  table: socialPostSnapshot,
+  connectionId: socialPostSnapshot.connectionId,
+  date: sql`(${inBrandZone(snapshotPost("publishedAt"), socialPostSnapshot.connectionId)})::date`,
+  measure,
+  rows: sql`${socialPostSnapshot.ageDays} = ${age} and ${reported}`,
+  columns: snapshotColumns,
+  ...(sources ? { sources } : {}),
+});
+/** A post's views: Meta's views, or YouTube's video views, a platform's views of the post. */
+const POST_VIEWS = sql`coalesce(${socialPostSnapshot.views}, ${socialPostSnapshot.videoViews})`;
+/** Reactions, comments and shares, and saves where reported, as social_engagements counts them. */
+const POST_ENGAGEMENTS = sql`${socialPostSnapshot.likes} + ${socialPostSnapshot.comments} + ${socialPostSnapshot.shares} + coalesce(${socialPostSnapshot.saves}, 0)`;
+const POST_BINDINGS: Record<string, readonly Binding[]> = Object.fromEntries(
+  POST_AGES.flatMap((age) => [
+    [`post_views_${age}d`, [postAt(age, POST_VIEWS, sql`${POST_VIEWS} is not null`)]],
+    [
+      `post_reach_${age}d`,
+      [
+        postAt(
+          age,
+          sql`${socialPostSnapshot.reach}`,
+          sql`${socialPostSnapshot.reach} is not null`,
+          ["facebook-pages", "instagram"],
+        ),
+      ],
+    ],
+    [
+      `post_engagements_${age}d`,
+      [
+        postAt(
+          age,
+          POST_ENGAGEMENTS,
+          sql`(${socialPostSnapshot.likes} is not null and ${socialPostSnapshot.comments} is not null and ${socialPostSnapshot.shares} is not null)`,
+        ),
+      ],
+    ],
+    [`posts_measured_${age}d`, [postAt(age, sql`1`, sql`true`)]],
+  ]),
+);
+/** Posts published, each on its publish day in the brand's zone. */
+const postsPublished: Binding = {
+  table: socialPosts,
+  connectionId: socialPosts.connectionId,
+  date: sql`(${inBrandZone(socialPosts.publishedAt, socialPosts.connectionId)})::date`,
+  measure: sql`1`,
+  rows: sql`${socialPosts.publishedAt} is not null`,
+  columns: postColumns(socialPosts, (column) => socialPosts[column]),
+};
+
+/**
  * Klaviyo's sends by campaign and by flow (ADR 0043), and HubSpot's marketing emails as campaigns
  * (ADR 0026), each by its name and its id. A campaign's
  * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
@@ -1554,6 +1655,8 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   net_followers: [
     { ...socialDay, measure: NET_FOLLOWERS, rows: sql`${NET_FOLLOWERS} is not null` },
   ],
+  social_posts_published: [postsPublished],
+  ...POST_BINDINGS,
   // A level: each account's latest snapshot in the period, added across accounts.
   followers: [
     {

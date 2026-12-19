@@ -78,7 +78,7 @@ export interface MetricEntry {
 }
 
 const providersOfTable = (t: PgTable): string[] =>
-  mappings.allMappings.filter((m) => m.table === t).map((m) => m.provider);
+  mappings.tableFeeds.filter((m) => m.table === t).map((m) => m.provider);
 const providersOf = (b: Binding): string[] =>
   providersOfTable(b.table).filter(
     (p) => (b.providers?.includes(p) ?? true) && (b.sources?.includes(p) ?? true),

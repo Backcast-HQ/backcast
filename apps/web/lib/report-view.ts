@@ -224,6 +224,12 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "ad.campaign_group": "Campaign group",
   "social.traffic_source": "Traffic source",
   "social.content_type": "Content type",
+  // Organic posts (ADR 0052): their caption, format and when they went out, in the brand's zone.
+  "post.caption": "Post caption",
+  "post.format": "Post format",
+  "post.published_date": "Post date",
+  "post.weekday": "Post weekday",
+  "post.hour": "Post hour",
   // The ids beside the names (ADR 0043), for lookups to name.
   campaign_id: "Campaign ID",
   "email.campaign": "Email campaign",
@@ -238,6 +244,7 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "subscription.is_prepaid": "Prepaid",
   "subscription.cancellation_reason": "Cancellation reason",
   "subscription.charge_type": "Charge type",
+  "post.id": "Post ID",
 };
 
 /** Whether a key is a built-in dimension rather than one of the brand's custom ones. */
@@ -305,6 +312,17 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   story: "Stories",
   unspecified: "Unspecified",
 };
+/** A post's format (ADR 0052), as people say it. */
+export const POST_FORMATS: Readonly<Record<string, string>> = {
+  image: "Image",
+  video: "Video",
+  carousel: "Carousel",
+  reel: "Reel",
+  link: "Link",
+  status: "Text",
+  short: "Short",
+  live: "Live",
+};
 
 /**
  * A code the platforms store in capitals (`RESPONSIVE_SEARCH_AD`, `NEAR_PHRASE`) as words
@@ -350,6 +368,8 @@ export function valueLabel(dimension: string, value: string | null): string {
   if (dimension === "social.traffic_source")
     return TRAFFIC_SOURCES[value] ?? codeWords(value.toUpperCase());
   if (dimension === "social.content_type") return CONTENT_TYPES[value] ?? value;
+  if (dimension === "post.format") return POST_FORMATS[value] ?? value;
+  if (dimension === "post.hour") return `${value}:00`;
   return value;
 }
 

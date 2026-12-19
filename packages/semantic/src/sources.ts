@@ -61,7 +61,7 @@ export const isSourcedKey = (key: string): boolean => parseSourcedKey(key) !== n
 
 /** The providers whose streams land in a table, from the warehouse mappings. */
 const tableProviders = (table: PgTable): string[] => [
-  ...new Set(mappings.allMappings.filter((m) => m.table === table).map((m) => m.provider)),
+  ...new Set(mappings.tableFeeds.filter((m) => m.table === table).map((m) => m.provider)),
 ];
 
 /**
