@@ -56,5 +56,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0049](0049-callrail-calls-and-form-submissions.md)     | Phone calls and form submissions from CallRail                    | Accepted |
 | [0050](0050-organic-tiktok-and-pinterest.md)            | Organic TikTok and Pinterest                                      | Accepted |
 | [0051](0051-nullable-ad-clicks.md)                      | Ad clicks can be null for platforms that report none              | Accepted |
+| [0052](0052-organic-post-performance-and-categories.md) | Organic post performance, posting activity and post categories    | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
