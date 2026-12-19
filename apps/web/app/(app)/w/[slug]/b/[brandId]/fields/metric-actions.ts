@@ -46,7 +46,14 @@ export interface MetricActionResult {
 
 /** What the builder previews as it's built: the key it would save as, or why it can't. */
 export type MetricPreview =
-  { key: string; sources: string[]; unit: CustomMetricUnit | null } | { problem: string };
+  | {
+      key: string;
+      sources: string[];
+      unit: CustomMetricUnit | null;
+      /** The sources it counts the same orders' money twice from (ADR 0048), to warn of. */
+      sameOrders?: string[];
+    }
+  | { problem: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GONE = "That metric is gone. Reload the page.";

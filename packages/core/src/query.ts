@@ -278,6 +278,27 @@ export const QueryWarning = z.discriminatedUnion("code", [
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**
+   * The metric reads a level on the day before each period (Recharge's churn rate reads the active
+   * subscriptions the day before, ADR 0048), and no snapshot was taken on `date`, the first such
+   * day: periods starting the day after have no value, never a guess.
+   */
+  z.object({
+    code: z.literal("no_snapshot"),
+    metric: z.string(),
+    input: z.string(),
+    date: Day,
+  }),
+  /**
+   * A custom metric adds a source's own revenue to the store's for the same orders (Recharge's
+   * subscription revenue to Shopify's revenue or gross sales, ADR 0048): every subscription order
+   * is in both, so that money counts twice. Divide them instead to read a share.
+   */
+  z.object({
+    code: z.literal("same_orders_overlap"),
+    metric: z.string(),
+    providers: z.array(z.string()),
+  }),
+  /**
    * A stream feeding the answer has synced only through `complete_through`, so the rows stop
    * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.
    */

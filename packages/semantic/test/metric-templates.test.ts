@@ -99,9 +99,10 @@ describe("METRIC_TEMPLATES", () => {
   it("validates every variant the demo brand can use, with its ad platforms ticked", () => {
     const fits = fitTemplates(DEMO_PROVIDERS);
     const usable = fits.filter((f) => f.missing.length === 0 && f.missingPlatforms === 0);
-    // Everything but HubSpot's cost per lead: the demo has no HubSpot.
+    // Everything but HubSpot's and Recharge's: the demo has neither.
     expect(fits.filter((f) => !usable.includes(f)).map((f) => f.template.id)).toEqual([
       "cost_per_lead_hubspot",
+      "revenue_per_charge_recharge",
     ]);
     for (const { template, platforms } of usable) {
       const built = templateMetric(template, platforms);

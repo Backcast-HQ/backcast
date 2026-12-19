@@ -31,11 +31,21 @@ export const AREAS = [
   { slug: "free-listings", title: "Free listings", prefix: "merchant_" },
   { slug: "social", title: "Social", prefix: "social_" },
   { slug: "crm", title: "CRM", prefix: "crm_" },
+  { slug: "subscriptions", title: "Subscriptions", prefix: "subscription" },
   { slug: "no-source-yet", title: "Metrics with no source yet", prefix: null },
 ] as const;
 export type Area = (typeof AREAS)[number];
 /** A rate reading more than one area is listed under the first of these: ROAS is an ads metric. */
-const AREA_PRIORITY = ["ads", "email", "web-analytics", "search", "free-listings", "social", "crm"];
+const AREA_PRIORITY = [
+  "ads",
+  "email",
+  "web-analytics",
+  "search",
+  "free-listings",
+  "social",
+  "crm",
+  "subscriptions",
+];
 
 /** Brand choices that bind every input that waits on one, to see which sources it can read. */
 const ID = "00000000-0000-0000-0000-000000000000";
@@ -247,7 +257,11 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
     }
   } else {
     if (m.aggregation === "last") {
-      out.push("A level, not a flow: a period shows its latest day's value, never a sum of days.");
+      out.push(
+        m.opening
+          ? "A level, not a flow: a period shows the value on the day before it starts, and none when nothing was read that day, never a guess."
+          : "A level, not a flow: a period shows its latest day's value, never a sum of days.",
+      );
     }
     if (m.aggregation === "distinct") {
       out.push(
@@ -328,7 +342,9 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
     case "sum":
       return "Summed over the days in the period.";
     case "last":
-      return "The latest day's value in the period, for each account, added across accounts.";
+      return m.opening
+        ? "The value on the day before the period starts, for each account, added across accounts."
+        : "The latest day's value in the period, for each account, added across accounts.";
     case "distinct":
       return "Each one counted once over the whole period, however many days, connections or groups it appears in.";
   }
