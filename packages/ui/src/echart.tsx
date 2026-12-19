@@ -102,14 +102,24 @@ export function EChart({
   className,
   style,
   map,
+  onPointClick,
 }: {
   option: ChartOption;
   label: string;
   className?: string | undefined;
   style?: CSSProperties | undefined;
   map?: MapOutline | undefined;
+  /**
+   * Told the series and point a click or tap lands on. A pointer's shortcut only: whatever it
+   * opens must also be reachable from a control beside the chart, for keyboards.
+   */
+  onPointClick?: ((point: { seriesName: string; dataIndex: number }) => void) | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const clicked = useRef(onPointClick);
+  useEffect(() => {
+    clicked.current = onPointClick;
+  }, [onPointClick]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -138,6 +148,11 @@ export function EChart({
       ]);
       if (map && geo) core.registerMap(map.name, geo as Parameters<typeof core.registerMap>[1]);
       const chart = core.init(el, undefined, { renderer: "svg" });
+      chart.on("click", (p: { seriesName?: string; dataIndex?: number }) => {
+        if (p.seriesName !== undefined && p.dataIndex !== undefined) {
+          clicked.current?.({ seriesName: p.seriesName, dataIndex: p.dataIndex });
+        }
+      });
       const draw = () => {
         const c = readChartColors(el);
         chart.setOption(

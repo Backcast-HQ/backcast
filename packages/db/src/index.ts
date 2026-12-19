@@ -436,6 +436,12 @@ export {
 } from "./lookups.ts";
 export { handSetKey, POST_SOURCES, setPostCategory, type PostSource } from "./post-categories.ts";
 export {
+  listSocialPosts,
+  MAX_LISTED_POSTS,
+  streamCursor,
+  type SocialPost,
+} from "./social-posts.ts";
+export {
   listTargetChanges,
   recordTargetChange,
   type ChangedBy,
