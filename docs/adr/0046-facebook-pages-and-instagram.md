@@ -248,3 +248,14 @@ A maintainer accepted this ADR on December 18, 2026, with these answers to its o
    in the same step. They remain two connections and two sources.
 4. **Facebook followers.** If `page_daily_follows` and `page_daily_unfollows_unique` don't track
    `page_follows`, the connector stores `followers_net_change` only, with gains and losses null.
+
+## Amended at build
+
+Choices the ADR left open, made in the build (#333). No decision above changed.
+
+1. **`wh.social_reach`'s key** leads with `workspace_id`, as every fact table's does, and adds
+   `account_id` before the period: (`workspace_id`, `connection_id`, `account_id`, `period`,
+   `period_end`). A month row must end on its month's last day (a check), and `reach` is required:
+   a period Meta reports nothing for has no row, which is no data.
+2. **The migration's down** drops `wh.social_reach` and the three columns with what they hold. A
+   re-sync of the Page and Instagram connections after migrating up again reads them back.

@@ -1761,6 +1761,100 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0105 adds views, saves, a platform's engagements and wh.social_reach, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0105");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const added = async () =>
+      (
+        await c.query<{ name: string }>(
+          `select a.attname as name from pg_attribute a
+           join pg_class t on t.oid = a.attrelid
+           join pg_namespace n on n.oid = t.relnamespace
+           where n.nspname = 'wh' and t.relname = 'social_account_daily' and not a.attisdropped
+             and a.attname = any($1::text[])
+           order by 1`,
+          [["views", "saves", "platform_engagements"]],
+        )
+      ).rows.map((r) => r.name);
+    const reachTable = async () =>
+      (await c.query("select to_regclass('wh.social_reach') as t")).rows[0]?.t !== null;
+    expect(await added()).toEqual([]);
+    expect(await reachTable()).toBe(false);
+    const ws = "00000000-0000-4000-8000-000000000105";
+    const brand = "00000000-0000-4000-8000-000000000205";
+    const conn = "00000000-0000-4000-8000-000000000305";
+    const run = "00000000-0000-4000-8000-000000000505";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0105')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'youtube', 'a', 'c')`,
+      [ws, conn, brand],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.social_account_daily'::regclass, '2026-03-01', '2026-03-31')",
+    );
+    // A day already here keeps its values, and the new columns are null on it: no data, not 0.
+    await c.query(
+      `insert into wh.social_account_daily (workspace_id, connection_id, date, account_id,
+         source_tz, video_views, likes, run_id)
+       values ($1, $2, '2026-03-02', 'UCa', 'America/Los_Angeles', 10, 2, $3)`,
+      [ws, conn, run],
+    );
+
+    expect(await migrateUp(c)).toContain("0105_social_views_reach");
+    expect(await added()).toEqual(["platform_engagements", "saves", "views"]);
+    expect(
+      (
+        await c.query(
+          `select video_views, likes, views, saves, platform_engagements
+           from wh.social_account_daily where workspace_id = $1`,
+          [ws],
+        )
+      ).rows,
+    ).toEqual([
+      { video_views: "10", likes: "2", views: null, saves: null, platform_engagements: null },
+    ]);
+    await expect(
+      c.query(
+        `insert into wh.social_account_daily (workspace_id, connection_id, date, account_id,
+           source_tz, views, run_id)
+         values ($1, $2, '2026-03-03', 'UCa', 'America/Los_Angeles', -1, $3)`,
+        [ws, conn, run],
+      ),
+    ).rejects.toThrow(/views_check/);
+    await c.query(
+      "select ensure_month_partitions('wh.social_reach'::regclass, '2026-03-01', '2026-03-31')",
+    );
+    const reach = (period: string, end: string) =>
+      c.query(
+        `insert into wh.social_reach (workspace_id, connection_id, account_id, period, period_end,
+           source_tz, reach, run_id)
+         values ($1, $2, 'UCa', $3, $4, 'America/Los_Angeles', 50, $5)`,
+        [ws, conn, period, end, run],
+      );
+    await reach("days_28", "2026-03-02");
+    await reach("month", "2026-03-31");
+    await expect(reach("month", "2026-03-30")).rejects.toThrow(/check/);
+    await expect(reach("year", "2026-03-30")).rejects.toThrow(/check/);
+    // Gone with its connection.
+    await c.query("delete from connections where id = $1", [conn]);
+    expect((await c.query("select count(*)::int as n from wh.social_reach")).rows[0]?.n).toBe(0);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await added()).toEqual([]);
+    expect(await reachTable()).toBe(false);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
