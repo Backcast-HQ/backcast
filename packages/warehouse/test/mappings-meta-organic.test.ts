@@ -7,6 +7,7 @@ import {
   brands,
   connect,
   connections,
+  socialAccountDaily,
   socialAccounts,
   socialAccountSnapshot,
   socialPosts,
@@ -39,6 +40,20 @@ const pageDay = (over: Record<string, unknown> = {}) => ({
   followersLost: 2,
   followersNetChange: null,
   posts: [],
+  ...over,
+});
+const igDay = (over: Record<string, unknown> = {}) => ({
+  date: "2026-03-01",
+  accountId: IG,
+  views: 3000,
+  likes: 120,
+  comments: 9,
+  shares: 4,
+  saves: 11,
+  totalInteractions: 150,
+  followersGained: 8,
+  followersLost: 1,
+  media: [],
   ...over,
 });
 const post = (over: Record<string, unknown> = {}) => ({
@@ -90,6 +105,27 @@ describe("Facebook Page and Instagram mappings", () => {
     );
   });
 
+  it("lands Instagram's parts, saves and total interactions, never as impressions", () => {
+    const [row] = mappings.instagramAccountDaily.map(mappings.instagramDay.parse(igDay()), ctx);
+    expect(row).toMatchObject({
+      views: 3000,
+      likes: 120,
+      comments: 9,
+      shares: 4,
+      saves: 11,
+      platformEngagements: 150,
+      impressions: null,
+      videoViews: null,
+      clicks: null,
+    });
+    // Under 100 followers Meta has no follows: null, not 0.
+    const [small] = mappings.instagramAccountDaily.map(
+      mappings.instagramDay.parse(igDay({ followersGained: null, followersLost: null })),
+      ctx,
+    );
+    expect(small).toMatchObject({ followersGained: null, followersLost: null });
+  });
+
   it("refuses rows that don't fit", () => {
     for (const bad of [
       pageDay({ views: -1 }),
@@ -99,9 +135,12 @@ describe("Facebook Page and Instagram mappings", () => {
     ]) {
       expect(mappings.facebookPageDay.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
-    const month = mappings.socialReachMapping("facebook-pages", "x", "month").payload;
-    expect(month.safeParse({ date: "2026-02-28", accountId: PAGE, reach: 5 }).success).toBe(true);
-    expect(month.safeParse({ date: "2026-02-27", accountId: PAGE, reach: 5 }).success).toBe(false);
+    for (const bad of [igDay({ saves: -2 }), igDay({ media: [post({ publishedAt: "today" })] })]) {
+      expect(mappings.instagramDay.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    const reach = mappings.instagramReachMonth.payload;
+    expect(reach.safeParse({ date: "2026-02-28", accountId: IG, reach: 5 }).success).toBe(true);
+    expect(reach.safeParse({ date: "2026-02-27", accountId: IG, reach: 5 }).success).toBe(false);
   });
 });
 
@@ -233,6 +272,13 @@ describe.runIf(adminUrl)("Facebook Page and Instagram mappings, loaded", () => {
     await landAndLoad("facebook-pages", "reach_day", [
       { date: "2026-03-01", accountId: PAGE, reach: 710 },
     ]);
+    // Instagram's month, dated on its last day.
+    await landAndLoad(
+      "instagram",
+      "reach_month",
+      [{ date: "2026-02-28", accountId: IG, reach: 12000 }],
+      { from: "2026-02-01", to: "2026-02-28" },
+    );
     const rows = await select((tx) =>
       tx
         .select({ period: socialReach.period, date: socialReach.date, reach: socialReach.reach })
@@ -242,8 +288,43 @@ describe.runIf(adminUrl)("Facebook Page and Instagram mappings, loaded", () => {
     expect(rows).toEqual([
       { period: "day", date: "2026-03-01", reach: 710 },
       { period: "days_28", date: "2026-03-02", reach: 9000 },
+      { period: "month", date: "2026-02-28", reach: 12000 },
       { period: "week", date: "2026-03-01", reach: 3100 },
       { period: "week", date: "2026-03-02", reach: 3000 },
     ]);
+  });
+
+  it("loads Instagram's days, its media and its snapshot", async () => {
+    await landAndLoad("instagram", "account_daily", [
+      igDay({ media: [post({ id: "18000000000000001", format: "carousel" })] }),
+    ]);
+    await landAndLoad(
+      "instagram",
+      "account_snapshot",
+      [
+        {
+          date: "2026-03-04",
+          accountId: IG,
+          name: "Demo Shop",
+          username: "demoshop",
+          followers: 2400,
+          mediaCount: 310,
+        },
+      ],
+      { from: "2026-03-04", to: "2026-03-04" },
+    );
+    const day = await select((tx) =>
+      tx
+        .select({ saves: socialAccountDaily.saves, views: socialAccountDaily.views })
+        .from(socialAccountDaily),
+    );
+    expect(day).toContainEqual({ saves: 11, views: 3000 });
+    const accounts = await select((tx) =>
+      tx
+        .select({ id: socialAccounts.accountId, handle: socialAccounts.handle })
+        .from(socialAccounts)
+        .orderBy(asc(socialAccounts.accountId)),
+    );
+    expect(accounts).toContainEqual({ id: IG, handle: "@demoshop" });
   });
 });

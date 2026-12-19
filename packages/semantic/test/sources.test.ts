@@ -134,6 +134,23 @@ describe("sourced metric keys", () => {
     expect(metricSources("spend")).toEqual(AD);
   });
 
+  it("names the organic providers that fill each social column, and Meta's own metrics", () => {
+    // ADR 0046: a Page reports no comments, shares or saves by day, so no engagements either.
+    expect(metricSources("social_likes")).toEqual(["facebook-pages", "instagram", "youtube"]);
+    expect(metricSources("social_comments")).toEqual(["instagram", "youtube"]);
+    expect(metricSources("social_engagements")).toEqual(["instagram", "youtube"]);
+    expect(metricSources("social_views")).toEqual(["facebook-pages", "instagram"]);
+    expect(metricSources("social_saves")).toEqual(["instagram"]);
+    expect(metricSources("social_platform_engagements")).toEqual(["facebook-pages", "instagram"]);
+    expect(metricSources("social_video_views")).toEqual(["facebook-pages", "youtube"]);
+    expect(metricSources("social_reach")).toEqual(["facebook-pages", "instagram"]);
+    // The views-based rate is Instagram's alone; the impressions-based one isn't Meta's.
+    expect(metricSources("social_view_engagement_rate")).toEqual(["instagram"]);
+    expect(metricSources("social_engagement_rate")).toEqual(["youtube"]);
+    expect(metricSources("followers")).toEqual(["facebook-pages", "instagram", "youtube"]);
+    expect(sourcedKeyProblem("social_comments@facebook-pages")).toMatch(/has no source/);
+  });
+
   it("says why a sourced key can't be asked for", () => {
     expect(sourcedKeyProblem("spend@meta-ads")).toBeNull();
     expect(sourcedKeyProblem("revenue@shopify")).toBeNull();

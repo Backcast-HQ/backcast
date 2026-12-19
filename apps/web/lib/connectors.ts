@@ -10,6 +10,7 @@ import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as hubspot } from "@backcast/connector-hubspot";
+import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
@@ -156,6 +157,26 @@ const SETUPS: readonly ProviderSetup[] = [
       help: "All digits, from the Page's About section, under Page transparency.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
+  },
+  {
+    id: "instagram",
+    name: "Instagram",
+    connector: as(instagram),
+    pasteHelp:
+      "Use a long-lived user token with the pages_show_list, instagram_basic and instagram_manage_insights permissions, from a person with a task on the Facebook Page the Instagram professional account is linked to.",
+    fields: [
+      { name: "accessToken", label: "Access token", secret: true },
+      {
+        name: "appSecret",
+        label: "App secret",
+        secret: true,
+        optional: true,
+        help: "Only if your Meta app requires appsecret_proof.",
+      },
+    ],
+    configFor: (a) => ({ accountId: a.id }),
+    emptyHelp:
+      "Meta lists the Instagram professional accounts linked to the Facebook Pages the signed-in person has a task on. Link the account to its Page in the Page's settings, switch it to a professional (business or creator) account, or sign in again to grant the Instagram permissions.",
   },
   {
     id: "tiktok-ads",

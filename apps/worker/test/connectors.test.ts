@@ -26,6 +26,7 @@ describe("the connector registry", () => {
         "google-ads",
         "gsc",
         "hubspot",
+        "instagram",
         "klaviyo",
         "linkedin-ads",
         "merchant-center",

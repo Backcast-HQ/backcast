@@ -1,6 +1,6 @@
-// Meta's organic metrics through the semantic layer (ADR 0046): views and each platform's own
+// Meta's organic metrics through the semantic layer (ADR 0046): views, saves and each platform's own
 // engagements as their own inputs, social engagements only where likes, comments and shares are all
-// reported (saves added), and social reach read
+// reported (saves added), the views-based engagement rate as a ratio of sums, and social reach read
 // from the one stored row of one account a result row is: never added across periods, days or
 // accounts. Tenant isolation too. Account ids and numbers are made up.
 import { randomUUID } from "node:crypto";
@@ -180,6 +180,8 @@ describe.runIf(adminUrl)("Meta's organic social metrics", () => {
     expect(await one("social_views", { connectionIds: [insta] })).toBe("5000");
     // Views aren't video views: the Page's video plays stay apart.
     expect(await one("social_video_views", { connectionIds: [page] })).toBe("100");
+    expect(await one("social_saves", { connectionIds: [insta] })).toBe("35");
+    expect(await one("social_saves", { connectionIds: [page] })).toBeNull();
     expect(await one("social_platform_engagements", { connectionIds: [page] })).toBe("60");
     expect(await one("social_platform_engagements", { connectionIds: [insta] })).toBe("205");
     // Neither reports impressions: no data, never views in their place.
@@ -190,6 +192,17 @@ describe.runIf(adminUrl)("Meta's organic social metrics", () => {
     // 100 + 10 + 5 + 5, then 50 + 0 + 0 + 30.
     expect(await one("social_engagements", { connectionIds: [insta] })).toBe("200");
     expect(await one("social_engagements", { connectionIds: [page] })).toBeNull();
+  });
+
+  it("divides engagements by views as a ratio of sums, only where both are reported", async () => {
+    // 200 engagements over 5000 views, not the days' mean of (6% + 2.67%) / 2.
+    expect(await one("social_view_engagement_rate", { connectionIds: [insta] })).toBe("4");
+    // The Page's views have no engagements beside them, so it has none, never 0.
+    expect(await one("social_view_engagement_rate", { connectionIds: [page] })).toBeNull();
+    // Both: only Instagram's rows count, the Page's views don't dilute it.
+    expect(await one("social_view_engagement_rate")).toBe("4");
+    // The impressions-based rate doesn't bind for either.
+    expect(await one("social_engagement_rate")).toBeNull();
   });
 
   it("answers reach from the one stored row of one account a row is", async () => {

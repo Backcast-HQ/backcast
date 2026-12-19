@@ -51,7 +51,7 @@ Key `social_likes` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -61,7 +61,7 @@ Key `social_comments` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -71,7 +71,7 @@ Key `social_shares` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -81,7 +81,7 @@ Key `social_engagements` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -91,7 +91,17 @@ Key `social_views` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [Instagram](../connectors/instagram.mdx).
+
+**Split by:** `platform`.
+
+## Social saves [#social_saves]
+
+Key `social_saves` · Count · By default higher is better
+
+**How it's calculated:** Summed over the days in the period.
+
+**Sources:** [Instagram](../connectors/instagram.mdx).
 
 **Split by:** `platform`.
 
@@ -101,7 +111,7 @@ Key `social_platform_engagements` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [Instagram](../connectors/instagram.mdx).
 
 **Split by:** `platform`.
 
@@ -111,7 +121,7 @@ Key `social_reach` · Count · By default higher is better
 
 **How it's calculated:** Stored at the platform's own periods, each dated on its last day: a day, the 7 or 28 days ending on a day (Facebook Pages), or a Monday-to-Sunday week or calendar month (Instagram). A value is one stored period of one account, never added up across periods, days or accounts.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [Instagram](../connectors/instagram.mdx).
 
 **Split by:** `platform`.
 
@@ -125,7 +135,7 @@ Key `followers_gained` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -145,7 +155,7 @@ Key `followers_lost` · Count · By default lower is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -155,7 +165,7 @@ Key `net_followers` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -165,7 +175,7 @@ Key `followers` · Count · By default higher is better
 
 **How it's calculated:** The latest day's value in the period, for each account, added across accounts.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -195,6 +205,20 @@ Key `social_engagement_rate` · Percent · By default higher is better
 **How it's calculated:** [Social engagements](#social_engagements) ÷ [Social impressions](#social_impressions) × 100, each summed over the period first: a ratio of sums, never an average of daily rates.
 
 **Sources:** [YouTube](../connectors/youtube.mdx).
+
+**Split by:** `platform`.
+
+**Notes:**
+
+- Reads only the rows that report both parts, so a source that reports one part and not the other adds to neither.
+
+## Social engagement rate (views) [#social_view_engagement_rate]
+
+Key `social_view_engagement_rate` · Percent · By default higher is better
+
+**How it's calculated:** [Social engagements](#social_engagements) ÷ [Social views](#social_views) × 100, each summed over the period first: a ratio of sums, never an average of daily rates.
+
+**Sources:** [Instagram](../connectors/instagram.mdx).
 
 **Split by:** `platform`.
 

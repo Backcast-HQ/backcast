@@ -302,3 +302,22 @@ Choices the ADR left open, made in the build (#333). No decision above changed.
     **Manage messaging & content on Instagram** use cases; anyone else needs Advanced Access through
     App Review. The setup checklist in the Facebook Pages docs says so; a real app's setup must
     confirm the use case names.
+13. **An Instagram account's streams**: `account_daily` (two `total_value` requests a day: the
+    counts, and `follows_and_unfollows` by `follow_type`, with `FOLLOWER` a follow and
+    `NON_FOLLOWER` an unfollow), `account_snapshot` (followers and media count, today, with the
+    name and username), `reach_day` (Meta's daily reach series, 30 days a request), and
+    `reach_week` and `reach_month` (one `total_value` read over each whole Monday-to-Sunday week or
+    calendar month ending inside the window, though it may start before). `since` and `until` are
+    the unix seconds of Pacific midnights. A day Meta reports nothing for has no row. Each stream
+    lags two days and backfills 730.
+14. **Instagram's restatement** reads the 60 days once a day and the last 3 on every other sync, as
+    Meta Ads' does: a day is two requests, so an hourly 60-day pass would spend the app's budget.
+15. **Insights with the user token.** Instagram's reads use the login's user token: Meta's reference
+    reads an account's insights with a user token holding `instagram_manage_insights`. The config is
+    the account's id alone; its Page is its `parentId` in listing.
+16. **`social_view_engagement_rate`** is labeled "Social engagement rate (views)" and pairs rows like
+    `social_engagement_rate`: only the days an account reports both parts. Its only source is
+    Instagram, as the ADR says.
+17. **Media** are filed under the Pacific day they were published (from `/{ig-user-id}/media` over
+    the window): `REELS` is a reel, `CAROUSEL_ALBUM` a carousel, `VIDEO` a video, anything else an
+    image, and `STORY` is left out.

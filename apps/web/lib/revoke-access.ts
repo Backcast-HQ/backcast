@@ -32,6 +32,7 @@ export const REVOKE_ACCESS: Readonly<Record<string, RevokeAccess>> = {
   youtube: GOOGLE,
   "meta-ads": META,
   "facebook-pages": META,
+  instagram: META,
   shopify: {
     href: "https://admin.shopify.com/settings/apps",
     page: "Apps in your Shopify admin's settings",
