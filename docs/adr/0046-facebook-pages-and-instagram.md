@@ -259,3 +259,46 @@ Choices the ADR left open, made in the build (#333). No decision above changed.
    a period Meta reports nothing for has no row, which is no data.
 2. **The migration's down** drops `wh.social_reach` and the three columns with what they hold. A
    re-sync of the Page and Instagram connections after migrating up again reads them back.
+3. **One Graph client.** The organic connectors call the Graph API through Meta Ads' client
+   (usage headers, throttles, `appsecret_proof`, error sorting), which `@backcast/connector-meta-ads`
+   now exports, so all three draw on the app's budget the same way. On top of it, a Meta refusal
+   naming a Page or Instagram scope asks for a fresh sign-in: a grant made before the login asked
+   for them.
+4. **Every Meta sign-in asks for every scope.** Meta Ads' sign-in asks for the Page and Instagram
+   scopes too, as "The login" says. Meta's token exchange doesn't list what was granted, so a
+   scope a person unticks shows up on the first read, as a fresh sign-in to make.
+5. **A Page's streams**, one per warehouse table and period: `page_daily` (into
+   `social_account_daily`), `page_followers` (`page_follows` into the snapshot, every day, with
+   the Page's name), and `reach_day`, `reach_week` and `reach_days_28`. Each is by day, lags a
+   day, re-reads 60 days and backfills 730, at most 90 days a request, with `since` and `until` as
+   dates and each value dated on the Pacific day its `end_time` closes.
+6. **Organic views** are `page_media_view` with `breakdown=is_from_ads`, less the ad rows. A value
+   Meta didn't break down is null: it can't be told apart from paid views.
+7. **The follower check** is per read window: if on any day of the window (the day before it is
+   read for the first day's change) follows less unfollows isn't the change in `page_follows`,
+   every day of the window stores the change as `followers_net_change`, gains and losses null.
+   Equality is exact. A later window decides again, so the choice can differ between windows.
+8. **Posts land through the day they were published.** `wh.social_posts` is a names table with no
+   date, so a Page's day row carries the posts published on it (from `/{page-id}/published_posts`
+   over the window), which its mapping upserts. A post keeps its message's first 300 characters,
+   its publish time and a format from its first attachment: a link to `/reel/` is a reel, an album
+   a carousel, then video, image or link, and a post with no attachment a status.
+9. **Sources.** `bindings.ts` lists which organic providers fill each `social_account_daily`
+   column only some do (`SOCIAL_REPORTED_BY`), as `REPORTED_BY` does for ads, so
+   `social_comments@facebook-pages` is refused. `social_engagements` reads YouTube and Instagram.
+   Impressions, clicks and paid gains, which no organic connector fills yet, keep YouTube as their
+   listed source, as before. A paired-rows rate's part now carries only the sources both its parts
+   share.
+10. **Reading `social_reach`.** A result row is a stored period by its length: one day, 7 days, 28
+    days, or a calendar month, ending on its last day. February 1 to 28 is both 28 days and a
+    month, so both are tried for each connection (a Page stores the one, Instagram the other), the
+    query's granularity first. Split or filtered by campaign, it has no value. The `not_by_period`
+    warning's `periods` can now name `day` and `days_28`, an additive change to the API.
+11. **The Meta row's logo.** Integrations' Meta row now covers several connectors, so it shows the
+    app kind's tile; Meta's mark is kept on it. Facebook Pages and Instagram have no mark of their
+    own yet and keep their tile labels.
+12. **What review a self-hoster needs.** Meta grants the Page and Instagram permissions at Standard
+    Access to people with a role on the app, through the **Manage everything on your Page** and
+    **Manage messaging & content on Instagram** use cases; anyone else needs Advanced Access through
+    App Review. The setup checklist in the Facebook Pages docs says so; a real app's setup must
+    confirm the use case names.

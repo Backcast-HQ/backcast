@@ -5,6 +5,7 @@ import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
+import { connector as facebookPages } from "@backcast/connector-facebook-pages";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
@@ -51,6 +52,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(criteo),
     register(adroll),
     register(mntn),
+    register(facebookPages),
     register(ga4),
     register(gsc),
     register(hubspot),

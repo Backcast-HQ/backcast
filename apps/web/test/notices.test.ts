@@ -72,6 +72,18 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("names organic reach's own periods: days, 7 or 28 days, or months", () => {
+    const w = {
+      code: "not_by_period" as const,
+      metric: "social_reach",
+      input: "social_reach",
+      periods: ["month" as const, "days_28" as const, "day" as const, "week" as const],
+    };
+    expect(warningNotices([w], (k) => (k === "social_reach" ? "Social reach" : k))).toEqual([
+      "Social reach is reported by each day, 7 days, 28 days or month for one account or one campaign, and can't be added up across periods, campaigns or platforms, so it shows no value on rows that cover more.",
+    ]);
+  });
+
   it("says a search share Google reported only as a bound is a bound", () => {
     expect(
       warningNotices(

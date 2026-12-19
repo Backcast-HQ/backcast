@@ -6,7 +6,7 @@ import {
   type WhGroupMapping,
   type WhGroupTable,
 } from "../groups.ts";
-import type { WhDailyTable, LoadWhOptions, WhMapping } from "../wh.ts";
+import type { WhDailyTable, LoadWhOptions, WhMapping, WhPeriod } from "../wh.ts";
 import { loadWh } from "../wh.ts";
 import {
   ga4Campaigns,
@@ -72,6 +72,13 @@ import {
 } from "./criteo.ts";
 import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
 import { mntnCampaignPerformance } from "./mntn.ts";
+import {
+  facebookPageDaily,
+  facebookPageFollowers,
+  facebookReachDay,
+  facebookReachDays28,
+  facebookReachWeek,
+} from "./facebook-pages.ts";
 import {
   linkedinCampaignActions,
   linkedinCampaignReport,
@@ -358,6 +365,17 @@ export {
   amazonSearchTerms,
 } from "./amazon-ads.ts";
 export { mntnCampaignPerformance, mntnCampaignPerformanceDaily } from "./mntn.ts";
+export {
+  facebookPageDaily,
+  facebookPageFollowers,
+  facebookReachDay,
+  facebookReachDays28,
+  facebookReachWeek,
+  facebookFollowersDay,
+  facebookPageDay,
+  metaPost,
+} from "./facebook-pages.ts";
+export { socialReachMapping, socialReachRow } from "./social-reach.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -369,7 +387,7 @@ interface WindowEntry {
   stream: string;
   table: WhDailyTable;
   /** A period table's period: its streams share the table, one per period. */
-  period?: "week" | "month" | undefined;
+  period?: WhPeriod | undefined;
   load: WindowLoader;
 }
 
@@ -480,6 +498,11 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(youtubeVideoDaily),
   entry(youtubeTrafficDaily),
   entry(youtubeChannelSnapshot),
+  entry(facebookPageDaily),
+  entry(facebookPageFollowers),
+  entry(facebookReachDay),
+  entry(facebookReachWeek),
+  entry(facebookReachDays28),
   entry(hubspotContacts),
   entry(hubspotEmails),
   entry(sheetsTableDaily),
@@ -543,5 +566,5 @@ export const allMappings: readonly {
   provider: string;
   stream: string;
   table: WhDailyTable | WhGroupTable;
-  period?: "week" | "month" | undefined;
+  period?: WhPeriod | undefined;
 }[] = [...windowMappings, ...groupMappings];

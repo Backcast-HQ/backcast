@@ -80,10 +80,11 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);
     }
-    // A row covering one connector shows its logo; Google's several products a neutral "G".
+    // A row covering one connector shows its logo; Google's several products a neutral "G", and
+    // Meta's (Meta Ads, Facebook Pages and Instagram) Meta's mark.
     const row = (name: string) =>
       rows.filter({ has: page.getByRole("button", { name, exact: true }) });
-    await expect(row("Meta").locator('[data-platform-logo="meta-ads"]')).toBeVisible();
+    await expect(row("Meta").locator('[data-platform-logo="meta"]')).toBeVisible();
     await expect(row("Google").locator("[data-platform-logo]")).toHaveCount(0);
     // Every row starts closed; its button says what it covers and where it stands.
     const hubspot = page.getByRole("button", { name: "HubSpot", exact: true });

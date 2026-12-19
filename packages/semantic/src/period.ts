@@ -4,9 +4,15 @@
  * up, across periods, campaigns, accounts or platforms: a result row answers only when it covers
  * exactly one stored row, and null otherwise.
  */
-import { adCampaignDaily, adReach, type ScopedTx } from "@backcast/db";
-import { and, between, eq, inArray } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
+import {
+  adCampaignDaily,
+  adReach,
+  socialReach,
+  type ScopedTx,
+  type SocialReachPeriod,
+} from "@backcast/db";
+import { and, between, eq, inArray, sql } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
 export type ReachPeriod = "week" | "month";
 
@@ -16,7 +22,24 @@ const PERIOD_INPUTS: Readonly<Record<string, PgColumn>> = {
   reach_impressions: adReach.impressions,
 };
 
-export const isPeriodInput = (input: string): boolean => Object.hasOwn(PERIOD_INPUTS, input);
+/**
+ * Organic reach (ADR 0046), from `wh.social_reach`: each row a day, the 7 or 28 days ending on a
+ * day, or a calendar month, of one account, dated on its last day. Never added up either.
+ */
+const SOCIAL_PERIOD_INPUTS: Readonly<Record<string, PgColumn>> = {
+  social_reach: socialReach.reach,
+};
+
+export const isPeriodInput = (input: string): boolean =>
+  Object.hasOwn(PERIOD_INPUTS, input) || Object.hasOwn(SOCIAL_PERIOD_INPUTS, input);
+
+/** Whether a period input is organic reach, read from `wh.social_reach`. */
+export const isSocialPeriodInput = (input: string): boolean =>
+  Object.hasOwn(SOCIAL_PERIOD_INPUTS, input);
+
+/** The table a period input is read from. */
+export const periodTable = (input: string): PgTable =>
+  isSocialPeriodInput(input) ? socialReach : adReach;
 
 const DAY_MS = 86_400_000;
 const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -74,7 +97,7 @@ export type PlaceRow = (
   campaignId: string | null,
 ) => { group: string; kept: boolean };
 
-export interface PeriodValues {
+export interface PeriodValues<Period extends string = ReachPeriod> {
   /** group -> period start -> input -> value, for each row that one stored row answers. */
   values: Map<string, Map<string, Record<string, string>>>;
   /** Groups that hold a stored row in some period, so a query only for reach still lists them. */
@@ -82,7 +105,7 @@ export interface PeriodValues {
   /** Some result row didn't cover exactly one stored row. */
   refused: boolean;
   /** The periods the brand's connections have rows at, for the warning. */
-  stored: ReachPeriod[];
+  stored: Period[];
   /** Reach streams whose rows stop before a period they'd answer: those rows answer nothing. */
   behind: { connectionId: string; stream: string; completeThrough: string }[];
 }
@@ -241,5 +264,132 @@ export async function readPeriodValues(
     }
   }
   out.behind = [...behind.values()];
+  return out;
+}
+
+const DAYS_IN: Record<Exclude<SocialReachPeriod, "month">, number> = {
+  day: 1,
+  week: 7,
+  days_28: 28,
+};
+
+/**
+ * The stored social reach periods an asked row could be, each ending on its last day: one day, 7
+ * or 28 days, or a calendar month. February 1 to 28 is both 28 days and a month: a Page stores the
+ * one and an Instagram account the other, so both are tried, the granularity's first.
+ */
+export function socialPeriods(
+  p: { from: string; to: string },
+  granularity: string,
+): SocialReachPeriod[] {
+  const days = (toMs(p.to) - toMs(p.from)) / DAY_MS + 1;
+  const out: SocialReachPeriod[] = [];
+  for (const [kind, n] of Object.entries(DAYS_IN) as [SocialReachPeriod, number][]) {
+    if (days === n) out.push(kind);
+  }
+  if (new Date(toMs(p.from)).getUTCDate() === 1 && p.to === monthEnd(p.from)) {
+    if (granularity === "month") out.unshift("month");
+    else out.push("month");
+  }
+  return out;
+}
+
+/**
+ * Each asked row's organic reach from the one stored row it covers (ADR 0046): a row answers only
+ * where, of the connections placed in its group, exactly one account has a row for the period it
+ * is (a day, the 7 or 28 days ending on its last day, or its calendar month). Two accounts, or a
+ * range that is no stored period, leave it null and refused; a period with no row is no data.
+ * Social reach carries no campaign, so a query split or filtered by one (`narrowed`) answers
+ * nothing from it.
+ */
+export async function readSocialPeriodValues(
+  tx: ScopedTx,
+  opts: {
+    connectionIds: readonly string[];
+    inputs: readonly string[];
+    asked: readonly { from: string; to: string }[];
+    granularity: string;
+    narrowed: boolean;
+    place: PlaceRow;
+  },
+): Promise<PeriodValues<SocialReachPeriod>> {
+  const out: PeriodValues<SocialReachPeriod> = {
+    values: new Map(),
+    groups: new Set(),
+    refused: false,
+    stored: [],
+    behind: [],
+  };
+  if (opts.connectionIds.length === 0 || opts.inputs.length === 0) return out;
+  const ids = [...opts.connectionIds];
+  const stored = await tx
+    .selectDistinct({ period: socialReach.period })
+    .from(socialReach)
+    .where(inArray(socialReach.connectionId, ids));
+  const order = ["day", "week", "days_28", "month"];
+  out.stored = stored.map((s) => s.period).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  if (out.stored.length === 0) return out;
+  if (opts.narrowed) {
+    out.refused = true;
+    return out;
+  }
+  // Each asked row's candidate periods, by its last day.
+  const candidates = opts.asked.map((p) => ({
+    p,
+    kinds: socialPeriods(p, opts.granularity).filter((k) => out.stored.includes(k)),
+  }));
+  if (candidates.some((c) => c.kinds.length === 0)) out.refused = true;
+  const pairs = candidates.flatMap((c) => c.kinds.map((k) => sql`(${k}, ${c.p.to}::date)`));
+  if (pairs.length === 0) return out;
+  const columns = Object.fromEntries(
+    opts.inputs.map((i) => [i, SOCIAL_PERIOD_INPUTS[i] as PgColumn]),
+  );
+  const rows = await tx
+    .select({
+      connectionId: socialReach.connectionId,
+      accountId: socialReach.accountId,
+      period: socialReach.period,
+      end: socialReach.date,
+      ...columns,
+    })
+    .from(socialReach)
+    .where(
+      and(
+        inArray(socialReach.connectionId, ids),
+        sql`(${socialReach.period}, ${socialReach.date}) in (${sql.join(pairs, sql`, `)})`,
+      ),
+    );
+  type Row = (typeof rows)[number];
+  for (const { p, kinds } of candidates) {
+    if (kinds.length === 0) continue;
+    // group -> the one row it holds, per connection the first candidate kind it stores
+    const held = new Map<string, Row[]>();
+    const byConnection = new Map<string, Row[]>();
+    for (const r of rows) {
+      if (r.end !== p.to || !kinds.includes(r.period)) continue;
+      byConnection.set(r.connectionId, [...(byConnection.get(r.connectionId) ?? []), r]);
+    }
+    for (const [connectionId, list] of byConnection) {
+      const kind = kinds.find((k) => list.some((r) => r.period === k));
+      const placed = opts.place(connectionId, null);
+      if (!placed.kept) continue;
+      out.groups.add(placed.group);
+      const own = list.filter((r) => r.period === kind);
+      held.set(placed.group, [...(held.get(placed.group) ?? []), ...own]);
+    }
+    for (const [group, list] of held) {
+      // Two accounts' reach is never added: the row has no value.
+      if (list.length !== 1) {
+        out.refused = true;
+        continue;
+      }
+      const [row] = list as [Row];
+      const values = Object.fromEntries(
+        opts.inputs.map((i) => [i, String((row as Record<string, unknown>)[i])]),
+      );
+      const byStart = out.values.get(group) ?? new Map<string, Record<string, string>>();
+      out.values.set(group, byStart.set(p.from, values));
+    }
+  }
   return out;
 }

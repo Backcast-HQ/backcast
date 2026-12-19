@@ -249,13 +249,15 @@ export const QueryWarning = z.discriminatedUnion("code", [
    * of those, such as a partial week or the last 30 days, is null. Or it reads reach, which
    * platforms report only per week and per calendar month and which never adds up across
    * periods, campaigns, accounts or platforms (ADR 0035): `periods` are the ones stored, and a
-   * row that doesn't cover exactly one of them, of one account or one campaign, is null.
+   * row that doesn't cover exactly one of them, of one account or one campaign, is null. Organic
+   * reach (ADR 0046) is stored per day, per 7 days (`week`) and 28 days (`days_28`) ending on a
+   * day, and per calendar month.
    */
   z.object({
     code: z.literal("not_by_period"),
     metric: z.string(),
     input: z.string(),
-    periods: z.array(z.enum(["week", "month"])).optional(),
+    periods: z.array(z.enum(["day", "week", "days_28", "month"])).optional(),
   }),
   /**
    * The metric is approximate (Google's search impression share and the shares lost, over

@@ -17,6 +17,11 @@ const GOOGLE: RevokeAccess = {
   page: "Third-party apps & services in your Google Account",
 };
 
+const META: RevokeAccess = {
+  href: "https://www.facebook.com/settings?tab=business_tools",
+  page: "Business integrations in your Facebook settings",
+};
+
 /** Each provider's page, where the platform documents one. */
 export const REVOKE_ACCESS: Readonly<Record<string, RevokeAccess>> = {
   "google-ads": GOOGLE,
@@ -25,10 +30,8 @@ export const REVOKE_ACCESS: Readonly<Record<string, RevokeAccess>> = {
   sheets: GOOGLE,
   "merchant-center": GOOGLE,
   youtube: GOOGLE,
-  "meta-ads": {
-    href: "https://www.facebook.com/settings?tab=business_tools",
-    page: "Business integrations in your Facebook settings",
-  },
+  "meta-ads": META,
+  "facebook-pages": META,
   shopify: {
     href: "https://admin.shopify.com/settings/apps",
     page: "Apps in your Shopify admin's settings",

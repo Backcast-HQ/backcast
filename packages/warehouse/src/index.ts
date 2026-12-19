@@ -10,6 +10,7 @@ export {
   type WhDimension,
   type WhDimensionTable,
   type WhMapping,
+  type WhPeriod,
 } from "./wh.ts";
 export {
   defineWhGroupMapping,

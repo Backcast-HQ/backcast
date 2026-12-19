@@ -118,7 +118,10 @@ describe("oauth apps", () => {
       "openid https://www.googleapis.com/auth/spreadsheets.readonly",
     );
     const meta = authorizeUrl("meta-ads", appFor("meta-ads"), "https://t.example/cb", "st");
-    expect(meta.searchParams.get("scope")).toBe("ads_read");
+    // One Meta login for ads and organic (ADR 0046), every scope read-only.
+    expect(meta.searchParams.get("scope")).toBe(
+      "ads_read,pages_show_list,pages_read_engagement,read_insights,instagram_basic,instagram_manage_insights,business_management",
+    );
     const shop = authorizeUrl(
       "shopify",
       appFor("shopify"),

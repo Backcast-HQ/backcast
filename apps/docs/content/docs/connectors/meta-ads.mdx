@@ -106,7 +106,9 @@ is [Create an app](https://developers.facebook.com/docs/development/create-an-ap
    app.
    - **App details**: an app name (such as "Backcast for our agency") and a contact email.
    - **Use cases**: choose **Measure ad performance data with Marketing API**. It includes the
-     `ads_read` permission, which is all Backcast asks for. (Meta lists its
+     `ads_read` permission, all Meta Ads reads. Backcast's sign-in also asks for the Page and
+     Instagram permissions [Facebook Pages](./facebook-pages.mdx#set-up-the-meta-app) reads: add
+     those use cases too if you'll connect Pages. (Meta lists its
      [Marketing API use cases](https://developers.facebook.com/documentation/development/create-an-app/marketing-api-use-cases).)
    - **Business**: connect the business portfolio that owns your ad accounts. An unverified
      portfolio works to start.
@@ -119,8 +121,9 @@ is [Create an app](https://developers.facebook.com/docs/development/create-an-ap
    https://<your-host>/api/connect/callback/meta
    ```
 
-   Meta requires an exact match (Strict Mode) and `https`. Backcast signs in with the `ads_read`
-   permission only, and needs no Facebook Login for Business configuration ID.
+   Meta requires an exact match (Strict Mode) and `https`. Backcast signs in with `ads_read` and
+   read-only Page and Instagram permissions, and needs no Facebook Login for Business
+   configuration ID.
 
 3. **Copy the app's ID and secret.** Open **App settings → Basic** and copy the **App ID**, then
    select **Show** beside **App secret** and copy it.
@@ -185,8 +188,9 @@ own app; **Add a connection** then asks which **App** to sign in through. See
 1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Meta Ads**.
 2. Choose one way in:
    - **Use a saved login**: a Meta login the workspace already has, from another brand.
-   - **Sign in with Meta**: approve `ads_read` for the Facebook account you sign in as. Backcast
-     swaps Meta's short-lived token for a long-lived one and stores it.
+   - **Sign in with Meta**: approve `ads_read` for the Facebook account you sign in as, with the
+     Page and Instagram permissions the same login uses for organic reporting. Backcast swaps
+     Meta's short-lived token for a long-lived one and stores it.
    - Or open **Paste credentials instead** and fill in its fields: the **Access token** (a system user token, or a long-lived user token
      with `ads_read`). Fill in **App secret** only if your app requires `appsecret_proof`. Then
      select **Check and continue**.

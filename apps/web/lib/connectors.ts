@@ -5,6 +5,7 @@ import { connector as amazonAds } from "@backcast/connector-amazon-ads";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
+import { connector as facebookPages } from "@backcast/connector-facebook-pages";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
@@ -129,6 +130,31 @@ const SETUPS: readonly ProviderSetup[] = [
       label: "Ad account ID",
       help: "Such as act_1234567890, or just its digits, from Ads Manager's account menu.",
       normalize: (v) => (/^\d+$/.test(v) ? `act_${v}` : v),
+    },
+  },
+  {
+    id: "facebook-pages",
+    name: "Facebook Pages",
+    connector: as(facebookPages),
+    pasteHelp:
+      "Use a long-lived user token with the pages_show_list, pages_read_engagement and read_insights permissions, from a person with a task on the Page. Backcast asks Meta for the Page's own token on each sync and never stores it.",
+    fields: [
+      { name: "accessToken", label: "Access token", secret: true },
+      {
+        name: "appSecret",
+        label: "App secret",
+        secret: true,
+        optional: true,
+        help: "Only if your Meta app requires appsecret_proof.",
+      },
+    ],
+    configFor: (a) => ({ pageId: a.id }),
+    emptyHelp:
+      "Meta lists the Pages the signed-in person has a task on, directly or through a business portfolio. Give them a task on the Page in its settings or in Business Settings, or type the Page ID. A login made before Backcast asked for Page permissions needs a fresh sign-in.",
+    typedId: {
+      label: "Page ID",
+      help: "All digits, from the Page's About section, under Page transparency.",
+      normalize: (v) => v.replace(/\s/g, ""),
     },
   },
   {

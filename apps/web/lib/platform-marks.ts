@@ -77,7 +77,11 @@ export const MARKS: Readonly<Record<string, PlatformMark>> = {
   },
 };
 
-const BY_ID: ReadonlyMap<string, PlatformMark> = new Map(Object.entries(MARKS));
+// The Meta app kind's row covers Meta Ads, Facebook Pages and Instagram (ADR 0046): Meta's mark.
+const BY_ID: ReadonlyMap<string, PlatformMark> = new Map([
+  ...Object.entries(MARKS),
+  ["meta", MARKS["meta-ads"] as PlatformMark],
+]);
 
 /** A provider's mark, or undefined when it has none. Unknown ids have none. */
 export function platformMark(provider: string): PlatformMark | undefined {

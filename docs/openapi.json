@@ -776,7 +776,7 @@
               "input": { "type": "string" },
               "periods": {
                 "type": "array",
-                "items": { "type": "string", "enum": ["week", "month"] }
+                "items": { "type": "string", "enum": ["day", "week", "days_28", "month"] }
               }
             },
             "required": ["code", "metric", "input"]

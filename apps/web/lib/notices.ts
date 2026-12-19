@@ -79,8 +79,17 @@ export function warningNotices(
           );
           break;
         }
-        // Reach is stored per week or month (ADR 0035), never added up.
-        const by = w.periods.length === 1 ? `each ${w.periods[0]}` : "each week or month";
+        // Reach is stored per week or month (ADR 0035), organic reach per day, 7 or 28 days, or
+        // month (ADR 0046), never added up.
+        const order = ["day", "week", "days_28", "month"];
+        const daily = w.periods.includes("day");
+        const names = [...w.periods]
+          .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+          .map((p) => (p === "days_28" ? "28 days" : p === "week" && daily ? "7 days" : p));
+        const by =
+          names.length === 1
+            ? `each ${names[0]}`
+            : `each ${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
         add(
           `${label(w.metric)} is reported by ${by} for one account or one campaign, and can't be added up across periods, campaigns or platforms, so it shows no value on rows that cover more.`,
         );

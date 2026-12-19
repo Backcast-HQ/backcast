@@ -21,6 +21,7 @@ describe("the connector registry", () => {
         "choozle",
         "criteo",
         "csv",
+        "facebook-pages",
         "ga4",
         "google-ads",
         "gsc",
