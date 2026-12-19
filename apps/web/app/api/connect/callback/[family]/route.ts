@@ -3,7 +3,8 @@
 // then the code is traded for credentials, which are checked and saved exactly as pasted ones are,
 // and the person goes on to pick an account. Nothing from the platform reaches a URL or the page.
 // A "Connect Google" sign-in saves a login for each chosen product Google granted, and goes on to
-// pick accounts for all of them.
+// pick accounts for all of them. A Facebook Pages sign-in saves an Instagram login from the same
+// grant too, so choosing a Page offers its linked Instagram account in the same step (ADR 0046).
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth } from "../../../../../lib/auth.ts";
 import { addLogin, signInFailure } from "../../../../../lib/connect.ts";
@@ -165,6 +166,8 @@ export async function GET(
   }
 
   let loginId: string;
+  // The Instagram login a Facebook Pages sign-in saves beside it, or why it couldn't.
+  let instagram: { loginId: string } | { skipped: string } | null = null;
   try {
     const granted = await exchangeCode(
       deps.http,
@@ -192,11 +195,34 @@ export async function GET(
             ...(granted.scopes ? { grantedScopes: granted.scopes } : {}),
           },
     );
+    const instagramSetup = state.provider === "facebook-pages" ? providerSetup("instagram") : null;
+    if (instagramSetup) {
+      // Its own login (a login serves one provider, ADR 0010), from the same grant. A grant that
+      // reaches no Instagram account, or lacks its scopes, saves none: the Pages still go on.
+      try {
+        instagram = {
+          loginId: await addLogin(deps, instagramSetup, granted.credentials, {
+            expiresAt: granted.expiresAt,
+          }),
+        };
+      } catch (error) {
+        if (error instanceof ForbiddenError) throw error;
+        const outcome = signInFailure(error);
+        if (outcome === "failed") logFailure("oauth sign-in", "instagram", error);
+        instagram = { skipped: outcome };
+      }
+    }
   } catch (error) {
     if (error instanceof ForbiddenError) return back("forbidden");
     const outcome = signInFailure(error);
     if (outcome === "failed") logFailure("oauth sign-in", state.provider, error);
     return back(outcome);
+  }
+  if (state.brandId && instagram) {
+    const next = brandPath(`/connections/new/${loginId}`);
+    if ("loginId" in instagram) next.searchParams.set("instagram", instagram.loginId);
+    else next.searchParams.set("skip", `instagram:${instagram.skipped}`);
+    return done(next);
   }
   return done(
     workspaceUrl(

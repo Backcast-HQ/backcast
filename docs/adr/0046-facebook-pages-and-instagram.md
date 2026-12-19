@@ -315,9 +315,15 @@ Choices the ADR left open, made in the build (#333). No decision above changed.
 15. **Insights with the user token.** Instagram's reads use the login's user token: Meta's reference
     reads an account's insights with a user token holding `instagram_manage_insights`. The config is
     the account's id alone; its Page is its `parentId` in listing.
-16. **`social_view_engagement_rate`** is labeled "Social engagement rate (views)" and pairs rows like
+16. **One sign-in, two logins.** A login serves one provider (ADR 0010), so a Facebook Pages sign-in
+    saves a second login, Instagram's, from the same grant. The Page picker then lists each Page
+    with its linked Instagram account beside it, in one form; each ticked account is its own
+    connection. A grant that reaches no linked account, or lacks the Instagram scopes, saves no
+    Instagram login, and the picker says what to do. Adding Instagram on its own signs in for it
+    and lists the accounts by username, each with its Page.
+17. **`social_view_engagement_rate`** is labeled "Social engagement rate (views)" and pairs rows like
     `social_engagement_rate`: only the days an account reports both parts. Its only source is
     Instagram, as the ADR says.
-17. **Media** are filed under the Pacific day they were published (from `/{ig-user-id}/media` over
+18. **Media** are filed under the Pacific day they were published (from `/{ig-user-id}/media` over
     the window): `REELS` is a reel, `CAROUSEL_ALBUM` a carousel, `VIDEO` a video, anything else an
     image, and `STORY` is left out.

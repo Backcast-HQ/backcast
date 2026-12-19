@@ -20,6 +20,10 @@ import {
   TypedAccountForm,
 } from "../../../../../../../../../components/account-picker.tsx";
 import { ConnectHeader } from "../../../../../../../../../components/connect-header.tsx";
+import {
+  PageAccountsPicker,
+  type PageWithInstagram,
+} from "../../../../../../../../../components/page-accounts-picker.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
 import { connectStepTitle } from "../../../../../../../../../lib/connect-steps.ts";
 import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/connect.ts";
@@ -36,16 +40,30 @@ export const metadata: Metadata = { title: connectStepTitle("Pick accounts", 3) 
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Why a Facebook Pages sign-in saved no Instagram login beside it (ADR 0046). */
+function instagramSkipped(reason: string): string {
+  return reason === "noaccounts"
+    ? "None of these Pages has an Instagram professional account linked that Backcast can read. Link one in the Page's settings, then sign in again to add it."
+    : "Instagram accounts couldn't be listed. Sign in with Meta again, approving the Instagram permissions, to add them here.";
+}
+
 /**
  * Step two of adding a connection: the accounts a saved login reaches, listed fresh from the
  * platform with the login's sealed credentials, for the person to tick every one that belongs to
- * the brand, or to type an ID the platform doesn't list.
+ * the brand, or to type an ID the platform doesn't list. After a Facebook Pages sign-in, each Page
+ * is listed with its linked Instagram account, from the Instagram login the same sign-in saved.
  */
 export default async function PickAccountPage({
   params,
+  searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/connections/new/[loginId]">) {
   const { slug, brandId, loginId } = await params;
   if (!UUID.test(brandId) || !UUID.test(loginId)) notFound();
+  const query = await searchParams;
+  const instagramParam = typeof query.instagram === "string" ? query.instagram : "";
+  const instagramId = UUID.test(instagramParam) ? instagramParam : null;
+  const skip = typeof query.skip === "string" ? query.skip : "";
+  const instagramSkip = skip.startsWith("instagram:") ? skip.slice("instagram:".length) : null;
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
   const found = await inWorkspace(ctx, async (tx, role) => {
@@ -58,11 +76,26 @@ export default async function PickAccountPage({
     const served = await loginBrandConnections(tx, brandId, loginId);
     // When it was saved and what it serves, to tell it from others with the same label.
     const saved = (await listLogins(tx, login.provider)).find((l) => l.id === login.id);
-    return { brand, login, connections, served, saved };
+    // The Instagram login a Facebook Pages sign-in saved beside this one.
+    const instagram =
+      login.provider === "facebook-pages" && instagramId ? await getLogin(tx, instagramId) : null;
+    const instagramServed =
+      instagram?.provider === "instagram"
+        ? await loginBrandConnections(tx, brandId, instagram.id)
+        : [];
+    return {
+      brand,
+      login,
+      connections,
+      served,
+      saved,
+      instagram: instagram?.provider === "instagram" ? instagram : null,
+      instagramServed,
+    };
   });
   const setup = found ? providerSetup(found.login.provider) : undefined;
   if (!found || !setup) notFound();
-  const { brand, login, connections, served, saved } = found;
+  const { brand, login, connections, served, saved, instagram, instagramServed } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
 
@@ -116,6 +149,32 @@ export default async function PickAccountPage({
     connected,
     withLogin,
   );
+  // Each Page with the Instagram account linked to it, when the sign-in saved an Instagram login.
+  let pages: PageWithInstagram[] | null = null;
+  let instagramNote = instagramSkip === null ? null : instagramSkipped(instagramSkip);
+  const instagramSetup = instagram ? providerSetup("instagram") : undefined;
+  if (instagram && instagramSetup && pickable.length > 0) {
+    try {
+      const linked = await loginDiscovery(connectDeps(ctx), instagramSetup, instagram.id);
+      const ownIds = new Set(instagramServed);
+      const mineIg = connections.filter((c) => c.provider === "instagram");
+      const accounts = pickableAccounts(
+        instagramSetup,
+        linked.accounts,
+        brand.reportingTimeZone,
+        new Set(mineIg.map((c) => c.externalAccountId)),
+        new Set(mineIg.filter((c) => ownIds.has(c.id)).map((c) => c.externalAccountId)),
+      );
+      pages = pickable.map((page) => {
+        const info = linked.accounts.find((a) => a.parentId === page.id);
+        return { page, instagram: accounts.find((a) => a.id === info?.id) ?? null };
+      });
+    } catch (e) {
+      unstable_rethrow(e);
+      logFailure("list accounts", "instagram", e);
+      instagramNote = instagramSkipped("failed");
+    }
+  }
   const offZone = pickable.some((a) => a.zoneNote !== null);
   const leftOut = discovered?.rejected.length ?? 0;
   const again = (
@@ -170,11 +229,29 @@ export default async function PickAccountPage({
           </section>
         ) : (
           <>
-            <p className="text-sm text-text-2">
-              The login reaches {pickable.length === 1 ? "this account" : "these accounts"}. Tick
-              each one that belongs to {brand.name}: each becomes its own connection.
-            </p>
-            <AccountPicker {...target} accounts={pickable} />
+            {pages ? (
+              <p className="text-sm text-text-2">
+                The login reaches {pickable.length === 1 ? "this Page" : "these Pages"}. Tick each
+                one that belongs to {brand.name}, and its Instagram account to connect that too:
+                each becomes its own connection, reported on its own.
+              </p>
+            ) : (
+              <p className="text-sm text-text-2">
+                The login reaches {pickable.length === 1 ? "this account" : "these accounts"}. Tick
+                each one that belongs to {brand.name}: each becomes its own connection.
+              </p>
+            )}
+            {pages && instagram ? (
+              <PageAccountsPicker
+                slug={ctx.workspace.slug}
+                brandId={brand.id}
+                pageLoginId={loginId}
+                instagramLoginId={instagram.id}
+                pages={pages}
+              />
+            ) : (
+              <AccountPicker {...target} accounts={pickable} />
+            )}
             {offZone ? (
               // Said once at connect time, where it can still be acted on (ADR 0028).
               <p className="text-sm text-text-2">
@@ -190,6 +267,11 @@ export default async function PickAccountPage({
             ) : null}
           </>
         )}
+        {instagramNote && !error ? (
+          <Alert tone="info" role="status">
+            <strong className="font-semibold">Instagram.</strong> {instagramNote}
+          </Alert>
+        ) : null}
         {error ? null : typed}
       </Card>
     </>
