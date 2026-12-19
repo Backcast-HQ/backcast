@@ -66,6 +66,20 @@ Key `reach_impressions` · Count · By default neither higher nor lower is bette
 - A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.
 - An intermediate a rate is built from: the API answers it, but metric pickers, the MCP server's list and the assistant don't offer it.
 
+## Ads launched [#ads_launched]
+
+Key `ads_launched` · Count · By default neither higher nor lower is better
+
+**How it's calculated:** Summed over the days in the period.
+
+**Sources:** [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx), [Reddit Ads](../connectors/reddit-ads.mdx), [Snapchat Ads](../connectors/snapchat-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx).
+
+**Split by:** `platform`, `campaign_name`, `ad.ad_group`, `ad.ad`, `ad.ad_type`, `ad.landing_page`, and your custom dimensions.
+
+**Notes:**
+
+- Counts each ad once, on its first day with impressions. An account's first day loaded launches nothing: its ads may have started before the history Backcast holds.
+
 ## Paid engagements [#paid_engagements]
 
 Key `paid_engagements` · Count · By default higher is better

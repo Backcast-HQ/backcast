@@ -5,6 +5,9 @@
 // targets. Names and note text are data, carried as they are, never instructions.
 import { MAX_QUERY_FLAGS, type FlagKind, type QueryFlag } from "@backcast/core";
 import {
+  adDaily,
+  adGroups,
+  ads,
   brands,
   connections,
   effortLinks,
@@ -34,7 +37,15 @@ export interface FlagQuery {
   platforms?: readonly (string | null)[] | undefined;
   connectionIds?: readonly (string | null)[] | undefined;
   reader: TargetReader;
+  /**
+   * The last day the answer is complete through: an ad's last day with impressions is a "creative
+   * stopped" flag only once 7 days with none have followed it by then. Default: `to`.
+   */
+  completeThrough?: string | undefined;
 }
+
+/** Days with no impressions after an ad's last, before it counts as stopped (ADR 0053). */
+export const STOPPED_AFTER_DAYS = 7;
 
 /** The brand's connections in reports of the sources asked for, narrowed by the filters. */
 export async function flagConnections(
@@ -180,11 +191,161 @@ const postFlags: FlagReader = async (tx, q, read) => {
   }));
 };
 
+const addDays = (day: string, n: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Creative launches and stops (ADR 0053), from each ad's first and last day with impressions in
+ * wh.ad_daily, on the platform's own days as the ad rows are. Several ads launched on one day in
+ * one ad set are one "creative refresh" flag listing them. An ad's last day is a stop once
+ * STOPPED_AFTER_DAYS days with none have followed it by the day the answer is complete through.
+ */
+const creativeFlags: FlagReader = async (tx, q, read) => {
+  if (read.length === 0) return [];
+  const rows = await tx
+    .select({
+      connectionId: adDaily.connectionId,
+      adId: adDaily.adId,
+      adGroupId: sql<string | null>`max(${adDaily.adGroupId})`,
+      first: sql<string>`min(${adDaily.date})::text`,
+      last: sql<string>`max(${adDaily.date})::text`,
+    })
+    .from(adDaily)
+    .where(
+      and(
+        inArray(
+          adDaily.connectionId,
+          read.map((c) => c.id),
+        ),
+        sql`${adDaily.impressions} > 0`,
+      ),
+    )
+    .groupBy(adDaily.connectionId, adDaily.adId)
+    .having(
+      sql`min(${adDaily.date}) between ${q.from}::date and ${q.to}::date
+        or max(${adDaily.date}) between ${q.from}::date and ${q.to}::date`,
+    );
+  if (rows.length === 0) return [];
+  const names = new Map(
+    (
+      await tx
+        .select({ connectionId: ads.connectionId, adId: ads.adId, name: ads.name })
+        .from(ads)
+        .where(
+          and(
+            inArray(
+              ads.connectionId,
+              read.map((c) => c.id),
+            ),
+            inArray(ads.adId, [...new Set(rows.map((r) => r.adId))]),
+          ),
+        )
+    ).map((a) => [`${a.connectionId}\u0000${a.adId}`, a.name]),
+  );
+  const groupIds = [...new Set(rows.flatMap((r) => (r.adGroupId ? [r.adGroupId] : [])))];
+  const groupNames = new Map(
+    groupIds.length === 0
+      ? []
+      : (
+          await tx
+            .select({
+              connectionId: adGroups.connectionId,
+              adGroupId: adGroups.adGroupId,
+              name: adGroups.name,
+            })
+            .from(adGroups)
+            .where(
+              and(
+                inArray(
+                  adGroups.connectionId,
+                  read.map((c) => c.id),
+                ),
+                inArray(adGroups.adGroupId, groupIds),
+              ),
+            )
+        ).map((g) => [`${g.connectionId}\u0000${g.adGroupId}`, g.name]),
+  );
+  // An ad serving on the first day an account's ads were loaded may have started long before:
+  // that day is where the history starts, not a launch.
+  const earliest = new Map(
+    (
+      await tx
+        .select({
+          connectionId: adDaily.connectionId,
+          first: sql<string>`min(${adDaily.date})::text`,
+        })
+        .from(adDaily)
+        .where(inArray(adDaily.connectionId, [...new Set(rows.map((r) => r.connectionId))]))
+        .groupBy(adDaily.connectionId)
+    ).map((r) => [r.connectionId, r.first]),
+  );
+  const provider = providerOf(read);
+  const nameOf = (connectionId: string, adId: string) =>
+    names.get(`${connectionId}\u0000${adId}`) ?? null;
+  const out: QueryFlag[] = [];
+  // Launches by connection, ad set and day: one is a launch, several a refresh.
+  const launches = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (r.first < q.from || r.first > q.to || r.first === earliest.get(r.connectionId)) continue;
+    const key = r.adGroupId
+      ? `${r.connectionId}\u0000${r.adGroupId}\u0000${r.first}`
+      : `${r.connectionId}\u0000\u0000${r.first}\u0000${r.adId}`;
+    launches.set(key, [...(launches.get(key) ?? []), r]);
+  }
+  for (const group of launches.values()) {
+    const [one] = group;
+    if (!one) continue;
+    const base = {
+      date: one.first,
+      through: null,
+      source: provider.get(one.connectionId) ?? null,
+      connection_id: one.connectionId,
+    };
+    if (group.length === 1 || !one.adGroupId) {
+      out.push({
+        ...base,
+        kind: "creative_launched",
+        label: "Creative launched",
+        object: { level: "ad", id: one.adId, name: nameOf(one.connectionId, one.adId) },
+      });
+      continue;
+    }
+    const listed = [...group].sort((a, b) => a.adId.localeCompare(b.adId));
+    out.push({
+      ...base,
+      kind: "creative_refresh",
+      label: `Creative refresh: ${group.length} ads`,
+      object: {
+        level: "ad_group",
+        id: one.adGroupId,
+        name: groupNames.get(`${one.connectionId}\u0000${one.adGroupId}`) ?? null,
+      },
+      ads: listed.map((r) => ({ id: r.adId, name: nameOf(r.connectionId, r.adId) })),
+    });
+  }
+  const complete = q.completeThrough ?? q.to;
+  for (const r of rows) {
+    if (r.last < q.from || r.last > q.to) continue;
+    if (addDays(r.last, STOPPED_AFTER_DAYS) > complete) continue;
+    out.push({
+      kind: "creative_stopped",
+      date: r.last,
+      through: null,
+      label: "Creative stopped",
+      source: provider.get(r.connectionId) ?? null,
+      connection_id: r.connectionId,
+      object: { level: "ad", id: r.adId, name: nameOf(r.connectionId, r.adId) },
+    });
+  }
+  return out;
+};
+
 /** Each kind's reader. Kinds read together share one reader. */
 const READERS: readonly { kinds: readonly FlagKind[]; read: FlagReader }[] = [
   { kinds: ["note"], read: noteFlags },
   { kinds: ["effort_started", "effort_ended"], read: effortFlags },
   { kinds: ["post_published"], read: postFlags },
+  { kinds: ["creative_launched", "creative_stopped", "creative_refresh"], read: creativeFlags },
 ];
 
 const KIND_ORDER = new Map<string, number>(

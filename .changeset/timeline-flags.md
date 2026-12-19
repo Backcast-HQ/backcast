@@ -17,4 +17,9 @@ starts and ends, from the sources the metrics read and never another source's. A
 shared targets only gets shared notes only. MCP's `query_metrics` and the assistant read them; the
 assistant may cite a note as context, and never says a flag caused a change.
 
+Creative launches come from each ad's days with impressions: an ad's first day is a "creative
+launched" flag, several in one ad set on one day one "creative refresh" flag listing them, and its
+last day, once 7 days with none follow, a "creative stopped" flag. A new metric, **Ads launched**,
+counts ads by their first day with impressions, by platform, campaign, ad set or ad.
+
 Upgrade: none.

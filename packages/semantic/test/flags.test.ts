@@ -4,6 +4,9 @@
 // the brand's zone; kinds can be picked. Tenant isolation too. Ids, names and text are made up.
 import { randomUUID } from "node:crypto";
 import {
+  adDaily,
+  adGroups,
+  ads,
   brands,
   connect,
   connections,
@@ -17,8 +20,9 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import type { QueryRequest } from "@backcast/core";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { queryFlags, runQuery, type FlagQuery } from "../src/index.ts";
+import { queryFlags, queryMetrics, runQuery, type FlagQuery } from "../src/index.ts";
 
 const A = randomUUID();
 const B = randomUUID();
@@ -28,6 +32,22 @@ const meta = randomUUID();
 const google = randomUUID();
 const insta = randomUUID();
 const metaB = randomUUID();
+const run = randomUUID();
+
+/** An ad's row on a day, with impressions. */
+const adDay = (date: string, adId: string, adGroupId: string, impressions = 100) => ({
+  workspaceId: A,
+  connectionId: meta,
+  date,
+  campaignId: "m1",
+  adGroupId,
+  adId,
+  sourceTz: "America/Los_Angeles",
+  currency: "USD",
+  impressions,
+  spend: "10",
+  runId: run,
+});
 
 describe.runIf(adminUrl)("timeline flags", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
@@ -131,6 +151,42 @@ describe.runIf(adminUrl)("timeline flags", () => {
           effortId: id,
         });
       }
+      await tx.execute(
+        sql`select ensure_month_partitions('wh.ad_daily'::regclass, '2026-02-01', '2026-04-30')`,
+      );
+      await tx.insert(adGroups).values([
+        { workspaceId: A, connectionId: meta, adGroupId: "s1", campaignId: "m1", name: "UGC set" },
+        { workspaceId: A, connectionId: meta, adGroupId: "s2", campaignId: "m1", name: "Static" },
+      ]);
+      await tx.insert(ads).values(
+        [
+          ["a0", "s2", "Evergreen static"],
+          ["a1", "s1", "Unboxing"],
+          ["a2", "s1", "Review"],
+          ["a3", "s2", "Price card"],
+        ].map(([adId = "", adGroupId, name = ""]) => ({
+          workspaceId: A,
+          connectionId: meta,
+          adId,
+          adGroupId,
+          campaignId: "m1",
+          name,
+        })),
+      );
+      await tx.insert(adDaily).values([
+        // The account's first day loaded: an ad serving then had started before it.
+        adDay("2026-02-20", "a0", "s2"),
+        adDay("2026-03-10", "a0", "s2"),
+        // Two launches in one ad set on one day are a refresh.
+        adDay("2026-03-10", "a1", "s1"),
+        adDay("2026-03-10", "a2", "s1"),
+        adDay("2026-03-11", "a2", "s1"),
+        // A launch, then nothing for 7 days after the 12th: stopped on the 12th.
+        adDay("2026-03-12", "a3", "s2"),
+        adDay("2026-03-25", "a1", "s1"),
+        // A row with no impressions is no day served.
+        adDay("2026-03-26", "a2", "s1", 0),
+      ]);
       // 04:30 UTC on the 10th is the 9th in Chicago.
       await tx.insert(socialPosts).values([
         {
@@ -158,14 +214,15 @@ describe.runIf(adminUrl)("timeline flags", () => {
   });
 
   it("gives a Meta query Meta's flags and the brand's notes, never Google's", async () => {
-    expect(await flags({ sources: ["meta-ads"] })).toEqual([
+    const kinds = ["note", "effort_started", "effort_ended"] as const;
+    expect(await flags({ sources: ["meta-ads"], kinds })).toEqual([
       ["2026-03-01", "note", null, "Spring sale"],
       ["2026-03-03", "effort_started", "meta-ads", "Spring prospecting"],
       ["2026-03-12", "note", null, "Site migration"],
       ["2026-03-18", "effort_ended", "meta-ads", "Spring prospecting"],
       ["2026-03-20", "note", "meta-ads", "Meta budget up"],
     ]);
-    expect(await flags({ sources: ["google-ads"] })).toEqual([
+    expect(await flags({ sources: ["google-ads"], kinds })).toEqual([
       ["2026-03-01", "note", null, "Spring sale"],
       ["2026-03-05", "effort_started", "google-ads", "Brand search"],
       ["2026-03-12", "note", null, "Site migration"],
@@ -204,6 +261,65 @@ describe.runIf(adminUrl)("timeline flags", () => {
       filter: { dimension: "platform", values: ["google-ads"] },
     });
     expect(filtered.flags?.map((f) => f.object?.name)).toEqual(["Brand search"]);
+  });
+
+  it("flags creative launches, refreshes and stops from each ad's days with impressions", async () => {
+    const creative = await c.tenant.withWorkspace(
+      A,
+      async (tx: ScopedTx) =>
+        (
+          await queryFlags(tx, {
+            brandId: brandA,
+            from: "2026-03-01",
+            to: "2026-03-31",
+            kinds: ["creative_launched", "creative_refresh", "creative_stopped"],
+            sources: ["meta-ads"],
+            reader: "internal",
+            completeThrough: "2026-03-28",
+          })
+        ).flags,
+    );
+    expect(
+      creative.map((f) => [f.date, f.kind, f.label, f.object?.name, f.ads?.map((a) => a.name)]),
+    ).toEqual([
+      [
+        "2026-03-10",
+        "creative_refresh",
+        "Creative refresh: 2 ads",
+        "UGC set",
+        ["Unboxing", "Review"],
+      ],
+      ["2026-03-10", "creative_stopped", "Creative stopped", "Evergreen static", undefined],
+      ["2026-03-11", "creative_stopped", "Creative stopped", "Review", undefined],
+      ["2026-03-12", "creative_launched", "Creative launched", "Price card", undefined],
+      ["2026-03-12", "creative_stopped", "Creative stopped", "Price card", undefined],
+    ]);
+    // Without 7 days after it, an ad's last day isn't a stop yet: the 11th needs the 18th.
+    const early = await flags({
+      sources: ["meta-ads"],
+      kinds: ["creative_stopped"],
+      completeThrough: "2026-03-17",
+    });
+    expect(early.map((f) => f[3])).toEqual(["Evergreen static"]);
+  });
+
+  it("counts ads launched by their first day with impressions, by ad set", async () => {
+    const result = await c.tenant.withWorkspace(A, (tx: ScopedTx) =>
+      queryMetrics(tx, {
+        brandId: brandA,
+        metrics: ["ads_launched"],
+        from: "2026-02-01",
+        to: "2026-03-31",
+        granularity: "total",
+        groupBy: "ad.ad_group",
+        now: new Date("2026-04-20T12:00:00Z"),
+      }),
+    );
+    expect(
+      Object.fromEntries(
+        result.rows.map((r) => [r.dimensions?.["ad.ad_group"], r.values.ads_launched]),
+      ),
+    ).toEqual({ "UGC set": "2", Static: "1" });
   });
 
   it("keeps each workspace's flags to itself", async () => {

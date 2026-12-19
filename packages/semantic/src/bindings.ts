@@ -932,6 +932,25 @@ const NET_FOLLOWERS = sql`(case
   end)`;
 
 /**
+ * Ads launched (ADR 0053): each ad on its first day with impressions, the day it started serving,
+ * read from the same ad rows as the `ad.` re-cut. A day an account reported ads but launched none is
+ * 0. The account's first day of ad rows launches nothing: its ads may have started long before,
+ * and that day is only where the history loaded starts. Splits by the ad dimensions, campaign and
+ * custom dimensions as the ad rows do.
+ */
+const AD_DAILY_PROVIDERS = AD_RECUTS[1].providers;
+const adsLaunched: Binding = {
+  table: adDaily,
+  connectionId: adDaily.connectionId,
+  date: adDaily.date,
+  campaignId: adDaily.campaignId,
+  measure: sql`case when ${adDaily.impressions} > 0 and not exists (select 1 from ${adDaily} as earlier where earlier.workspace_id = ${adDaily.workspaceId} and earlier.connection_id = ${adDaily.connectionId} and earlier.ad_id = ${adDaily.adId} and earlier.impressions > 0 and earlier.date < ${adDaily.date}) and ${adDaily.date} > (select min(loaded.date) from ${adDaily} as loaded where loaded.workspace_id = ${adDaily.workspaceId} and loaded.connection_id = ${adDaily.connectionId}) then 1 else 0 end`,
+  providers: AD_DAILY_PROVIDERS,
+  dimensionProviders: AD_RECUTS[1].dimensionProviders,
+  columns: AD_RECUTS[1].columns,
+};
+
+/**
  * Organic posts (ADR 0052). A post's day is the day it was published in the brand's zone, so
  * posts published and post metrics count the same posts on the same day; its weekday and hour are
  * in that zone too. The post's caption, format and publish time are read off wh.social_posts, the
@@ -1657,6 +1676,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
     { ...socialDay, measure: NET_FOLLOWERS, rows: sql`${NET_FOLLOWERS} is not null` },
   ],
   social_posts_published: [postsPublished],
+  ads_launched: [adsLaunched],
   ...POST_BINDINGS,
   // A level: each account's latest snapshot in the period, added across accounts.
   followers: [

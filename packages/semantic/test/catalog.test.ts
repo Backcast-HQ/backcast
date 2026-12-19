@@ -63,7 +63,7 @@ describe("catalog integrity", () => {
     expect(METRICS.length - listed.length).toBe(11);
   });
 
-  it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
+  it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals, ads launched and the position intermediate neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
@@ -104,6 +104,7 @@ describe("catalog integrity", () => {
       "search_position_impressions",
       "reach_impressions",
       "followers_gained_paid",
+      "ads_launched",
       "posts_measured_1d",
       "posts_measured_7d",
       "posts_measured_30d",
