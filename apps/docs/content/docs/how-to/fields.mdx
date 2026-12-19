@@ -146,6 +146,23 @@ the last 30 complete days, a table for each source that has it, each source by i
 for a landing page or a Google Analytics campaign, spend for an ad dimension, net sales for a
 store's. Two sources are never added together.
 
+### Categories for organic posts
+
+A field over a post's own dimensions sorts organic posts (Facebook Pages, Instagram and YouTube)
+into the brand's categories, so their numbers compare by kind of content. A rule can read the
+post's **Post caption** (contains, starts with or matches: `#recipe` finds a hashtag), **Post
+format** (image, video, carousel, reel, link or text; YouTube's video, Short or live), **Platform**,
+and **Post weekday** and **Post hour**, in the brand's time zone. For example: Post caption contains
+`#recipe` → Recipe; Post format is reel → Reel; otherwise → Other. A brand can have several, such
+as "Content pillar" and "Hook type". Each post is sorted within its own source.
+
+A category set by hand on one post, from the Posts tab, always wins over the field's rules. It's
+kept as an entry in a lookup of the field's on **Post ID**, one for each post source the brand has
+(named after the field, such as `pillar_instagram`), so every change is in that lookup's change
+log. The first one set adds the rules that read those lookups to the top of the field. The
+assistant can suggest categories too: it reads the posts' captions and drafts a lookup on **Post
+ID** naming each post's category, which does nothing until you accept it.
+
 ## Lookups
 
 **Lookups** names the raw values of one source's dimension: Meta's campaign
