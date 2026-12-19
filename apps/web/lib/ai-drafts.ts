@@ -19,15 +19,19 @@ import {
   type DraftCustomMetricOutput,
   type DraftLookupInput,
   type DraftLookupOutput,
+  type DraftNoteInput,
+  type DraftNoteOutput,
   type DraftTargetInput,
   type DraftTargetOutput,
   type LookupDraft,
+  type NoteValues,
   type TargetDraft,
 } from "@backcast/core";
 import { GoalNotFoundError, GoalRuleError, listEngagements } from "@backcast/goals";
 import {
   asPerson,
   createAiDraft,
+  createBrandNote,
   createCustomMetric,
   createLookup,
   CustomMetricError,
@@ -37,6 +41,7 @@ import {
   listLookupEntries,
   listLookups,
   LookupError,
+  NoteError,
   TooManyAiDraftsError,
   updateLookup,
   withMember,
@@ -521,6 +526,83 @@ export async function draftTarget(
         visibility: input.visibility,
         flagged: checks.flagged.length,
         note: TARGET_DRAFT_NOTE,
+      },
+    };
+  });
+}
+
+/** What a note draft's result tells the model to say. */
+export const NOTE_DRAFT_NOTE =
+  "Drafted, not saved. The person opens it on the brand's Notes page, can change anything, and accepts or discards it. Say it's waiting for them; never say it was added.";
+
+/**
+ * draft_note (ADR 0053): checks a note as the Notes list would save it, by running its save in a
+ * savepoint that's always rolled back, and stores it. Any member may write notes. Internal unless
+ * the input says shared. The note's text is the assistant's words: its numbers are checked.
+ */
+export async function draftNote(
+  deps: { db: Connection; now?: () => Date },
+  writer: DraftWriter,
+  input: DraftNoteInput,
+  turn?: TurnSoFar,
+  metricWords?: ReadonlySet<string>,
+): Promise<ToolOutcome<DraftNoteOutput>> {
+  type Out = DraftNoteOutput;
+  const brandId = input.brand_id.toLowerCase();
+  if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
+    return refuse("forbidden", "Drafts can only be made on this brand.");
+  }
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx) => {
+    if (!(await getBrand(tx, brandId))) return refuse<Out>("not_found", "No such brand.");
+    const payload: NoteValues = {
+      date: input.date,
+      through: input.through ?? null,
+      text: input.text,
+      shared: input.shared,
+    };
+    try {
+      await trial(tx, (t) => createBrandNote(t, { brandId, input: payload, by: writer.userId }));
+    } catch (error) {
+      if (error instanceof NoteError) return refuse<Out>("invalid_request", error.message);
+      throw error;
+    }
+    const checks = draftFlags(
+      [
+        { field: "text", text: input.text },
+        { field: "summary", text: input.summary },
+      ],
+      turn,
+      metricWords,
+    );
+    let id: string;
+    try {
+      id = await asPerson(tx, writer.userId, (p) =>
+        createAiDraft(p, {
+          workspaceId: writer.workspaceId,
+          brandId,
+          userId: writer.userId,
+          kind: "note",
+          payload,
+          summary: input.summary,
+          checks,
+          origin: writer.origin,
+          ...(deps.now ? { now: deps.now() } : {}),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof TooManyAiDraftsError) {
+        return refuse<Out>("invalid_request", error.message);
+      }
+      throw error;
+    }
+    return {
+      ok: true,
+      result: {
+        draft_id: id,
+        label: input.text.trim(),
+        shared: input.shared,
+        flagged: checks.flagged.length,
+        note: NOTE_DRAFT_NOTE,
       },
     };
   });

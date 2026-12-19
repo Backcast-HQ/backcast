@@ -12,6 +12,8 @@ import {
   DraftCustomMetricOutput,
   DraftLookupInput,
   DraftLookupOutput,
+  DraftNoteInput,
+  DraftNoteOutput,
   DraftTargetInput,
   DraftTargetOutput,
   ListMetricTemplatesInput,
@@ -51,7 +53,7 @@ import {
 } from "../query-api.ts";
 import { askWorkspaceAccess } from "../host-access.ts";
 import { workspaceUrl } from "../workspace-hosts.ts";
-import { draftCustomMetric, draftLookup, draftTarget } from "../ai-drafts.ts";
+import { draftCustomMetric, draftLookup, draftNote, draftTarget } from "../ai-drafts.ts";
 import { draftHref, type ChatDraftKind } from "../assistant/chat.ts";
 import {
   listBrandsTool,
@@ -457,6 +459,43 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
                     id: outcome.result.draft_id,
                     kind: "target",
                     engagementId: outcome.result.engagement_id,
+                  }),
+                },
+              }
+            : outcome;
+        }),
+    );
+    server.registerTool(
+      "draft_note",
+      {
+        title: "Draft a note",
+        description:
+          "Drafts a note on the brand (ADR 0053): a few words pinned to a day or a run of days, shown as a flag on its charts, such as a sale or a site change. Internal unless asked for shared. The person who made this key opens it on the brand's Notes page and accepts or discards it; nothing is saved until they accept. Never write that something caused a change in the numbers. Every number in its text and summary is flagged for them to check. Give them the url.",
+        inputSchema: DraftNoteInput,
+        outputSchema: DraftNoteOutput,
+        annotations: DRAFTS,
+      },
+      (input) =>
+        run("draft_note", async () => {
+          if (await locked()) return READ_ONLY_REFUSAL;
+          const outcome = await draftNote(
+            tools,
+            {
+              workspaceId: key.workspaceId,
+              userId: draftsFor,
+              brandId: key.brandId,
+              origin: { source: "mcp", apiKeyId: key.keyId, clientName: null },
+            },
+            input,
+          );
+          return outcome.ok
+            ? {
+                ok: true as const,
+                result: {
+                  ...outcome.result,
+                  url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
+                    id: outcome.result.draft_id,
+                    kind: "note",
                   }),
                 },
               }

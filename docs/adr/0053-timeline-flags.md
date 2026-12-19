@@ -214,3 +214,24 @@ Choices the ADR left open, made in the build.
     settings snapshot for its fallback.
 13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
     budget changed", "Campaign created"), with the object's current name from the names tables.
+14. **The marker row** sits under each chart's axis, its markers placed at the chart's own
+    category positions (an `onLayout` callback on `LineChart`, `ComboChart` and `EChart`), each a
+    24-pixel tap target; markers closer than that join into one covering their days, so every
+    one can be tapped at 375 px. A note over a run of days is marked on its first day. Report
+    charts over time ask for `flags: true` (a change to how a module compiles, not to the report
+    definition); the Posts tab reads its account's flags directly.
+15. **Toggles** are per kind group (notes, campaign changes, creative, posts, efforts), shared by
+    every chart of a place and kept in the browser: the Overview's own tab (the dashboard's first),
+    ad views (charts whose metrics are all ad platforms'), the Posts tab, and other reports.
+    Efforts' starts and ends, which the ADR's defaults don't name, follow creative: shown in ad and
+    Posts views, hidden on the Overview and other reports.
+16. **Who writes notes**: every member, from the Notes page or under a chart; never an operate-as
+    session (ADR 0030), since a shared note reaches those the brand reports to, as sharing a target
+    does. A report shows internal notes only with its "include internal" switch, now "Include
+    internal targets and notes", as it does internal targets.
+17. **Note drafts** (`draft_note`, a new draft kind `note` whose payload is the Notes form's input)
+    are offered to the assistant and to MCP keys that may draft, as the other draft tools are: so
+    for owners and admins only, though any member may write a note themselves. A draft opens on
+    the Notes page (`?draft=`); its text and summary are checked for numbers.
+18. **Efforts have no date-axis chart** of their own (the Efforts and engagement pages are lists),
+    so their flags appear on the charts of their sources rather than on an efforts chart.

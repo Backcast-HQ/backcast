@@ -27,6 +27,8 @@ export function SavedReportBody({
   internalToggle,
   csvHref,
   unnamedHref,
+  overviewTab,
+  notes,
 }: {
   brand: { reportingCurrency: string; reportingTimeZone: string };
   definition: ReadDefinition;
@@ -49,6 +51,10 @@ export function SavedReportBody({
   /** Where the team switches between shared and internal targets; none on a share link. */
   internalToggle?: string | undefined;
   csvHref?: ((moduleId: string, tabId: string) => string) | undefined;
+  /** The Overview's own tab, whose charts start with creative and post flags hidden (ADR 0053). */
+  overviewTab?: string | undefined;
+  /** Where a note added from a chart is saved; none on a share link or a read-only workspace. */
+  notes?: { slug: string; brandId: string } | undefined;
 }) {
   const run = pages[0];
   const resolved = run.resolved;
@@ -126,6 +132,8 @@ export function SavedReportBody({
         csvHref: csvHref ? (moduleId) => csvHref(moduleId, page.tab.id) : undefined,
         titleLevel: all ? 3 : undefined,
         unnamedHref,
+        flagOverview: overviewTab !== undefined && page.tab.id === overviewTab,
+        notes,
       }}
     />
   );
@@ -164,14 +172,14 @@ export function SavedReportBody({
         <span className="text-muted">
           {" "}
           · {brand.reportingCurrency} · {brand.reportingTimeZone.replaceAll("_", " ")}
-          {internal ? " · Includes internal targets" : ""}
+          {internal ? " · Includes internal targets and notes" : ""}
         </span>{" "}
         {internalToggle ? (
           <Link
             href={internalToggle}
             className="text-action underline underline-offset-2 print:hidden"
           >
-            {internal ? "Show shared targets only" : "Include internal targets"}
+            {internal ? "Show shared targets and notes only" : "Include internal targets and notes"}
           </Link>
         ) : null}
       </p>

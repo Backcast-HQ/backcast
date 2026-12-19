@@ -3,7 +3,7 @@
 // its own source), the posts of the period ranked by a post metric at an age, and each category of
 // a field over posts compared with the period before. Every number is read through the semantic
 // layer; post names through the database's helpers. Captions are data, shown as text. Server only.
-import { builtInReads, type RulesOf } from "@backcast/core";
+import { builtInReads, type QueryFlag, type RulesOf } from "@backcast/core";
 import { postAccess } from "@backcast/connector-facebook-pages";
 import {
   getBrand,
@@ -22,6 +22,7 @@ import {
   compileLookup,
   getMetric,
   metricSources,
+  queryFlags,
   queryMetrics,
   type MetricResult,
 } from "@backcast/semantic";
@@ -121,6 +122,8 @@ export interface PostsTab {
     account: (string | null)[];
     site: (string | null)[] | null;
     posts: number[];
+    /** The account's flags on these days (ADR 0053): the brand's notes and its posts. */
+    flags: QueryFlag[];
   };
   /** The period's posts by publish day, for the timeline's markers. */
   byDay: Record<string, PostView[]>;
@@ -246,7 +249,7 @@ export async function loadPostsTab(
     sites,
     field,
     fields,
-    timeline: { days: [], account: [], site: null, posts: [] },
+    timeline: { days: [], account: [], site: null, posts: [], flags: [] },
     byDay: {},
     top: [],
     categories: [],
@@ -270,6 +273,17 @@ export async function loadPostsTab(
     metrics: [...(metric ? [metric.key] : []), "social_posts_published"],
   });
   const days = daily.rows.map((r) => r.from);
+  // The flags of this account (ADR 0053), read as the team reads them: internal notes too.
+  const { flags } = await queryFlags(tx, {
+    brandId,
+    from,
+    to,
+    kinds: true,
+    sources: [source.provider],
+    connectionIds: [source.id],
+    reader: "internal",
+    completeThrough: daily.completeThrough,
+  });
   const siteDaily = site
     ? await queryMetrics(tx, {
         ...base,
@@ -413,6 +427,7 @@ export async function loadPostsTab(
       account: daily.rows.map((row) => (metric ? (row.values[metric.key] ?? null) : null)),
       site: site ? days.map((d) => siteByDay.get(d) ?? null) : null,
       posts: daily.rows.map((row) => Number(row.values.social_posts_published ?? 0)),
+      flags,
     },
     byDay,
     top,

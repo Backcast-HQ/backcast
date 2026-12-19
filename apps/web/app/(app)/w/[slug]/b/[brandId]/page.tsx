@@ -105,6 +105,8 @@ export default async function OverviewPage({
           picks={one(query.c)}
           internal={internal}
           internalToggle={`?${otherReader.toString()}`}
+          overviewTab={dashboard.definition.tabs[0]?.id}
+          notes={make ? { slug: ctx.workspace.slug, brandId: brand.id } : undefined}
           csvHref={
             report
               ? (moduleId, tabId) => {

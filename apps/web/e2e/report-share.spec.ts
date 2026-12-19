@@ -84,7 +84,7 @@ test("a published report is shared from its page, opens at the link, and is revo
   await reader.goto(link);
   await expect(reader.getByRole("heading", { level: 1 })).toHaveText(report.name);
   await expect(reader.getByRole("navigation", { name: "Report pages" })).toBeVisible();
-  await expect(reader.getByText("Include internal targets")).toHaveCount(0);
+  await expect(reader.getByText("Include internal targets and notes")).toHaveCount(0);
   await reader.getByRole("link", { name: "Paid media", exact: true }).click();
   await expect(reader.getByRole("link", { name: "Paid media", exact: true })).toHaveAttribute(
     "aria-current",
@@ -198,7 +198,7 @@ for (const theme of ["light", "dark"] as const) {
     const reader = await outside.newPage();
     await reader.goto(`${link}?pages=all`);
     await expect(reader.locator("section[aria-labelledby^='page-']")).toHaveCount(2);
-    await expect(reader.getByText("Include internal targets")).toHaveCount(0);
+    await expect(reader.getByText("Include internal targets and notes")).toHaveCount(0);
     await outside.close();
   });
 }

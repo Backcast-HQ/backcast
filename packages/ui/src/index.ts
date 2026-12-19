@@ -14,10 +14,12 @@ export {
 export { Icon, type IconName, type IconProps } from "./icons.tsx";
 export { ChartLegend, LineChart, type LineChartProps } from "./line-chart.tsx";
 export {
+  categoryPositions,
   EChart,
   readChartColors,
   tooltipLines,
   tooltipStyle,
+  type CategoryLayout,
   type ChartColors,
   type ChartOption,
   type MapOutline,

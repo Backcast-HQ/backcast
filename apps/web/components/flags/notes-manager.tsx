@@ -1,0 +1,264 @@
+"use client";
+
+// The Notes list (ADR 0053): add a note, edit or delete one (its change log keeps what it said), and
+// accept or discard the assistant's draft of one. Note text is data, shown as text.
+import type { AiDraftFlag } from "@backcast/core";
+import { Alert, Badge, Button } from "@backcast/ui";
+import { useState, useTransition } from "react";
+import { discardDraftAction } from "../../app/(app)/w/[slug]/b/[brandId]/fields/draft-actions.ts";
+import {
+  acceptNoteDraft,
+  addNote,
+  deleteNote,
+  editNote,
+} from "../../app/(app)/w/[slug]/b/[brandId]/notes/actions.ts";
+import { NoteForm, type NoteFormValues } from "./note-form.tsx";
+
+export interface NoteRow {
+  id: string;
+  values: NoteFormValues & { text: string; shared: boolean };
+  /** Its days, already in words. */
+  days: string;
+  /** Where it shows: "Every chart", or a connection's charts. */
+  scope: string;
+  /** Who wrote it and when, in words. */
+  by: string;
+}
+
+export interface NoteDraftView {
+  id: string;
+  values: NoteFormValues;
+  /** The model's words: data, shown as plain text. */
+  summary: string;
+  by: string;
+  flags: AiDraftFlag[];
+}
+
+export function NotesManager({
+  slug,
+  brandId,
+  notes,
+  connections,
+  today,
+  draft,
+  canWrite,
+}: {
+  slug: string;
+  brandId: string;
+  notes: readonly NoteRow[];
+  connections: readonly { id: string; label: string }[];
+  today: string;
+  draft: NoteDraftView | "gone" | null;
+  canWrite: boolean;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [draftOpen, setDraftOpen] = useState(draft !== null);
+  return (
+    <div className="flex flex-col gap-4">
+      {done ? (
+        <p role="status" className="text-sm text-text-2">
+          {done}
+        </p>
+      ) : null}
+      {draft === "gone" ? (
+        <Alert tone="info">That draft is gone: it was accepted, discarded or expired.</Alert>
+      ) : draft && draftOpen && canWrite ? (
+        <section
+          id="note-draft"
+          aria-label="Note drafted by AI"
+          className="flex flex-col gap-3 rounded-[10px] border border-info-border bg-info-bg p-4"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-semibold">{draft.by}</p>
+            <p className="text-sm text-text-2">{draft.summary}</p>
+            {draft.flags.length > 0 ? (
+              <p className="text-xs text-warning-text">
+                {draft.flags.length === 1
+                  ? "1 number in it isn't from what the assistant read: check it."
+                  : `${draft.flags.length} numbers in it aren't from what the assistant read: check them.`}
+              </p>
+            ) : null}
+            <p className="text-xs text-muted">Nothing is saved until you add it.</p>
+          </div>
+          <NoteForm
+            initial={draft.values}
+            connections={connections}
+            submitLabel="Add this note"
+            save={(input) => acceptNoteDraft(slug, brandId, draft.id, input)}
+            onDone={(message) => {
+              setDraftOpen(false);
+              setDone(message);
+            }}
+          />
+          <DiscardDraft
+            discard={() => discardDraftAction(slug, brandId, draft.id)}
+            onDone={() => {
+              setDraftOpen(false);
+              setDone("Draft discarded.");
+            }}
+          />
+        </section>
+      ) : null}
+      {canWrite ? (
+        adding ? (
+          <section
+            aria-label="Add a note"
+            className="rounded-[10px] border border-border bg-surface p-4"
+          >
+            <NoteForm
+              initial={{ date: today }}
+              connections={connections}
+              save={(input) => addNote(slug, brandId, input)}
+              onDone={(message) => {
+                setAdding(false);
+                setDone(message);
+              }}
+              onCancel={() => setAdding(false)}
+            />
+          </section>
+        ) : (
+          <div>
+            <Button size="sm" onClick={() => setAdding(true)}>
+              Add a note
+            </Button>
+          </div>
+        )
+      ) : null}
+      {notes.length === 0 ? (
+        <p className="text-sm text-text-2">
+          No notes yet. A note marks a day on every chart of the brand, such as a sale, a site
+          change or a launch, so whoever reads a dip or a spike sees why beside it.
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-border bg-surface">
+          {notes.map((n) => (
+            <li key={n.id} className="flex flex-col gap-2 p-4">
+              {editing === n.id ? (
+                <NoteForm
+                  initial={n.values}
+                  connections={connections}
+                  submitLabel="Save note"
+                  save={(input) => editNote(slug, brandId, n.id, input)}
+                  onDone={(message) => {
+                    setEditing(null);
+                    setDone(message);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{n.days}</span>
+                    <Badge tone={n.values.shared ? "info" : "neutral"}>
+                      {n.values.shared ? "Shared" : "Internal"}
+                    </Badge>
+                  </div>
+                  <p className="text-sm break-words whitespace-pre-line text-text">
+                    {n.values.text}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {n.scope} · {n.by}
+                  </p>
+                  {canWrite ? (
+                    <div className="flex gap-3 text-[13px]">
+                      <button
+                        type="button"
+                        className="text-action underline underline-offset-2"
+                        onClick={() => setEditing(n.id)}
+                      >
+                        Edit
+                      </button>
+                      <DeleteNote
+                        remove={() => deleteNote(slug, brandId, n.id)}
+                        onDone={(message) => setDone(message)}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function DeleteNote({
+  remove,
+  onDone,
+}: {
+  remove: () => Promise<{ error?: string; done?: string }>;
+  onDone: (message: string) => void;
+}) {
+  const [sure, setSure] = useState(false);
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (!sure) {
+    return (
+      <button
+        type="button"
+        className="text-danger underline underline-offset-2"
+        onClick={() => setSure(true)}
+      >
+        Delete
+      </button>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span>Delete this note?</span>
+      <button
+        type="button"
+        disabled={pending}
+        className="font-semibold text-danger underline underline-offset-2"
+        onClick={() =>
+          start(async () => {
+            const result = await remove();
+            if (result.error) setError(result.error);
+            else onDone(result.done ?? "Note deleted.");
+          })
+        }
+      >
+        Delete it
+      </button>
+      <button type="button" className="text-text-2 underline" onClick={() => setSure(false)}>
+        Keep it
+      </button>
+      {error ? <span className="text-danger">{error}</span> : null}
+    </span>
+  );
+}
+
+function DiscardDraft({
+  discard,
+  onDone,
+}: {
+  discard: () => Promise<{ error?: string }>;
+  onDone: () => void;
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const result = await discard();
+            if (result.error) setError(result.error);
+            else onDone();
+          })
+        }
+      >
+        Discard draft
+      </Button>
+      {error ? <span className="text-xs text-danger">{error}</span> : null}
+    </div>
+  );
+}

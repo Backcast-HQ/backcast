@@ -13,10 +13,8 @@ import {
   CardTitle,
   ChartLegend,
   cn,
-  ComboChart,
   formatChange,
   formatValue,
-  LineChart,
   relativeChange,
   SeriesLegend,
   BreakdownBarChart,
@@ -70,6 +68,9 @@ import {
   removedFor,
 } from "../../lib/retention.ts";
 import { EmptyValue } from "../empty-value.tsx";
+import { FlaggedComboChart, FlaggedLineChart, type ChartFlags } from "../flags/flagged-charts.tsx";
+import { placeOf } from "../../lib/flags.ts";
+import { providerName } from "../../lib/connections.ts";
 
 /** What data retention removed from a module's query, main or compared period (ADR 0025). */
 const removedOf = (response: QueryResponse) =>
@@ -94,6 +95,27 @@ export interface ViewContext {
   metrics?: MetricNames | undefined;
   /** Where an owner or admin names a lookup's values: the "no name yet" mark links there. */
   unnamedHref?: string | undefined;
+  /** This tab is the Overview's own: creative and post flags start hidden (ADR 0053). */
+  flagOverview?: boolean | undefined;
+  /** Where a note added from a chart is saved; none where the viewer can't add one. */
+  notes?: { slug: string; brandId: string } | undefined;
+}
+
+/** A chart's flags (ADR 0053) as its marker row takes them, from the answer that drew it. */
+function chartFlags(
+  response: QueryResponse,
+  metrics: readonly string[],
+  ctx: ViewContext,
+): ChartFlags {
+  const flags = response.flags ?? [];
+  const sources = [...new Set(flags.flatMap((f) => (f.source ? [f.source] : [])))];
+  return {
+    periods: response.rows.map((r) => ({ from: r.from, to: r.to })),
+    flags,
+    place: placeOf(metrics, ctx.flagOverview ?? false),
+    sourceNames: Object.fromEntries(sources.map((s) => [s, providerName(s)])),
+    notes: ctx.notes,
+  };
 }
 
 /**
@@ -713,7 +735,8 @@ function Chart({
                     : undefined
                 }
               />
-              <LineChart
+              <FlaggedLineChart
+                flags={chartFlags(response, module.metrics, ctx)}
                 // Size-contained, so the height it last drew at never props its rows open.
                 className={cn(
                   "h-48 w-full sm:h-56",
@@ -807,7 +830,8 @@ function Combo({
             : undefined
         }
       />
-      <ComboChart
+      <FlaggedComboChart
+        flags={chartFlags(response, module.metrics, ctx)}
         className={cn(
           "h-56 w-full sm:h-64",
           tall && "sm:h-auto sm:min-h-64 sm:flex-1 sm:[contain:size]",

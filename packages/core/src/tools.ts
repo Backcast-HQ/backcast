@@ -679,3 +679,45 @@ export const DraftTargetOutput = z.object({
   note: z.string(),
 });
 export type DraftTargetOutput = z.infer<typeof DraftTargetOutput>;
+
+/**
+ * draft_note (ADR 0053): a note on the brand for the person to open on its Notes page and accept or
+ * discard. Internal unless the person asks for it shared. Its text is the assistant's words, checked
+ * like an answer's numbers.
+ */
+export const DraftNoteInput = z
+  .object({
+    ...brandInput,
+    summary: z.string().trim().min(1).max(1000).meta({
+      description:
+        "One line, shown to the person beside the draft: why this note. Its numbers are checked like an answer's.",
+    }),
+    date: Day.meta({ description: "The day it's pinned to, in the brand's time zone." }),
+    through: Day.optional().meta({
+      description: "The last day, for something over a run of days such as a sale.",
+    }),
+    text: z.string().trim().min(1).max(500).meta({
+      description:
+        "What happened that day, in a few words, as the person told you or the data shows: never a claim that it caused a change in the numbers.",
+    }),
+    shared: z.boolean().default(false).meta({
+      description:
+        "false (the default): the team only. true: anyone the brand reports to. Draft shared only when the person asks for it.",
+    }),
+  })
+  .strict();
+export type DraftNoteInput = z.infer<typeof DraftNoteInput>;
+
+export const DraftNoteOutput = z.object({
+  draft_id: Id,
+  /** The note's text, as drafted. */
+  label: z.string(),
+  shared: z.boolean(),
+  flagged: z.number().int().min(0).meta({
+    description:
+      "Numbers in its text and summary that didn't trace to this turn's results; the person sees them flagged.",
+  }),
+  url: z.string().optional().meta({ description: "Where the person opens the draft in the app." }),
+  note: z.string(),
+});
+export type DraftNoteOutput = z.infer<typeof DraftNoteOutput>;

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { CustomMetricInput } from "./custom-metrics.ts";
 import { LookupEntries, LookupInput } from "./lookups.ts";
+import { NoteInput } from "./notes.ts";
 
 /** The most entries one lookup draft may hold: names a person reads through before accepting. */
 export const MAX_DRAFT_LOOKUP_ENTRIES = 500;
@@ -54,7 +55,7 @@ export const TargetDraft = z
 export type TargetDraft = z.infer<typeof TargetDraft>;
 
 /** The kinds of draft, each opened in its own editor. */
-export const AI_DRAFT_KINDS = ["custom_metric", "lookup", "target"] as const;
+export const AI_DRAFT_KINDS = ["custom_metric", "lookup", "target", "note"] as const;
 export const AiDraftKind = z.enum(AI_DRAFT_KINDS);
 export type AiDraftKind = z.infer<typeof AiDraftKind>;
 
@@ -66,6 +67,8 @@ export const AI_DRAFT_PAYLOADS = {
   lookup: LookupDraft,
   /** A new target on an engagement, opened in the engagement's target form. */
   target: TargetDraft,
+  /** A new note on the brand (ADR 0053), opened in the Notes list's form. Internal unless shared. */
+  note: NoteInput,
 } as const satisfies Record<AiDraftKind, z.ZodType>;
 
 export type AiDraftPayload<K extends AiDraftKind = AiDraftKind> = z.infer<

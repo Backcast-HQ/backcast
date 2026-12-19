@@ -63,7 +63,7 @@ test("an older report link opens signed out, read-only, with the month the reade
   await expect(r.getByRole("navigation")).toHaveCount(0);
   await expect(r.getByRole("button", { name: "Choose a brand" })).toHaveCount(0);
   await expect(r.getByRole("link", { name: /^Backcast (v\d|dev)/ })).toHaveCount(0);
-  await expect(r.getByLabel("Include internal targets")).toHaveCount(0);
+  await expect(r.getByLabel("Include internal targets and notes")).toHaveCount(0);
   await expect(r.getByText("Internal", { exact: true })).toHaveCount(0);
   await expect(r.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 

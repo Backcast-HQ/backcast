@@ -12,8 +12,10 @@ import {
   type ChartColors,
   type ValueUnit,
 } from "@backcast/ui";
+import type { QueryFlag } from "@backcast/core";
 import { useCallback, useState } from "react";
 import type { PostView } from "../../lib/social-posts.ts";
+import { FlagRow } from "../flags/flag-row.tsx";
 import { PostNumbers } from "./post-numbers.tsx";
 
 export interface TimelineProps {
@@ -28,12 +30,27 @@ export interface TimelineProps {
   hasReach: boolean;
   currency: string;
   locale?: string | undefined;
+  /** The account's flags (ADR 0053), with each source's name, and where a note is saved. */
+  flags: readonly QueryFlag[];
+  sourceNames: Readonly<Record<string, string>>;
+  notes?: { slug: string; brandId: string } | undefined;
 }
 
 export function PostsTimeline(props: TimelineProps) {
   const { days, labels, account, site, posts, byDay, currency, locale } = props;
   const postDays = days.filter((_, i) => (posts[i] ?? 0) > 0);
   const [picked, setPicked] = useState<string | null>(postDays.at(-1) ?? null);
+  const [xs, setXs] = useState<readonly number[]>([]);
+  const onLayout = useCallback(
+    (next: readonly number[]) =>
+      setXs((prev) =>
+        prev.length === next.length &&
+        prev.every((x, i) => Math.round(x) === Math.round(next[i] ?? 0))
+          ? prev
+          : next,
+      ),
+    [],
+  );
   const option = useCallback(
     (c: ChartColors) => {
       const num = (vs: readonly (string | null)[]) =>
@@ -161,6 +178,17 @@ export function PostsTimeline(props: TimelineProps) {
         label={`${account?.label ?? "Posts"} by day, with the days posts went out`}
         className="h-56 w-full sm:h-72"
         onPointClick={onPointClick}
+        onLayout={onLayout}
+      />
+      <FlagRow
+        periods={days.map((d) => ({ from: d, to: d }))}
+        labels={labels}
+        flags={props.flags}
+        xs={xs}
+        place="posts"
+        sourceNames={props.sourceNames}
+        notes={props.notes}
+        chart={`${account?.label ?? "Posts"} by day`}
       />
       {postDays.length === 0 ? (
         <p className="text-sm text-text-2">No posts went out in this period.</p>
