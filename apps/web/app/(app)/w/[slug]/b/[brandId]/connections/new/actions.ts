@@ -293,70 +293,98 @@ export const connectAccountsAction = workspaceAction(
 );
 
 /**
- * "Connect Google"'s last step: the accounts ticked for every product, each `<login>:<account>`.
- * Each login's accounts are connected as its own picker would (`connectAccounts`), one product's
- * failure stopping none. All connected: back to the brand's connections. Otherwise the page says
- * how each went, by product, and keeps the failed ones ticked.
+ * The ticked accounts of a step that lists several logins' accounts in one form, each
+ * `<login>:<account>`, for logins of the `allowed` providers only. Each login's accounts are
+ * connected as its own picker would (`connectAccounts`), one login's failure stopping none. All
+ * connected: back to the brand's connections. Otherwise the page says how each went, and keeps
+ * the failed ones ticked.
  */
+async function connectPicks(
+  form: FormData,
+  allowed: readonly string[],
+  messages: { invalid: string; missing: string },
+): Promise<PickFormState> {
+  const parsed = target.omit({ provider: true }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: messages.invalid };
+  const { slug, brandId } = parsed.data;
+  const picks = picksByLogin(form.getAll("pick"));
+  if (picks.size === 0) return { error: "Tick at least one account to connect." };
+  if (picks.size > allowed.length) return { error: messages.invalid };
+  const ctx = await managing(slug, brandId);
+  if (!ctx) return { error: FORBIDDEN };
+  const deps = connectDeps(ctx);
+  const results: NonNullable<PickFormState["results"]> = [];
+  const kept: string[] = [];
+  const added: string[] = [];
+  try {
+    for (const [loginId, ids] of picks) {
+      const login = await deps.write((tx) => getLogin(tx, loginId));
+      const setup = login ? providerSetup(login.provider) : undefined;
+      if (!login || !setup || !allowed.includes(setup.id)) return { error: messages.missing };
+      let outcomes: ConnectOutcome[];
+      try {
+        outcomes = await connectAccounts(deps, setup, brandId, loginId, ids);
+      } catch (error) {
+        if (error instanceof ForbiddenError) throw error;
+        unstable_rethrow(error);
+        logFailure("connect accounts", setup.id, error);
+        outcomes = ids.map((id) => ({ accountId: id, name: id, error }));
+      }
+      for (const o of outcomes) {
+        if ("error" in o) {
+          if (o.error instanceof ForbiddenError) throw o.error;
+          logFailure("connect account", setup.id, o.error);
+          kept.push(`${loginId}:${o.accountId}`);
+        } else added.push(o.connectionId);
+        results.push({
+          accountId: `${loginId}:${o.accountId}`,
+          name: `${setup.name}: ${o.name}`,
+          ok: !("error" in o),
+          ...("error" in o ? { message: failureMessage(o.error, setup.name) } : {}),
+        });
+      }
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+    throw error;
+  }
+  // Back to the list, which shows the new connections wherever they sort.
+  if (kept.length === 0) {
+    redirect(addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), added));
+  }
+  // Some connected: the page lists them as connected now.
+  if (kept.length < results.length) refresh();
+  return { results, accountIds: kept };
+}
+
+/** "Connect Google"'s last step: the accounts ticked for every product (`connectPicks`). */
 export const connectGoogleAccountsAction = workspaceAction(
   asError,
   async function connectGoogleAccountsAction(
     _prev: PickFormState,
     form: FormData,
   ): Promise<PickFormState> {
-    const parsed = target.omit({ provider: true }).safeParse(Object.fromEntries(form));
-    if (!parsed.success) return { error: "Those products can't be connected." };
-    const { slug, brandId } = parsed.data;
-    const picks = picksByLogin(form.getAll("pick"));
-    if (picks.size === 0) return { error: "Tick at least one account to connect." };
-    if (picks.size > GOOGLE_PRODUCTS.length) return { error: "Those products can't be connected." };
-    const ctx = await managing(slug, brandId);
-    if (!ctx) return { error: FORBIDDEN };
-    const deps = connectDeps(ctx);
-    const results: NonNullable<PickFormState["results"]> = [];
-    const kept: string[] = [];
-    const added: string[] = [];
-    try {
-      for (const [loginId, ids] of picks) {
-        const login = await deps.write((tx) => getLogin(tx, loginId));
-        const setup = login ? providerSetup(login.provider) : undefined;
-        if (!login || !setup || !GOOGLE_PRODUCTS.includes(setup.id)) {
-          return { error: "That Google login wasn't found. Sign in again." };
-        }
-        let outcomes: ConnectOutcome[];
-        try {
-          outcomes = await connectAccounts(deps, setup, brandId, loginId, ids);
-        } catch (error) {
-          if (error instanceof ForbiddenError) throw error;
-          unstable_rethrow(error);
-          logFailure("connect accounts", setup.id, error);
-          outcomes = ids.map((id) => ({ accountId: id, name: id, error }));
-        }
-        for (const o of outcomes) {
-          if ("error" in o) {
-            if (o.error instanceof ForbiddenError) throw o.error;
-            logFailure("connect account", setup.id, o.error);
-            kept.push(`${loginId}:${o.accountId}`);
-          } else added.push(o.connectionId);
-          results.push({
-            accountId: `${loginId}:${o.accountId}`,
-            name: `${setup.name}: ${o.name}`,
-            ok: !("error" in o),
-            ...("error" in o ? { message: failureMessage(o.error, setup.name) } : {}),
-          });
-        }
-      }
-    } catch (error) {
-      unstable_rethrow(error);
-      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
-      throw error;
-    }
-    // Back to the list, which shows the new connections wherever they sort.
-    if (kept.length === 0) {
-      redirect(addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), added));
-    }
-    // Some connected: the page lists them as connected now.
-    if (kept.length < results.length) refresh();
-    return { results, accountIds: kept };
+    return connectPicks(form, GOOGLE_PRODUCTS, {
+      invalid: "Those products can't be connected.",
+      missing: "That Google login wasn't found. Sign in again.",
+    });
+  },
+);
+
+/**
+ * A Meta sign-in's Pages, each with the Instagram professional account linked to it, ticked in one
+ * step (ADR 0046): still a connection per Page and per Instagram account, each its own source.
+ */
+export const connectPageAccountsAction = workspaceAction(
+  asError,
+  async function connectPageAccountsAction(
+    _prev: PickFormState,
+    form: FormData,
+  ): Promise<PickFormState> {
+    return connectPicks(form, ["facebook-pages", "instagram"], {
+      invalid: "Those accounts can't be connected.",
+      missing: "That Meta login wasn't found. Sign in again.",
+    });
   },
 );

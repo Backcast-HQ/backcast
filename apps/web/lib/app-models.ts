@@ -130,7 +130,7 @@ const MODELS: readonly ConnectorAppModels[] = [
         app: "meta",
         title: "The same Meta app as Meta Ads",
         guidance:
-          "Sign in through your Meta app as a person with a task on the Facebook Page each brand's Instagram professional account is linked to.",
+          "Sign in through your Meta app as a person with a task on the Facebook Page each brand's Instagram professional account is linked to. Choosing a Page after signing in offers its Instagram account in the same step.",
       },
       {
         kind: "token",

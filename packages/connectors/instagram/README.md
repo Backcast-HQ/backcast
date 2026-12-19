@@ -8,7 +8,9 @@ Instagram (`graph.instagram.com`) isn't used.
 ## Connecting
 
 A login is a Meta user token from the same Meta app and sign-in as Meta Ads and Facebook Pages,
-keyed by the person's Meta id. Listing reads `me/accounts` with each Page's
+keyed by the person's Meta id. A Facebook Pages sign-in saves an Instagram login from the same
+grant, so the Page picker offers each Page's linked account in the same step; both stay their own
+connections and sources. Listing reads `me/accounts` with each Page's
 `instagram_business_account`, so an account is reached through its Page, which becomes its
 `parentId`. A connection's config is the `accountId`. Insights are read with the user token. The
 Graph client and the Page helpers are Facebook Pages' and Meta Ads' packages'.

@@ -1,6 +1,6 @@
 // A stand-in for Meta's Graph API, loaded into the e2e app with `node --import` (see
-// playwright.config.ts), so the browser checks can add a Meta login and pick its ad accounts
-// without reaching Meta. It answers only requests carrying one of its own tokens and passes every
+// playwright.config.ts), so the browser checks can add a Meta login and pick its ad accounts, or
+// its Facebook Pages and their linked Instagram accounts (ADR 0046), without reaching Meta. It answers only requests carrying one of its own tokens and passes every
 // other request to the real fetch untouched. Test-only: nothing in the app loads it.
 
 /** Reaches the accounts below. */
@@ -46,6 +46,25 @@ const UNLISTED = ["9000000098", "9000000099"].map((id, i) => ({
   timezone_name: "America/New_York",
 }));
 
+/** Invented Facebook Pages, two with an Instagram professional account linked. */
+const PAGES = [
+  {
+    id: "9100000001",
+    name: "E2E Roasters",
+    instagram_business_account: { id: "9200000001", username: "e2eroasters", name: "E2E Roasters" },
+  },
+  {
+    id: "9100000002",
+    name: "E2E Tea House",
+    instagram_business_account: {
+      id: "9200000002",
+      username: "e2eteahouse",
+      name: "E2E Tea House",
+    },
+  },
+  { id: "9100000003", name: "E2E Bakery" },
+];
+
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -64,6 +83,8 @@ function answer(token, path) {
   if (path === "me/adaccounts") {
     return json(200, { data: empty ? [] : ACCOUNTS, paging: { cursors: {} } });
   }
+  if (path === "me/accounts")
+    return json(200, { data: empty ? [] : PAGES, paging: { cursors: {} } });
   const account = [...ACCOUNTS, ...UNLISTED].find((a) => a.id === path);
   if (empty || !account || account === REVOKED) return json(400, NO_SUCH_ACCOUNT);
   return json(200, account);
