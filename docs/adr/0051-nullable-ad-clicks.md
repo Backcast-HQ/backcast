@@ -234,6 +234,22 @@ settle:
 - **The refusal tests use YouTube, not MNTN.** MNTN has no mapping until its connector lands, so the
   tests show that a provider with no clicks (YouTube's channel data) is refused for clicks, CTR, cost
   per click and ad conversion rate, and never offered. The MNTN connector adds its own case.
+- **The MNTN connector (#353) settled the open questions this way, pending a recording from a real
+  account** (its fixtures are hand-built from the spec, so the connector is Beta):
+  1. Each sync reads `/apilist` and asks for `Graph.Clicks` only when it's offered: offered, MNTN's
+     number is written, 0 included; not offered, clicks are null. `mntn` stays out of
+     `REPORTED_BY.clicks`, so `clicks@mntn`, `ctr@mntn`, `cost_per_click@mntn` and
+     `ad_conversion_rate@mntn` are refused even for an advertiser offered clicks. Still open:
+     whether a CTV-only advertiser is offered clicks, and what they count.
+  2. `video_p25` to `video_completions` bind to `Graph.Vast25Completion` to
+     `Graph.Vast100Completion`, stored as counts like every platform's but Google's.
+     `Graph.CompletedViews` isn't read. Still open: whether the two differ.
+  3. `spend` binds to `Graph.Spend`. Still open: checking it against an invoice.
+  4. `ad_conversions` and `ad_conversion_value` bind to `Graph.Conversions` and `Graph.OrderValue`
+     (First Touch), on the campaign rows as Google's are, and `view_through_conversions` to
+     `Graph.ViewConversions`. The Last Touch conversions, order value, view conversions and visits,
+     and `Graph.Visits`, land in `raw` only. Offering them through the Fields page (ADR 0044) is
+     left to a follow-up. Reach isn't read.
 
 ## Open questions
 

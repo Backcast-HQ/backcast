@@ -57,6 +57,8 @@ const PAID: Readonly<Record<string, EffortChannel>> = {
   // Retargeting and display; no channel names it yet, as for Choozle.
   criteo: "other",
   adroll: "other",
+  // Streaming TV; no channel names it yet, as for Choozle.
+  mntn: "other",
 };
 
 /** Klaviyo's send channels, as the warehouse stores them; one we don't know yet is "other". */

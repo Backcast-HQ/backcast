@@ -24,11 +24,14 @@ const AD = [
   "linkedin-ads",
   "meta-ads",
   "microsoft-ads",
+  "mntn",
   "pinterest-ads",
   "reddit-ads",
   "snapchat-ads",
   "tiktok-ads",
 ];
+/** The ad platforms with conversion actions to pick as purchases: all but MNTN. */
+const WITH_ACTIONS = AD.filter((p) => p !== "mntn");
 const CONNECTION = "00000000-0000-4000-8000-0000000000aa";
 
 describe("sourced metric keys", () => {
@@ -61,15 +64,15 @@ describe("sourced metric keys", () => {
       "pinterest-ads",
     ]);
     // The store's revenue, and each ad platform's claim: the source replaces the scope.
-    expect(metricSources("revenue")).toEqual([...AD, "shopify"].sort());
+    expect(metricSources("revenue")).toEqual([...WITH_ACTIONS, "shopify"].sort());
     expect(metricSources("organic_conversions")).toEqual([]);
     expect(metricSources("custom.calls")).toBeUndefined();
     expect(metricSources("nothing")).toBeUndefined();
   });
 
   it("gives a rate only the sources both its parts share", () => {
-    expect(metricSources("roas")).toEqual(AD);
-    expect(metricSources("cost_per_order")).toEqual(AD);
+    expect(metricSources("roas")).toEqual(WITH_ACTIONS);
+    expect(metricSources("cost_per_order")).toEqual(WITH_ACTIONS);
     expect(metricSources("units_per_order")).toEqual(["shopify"]);
     expect(metricSources("open_rate")).toEqual(["hubspot", "klaviyo"]);
     // Ad spend over GA4's leads or Shopify's new customers: only a team's custom metric.
@@ -84,7 +87,7 @@ describe("sourced metric keys", () => {
     expect(metricSources("video_views_2s")).toEqual(["meta-ads", "snapchat-ads", "tiktok-ads"]);
     expect(metricSources("all_conversions")).toEqual(["google-ads", "microsoft-ads"]);
     expect(metricSources("cart_revenue")).toEqual(["google-ads"]);
-    expect(metricSources("view_through_conversions")).toEqual(["google-ads"]);
+    expect(metricSources("view_through_conversions")).toEqual(["google-ads", "mntn"]);
     expect(metricSources("paid_engagements")).toEqual([
       "google-ads",
       "linkedin-ads",
@@ -96,6 +99,7 @@ describe("sourced metric keys", () => {
         (p) =>
           ![
             "choozle",
+            "mntn",
             "microsoft-ads",
             "amazon-ads",
             "pinterest-ads",

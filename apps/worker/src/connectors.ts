@@ -14,6 +14,7 @@ import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
+import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
@@ -49,6 +50,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(choozle),
     register(criteo),
     register(adroll),
+    register(mntn),
     register(ga4),
     register(gsc),
     register(hubspot),

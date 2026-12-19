@@ -47,6 +47,7 @@ const PROVIDERS: Record<string, string> = {
   choozle: "Choozle",
   criteo: "Criteo",
   adroll: "AdRoll",
+  mntn: "MNTN",
   ga4: "Google Analytics 4",
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",

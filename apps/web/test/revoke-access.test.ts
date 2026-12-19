@@ -18,7 +18,7 @@ describe("revokeAccess", () => {
   });
 
   it("links nothing where the platform documents no page of its own", () => {
-    for (const p of ["tiktok-ads", "klaviyo", "choozle", "microsoft-ads", "csv"]) {
+    for (const p of ["tiktok-ads", "klaviyo", "choozle", "mntn", "microsoft-ads", "csv"]) {
       expect(revokeAccess(p), p).toBeNull();
     }
   });
