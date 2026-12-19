@@ -525,3 +525,14 @@ export {
   type AiDraftRecord,
   type NewAiDraft,
 } from "./ai-drafts.ts";
+export {
+  createBrandNote,
+  deleteBrandNote,
+  getBrandNote,
+  listBrandNoteChanges,
+  listBrandNotes,
+  NoteError,
+  updateBrandNote,
+  type BrandNote,
+  type BrandNoteChange,
+} from "./brand-notes.ts";

@@ -199,3 +199,11 @@ export {
   type AiDraftSource,
   type AiDraftStatus,
 } from "./ai-drafts.ts";
+export {
+  MAX_NOTE_LENGTH,
+  MAX_NOTE_SPAN_DAYS,
+  NoteChangeDetail,
+  NoteInput,
+  NoteSnapshot,
+  type NoteValues,
+} from "./notes.ts";

@@ -1970,6 +1970,108 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0108 adds brand_notes and their change log with row level security, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0108");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const tables = async () =>
+      (
+        await c.query(
+          "select to_regclass('brand_notes') is not null as notes, to_regclass('brand_note_changes') is not null as changes",
+        )
+      ).rows[0];
+    expect(await tables()).toEqual({ notes: false, changes: false });
+
+    expect(await migrateUp(c)).toContain("0108_brand_notes");
+    expect(await tables()).toEqual({ notes: true, changes: true });
+    expect(
+      (
+        await c.query(
+          "select tablename as t, policyname as policy from pg_policies where tablename in ('brand_notes', 'brand_note_changes') order by 1, 2",
+        )
+      ).rows,
+    ).toEqual([
+      { t: "brand_note_changes", policy: "system_all" },
+      { t: "brand_note_changes", policy: "workspace_isolation" },
+      { t: "brand_notes", policy: "system_all" },
+      { t: "brand_notes", policy: "workspace_isolation" },
+    ]);
+    const ws = "00000000-0000-4000-8000-000000000108";
+    const brand = "00000000-0000-4000-8000-000000000208";
+    const other = "00000000-0000-4000-8000-000000000218";
+    const conn = "00000000-0000-4000-8000-000000000308";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0108')", [ws]);
+    for (const b of [brand, other]) {
+      await c.query(
+        `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+         values ($1, $2, 'b', 'UTC', 'USD')`,
+        [ws, b],
+      );
+    }
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'meta-ads', 'a', 'c')`,
+      [ws, conn, brand],
+    );
+    const note = (
+      id: string,
+      opts: { brand?: string; ends?: string; conn?: string; campaign?: string; body?: string } = {},
+    ) =>
+      c.query(
+        `insert into brand_notes (workspace_id, id, brand_id, starts_on, ends_on, body, connection_id, campaign_id)
+         values ($1, $2, $3, '2026-03-01', $4, $5, $6, $7)`,
+        [
+          ws,
+          id,
+          opts.brand ?? brand,
+          opts.ends ?? null,
+          opts.body ?? "Sale started",
+          opts.conn ?? null,
+          opts.campaign ?? null,
+        ],
+      );
+    await note("00000000-0000-4000-8000-000000000408", {
+      conn,
+      campaign: "c1",
+      ends: "2026-03-05",
+    });
+    // A run of days ends after it starts; a campaign comes with its connection; text is trimmed.
+    await expect(
+      note("00000000-0000-4000-8000-000000000409", { ends: "2026-03-01" }),
+    ).rejects.toThrow(/check/);
+    await expect(note("00000000-0000-4000-8000-000000000410", { campaign: "c1" })).rejects.toThrow(
+      /check/,
+    );
+    await expect(note("00000000-0000-4000-8000-000000000411", { body: " padded" })).rejects.toThrow(
+      /check/,
+    );
+    // Only the brand's own connection.
+    await expect(
+      note("00000000-0000-4000-8000-000000000412", { brand: other, conn }),
+    ).rejects.toThrow(/foreign key/);
+    await c.query(
+      `insert into brand_note_changes (workspace_id, id, note_id, action, detail)
+       values ($1, $2, $3, 'created', '{"action":"created"}')`,
+      [ws, "00000000-0000-4000-8000-000000000508", "00000000-0000-4000-8000-000000000408"],
+    );
+    // A connection's scoped notes go with it, and their logs with them.
+    await c.query("delete from connections where id = $1", [conn]);
+    expect(
+      (
+        await c.query(
+          "select (select count(*) from brand_notes)::int + (select count(*) from brand_note_changes)::int as n",
+        )
+      ).rows[0]?.n,
+    ).toBe(0);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await tables()).toEqual({ notes: false, changes: false });
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

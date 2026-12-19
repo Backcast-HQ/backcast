@@ -19,6 +19,7 @@ import {
 } from "./goals.ts";
 import { customDimensions } from "./fields.ts";
 import { lookupChanges, lookupEntries, lookupTables } from "./lookups.ts";
+import { brandNoteChanges, brandNotes } from "./notes.ts";
 import { connectionFieldPicks, pickedDaily, pickedRecordFields } from "./field-picks.ts";
 import { customMetricChanges, customMetrics } from "./custom-metrics.ts";
 import { invitations } from "./invitations.ts";
@@ -105,6 +106,7 @@ export * from "./api-keys.ts";
 export * from "./connections.ts";
 export * from "./fields.ts";
 export * from "./lookups.ts";
+export * from "./notes.ts";
 export * from "./field-picks.ts";
 export * from "./custom-metrics.ts";
 export * from "./connection-alerts.ts";
@@ -236,6 +238,8 @@ export const allTables = {
   lookupTables,
   lookupEntries,
   lookupChanges,
+  brandNotes,
+  brandNoteChanges,
   connectionFieldPicks,
   pickedDaily,
   pickedRecordFields,
