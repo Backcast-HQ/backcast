@@ -6,6 +6,7 @@
 "@backcast/semantic": minor
 "@backcast/core": minor
 "@backcast/web": minor
+"@backcast/ai": minor
 "@backcast/docs": patch
 ---
 
@@ -21,5 +22,11 @@ New metrics measure posts at the same age: **Post views**, **Post reach**, **Pos
 1, 7 and 30 days, by the day a post was published; and **Posts published**. They split by new post
 dimensions (`post.id`, `post.caption`, `post.format`, `post.published_date`, `post.weekday`,
 `post.hour`, the last three in the brand's time zone), which a custom field's rules can read.
+
+Post categories are fields over posts. A category set by hand on one post is kept in a lookup of
+the field's on `post.id`, which the field reads before its rules, so it always wins and is in the
+lookup's change log. The assistant can suggest categories from posts' captions as a lookup draft
+that does nothing until someone accepts it, and describes patterns between posts without saying a
+post caused a change in the account's numbers.
 
 Upgrade: none.

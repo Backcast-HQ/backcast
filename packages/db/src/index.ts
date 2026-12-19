@@ -434,6 +434,7 @@ export {
   type LookupChangeRecord,
   type LookupRecord,
 } from "./lookups.ts";
+export { handSetKey, POST_SOURCES, setPostCategory, type PostSource } from "./post-categories.ts";
 export {
   listTargetChanges,
   recordTargetChange,

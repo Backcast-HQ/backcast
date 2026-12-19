@@ -2,7 +2,7 @@
  * A dimension's ranking input (ADR 0043, Decision 7): the measure that says how much each of its
  * values matters, set per dimension family, as ADR 0033's caps rank pages by views. Sessions for
  * GA4's session dimensions, page views for a page, event count for an event, spend for an ad
- * dimension, net sales for a store's, clicks for organic search. The Fields page's preview, and
+ * dimension, net sales for a store's, clicks for organic search, 7-day views for a post's. The Fields page's preview, and
  * later the list of values without a name, read each source's values by it.
  *
  * Each source is read on its own, by its own input: a dimension two sources have (a country on
@@ -30,6 +30,8 @@ const FAMILY: readonly [RegExp, readonly string[]][] = [
   [/^search\./, ["search_clicks", "search_impressions"]],
   [/^email\./, ["email_recipients", "email_clicks"]],
   [/^social\./, ["social_video_views", "social_impressions"]],
+  // A post's values by its views a week in (ADR 0052), else by how many posts went out.
+  [/^post\./, ["post_views_7d", "social_posts_published"]],
 ];
 
 const cache = new Map<string, string | null>();

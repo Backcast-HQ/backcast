@@ -151,6 +151,15 @@ describe.runIf(adminUrl)("draft_lookup", () => {
         externalAccountId: "1",
         name: "Google",
       });
+      // The other brand's organic Instagram account, whose posts a lookup can name (ADR 0052).
+      await tx.insert(connections).values({
+        workspaceId: A,
+        id: randomUUID(),
+        brandId: other,
+        provider: "instagram",
+        externalAccountId: "17841400000000001",
+        name: "Instagram",
+      });
       await tx.insert(adCampaignDaily).values({
         workspaceId: A,
         connectionId: connection,
@@ -337,5 +346,26 @@ describe.runIf(adminUrl)("draft_lookup", () => {
         entries: [{ key: "a", value: "A" }],
       }),
     ).toMatchObject({ ok: false, error: { error: { code: "forbidden" } } });
+  });
+
+  it("drafts post categories as a new lookup on post.id of the posts' source", async () => {
+    const outcome = await draftLookup({ db: conn }, writer(ana, other), {
+      brand_id: other,
+      summary: "Posts sorted by what their captions are about.",
+      key: "post_pillar",
+      label: "Content pillar",
+      source: "instagram",
+      dimension: "post.id",
+      fallback: { kind: "none" },
+      entries: [
+        { key: "18000000000000011", value: "Product" },
+        { key: "18000000000000012", value: "Behind the scenes" },
+      ],
+    });
+    expect(outcome).toMatchObject({ ok: true });
+    // Nothing is made until a person accepts it.
+    expect(
+      (await withMember(conn.tenant, ana, A, (tx) => listLookups(tx, other))).map((l) => l.key),
+    ).not.toContain("post_pillar");
   });
 });
