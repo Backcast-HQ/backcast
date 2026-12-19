@@ -204,3 +204,97 @@ All settled at acceptance on 2026-12-19:
    says when an app doesn't have it.
 7. **A site or store series on the activity timeline:** yes, as a separate series on its own axis,
    from its own source.
+
+## Amended at build
+
+Choices the ADR left open, made in the build (sections 1–5 for Facebook Pages, Instagram and
+YouTube, and section 6's fallback for Facebook and Instagram). LinkedIn (section 6) is a separate
+build.
+
+1. **`wh.social_post_snapshot`** (migration 0107) is keyed (`workspace_id`, `connection_id`,
+   `post_id`, `snapshot_date`) as the ADR says, with `account_id` beside it, partitioned by month on
+   `snapshot_date`, behind RLS, select/insert/delete only. Besides `age_days` it stores
+   `published_date` (the source zone's publish day), with a check that `snapshot_date -
+published_date = age_days`, and an index on (`connection_id`, `age_days`, `published_date`).
+   Measures, all nullable and never below 0: `impressions`, `views`, `reach`, `video_views`,
+   `watch_minutes`, `clicks`, `likes`, `comments`, `shares`, `saves`, `platform_engagements`,
+   `followers_gained`, `followers_lost`. `reach` isn't a `social_account_daily` column, but
+   `post_reach_7d` needs it. `post_id` can't be `(other)`. Its down drops the table and what it
+   holds. Connection purge covers it.
+2. **The Meta streams** are `post_snapshots` on Facebook Pages and Instagram: `grain: snapshot`,
+   Pacific, read every 6 hours (`everyHours: 6`), each read replacing the day's rows, so no day is
+   skipped when a run is late. A read lists posts published in the last 90 days and reads those due
+   today (ages 0–30, 60, 90). A connection's **first read lists two years** (730 days, the account
+   insights' backfill) and reads **every** post once at its real age, not only those older than 90
+   days. A second read the same day lists them all again, so the day's rows stay the same set and
+   the restatement guard doesn't hold the write. The day of that first read is kept in the stream's
+   cursor (`seededOn`).
+3. **Counters come 50 posts a request** through Graph's `?ids=` with field expansion. Facebook:
+   `insights.metric(post_media_view,post_total_media_view_unique,post_reactions_by_type_total,post_clicks).period(lifetime)`,
+   `shares` and `comments.summary(true).limit(0)`, with the Page token; views are `post_media_view`,
+   reach `post_total_media_view_unique`, likes every reaction added up. A post returned without
+   `shares` has 0 shares (Meta omits the field at 0). Instagram:
+   `insights.metric(views,reach,likes,comments,shares,saved,total_interactions)` with the user
+   token; `total_interactions` lands as `platform_engagements`. A batch Meta refuses for something
+   other than a permission is read again post by post, and a post refused alone is left out
+   (logged). Facebook video plays aren't read yet.
+4. **The fallback (section 6)**: a refusal for want of a permission (Meta's code 10 or 200–299, or a
+   scope named) on listing or reading post insights doesn't fail the stream or the login: the
+   stream lands nothing and keeps `denied` (the permissions to grant: `pages_read_engagement` and
+   `read_insights` for a Page, `instagram_basic` and `instagram_manage_insights` for Instagram) in
+   its cursor. `postAccess(cursor)`, exported by the Facebook Pages package, is what the Posts tab
+   reads. A dead token (190) still asks for a fresh sign-in. No SDK change: the cursor is the
+   connector's own.
+5. **YouTube's snapshots aren't a stream.** Each `video_daily` load (`afterLoad: snapshotVideos`)
+   recomputes, for every snapshot day from the window's first day on, each video's running totals
+   from its publish day at ages 0–30, 60 and 90: `video_views`, `watch_minutes`, likes, comments,
+   shares, subscribers gained and lost. Only videos published on or after the first day loaded, and
+   only up to the last day loaded, get one. A video outside a day's top 200 adds nothing to its
+   total that day. No lifetime snapshot for older videos (the daily report doesn't reach back).
+6. **Derived feeds.** The warehouse mappings export `derivedFeeds` and `tableFeeds`: streams that
+   fill a table beside a mapping of their own (the day streams naming posts in `wh.social_posts`,
+   and YouTube's `video_daily` filling the snapshots). Sources, the metric reference and
+   `sync_behind` read `tableFeeds`, so YouTube is a source of post metrics.
+7. **Post metrics** (catalog): for each age 1, 7 and 30, `post_views_Nd`, `post_reach_Nd` (not
+   additive: people), `post_engagements_Nd`, `posts_measured_Nd` (the posts with a value: "the
+   post count beside it"), `post_engagement_rate_Nd` (paired rows), and `post_views_per_post_Nd`,
+   `post_reach_per_post_Nd`, `post_engagements_per_post_Nd` (ratios of sums over the posts
+   measured, paired rows). Labels say "(7 days)", "(1 day)". A post's views are Meta's views, or
+   YouTube's video views (`coalesce(views, video_views)`); YouTube has no post reach. Engagements
+   are likes + comments + shares + saves where reported, only on rows with all three of the first.
+   No lifetime metric yet: older posts' single snapshots are stored but nothing reads them.
+8. **A post's day is its publish day in the brand's zone**, for post metrics and
+   `social_posts_published` alike, so both count the same posts on the same day. Bindings may now
+   date rows by an expression (`Binding.date: PgColumn | SQL`); the brand's zone is read per row
+   from the connection's brand.
+9. **Post dimensions**: `post.id` (also an id dimension a lookup can name), `post.caption`,
+   `post.format`, `post.published_date`, `post.weekday` (English names, Monday to Sunday) and
+   `post.hour` (`00` to `23`), the last three in the brand's zone. There's no built-in
+   `post.category`: a category is a brand's field (or a lookup on `post.id`), named by its own key,
+   and a brand can have several. No `post.hashtags`: "caption contains `#recipe`" covers it.
+   Field previews rank post values by `post_views_7d`.
+10. **Hand-set categories** (`setPostCategory`): the first pick on a field makes a lookup on
+    `post.id` for each post source the brand has in reports (and the post's own), keyed
+    `<field>_<source>` (`pillar_facebook_pages`), labeled "<field label>, set by hand", fallback
+    none, and puts a rule consulting each (`is_set` → its value) at the top of the field. A lookup
+    applies only to its own source's rows (ADR 0043), so one per post source keeps the field
+    applying to all of them. Only the brand's own field: a workspace template is changed through a
+    copy. Owners and admins only, as every lookup change.
+11. **Assistant suggestions** are a `draft_lookup` of a new lookup on `post.id` naming each post's
+    category, not a draft of a field's rules: there's no field draft kind yet, and adding one (its
+    tool, editor and accept flow) was left for later. The draft does nothing until a person accepts
+    it, and the lookup can then be picked as the Posts tab's categories. The prompt adds that the
+    assistant describes patterns between posts and never says a post caused an account change.
+12. **The Posts tab is a page.** The repo has no social channel dashboard yet, so the Posts tab is
+    a brand page, **Social posts** (`/b/<id>/social`, in the sidebar after Reports), which a later
+    social dashboard can take in as a tab. Controls are a GET form: account (one connection at a
+    time), published in (last 30, 90 or 180 days), measured at (1, 7, 30 days), account metric
+    (those the source reports), a series beside it, rank by, categories.
+13. **The site or store series** is GA4 sessions filtered to the `Organic Social` channel group, or
+    Shopify orders, from a connection the person picks, drawn dashed on its own right axis and
+    labeled with its source.
+14. **Links to posts**: Facebook (`facebook.com/<page_post id>`) and YouTube (`watch?v=`). Instagram
+    has none: a link needs the media's permalink or shortcode, which `wh.social_posts` doesn't hold
+    (a column the ADR didn't name).
+15. **By category** compares with the same number of days just before, showing the earlier value
+    under each ("was …"), not a percent change.
