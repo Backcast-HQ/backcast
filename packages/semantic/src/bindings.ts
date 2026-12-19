@@ -31,6 +31,10 @@ import {
   socialAccountSnapshot,
   socialTrafficDaily,
   searchDeviceDaily,
+  subscriptionCharges,
+  subscriptionProducts,
+  subscriptions,
+  subscriptionSnapshot,
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
@@ -215,6 +219,12 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "email.flow",
   "email.flow_id",
   "product.id",
+  "subscription.product",
+  "subscription.variant",
+  "subscription.interval",
+  "subscription.is_prepaid",
+  "subscription.cancellation_reason",
+  "subscription.charge_type",
 ]);
 
 /**
@@ -979,6 +989,57 @@ const dealsClosed = { ...dealsCreated, date: crmDeals.closedReportDate };
 const WON = sql`${crmDeals.isWon}`;
 const WITH_AMOUNT = sql`${crmDeals.amount} is not null`;
 
+// Recharge's subscriptions (ADR 0048), its own source: never store revenue or orders, which stay
+// Shopify's. Subscriptions count on the brand's day they were created or canceled, charges on the
+// day processed, each in its own currency, converted on its day. Active subscriptions are only the
+// daily snapshot: never derived from the records, which lose undone cancellations and expiries.
+const subscriptionsCreated = {
+  table: subscriptions,
+  connectionId: subscriptions.connectionId,
+  date: subscriptions.reportDate,
+};
+const subscriptionsCanceled = { ...subscriptionsCreated, date: subscriptions.canceledReportDate };
+const charges = {
+  table: subscriptionCharges,
+  connectionId: subscriptionCharges.connectionId,
+  date: subscriptionCharges.reportDate,
+  columns: { "subscription.charge_type": subscriptionCharges.chargeType },
+};
+/** A product's name as Recharge last listed it, by its store id; null where it has none. */
+const subscriptionProductOf = (t: { connectionId: PgColumn; productId: PgColumn }) =>
+  sql`(select nullif(max(${subscriptionProducts.title}), '') from ${subscriptionProducts} where ${subscriptionProducts.connectionId} = ${t.connectionId} and ${subscriptionProducts.productId} = ${t.productId} and ${t.productId} <> '')`;
+/** "1 month", "2 weeks": the interval as people say it. */
+const intervalOf = (t: { intervalUnit: PgColumn; intervalFrequency: PgColumn }) =>
+  sql`(${t.intervalFrequency}::text || ' ' || ${t.intervalUnit} || case when ${t.intervalFrequency} = 1 then '' else 's' end)`;
+/**
+ * The reasons customers pick from the store's list are categories (ADR 0048). Where a store's
+ * look like free text, the 50 most common over the connection's history keep their own value and
+ * the rest are `(other)`.
+ */
+export const CANCELLATION_REASONS_KEPT = 50;
+// The same table again, as `reasons`, for each connection's most common reasons.
+const cancellationReasonOf = sql`(case when ${subscriptions.cancellationReason} is null then null when ${subscriptions.cancellationReason} in (select reasons.cancellation_reason from wh.subscriptions reasons where reasons.connection_id = ${subscriptions.connectionId} and reasons.cancellation_reason is not null group by reasons.cancellation_reason order by count(*) desc, reasons.cancellation_reason limit ${sql.raw(String(CANCELLATION_REASONS_KEPT))}) then ${subscriptions.cancellationReason} else '(other)' end)`;
+const SUBSCRIPTION_COLUMNS = {
+  "subscription.product": subscriptionProductOf(subscriptions),
+  "subscription.variant": sql`(select nullif(${subscriptionProducts.variantTitle}, '') from ${subscriptionProducts} where ${subscriptionProducts.connectionId} = ${subscriptions.connectionId} and ${subscriptionProducts.productId} = ${subscriptions.productId} and ${subscriptionProducts.variantId} = ${subscriptions.variantId} and ${subscriptions.variantId} <> '')`,
+  "subscription.interval": intervalOf(subscriptions),
+  "subscription.is_prepaid": sql`(case when ${subscriptions.isPrepaid} then 'prepaid' else 'not prepaid' end)`,
+} as const;
+/** Net of discounts and refunds, before tax and shipping (ADR 0048). */
+const SUBSCRIPTION_REVENUE = sql`${subscriptionCharges.subtotalPrice} - ${subscriptionCharges.totalRefunds}`;
+const activeSubscriptions = {
+  table: subscriptionSnapshot,
+  connectionId: subscriptionSnapshot.connectionId,
+  date: subscriptionSnapshot.date,
+  measure: sql`${subscriptionSnapshot.activeSubscriptions}`,
+  // A level per group read: each group's latest day, added across groups.
+  subject: sql`(${subscriptionSnapshot.productId} || '|' || ${subscriptionSnapshot.intervalUnit} || '|' || ${subscriptionSnapshot.intervalFrequency}::text || '|' || ${subscriptionSnapshot.currency})`,
+  columns: {
+    "subscription.product": subscriptionProductOf(subscriptionSnapshot),
+    "subscription.interval": intervalOf(subscriptionSnapshot),
+  },
+};
+
 // Shopify's sales lines (ADR 0009), in the shop's currency, on the day each happened in the
 // brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
 // day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
@@ -1533,6 +1594,31 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   ],
   won_deals_with_amount: [
     { ...dealsClosed, measure: sql`1`, filter: sql`${WON} and ${WITH_AMOUNT}` },
+  ],
+  subscriptions_new: [{ ...subscriptionsCreated, measure: sql`1`, columns: SUBSCRIPTION_COLUMNS }],
+  subscriptions_canceled: [
+    {
+      ...subscriptionsCanceled,
+      measure: sql`1`,
+      columns: {
+        ...SUBSCRIPTION_COLUMNS,
+        "subscription.cancellation_reason": cancellationReasonOf,
+      },
+    },
+  ],
+  subscriptions_active: [activeSubscriptions],
+  // The same snapshot, read on the day before each period starts: churn's denominator.
+  subscriptions_active_before: [activeSubscriptions],
+  subscription_charges: [{ ...charges, measure: sql`1` }],
+  subscription_revenue: [
+    { ...charges, currency: subscriptionCharges.currency, measure: SUBSCRIPTION_REVENUE },
+  ],
+  subscription_refunds: [
+    {
+      ...charges,
+      currency: subscriptionCharges.currency,
+      measure: sql`${subscriptionCharges.totalRefunds}`,
+    },
   ],
   gross_sales: [grossSales],
   // Negative, as Shopify reports it.

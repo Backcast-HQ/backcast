@@ -23,8 +23,12 @@ describe("catalog integrity", () => {
       for (const part of [m.numerator, m.denominator]) {
         const def = getMetric(part);
         expect(def, `${m.key} uses ${part}`).toBeDefined();
-        // A distinct part is the period's own count, never summed from days (ADR 0034).
-        expect(["sum", "distinct"], `${m.key} uses ${part}`).toContain(def?.aggregation);
+        // A distinct part is the period's own count, never summed from days (ADR 0034); a level
+        // part only the one read on the day before the period (ADR 0048).
+        const opening = def !== undefined && !isRate(def) && def.opening === true;
+        expect(opening ? ["last"] : ["sum", "distinct"], `${m.key} uses ${part}`).toContain(
+          def?.aggregation,
+        );
       }
     }
   });
@@ -54,10 +58,11 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("reach_impressions");
     expect(listed).not.toContain("search_eligible_impressions");
     expect(listed).toContain("search_impression_share");
-    expect(METRICS.length - listed.length).toBe(10);
+    expect(listed).not.toContain("subscriptions_active_before");
+    expect(METRICS.length - listed.length).toBe(11);
   });
 
-  it("marks costs, bounces, unsubscribes, search position and lost deals down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
+  it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals and the position intermediate neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
@@ -80,6 +85,9 @@ describe("catalog integrity", () => {
         "search_average_position",
         "search_lost_is_budget",
         "search_lost_is_rank",
+        "subscription_churn_rate",
+        "subscription_refunds",
+        "subscriptions_canceled",
         "unsubscribe_rate",
       ].sort(),
     );
@@ -222,6 +230,7 @@ const twoDays = [
     typed_orders: "2",
     keyed_orders: "3",
     keyed_revenue: "300",
+    subscriptions_canceled: "1",
   }),
   day("2026-11-02", {
     impressions: "9000",
@@ -309,6 +318,9 @@ const twoDays = [
     returning_customers: "1",
     keyed_orders: "3",
     keyed_revenue: "500",
+    subscriptions_canceled: "2",
+    // The active count the day before the period, placed on one day as queryMetrics does.
+    subscriptions_active_before: "50",
   }),
 ];
 
@@ -372,6 +384,7 @@ describe("derived rates are a ratio of sums", () => {
     ["social_average_view_duration", "150"], // 1000 / 400 * 60 seconds, not the days' mean of 120
     ["social_engagement_rate", "5"], // 200 / 4000 * 100, not the days' mean of 3.67
     ["social_view_engagement_rate", "2.5"], // 100 / 4000 * 100, not the days' mean of 2.33
+    ["subscription_churn_rate", "6"], // 3 canceled / 50 active the day before * 100
   ];
 
   it("covers every rate in the catalog", () => {

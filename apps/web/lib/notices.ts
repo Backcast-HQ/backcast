@@ -105,6 +105,11 @@ export function warningNotices(
           `${label(w.metric)} is approximate: ${listOf(w.providers.map(providerName))} rounds the count it reports.`,
         );
         break;
+      case "no_snapshot":
+        add(
+          `${label(w.metric)} needs the count of active subscriptions on the day before each period, and none was taken on ${dayText(w.date, locale)}: counts start the day the store was connected, so periods without one show no value.`,
+        );
+        break;
       case "data_retention":
         add(
           `Days before ${dayText(w.removed_before, locale)} were removed by the data retention setting (${w.months} months), so any period here that reaches back past it, compared ones included, counts only the days kept.`,

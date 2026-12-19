@@ -234,6 +234,11 @@ export type QueryWarning =
    */
   | { code: "rounded_count"; metric: string; providers: string[] }
   | { code: "missing_fx_rate"; currency: string; date: string }
+  /**
+   * The metric reads a level on the day before each period (churn's active subscriptions, ADR
+   * 0048), and no snapshot was taken on `date`, the first such day: those periods have no value.
+   */
+  | { code: "no_snapshot"; metric: string; input: string; date: string }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
   /**
@@ -856,7 +861,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      const rows = await readBinding(tx, binding, accounts, query.from, to, perCampaign, columns);
+      // A level read on the day before each period (ADR 0048) reads from the day before the range.
+      const from = isOpening(input) ? addDays(query.from, -1) : query.from;
+      const rows = await readBinding(tx, binding, accounts, from, to, perCampaign, columns);
       for (const row of rows) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
@@ -1164,6 +1171,25 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       return row;
     }),
   );
+  // A level read on the day before a period with nothing that day (ADR 0048): no guess, a warning
+  // naming the first such day, where the source reported anything in range at all.
+  for (const metric of query.metrics) {
+    const inputs = inputsOf(definitionOf(metric));
+    const opening = inputs.find(isOpening);
+    if (opening === undefined || inputs.some((i) => unbound.has(i))) continue;
+    const fed = inputs.some((i) =>
+      [...(reported.get(i)?.values() ?? [])].some((days) => days.size > 0),
+    );
+    if (!fed) continue;
+    const held = new Set<string>();
+    for (const daily of dailyByGroup.values()) {
+      for (const key of daily.get(opening)?.keys() ?? []) held.add(dayOf(key));
+    }
+    const missing = asked.map((p) => addDays(p.from, -1)).find((day) => !held.has(day));
+    if (missing !== undefined) {
+      warnings.push({ code: "no_snapshot", metric, input: opening, date: missing });
+    }
+  }
   for (const metric of query.metrics) {
     const m = definitionOf(metric);
     if (isRate(m) || !m.byPeriod || unbound.has(m.key)) continue;
@@ -1749,11 +1775,13 @@ function valueFor(
       continue;
     }
     if (isLevel(input)) {
-      // A level (ADR 0022): each subject's latest day in the period, added across subjects.
+      // A level (ADR 0022): each subject's latest day in the period, added across subjects. One
+      // read on the day before (ADR 0048) takes exactly that day's value, or has none.
+      const before = isOpening(input) ? addDays(period.from, -1) : null;
       const latest = new Map<string, { day: string; value: DayValue }>();
       for (const [key, value] of daily.get(input) ?? []) {
         const day = dayOf(key);
-        if (day < period.from || day > period.to) continue;
+        if (before !== null ? day !== before : day < period.from || day > period.to) continue;
         const subject = key.slice(0, key.length - day.length - 1);
         const seen = latest.get(subject);
         if (!seen || day > seen.day) latest.set(subject, { day, value });
@@ -1791,6 +1819,12 @@ function valueFor(
 /** Whether an input is a level read as each subject's latest day (`last`, ADR 0022). */
 function isLevel(input: string): boolean {
   return metricOf(baseInput(input)).aggregation === "last";
+}
+
+/** Whether an input is a level read on the day before each period starts (ADR 0048). */
+function isOpening(input: string): boolean {
+  const metric = metricOf(baseInput(input));
+  return !isRate(metric) && metric.opening === true;
 }
 
 /** What a level's row is the level of: its connection, and the binding's subject in it. */

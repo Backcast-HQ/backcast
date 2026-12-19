@@ -278,6 +278,17 @@ export const QueryWarning = z.discriminatedUnion("code", [
   /** An amount on this day had no rate into the brand's currency: values it feeds are null. */
   z.object({ code: z.literal("missing_fx_rate"), currency: z.string(), date: Day }),
   /**
+   * The metric reads a level on the day before each period (Recharge's churn rate reads the active
+   * subscriptions the day before, ADR 0048), and no snapshot was taken on `date`, the first such
+   * day: periods starting the day after have no value, never a guess.
+   */
+  z.object({
+    code: z.literal("no_snapshot"),
+    metric: z.string(),
+    input: z.string(),
+    date: Day,
+  }),
+  /**
    * A stream feeding the answer has synced only through `complete_through`, so the rows stop
    * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.
    */
