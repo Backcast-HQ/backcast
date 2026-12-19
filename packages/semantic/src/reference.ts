@@ -5,7 +5,6 @@
  * mappings; only the area names and the fixed wording for each catalog flag live here.
  */
 import { BUILT_IN_DIMENSIONS, isIdDimension } from "@backcast/core";
-import { adReach } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { getTableName } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -19,7 +18,7 @@ import {
   pairsOf,
   type MetricDefinition,
 } from "./catalog.ts";
-import { isPeriodInput } from "./period.ts";
+import { isPeriodInput, isSocialPeriodInput, periodTable } from "./period.ts";
 import { ROUNDED, SELF_CREDITED } from "./query.ts";
 
 /** Areas by the warehouse table a metric reads, in the order the reference lists them. */
@@ -83,16 +82,21 @@ function bindingsOf(part: string, choices: BrandChoices, attributed = false): Bi
 }
 
 /** Reach is read from its own table at the platform's period, not through bindings (period.ts). */
-const READ_AT_PERIOD = mappings.allMappings.filter((m) => m.table === adReach);
+const readAtPeriod = (input: string) =>
+  mappings.allMappings.filter((m) => m.table === periodTable(input));
 
 function partProviders(part: string, choices: BrandChoices, attributed = false): string[] {
-  if (isPeriodInput(baseInput(part))) return uniq(READ_AT_PERIOD.map((m) => m.provider));
+  if (isPeriodInput(baseInput(part))) {
+    return uniq(readAtPeriod(baseInput(part)).map((m) => m.provider));
+  }
   const bindings = bindingsOf(part, choices, attributed);
   return typeof bindings === "string" ? [] : uniq(bindings.flatMap(providersOf));
 }
 
 function partTables(part: string): string[] {
-  if (isPeriodInput(baseInput(part))) return READ_AT_PERIOD.map((m) => getTableName(m.table));
+  if (isPeriodInput(baseInput(part))) {
+    return uniq(readAtPeriod(baseInput(part)).map((m) => getTableName(m.table)));
+  }
   const bindings = bindingsOf(part, {});
   const read = typeof bindings === "string" ? bindingsOf(part, CHOSEN) : bindings;
   return typeof read === "string" ? [] : read.map((b) => getTableName(b.table));
@@ -102,8 +106,10 @@ function partTables(part: string): string[] {
 export function partDimensions(part: string, attributed: boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   if (isPeriodInput(baseInput(part))) {
-    const all = uniq(READ_AT_PERIOD.map((m) => m.provider));
-    for (const d of ["platform", "campaign_name"]) out.set(d, all);
+    const all = uniq(readAtPeriod(baseInput(part)).map((m) => m.provider));
+    // Organic reach carries no campaign (ADR 0046).
+    const by = isSocialPeriodInput(baseInput(part)) ? ["platform"] : ["platform", "campaign_name"];
+    for (const d of by) out.set(d, all);
     return out;
   }
   // With the brand's choices, so a split that leaves out a source added by setup says so.
@@ -248,7 +254,11 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
         "Counts each one once per period: never added up across days, connections or groups.",
       );
     }
-    if (isPeriodInput(m.key)) {
+    if (isSocialPeriodInput(m.key)) {
+      out.push(
+        "A row has a value only when it is exactly one stored period of one account: a day, the 7 or 28 days ending on a day, or a calendar month, as the platform stores them. A total over two accounts, or any other range, shows no value, with a warning.",
+      );
+    } else if (isPeriodInput(m.key)) {
       out.push(
         "A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.",
       );
@@ -304,6 +314,9 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
     return distinct
       ? `${ratio}, each totaled over the period first (a distinct count counts each one once over the whole period): a ratio of totals, never an average of daily rates.`
       : `${ratio}, each summed over the period first: a ratio of sums, never an average of daily rates.`;
+  }
+  if (isSocialPeriodInput(m.key)) {
+    return "Stored at the platform's own periods, each dated on its last day: a day, the 7 or 28 days ending on a day (Facebook Pages), or a Monday-to-Sunday week or calendar month (Instagram). A value is one stored period of one account, never added up across periods, days or accounts.";
   }
   if (isPeriodInput(m.key)) {
     return "Stored at the platform's own period, each week and month, never by day: a value covers exactly one stored week or month of one account or campaign, and is never added up across periods, campaigns or platforms.";

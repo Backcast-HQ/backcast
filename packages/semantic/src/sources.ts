@@ -6,7 +6,7 @@
  * The query API refuses a bare key (`runQuery`); the semantic layer still reads one for what a
  * total Backcast used to show was (the move to sources' old value beside an offer).
  */
-import { adReach, connections, customDaily, type ScopedTx } from "@backcast/db";
+import { connections, customDaily, type ScopedTx } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import { and, asc, eq } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -23,7 +23,7 @@ import {
   type RevenueScope,
 } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
-import { isPeriodInput } from "./period.ts";
+import { isPeriodInput, periodTable } from "./period.ts";
 import {
   cellKey,
   filtersOf,
@@ -92,7 +92,7 @@ const EVERY_CHOICE: BrandChoices = {
 
 /** An input's sources under one revenue scope: the providers of every binding it reads. */
 function scopedSources(input: string, scope: RevenueScope): Set<string> {
-  if (isPeriodInput(input)) return new Set(tableProviders(adReach));
+  if (isPeriodInput(input)) return new Set(tableProviders(periodTable(input)));
   const resolved = resolveInput(input, scope, "net", EVERY_CHOICE);
   if ("unbound" in resolved) return new Set();
   return new Set(resolved.bindings.flatMap(bindingSources));

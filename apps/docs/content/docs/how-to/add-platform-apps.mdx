@@ -14,7 +14,7 @@ brand.
 | Platform                                                                                | The app is                                     | Made in                      | Backcast asks for                                                   |
 | --------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
 | Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets, YouTube | A **Google client**: an OAuth client ID        | Google Cloud console         | **Client ID**, **Client secret**                                    |
-| Meta Ads                                                                                | A **Meta app**                                 | Meta for Developers          | **App ID**, **App secret**                                          |
+| Meta Ads, Facebook Pages                                                                | A **Meta app**                                 | Meta for Developers          | **App ID**, **App secret**                                          |
 | Shopify                                                                                 | A **Shopify app**                              | Shopify's Dev Dashboard      | **Client ID**, **Client secret**                                    |
 | TikTok Ads                                                                              | A **TikTok app**                               | TikTok API for Business      | **App ID**, **Secret**                                              |
 | LinkedIn Ads                                                                            | A **LinkedIn app**                             | LinkedIn Developer Portal    | **Client ID**, **Client secret**                                    |
@@ -44,6 +44,7 @@ sections. In short:
 | --------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The six Google ones   | Sign in through one Google client added under Integrations                         | A pasted client ID, secret and refresh token                                                                                                            |
 | Meta Ads              | Sign in through one Meta app added under Integrations                              | A pasted system user token, or a long-lived user token                                                                                                  |
+| Facebook Pages        | Sign in through the same Meta app                                                  | A pasted long-lived user token                                                                                                                          |
 | TikTok Ads            | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
 | LinkedIn Ads          | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
 | Pinterest Ads         | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
@@ -256,7 +257,9 @@ workspace answers only for the stores connected in it.
 
 [Meta Ads](../connectors/meta-ads.mdx#set-up-a-meta-app) has the steps in Meta for Developers: the
 use case to pick, where the redirect URL goes, and when Meta's App Review is needed. It also covers
-system user tokens, for pasting a login that doesn't expire.
+system user tokens, for pasting a login that doesn't expire. The same app signs in to
+[Facebook Pages](../connectors/facebook-pages.mdx#set-up-the-meta-app), with the Page use case
+added.
 
 ## TikTok
 

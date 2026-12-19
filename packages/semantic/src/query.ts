@@ -17,8 +17,10 @@ import {
   listBrandLookups,
   listEntriesOf,
   pickedDaily,
+  socialReach,
   syncState,
   type ScopedTx,
+  type SocialReachPeriod,
 } from "@backcast/db";
 import { mappings } from "@backcast/warehouse";
 import {
@@ -66,7 +68,14 @@ import {
 } from "./effort-scope.ts";
 import { compileLookup, isOfSource, lookupSourcesOf } from "./lookups.ts";
 import { pickedDimensionReads, pickedMetricReads, withPickedRecuts } from "./picked.ts";
-import { coveredPeriod, isPeriodInput, readPeriodValues, type ReachPeriod } from "./period.ts";
+import {
+  coveredPeriod,
+  isPeriodInput,
+  isSocialPeriodInput,
+  readPeriodValues,
+  readSocialPeriodValues,
+  type ReachPeriod,
+} from "./period.ts";
 import {
   baseInput,
   inputsOf,
@@ -187,7 +196,12 @@ export type QueryWarning =
    * covers other than one stored period (or, for reach, more than one account, campaign or
    * platform) has no value.
    */
-  | { code: "not_by_period"; metric: string; input: string; periods?: ReachPeriod[] }
+  | {
+      code: "not_by_period";
+      metric: string;
+      input: string;
+      periods?: (ReachPeriod | SocialReachPeriod)[];
+    }
   /**
    * Grouped by a picked dimension whose values overlap for the input (ADR 0044, Decision 5): one
    * person or session counted under several values. Each value is right; they have no total.
@@ -528,12 +542,20 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       date: adReach.date,
       lookBack: 31,
     };
+    // Organic reach is dated on its period's last day, so no look back.
+    const SOCIAL_REACH: Read = {
+      table: socialReach,
+      connectionId: socialReach.connectionId,
+      date: socialReach.date,
+    };
     const reads = (b: Read, a: { id: string; provider: string }) =>
       (!b.providers || b.providers.includes(a.provider)) &&
       (!b.connectionIds || b.connectionIds.includes(a.id));
     const scoped: [string, readonly Read[]][] = [
       ...bound,
-      ...[...inputs].filter((i) => isPeriodInput(i)).map((i) => [i, [REACH]] as [string, Read[]]),
+      ...[...inputs]
+        .filter((i) => isPeriodInput(i))
+        .map((i) => [i, [isSocialPeriodInput(i) ? SOCIAL_REACH : REACH]] as [string, Read[]]),
     ];
     for (const [input, bindings] of scoped) {
       if (!accounts.some((a) => applies(a) && bindings.some((b) => reads(b, a)))) {
@@ -913,28 +935,48 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   // past answers nothing, with a sync_behind warning.
   const synced = periodInputs.length
     ? (await syncedThrough(tx, ids, new Set([adReach]))).flatMap((r) => {
-        const period = mappings.allMappings.find((m) => m.stream === r.stream && m.period)?.period;
-        return period ? [{ ...r, period }] : [];
+        const period = mappings.allMappings.find(
+          (m) => m.table === adReach && m.stream === r.stream && m.period,
+        )?.period;
+        return period === "week" || period === "month" ? [{ ...r, period }] : [];
       })
     : [];
+  const adPeriodInputs = periodInputs.filter((i) => !isSocialPeriodInput(i));
+  const socialPeriodInputs = periodInputs.filter((i) => isSocialPeriodInput(i));
+  const placeStored = (connectionId: string, campaignId: string | null) => {
+    if (!split) return { group: ALL, kept: true };
+    if (campaignId === null) {
+      const source = split.source(connectionId);
+      return { group: split.groupBy ? groupKey(source.group ?? null) : ALL, kept: source.kept };
+    }
+    const placed = split.place(connectionId, campaignId, {});
+    return { group: split.groupBy ? groupKey(placed.group) : ALL, kept: placed.kept };
+  };
   const byPeriod = await readPeriodValues(tx, {
     connectionIds: ids,
-    inputs: periodInputs,
+    inputs: adPeriodInputs,
     asked,
     covered: (p) =>
       coveredPeriod(p, { yesterday, asked: query.to, granularity: query.granularity }),
     narrowed: perCampaign,
     synced,
-    place(connectionId, campaignId) {
-      if (!split) return { group: ALL, kept: true };
-      if (campaignId === null) {
-        const source = split.source(connectionId);
-        return { group: split.groupBy ? groupKey(source.group ?? null) : ALL, kept: source.kept };
-      }
-      const placed = split.place(connectionId, campaignId, {});
-      return { group: split.groupBy ? groupKey(placed.group) : ALL, kept: placed.kept };
-    },
+    place: placeStored,
   });
+  // Organic reach (ADR 0046): the one stored row of one account each asked row is.
+  const bySocialPeriod = await readSocialPeriodValues(tx, {
+    connectionIds: ids,
+    inputs: socialPeriodInputs,
+    asked,
+    granularity: query.granularity,
+    narrowed: perCampaign,
+    place: placeStored,
+  });
+  for (const group of bySocialPeriod.groups) groupOf(group);
+  for (const [group, starts] of bySocialPeriod.values) {
+    const into = byPeriod.values.get(group) ?? new Map<string, Record<string, string>>();
+    byPeriod.values.set(group, into);
+    for (const [start, values] of starts) into.set(start, { ...into.get(start), ...values });
+  }
   for (const { connectionId, stream, completeThrough } of byPeriod.behind) {
     warnings.push({ code: "sync_behind", connectionId, stream, completeThrough });
   }
@@ -943,8 +985,18 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     for (const metric of query.metrics) {
       // A metric with an input that has no source at all answers null for that reason alone.
       if (inputsOf(metricOf(metric)).some((i) => unbound.has(i))) continue;
-      for (const input of inputsOf(metricOf(metric)).filter((i) => periodInputs.includes(i))) {
+      for (const input of inputsOf(metricOf(metric)).filter((i) => adPeriodInputs.includes(i))) {
         warnings.push({ code: "not_by_period", metric, input, periods: byPeriod.stored });
+      }
+    }
+  }
+  if (bySocialPeriod.refused) {
+    for (const metric of query.metrics) {
+      if (inputsOf(metricOf(metric)).some((i) => unbound.has(i))) continue;
+      for (const input of inputsOf(metricOf(metric)).filter((i) =>
+        socialPeriodInputs.includes(i),
+      )) {
+        warnings.push({ code: "not_by_period", metric, input, periods: bySocialPeriod.stored });
       }
     }
   }

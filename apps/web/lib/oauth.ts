@@ -22,6 +22,7 @@ import {
   AUTHORIZE_URL as CRITEO_AUTHORIZE_URL,
   TOKEN_URL as CRITEO_TOKEN_URL,
 } from "@backcast/connector-criteo";
+import { ORGANIC_SCOPES } from "@backcast/connector-facebook-pages";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import {
   AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
@@ -88,6 +89,9 @@ interface ProviderOAuth {
   fullAccessReason?: string;
 }
 
+/** What every Meta sign-in asks for: ads_read, and the Page and Instagram scopes (ADR 0046). */
+export const META_SCOPES: readonly string[] = ["ads_read", ...ORGANIC_SCOPES];
+
 export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   "google-ads": {
     family: "google",
@@ -122,7 +126,10 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
     family: "google",
     scopes: ["openid", "https://www.googleapis.com/auth/spreadsheets.readonly"],
   },
-  "meta-ads": { family: "meta", scopes: ["ads_read"] },
+  // One Meta login for ads and organic (ADR 0046): every Meta sign-in asks for Page and Instagram
+  // insights beside ads_read, and business_management lists the Pages a portfolio assigns.
+  "meta-ads": { family: "meta", scopes: META_SCOPES },
+  "facebook-pages": { family: "meta", scopes: META_SCOPES },
   // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
   // app should have only Ad Account Management (read) and Reporting.
   "tiktok-ads": { family: "tiktok", scopes: [] },

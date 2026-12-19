@@ -254,9 +254,17 @@ export const METRICS: readonly MetricDefinition[] = [
   input("social_likes", "Social likes"),
   input("social_comments", "Social comments"),
   input("social_shares", "Social shares"),
-  // Reactions, comments and shares on every platform: clicks stay apart, so it compares across
-  // platforms (ADR 0022, settled answer 7).
+  // Reactions, comments and shares on every platform, and saves where a platform reports them:
+  // clicks stay apart, so it compares across platforms (ADR 0022, settled answer 7; ADR 0046).
   input("social_engagements", "Social engagements"),
+  // Meta's views (ADR 0046): times content was played or displayed, counted differently from
+  // impressions, so never added to them; nor video views, which are plays of video only.
+  input("social_views", "Social views"),
+  // A platform's own engagement figure (Meta's total interactions and post engagements), kept
+  // beside social_engagements, never in it: each platform counts it its own way.
+  input("social_platform_engagements", "Platform's own engagements"),
+  // People reached, at the platform's own periods (ADR 0046): never added up (ADR 0002).
+  input("social_reach", "Social reach", { additive: false }),
   // Followers, which only organic social has: gross gains (organic and paid), paid gains, losses,
   // the net change, and the follower count, a level read as each account's last day.
   input("followers_gained", "New followers"),

@@ -1,0 +1,146 @@
+---
+title: Facebook Pages
+description: A Facebook Page's organic views, reactions, engagement, followers and reach by day, from Meta's Page insights, and how to connect a Page through the workspace's Meta app.
+---
+
+The Facebook Pages connector reads how a brand's own Facebook Page performs organically, from
+Meta's Page insights on the Graph API (v26.0): views, video views, reactions, Meta's post
+engagements, follows and unfollows, the follower count and reach, by day. It only reads. Boosted
+posts and ads are Meta Ads' and stay in [Meta Ads](./meta-ads.mdx).
+
+This connector is in **beta**: it's built from Meta's Graph API reference and tested against
+responses shaped from it, but not yet synced from a real Page. Compare a few days with the Page's
+own insights before you rely on them.
+
+## What it loads
+
+| Stream           | What it holds                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `page_daily`     | The Page's day: organic views, organic video views, reactions, Meta's post engagements, and follows and unfollows, with the posts published that day (their text cut short, format). |
+| `page_followers` | The Page's follower count at the end of each day, and its name.                                                                                                                      |
+| `reach_day`      | People the Page's content reached each day.                                                                                                                                          |
+| `reach_week`     | People reached over the 7 days ending on each day.                                                                                                                                   |
+| `reach_days_28`  | People reached over the 28 days ending on each day.                                                                                                                                  |
+
+- **Metrics.** The Page's days feed the organic social metrics every organic platform shares, by
+  the sourced key `<metric>@facebook-pages`:
+
+  | Metric                         | What it is                                                                     |
+  | ------------------------------ | ------------------------------------------------------------------------------ |
+  | **Social views**               | Times the Page's content was played or displayed, less the views from ads      |
+  | **Social video views**         | Organic video plays of 3 seconds or more                                       |
+  | **Social likes**               | Every reaction (like, love, wow and so on)                                     |
+  | **Platform's own engagements** | Meta's post engagements: reactions, comments, shares and similar, as one count |
+  | **New followers**              | Follows                                                                        |
+  | **Followers lost**             | Unfollows                                                                      |
+  | **Net followers**              | Follows less unfollows                                                         |
+  | **Followers**                  | The Page's follower count                                                      |
+  | **Social reach**               | People reached, for a day, or the 7 or 28 days ending on a day                 |
+
+- **Views aren't impressions.** Meta replaced Page impressions with views in November 2025 and
+  counts them differently, so a Page has no **Social impressions**, and views never stand in for
+  them.
+- **No engagements by day.** Meta gives comments, shares and clicks only per post, as lifetime
+  counts, so a Page has no **Social comments**, **Social shares** or **Social engagements**, and no
+  engagement rate. **Platform's own engagements** is Meta's own count, which sits beside them and
+  never adds into another platform's.
+- **Reach is people.** A row has a reach value only when it's exactly one day, the 7 or 28 days
+  ending on a day, of one Page. A month, a total over two Pages, or any other range shows no value,
+  with a note: reach is never added up.
+- **Followers by day.** Meta reports the follower count for every day, so **Followers** has history
+  from the start of the backfill. If Meta's follows and unfollows don't add up to the change in the
+  count over a sync, that sync stores only the change, as **Net followers**, and leaves **New
+  followers** and **Followers lost** empty rather than show numbers that don't agree.
+
+## History and syncing
+
+- **History.** A new connection loads the last two years, Meta's limit for Page insights, newest
+  first, a few months per sync.
+- **How often.** About once an hour.
+- **What each sync reads again.** Meta revises recent days, so each sync reads the last 60 days
+  again.
+- **Lag.** A day isn't read until it's over and a day old.
+- **Time zone.** Meta counts a Page's days midnight to midnight Pacific time, whatever the Page.
+  Each counts as [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
+- **Requests.** Up to 90 days a request; a sync makes a handful.
+
+## Ways to connect
+
+Facebook Pages connects two ways, the recommended one first:
+
+1. **The same Meta app as Meta Ads** (recommended): Sign in through your Meta app as a person with a task on each brand's Page, directly or through your business portfolio. Backcast asks Meta for the Page's own token on each sync and never stores it.
+2. **A pasted user token**: Paste a long-lived user token with pages_show_list, pages_read_engagement and read_insights, from a person with a task on the Page.
+
+## Before you start
+
+You need:
+
+- **A Facebook account with a task on the Page**, directly or through the business portfolio that
+  owns it. A Page needs 100 likes before Meta reports its insights.
+- **A Meta app**, added to the workspace under **Integrations**: the same one Meta Ads signs in
+  through. See [Set up a Meta app](./meta-ads.mdx#set-up-a-meta-app).
+
+## Set up the Meta app
+
+Follow [Set up a Meta app](./meta-ads.mdx#set-up-a-meta-app), then add Page access:
+
+1. In the app's dashboard, open **Use cases** and add **Manage everything on your Page**. It brings
+   the `pages_show_list`, `pages_read_engagement` and `read_insights` permissions. Add **Manage
+   messaging & content on Instagram** too if you'll connect Instagram accounts: it brings
+   `instagram_basic` and `instagram_manage_insights`.
+2. The redirect URL is the same as Meta Ads': `https://<your-host>/api/connect/callback/meta`.
+
+Every Meta sign-in asks for these permissions beside `ads_read`, and `business_management` so Pages
+a business portfolio assigns are listed. Meta grants them at **Standard Access** to people with a
+role on the app, which covers a team whose own people sign in: add them under **App roles**. For
+anyone else to sign in, request **Advanced Access** to each permission under **App Review**, as
+[Meta Ads](./meta-ads.mdx#app-review-and-app-modes) describes.
+
+A Meta login made before Backcast asked for Page permissions can still read ads, but not Pages:
+sign in with Meta again to grant them.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Facebook Pages**.
+2. Choose one way in:
+   - **Use a saved login**: a Facebook Pages login the workspace already has.
+   - **Sign in with Meta**: approve the Page permissions for the Facebook account you sign in as.
+   - Or open **Paste credentials instead** and fill in the **Access token** (a long-lived user token
+     with `pages_show_list`, `pages_read_engagement` and `read_insights`). Fill in **App secret**
+     only if your app requires `appsecret_proof`. Then select **Check and continue**.
+3. **Pick the Page**, and select **Connect**. A Page that isn't listed can be typed with **Type an
+   account ID instead**: its **Page ID**, all digits, from its About section under Page
+   transparency.
+
+Before it saves the connection, Backcast reads a day of the Page's insights with the Page's own
+token. Each Page becomes its own connection, and its first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Facebook                                                                                                   | What to do                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **Needs a login**                                              | The user token expired (about 60 days after sign-in), or the login was made before Backcast asked for Page permissions.   | Sign in with Meta again as the same person.                          |
+| **Failing**, "The login no longer has access to this account." | The person no longer has a task on the Page, so Meta gives no Page token.                                                 | Give them a task on the Page again, or sign in as someone who has.   |
+| "The platform refused the request."                            | The app lacks the Page permissions (no **Manage everything on your Page** use case), or the Page has under 100 likes.     | Add the use case; a small Page has no insights until it grows.       |
+| The login lists no Pages                                       | The signed-in person has no task on any Page, or their Pages come through a business portfolio not shared with the login. | Give them a task on the Page, or type its ID.                        |
+| Reach shows no value                                           | The row isn't one day, or the 7 or 28 days ending on a day, of one Page.                                                  | Ask for a day, or exactly 7 or 28 days, and split or filter by Page. |
+
+## Limits
+
+- **No impressions, comments, shares, clicks or saves by day.** Meta gives a Page's comments,
+  shares and clicks only per post, as lifetime counts.
+- **No per-post stats.** Posts and reels are kept with their text and format, but not their
+  lifetime counts, and aren't [efforts](../how-to/connections.mdx): a boosted post is already one
+  through its Meta Ads campaign.
+- **No stories, demographics, video watch time, Messenger or comment text.**
+- **Two years of history**, Meta's limit for Page insights.
+- **Organic only.** Paid views and boosted posts are read by [Meta Ads](./meta-ads.mdx).
+
+## Privacy
+
+Backcast stores the Page's daily totals, its name and follower count, its reach, and the posts it
+published with their first 300 characters, publish time and format. It reads no follower lists,
+comments, messages or anyone's personal data. The user token and app secret are stored encrypted
+with the workspace's key and only ever sent to Meta; the Page's own token is asked for on each sync
+and never stored. To cut off access at Meta, remove Backcast's app from the Facebook account's
+[business integrations](https://www.facebook.com/settings?tab=business_tools).

@@ -16,6 +16,9 @@ export type WhDailyTable = PgTable & {
   date: PgColumn;
 };
 
+/** A period table's periods: ad reach's weeks and months, organic reach's days and 28 days too. */
+export type WhPeriod = "day" | "week" | "days_28" | "month";
+
 /** What a mapping knows about the row it is mapping beyond the payload. */
 export interface MapContext {
   workspaceId: string;
@@ -57,11 +60,11 @@ export interface WhMapping<Payload = unknown, Table extends WhDailyTable = WhDai
   /** Names the stream carries, upserted in the same transaction as the facts. */
   dimension?: WhDimension<Payload>;
   /**
-   * For a period table (wh.ad_reach): the period this stream lands, which its rows carry in the
-   * table's `period` column. A load restates only that period's rows, so a platform's week stream
-   * and month stream share the table without clearing each other's.
+   * For a period table (wh.ad_reach, wh.social_reach): the period this stream lands, which its
+   * rows carry in the table's `period` column. A load restates only that period's rows, so a
+   * platform's week stream and month stream share the table without clearing each other's.
    */
-  period?: "week" | "month";
+  period?: WhPeriod;
   /**
    * Runs in the load's transaction once its rows are in, for facts derived from this table's:
    * organic social's folded `(other)` rows, recomputed from restated totals (ADR 0022). Gets the

@@ -1267,6 +1267,11 @@ export const socialAccountDaily = whSchema.table(
     /** A platform's net change where it reports only that; may be negative. */
     followersNetChange: count("followers_net_change"),
     runId: uuid("run_id").notNull(),
+    /** Meta's views (ADR 0046): times content was played or displayed, never impressions. */
+    views: count("views"),
+    saves: count("saves"),
+    /** A platform's own engagement figure, beside the cross-platform social_engagements. */
+    platformEngagements: count("platform_engagements"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
@@ -1342,6 +1347,32 @@ export const socialAccountSnapshot = whSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
+    factKeys(t),
+  ],
+);
+
+/** A social reach period: one day, the 7 or 28 days ending on a day, or a calendar month. */
+export const SOCIAL_REACH_PERIODS = ["day", "week", "days_28", "month"] as const;
+export type SocialReachPeriod = (typeof SOCIAL_REACH_PERIODS)[number];
+
+/**
+ * Organic reach at the platform's own period (ADR 0046), each row dated on its period's last day
+ * (`period_end`): never summed with another row, across periods, days or accounts (ADR 0002).
+ */
+export const socialReach = whSchema.table(
+  "social_reach",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    accountId: text("account_id").notNull(),
+    period: text("period").$type<SocialReachPeriod>().notNull(),
+    date: date("period_end").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    reach: count("reach").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.accountId, t.period, t.date] }),
     factKeys(t),
   ],
 );

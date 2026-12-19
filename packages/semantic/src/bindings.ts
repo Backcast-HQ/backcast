@@ -823,22 +823,48 @@ const socialDay = {
   connectionId: socialAccountDaily.connectionId,
   date: socialAccountDaily.date,
 } as const;
-const social = (
-  column:
-    | "impressions"
-    | "videoViews"
-    | "watchMinutes"
-    | "clicks"
-    | "likes"
-    | "comments"
-    | "shares"
-    | "followersGainedPaid"
-    | "followersLost",
-): Binding => ({
-  ...socialDay,
-  measure: sql`${socialAccountDaily[column]}`,
-  rows: sql`${socialAccountDaily[column]} is not null`,
-});
+/**
+ * The organic social providers that fill each column only some of them report (ADR 0046), null on
+ * the others' rows: the column's only sources (ADR 0042), so `social_comments@facebook-pages` is
+ * refused rather than always answering no data. A column every provider landing in the table
+ * fills has no entry. A connector that starts filling one of these columns is added here.
+ */
+const SOCIAL_REPORTED_BY = {
+  // No organic connector fills these yet (LinkedIn pages will). YouTube, the first organic source,
+  // stays their listed source, as before Meta's joined; Meta never fills them.
+  impressions: ["youtube"],
+  clicks: ["youtube"],
+  followersGainedPaid: ["youtube"],
+  videoViews: ["facebook-pages", "youtube"],
+  watchMinutes: ["youtube"],
+  comments: ["instagram", "youtube"],
+  shares: ["instagram", "youtube"],
+  views: ["facebook-pages", "instagram"],
+  saves: ["instagram"],
+  platformEngagements: ["facebook-pages", "instagram"],
+} as const satisfies Record<string, readonly string[]>;
+type SocialColumn =
+  | "impressions"
+  | "videoViews"
+  | "watchMinutes"
+  | "clicks"
+  | "likes"
+  | "comments"
+  | "shares"
+  | "followersGainedPaid"
+  | "followersLost"
+  | "views"
+  | "saves"
+  | "platformEngagements";
+const social = (column: SocialColumn): Binding => {
+  const sources = (SOCIAL_REPORTED_BY as Record<string, readonly string[] | undefined>)[column];
+  return {
+    ...socialDay,
+    measure: sql`${socialAccountDaily[column]}`,
+    rows: sql`${socialAccountDaily[column]} is not null`,
+    ...(sources ? { sources } : {}),
+  };
+};
 /**
  * Views and watch time, with their re-cut by traffic source and content type (YouTube's, which
  * lists every source and type of the day, so it adds up to the account's).
@@ -860,8 +886,12 @@ const socialReach = (column: "videoViews" | "watchMinutes"): Binding => ({
     },
   ],
 });
-/** Reactions, comments and shares, on the rows that report any of them. */
-const SOCIAL_ENGAGEMENTS = sql`coalesce(${socialAccountDaily.likes}, 0) + coalesce(${socialAccountDaily.comments}, 0) + coalesce(${socialAccountDaily.shares}, 0)`;
+/**
+ * Reactions, comments and shares, and saves where the platform reports them (ADR 0046), on the
+ * rows that report all of likes, comments and shares: a Facebook Page, with no comments or shares
+ * by day, has none rather than an undercount.
+ */
+const SOCIAL_ENGAGEMENTS = sql`${socialAccountDaily.likes} + ${socialAccountDaily.comments} + ${socialAccountDaily.shares} + coalesce(${socialAccountDaily.saves}, 0)`;
 /** Gross gains, organic and paid, on the rows that report either. */
 const FOLLOWERS_GAINED = sql`coalesce(${socialAccountDaily.followersGained}, 0) + coalesce(${socialAccountDaily.followersGainedPaid}, 0)`;
 /**
@@ -1444,9 +1474,12 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
     {
       ...socialDay,
       measure: SOCIAL_ENGAGEMENTS,
-      rows: sql`(${socialAccountDaily.likes} is not null or ${socialAccountDaily.comments} is not null or ${socialAccountDaily.shares} is not null)`,
+      rows: sql`(${socialAccountDaily.likes} is not null and ${socialAccountDaily.comments} is not null and ${socialAccountDaily.shares} is not null)`,
+      sources: ["instagram", "youtube"],
     },
   ],
+  social_views: [social("views")],
+  social_platform_engagements: [social("platformEngagements")],
   followers_gained: [
     {
       ...socialDay,
@@ -1585,6 +1618,7 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   // Read at the platform's own period (ADR 0035), never by day: see period.ts.
   reach: "stored per week or month, never by day",
   reach_impressions: "stored per week or month, never by day",
+  social_reach: "stored at the platform's own periods, never added up",
   engagements: "no warehouse table yet",
 };
 // Google's per-action conversions include secondary actions, so a rule by category alone would
@@ -1873,7 +1907,16 @@ function pairWith(
   // other input: a re-cut pairs with the other input's re-cut on the same table, or is dropped.
   const narrow = (b: Binding, pair: Binding): Binding => {
     const narrowed = and(...[b.rows, pair.rows, pair.filter].filter((r) => r !== undefined));
-    return narrowed ? { ...b, rows: narrowed } : b;
+    // Only the platforms whose rows carry both parts are its sources (ADR 0042, 0046).
+    const sources =
+      b.sources && pair.sources
+        ? b.sources.filter((p) => pair.sources?.includes(p))
+        : (b.sources ?? pair.sources);
+    return {
+      ...b,
+      ...(narrowed ? { rows: narrowed } : {}),
+      ...(sources ? { sources } : {}),
+    };
   };
   // A conversion action's rows have no clicks of their own, so they count only on the days their
   // campaign reports the other input (clicks, ADR 0051): a re-cut's clicks are null exactly when its

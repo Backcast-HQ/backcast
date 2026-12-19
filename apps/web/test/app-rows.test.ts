@@ -63,7 +63,8 @@ describe("Integrations rows", () => {
 
   it("show a row's one connector's logo, or the app kind's tile when it covers several", () => {
     const tile = (id: string) => appsRows().find((r) => r.id === id)?.tile;
-    expect(tile("meta")).toBe("meta-ads");
+    // Meta Ads and Facebook Pages share the Meta app (ADR 0046).
+    expect(tile("meta")).toBe("meta");
     expect(tile("shopify")).toBe("shopify");
     expect(tile("hubspot")).toBe("hubspot");
     expect(tile("google")).toBe("google");

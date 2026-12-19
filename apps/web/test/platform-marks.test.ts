@@ -31,10 +31,15 @@ describe("platform marks", () => {
       "criteo",
       "merchant-center",
       "mntn",
+      "facebook-pages",
       "csv",
     ]) {
       expect(platformMark(id), id).toBeUndefined();
     }
+  });
+
+  it("show Meta's mark on the Meta app's row, which covers several connectors", () => {
+    expect(platformMark("meta")).toBe(MARKS["meta-ads"]);
   });
 
   it("show the several-products row as a neutral G, not Google's logo", () => {

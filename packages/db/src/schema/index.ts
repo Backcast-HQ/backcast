@@ -90,6 +90,7 @@ import {
   socialPostDaily,
   socialAccountSnapshot,
   socialTrafficDaily,
+  socialReach,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -175,6 +176,7 @@ export const allTables = {
   socialPostDaily,
   socialAccountSnapshot,
   socialTrafficDaily,
+  socialReach,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,

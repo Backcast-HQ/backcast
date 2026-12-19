@@ -53,7 +53,18 @@ import {
   toCampaignActionsRows,
 } from "./rows.ts";
 
-export { metaError, readUsage, UsageGuard } from "./client.ts";
+// The Graph client, for the organic Facebook Page and Instagram connectors, which sign in with the
+// same Meta app and login (ADR 0046).
+export {
+  API_VERSION,
+  credentialsSchema,
+  graph,
+  graphPages,
+  metaError,
+  readUsage,
+  UsageGuard,
+  type CallContext,
+} from "./client.ts";
 export { PAGE_SIZES, readInsights } from "./insights.ts";
 export { toCampaignActionsRows, toCampaignInsightsRow } from "./rows.ts";
 export {

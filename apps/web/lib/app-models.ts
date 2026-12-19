@@ -103,6 +103,25 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "facebook-pages",
+    name: "Facebook Pages",
+    models: [
+      {
+        kind: "agency-app",
+        app: "meta",
+        title: "The same Meta app as Meta Ads",
+        guidance:
+          "Sign in through your Meta app as a person with a task on each brand's Page, directly or through your business portfolio. Backcast asks Meta for the Page's own token on each sync and never stores it.",
+      },
+      {
+        kind: "token",
+        title: "A pasted user token",
+        guidance:
+          "Paste a long-lived user token with pages_show_list, pages_read_engagement and read_insights, from a person with a task on the Page.",
+      },
+    ],
+  },
+  {
     provider: "tiktok-ads",
     name: "TikTok Ads",
     models: [
@@ -460,6 +479,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   "linkedin-ads": "connectors/linkedin-ads",
   "merchant-center": "connectors/merchant-center",
   "meta-ads": "connectors/meta-ads",
+  "facebook-pages": "connectors/facebook-pages",
   sheets: "connectors/google-sheets",
   shopify: "connectors/shopify",
   "tiktok-ads": "connectors/tiktok-ads",
