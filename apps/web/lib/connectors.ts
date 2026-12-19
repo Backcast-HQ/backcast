@@ -18,6 +18,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
+import { connector as recharge } from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
@@ -599,6 +600,19 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
+  },
+  {
+    id: "recharge",
+    name: "Recharge",
+    connector: as(recharge),
+    pasteHelp:
+      "In the store's Recharge admin, open Tools and apps, then API tokens, and create a token with read access to Subscriptions, Orders (which covers charges) and Store, and no other access. Choose no expiry, or note the date to make a new one before it. Paste it here.",
+    fields: [{ name: "apiToken", label: "API token", secret: true }],
+    configFor: (a) => ({ storeId: a.id }),
+    // Subscriptions and charges are counted on the brand's reporting days (ADR 0048).
+    brandZone: true,
+    emptyHelp:
+      "A Recharge API token belongs to one store. If none is listed, the token may have been deleted or expired: make a new one and paste it.",
   },
 ];
 

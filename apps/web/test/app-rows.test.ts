@@ -30,6 +30,7 @@ describe("Integrations rows", () => {
       "MNTN",
       "Pinterest",
       "Postscript",
+      "Recharge",
       "Reddit",
       "Shopify",
       "Snapchat",

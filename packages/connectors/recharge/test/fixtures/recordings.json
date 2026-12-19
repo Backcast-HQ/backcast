@@ -1,0 +1,867 @@
+{
+  "_note": "Built by hand from Recharge's public 2021-11 API reference; every id, name and value is made up. See README.md.",
+  "tokens": {
+    "demo-recharge-token": {
+      "token_information": {
+        "token_information": {
+          "client_id": null,
+          "contact_email": "demo@example.com",
+          "name": "Demo Backcast token",
+          "scopes": ["read_subscriptions", "read_orders", "read_store"],
+          "expires_at": "2027-03-01T00:00:00+00:00"
+        }
+      },
+      "store": {
+        "store": {
+          "id": 90001,
+          "name": "Demo Subscriptions Store",
+          "domain": "demo-store.myshopify.com",
+          "email": "demo@example.com",
+          "currency": "USD",
+          "external_platform": "shopify",
+          "timezone": {
+            "iana_name": "America/Los_Angeles",
+            "name": "(GMT-08:00) Pacific Time (US & Canada)",
+            "offset": -8
+          },
+          "created_at": "2023-01-01T00:00:00+00:00",
+          "updated_at": "2026-01-01T00:00:00+00:00"
+        }
+      }
+    }
+  },
+  "subscriptions": [
+    {
+      "id": 70001,
+      "address_id": 6170001,
+      "customer_id": 6270001,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": null,
+      "cancellation_reason_comments": null,
+      "cancelled_at": null,
+      "charge_interval_frequency": 1,
+      "created_at": "2026-10-01T15:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": {
+        "ecommerce": "7001"
+      },
+      "external_variant_id": {
+        "ecommerce": "8001"
+      },
+      "has_queued_charges": true,
+      "is_prepaid": false,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": "2027-01-01",
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 1,
+      "order_interval_unit": "month",
+      "presentment_currency": "USD",
+      "price": "18.00",
+      "product_title": "Demo Coffee",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 2,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "active",
+      "updated_at": "2026-12-10T12:00:00+00:00",
+      "variant_title": "Whole bean"
+    },
+    {
+      "id": 70002,
+      "address_id": 6170002,
+      "customer_id": 6270002,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": "  Too much\ncoffee  ",
+      "cancellation_reason_comments": "Demo free text that must never be read",
+      "cancelled_at": "2026-12-05T20:00:00+00:00",
+      "charge_interval_frequency": 2,
+      "created_at": "2026-09-15T17:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": {
+        "ecommerce": "7001"
+      },
+      "external_variant_id": {
+        "ecommerce": "8002"
+      },
+      "has_queued_charges": false,
+      "is_prepaid": false,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": null,
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 2,
+      "order_interval_unit": "week",
+      "presentment_currency": "USD",
+      "price": "16.50",
+      "product_title": "Demo Coffee",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 1,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "cancelled",
+      "updated_at": "2026-12-05T20:00:00+00:00",
+      "variant_title": "Ground"
+    },
+    {
+      "id": 70003,
+      "address_id": 6170003,
+      "customer_id": 6270003,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": null,
+      "cancellation_reason_comments": null,
+      "cancelled_at": null,
+      "charge_interval_frequency": 3,
+      "created_at": "2026-11-20T19:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": {
+        "ecommerce": "7002"
+      },
+      "external_variant_id": {
+        "ecommerce": "8003"
+      },
+      "has_queued_charges": true,
+      "is_prepaid": true,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": "2027-01-01",
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 3,
+      "order_interval_unit": "month",
+      "presentment_currency": "CAD",
+      "price": "45.00",
+      "product_title": "Demo Tea",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 1,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "active",
+      "updated_at": "2026-11-20T19:00:00+00:00",
+      "variant_title": "Loose leaf"
+    },
+    {
+      "id": 70004,
+      "address_id": 6170004,
+      "customer_id": 6270004,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": null,
+      "cancellation_reason_comments": null,
+      "cancelled_at": null,
+      "charge_interval_frequency": 1,
+      "created_at": "2024-01-10T14:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": {
+        "ecommerce": "7002"
+      },
+      "external_variant_id": {
+        "ecommerce": "8003"
+      },
+      "has_queued_charges": false,
+      "is_prepaid": false,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": null,
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 1,
+      "order_interval_unit": "month",
+      "presentment_currency": "USD",
+      "price": "40.00",
+      "product_title": "Demo Tea",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 1,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "expired",
+      "updated_at": "2025-06-01T14:00:00+00:00",
+      "variant_title": "Loose leaf"
+    },
+    {
+      "id": 70005,
+      "address_id": 6170005,
+      "customer_id": 6270005,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": null,
+      "cancellation_reason_comments": null,
+      "cancelled_at": null,
+      "charge_interval_frequency": 1,
+      "created_at": "2026-12-01T16:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": null,
+      "external_variant_id": null,
+      "has_queued_charges": true,
+      "is_prepaid": false,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": "2027-01-01",
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 1,
+      "order_interval_unit": "month",
+      "presentment_currency": "USD",
+      "price": "9.99",
+      "product_title": "Demo Sampler",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 1,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "active",
+      "updated_at": "2026-12-12T03:30:00+00:00",
+      "variant_title": ""
+    },
+    {
+      "id": 70006,
+      "address_id": 6170006,
+      "customer_id": 6270006,
+      "analytics_data": {
+        "utm_params": [
+          {
+            "utm_source": "demo-newsletter",
+            "utm_medium": "email"
+          }
+        ]
+      },
+      "cancellation_reason": null,
+      "cancellation_reason_comments": null,
+      "cancelled_at": null,
+      "charge_interval_frequency": 1,
+      "created_at": "2026-08-02T16:00:00+00:00",
+      "expire_after_specific_number_of_charges": null,
+      "external_product_id": {
+        "ecommerce": "7001"
+      },
+      "external_variant_id": {
+        "ecommerce": "8001"
+      },
+      "has_queued_charges": true,
+      "is_prepaid": false,
+      "is_skippable": true,
+      "is_swappable": true,
+      "max_retries_reached": false,
+      "next_charge_scheduled_at": "2027-01-01",
+      "order_day_of_month": null,
+      "order_day_of_week": null,
+      "order_interval_frequency": 1,
+      "order_interval_unit": "month",
+      "presentment_currency": "USD",
+      "price": "18.00",
+      "product_title": "Demo Coffee",
+      "properties": [
+        {
+          "name": "Demo gift note",
+          "value": "Demo text"
+        }
+      ],
+      "quantity": 1,
+      "sku": "DEMO-SKU",
+      "sku_override": false,
+      "status": "active",
+      "updated_at": "2026-08-20T16:00:00+00:00",
+      "variant_title": "Whole bean"
+    }
+  ],
+  "charges": [
+    {
+      "id": 50001,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-12-01T16:00:05+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": "98000001"
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "35.32",
+          "unit_price": "35.32",
+          "total_price": "35.32",
+          "tax_due": "2.92",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": "2026-12-01T16:00:00+00:00",
+      "scheduled_at": "2026-12-01",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [
+        {
+          "code": "Standard",
+          "price": "5.00",
+          "title": "Standard"
+        }
+      ],
+      "status": "success",
+      "subtotal_price": "32.40",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "3.60",
+      "total_line_items_price": "32.40",
+      "total_price": "40.32",
+      "total_refunds": "0.00",
+      "total_tax": "2.92",
+      "total_weight_grams": 500,
+      "type": "recurring",
+      "updated_at": "2026-12-01T16:00:05+00:00"
+    },
+    {
+      "id": 50002,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-12-08T15:00:00+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": "98000002"
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "45.00",
+          "unit_price": "45.00",
+          "total_price": "45.00",
+          "tax_due": "0.00",
+          "taxable": true
+        },
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "onetime",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "12.00",
+          "unit_price": "12.00",
+          "total_price": "12.00",
+          "tax_due": "0.00",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": "2026-11-20T19:00:00+00:00",
+      "scheduled_at": "2026-11-20",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [
+        {
+          "code": "Free",
+          "price": "0.00",
+          "title": "Free"
+        },
+        {
+          "code": "Gift wrap",
+          "price": "2.50",
+          "title": "Gift wrap"
+        }
+      ],
+      "status": "partially_refunded",
+      "subtotal_price": "57.00",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "0.00",
+      "total_line_items_price": "57.00",
+      "total_price": "59.50",
+      "total_refunds": "10.00",
+      "total_tax": "0.00",
+      "total_weight_grams": 500,
+      "type": "checkout",
+      "updated_at": "2026-12-08T15:00:00+00:00"
+    },
+    {
+      "id": 50003,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-12-12T10:00:00+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": null
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "36.00",
+          "unit_price": "36.00",
+          "total_price": "36.00",
+          "tax_due": "0.00",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": null,
+      "scheduled_at": "2026-12-12",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [],
+      "status": "queued",
+      "subtotal_price": "36.00",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "0.00",
+      "total_line_items_price": "36.00",
+      "total_price": "36.00",
+      "total_refunds": "0.00",
+      "total_tax": "0.00",
+      "total_weight_grams": 500,
+      "type": "recurring",
+      "updated_at": "2026-12-12T10:00:00+00:00"
+    },
+    {
+      "id": 50004,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-12-09T10:00:00+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": "98000004"
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "36.00",
+          "unit_price": "36.00",
+          "total_price": "36.00",
+          "tax_due": "0.00",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": null,
+      "scheduled_at": "2026-12-09",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [],
+      "status": "error",
+      "subtotal_price": "36.00",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "0.00",
+      "total_line_items_price": "36.00",
+      "total_price": "36.00",
+      "total_refunds": "0.00",
+      "total_tax": "0.00",
+      "total_weight_grams": 500,
+      "type": "recurring",
+      "updated_at": "2026-12-09T10:00:00+00:00"
+    },
+    {
+      "id": 50005,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-08-15T16:00:02+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": "98000005"
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "36.00",
+          "unit_price": "36.00",
+          "total_price": "36.00",
+          "tax_due": "0.00",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": "2026-08-15T16:00:00+00:00",
+      "scheduled_at": "2026-08-15",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [],
+      "status": "success",
+      "subtotal_price": "36.00",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "0.00",
+      "total_line_items_price": "36.00",
+      "total_price": "36.00",
+      "total_refunds": "0.00",
+      "total_tax": "0.00",
+      "total_weight_grams": 500,
+      "type": "recurring",
+      "updated_at": "2026-08-15T16:00:02+00:00"
+    },
+    {
+      "id": 50006,
+      "address_id": 6100001,
+      "analytics_data": {
+        "utm_params": []
+      },
+      "billing_address": {
+        "first_name": "Demo",
+        "last_name": "Person",
+        "address1": "1 Demo Street",
+        "city": "Demo City",
+        "zip": "00000",
+        "country_code": "US",
+        "phone": "555-0100"
+      },
+      "client_details": {
+        "browser_ip": "192.0.2.1",
+        "user_agent": "Demo"
+      },
+      "created_at": "2026-12-04T09:00:00+00:00",
+      "currency": "USD",
+      "customer": {
+        "id": 6200001,
+        "email": "demo.person@example.com",
+        "external_customer_id": {
+          "ecommerce": "9900001"
+        },
+        "hash": "demo-hash"
+      },
+      "discounts": [],
+      "external_order_id": {
+        "ecommerce": "98000006"
+      },
+      "external_transaction_id": {
+        "payment_processor": "demo-txn"
+      },
+      "line_items": [
+        {
+          "purchase_item_id": 70001,
+          "purchase_item_type": "subscription",
+          "external_product_id": {
+            "ecommerce": "7001"
+          },
+          "external_variant_id": {
+            "ecommerce": "8001"
+          },
+          "quantity": 1,
+          "title": "Demo Coffee",
+          "variant_title": "Whole bean",
+          "sku": "DEMO-SKU",
+          "original_price": "18.00",
+          "unit_price": "18.00",
+          "total_price": "18.00",
+          "tax_due": "0.00",
+          "taxable": true
+        }
+      ],
+      "note": "Demo note",
+      "order_attributes": [],
+      "orders_count": 1,
+      "payment_processor": "stripe",
+      "processed_at": "2026-12-03T04:00:00+00:00",
+      "scheduled_at": "2026-12-03",
+      "shipping_address": {
+        "first_name": "Demo",
+        "address1": "1 Demo Street",
+        "zip": "00000"
+      },
+      "shipping_lines": [],
+      "status": "refunded",
+      "subtotal_price": "18.00",
+      "tags": "Subscription",
+      "tax_lines": [],
+      "taxable": true,
+      "total_discounts": "0.00",
+      "total_line_items_price": "18.00",
+      "total_price": "18.00",
+      "total_refunds": "18.00",
+      "total_tax": "0.00",
+      "total_weight_grams": 500,
+      "type": "recurring",
+      "updated_at": "2026-12-04T09:00:00+00:00"
+    }
+  ]
+}

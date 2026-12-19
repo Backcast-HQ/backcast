@@ -1,0 +1,169 @@
+---
+title: Recharge
+description: New, canceled and active subscriptions, churn and subscription revenue from Recharge.
+---
+
+The Recharge connector reads a subscription brand's subscriptions and the charges that paid for
+them from Recharge's API (version 2021-11, which Recharge also calls V2), so new, canceled and
+active subscriptions sit beside the brand's marketing. It only reads. It connects with an API
+token made in the store's own Recharge admin, with read access only.
+
+Recharge is its own source. Its numbers never add into Shopify's: a report's **Revenue** is always
+Shopify's, and Recharge's money is **Subscription revenue**, a metric of its own.
+
+## What it loads
+
+| Stream                  | What it holds                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscriptions`         | Each subscription, whole: when it was created and canceled, its status, the reason the customer picked for canceling, its product and variant, interval, price and quantity. Replaced whenever it changes.           |
+| `charges`               | Each charge that took money (paid, refunded or partly refunded): when it was processed, whether it was a first order or a renewal, and its amounts. Replaced whenever it changes, so a later refund reaches its day. |
+| `subscription_snapshot` | How many subscriptions are active each day, by product, interval and currency, counted on every sync.                                                                                                                |
+
+- **Metrics.** Each is asked for as Recharge's own, such as `subscription_revenue@recharge`.
+
+  | Metric                      | What it is                                                                                   |
+  | --------------------------- | -------------------------------------------------------------------------------------------- |
+  | **New subscriptions**       | Subscriptions created on the day                                                             |
+  | **Canceled subscriptions**  | Subscriptions canceled on the day                                                            |
+  | **Active subscriptions**    | Subscriptions active on the day, from the daily count                                        |
+  | **Subscription charges**    | Charges that took money on the day                                                           |
+  | **Subscription revenue**    | Those charges' subtotal less refunds: after discounts and refunds, before tax and shipping   |
+  | **Subscription refunds**    | Those charges' refunds                                                                       |
+  | **Subscription churn rate** | Subscriptions canceled in the period over those active on the day before it, as a percentage |
+
+- **Breakdowns.** Charges split by **Charge type**: checkout (a first order) or recurring (a
+  renewal). Subscriptions split by **Subscription product**, **Subscription interval** (such as "1
+  month" or "2 weeks") and **Prepaid**, and canceled ones by **Cancellation reason**. Active
+  subscriptions split by product and interval. A metric asked for by a breakdown it doesn't have
+  shows no value.
+- **Amounts** keep each charge's and subscription's own currency and are converted to the brand's
+  reporting currency on each day's rate. Recharge gives no amount in the shop's currency, so for a
+  store selling in several currencies Recharge's converted revenue won't match Shopify's to the
+  cent.
+- **Days.** A subscription counts as new on the day it was created and as canceled on the day it
+  was canceled. A charge counts on the day it was processed. A refund counts on its charge's day,
+  since Recharge doesn't date refunds.
+
+## Active subscriptions start the day you connect
+
+Recharge holds only where each subscription stands now, not where it stood on a past day, and its
+record of each change keeps a week. So **Active subscriptions** and **Subscription churn rate**
+start the day a brand connects Recharge, from Backcast's own daily count, and show no data before.
+Backcast doesn't work out past days from today's subscriptions: a subscription that was canceled
+and later reactivated, or one that expired, would count wrongly, with no way to tell how far.
+
+Churn for a period needs the count on the day before it starts, so the first period with a churn
+rate is the one that starts the day after connecting.
+
+## Subscription share without counting twice
+
+Every Recharge charge that takes money also becomes a Shopify order, so the same money reaches
+Backcast twice: as Shopify's revenue and as Recharge's subscription revenue. Backcast keeps them
+apart. Two ways to see the subscription share honestly:
+
+- **Within Shopify:** split Shopify's revenue or orders by **Sales channel**. Recharge's renewals
+  come in under Recharge's app; first orders through Shopify's checkout come in as Online Store,
+  so the split shows renewals only. Recharge's own **Charge type** splits first orders from
+  renewals.
+- **Across sources:** build a custom metric in **Fields** such as subscription revenue from
+  Recharge over revenue from Shopify. A ratio is the honest use. A metric that **adds**
+  subscription revenue to Shopify's revenue or gross sales counts the same money twice, so it
+  carries a warning in the builder and wherever it's read.
+
+## History and syncing
+
+- **History.** A new connection loads every subscription the store has had, so new and canceled
+  counts reach back as far as the store goes, and a year of charges.
+- **How often.** About once an hour.
+- **What each sync reads again.** Every subscription and charge changed since two days before the
+  last sync started, however old: a refund or a cancellation months later replaces the record. And
+  every active subscription, to count the day.
+- **Deleted subscriptions.** Once a week Backcast lists every subscription the store still has and
+  removes any it no longer has. If that would remove more than a tenth of the connection's
+  subscriptions, it removes none and the connection's row on the **Health** page says so. An owner
+  or admin can accept those deletions there within a week.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made, whatever zone the Recharge store is set to.
+- **Rate limits.** Recharge lets each token make 2 calls a second, with a burst of 40. Backcast
+  keeps each token to 2 a second and, when Recharge says to slow down, waits at least 2 seconds.
+  Counting active subscriptions takes one call per 250, so a store with 100,000 active
+  subscriptions takes about 3.5 minutes each sync. For very large stores, ask Recharge support for
+  a higher limit.
+
+## Ways to connect
+
+Recharge connects one way:
+
+1. **An API token per store**: Make an API token in each brand's Recharge admin with read access to Subscriptions, Orders and Store only, and paste it. A token reaches one store.
+
+## Before you start
+
+- **An admin in the store's Recharge account** who can make API tokens.
+- **No workspace app.** Recharge connects by pasting a token, so there's nothing to add under
+  **Integrations**. Signing in through a Recharge app needs Recharge's partner program, which a
+  self-hosted install won't have.
+
+## Make a token in Recharge
+
+Recharge's guide is
+[Authentication](https://developer.rechargepayments.com/2021-11/authentication). Recharge's menus
+move; this is the path at the time of writing.
+
+1. In the store's Recharge admin, open **Tools and apps**, then **API tokens**, and create a token.
+2. Name it so the store's admins know what it's for, such as "Backcast reporting".
+3. Give it **read** access to **Subscriptions**, **Orders** (which covers charges) and **Store**,
+   and no other access: no customers, and nothing it could change. Backcast refuses a token that
+   can make changes or lacks one of the three.
+4. For its expiry, choose **never**, or note the date and make a new token before it. Backcast
+   shows the date on the connection and warns a week before. An expired token stops syncing until
+   a new one is pasted.
+5. Save it and copy the token.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Recharge**.
+2. Paste the token under **API token** and select **Check and continue**. Backcast checks the
+   token's access and lists the store it reaches.
+3. Tick the store and select **Connect 1 account**. The first sync starts within a few minutes.
+
+The token is saved as a login, encrypted, and never shown again. It appears under **Use a saved
+login** for the workspace's other brands, but only ever reaches its own store.
+
+## Troubleshooting
+
+| What you see                                                                   | Usual cause on Recharge                                                        | What to do                                                                                                  |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| "This Recharge API token can make changes" or "lacks" a scope, when connecting | The token's access isn't read access to exactly Subscriptions, Orders, Store.  | Make a token with only those three, read only, and paste it.                                                |
+| **Needs a login** on the card                                                  | The token expired or was deleted, so Recharge answers 401.                     | Make a new token and add a connection with it: the connection picks up the new login and resumes.           |
+| A sync fails saying the token "is for store", not this connection's            | The token was made in another Recharge store.                                  | Paste a token from the connected store. Backcast never mixes two stores' subscriptions.                     |
+| A sync fails saying Recharge sent a time "without a time zone offset"          | Recharge sent a time Backcast can't place on a day.                            | Nothing to change in Recharge: report it on the Backcast issue tracker, as it means Recharge's API changed. |
+| Active subscriptions and churn show no data for days before connecting         | Recharge doesn't keep past days' counts.                                       | Nothing: they start the day the store was connected.                                                        |
+| Canceled subscriptions drop on a past day                                      | A canceled subscription was reactivated, and Recharge erased the cancellation. | Nothing: Backcast follows Recharge. Active subscriptions on that day are unaffected.                        |
+
+## Limits
+
+- **Subscriptions, not subscribers.** Backcast counts subscriptions, not people: a customer with two
+  subscriptions counts twice. Subscriber counts and lifetime value need customer data Backcast
+  doesn't read.
+- **No monthly recurring revenue yet.** The daily count keeps each group's interval and price, so
+  it can come later.
+- **Expired subscriptions** leave the active count and don't count as canceled: Recharge doesn't
+  date an expiry.
+- **Failed, queued and skipped charges** aren't read: they took no money.
+- **Data retention keeps every subscription.** A self-hoster's
+  [retention setting](../get-started/self-hosting.mdx#keep-data-for-a-limited-time) removes old
+  months of charges and daily counts, but never subscriptions: one created years ago and canceled
+  today counts today.
+- **One store per token.**
+
+## Privacy
+
+- **Nothing about a customer.** No customer, address or order ids, names, emails, phone numbers,
+  addresses, payment details or UTM tags reach Backcast, not even its raw copy of what Recharge
+  sent. The customer's own words about canceling are never read; only the reason they picked from
+  the store's list is kept, trimmed to 200 characters. Since nothing personal is kept, Shopify's
+  privacy requests need nothing from Recharge.
+- **Read only.** The token has read access only, and Backcast never changes anything in Recharge.
+- **Revoke access** at any time by deleting the token in Recharge. Syncing stops at once, and the
+  connection shows **Needs a login**. Remove the connection in Backcast to delete its data too: see
+  [Manage connections](../how-to/connections.mdx).

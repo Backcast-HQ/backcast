@@ -67,6 +67,7 @@ describe.runIf(adminUrl)("data retention", () => {
       "wh.ad_campaign_daily",
       "wh.crm_contact_daily",
       "wh.crm_deals",
+      "wh.subscriptions",
     ]) {
       await admin.query("select ensure_month_partitions($1::regclass, $2::date, $3::date)", [
         table,
@@ -162,13 +163,14 @@ describe.runIf(adminUrl)("data retention", () => {
     ).toBe(false);
   });
 
-  it("never lists CRM deals, kept whole, though other CRM months go", async () => {
-    expect(KEPT_WHOLE).toEqual(["wh.crm_deals"]);
+  it("never lists CRM deals or subscriptions, kept whole, though other CRM months go", async () => {
+    expect(KEPT_WHOLE).toEqual(["wh.crm_deals", "wh.subscriptions"]);
     const expired = await expiredPartitions(
       system,
       retentionCutoffs({ rawMonths: 13, whMonths: 13 }),
     );
     expect(expired.some((p) => p.parent === "wh.crm_deals")).toBe(false);
+    expect(expired.some((p) => p.parent === "wh.subscriptions")).toBe(false);
     expect(expired.filter((p) => p.parent === "wh.crm_contact_daily")).toHaveLength(18);
     expect(await retentionDryRun(system, { rawMonths: 13, whMonths: 13 })).not.toContain(
       "crm_deals",
@@ -180,6 +182,13 @@ describe.runIf(adminUrl)("data retention", () => {
     const error = await failure(dropExpiredPartition(system, old, month(-12)));
     expect(error?.message).toBe(`${old} is kept whole: retention never drops it`);
     expect(await children("wh.crm_deals")).toContain(`crm_deals_p${suffix(-30)}`);
+  });
+
+  it("refuses to drop a subscriptions month even when asked, keeping it attached", async () => {
+    const old = `wh.subscriptions_p${suffix(-30)}`;
+    const error = await failure(dropExpiredPartition(system, old, month(-12)));
+    expect(error?.message).toBe(`${old} is kept whole: retention never drops it`);
+    expect(await children("wh.subscriptions")).toContain(`subscriptions_p${suffix(-30)}`);
   });
 
   it("the dry run lists them and drops nothing", async () => {

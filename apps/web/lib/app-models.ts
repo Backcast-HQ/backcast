@@ -340,6 +340,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "recharge",
+    name: "Recharge",
+    models: [
+      {
+        kind: "token",
+        title: "An API token per store",
+        guidance:
+          "Make an API token in each brand's Recharge admin with read access to Subscriptions, Orders and Store only, and paste it. A token reaches one store.",
+      },
+    ],
+  },
+  {
     provider: "choozle",
     name: "Choozle",
     models: [
@@ -494,6 +506,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   "google-ads": "connectors/google-ads",
   gsc: "connectors/search-console",
   hubspot: "connectors/hubspot",
+  recharge: "connectors/recharge",
   klaviyo: "connectors/klaviyo",
   "linkedin-ads": "connectors/linkedin-ads",
   "merchant-center": "connectors/merchant-center",
