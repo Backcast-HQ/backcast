@@ -35,6 +35,7 @@ import {
   streamName,
   streamState,
   syncBlocked,
+  tokenExpiryNote,
 } from "../../../../../../../lib/connections.ts";
 import {
   CUSTOM_DATA_PROVIDERS,
@@ -133,6 +134,9 @@ export default async function ConnectionsPage({
             const target = { slug: ctx.workspace.slug, brandId: brand.id, connectionId: c.id };
             const error = lastError(c);
             const setup = providerSetup(c.provider);
+            const expiry = setup?.tokenExpiry
+              ? tokenExpiryNote(c, setup.name, appNow(), zone, locale)
+              : null;
             const connector = setup?.connector;
             const days = {
               zone: (connector && daysZone(connector, c.accountTimeZone)) ?? c.accountTimeZone,
@@ -188,6 +192,14 @@ export default async function ConnectionsPage({
                     </p>
                   ) : null}
                   {loginNote(c) ? <p className="text-sm text-text-2">{loginNote(c)}</p> : null}
+                  {expiry ? (
+                    // A pasted token made to expire (Recharge, ADR 0048), warned of a week ahead.
+                    <p
+                      className={expiry.soon ? "text-sm text-warning-text" : "text-xs text-text-2"}
+                    >
+                      {expiry.text}
+                    </p>
+                  ) : null}
                   {firstSyncNote(c, WORKER_PROVIDERS) ? (
                     <p className="text-sm text-text-2">{firstSyncNote(c, WORKER_PROVIDERS)}</p>
                   ) : null}

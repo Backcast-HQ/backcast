@@ -11,6 +11,7 @@ import {
   getConnectionSettings,
   getLogin,
   listBrandConnections,
+  loginCredentials,
   listWorkspaceConnections,
   logins,
   saveConnection,
@@ -193,6 +194,36 @@ describe.runIf(adminUrl)("brand connections", () => {
       },
     ]);
     expect(shop).toMatchObject({ logins: { linked: 0, ok: 0, ready: 0 }, streams: [] });
+    expect(ads?.credentialsExpireAt).toBeNull();
+  });
+
+  it("says when the soonest working login's credentials expire, never a dead login's", async () => {
+    const expire = (loginId: string, at: string | null) =>
+      conn.tenant.withWorkspace(A, (tx) =>
+        tx
+          .insert(loginCredentials)
+          .values({
+            workspaceId: A,
+            loginId,
+            sealed: "tv1.1.test-only-not-a-secret",
+            expiresAt: at === null ? null : new Date(at),
+          })
+          .onConflictDoUpdate({
+            target: [loginCredentials.workspaceId, loginCredentials.loginId],
+            set: { expiresAt: at === null ? null : new Date(at) },
+          }),
+      );
+    const read = async () =>
+      (await conn.tenant.withWorkspace(A, (tx) => listBrandConnections(tx, ids.brandA))).find(
+        (c) => c.id === ids.ads,
+      )?.credentialsExpireAt;
+    await expire(ids.loginOk, "2027-03-01T00:00:00Z");
+    // The dead login expires sooner, but it can't sync anyway.
+    await expire(ids.loginDead, "2027-01-01T00:00:00Z");
+    expect(await read()).toBe("2027-03-01T00:00:00.000Z");
+    await expire(ids.loginOk, null);
+    expect(await read()).toBeNull();
+    await conn.tenant.withWorkspace(A, (tx) => tx.delete(loginCredentials));
   });
 
   it("lists every connection in the workspace, across its brands, and only its own", async () => {

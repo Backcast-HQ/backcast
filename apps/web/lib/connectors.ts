@@ -18,7 +18,11 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
-import { connector as recharge } from "@backcast/connector-recharge";
+import {
+  checkedToken,
+  connector as recharge,
+  type Credentials as RechargeCredentials,
+} from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
@@ -613,6 +617,10 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A Recharge API token belongs to one store. If none is listed, the token may have been deleted or expired: make a new one and paste it.",
+    // Its tokens can expire, from an hour to 90 days after they're made, and can't be refreshed.
+    tokenExpiry: async (ctx) =>
+      (await checkedToken({ ...ctx, credentials: ctx.credentials as RechargeCredentials }))
+        .expiresAt,
   },
 ];
 

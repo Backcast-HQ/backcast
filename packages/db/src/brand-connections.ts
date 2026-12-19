@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
   connectionLogins,
   connections,
+  loginCredentials,
   logins,
   syncState,
   type SyncError,
@@ -44,6 +45,12 @@ export interface BrandConnection {
    * now: not backing off after a failure on this account (ADR 0010).
    */
   logins: { linked: number; ok: number; ready: number };
+  /**
+   * When the soonest of its working logins' credentials stop working, where they say (a pasted
+   * token made to expire, ADR 0048; for a connector that refreshes, its access token's own
+   * expiry, which the app doesn't show). Null when none says.
+   */
+  credentialsExpireAt?: string | null;
   streams: StreamHealth[];
 }
 
@@ -112,7 +119,7 @@ export async function listWorkspaceConnections(tx: ScopedTx): Promise<WorkspaceC
 async function withHealth<R extends { id: string }>(
   tx: ScopedTx,
   rows: R[],
-): Promise<(R & Pick<BrandConnection, "logins" | "streams">)[]> {
+): Promise<(R & Pick<BrandConnection, "logins" | "streams" | "credentialsExpireAt">)[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
 
@@ -152,11 +159,39 @@ async function withHealth<R extends { id: string }>(
     .where(inArray(connectionLogins.connectionId, ids))
     .groupBy(connectionLogins.connectionId);
 
+  // The soonest expiry among the working logins' credentials: only when it is, never the secret.
+  const expiring = await tx
+    .select({
+      connectionId: connectionLogins.connectionId,
+      expiresAt: sql<Date | null>`min(${loginCredentials.expiresAt})`.mapWith(
+        (v: string | Date | null) => (v === null ? null : new Date(v)),
+      ),
+    })
+    .from(connectionLogins)
+    .innerJoin(
+      logins,
+      and(
+        eq(logins.workspaceId, connectionLogins.workspaceId),
+        eq(logins.id, connectionLogins.loginId),
+      ),
+    )
+    .innerJoin(
+      loginCredentials,
+      and(
+        eq(loginCredentials.workspaceId, connectionLogins.workspaceId),
+        eq(loginCredentials.loginId, connectionLogins.loginId),
+      ),
+    )
+    .where(and(inArray(connectionLogins.connectionId, ids), eq(logins.status, "ok")))
+    .groupBy(connectionLogins.connectionId);
+
   return rows.map((r) => {
     const l = linked.find((x) => x.connectionId === r.id);
+    const expiresAt = expiring.find((x) => x.connectionId === r.id)?.expiresAt ?? null;
     return {
       ...r,
       logins: { linked: l?.linked ?? 0, ok: l?.ok ?? 0, ready: l?.ready ?? 0 },
+      credentialsExpireAt: expiresAt?.toISOString() ?? null,
       streams: streams
         .filter((s) => s.connectionId === r.id)
         .map(({ connectionId: _, ...s }) => ({

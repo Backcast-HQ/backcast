@@ -25,6 +25,7 @@ import {
   streamState,
   syncBlocked,
   syncErrorWords,
+  tokenExpiryNote,
 } from "../lib/connections.ts";
 
 const stream = (over: Partial<StreamHealth> = {}): StreamHealth => ({
@@ -300,6 +301,39 @@ describe("firstSyncNote", () => {
         { ...fresh, streams: [stream({ lastSuccessAt: null, status: "failing" })] },
         runs,
       ),
+    ).toBeNull();
+  });
+});
+
+describe("tokenExpiryNote", () => {
+  const card = (over: Partial<BrandConnection> = {}) => ({
+    logins: { linked: 1, ok: 1, ready: 1 },
+    credentialsExpireAt: "2027-03-01T12:00:00.000Z",
+    ...over,
+  });
+  const at = (iso: string) => new Date(iso);
+
+  it("gives the date a pasted token expires, and warns within a week (ADR 0048)", () => {
+    expect(tokenExpiryNote(card(), "Recharge", at("2027-01-01T00:00:00Z"), "UTC", "en-US")).toEqual(
+      { text: "Its Recharge token expires on Mar 1, 2027.", soon: false },
+    );
+    const soon = tokenExpiryNote(card(), "Recharge", at("2027-02-23T00:00:00Z"), "UTC", "en-US");
+    expect(soon?.soon).toBe(true);
+    expect(soon?.text).toMatch(/^Its Recharge token expires on Mar 1, 2027, within a week\./);
+    const past = tokenExpiryNote(card(), "Recharge", at("2027-03-02T00:00:00Z"), "UTC", "en-US");
+    expect(past).toEqual({
+      text: "Its Recharge token expired on Mar 1, 2027. Make a new one in Recharge and add it as a login.",
+      soon: true,
+    });
+  });
+
+  it("says nothing for a token that never expires, or when no login works", () => {
+    const now = at("2027-02-28T00:00:00Z");
+    expect(tokenExpiryNote(card({ credentialsExpireAt: null }), "Recharge", now, "UTC")).toBeNull();
+    const { credentialsExpireAt: _, ...unsaid } = card();
+    expect(tokenExpiryNote(unsaid, "Recharge", now, "UTC")).toBeNull();
+    expect(
+      tokenExpiryNote(card({ logins: { linked: 1, ok: 0, ready: 0 } }), "Recharge", now, "UTC"),
     ).toBeNull();
   });
 });
