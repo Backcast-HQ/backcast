@@ -1,6 +1,6 @@
 # 0048. Subscriptions from Recharge
 
-- Status: Proposed
+- Status: Accepted (2026-12-19)
 - Amends: [0002](0002-warehouse.md) (new `wh` subject: subscriptions, with two record tables and a
   snapshot table), [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics
   `subscriptions_new`, `subscriptions_canceled`, `subscriptions_active`, `subscription_charges`,
@@ -353,6 +353,9 @@ None. Subscriptions and charges are outcomes, not marketing efforts (as HubSpot 
   self-hoster can't get.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 19, 2026.
+The connector PRs make the checks these answers call for.
 
 1. **A Recharge workspace app.** Should Backcast apply to Recharge's partner program so Cloud (and
    agencies that join) can connect stores by OAuth, adding a `recharge` app kind later?

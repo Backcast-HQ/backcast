@@ -51,10 +51,10 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0044](0044-every-source-dimensions-and-metrics.md)     | Every source's dimensions and metrics on the Fields page          | Accepted |
 | [0045](0045-custom-metrics-replace-blends.md)           | Custom metrics replace blends                                     | Accepted |
 | [0046](0046-facebook-pages-and-instagram.md)            | Organic Facebook Pages and Instagram                              | Accepted |
-| [0047](0047-product-reviews-okendo-and-judge-me.md)     | Product reviews from Okendo and Judge.me                          | Proposed |
-| [0048](0048-subscriptions-from-recharge.md)             | Subscriptions from Recharge                                       | Proposed |
-| [0049](0049-callrail-calls-and-form-submissions.md)     | Phone calls and form submissions from CallRail                    | Proposed |
-| [0050](0050-organic-tiktok-and-pinterest.md)            | Organic TikTok and Pinterest                                      | Proposed |
+| [0047](0047-product-reviews-okendo-and-judge-me.md)     | Product reviews from Okendo and Judge.me                          | Accepted |
+| [0048](0048-subscriptions-from-recharge.md)             | Subscriptions from Recharge                                       | Accepted |
+| [0049](0049-callrail-calls-and-form-submissions.md)     | Phone calls and form submissions from CallRail                    | Accepted |
+| [0050](0050-organic-tiktok-and-pinterest.md)            | Organic TikTok and Pinterest                                      | Accepted |
 | [0051](0051-nullable-ad-clicks.md)                      | Ad clicks can be null for platforms that report none              | Accepted |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

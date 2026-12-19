@@ -1,6 +1,6 @@
 # 0050. Organic TikTok and Pinterest
 
-- Status: Proposed
+- Status: Accepted (2026-12-19)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (a new `social_account_daily`
   column, `outbound_clicks`), [0009](0009-semantic-layer-and-query-api.md) (a new catalog metric,
   `social_outbound_clicks`, and `tiktok` and `pinterest` provider entries on the organic social
@@ -405,6 +405,9 @@ already an effort through its ad campaign. A person can link a TikTok post to an
   which ADR 0022 says wins.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 19, 2026.
+The connector PRs make the checks these answers call for.
 
 1. **One outbound clicks column for both.** Should TikTok's bio link clicks share
    `outbound_clicks` with Pinterest's outbound clicks, defined as clicks off the platform to a
