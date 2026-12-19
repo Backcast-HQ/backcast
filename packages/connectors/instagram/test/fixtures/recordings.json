@@ -11749,5 +11749,265 @@
         }
       ]
     }
+  },
+  {
+    "path": "",
+    "params": {
+      "fields": "insights.metric(views,reach,likes,comments,shares,saved,total_interactions)"
+    },
+    "body": {
+      "18000000000000011": {
+        "id": "18000000000000011",
+        "insights": {
+          "data": [
+            {
+              "name": "views",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 2210
+                }
+              ],
+              "title": "views",
+              "id": "18000000000000011/insights/views/lifetime"
+            },
+            {
+              "name": "reach",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 1630
+                }
+              ],
+              "title": "reach",
+              "id": "18000000000000011/insights/reach/lifetime"
+            },
+            {
+              "name": "likes",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 96
+                }
+              ],
+              "title": "likes",
+              "id": "18000000000000011/insights/likes/lifetime"
+            },
+            {
+              "name": "comments",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 11
+                }
+              ],
+              "title": "comments",
+              "id": "18000000000000011/insights/comments/lifetime"
+            },
+            {
+              "name": "shares",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 7
+                }
+              ],
+              "title": "shares",
+              "id": "18000000000000011/insights/shares/lifetime"
+            },
+            {
+              "name": "saved",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 23
+                }
+              ],
+              "title": "saved",
+              "id": "18000000000000011/insights/saved/lifetime"
+            },
+            {
+              "name": "total_interactions",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 137
+                }
+              ],
+              "title": "total_interactions",
+              "id": "18000000000000011/insights/total_interactions/lifetime"
+            }
+          ]
+        }
+      },
+      "18000000000000012": {
+        "id": "18000000000000012",
+        "insights": {
+          "data": [
+            {
+              "name": "views",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 8840
+                }
+              ],
+              "title": "views",
+              "id": "18000000000000012/insights/views/lifetime"
+            },
+            {
+              "name": "reach",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 6120
+                }
+              ],
+              "title": "reach",
+              "id": "18000000000000012/insights/reach/lifetime"
+            },
+            {
+              "name": "likes",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 402
+                }
+              ],
+              "title": "likes",
+              "id": "18000000000000012/insights/likes/lifetime"
+            },
+            {
+              "name": "comments",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 38
+                }
+              ],
+              "title": "comments",
+              "id": "18000000000000012/insights/comments/lifetime"
+            },
+            {
+              "name": "shares",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 61
+                }
+              ],
+              "title": "shares",
+              "id": "18000000000000012/insights/shares/lifetime"
+            },
+            {
+              "name": "saved",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 75
+                }
+              ],
+              "title": "saved",
+              "id": "18000000000000012/insights/saved/lifetime"
+            },
+            {
+              "name": "total_interactions",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 576
+                }
+              ],
+              "title": "total_interactions",
+              "id": "18000000000000012/insights/total_interactions/lifetime"
+            }
+          ]
+        }
+      },
+      "18000000000000014": {
+        "id": "18000000000000014",
+        "insights": {
+          "data": [
+            {
+              "name": "views",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 1190
+                }
+              ],
+              "title": "views",
+              "id": "18000000000000014/insights/views/lifetime"
+            },
+            {
+              "name": "reach",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 980
+                }
+              ],
+              "title": "reach",
+              "id": "18000000000000014/insights/reach/lifetime"
+            },
+            {
+              "name": "likes",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 44
+                }
+              ],
+              "title": "likes",
+              "id": "18000000000000014/insights/likes/lifetime"
+            },
+            {
+              "name": "comments",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 3
+                }
+              ],
+              "title": "comments",
+              "id": "18000000000000014/insights/comments/lifetime"
+            },
+            {
+              "name": "shares",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 1
+                }
+              ],
+              "title": "shares",
+              "id": "18000000000000014/insights/shares/lifetime"
+            },
+            {
+              "name": "saved",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 9
+                }
+              ],
+              "title": "saved",
+              "id": "18000000000000014/insights/saved/lifetime"
+            },
+            {
+              "name": "total_interactions",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 57
+                }
+              ],
+              "title": "total_interactions",
+              "id": "18000000000000014/insights/total_interactions/lifetime"
+            }
+          ]
+        }
+      }
+    }
   }
 ]

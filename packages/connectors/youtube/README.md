@@ -23,6 +23,10 @@ about two days, so both daily streams stop two days back.
   `(other)` row: the channel's day less the listed videos, which may be negative after YouTube
   removes invalid views. Each `channel_daily` load recomputes `(other)` for older days from the
   restated totals.
+- Post snapshots (ADR 0052) aren't a stream: each `video_daily` load recomputes the videos' running
+  totals at each snapshot age (0 to 30, 60, 90 days) into `wh.social_post_snapshot`, from the first
+  day of the window on (`snapshotVideos` in `packages/warehouse`). Only videos published on or
+  after the first day loaded get them.
 - A video's format (`video`, `short`, `live`) comes from YouTube's `creatorContentType`. If
   YouTube refuses that dimension beside `video`, the read asks without it: a live stream is still
   named from the video's live details, and anything else has no format.

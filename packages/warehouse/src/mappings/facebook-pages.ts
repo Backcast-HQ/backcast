@@ -13,6 +13,7 @@ import {
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
+import { postSnapshotMapping } from "./social-post-snapshot.ts";
 import { socialReachMapping } from "./social-reach.ts";
 
 const count = z.int().nonnegative();
@@ -144,3 +145,6 @@ export const facebookPageFollowers = defineWhMapping({
 export const facebookReachDay = socialReachMapping("facebook-pages", "reach_day", "day");
 export const facebookReachWeek = socialReachMapping("facebook-pages", "reach_week", "week");
 export const facebookReachDays28 = socialReachMapping("facebook-pages", "reach_days_28", "days_28");
+
+/** Each post's lifetime counters as read on a day (ADR 0052). */
+export const facebookPostSnapshots = postSnapshotMapping("facebook-pages");

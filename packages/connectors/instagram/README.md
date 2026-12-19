@@ -26,6 +26,7 @@ Every stream is Pacific (provisional, ADR 0046), lags two days and backfills two
 | `reach_day`        | `reach`, `period=day` as a daily series, 30 days a request                                                                                  | `wh.social_reach`, `day`                  |
 | `reach_week`       | `reach` as `total_value` over each Monday to Sunday ending in the window, dated on the Sunday                                               | `wh.social_reach`, `week`                 |
 | `reach_month`      | `reach` as `total_value` over each calendar month ending in the window, dated on its last day                                               | `wh.social_reach`, `month`                |
+| `post_snapshots`   | per media, lifetime: `views,reach,likes,comments,shares,saved,total_interactions`, 50 a request through `?ids=`                             | `wh.social_post_snapshot`, `social_posts` |
 
 `account_daily` re-reads 60 days once a day and the last 3 on every other sync, since a day is two
 requests. `since` and `until` are the unix seconds of Pacific midnights. A day Meta reports nothing
@@ -33,6 +34,12 @@ for has no row. Follows are `FOLLOWER` and unfollows `NON_FOLLOWER`; with no bre
 under 100 followers) both are null. Media are filed under the Pacific day they were published:
 `REELS` is a reel, `CAROUSEL_ALBUM` a carousel, `VIDEO` a video, anything else an image, and stories
 are left out. Captions keep their first 300 characters.
+
+`post_snapshots` (ADR 0052) reads like Facebook Pages' (`snapshotRead` from that package): every 6
+hours, the media of the last 90 days due today (a post's first 30 days, then days 60 and 90), and
+on a connection's first read every post of the last two years once, at its real age, with the user
+token. Without `instagram_manage_insights` the stream lands nothing and says so in its cursor
+(`postAccess`); the account's totals keep syncing.
 
 ## Errors
 

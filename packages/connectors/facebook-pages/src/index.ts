@@ -5,6 +5,7 @@
 // Meta Ads reports the paid ones.
 import {
   API_VERSION,
+  type CallContext,
   credentialsSchema,
   type Credentials,
   UsageGuard,
@@ -33,6 +34,14 @@ import {
   type ReachRow,
 } from "./insights.ts";
 import { asPage, metaUserId, organicGraph, organicPages, PAGE_TZ } from "./organic.ts";
+import {
+  lifetime,
+  postSnapshotRow,
+  readBatched,
+  snapshotRead,
+  type PostCounters,
+  type PostSnapshotRow,
+} from "./posts.ts";
 
 export {
   asPage,
@@ -50,6 +59,24 @@ export {
   type PostRow,
 } from "./organic.ts";
 export { pageDays, postFormat, readSeries, SPAN_DAYS } from "./insights.ts";
+export {
+  duePosts,
+  isPermissionRefusal,
+  LAST_AGE,
+  lifetime,
+  listingWindow,
+  postAccess,
+  postSnapshotRow,
+  readBatched,
+  readCursor,
+  SEED_DAYS,
+  snapshotDue,
+  snapshotRead,
+  type BatchedPost,
+  type PostCounters,
+  type PostCursor,
+  type PostSnapshotRow,
+} from "./posts.ts";
 
 export const configSchema = z.object({
   /** The Page's numeric id, as discovery lists it. */
@@ -111,6 +138,52 @@ function dayStream<Row extends { date: string; accountId: string }>(def: {
       return { rows, cursor: null };
     },
   });
+}
+
+/**
+ * A Facebook post's lifetime counters (ADR 0052): views (`post_media_view`), people reached
+ * (`post_total_media_view_unique`), every reaction, clicks, and the post's comment and share
+ * counts. A post Meta returns with no `shares` has none: Meta leaves the field out at 0.
+ */
+export const POST_FIELDS = [
+  "insights.metric(post_media_view,post_total_media_view_unique,post_reactions_by_type_total,post_clicks).period(lifetime)",
+  "shares",
+  "comments.summary(true).limit(0)",
+].join(",");
+
+/** The permissions a Page's post insights need, named when a grant lacks them. */
+export const POST_GRANT = ["pages_read_engagement", "read_insights"] as const;
+
+const postEdges = z
+  .object({
+    shares: z.object({ count: z.int().nonnegative() }).optional(),
+    comments: z.object({ summary: z.object({ total_count: z.int().nonnegative() }) }).optional(),
+  })
+  .loose();
+
+async function postCounters(
+  ctx: Ctx,
+  pageCtx: CallContext,
+  guard: UsageGuard,
+  ids: readonly string[],
+): Promise<Map<string, PostCounters>> {
+  const posts = await readBatched(pageCtx, guard, ids, POST_FIELDS, ctx.log);
+  const out = new Map<string, PostCounters>();
+  for (const [id, post] of posts) {
+    const edges = postEdges.parse(post);
+    out.set(id, {
+      views: lifetime(post, "post_media_view", "Meta"),
+      reach: lifetime(post, "post_total_media_view_unique", "Meta"),
+      videoViews: null,
+      clicks: lifetime(post, "post_clicks", "Meta"),
+      likes: lifetime(post, "post_reactions_by_type_total", "Meta"),
+      comments: edges.comments?.summary.total_count ?? null,
+      shares: edges.shares?.count ?? 0,
+      saves: null,
+      platformEngagements: null,
+    });
+  }
+  return out;
 }
 
 /** The Page's reach over one of Meta's periods, for every day it reports. */
@@ -202,6 +275,47 @@ export const connector = defineConnector<Config, Credentials>({
         const { name } = await describe(ctx);
         const pageCtx = await asPage(ctx, guard, ctx.config.pageId);
         return followerTotals(pageCtx, guard, ctx.config.pageId, window, name);
+      },
+    }),
+    // Each post's lifetime counters, read today (ADR 0052): every 6 hours, each read replacing
+    // the day's rows, so a day is never skipped. Not backfilled: a snapshot is what was true then.
+    defineStream<Config, Credentials, PostSnapshotRow>({
+      name: "post_snapshots",
+      grain: "snapshot",
+      timeZone: { fixed: PAGE_TZ },
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: 6,
+      rowSchema: postSnapshotRow,
+      measures: [
+        "views",
+        "reach",
+        "videoViews",
+        "clicks",
+        "likes",
+        "comments",
+        "shares",
+        "saves",
+        "platformEngagements",
+      ],
+      key: ["accountId", "postId"],
+      async read(ctx, { window, state }) {
+        const guard = new UsageGuard(ctx.config.pageId);
+        // The Page's token, asked for once a read.
+        let token: Promise<CallContext> | undefined;
+        const pageCtx = () => (token ??= asPage(ctx, guard, ctx.config.pageId));
+        const result = await snapshotRead({
+          today: window.to,
+          zone: PAGE_TZ,
+          accountId: ctx.config.pageId,
+          cursor: state?.cursor,
+          grant: POST_GRANT,
+          list: async (listed) => postsByDay(await pageCtx(), guard, ctx.config.pageId, listed),
+          counters: async (ids) => postCounters(ctx, await pageCtx(), guard, ids),
+        });
+        ctx.log("facebook page read", { stream: "post_snapshots", rows: result.rows.length });
+        return result;
       },
     }),
     reachStream("reach_day", "day"),

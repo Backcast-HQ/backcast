@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
 import { metaPost } from "./facebook-pages.ts";
+import { postSnapshotMapping } from "./social-post-snapshot.ts";
 import { socialReachMapping } from "./social-reach.ts";
 
 const count = z.int().nonnegative();
@@ -126,3 +127,6 @@ export const instagramAccountSnapshot = defineWhMapping({
 export const instagramReachDay = socialReachMapping("instagram", "reach_day", "day");
 export const instagramReachWeek = socialReachMapping("instagram", "reach_week", "week");
 export const instagramReachMonth = socialReachMapping("instagram", "reach_month", "month");
+
+/** Each post's lifetime counters as read on a day (ADR 0052). */
+export const instagramPostSnapshots = postSnapshotMapping("instagram");

@@ -22,6 +22,7 @@ own insights before you rely on them.
 | `reach_day`      | People the Page's content reached each day.                                                                                                                                          |
 | `reach_week`     | People reached over the 7 days ending on each day.                                                                                                                                   |
 | `reach_days_28`  | People reached over the 28 days ending on each day.                                                                                                                                  |
+| `post_snapshots` | Each post's lifetime views, reach, reactions, comments, shares and clicks as read that day, with its age, so posts compare at the same age.                                          |
 
 - **Metrics.** The Page's days feed the organic social metrics every organic platform shares, by
   the sourced key `<metric>@facebook-pages`:
@@ -53,6 +54,10 @@ own insights before you rely on them.
   count over a sync, that sync stores only the change, as **Net followers**, and leaves **New
   followers** and **Followers lost** empty rather than show numbers that don't agree.
 
+- **Posts at the same age.** Each post is read every day for its first 30 days, then on days 60
+  and 90, so posts compare 1, 7 or 30 days after they went out. A connection's first sync reads every post of the last two years once, at its real
+  age; a missed day isn't filled in later.
+
 ## History and syncing
 
 - **History.** A new connection loads the last two years, Meta's limit for Page insights, newest
@@ -63,7 +68,8 @@ own insights before you rely on them.
 - **Lag.** A day isn't read until it's over and a day old.
 - **Time zone.** Meta counts a Page's days midnight to midnight Pacific time, whatever the Page.
   Each counts as [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
-- **Requests.** Up to 90 days a request; a sync makes a handful.
+- **Requests.** Up to 90 days a request; a sync makes a handful. Post counters are read every 6
+  hours, 50 posts a request.
 
 ## Ways to connect
 
@@ -127,14 +133,15 @@ token. Each Page becomes its own connection, and its first sync starts within a 
 | "The platform refused the request."                            | The app lacks the Page permissions (no **Manage everything on your Page** use case), or the Page has under 100 likes.     | Add the use case; a small Page has no insights until it grows.       |
 | The login lists no Pages                                       | The signed-in person has no task on any Page, or their Pages come through a business portfolio not shared with the login. | Give them a task on the Page, or type its ID.                        |
 | Reach shows no value                                           | The row isn't one day, or the 7 or 28 days ending on a day, of one Page.                                                  | Ask for a day, or exactly 7 or 28 days, and split or filter by Page. |
+| The Posts tab says post insights can't be read                 | The sign-in didn't grant `pages_read_engagement` or `read_insights`; the Page's totals still sync.                        | Sign in with Meta again and approve every permission.                |
 
 ## Limits
 
 - **No impressions, comments, shares, clicks or saves by day.** Meta gives a Page's comments,
   shares and clicks only per post, as lifetime counts.
-- **No per-post stats.** Posts and reels are kept with their text and format, but not their
-  lifetime counts, and aren't [efforts](../how-to/connections.mdx): a boosted post is already one
-  through its Meta Ads campaign.
+- **Post stats from the first sync on.** A post's day-by-day counts start the day Backcast first
+  reads it: older posts get one reading at their real age. Posts aren't
+  [efforts](../how-to/connections.mdx): a boosted post is already one through its Meta Ads campaign.
 - **No stories, demographics, video watch time, Messenger or comment text.**
 - **Two years of history**, Meta's limit for Page insights.
 - **Organic only.** Paid views and boosted posts are read by [Meta Ads](./meta-ads.mdx).
@@ -142,7 +149,7 @@ token. Each Page becomes its own connection, and its first sync starts within a 
 ## Privacy
 
 Backcast stores the Page's daily totals, its name and follower count, its reach, and the posts it
-published with their first 300 characters, publish time and format. It reads no follower lists,
+published with their first 300 characters, publish time, format and lifetime counts. It reads no follower lists,
 comments, messages or anyone's personal data. The user token and app secret are stored encrypted
 with the workspace's key and only ever sent to Meta; the Page's own token is asked for on each sync
 and never stored. To cut off access at Meta, remove Backcast's app from the Facebook account's

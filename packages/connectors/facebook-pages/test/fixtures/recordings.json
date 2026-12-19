@@ -5246,5 +5246,333 @@
         }
       }
     }
+  },
+  {
+    "path": "",
+    "params": {
+      "fields": "insights.metric(post_media_view,post_total_media_view_unique,post_reactions_by_type_total,post_clicks).period(lifetime),shares,comments.summary(true).limit(0)"
+    },
+    "body": {
+      "100000000000001_200000000000011": {
+        "id": "100000000000001_200000000000011",
+        "insights": {
+          "data": [
+            {
+              "name": "post_media_view",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 1840
+                }
+              ],
+              "title": "Lifetime Post Media Views",
+              "id": "100000000000001_200000000000011/insights/post_media_view/lifetime"
+            },
+            {
+              "name": "post_total_media_view_unique",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 1210
+                }
+              ],
+              "title": "Lifetime Post Total Media Views Unique",
+              "id": "100000000000001_200000000000011/insights/post_total_media_view_unique/lifetime"
+            },
+            {
+              "name": "post_reactions_by_type_total",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": {
+                    "like": 52,
+                    "love": 9,
+                    "wow": 1
+                  }
+                }
+              ],
+              "title": "Lifetime Total post Reactions by Type.",
+              "id": "100000000000001_200000000000011/insights/post_reactions_by_type_total/lifetime"
+            },
+            {
+              "name": "post_clicks",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 37
+                }
+              ],
+              "title": "Lifetime Post Clicks",
+              "id": "100000000000001_200000000000011/insights/post_clicks/lifetime"
+            }
+          ]
+        },
+        "comments": {
+          "data": [],
+          "summary": {
+            "order": "ranked",
+            "total_count": 6,
+            "can_comment": true
+          }
+        },
+        "shares": {
+          "count": 4
+        }
+      },
+      "100000000000001_200000000000012": {
+        "id": "100000000000001_200000000000012",
+        "insights": {
+          "data": [
+            {
+              "name": "post_media_view",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 5320
+                }
+              ],
+              "title": "Lifetime Post Media Views",
+              "id": "100000000000001_200000000000012/insights/post_media_view/lifetime"
+            },
+            {
+              "name": "post_total_media_view_unique",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 3980
+                }
+              ],
+              "title": "Lifetime Post Total Media Views Unique",
+              "id": "100000000000001_200000000000012/insights/post_total_media_view_unique/lifetime"
+            },
+            {
+              "name": "post_reactions_by_type_total",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": {
+                    "like": 140,
+                    "love": 31,
+                    "haha": 12
+                  }
+                }
+              ],
+              "title": "Lifetime Total post Reactions by Type.",
+              "id": "100000000000001_200000000000012/insights/post_reactions_by_type_total/lifetime"
+            },
+            {
+              "name": "post_clicks",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 88
+                }
+              ],
+              "title": "Lifetime Post Clicks",
+              "id": "100000000000001_200000000000012/insights/post_clicks/lifetime"
+            }
+          ]
+        },
+        "comments": {
+          "data": [],
+          "summary": {
+            "order": "ranked",
+            "total_count": 19,
+            "can_comment": true
+          }
+        },
+        "shares": {
+          "count": 22
+        }
+      },
+      "100000000000001_200000000000013": {
+        "id": "100000000000001_200000000000013",
+        "insights": {
+          "data": [
+            {
+              "name": "post_media_view",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 960
+                }
+              ],
+              "title": "Lifetime Post Media Views",
+              "id": "100000000000001_200000000000013/insights/post_media_view/lifetime"
+            },
+            {
+              "name": "post_total_media_view_unique",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 700
+                }
+              ],
+              "title": "Lifetime Post Total Media Views Unique",
+              "id": "100000000000001_200000000000013/insights/post_total_media_view_unique/lifetime"
+            },
+            {
+              "name": "post_reactions_by_type_total",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": {
+                    "like": 18
+                  }
+                }
+              ],
+              "title": "Lifetime Total post Reactions by Type.",
+              "id": "100000000000001_200000000000013/insights/post_reactions_by_type_total/lifetime"
+            },
+            {
+              "name": "post_clicks",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 12
+                }
+              ],
+              "title": "Lifetime Post Clicks",
+              "id": "100000000000001_200000000000013/insights/post_clicks/lifetime"
+            }
+          ]
+        },
+        "comments": {
+          "data": [],
+          "summary": {
+            "order": "ranked",
+            "total_count": 2,
+            "can_comment": true
+          }
+        }
+      },
+      "100000000000001_200000000000014": {
+        "id": "100000000000001_200000000000014",
+        "insights": {
+          "data": [
+            {
+              "name": "post_media_view",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 410
+                }
+              ],
+              "title": "Lifetime Post Media Views",
+              "id": "100000000000001_200000000000014/insights/post_media_view/lifetime"
+            },
+            {
+              "name": "post_total_media_view_unique",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 390
+                }
+              ],
+              "title": "Lifetime Post Total Media Views Unique",
+              "id": "100000000000001_200000000000014/insights/post_total_media_view_unique/lifetime"
+            },
+            {
+              "name": "post_reactions_by_type_total",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": {
+                    "like": 7,
+                    "sad": 2
+                  }
+                }
+              ],
+              "title": "Lifetime Total post Reactions by Type.",
+              "id": "100000000000001_200000000000014/insights/post_reactions_by_type_total/lifetime"
+            },
+            {
+              "name": "post_clicks",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 3
+                }
+              ],
+              "title": "Lifetime Post Clicks",
+              "id": "100000000000001_200000000000014/insights/post_clicks/lifetime"
+            }
+          ]
+        },
+        "comments": {
+          "data": [],
+          "summary": {
+            "order": "ranked",
+            "total_count": 1,
+            "can_comment": true
+          }
+        }
+      },
+      "100000000000001_200000000000015": {
+        "id": "100000000000001_200000000000015",
+        "insights": {
+          "data": [
+            {
+              "name": "post_media_view",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 720
+                }
+              ],
+              "title": "Lifetime Post Media Views",
+              "id": "100000000000001_200000000000015/insights/post_media_view/lifetime"
+            },
+            {
+              "name": "post_total_media_view_unique",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 540
+                }
+              ],
+              "title": "Lifetime Post Total Media Views Unique",
+              "id": "100000000000001_200000000000015/insights/post_total_media_view_unique/lifetime"
+            },
+            {
+              "name": "post_reactions_by_type_total",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": {
+                    "like": 11,
+                    "love": 2
+                  }
+                }
+              ],
+              "title": "Lifetime Total post Reactions by Type.",
+              "id": "100000000000001_200000000000015/insights/post_reactions_by_type_total/lifetime"
+            },
+            {
+              "name": "post_clicks",
+              "period": "lifetime",
+              "values": [
+                {
+                  "value": 64
+                }
+              ],
+              "title": "Lifetime Post Clicks",
+              "id": "100000000000001_200000000000015/insights/post_clicks/lifetime"
+            }
+          ]
+        },
+        "comments": {
+          "data": [],
+          "summary": {
+            "order": "ranked",
+            "total_count": 0,
+            "can_comment": true
+          }
+        },
+        "shares": {
+          "count": 1
+        }
+      }
+    }
   }
 ]
