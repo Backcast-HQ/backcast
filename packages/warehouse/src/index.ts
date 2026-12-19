@@ -22,7 +22,7 @@ export {
 } from "./groups.ts";
 export * as mappings from "./mappings/index.ts";
 export { multiplyDecimal } from "./decimal.ts";
-export { refoldSocialPosts } from "./social.ts";
+export { refoldSocialPosts, SNAPSHOT_AGES, snapshotVideos } from "./social.ts";
 export {
   ECB_BASE,
   ECB_CARRIED_SOURCE,

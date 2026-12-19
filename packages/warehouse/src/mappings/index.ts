@@ -79,10 +79,12 @@ import {
   facebookReachDay,
   facebookReachDays28,
   facebookReachWeek,
+  facebookPostSnapshots,
 } from "./facebook-pages.ts";
 import {
   instagramAccountDaily,
   instagramAccountSnapshot,
+  instagramPostSnapshots,
   instagramReachDay,
   instagramReachMonth,
   instagramReachWeek,
@@ -381,12 +383,14 @@ export {
   facebookReachWeek,
   facebookFollowersDay,
   facebookPageDay,
+  facebookPostSnapshots,
   metaPost,
 } from "./facebook-pages.ts";
 export {
   instagramAccountDaily,
   instagramAccountSnapshot,
   instagramDay,
+  instagramPostSnapshots,
   instagramReachDay,
   instagramReachMonth,
   instagramReachWeek,
@@ -401,6 +405,7 @@ export {
   subscriptionRecord,
   subscriptionSnapshotRow,
 } from "./recharge.ts";
+export { postSnapshot, postSnapshotMapping, type PostSnapshot } from "./social-post-snapshot.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -528,11 +533,13 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(facebookReachDay),
   entry(facebookReachWeek),
   entry(facebookReachDays28),
+  entry(facebookPostSnapshots),
   entry(instagramAccountDaily),
   entry(instagramAccountSnapshot),
   entry(instagramReachDay),
   entry(instagramReachWeek),
   entry(instagramReachMonth),
+  entry(instagramPostSnapshots),
   entry(hubspotContacts),
   entry(hubspotEmails),
   entry(rechargeSnapshot),

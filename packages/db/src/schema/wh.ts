@@ -1469,6 +1469,40 @@ export const socialAccountSnapshot = whSchema.table(
   ],
 );
 
+/**
+ * A post's lifetime counters as read on one day (ADR 0052), keyed by post and the day read
+ * (`date` is the `snapshot_date` column), with its publish day and whole days of age then, in the
+ * source's zone. Append-only: never summed with socialAccountDaily, nor across snapshot dates.
+ */
+export const socialPostSnapshot = whSchema.table(
+  "social_post_snapshot",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    accountId: text("account_id").notNull(),
+    postId: text("post_id").notNull(),
+    date: date("snapshot_date").notNull(),
+    publishedDate: date("published_date").notNull(),
+    ageDays: integer("age_days").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    impressions: count("impressions"),
+    views: count("views"),
+    reach: count("reach"),
+    videoViews: count("video_views"),
+    watchMinutes: numeric("watch_minutes"),
+    clicks: count("clicks"),
+    likes: count("likes"),
+    comments: count("comments"),
+    shares: count("shares"),
+    saves: count("saves"),
+    platformEngagements: count("platform_engagements"),
+    followersGained: count("followers_gained"),
+    followersLost: count("followers_lost"),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.postId, t.date] }), factKeys(t)],
+);
+
 /** A social reach period: one day, the 7 or 28 days ending on a day, or a calendar month. */
 export const SOCIAL_REACH_PERIODS = ["day", "week", "days_28", "month"] as const;
 export type SocialReachPeriod = (typeof SOCIAL_REACH_PERIODS)[number];

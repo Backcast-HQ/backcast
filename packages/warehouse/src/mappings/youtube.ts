@@ -11,7 +11,7 @@ import {
   socialTrafficDaily,
 } from "@backcast/db";
 import { z } from "zod";
-import { refoldSocialPosts } from "../social.ts";
+import { refoldSocialPosts, snapshotVideos } from "../social.ts";
 import { defineWhMapping, type MapContext } from "../wh.ts";
 
 const count = z.int().nonnegative();
@@ -146,6 +146,8 @@ export const youtubeVideoDaily = defineWhMapping({
   stream: "video_daily",
   table: socialPostDaily,
   payload: videoDaily,
+  // Each video's running totals at its snapshot ages (ADR 0052), from the days just loaded.
+  afterLoad: snapshotVideos,
   map: (row, ctx) => [
     {
       ...measuresOf(row, ctx),

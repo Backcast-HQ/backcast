@@ -2,7 +2,9 @@
 // and its parameters other than `since`, `until`, `after` and `appsecret_proof`; a recording that
 // names `since` too matches only that one. A matched insights series is then cut to the days
 // asked for, and a listing of posts to the times asked for, as Meta's server does, so one
-// recording answers every window a sync or a backfill plans. A request nothing matches fails.
+// recording answers every window a sync or a backfill plans. A batched read (`?ids=a,b`) matches
+// a recording by its other parameters, whose body holds every post by id: the ids asked for are
+// answered, as Meta's server does. A request nothing matches fails.
 
 export interface GraphRecording {
   path: string;
@@ -11,7 +13,7 @@ export interface GraphRecording {
   body: unknown;
 }
 
-const IGNORED = new Set(["since", "until", "after", "appsecret_proof"]);
+const IGNORED = new Set(["since", "until", "after", "appsecret_proof", "ids"]);
 
 /** A `since` or `until`: a date, or a unix second, as an instant in ms. */
 function instant(value: string | null): number | null {
@@ -100,6 +102,14 @@ export function replayGraph(
         (r) => (r.params ?? {}).since === undefined && sameParams(r.params ?? {}, params),
       );
     if (!hit) throw new Error(`No recording for ${path} ${JSON.stringify(params)}`);
+    const ids = url.searchParams.get("ids");
+    if (ids !== null && (hit.status ?? 200) === 200) {
+      const byId = hit.body as Record<string, unknown>;
+      const answered = Object.fromEntries(
+        ids.split(",").flatMap((id) => (id in byId ? [[id, byId[id]]] : [])),
+      );
+      return Response.json(answered);
+    }
     const body = exact ? hit.body : cut(hit.body, since, until);
     return Response.json(body, { status: hit.status ?? 200 });
   };

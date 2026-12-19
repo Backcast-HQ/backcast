@@ -89,3 +89,76 @@ export async function refoldSocialPosts(
      where a.connection_id = ${load.connectionId}
        and a.date between ${load.window.from}::date and ${load.window.to}::date`);
 }
+
+/** The ages a post is snapshotted at (ADR 0052): its first 30 days, then days 60 and 90. */
+export const SNAPSHOT_AGES: readonly number[] = [
+  ...Array.from({ length: 31 }, (_, age) => age),
+  60,
+  90,
+];
+
+/**
+ * YouTube's post snapshots (ADR 0052), from the per-video days it already reads: each video's
+ * running totals from its publish day, at each snapshot age, so it reads like every other
+ * platform's. Recomputed after each load of the video days for every snapshot day from the start
+ * of the window on, since a running total there includes the window's days; a snapshot day before
+ * the window only sums days that didn't change. Only videos published on or after the first day
+ * read, and only up to the last day read, get one: before then, the running total isn't whole. A
+ * video outside a day's top 200 has no row that day, so adds nothing to its total.
+ */
+export async function snapshotVideos(
+  tx: ScopedTx,
+  load: { connectionId: string; window: DateWindow; runId: string },
+): Promise<void> {
+  const [bounds] = (
+    await tx.execute<{ first: string | null; last: string | null }>(sql`
+      select min(date)::text as first, max(date)::text as last
+        from wh.social_post_daily where connection_id = ${load.connectionId}`)
+  ).rows;
+  // Takes turns with the table's own loads, after social_post_daily's lock, as refolds do.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`wh:${load.connectionId}:wh.social_post_snapshot`}, 0))`,
+  );
+  await tx.execute(sql`
+    delete from wh.social_post_snapshot
+     where connection_id = ${load.connectionId} and snapshot_date >= ${load.window.from}::date`);
+  if (!bounds?.first || !bounds.last || bounds.last < load.window.from) return;
+  await tx.execute(
+    sql`select ensure_month_partitions('wh.social_post_snapshot'::regclass, ${load.window.from}::date, ${bounds.last}::date)`,
+  );
+  const ages = sql`array[${sql.join(
+    SNAPSHOT_AGES.map((a) => sql`${a}`),
+    sql`, `,
+  )}]::int[]`;
+  await tx.execute(sql`
+    with videos as (
+      select p.workspace_id, p.connection_id, p.account_id, p.post_id, z.tz,
+             (p.published_at at time zone z.tz)::date as published_date
+        from wh.social_posts p
+        cross join lateral (
+          select d.source_tz as tz from wh.social_post_daily d
+           where d.connection_id = p.connection_id and d.post_id = p.post_id limit 1
+        ) z
+       where p.connection_id = ${load.connectionId} and p.published_at is not null
+    ),
+    due as (
+      select v.*, a.age, v.published_date + a.age as snapshot_date
+        from videos v cross join unnest(${ages}) as a(age)
+       where v.published_date >= ${bounds.first}::date
+         and v.published_date + a.age between ${load.window.from}::date and ${bounds.last}::date
+    )
+    insert into wh.social_post_snapshot
+      (workspace_id, connection_id, account_id, post_id, snapshot_date, published_date, age_days,
+       source_tz, video_views, watch_minutes, likes, comments, shares, followers_gained,
+       followers_lost, run_id)
+    select d.workspace_id, d.connection_id, d.account_id, d.post_id, d.snapshot_date,
+           d.published_date, d.age, d.tz,
+           sum(r.video_views), sum(r.watch_minutes), sum(r.likes), sum(r.comments), sum(r.shares),
+           sum(r.followers_gained), sum(r.followers_lost), ${load.runId}::uuid
+      from due d
+      join wh.social_post_daily r
+        on r.connection_id = d.connection_id and r.post_id = d.post_id and not r.folded
+       and r.date between d.published_date and d.snapshot_date
+     group by d.workspace_id, d.connection_id, d.account_id, d.post_id, d.snapshot_date,
+              d.published_date, d.age, d.tz`);
+}

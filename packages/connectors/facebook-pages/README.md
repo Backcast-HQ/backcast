@@ -30,6 +30,7 @@ re-reads 60 days, lags a day and backfills two years, at most 90 days a request.
 | `reach_day`      | `page_total_media_view_unique`, `period=day`                                                                                                                                 | `wh.social_reach`, `day`                   |
 | `reach_week`     | the same, `period=week` (the 7 days ending on each day)                                                                                                                      | `wh.social_reach`, `week`                  |
 | `reach_days_28`  | the same, `period=days_28`                                                                                                                                                   | `wh.social_reach`, `days_28`               |
+| `post_snapshots` | per post, `period=lifetime`: `post_media_view`, `post_total_media_view_unique`, `post_reactions_by_type_total` (summed), `post_clicks`; and `shares`, `comments.summary`     | `wh.social_post_snapshot`, `social_posts`  |
 
 `page_daily` also lists the Page's `published_posts` over the window and carries each day's posts
 (id, message cut to 300 characters, publish time, and format from the first attachment: reel,
@@ -42,6 +43,16 @@ net change, with gains and losses null.
 
 A `page_media_view` value Meta didn't break down is no data: it can't be told apart from paid
 views.
+
+`post_snapshots` (ADR 0052) is a snapshot stream: each read (every 6 hours) lists the Page's
+`published_posts` from the last 90 days and reads the lifetime counters of those due today (a
+post's first 30 days, then days 60 and 90), 50 a request through `?ids=` with the Page's token. A
+connection's first read lists two years and reads every post once, at its real age; a read again
+the same day lists them all again, so the day's rows stay one set. A batch refused for one post is
+read post by post, the refused one left out. A post Meta returns without `shares` has none. If the
+grant can't read post insights (Meta's code 10 or 200 to 299), the stream lands nothing and keeps
+`denied` in its cursor, which `postAccess` reads for the Posts tab; the Page's totals keep syncing.
+The helpers Instagram shares (`snapshotRead`, `readBatched`, `lifetime`) are exported.
 
 ## Errors
 

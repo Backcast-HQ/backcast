@@ -2,7 +2,17 @@
 // Facebook Page it's linked to on graph.facebook.com, with the same Meta app and login as Meta Ads
 // and Facebook Pages. Business Login for Instagram (graph.instagram.com) isn't used. A connection is
 // one account; it's its own source, never added to its Page's figures.
-import { metaUserId, organicGraph, organicPages } from "@backcast/connector-facebook-pages";
+import {
+  lifetime,
+  metaUserId,
+  organicGraph,
+  organicPages,
+  postSnapshotRow,
+  readBatched,
+  snapshotRead,
+  type PostCounters,
+  type PostSnapshotRow,
+} from "@backcast/connector-facebook-pages";
 import {
   API_VERSION,
   credentialsSchema,
@@ -90,6 +100,40 @@ async function read(ctx: Ctx, guard: UsageGuard): Promise<z.infer<typeof account
       fields: "id,username,name,followers_count,media_count",
     }),
   );
+}
+
+/**
+ * An Instagram post's lifetime counters (ADR 0052), read with the user token as the account's
+ * insights are: views, people reached, likes, comments, shares, saves and Meta's total interactions.
+ */
+export const MEDIA_FIELDS =
+  "insights.metric(views,reach,likes,comments,shares,saved,total_interactions)";
+
+/** The permissions an account's media insights need, named when a grant lacks them. */
+export const MEDIA_GRANT = ["instagram_basic", "instagram_manage_insights"] as const;
+
+async function mediaCounters(
+  ctx: Ctx,
+  guard: UsageGuard,
+  ids: readonly string[],
+): Promise<Map<string, PostCounters>> {
+  const media = await readBatched(ctx, guard, ids, MEDIA_FIELDS, ctx.log);
+  const out = new Map<string, PostCounters>();
+  for (const [id, m] of media) {
+    const of = (metric: string) => lifetime(m, metric, "Instagram");
+    out.set(id, {
+      views: of("views"),
+      reach: of("reach"),
+      videoViews: null,
+      clicks: null,
+      likes: of("likes"),
+      comments: of("comments"),
+      shares: of("shares"),
+      saves: of("saved"),
+      platformEngagements: of("total_interactions"),
+    });
+  }
+  return out;
 }
 
 /** A stream of the account's days, Pacific, re-read over 60 days and backfilled two years. */
@@ -223,6 +267,44 @@ export const connector = defineConnector<Config, Credentials>({
           ],
           cursor: null,
         };
+      },
+    }),
+    // Each post's lifetime counters, read today (ADR 0052): every 6 hours, each read replacing
+    // the day's rows, so a day is never skipped. Not backfilled: a snapshot is what was true then.
+    defineStream<Config, Credentials, PostSnapshotRow>({
+      name: "post_snapshots",
+      grain: "snapshot",
+      timeZone: { fixed: INSTAGRAM_TZ },
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: 6,
+      rowSchema: postSnapshotRow,
+      measures: [
+        "views",
+        "reach",
+        "videoViews",
+        "clicks",
+        "likes",
+        "comments",
+        "shares",
+        "saves",
+        "platformEngagements",
+      ],
+      key: ["accountId", "postId"],
+      async read(ctx, { window, state }) {
+        const guard = new UsageGuard(ctx.config.accountId);
+        const result = await snapshotRead({
+          today: window.to,
+          zone: INSTAGRAM_TZ,
+          accountId: ctx.config.accountId,
+          cursor: state?.cursor,
+          grant: MEDIA_GRANT,
+          list: (listed) => mediaByDay(ctx, guard, ctx.config.accountId, listed),
+          counters: (ids) => mediaCounters(ctx, guard, ids),
+        });
+        ctx.log("instagram read", { stream: "post_snapshots", rows: result.rows.length });
+        return result;
       },
     }),
     dayStream<ReachRow>({

@@ -23,6 +23,7 @@ account's own insights before you rely on them.
 | `reach_day`        | People the account reached each day.                                                                                                                                     |
 | `reach_week`       | People reached over each Monday-to-Sunday week, counted once each.                                                                                                       |
 | `reach_month`      | People reached over each calendar month, counted once each.                                                                                                              |
+| `post_snapshots`   | Each post's lifetime views, reach, likes, comments, shares, saves and total interactions as read that day, with its age, so posts compare at the same age. No stories.   |
 
 - **Metrics.** The account's days feed the organic social metrics every organic platform shares,
   by the sourced key `<metric>@instagram`:
@@ -53,13 +54,18 @@ account's own insights before you rely on them.
 - **Followers under 100.** Meta gives no follows and unfollows for an account with fewer than 100
   followers, so those days have no **New followers** or **Followers lost**, never 0.
 
+- **Posts at the same age.** Each post is read every day for its first 30 days, then on days 60
+  and 90, so posts compare 1, 7 or 30 days after they went out. A connection's first sync reads
+  every post of the last two years once, at its real age; a missed day isn't filled in later.
+
 ## History and syncing
 
 - **History.** A new connection loads the last two years, Meta's limit, newest first, a few months
   per sync. The follower count starts on the day you connect: Meta has no history of it.
 - **How often.** About once an hour, reading the last 3 days; once a day, the last 60.
 - **Requests.** Meta gives most daily counts only as one figure for a whole range, so each day is
-  two requests: about 120 for a 60-day pass, plus one for each week and month.
+  two requests: about 120 for a 60-day pass, plus one for each week and month. Post counters are
+  read every 6 hours, 50 posts a request.
 - **Lag.** Instagram's insights can trail by up to 48 hours, so a day isn't read until it's two days
   old. A week or month is read once it has ended.
 - **Time zone.** Backcast counts Instagram's days midnight to midnight Pacific time, as Meta counts
@@ -113,13 +119,15 @@ becomes its own connection, and its first sync starts within a few minutes.
 | The login lists no Instagram accounts                          | No Page the person has a task on is linked to a professional account.                                                        | Switch the account to professional and link it to the Page.                          |
 | No new or lost followers                                       | The account has fewer than 100 followers.                                                                                    | Nothing: Meta reports them from 100 followers.                                       |
 | The newest two days are missing                                | Instagram's insights haven't landed yet.                                                                                     | Nothing: they arrive within about two days.                                          |
+| The Posts tab says post insights can't be read                 | The sign-in didn't grant `instagram_basic` or `instagram_manage_insights`; the account's totals still sync.                  | Sign in with Meta again and approve every permission.                                |
 
 ## Limits
 
 - **No impressions, video views, watch time or clicks.** Meta retired impressions and video plays
   for Instagram.
-- **No per-post stats.** Posts, carousels and reels are kept with their caption and format, but not
-  their lifetime counts, and aren't [efforts](../how-to/connections.mdx).
+- **Post stats from the first sync on.** A post's day-by-day counts start the day Backcast first
+  reads it: older posts get one reading at their real age. Posts aren't
+  [efforts](../how-to/connections.mdx).
 - **No stories, demographics, reposts, replies or profile link taps.**
 - **Two years of history**, Meta's limit.
 - **Organic only.** Ads are read by [Meta Ads](./meta-ads.mdx).
@@ -127,7 +135,8 @@ becomes its own connection, and its first sync starts within a few minutes.
 ## Privacy
 
 Backcast stores the account's daily totals, its name, username and follower and media counts, its
-reach, and the posts it published with their first 300 characters, publish time and format. It
+reach, and the posts it published with their first 300 characters, publish time, format and
+lifetime counts. It
 reads no follower lists, comments, messages or anyone's personal data. The user token and app
 secret are stored encrypted with the workspace's key and only ever sent to Meta. To cut off access
 at Meta, remove Backcast's app from the Facebook account's

@@ -1905,6 +1905,71 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0107 adds wh.social_post_snapshot with row level security, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0107");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const table = async () =>
+      (await c.query("select to_regclass('wh.social_post_snapshot') as t")).rows[0]?.t !== null;
+    expect(await table()).toBe(false);
+
+    expect(await migrateUp(c)).toContain("0107_social_post_snapshot");
+    expect(await table()).toBe(true);
+    expect(
+      (
+        await c.query(
+          "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'social_post_snapshot' order by 1",
+        )
+      ).rows,
+    ).toEqual([{ policy: "system_all" }, { policy: "workspace_isolation" }]);
+    expect(
+      (
+        await c.query(
+          "select relrowsecurity as on, relforcerowsecurity as forced, relkind as kind from pg_class where oid = 'wh.social_post_snapshot'::regclass",
+        )
+      ).rows,
+    ).toEqual([{ on: true, forced: true, kind: "p" }]);
+    const ws = "00000000-0000-4000-8000-000000000107";
+    const brand = "00000000-0000-4000-8000-000000000207";
+    const conn = "00000000-0000-4000-8000-000000000307";
+    const run = "00000000-0000-4000-8000-000000000507";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0107')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'instagram', 'a', 'c')`,
+      [ws, conn, brand],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.social_post_snapshot'::regclass, '2026-03-01', '2026-03-31')",
+    );
+    const snapshot = (day: string, published: string, age: number) =>
+      c.query(
+        `insert into wh.social_post_snapshot (workspace_id, connection_id, account_id, post_id,
+           snapshot_date, published_date, age_days, source_tz, views, run_id)
+         values ($1, $2, '17841', '1790', $3, $4, $5, 'America/Los_Angeles', 10, $6)`,
+        [ws, conn, day, published, age, run],
+      );
+    await snapshot("2026-03-08", "2026-03-01", 7);
+    // An age that isn't the days from the publish day to the day read.
+    await expect(snapshot("2026-03-09", "2026-03-01", 7)).rejects.toThrow(/check/);
+    await c.query("delete from connections where id = $1", [conn]);
+    expect(
+      (await c.query("select count(*)::int as n from wh.social_post_snapshot")).rows[0]?.n,
+    ).toBe(0);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await table()).toBe(false);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0097 takes Reddit apps, and its down removes them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

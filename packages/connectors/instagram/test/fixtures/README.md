@@ -17,6 +17,8 @@ compute them.
 - `reach` as a daily series, and as `total_value` over each Monday-to-Sunday week and calendar
   month in the range.
 - `/media` with a carousel, a reel, a story and an image.
+- A batched read (`/?ids=...&fields=insights.metric(views,reach,likes,comments,shares,saved,total_interactions)`)
+  with the lifetime counters of the carousel, the reel and the image, keyed by media id.
 
 `test/replay.ts` matches a request by its path and parameters other than `since`, `until`, `after`
 and `appsecret_proof`; a recording that names `since` matches only that range. A series and a
@@ -34,9 +36,14 @@ listing without one are cut to the range asked for, as Meta's server would.
 - **Media.** `/media` takes `since` and `until`, and `media_product_type` says `REELS` or `STORY`.
 - **Token.** A user token with `instagram_manage_insights` reads the account's insights; no Page
   token is needed.
+- **Media insights.** `?ids=` with `fields=insights.metric(...)` answers each media by id, each
+  metric as `{"name", "period": "lifetime", "values": [{"value": n}]}`, and every one of the seven
+  metrics is accepted for posts, carousels and reels alike; a missing grant is code 10.
 
 **Before the Beta label comes off, re-record every file here from a real Instagram professional
 account**, with at least 100 followers: check the zone of `since` and `until` against the app's own
 insights, the shapes above, whether a month longer than 30 days is accepted, the request count of a
-60-day pass against the app's budget, and that a user token reads insights; strip the tokens, ids,
+60-day pass against the app's budget, that a user token reads insights, the media insights' shape,
+which metrics a carousel or reel refuses, and the error a grant without
+`instagram_manage_insights` gets; strip the tokens, ids,
 names and captions, and check the connector still passes.
