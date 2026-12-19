@@ -107,6 +107,12 @@ export async function GET(
   // TikTok names it auth_code (and sends code too).
   const code = query.get("code") ?? query.get("auth_code");
   if (!setup) return back("failed");
+  // LinkedIn refuses scopes its app has no product for (a LinkedIn Pages sign-in through an app
+  // without the Community Management API, ADR 0052): say what the app lacks, not that it was
+  // canceled.
+  if (family === "linkedin" && query.get("error") === "unauthorized_scope_error") {
+    return back("product");
+  }
   if (query.get("error") || !code) return back("denied");
 
   let ctx: Awaited<ReturnType<typeof requireWorkspace>>;

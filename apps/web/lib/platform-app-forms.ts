@@ -67,11 +67,12 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   },
   linkedin: {
     title: "LinkedIn",
-    description: "Developer apps people sign in to LinkedIn through to connect ad accounts.",
+    description:
+      "Developer apps people sign in to LinkedIn through to connect ad accounts and company pages.",
     noun: "LinkedIn app",
     clientIdLabel: "Client ID",
     secretLabel: "Client secret",
-    help: "From the app's Auth tab in the LinkedIn Developer Portal. The app needs the Advertising API product.",
+    help: "From the app's Auth tab in the LinkedIn Developer Portal. For LinkedIn Ads, the app needs the Advertising API product. For LinkedIn Pages, add a separate app with the Community Management API, which LinkedIn allows only alone on an app.",
   },
   pinterest: {
     title: "Pinterest",

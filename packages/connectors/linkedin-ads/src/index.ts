@@ -60,13 +60,19 @@ import {
 
 export { periodSpans, toReachRow } from "./reach.ts";
 export type { ReachRow } from "./reach.ts";
+// The Marketing API client, for the organic LinkedIn Pages connector, which reads the same
+// versioned `/rest` API with the same refresh flow through its own app (ADR 0022).
 export {
   API_BASE,
   API_VERSION,
+  credentialsSchema,
   linkedinError,
+  linkedinGet,
+  memberId,
   refreshAccessToken,
   TOKEN_URL,
   urnId,
+  type CallContext,
 } from "./client.ts";
 export {
   ACTION_FIELDS,

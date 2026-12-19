@@ -69,4 +69,35 @@ describe("the connect routes behind a server bound to 0.0.0.0", () => {
       `${PUBLIC}/w/acme/b/${BRAND}/connections/new?provider=ga4&oauth=denied`,
     );
   });
+
+  it("say an app lacks its LinkedIn product when LinkedIn refuses the scopes (ADR 0052)", async () => {
+    const { newNonce, signState } = await import("../lib/oauth.ts");
+    const { oauthCookie } = await import("../lib/oauth-server.ts");
+    const { OAUTH_OUTCOMES } = await import("../lib/oauth-copy.ts");
+    const callback = await import("../app/api/connect/callback/[family]/route.ts");
+    signedIn = session;
+    const nonce = newNonce();
+    const state = signState(
+      {
+        provider: "linkedin-pages",
+        workspaceSlug: "acme",
+        brandId: BRAND,
+        userId: session.user.id,
+        sessionId: session.session.id,
+        nonce,
+        expires: Math.floor(Date.now() / 1000) + 600,
+      },
+      SECRET,
+    );
+    const request = new NextRequest(
+      `${BOUND}/api/connect/callback/linkedin?error=unauthorized_scope_error&error_description=Scope+%22r_organization_social%22+is+not+authorized+for+your+application&state=${state}`,
+      { headers: { cookie: `${oauthCookie(nonce)}=${nonce}` } },
+    );
+    const res = await callback.GET(request, { params: Promise.resolve({ family: "linkedin" }) });
+    expect(location(res)).toBe(
+      `${PUBLIC}/w/acme/b/${BRAND}/connections/new?provider=linkedin-pages&oauth=product`,
+    );
+    // Fixed words, never LinkedIn's description.
+    expect(OAUTH_OUTCOMES.product).toMatch(/doesn't have the platform product/);
+  });
 });

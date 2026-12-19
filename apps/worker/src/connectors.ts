@@ -13,6 +13,7 @@ import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
+import { connector as linkedinPages } from "@backcast/connector-linkedin-pages";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
@@ -46,6 +47,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(tiktokAds),
     register(microsoftAds),
     register(linkedinAds),
+    register(linkedinPages),
     register(amazonAds),
     register(pinterestAds),
     register(snapchatAds),

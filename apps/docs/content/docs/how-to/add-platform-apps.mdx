@@ -17,7 +17,7 @@ brand.
 | Meta Ads, Facebook Pages, Instagram                                                     | A **Meta app**                                 | Meta for Developers          | **App ID**, **App secret**                                          |
 | Shopify                                                                                 | A **Shopify app**                              | Shopify's Dev Dashboard      | **Client ID**, **Client secret**                                    |
 | TikTok Ads                                                                              | A **TikTok app**                               | TikTok API for Business      | **App ID**, **Secret**                                              |
-| LinkedIn Ads                                                                            | A **LinkedIn app**                             | LinkedIn Developer Portal    | **Client ID**, **Client secret**                                    |
+| LinkedIn Ads, LinkedIn Pages                                                            | A **LinkedIn app**, one for each               | LinkedIn Developer Portal    | **Client ID**, **Client secret**                                    |
 | Pinterest Ads                                                                           | A **Pinterest app**                            | Pinterest Developers         | **App ID**, **App secret key**                                      |
 | Snapchat Ads                                                                            | A **Snapchat app**: an OAuth app               | Snap's Business Manager      | **OAuth client ID**, **OAuth client secret**                        |
 | Reddit Ads                                                                              | A **Reddit app**                               | Reddit Ads Manager           | **App ID**, **Secret**                                              |
@@ -48,6 +48,7 @@ sections. In short:
 | Instagram             | Sign in through the same Meta app, offered beside its Page                         | A pasted long-lived user token                                                                                                                          |
 | TikTok Ads            | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
 | LinkedIn Ads          | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
+| LinkedIn Pages        | Sign in through a second LinkedIn app, with the Community Management API           | A pasted client ID, secret and refresh token                                                                                                            |
 | Pinterest Ads         | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
 | Snapchat Ads          | Sign in through one Snapchat app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
 | Reddit Ads            | Sign in through one Reddit app added under Integrations                            | A pasted client ID, secret and refresh token                                                                                                            |
@@ -276,6 +277,12 @@ TikTok's review.
 Developer Portal: creating the app on a LinkedIn Page, verifying the Page link, requesting the
 **Advertising API**, and allowing the redirect URL. Each login keeps its own copy of the app's
 secret, so if you reset it on LinkedIn, edit the app here and sign in again as the same member.
+
+[LinkedIn Pages](../connectors/linkedin-pages.mdx#set-up-a-linkedin-app) signs in through a second
+LinkedIn app, with the **Community Management API**: LinkedIn allows that product only alone on an
+app, so it can't share LinkedIn Ads' app. Add both under **LinkedIn**, named so people can tell
+them apart, and pick the right one when signing in. Until a LinkedIn Pages login works, the row
+says LinkedIn Pages needs the Community Management API.
 
 ## Microsoft
 

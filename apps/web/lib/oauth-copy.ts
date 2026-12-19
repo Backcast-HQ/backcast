@@ -15,6 +15,8 @@ export const OAUTH_OUTCOMES: Readonly<Record<string, string>> = {
   scope:
     "Google signed you in, but without permission to read this product: its box was unticked on Google's screen, so nothing was added. Sign in again and leave it ticked.",
   failed: "Signing in didn't work, so nothing was added. Try again, or paste credentials below.",
+  product:
+    "The app you signed in through doesn't have the platform product this connector needs, so the platform refused its permissions and nothing was added. Sign in through an app that has it: the connector's docs say which product that is.",
   shop: "Enter the shop's myshopify.com domain to sign in.",
   noaccounts:
     "That sign-in worked, but it reaches no accounts Backcast can connect. Try signing in as someone else.",

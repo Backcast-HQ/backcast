@@ -133,13 +133,34 @@ export function appsRowStatus(
 }
 
 /**
- * The row's line under its name: the connectors it covers, each one in beta or hidden said to be,
- * or what a platform with no API yet would be read for.
+ * The connectors whose platform app needs a product beyond what the platform's other connectors
+ * need (ADR 0052, section 6), with no working login yet to show one of the workspace's apps has
+ * it: Integrations says what they need until one does.
  */
-export function appsRowDetail(row: AppsRow, hidden: ReadonlySet<string>): string {
+export function needingApp(logins: readonly { provider: string; status: string }[]): Set<string> {
+  return new Set(
+    APP_MODELS.filter(
+      (c) => c.needs && !logins.some((l) => l.provider === c.provider && l.status === "ok"),
+    ).map((c) => c.provider),
+  );
+}
+
+/**
+ * The row's line under its name: the connectors it covers, each one in beta, hidden or needing a
+ * product on its app said to be, or what a platform with no API yet would be read for.
+ */
+export function appsRowDetail(
+  row: AppsRow,
+  hidden: ReadonlySet<string>,
+  needing: ReadonlySet<string> = new Set(),
+): string {
   if (row.noApi) return `For ${row.noApi.reads}, once there's an API`;
   const names = row.connectors.map((c) => {
-    const notes = [isBeta(c.provider) ? "beta" : "", hidden.has(c.provider) ? "hidden" : ""];
+    const notes = [
+      isBeta(c.provider) ? "beta" : "",
+      hidden.has(c.provider) ? "hidden" : "",
+      needing.has(c.provider) && c.needs ? `needs ${c.needs.product}` : "",
+    ];
     const said = notes.filter(Boolean).join(", ");
     return said ? `${c.name} (${said})` : c.name;
   });

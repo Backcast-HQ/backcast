@@ -40,6 +40,7 @@ const PROVIDERS: Record<string, string> = {
   "tiktok-ads": "TikTok Ads",
   "microsoft-ads": "Microsoft Advertising",
   "linkedin-ads": "LinkedIn Ads",
+  "linkedin-pages": "LinkedIn Pages",
   "amazon-ads": "Amazon Ads",
   "pinterest-ads": "Pinterest Ads",
   "snapchat-ads": "Snapchat Ads",

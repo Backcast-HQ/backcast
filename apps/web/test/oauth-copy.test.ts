@@ -10,7 +10,10 @@ describe("signInNote", () => {
       "Microsoft Advertising has no read-only permission",
     );
     expect(signInNote("amazon-ads")).toContain("Amazon Ads has no read-only permission");
-    const full = ["google-ads", "merchant-center", "microsoft-ads", "amazon-ads"];
+    expect(signInNote("linkedin-pages")).toContain(
+      "LinkedIn has no read-only permission for a page's follower statistics",
+    );
+    const full = ["google-ads", "merchant-center", "microsoft-ads", "amazon-ads", "linkedin-pages"];
     for (const provider of Object.keys(OAUTH_PROVIDERS).filter((p) => !full.includes(p))) {
       expect(signInNote(provider), provider).toBe("Backcast only reads data.");
     }

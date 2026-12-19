@@ -854,15 +854,16 @@ const socialDay = {
  * fills has no entry. A connector that starts filling one of these columns is added here.
  */
 const SOCIAL_REPORTED_BY = {
-  // No organic connector fills these yet (LinkedIn pages will). YouTube, the first organic source,
-  // stays their listed source, as before Meta's joined; Meta never fills them.
-  impressions: ["youtube"],
-  clicks: ["youtube"],
-  followersGainedPaid: ["youtube"],
+  // LinkedIn Pages is the one organic source with impressions, post clicks and paid follower
+  // gains (ADR 0022); it reports no losses, only a net change.
+  impressions: ["linkedin-pages"],
+  clicks: ["linkedin-pages"],
+  followersGainedPaid: ["linkedin-pages"],
+  followersLost: ["facebook-pages", "instagram", "youtube"],
   videoViews: ["facebook-pages", "youtube"],
   watchMinutes: ["youtube"],
-  comments: ["instagram", "youtube"],
-  shares: ["instagram", "youtube"],
+  comments: ["instagram", "linkedin-pages", "youtube"],
+  shares: ["instagram", "linkedin-pages", "youtube"],
   views: ["facebook-pages", "instagram"],
   saves: ["instagram"],
   platformEngagements: ["facebook-pages", "instagram"],
@@ -1637,7 +1638,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       ...socialDay,
       measure: SOCIAL_ENGAGEMENTS,
       rows: sql`(${socialAccountDaily.likes} is not null and ${socialAccountDaily.comments} is not null and ${socialAccountDaily.shares} is not null)`,
-      sources: ["instagram", "youtube"],
+      sources: ["instagram", "linkedin-pages", "youtube"],
     },
   ],
   social_views: [social("views")],

@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AppNeedsNote } from "../../../../../../../../components/app-needs.tsx";
 import { ConnectHeader } from "../../../../../../../../components/connect-header.tsx";
 import { CredentialsForm } from "../../../../../../../../components/credentials-form.tsx";
 import { LinkList, LinkListItem, PlatformTile } from "../../../../../../../../components/list.tsx";
@@ -136,6 +137,7 @@ export default async function NewConnectionPage({
             {saved.length > 0 ? (
               <h2 className="font-display text-base font-semibold">Or add another login</h2>
             ) : null}
+            <AppNeedsNote provider={setup.id} />
             {family === "google" && signIn ? (
               <p className="text-sm text-text-2">
                 Connecting other Google products too?{" "}

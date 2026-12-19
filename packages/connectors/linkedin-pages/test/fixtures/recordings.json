@@ -1,0 +1,2644 @@
+[
+  {
+    "path": "/v2/me",
+    "body": {
+      "id": "demoMember1",
+      "localizedFirstName": "Demo",
+      "localizedLastName": "Member"
+    }
+  },
+  {
+    "path": "/rest/organizationAcls",
+    "query": {
+      "q": "roleAssignee",
+      "role": "ADMINISTRATOR",
+      "state": "APPROVED"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 100,
+        "links": []
+      },
+      "elements": [
+        {
+          "organization": "urn:li:organization:10000001",
+          "role": "ADMINISTRATOR",
+          "state": "APPROVED",
+          "roleAssignee": "urn:li:person:demoMember1"
+        },
+        {
+          "organization": "urn:li:organization:10000002",
+          "role": "ADMINISTRATOR",
+          "state": "APPROVED",
+          "roleAssignee": "urn:li:person:demoMember1"
+        }
+      ]
+    }
+  },
+  {
+    "path": "/rest/organizations/10000001",
+    "body": {
+      "id": 10000001,
+      "localizedName": "Demo Company",
+      "vanityName": "demo-company",
+      "primaryOrganizationType": "NONE"
+    }
+  },
+  {
+    "path": "/rest/organizations/10000002",
+    "body": {
+      "id": 10000002,
+      "localizedName": "Demo Outlet",
+      "vanityName": "demo-outlet",
+      "primaryOrganizationType": "NONE"
+    }
+  },
+  {
+    "path": "/rest/networkSizes/urn:li:organization:10000001",
+    "query": {
+      "edgeType": "COMPANY_FOLLOWED_BY_MEMBER"
+    },
+    "body": {
+      "firstDegreeSize": 5321
+    }
+  },
+  {
+    "path": "/rest/organizationalEntityShareStatistics",
+    "query": {
+      "q": "organizationalEntity",
+      "organizationalEntity": "urn:li:organization:10000001"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788220800000,
+            "end": 1788307200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 200,
+            "clickCount": 20,
+            "likeCount": 10,
+            "commentCount": 1,
+            "impressionCount": 400,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788307200000,
+            "end": 1788393600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 237,
+            "clickCount": 32,
+            "likeCount": 17,
+            "commentCount": 2,
+            "impressionCount": 437,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788393600000,
+            "end": 1788480000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 274,
+            "clickCount": 44,
+            "likeCount": 24,
+            "commentCount": 3,
+            "impressionCount": 474,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788480000000,
+            "end": 1788566400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 311,
+            "clickCount": 31,
+            "likeCount": 16,
+            "commentCount": 4,
+            "impressionCount": 511,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788566400000,
+            "end": 1788652800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 348,
+            "clickCount": 43,
+            "likeCount": 23,
+            "commentCount": 1,
+            "impressionCount": 548,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788739200000,
+            "end": 1788825600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 272,
+            "clickCount": 42,
+            "likeCount": 22,
+            "commentCount": 3,
+            "impressionCount": 622,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788825600000,
+            "end": 1788912000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 309,
+            "clickCount": 29,
+            "likeCount": 14,
+            "commentCount": 4,
+            "impressionCount": 659,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788912000000,
+            "end": 1788998400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 346,
+            "clickCount": 41,
+            "likeCount": 21,
+            "commentCount": 1,
+            "impressionCount": 696,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788998400000,
+            "end": 1789084800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 233,
+            "clickCount": 28,
+            "likeCount": 13,
+            "commentCount": 2,
+            "impressionCount": 433,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789084800000,
+            "end": 1789171200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 270,
+            "clickCount": 40,
+            "likeCount": 20,
+            "commentCount": 3,
+            "impressionCount": 470,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789171200000,
+            "end": 1789257600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 307,
+            "clickCount": 27,
+            "likeCount": 12,
+            "commentCount": 4,
+            "impressionCount": 507,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789257600000,
+            "end": 1789344000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 344,
+            "clickCount": 39,
+            "likeCount": 19,
+            "commentCount": 1,
+            "impressionCount": 544,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789344000000,
+            "end": 1789430400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 231,
+            "clickCount": 26,
+            "likeCount": 11,
+            "commentCount": 2,
+            "impressionCount": 581,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789430400000,
+            "end": 1789516800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 268,
+            "clickCount": 38,
+            "likeCount": 18,
+            "commentCount": 3,
+            "impressionCount": 618,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789516800000,
+            "end": 1789603200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 305,
+            "clickCount": 25,
+            "likeCount": 10,
+            "commentCount": 4,
+            "impressionCount": 655,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789603200000,
+            "end": 1789689600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 342,
+            "clickCount": 37,
+            "likeCount": 17,
+            "commentCount": 1,
+            "impressionCount": 692,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789689600000,
+            "end": 1789776000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 229,
+            "clickCount": 24,
+            "likeCount": 24,
+            "commentCount": 2,
+            "impressionCount": 429,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789776000000,
+            "end": 1789862400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 266,
+            "clickCount": 36,
+            "likeCount": 16,
+            "commentCount": 3,
+            "impressionCount": 466,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789862400000,
+            "end": 1789948800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 303,
+            "clickCount": 23,
+            "likeCount": 23,
+            "commentCount": 4,
+            "impressionCount": 503,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789948800000,
+            "end": 1790035200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 340,
+            "clickCount": 35,
+            "likeCount": 15,
+            "commentCount": 1,
+            "impressionCount": 540,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790035200000,
+            "end": 1790121600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 227,
+            "clickCount": 22,
+            "likeCount": 22,
+            "commentCount": 2,
+            "impressionCount": 577,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790208000000,
+            "end": 1790294400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 301,
+            "clickCount": 21,
+            "likeCount": 21,
+            "commentCount": 4,
+            "impressionCount": 651,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790294400000,
+            "end": 1790380800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 338,
+            "clickCount": 33,
+            "likeCount": 13,
+            "commentCount": 1,
+            "impressionCount": 688,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790380800000,
+            "end": 1790467200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 225,
+            "clickCount": 20,
+            "likeCount": 20,
+            "commentCount": 2,
+            "impressionCount": 425,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790467200000,
+            "end": 1790553600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 262,
+            "clickCount": 32,
+            "likeCount": 12,
+            "commentCount": 3,
+            "impressionCount": 462,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790553600000,
+            "end": 1790640000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 299,
+            "clickCount": 44,
+            "likeCount": 19,
+            "commentCount": 4,
+            "impressionCount": 499,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790640000000,
+            "end": 1790726400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 236,
+            "clickCount": 31,
+            "likeCount": 16,
+            "commentCount": 1,
+            "impressionCount": 436,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790726400000,
+            "end": 1790812800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 273,
+            "clickCount": 43,
+            "likeCount": 23,
+            "commentCount": 2,
+            "impressionCount": 473,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790812800000,
+            "end": 1790899200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 310,
+            "clickCount": 30,
+            "likeCount": 15,
+            "commentCount": 3,
+            "impressionCount": 510,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790899200000,
+            "end": 1790985600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 347,
+            "clickCount": 42,
+            "likeCount": 22,
+            "commentCount": 4,
+            "impressionCount": 547,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790985600000,
+            "end": 1791072000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 234,
+            "clickCount": 29,
+            "likeCount": 14,
+            "commentCount": 1,
+            "impressionCount": 584,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791072000000,
+            "end": 1791158400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 271,
+            "clickCount": 41,
+            "likeCount": 21,
+            "commentCount": 2,
+            "impressionCount": 621,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791158400000,
+            "end": 1791244800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 308,
+            "clickCount": 28,
+            "likeCount": 13,
+            "commentCount": 3,
+            "impressionCount": 658,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791244800000,
+            "end": 1791331200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 345,
+            "clickCount": 40,
+            "likeCount": 20,
+            "commentCount": 4,
+            "impressionCount": 695,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791331200000,
+            "end": 1791417600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 232,
+            "clickCount": 27,
+            "likeCount": 12,
+            "commentCount": 1,
+            "impressionCount": 432,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791417600000,
+            "end": 1791504000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 269,
+            "clickCount": 39,
+            "likeCount": 19,
+            "commentCount": 2,
+            "impressionCount": 469,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791504000000,
+            "end": 1791590400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 306,
+            "clickCount": 26,
+            "likeCount": 11,
+            "commentCount": 3,
+            "impressionCount": 506,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791676800000,
+            "end": 1791763200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 230,
+            "clickCount": 25,
+            "likeCount": 10,
+            "commentCount": 1,
+            "impressionCount": 580,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791763200000,
+            "end": 1791849600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 267,
+            "clickCount": 37,
+            "likeCount": 17,
+            "commentCount": 2,
+            "impressionCount": 617,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791849600000,
+            "end": 1791936000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 304,
+            "clickCount": 24,
+            "likeCount": 24,
+            "commentCount": 3,
+            "impressionCount": 654,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791936000000,
+            "end": 1792022400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 341,
+            "clickCount": 36,
+            "likeCount": 16,
+            "commentCount": 4,
+            "impressionCount": 691,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792022400000,
+            "end": 1792108800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 228,
+            "clickCount": 23,
+            "likeCount": 23,
+            "commentCount": 1,
+            "impressionCount": 428,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792108800000,
+            "end": 1792195200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 265,
+            "clickCount": 35,
+            "likeCount": 15,
+            "commentCount": 2,
+            "impressionCount": 465,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792195200000,
+            "end": 1792281600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 302,
+            "clickCount": 22,
+            "likeCount": 22,
+            "commentCount": 3,
+            "impressionCount": 502,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792281600000,
+            "end": 1792368000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 339,
+            "clickCount": 34,
+            "likeCount": 14,
+            "commentCount": 4,
+            "impressionCount": 539,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792368000000,
+            "end": 1792454400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 226,
+            "clickCount": 21,
+            "likeCount": 21,
+            "commentCount": 1,
+            "impressionCount": 576,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792454400000,
+            "end": 1792540800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 263,
+            "clickCount": 33,
+            "likeCount": 13,
+            "commentCount": 2,
+            "impressionCount": 613,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792540800000,
+            "end": 1792627200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 300,
+            "clickCount": 20,
+            "likeCount": 20,
+            "commentCount": 3,
+            "impressionCount": 650,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792627200000,
+            "end": 1792713600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 337,
+            "clickCount": 32,
+            "likeCount": 12,
+            "commentCount": 4,
+            "impressionCount": 687,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792713600000,
+            "end": 1792800000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 224,
+            "clickCount": 44,
+            "likeCount": 19,
+            "commentCount": 1,
+            "impressionCount": 424,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792800000000,
+            "end": 1792886400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 261,
+            "clickCount": 31,
+            "likeCount": 11,
+            "commentCount": 2,
+            "impressionCount": 461,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792886400000,
+            "end": 1792972800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 298,
+            "clickCount": 43,
+            "likeCount": 18,
+            "commentCount": 3,
+            "impressionCount": 498,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792972800000,
+            "end": 1793059200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 235,
+            "clickCount": 30,
+            "likeCount": 15,
+            "commentCount": 4,
+            "impressionCount": 435,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793145600000,
+            "end": 1793232000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 309,
+            "clickCount": 29,
+            "likeCount": 14,
+            "commentCount": 2,
+            "impressionCount": 509,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793232000000,
+            "end": 1793318400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 346,
+            "clickCount": 41,
+            "likeCount": 21,
+            "commentCount": 3,
+            "impressionCount": 546,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793318400000,
+            "end": 1793404800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 233,
+            "clickCount": 28,
+            "likeCount": 13,
+            "commentCount": 4,
+            "impressionCount": 583,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793404800000,
+            "end": 1793491200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 270,
+            "clickCount": 40,
+            "likeCount": 20,
+            "commentCount": 1,
+            "impressionCount": 620,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793491200000,
+            "end": 1793577600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 307,
+            "clickCount": 27,
+            "likeCount": 12,
+            "commentCount": 2,
+            "impressionCount": 657,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793577600000,
+            "end": 1793664000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 344,
+            "clickCount": 39,
+            "likeCount": 19,
+            "commentCount": 3,
+            "impressionCount": 694,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793664000000,
+            "end": 1793750400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 231,
+            "clickCount": 26,
+            "likeCount": 11,
+            "commentCount": 4,
+            "impressionCount": 431,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793750400000,
+            "end": 1793836800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 268,
+            "clickCount": 38,
+            "likeCount": 18,
+            "commentCount": 1,
+            "impressionCount": 468,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793836800000,
+            "end": 1793923200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 305,
+            "clickCount": 25,
+            "likeCount": 10,
+            "commentCount": 2,
+            "impressionCount": 505,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793923200000,
+            "end": 1794009600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 342,
+            "clickCount": 37,
+            "likeCount": 17,
+            "commentCount": 3,
+            "impressionCount": 542,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794009600000,
+            "end": 1794096000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 229,
+            "clickCount": 24,
+            "likeCount": 24,
+            "commentCount": 4,
+            "impressionCount": 579,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794096000000,
+            "end": 1794182400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 266,
+            "clickCount": 36,
+            "likeCount": 16,
+            "commentCount": 1,
+            "impressionCount": 616,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794182400000,
+            "end": 1794268800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 303,
+            "clickCount": 23,
+            "likeCount": 23,
+            "commentCount": 2,
+            "impressionCount": 653,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794268800000,
+            "end": 1794355200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 340,
+            "clickCount": 35,
+            "likeCount": 15,
+            "commentCount": 3,
+            "impressionCount": 690,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794355200000,
+            "end": 1794441600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 227,
+            "clickCount": 22,
+            "likeCount": 22,
+            "commentCount": 4,
+            "impressionCount": 427,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794441600000,
+            "end": 1794528000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 264,
+            "clickCount": 34,
+            "likeCount": 14,
+            "commentCount": 1,
+            "impressionCount": 464,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794614400000,
+            "end": 1794700800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 338,
+            "clickCount": 33,
+            "likeCount": 13,
+            "commentCount": 3,
+            "impressionCount": 538,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794700800000,
+            "end": 1794787200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 225,
+            "clickCount": 20,
+            "likeCount": 20,
+            "commentCount": 4,
+            "impressionCount": 575,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794787200000,
+            "end": 1794873600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 262,
+            "clickCount": 32,
+            "likeCount": 12,
+            "commentCount": 1,
+            "impressionCount": 612,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794873600000,
+            "end": 1794960000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 299,
+            "clickCount": 44,
+            "likeCount": 19,
+            "commentCount": 2,
+            "impressionCount": 649,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794960000000,
+            "end": 1795046400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 336,
+            "clickCount": 31,
+            "likeCount": 11,
+            "commentCount": 3,
+            "impressionCount": 686,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795046400000,
+            "end": 1795132800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 223,
+            "clickCount": 43,
+            "likeCount": 18,
+            "commentCount": 4,
+            "impressionCount": 423,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795132800000,
+            "end": 1795219200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 260,
+            "clickCount": 30,
+            "likeCount": 10,
+            "commentCount": 1,
+            "impressionCount": 460,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795219200000,
+            "end": 1795305600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 297,
+            "clickCount": 42,
+            "likeCount": 17,
+            "commentCount": 2,
+            "impressionCount": 497,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795305600000,
+            "end": 1795392000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 234,
+            "clickCount": 29,
+            "likeCount": 14,
+            "commentCount": 3,
+            "impressionCount": 434,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795392000000,
+            "end": 1795478400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 271,
+            "clickCount": 41,
+            "likeCount": 21,
+            "commentCount": 4,
+            "impressionCount": 471,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795478400000,
+            "end": 1795564800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 308,
+            "clickCount": 28,
+            "likeCount": 13,
+            "commentCount": 1,
+            "impressionCount": 508,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795564800000,
+            "end": 1795651200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 345,
+            "clickCount": 40,
+            "likeCount": 20,
+            "commentCount": 2,
+            "impressionCount": 545,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795651200000,
+            "end": 1795737600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 232,
+            "clickCount": 27,
+            "likeCount": 12,
+            "commentCount": 3,
+            "impressionCount": 582,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795737600000,
+            "end": 1795824000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 269,
+            "clickCount": 39,
+            "likeCount": 19,
+            "commentCount": 4,
+            "impressionCount": 619,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795824000000,
+            "end": 1795910400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 306,
+            "clickCount": 26,
+            "likeCount": 11,
+            "commentCount": 1,
+            "impressionCount": 656,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795910400000,
+            "end": 1795996800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 343,
+            "clickCount": 38,
+            "likeCount": 18,
+            "commentCount": 2,
+            "impressionCount": 693,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796083200000,
+            "end": 1796169600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 267,
+            "clickCount": 37,
+            "likeCount": 17,
+            "commentCount": 4,
+            "impressionCount": 467,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796169600000,
+            "end": 1796256000000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 304,
+            "clickCount": 24,
+            "likeCount": 24,
+            "commentCount": 1,
+            "impressionCount": 504,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796256000000,
+            "end": 1796342400000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 341,
+            "clickCount": 36,
+            "likeCount": 16,
+            "commentCount": 2,
+            "impressionCount": 541,
+            "engagement": 0.071
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796342400000,
+            "end": 1796428800000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 228,
+            "clickCount": 23,
+            "likeCount": 23,
+            "commentCount": 3,
+            "impressionCount": 578,
+            "engagement": 0.071,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796428800000,
+            "end": 1796515200000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 265,
+            "clickCount": 35,
+            "likeCount": 15,
+            "commentCount": 4,
+            "impressionCount": 615,
+            "engagement": 0.071,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796515200000,
+            "end": 1796601600000
+          },
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 302,
+            "clickCount": 22,
+            "likeCount": 22,
+            "commentCount": 1,
+            "impressionCount": 652,
+            "engagement": 0.071
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/rest/organizationalEntityFollowerStatistics",
+    "query": {
+      "q": "organizationalEntity",
+      "organizationalEntity": "urn:li:organization:10000001"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788220800000,
+            "end": 1788307200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788307200000,
+            "end": 1788393600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788393600000,
+            "end": 1788480000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788566400000,
+            "end": 1788652800000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788652800000,
+            "end": 1788739200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788739200000,
+            "end": 1788825600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788825600000,
+            "end": 1788912000000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788912000000,
+            "end": 1788998400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1788998400000,
+            "end": 1789084800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789084800000,
+            "end": 1789171200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789171200000,
+            "end": 1789257600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789257600000,
+            "end": 1789344000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789344000000,
+            "end": 1789430400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789430400000,
+            "end": 1789516800000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789516800000,
+            "end": 1789603200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789689600000,
+            "end": 1789776000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789776000000,
+            "end": 1789862400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789862400000,
+            "end": 1789948800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1789948800000,
+            "end": 1790035200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790035200000,
+            "end": 1790121600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790121600000,
+            "end": 1790208000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790208000000,
+            "end": 1790294400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790294400000,
+            "end": 1790380800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790380800000,
+            "end": 1790467200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790467200000,
+            "end": 1790553600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790553600000,
+            "end": 1790640000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790640000000,
+            "end": 1790726400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790812800000,
+            "end": 1790899200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790899200000,
+            "end": 1790985600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1790985600000,
+            "end": 1791072000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791072000000,
+            "end": 1791158400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791158400000,
+            "end": 1791244800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791244800000,
+            "end": 1791331200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791331200000,
+            "end": 1791417600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791417600000,
+            "end": 1791504000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791504000000,
+            "end": 1791590400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791590400000,
+            "end": 1791676800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791676800000,
+            "end": 1791763200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791763200000,
+            "end": 1791849600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1791936000000,
+            "end": 1792022400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792022400000,
+            "end": 1792108800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792108800000,
+            "end": 1792195200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792195200000,
+            "end": 1792281600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792281600000,
+            "end": 1792368000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792368000000,
+            "end": 1792454400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792454400000,
+            "end": 1792540800000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792540800000,
+            "end": 1792627200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792627200000,
+            "end": 1792713600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792713600000,
+            "end": 1792800000000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792800000000,
+            "end": 1792886400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1792886400000,
+            "end": 1792972800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793059200000,
+            "end": 1793145600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793145600000,
+            "end": 1793232000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793232000000,
+            "end": 1793318400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793318400000,
+            "end": 1793404800000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793404800000,
+            "end": 1793491200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793491200000,
+            "end": 1793577600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793577600000,
+            "end": 1793664000000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793664000000,
+            "end": 1793750400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793750400000,
+            "end": 1793836800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793836800000,
+            "end": 1793923200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1793923200000,
+            "end": 1794009600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794009600000,
+            "end": 1794096000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794182400000,
+            "end": 1794268800000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794268800000,
+            "end": 1794355200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794355200000,
+            "end": 1794441600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794441600000,
+            "end": 1794528000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794528000000,
+            "end": 1794614400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794614400000,
+            "end": 1794700800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794700800000,
+            "end": 1794787200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794787200000,
+            "end": 1794873600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794873600000,
+            "end": 1794960000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1794960000000,
+            "end": 1795046400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795046400000,
+            "end": 1795132800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795132800000,
+            "end": 1795219200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795305600000,
+            "end": 1795392000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795392000000,
+            "end": 1795478400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795478400000,
+            "end": 1795564800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795564800000,
+            "end": 1795651200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795651200000,
+            "end": 1795737600000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795737600000,
+            "end": 1795824000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 0,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795824000000,
+            "end": 1795910400000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795910400000,
+            "end": 1795996800000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1795996800000,
+            "end": 1796083200000
+          },
+          "followerGains": {
+            "organicFollowerGain": -1,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796083200000,
+            "end": 1796169600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 1,
+            "paidFollowerGain": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796169600000,
+            "end": 1796256000000
+          },
+          "followerGains": {
+            "organicFollowerGain": 3,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796256000000,
+            "end": 1796342400000
+          },
+          "followerGains": {
+            "organicFollowerGain": -2,
+            "paidFollowerGain": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796428800000,
+            "end": 1796515200000
+          },
+          "followerGains": {
+            "organicFollowerGain": 2,
+            "paidFollowerGain": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "timeRange": {
+            "start": 1796515200000,
+            "end": 1796601600000
+          },
+          "followerGains": {
+            "organicFollowerGain": 4,
+            "paidFollowerGain": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/rest/posts",
+    "query": {
+      "q": "author",
+      "author": "urn:li:organization:10000001",
+      "sortBy": "CREATED"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 100,
+        "links": []
+      },
+      "elements": [
+        {
+          "id": "urn:li:share:7000000000000000006",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Quick poll for the team",
+          "content": {
+            "poll": {
+              "question": "Which color next?",
+              "options": [
+                {
+                  "text": "Blue"
+                },
+                {
+                  "text": "Green"
+                }
+              ]
+            }
+          },
+          "createdAt": 1795618800000,
+          "publishedAt": 1795618800000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000005",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Draft we never posted",
+          "createdAt": 1795521600000,
+          "lifecycleState": "DRAFT",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000004",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Sponsored only: never in the feed",
+          "content": {
+            "media": {
+              "id": "urn:li:image:D4D00AAAAAAAAAA4"
+            }
+          },
+          "createdAt": 1795424400000,
+          "publishedAt": 1795424400000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "NONE"
+          }
+        },
+        {
+          "id": "urn:li:ugcPost:7000000000000000003",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Behind the scenes at the studio",
+          "content": {
+            "media": {
+              "id": "urn:li:video:D5D00AAAAAAAAAA3",
+              "title": "Studio"
+            }
+          },
+          "createdAt": 1795303800000,
+          "publishedAt": 1795303800000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000001",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Spring drop is live {hashtag|\\#|newcolors} with @[Demo Outlet](urn:li:organization:10000002) \\(today only\\)",
+          "content": {
+            "multiImage": {
+              "images": [
+                {
+                  "id": "urn:li:image:D4D00AAAAAAAAAA1"
+                },
+                {
+                  "id": "urn:li:image:D4D00AAAAAAAAAA2"
+                }
+              ]
+            }
+          },
+          "createdAt": 1795162500000,
+          "publishedAt": 1795162500000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000002",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Read the field guide",
+          "content": {
+            "article": {
+              "source": "https://example.com/guide",
+              "title": "Field guide"
+            }
+          },
+          "createdAt": 1794996000000,
+          "publishedAt": 1795190400000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000000",
+          "author": "urn:li:organization:10000001",
+          "commentary": "Open roles on our team",
+          "createdAt": 1788357600000,
+          "publishedAt": 1788357600000,
+          "lifecycleState": "PUBLISHED",
+          "visibility": "PUBLIC",
+          "distribution": {
+            "feedDistribution": "MAIN_FEED"
+          }
+        }
+      ]
+    }
+  }
+]

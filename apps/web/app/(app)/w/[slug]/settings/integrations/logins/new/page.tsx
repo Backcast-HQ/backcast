@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "../../../../../../../../components/app-shell.tsx";
+import { AppNeedsNote } from "../../../../../../../../components/app-needs.tsx";
 import { CredentialsForm } from "../../../../../../../../components/credentials-form.tsx";
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { appsRows, pasteLoginProviders } from "../../../../../../../../lib/app-rows.ts";
@@ -59,6 +60,7 @@ export default async function NewLoginPage({
           A login for the whole workspace. Next, you choose which brand each account it reaches
           belongs to: nothing is connected until you do.
         </p>
+        <AppNeedsNote provider={setup.id} />
         {signIn && family && found.choices ? (
           <OAuthSignIn
             choices={found.choices}
