@@ -136,3 +136,15 @@ All settled at acceptance on 2026-12-19, with the recommended answers:
 4. **Google Ads and Meta change logs first**; the settings snapshot for the rest.
 5. **Notes and campaign changes show by default**; creative and post flags show in the ad and Posts
    views, and are off on the Overview.
+
+## Amended at build
+
+Choices the ADR left open, made in the build.
+
+1. **`brand_notes`** (migration 0108): `starts_on`, an optional `ends_on` (after `starts_on`, at
+   most 366 days on), `body` (1 to 500 characters, trimmed), `shared` (false by default), and an
+   optional scope: `connection_id`, one of the brand's own connections (a foreign key on brand and
+   connection), and `campaign_id`, the platform's id of one of its campaigns, only with a
+   connection. A note scoped to a connection is deleted with the connection, as its data is.
+   Deleting a note marks it (`deleted_at`) so its change log, `brand_note_changes` (`created`,
+   `edited` with what it said before and after, `deleted`), keeps what it said. Both behind RLS.
