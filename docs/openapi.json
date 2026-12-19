@@ -846,6 +846,15 @@
           {
             "type": "object",
             "properties": {
+              "code": { "type": "string", "const": "same_orders_overlap" },
+              "metric": { "type": "string" },
+              "providers": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["code", "metric", "providers"]
+          },
+          {
+            "type": "object",
+            "properties": {
               "code": { "type": "string", "const": "sync_behind" },
               "connection_id": {
                 "type": "string",

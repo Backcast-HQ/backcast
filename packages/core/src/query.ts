@@ -289,6 +289,16 @@ export const QueryWarning = z.discriminatedUnion("code", [
     date: Day,
   }),
   /**
+   * A custom metric adds a source's own revenue to the store's for the same orders (Recharge's
+   * subscription revenue to Shopify's revenue or gross sales, ADR 0048): every subscription order
+   * is in both, so that money counts twice. Divide them instead to read a share.
+   */
+  z.object({
+    code: z.literal("same_orders_overlap"),
+    metric: z.string(),
+    providers: z.array(z.string()),
+  }),
+  /**
    * A stream feeding the answer has synced only through `complete_through`, so the rows stop
    * there: it's failing, waiting on a reconnect, or missed days it hasn't read again yet.
    */

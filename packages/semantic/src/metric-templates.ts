@@ -294,6 +294,18 @@ export const METRIC_TEMPLATES: readonly MetricTemplate[] = [
     denominator: keys("sessions@ga4"),
     times: 100,
   },
+  // One source's own (ADR 0048, question 3): Recharge's revenue per charge. The subscription share
+  // of Shopify's revenue reads two sources, so it's built on request, never offered.
+  {
+    id: "revenue_per_charge_recharge",
+    group: "store",
+    label: "Revenue per charge (Recharge)",
+    description: "Recharge subscription revenue ÷ subscription charges",
+    unit: "currency",
+    direction: "up",
+    numerator: keys("subscription_revenue@recharge"),
+    denominator: keys("subscription_charges@recharge"),
+  },
   // Email.
   {
     id: "revenue_per_recipient_klaviyo",

@@ -487,10 +487,19 @@ function BuilderForm({
         {answer && "problem" in answer ? (
           <Alert tone="warning">{answer.problem}</Alert>
         ) : answer ? (
-          <p className="text-xs text-muted">
-            Saved as <code className="break-all">{answer.key}</code>, a metric of{" "}
-            {listText(sourceNames)}.
-          </p>
+          <>
+            {answer.sameOrders && answer.sameOrders.length > 0 ? (
+              <Alert tone="warning">
+                This adds {listText(answer.sameOrders.map((s) => sources[s] ?? s))} revenue for the
+                same orders: every subscription charge is also a store order, so that money counts
+                twice. Divide them instead to read the subscription share. It can still be saved.
+              </Alert>
+            ) : null}
+            <p className="text-xs text-muted">
+              Saved as <code className="break-all">{answer.key}</code>, a metric of{" "}
+              {listText(sourceNames)}.
+            </p>
+          </>
         ) : null}
       </div>
 

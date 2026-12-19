@@ -239,6 +239,11 @@ export type QueryWarning =
    * 0048), and no snapshot was taken on `date`, the first such day: those periods have no value.
    */
   | { code: "no_snapshot"; metric: string; input: string; date: string }
+  /**
+   * A custom metric adds a source's own revenue to the store's for the same orders (Recharge's
+   * subscription revenue to Shopify's, ADR 0048), so that money counts twice.
+   */
+  | { code: "same_orders_overlap"; metric: string; providers: string[] }
   /** A stream feeding the answer has synced only through `completeThrough`: rows stop there. */
   | { code: "sync_behind"; connectionId: string; stream: string; completeThrough: string }
   /**

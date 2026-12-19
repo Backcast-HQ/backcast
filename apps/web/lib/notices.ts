@@ -105,6 +105,11 @@ export function warningNotices(
           `${label(w.metric)} is approximate: ${listOf(w.providers.map(providerName))} rounds the count it reports.`,
         );
         break;
+      case "same_orders_overlap":
+        add(
+          `${label(w.metric)} adds ${listOf(w.providers.map(providerName))} revenue for the same orders: every subscription charge is also a store order, so that money counts twice. Divide them instead to read the subscription share.`,
+        );
+        break;
       case "no_snapshot":
         add(
           `${label(w.metric)} needs the count of active subscriptions on the day before each period, and none was taken on ${dayText(w.date, locale)}: counts start the day the store was connected, so periods without one show no value.`,
