@@ -314,6 +314,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "mntn",
+    name: "MNTN",
+    models: [
+      {
+        kind: "key",
+        title: "An API key per advertiser",
+        guidance:
+          "Copy the Reporting API key from My Account, then API, in each brand's MNTN advertiser account, and paste it. A key reaches one advertiser.",
+      },
+    ],
+  },
+  {
     provider: "adroll",
     name: "AdRoll",
     models: [
@@ -452,6 +464,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   shopify: "connectors/shopify",
   "tiktok-ads": "connectors/tiktok-ads",
   "microsoft-ads": "connectors/microsoft-ads",
+  mntn: "connectors/mntn",
   "amazon-ads": "connectors/amazon-ads",
   "pinterest-ads": "connectors/pinterest-ads",
   "snapchat-ads": "connectors/snapchat-ads",

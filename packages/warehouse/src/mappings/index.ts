@@ -71,6 +71,7 @@ import {
   criteoCampaignReport,
 } from "./criteo.ts";
 import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
+import { mntnCampaignPerformance } from "./mntn.ts";
 import {
   linkedinCampaignActions,
   linkedinCampaignReport,
@@ -356,6 +357,7 @@ export {
   amazonSearchTermDaily,
   amazonSearchTerms,
 } from "./amazon-ads.ts";
+export { mntnCampaignPerformance, mntnCampaignPerformanceDaily } from "./mntn.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -455,6 +457,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(criteoAdGroupActions),
   entry(adrollCampaignReport),
   entry(adrollCampaignActions),
+  entry(mntnCampaignPerformance),
   entry(ga4Sessions),
   entry(ga4KeyEvents),
   entry(ga4Geo),

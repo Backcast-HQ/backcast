@@ -1166,6 +1166,7 @@ export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
       "reddit-ads",
       "criteo",
       "adroll",
+      "mntn",
     ]),
   ],
   [
@@ -1181,6 +1182,7 @@ export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
       "reddit-ads",
       "criteo",
       "adroll",
+      "mntn",
     ]),
   ],
   ["ad_leads", new Set(["google-ads", "meta-ads", "pinterest-ads"])],

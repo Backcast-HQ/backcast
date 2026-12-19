@@ -11,7 +11,13 @@
  * Ad spend (and clicks, impressions) is each ad platform's, added up over the platforms the person
  * ticks; a ratio is a ratio of those sums, never an average.
  */
-import type { CustomMetricInput, CustomMetricUnit, MetricNode } from "@backcast/core";
+import {
+  MAX_METRIC_NODES,
+  metricNodes,
+  type CustomMetricInput,
+  type CustomMetricUnit,
+  type MetricNode,
+} from "@backcast/core";
 import { connections, type ScopedTx } from "@backcast/db";
 import { eq } from "drizzle-orm";
 import { checkSourcedTree } from "./custom-metrics.ts";
@@ -411,8 +417,8 @@ function termNode(term: TemplateTerm, ticked: readonly string[]): MetricNode {
 
 /**
  * The custom metric a template saves as, with the ad platforms ticked, or why it can't: a platform
- * it can't add up, too few, or a tree the checks refuse. `label` and `key` are the person's, the
- * template's by default. Whether the brand has its sources is the save's check.
+ * it can't add up, too few, too many for one metric's steps, or a tree the checks refuse. `label`
+ * and `key` are the person's, the template's by default. Whether the brand has its sources is the save's check.
  */
 export function templateMetric(
   t: MetricTemplate,
@@ -442,6 +448,13 @@ export function templateMetric(
   const definition: MetricNode = t.times
     ? { kind: "calculated", op: "multiply", left: top, right: { kind: "number", value: t.times } }
     : top;
+  // Each platform adds a step to both sides, so a rate over every ad platform can outgrow one
+  // metric's limit (ADR 0044).
+  if (metricNodes(definition).length > MAX_METRIC_NODES) {
+    return {
+      problem: `Too many ad platforms for one metric: tick fewer, or build part of it as its own metric (at most ${MAX_METRIC_NODES} steps)`,
+    };
+  }
   const metricInput: CustomMetricInput = {
     key: named.key ?? t.id,
     label: named.label ?? t.label,

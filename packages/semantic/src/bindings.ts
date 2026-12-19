@@ -46,6 +46,7 @@ import {
   webUsersDaily,
   webUsersMonthly,
   webUsersWeekly,
+  PURCHASE_ACTION_PROVIDERS,
   type EffortObjectType,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
@@ -298,6 +299,7 @@ export const AD_PROVIDERS: readonly string[] = [
   "reddit-ads",
   "criteo",
   "adroll",
+  "mntn",
 ];
 
 /** LinkedIn's campaign group, read off the campaign (ADR 0035); other platforms have none. */
@@ -401,6 +403,7 @@ const AD_RECUTS = [
  */
 const REPORTED_BY = {
   // Every ad platform but the click-less ones (streaming TV, ADR 0051), whose rows leave it null.
+  // MNTN stays out until a real account's recording shows its clicks (ADR 0051, question 1).
   clicks: [
     "adroll",
     "amazon-ads",
@@ -423,15 +426,15 @@ const REPORTED_BY = {
   engagements: ["google-ads", "linkedin-ads", "pinterest-ads"],
   allConversions: ["google-ads", "microsoft-ads"],
   allConversionsValue: ["google-ads", "microsoft-ads"],
-  viewThroughConversions: ["google-ads"],
+  viewThroughConversions: ["google-ads", "mntn"],
   cartRevenue: ["google-ads"],
   videoViews2s: ["meta-ads", "tiktok-ads", "snapchat-ads"],
   videoViews6s: ["tiktok-ads"],
   videoThruplays: ["meta-ads"],
-  videoP25: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
-  videoP50: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
-  videoP75: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
-  videoP100: ["google-ads", "linkedin-ads", "meta-ads", "tiktok-ads"],
+  videoP25: ["google-ads", "linkedin-ads", "meta-ads", "mntn", "tiktok-ads"],
+  videoP50: ["google-ads", "linkedin-ads", "meta-ads", "mntn", "tiktok-ads"],
+  videoP75: ["google-ads", "linkedin-ads", "meta-ads", "mntn", "tiktok-ads"],
+  videoP100: ["google-ads", "linkedin-ads", "meta-ads", "mntn", "tiktok-ads"],
 } as const satisfies Record<string, readonly string[]>;
 const reportedBy = (column: string): { sources?: readonly string[] } => {
   const sources = (REPORTED_BY as Record<string, readonly string[] | undefined>)[column];
@@ -1250,7 +1253,11 @@ const ACTION_RECUTS: readonly {
 function actionBindings(
   pick: ActionPick,
   measure: "conversions" | "conversionsValue",
-  scope: { providers?: readonly string[]; connectionIds?: readonly string[] },
+  scope: {
+    providers?: readonly string[];
+    connectionIds?: readonly string[];
+    sources?: readonly string[];
+  },
 ): Binding[] {
   const read = (t: ActionTable): Binding => ({
     table: t,
@@ -1319,9 +1326,10 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
   }));
 /**
  * Ad conversions (ADR 0032): Google Ads' own conversions (its primary actions), Microsoft
- * Advertising's (its goals counted in conversions) and Amazon Ads' (its 7-day purchases, on its
- * campaign rows), plus Meta's, TikTok's, Pinterest's, Snapchat's, Reddit's and Criteo's purchases,
- * the actions Backcast classifies as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's
+ * Advertising's (its goals counted in conversions), Amazon Ads' (its 7-day purchases, on its
+ * campaign rows) and MNTN's (its First Touch conversions, on its campaign rows), plus Meta's,
+ * TikTok's, Pinterest's, Snapchat's, Reddit's and Criteo's purchases, the actions Backcast
+ * classifies as PURCHASE (Meta's deduplicated `omni_purchase`, TikTok's
  * `complete_payment`, Pinterest's `checkout`, Snapchat's and Reddit's `purchase`, Criteo's
  * post-click sales, never its post-view ones), each read as its own source.
  * Google's and Microsoft's action rows are never read: they're all-conversions, which would count
@@ -1330,7 +1338,7 @@ const onlyOn = (providers: readonly string[], bindings: readonly Binding[]): Bin
  */
 const adConversions = (measure: "conversions" | "conversionsValue"): Binding[] => [
   ...onlyOn(
-    ["google-ads", "microsoft-ads", "amazon-ads"],
+    ["google-ads", "microsoft-ads", "amazon-ads", "mntn"],
     adInput(measure, { currency: measure === "conversionsValue", reportedOnly: true }),
   ),
   ...actions(
@@ -1621,7 +1629,9 @@ function purchaseBindings(
       actions.map((p) => sql`(${p.connectionId}::uuid, ${p.actionId})`),
       sql`, `,
     )})`;
-  return actionBindings(pick, measure, { connectionIds });
+  // Only a platform with conversion actions to pick is a source: MNTN's campaign totals mark days
+  // but hold no action, so its attributed values would always be no data.
+  return actionBindings(pick, measure, { connectionIds, sources: PURCHASE_ACTION_PROVIDERS });
 }
 
 /**

@@ -1,0 +1,127 @@
+---
+title: MNTN
+description: Streaming TV (CTV) spend, impressions, completed views and conversions from MNTN, per campaign and day, and how to get the API key Backcast reads with.
+---
+
+The MNTN connector reads an advertiser's campaigns from MNTN's
+[Reporting API 3.0](https://api3.mountain.com/docs), per day, in the advertiser's time zone and
+currency. It only reads.
+
+## What it loads
+
+| Stream                       | What it holds                                                                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaign_performance_daily` | Each campaign's spend, impressions, conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per day, with its name. |
+
+- **Spend and impressions.** Spend is MNTN's **Spend**, what the advertiser is billed. They feed
+  **Spend**, **Impressions** and CPM, beside every other ad platform.
+- **Clicks.** A TV screen has nothing to click. Each sync asks MNTN which columns the advertiser
+  can read, and asks for clicks only when MNTN offers them. When it doesn't, clicks are stored as
+  unknown, never as 0. Either way **Clicks**, **CTR**, **Cost per click** and **Ad conversion
+  rate** aren't offered for MNTN yet: they will be once a real account shows what MNTN's clicks
+  count.
+- **Conversions.** **Ad conversions** and **Ad conversion value** read MNTN's own conversions and
+  order value, First Touch, MNTN's default attribution. **View-through conversions** reads
+  MNTN's view conversions. MNTN credits a conversion to its ads as other platforms credit theirs,
+  so adding MNTN's to another platform's may count a sale twice.
+- **Video.** **Video watched to 25%**, **50%**, **75%** and **Video completions** read MNTN's VAST
+  quartiles, the plays that reached each point.
+- **Kept in the raw data.** Verified site visits and the Last Touch conversions, order value and
+  visits are stored as MNTN sends them, but no metric reads them yet.
+- **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  ready to assign to an engagement. MNTN's campaigns use the **Other** channel for now.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, about three months per sync.
+  MNTN's Reporting API 3.0 holds data from January 1, 2023 on.
+- **How often.** About once an hour.
+- **What each read covers.** MNTN's data lands about 36 hours after a day ends, and its visits
+  and conversions keep landing on a day for weeks, so every sync re-reads the last 30 days, through
+  yesterday. Yesterday is often partial when it's first read.
+- **Time zone and currency.** Days are the advertiser's days, in the time zone MNTN has for it,
+  counted as [the brand's day of the same date](../how-to/time-zones.mdx). Amounts are in the
+  advertiser's currency, converted to the brand's when Backcast reports.
+- **Rate limits.** MNTN doesn't publish limits. Backcast sends one request at a time per
+  connection, and when MNTN asks it to slow down, the read waits and retries.
+
+## Ways to connect
+
+MNTN connects one way:
+
+1. **An API key per advertiser**: Copy the Reporting API key from My Account, then API, in each brand's MNTN advertiser account, and paste it. A key reaches one advertiser.
+
+## Before you start
+
+- **Access to the brand's MNTN advertiser account**, to copy its API key.
+- **No workspace app.** MNTN has no sign-in for other apps, so there's nothing to add under
+  **Integrations**. You paste the key instead.
+
+## Get the API key
+
+1. Sign in to MNTN and open the brand's advertiser account.
+2. Open **My Account**, then **API**
+   ([Access your reporting API key](https://help.mountain.com/en/articles/6511970-access-your-reporting-api-key)),
+   and copy the key.
+
+The key reads that one advertiser's reports. MNTN's menus move; this is the path at the time of
+writing.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **MNTN**.
+2. Paste the key under **Reporting API key** and select **Check and continue**. Backcast asks MNTN
+   which advertiser the key belongs to before it saves anything.
+3. **Pick accounts.** Tick the advertiser (a key reaches one) and select **Connect 1 account**.
+   The first sync starts within a few minutes.
+
+The key is saved as a login, encrypted, and never shown again. It appears under **Use a saved
+login** for the workspace's other brands, but it only ever reaches its own advertiser. Reports are
+asked for with the key in the request's body. MNTN's list of the columns an advertiser can read
+takes the key only in its web address, so that one request per sync carries it there; Backcast
+never logs it.
+
+## Connect once for every brand
+
+Owners and admins can also add the key from **Settings**, then **Integrations**: open the **MNTN**
+row, select **Add a MNTN login**, paste the key and select **Check and continue**. **Map MNTN
+accounts** then lists the key's advertiser on **Don't map**: choose its brand and select **Map
+accounts**.
+
+## Troubleshooting
+
+| What you see                                                                                   | Usual cause on MNTN                                                                                   | What to do                                                                 |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| "MNTN refused these credentials. Check them, or sign in again, and try again." when connecting | MNTN didn't accept the key: a typo, a space, or a key that was reset.                                 | Copy the key from **My Account**, then **API**, again and paste it.        |
+| **Needs a login**                                                                              | MNTN stopped accepting the saved key.                                                                 | Copy the advertiser's current key and connect again with it.               |
+| **Failing**, "The login no longer has access to this account."                                 | The key belongs to another advertiser than the connection's, or MNTN refused it access.               | Paste the key from the connection's own advertiser.                        |
+| "The platform didn't answer after several tries. It's tried again later."                      | MNTN was down, too slow to answer, or asked Backcast to slow down.                                    | Nothing: the next hourly sync tries again and re-reads the days it missed. |
+| "The platform refused the request."                                                            | MNTN turned down a request, doesn't offer the advertiser a column every read needs, or changed shape. | Backcast keeps the data it already has. Tell us in an issue.               |
+| "The platform sent data Backcast couldn't accept."                                             | Rows MNTN sent failed Backcast's own checks.                                                          | Backcast keeps the data it already has. Tell us in an issue.               |
+
+## Limits
+
+- Clicks, CTR, cost per click and ad conversion rate aren't offered for MNTN yet, even for an
+  advertiser MNTN gives clicks to.
+- Verified visits, cost per visit, Last Touch conversions and households reached aren't metrics
+  yet: visits and Last Touch stay in the raw data, and reach isn't read.
+- MNTN's conversions aren't a purchase action, so revenue and orders read as attributed don't
+  include them, and the brand's **Conversions** page doesn't list them: MNTN reports one total
+  per campaign, not one per conversion action.
+- One key reads one advertiser. A key that reaches several is refused.
+- When MNTN gives the advertiser a time zone Backcast can't read, its days are counted in UTC.
+  When it names no currency, amounts are read as US dollars.
+- A campaign MNTN sends no name for is named **MNTN campaign** and its ID.
+
+## Privacy
+
+- **What's stored.** The API key, encrypted with the workspace's own key; it's never shown again
+  or sent to the browser. The advertiser's ID, name, time zone and currency. Per campaign and day:
+  its name, spend, impressions, clicks where MNTN offers them, First Touch and Last Touch
+  conversions and order value, view conversions, video quartiles and verified visits.
+- **What isn't.** MNTN's reports hold no people: no household IDs, no emails, nothing about who saw
+  an ad, visited or converted.
+- **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on
+  the MNTN connection, with **Also delete its logins that no other connection uses** ticked, to
+  delete the connection, its data and the saved key. In MNTN, ask your MNTN contact to reset the
+  advertiser's API key, which stops Backcast at its next sync.

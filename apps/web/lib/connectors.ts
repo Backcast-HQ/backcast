@@ -14,6 +14,7 @@ import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
+import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
@@ -514,6 +515,17 @@ const SETUPS: readonly ProviderSetup[] = [
       help: "The numeric ID Criteo's Commerce Growth shows for the advertiser, such as 12345.",
       normalize: (v) => v.trim(),
     },
+  },
+  {
+    id: "mntn",
+    name: "MNTN",
+    connector: as(mntn),
+    pasteHelp:
+      "In MNTN, open My Account, then API, and copy the advertiser's Reporting API key. Paste it here.",
+    fields: [{ name: "apiKey", label: "Reporting API key", secret: true }],
+    configFor: (a) => ({ advertiserId: a.id }),
+    emptyHelp:
+      "An MNTN API key belongs to one advertiser. If none is listed, the key may have been reset in MNTN: copy the current one and paste it.",
   },
   {
     id: "klaviyo",

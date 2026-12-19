@@ -1,7 +1,7 @@
 // Metric templates (ADR 0045, amended at build): every variant builds a custom metric a person
 // could build by hand, for every set of ad platforms a person can tick, and fits a brand only when
 // it has the sources the variant reads.
-import { CustomMetricInput, CustomMetricKey, metricRefs } from "@backcast/core";
+import { CustomMetricInput, CustomMetricKey, MAX_METRIC_NODES, metricRefs } from "@backcast/core";
 import { describe, expect, it } from "vitest";
 import {
   checkSourcedTree,
@@ -67,6 +67,17 @@ describe("METRIC_TEMPLATES", () => {
         const built = templateMetric(t, ticked);
         if (ticked.length < minPlatforms(t)) {
           expect(built).toHaveProperty("problem");
+          continue;
+        }
+        // Each platform is a step on each side it's added on: past the limit, the template says so.
+        const sides = [t.numerator, t.denominator].filter((s) => s && "platforms" in s).length;
+        const fixed = (t.denominator ? 1 : 0) + (t.times ? 2 : 0);
+        const keyed = [t.numerator, t.denominator].reduce(
+          (n, s) => (s && "keys" in s ? n + 2 * s.keys.length - 1 : n),
+          0,
+        );
+        if (sides * (2 * ticked.length - 1) + keyed + fixed > MAX_METRIC_NODES) {
+          expect(built).toMatchObject({ problem: expect.stringMatching(/^Too many ad platforms/) });
           continue;
         }
         if ("problem" in built)
@@ -162,9 +173,13 @@ describe("templateMetric", () => {
   });
 
   it("offers only the platforms with every input it reads", () => {
-    // Every platform with spend also has clicks and impressions today; leads are another matter.
-    expect(templatePlatforms(tpl("cpc_ad_platforms"))).toEqual(
+    // Every platform with spend has impressions; MNTN reports no clicks (ADR 0051), and leads are
+    // another matter.
+    expect(templatePlatforms(tpl("cpm_ad_platforms"))).toEqual(
       templatePlatforms(tpl("total_ad_spend")),
+    );
+    expect(templatePlatforms(tpl("cpc_ad_platforms"))).toEqual(
+      templatePlatforms(tpl("total_ad_spend")).filter((p) => p !== "mntn"),
     );
     expect(templatePlatforms(tpl("aov_shopify"))).toEqual([]);
   });
