@@ -25,6 +25,8 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
   [
     { sub: "", label: "Overview", icon: "overview", exact: true },
     { sub: "/reports", label: "Reports", icon: "report" },
+    // Organic posts beside how the account did (ADR 0052).
+    { sub: "/social", label: "Social posts", icon: "share" },
   ],
   [
     { sub: "/efforts", label: "Efforts", icon: "trend" },

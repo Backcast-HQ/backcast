@@ -1263,3 +1263,18 @@ On sign-in, on sign-up when it returns to an invitation, and on a signed-out inv
 ## Email
 
 The SMTP sender and its settings live in `@backcast/core/email`, shared with the worker, which sends connection alerts with it; `lib/email.ts` is the web app's server-only entry to it, and `lib/email-settings.ts` builds the invitation message, with no I/O. They read `BACKCAST_SMTP_URL` and `BACKCAST_EMAIL_FROM`. Invitations use it when it's set: the button reads **Send invitation** and the panel says **Invitation emailed to …**, with the link still shown once. Browser tests run `e2e/mail-catcher.mjs`, a local SMTP server Playwright starts beside the app, which writes each message to `.e2e-mail/`; `lastMailTo(address)` in `e2e/support.ts` reads the newest one.
+
+- **Social posts** (ADR 0052, `app/(app)/w/[slug]/b/[brandId]/social`). One organic account at a
+  time, controls in a plain GET form (two to a row on a phone). The activity timeline is
+  `PostsTimeline` on `EChart`: the account metric in `--viz-1`, a `--surface` dot ringed in `--viz-2`
+  on each day a post went out (`showAllSymbol`, so none is hidden), and a site or store series as a
+  dashed `--viz-3` line on its own right axis, keyed by an HTML legend that says "(right axis, its
+  own source)". A tap on a dot (`EChart`'s `onPointClick`) picks the day, as the row of day buttons
+  under the chart does for keyboards (`aria-pressed`); the day's posts list in a polite live region.
+  Top posts is an `ol` of the period's posts, ranked, the first 10 shown (`ShowFirst`) and the rest
+  behind a **Show all N posts** button that moves focus to the 11th; a stacked row on a phone and a three-column grid from `sm`; each post's
+  numbers are a `dl` in mono, "No value yet" for a post younger than the age. A post's category is
+  a combobox (`input` with a `datalist`) and **Set**, with **Use the rules** once set by hand. By
+  category is a table in a focusable scrolling region. `e2e/social-posts.spec.ts` reads the demo's
+  YouTube channel with a field of its own per project, and sets one post's category:
+  `docs/screenshots/posts-{light,dark}-*`.

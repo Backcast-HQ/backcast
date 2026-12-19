@@ -7,6 +7,7 @@
 "@backcast/core": minor
 "@backcast/web": minor
 "@backcast/ai": minor
+"@backcast/ui": minor
 "@backcast/docs": patch
 ---
 
@@ -28,5 +29,11 @@ the field's on `post.id`, which the field reads before its rules, so it always w
 lookup's change log. The assistant can suggest categories from posts' captions as a lookup draft
 that does nothing until someone accepts it, and describes patterns between posts without saying a
 post caused a change in the account's numbers.
+
+A new **Social posts** page for each brand shows one organic account at a time: an account metric by
+day with a dot on each day a post went out (and, on its own axis, Google Analytics sessions from
+organic social or Shopify orders), the top posts at 1, 7 or 30 days, and each category of a field
+over posts against the period before. A category can be set on a post by hand there. When a grant
+can't read post insights, the page says which permission to grant.
 
 Upgrade: none.
