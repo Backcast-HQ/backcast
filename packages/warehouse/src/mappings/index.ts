@@ -105,6 +105,7 @@ import {
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
 import { linkedinPageDaily, linkedinPageFollowers } from "./linkedin-pages.ts";
+import { callrailCalls, callrailForms } from "./callrail.ts";
 import {
   judgeMeReviewProductsDaily,
   judgeMeReviewsDaily,
@@ -466,6 +467,14 @@ export {
   type ReviewDay,
   type ReviewProductDay,
 } from "./reviews.ts";
+export {
+  callDay,
+  callrailCalls,
+  callrailForms,
+  formSubmissionDay,
+  type CallDay,
+  type FormSubmissionDay,
+} from "./callrail.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -617,6 +626,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(okendoReviewProductsDaily),
   entry(judgeMeReviewsDaily),
   entry(judgeMeReviewProductsDaily),
+  entry(callrailCalls),
+  entry(callrailForms),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */

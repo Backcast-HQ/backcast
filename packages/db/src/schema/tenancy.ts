@@ -20,6 +20,23 @@ import type { SignupSource } from "@backcast/core/signup-source";
 /** What kind of business a brand is. */
 export const BUSINESS_TYPES = ["online_store", "lead_generation", "both"] as const;
 export type BusinessType = (typeof BUSINESS_TYPES)[number];
+/** Which CallRail calls count as a brand's leads (ADR 0049); `none` counts none. */
+export const LEAD_CALL_RULES = [
+  "none",
+  "all_calls",
+  "first_time_calls",
+  "answered_first_time_calls",
+  "qualified_calls",
+] as const;
+export type LeadCallRule = (typeof LEAD_CALL_RULES)[number];
+/** Which CallRail form submissions count as a brand's leads (ADR 0049); `none` counts none. */
+export const LEAD_FORM_RULES = [
+  "none",
+  "all_submissions",
+  "first_time_submissions",
+  "qualified_submissions",
+] as const;
+export type LeadFormRule = (typeof LEAD_FORM_RULES)[number];
 
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey(),
@@ -101,6 +118,10 @@ export const brands = pgTable(
     businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
     /** GA4 key event names that count as its leads; none chosen means leads has no source. */
     leadEvents: text("lead_events").array().notNull().default([]),
+    /** The CallRail calls that count as its leads, `leads@callrail` (ADR 0049). */
+    leadCallRule: text("lead_call_rule", { enum: LEAD_CALL_RULES }).notNull().default("none"),
+    /** The CallRail form submissions that count as its leads, beside the calls (ADR 0049). */
+    leadForms: text("lead_forms", { enum: LEAD_FORM_RULES }).notNull().default("none"),
     /** Competitor domains its SEO connections read beside its own (ADR 0022, settled answer 6). */
     seoCompetitors: text("seo_competitors").array().notNull().default([]),
     /** The seed of its theme, six-digit lowercase hex; null is Contour's own (ADR 0029). */

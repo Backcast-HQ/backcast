@@ -168,6 +168,7 @@ Every table carries `workspace_id`, `connection_id`, RLS, grants on the parent, 
 | `answered_calls`            | `bigint`         | `answered` true                                                              |
 | `voicemail_calls`           | `bigint`         | `voicemail` true                                                             |
 | `first_time_calls`          | `bigint`         | `first_call` true                                                            |
+| `answered_first_time_calls` | `bigint`         | both `answered` and `first_call` true                                        |
 | `duration_seconds`          | `bigint`         | sum of `duration` over all calls                                             |
 | `answered_duration_seconds` | `bigint`         | sum of `duration` over answered calls                                        |
 | `good_lead_calls`           | `bigint`         | `lead_status` `good_lead`                                                    |
@@ -177,7 +178,8 @@ Every table carries `workspace_id`, `connection_id`, RLS, grants on the parent, 
 | `currency`                  | `char(3)`        | the connection's currency (open question 3); null when `call_value` is null  |
 
 Key (`workspace_id`, `connection_id`, `date`, `tracker_id`, `source`, `medium`, `campaign`).
-Checks: every count `>= 0`, `answered_calls`, `voicemail_calls`, `first_time_calls`,
+Checks: every count `>= 0`, `answered_first_time_calls <= answered_calls` and
+`<= first_time_calls`, `answered_calls`, `voicemail_calls`, `first_time_calls`,
 `good_lead_calls + not_a_lead_calls` and `valued_calls` each `<= calls`. Missed calls are
 `calls - answered_calls`, computed, never stored. Unscored calls are what's left after good and
 not-a-lead, and `previously_marked_good_lead` counts as neither. Outbound calls (`direction`
@@ -359,3 +361,27 @@ The connector PRs make the checks these answers call for.
    without naming `start_date` and `end_date`, and call `submitted_at` "server time". Recommended:
    the connector PR checks both; if exact dates aren't accepted, it pages by `submitted_at`
    descending until it passes the window's start.
+
+## Amended at build
+
+Built as a stack: migration `0112_wh_calls` (0110 and 0111 are other changes'), the
+`@backcast/connector-callrail` connector, the catalog metrics and bindings, and the connect flow
+and lead settings in the app, labeled Beta. The build settled what the decision left open this way:
+
+1. **Tables.** As decided. `tracker_id` may be `''` on `wh.call_daily` (a call CallRail names no
+   tracker for), as source, medium and campaign are, so the key has no nulls. Beyond the counts'
+   checks, `answered_duration_seconds <= duration_seconds`, and `call_value` (and
+   `submission_value`) is null exactly when no call (or submission) that day has a value, and then
+   so is `currency`. Values carry no sign check: CallRail's reference doesn't say a value can't be
+   negative. Free text is capped (source and medium 200 characters, campaign 500, form name and
+   tracker name 200). `wh.call_trackers` carries `run_id` and `updated_at`, as other dimensions do. By the maintainer's
+   decision on 2026-12-20, `wh.call_daily` also counts `answered_first_time_calls` (calls both
+   answered and from a first-time caller), now part of the table above, so the
+   `answered_first_time_calls` lead rule has a count to read.
+2. **Trackers.** `wh.call_trackers` is filled the way every other names table is: each call row
+   carries its tracker's name, type, source type and status as CallRail lists them that run, and
+   the load upserts them, so a rename shows on all history, and a restated older window never
+   overwrites newer names. A tracker no call in the window came in on keeps the name and status it
+   last had, rather than the table being replaced whole each run.
+3. **Lead choices.** `brands.lead_call_rule` and `brands.lead_forms` are text with checks on the
+   ADR's lists, `none` by default, in the same migration.
