@@ -4,7 +4,8 @@ import { expectAccessible, screenshot, useTheme } from "./support.ts";
 
 // Timeline flags (ADR 0053) on the demo brand: a note added from the Posts tab's timeline shows as a
 // marker under it, tapping the marker lists it, and the Notes list edits and deletes it. Each
-// project writes its own note, by its own text, and removes it after.
+// project writes its own note, by its own text, and removes it after. A note can be edited and
+// deleted from the chart too.
 const BRAND = `/w/demo/b/${DEMO_BRAND_ID}`;
 const text = (project: string) => `E2E launch day (${project}) ${String(process.pid)}`;
 
@@ -76,4 +77,75 @@ test("adds a note from a chart, lists it under its marker, and edits and deletes
   await edited.getByRole("button", { name: "Delete it" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Note deleted." })).toBeVisible();
   await expect(page.getByText(`${text(info.project.name)}, edited`)).toHaveCount(0);
+});
+
+test("edits and deletes a note from the chart, keeping where it's shown", async ({
+  page,
+}, info) => {
+  const said = `${text(info.project.name)} scoped`;
+  // A note on each organic account of the demo brand, scoped to it: the Posts tab shows its own.
+  let seeded: { id: string; connection_id: string }[] = [];
+  await inDemo(async (db) => {
+    const { rows } = await db.query<{ id: string; connection_id: string }>(
+      `insert into brand_notes (workspace_id, id, brand_id, starts_on, body, connection_id)
+       select c.workspace_id, gen_random_uuid(), c.brand_id, '2026-12-10', $2, c.id
+         from connections c
+        where c.brand_id = $1 and c.provider in ('youtube', 'facebook-pages', 'instagram', 'linkedin-pages')
+       returning id, connection_id`,
+      [DEMO_BRAND_ID, said],
+    );
+    seeded = rows;
+  });
+  expect(seeded.length).toBeGreaterThan(0);
+  await useTheme(page, "light");
+  await page.goto(`${BRAND}/social`);
+  const row = page.getByRole("group", { name: /^Flags under/ });
+  await expect(row).toBeVisible();
+  const list = page.getByRole("region", { name: /^Flags on/ });
+  // Its marker is one of the row's: open each until the list shows it.
+  const markers = row.getByRole("button");
+  await expect(markers.first()).toBeVisible();
+  for (let i = 0; i < (await markers.count()); i += 1) {
+    await markers.nth(i).click();
+    if (await list.getByText(said, { exact: true }).isVisible()) break;
+  }
+  const item = list.getByRole("listitem").filter({ hasText: said });
+  await item.getByRole("button", { name: /^Edit the note/ }).click();
+  await expect(page.getByLabel("Note", { exact: true })).toHaveValue(said);
+  await page.getByLabel("Note", { exact: true }).fill(`${said}, edited`);
+  await page.getByLabel(/^Shared/).check();
+  await expectAccessible(page);
+  await screenshot(page, info, "timeline-flags-edit");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Note saved." })).toBeVisible();
+  // Saved shared, still on its own account's charts only.
+  let after: { id: string; connection_id: string | null; shared: boolean }[] = [];
+  await inDemo(async (db) => {
+    const { rows } = await db.query<{ id: string; connection_id: string | null; shared: boolean }>(
+      "select id, connection_id, shared from brand_notes where brand_id = $1 and body = $2",
+      [DEMO_BRAND_ID, `${said}, edited`],
+    );
+    after = rows;
+  });
+  expect(after).toHaveLength(1);
+  expect(after[0]?.shared).toBe(true);
+  expect(after[0]?.connection_id).toBe(seeded.find((s) => s.id === after[0]?.id)?.connection_id);
+
+  // Deleted from the chart too.
+  await expect(async () => {
+    if (!(await list.getByText(`${said}, edited`).isVisible())) {
+      for (let i = 0; i < (await markers.count()); i += 1) {
+        await markers.nth(i).click();
+        if (await list.getByText(`${said}, edited`).isVisible()) break;
+      }
+    }
+    await expect(list.getByText(`${said}, edited`)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const edited = list.getByRole("listitem").filter({ hasText: `${said}, edited` });
+  // Still its account's: the list names the source beside it.
+  await expect(edited.getByText(/^Note · .+ · Shared$/)).toBeVisible();
+  await edited.getByRole("button", { name: "Delete" }).click();
+  await edited.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Note deleted." })).toBeVisible();
+  await expect(list.getByText(`${said}, edited`)).toHaveCount(0);
 });

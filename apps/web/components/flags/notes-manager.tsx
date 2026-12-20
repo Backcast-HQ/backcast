@@ -186,7 +186,8 @@ export function NotesManager({
   );
 }
 
-function DeleteNote({
+/** Delete, then a confirm: the Notes list's, and a chart's list of a day's flags. */
+export function DeleteNote({
   remove,
   onDone,
 }: {

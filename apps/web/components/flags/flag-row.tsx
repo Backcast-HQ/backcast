@@ -3,11 +3,16 @@
 // The marker row under a date-axis chart (ADR 0053): a dot under each day with flags, several on one
 // day (or on days too close to tap apart on a phone) one marker with a count; tapping one lists its
 // flags below. The kinds shown are toggled for every chart of the place, and a note can be added on
-// a day. Names and note text are data, rendered as text, never markup.
+// a day, or edited or deleted from the list. Names and note text are data, rendered as text, never
+// markup.
 import type { QueryFlag } from "@backcast/core";
 import { cn, Icon } from "@backcast/ui";
 import { useMemo, useState } from "react";
-import { addNote } from "../../app/(app)/w/[slug]/b/[brandId]/notes/actions.ts";
+import {
+  addNote,
+  deleteNote,
+  editNote,
+} from "../../app/(app)/w/[slug]/b/[brandId]/notes/actions.ts";
 import {
   flagDetail,
   flagsByPeriod,
@@ -22,6 +27,7 @@ import {
 } from "../../lib/flags.ts";
 import { useFlagGroups } from "./flag-toggles.ts";
 import { NoteForm } from "./note-form.tsx";
+import { DeleteNote } from "./notes-manager.tsx";
 
 /** Each group's color: a categorical `--viz-N`, with words beside it, never color alone. */
 const GROUP_COLOR: Record<FlagGroup, string> = {
@@ -53,6 +59,8 @@ export function FlagRow(props: FlagRowProps) {
   const [shown, setShown] = useFlagGroups(place);
   const [open, setOpen] = useState<number | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  // The note being edited, from the open marker's list.
+  const [editing, setEditing] = useState<QueryFlag | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const byPeriod = useMemo(() => flagsByPeriod(periods, flags, shown), [periods, flags, shown]);
   const markers = useMemo(() => markersAt(byPeriod, xs), [byPeriod, xs]);
@@ -145,12 +153,26 @@ export function FlagRow(props: FlagRowProps) {
                     <p className="text-xs text-muted">
                       {[KIND_WORDS[GROUP_OF[f.kind]], d.source, d.note].filter(Boolean).join(" · ")}
                     </p>
+                    {notes && f.note ? (
+                      <NoteActions
+                        flag={f}
+                        notes={notes}
+                        onEdit={() => {
+                          setAdding(null);
+                          setEditing(f);
+                        }}
+                        onDone={(message) => {
+                          setOpen(null);
+                          setDone(message);
+                        }}
+                      />
+                    ) : null}
                   </div>
                 </li>
               );
             })}
           </ul>
-          {notes && adding === null ? (
+          {notes && adding === null && editing === null ? (
             <button
               type="button"
               className="mt-1 text-[13px] text-action underline underline-offset-2"
@@ -167,7 +189,7 @@ export function FlagRow(props: FlagRowProps) {
             {done}
           </span>
         ) : null}
-        {notes && adding === null ? (
+        {notes && adding === null && editing === null ? (
           <button
             type="button"
             className="text-action underline underline-offset-2"
@@ -214,6 +236,56 @@ export function FlagRow(props: FlagRowProps) {
           />
         </div>
       ) : null}
+      {notes && editing?.note ? (
+        <div className="rounded-md border border-border bg-surface p-3">
+          <NoteForm
+            key={editing.note.id}
+            initial={{
+              date: editing.date,
+              through: editing.through,
+              text: editing.label,
+              shared: editing.note.shared,
+              connection_id: editing.connection_id,
+            }}
+            submitLabel="Save note"
+            save={(input) => editNote(notes.slug, notes.brandId, editing.note?.id ?? "", input)}
+            onDone={(message) => {
+              setEditing(null);
+              setOpen(null);
+              setDone(message);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A note's Edit and Delete in a day's list, for those who may write notes. */
+function NoteActions({
+  flag,
+  notes,
+  onEdit,
+  onDone,
+}: {
+  flag: QueryFlag;
+  notes: { slug: string; brandId: string };
+  onEdit: () => void;
+  onDone: (message: string) => void;
+}) {
+  const id = flag.note?.id ?? "";
+  return (
+    <div className="mt-1 flex gap-3 text-[13px]">
+      <button
+        type="button"
+        className="text-action underline underline-offset-2"
+        aria-label={`Edit the note: ${flag.label.slice(0, 60)}`}
+        onClick={onEdit}
+      >
+        Edit
+      </button>
+      <DeleteNote remove={() => deleteNote(notes.slug, notes.brandId, id)} onDone={onDone} />
     </div>
   );
 }

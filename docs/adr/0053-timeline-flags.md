@@ -225,7 +225,9 @@ Choices the ADR left open, made in the build.
     ad views (charts whose metrics are all ad platforms'), the Posts tab, and other reports.
     Efforts' starts and ends, which the ADR's defaults don't name, follow creative: shown in ad and
     Posts views, hidden on the Overview and other reports.
-16. **Who writes notes**: every member, from the Notes page or under a chart; never an operate-as
+16. **Who writes notes**: every member, from the Notes page or under a chart, where a note in a
+    marker's list can be edited or deleted too (a chart's form has no scope choice, so an edit
+    keeps the note's connection); never an operate-as
     session (ADR 0030), since a shared note reaches those the brand reports to, as sharing a target
     does. A report shows internal notes only with its "include internal" switch, now "Include
     internal targets and notes", as it does internal targets.
