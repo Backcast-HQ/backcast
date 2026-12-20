@@ -255,6 +255,10 @@ reference.
   dimension value or label that every member and the assistant can read. Rows it changed are
   counted in the log, and the test request warns. Values not marked as secrets are visible to members by design: the
   form says to use a secret for anything that grants access.
+- **Credentials minted by a request.** POST, PUT and PATCH let an owner or admin using another
+  admin's login call endpoints that mint new credentials (a new key, a session token). Those aren't
+  the login's known secrets, so they'd show unredacted in the test request and in synced rows.
+  Accepted: owners and admins are trusted with logins.
 - **Who.** Only owners and admins create, change or test an HTTP connection, the same rule as
   every connection, checked on the server.
 - **Response text is data.** Field names and values become labels and dimension values; they are
@@ -392,3 +396,71 @@ recommended answer.
   `BACKCAST_HTTP_ALLOW_PRIVATE=on`, as the Decision has it.
 - **Cloud cost.** The ADR gives no recommendation; it's a pricing call for the cloud repo, so it
   stays open there and doesn't block the build PRs here.
+
+## Amended at build
+
+Built as `@backcast/connector-http` (Beta), the `http` warehouse mapping (`sheetsTableDaily` with
+`provider: "http"`), its registration in the worker and the web app, the login form and the
+wizard with the test request. No migration and no change to the connector SDK, the warehouse
+schemas or the catalog. The build departed from or settled the decision this way:
+
+1. **No feature flag.** `BACKCAST_HTTP_CONNECTOR` isn't built: the maintainer doesn't want on/off
+   switches for features, so HTTP request is in the new-connection list like every connector,
+   marked Beta until a real API's numbers are checked.
+2. **Egress, as ADR 0040 amends.** Every request goes through `ctx.http`, whose guard is the SDK's;
+   `BACKCAST_HTTP_ALLOW_PRIVATE` isn't built, and `BACKCAST_EGRESS_ALLOW` opens addresses for this
+   connector as for CSV. On top, the connector keeps its own rules: the URL check (`refuseUrl`,
+   reused from the CSV package), its own redirect loop with `redirect: "manual"` (GET follows five
+   on the same origin, other methods none) and a refused address turned into `PermanentError`.
+3. **The demo API isn't built.** The connector's tests replay a made-up reporting API in
+   `packages/connectors/http/test/fixtures/api.ts` (every pagination mode, bearer, Basic and client
+   credentials), and the browser checks use a stand-in JSON API in `lib/e2e-google.ts`, beside the
+   CSV file host. Both compute their numbers from the date; neither is a recording.
+4. **Logins.** The credentials are `{ origin, auth, secrets, oauth? }`: `auth` records the preset
+   the login was made with (never a secret), so the wizard starts with the preset's header for the
+   person to see and edit. Presets are bearer (`token`), Basic (`username`, `password`), API key
+   (`api_key`), OAuth2 client credentials (`client_id`, `client_secret`, a token URL, a scope and
+   basic or body client auth) and any named secrets. `basic` and `access_token` are derived and
+   can't be typed. Secrets hold visible ASCII only, since any may go in a header. A login with a
+   secret reads only its own origin, whether or not a request uses one; a login with no secret
+   (a public API) reads any origin. Logins are never edited, so a new origin is a new login, with
+   its secrets typed again.
+5. **The OAuth2 token** is fetched once per read (a sync window, or a test request) and only when
+   the request refers to `{{secret.access_token}}`; a 400 or 401 from the token URL is
+   `ReauthRequiredError`. The token URL may be on another origin than the login's.
+6. **Placeholders.** A JSON string that is only `{{page}}` or `{{offset}}` becomes a number, as one
+   that is only a Unix date does, so GraphQL variables and JSON paging work. The first page's
+   `{{cursor}}` is empty, and a cursor or page parameter with no value is left off the query.
+7. **Dates of records.** Digit strings of 9 to 11 digits are Unix seconds and 12 to 14 Unix
+   milliseconds; a JSON number of other lengths reads as the table reader does (so `20261201` is a
+   date). An ISO date and time with a zone is an instant, bucketed into the connection's zone; one
+   without a zone keeps its date.
+8. **Request dating.** A record takes its request's day with `dateFromRequest`, allowed only with
+   one day per request; `dateColumn` is then left out of the config.
+9. **Connection id.** Its external id is the URL's host and path and a hash of the method, URL,
+   query and body, so two reports from one endpoint are two connections and the same request
+   connected again changes its mapping. Headers aren't in it. The connection is named after the
+   host and path unless the person names it.
+10. **Logs.** A request is logged as its method, host and path (the contract harness treats the
+    login's origin, as typed, as part of the credentials). The redactor skips values shorter than
+    four characters, which would erase ordinary text.
+11. **Limits added.** A JSON body nesting deeper than 256 levels is refused before parsing, so no
+    walk can overflow; a metric or date value longer than 100 characters doesn't read. Every
+    reader of configured or response text (placeholders, paths, the `Link` header, trimming
+    zeros) uses loops and `indexOf`, never a regular expression that could backtrack.
+12. **The test request** returns a status that isn't success, or a body that isn't records, as a
+    result with the start of the body (500 characters, redacted), not an error, and never marks
+    the login for a new secret. Its limit (20 a minute per workspace) uses the install's rate
+    limiter, shared across web replicas when there's a database. "Show the rows this makes" sends
+    the request again with the mapping, and counts against the same limit.
+13. **Integrations** lists HTTP request as "Request per brand": its logins are made in a brand's
+    Connections, as a CSV file's link is.
+14. **Review fixes.** The test request redacts a body before cutting its excerpt, and shows a JSON
+    body parsed and written again so a server's escapes (`\/`, `\u0026`) are undone first; the
+    redactor also hunts PHP's and Go's JSON escapes and lowercase percent-encoding. A metric value
+    holding a secret is dropped (no data, never 0) before it's read as a number, and counted. Each
+    page is folded into its range's rows as it arrives, never held, and a window stops at 100,000
+    rows with an error. Connecting counts against the test request's limit, since its check sends
+    the request. A body cut off mid-read, or timing out mid-read, is a dropped connection, retried.
+15. **Credentials a request mints** (a new key from a POST) aren't known secrets and show
+    unredacted; accepted, since owners and admins are trusted with logins (Security).

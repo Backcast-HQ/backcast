@@ -870,6 +870,20 @@ with the columns. `readId` is the sheet's only. The
 connection is the URL (hashed past 200 characters), named after the file. The wizard's words come
 from the provider; the actions branch on it through `SourceRead` (`lib/table-mapping.ts`).
 
+**HTTP request** (`source: "request"`, ADR 0027) has forms of its own. `HttpLoginForm`
+(`components/http-login-form.tsx`) asks how the API signs in (a preset select: none, bearer,
+Basic, API key, OAuth2 client credentials, or any named secrets) and its origin; secrets are
+password fields never filled back in, and `readHttpLogin` (`lib/http-source.ts`) builds the
+credentials. `HttpWizard` (`components/http-wizard.tsx`) builds the request in sections
+(Request, Dates, Pages and records), each pair list with its own labeled inputs and Remove
+buttons, starting from the preset's header (`presetEntries`); the browser learns only the
+secrets' names. **Test request** runs `testHttp` on the server (20 a minute per workspace) and
+shows the status, size, records found, next page and the first 20 records; the mapping step reuses
+`checkMapping` and `suggestedMapping` over `fieldPreview`, with a label input per mapped field,
+and **Show the rows this makes** tests again with the mapping. Values from the response render as
+text. Screens: `http-login-*`, `http-request-*`, `http-mapping-*`, `http-connected-*`, from
+`e2e/http.spec.ts` against the stand-in JSON API in `lib/e2e-google.ts`.
+
 The sheet spec runs the wizard end to end against a stand-in for Google's token, userinfo and
 Sheets endpoints (`lib/e2e-google.ts`), on only with `BACKCAST_E2E_FAKE_GOOGLE=on` outside
 production (the Playwright config sets it on the `next dev` it starts). Each project links its own

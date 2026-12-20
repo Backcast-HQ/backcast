@@ -129,6 +129,9 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-http':
+        specifier: workspace:*
+        version: link:../../packages/connectors/http
       '@backcast/connector-hubspot':
         specifier: workspace:*
         version: link:../../packages/connectors/hubspot
@@ -210,6 +213,9 @@ importers:
       '@backcast/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@backcast/warehouse':
+        specifier: workspace:*
+        version: link:../../packages/warehouse
       '@fontsource-variable/inter':
         specifier: ^5.3.1
         version: 5.3.1

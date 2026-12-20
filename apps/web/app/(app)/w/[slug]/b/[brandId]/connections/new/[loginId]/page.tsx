@@ -24,10 +24,12 @@ import {
   PageAccountsPicker,
   type PageWithInstagram,
 } from "../../../../../../../../../components/page-accounts-picker.tsx";
+import { HttpWizard } from "../../../../../../../../../components/http-wizard.tsx";
 import { SheetWizard } from "../../../../../../../../../components/sheet-wizard.tsx";
 import { connectStepTitle } from "../../../../../../../../../lib/connect-steps.ts";
 import { failureMessage, loginDiscovery } from "../../../../../../../../../lib/connect.ts";
 import { connectDeps, logFailure } from "../../../../../../../../../lib/connect-server.ts";
+import { httpLoginSummary, presetEntries } from "../../../../../../../../../lib/http-source.ts";
 import { canManageConnections } from "../../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../../lib/connectors.ts";
 import { pickLocale } from "../../../../../../../../../lib/locale.ts";
@@ -98,6 +100,51 @@ export default async function PickAccountPage({
   const { brand, login, connections, served, saved, instagram, instagramServed } = found;
   const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}/connections`);
   const target = { slug: ctx.workspace.slug, brandId: brand.id, provider: setup.id, loginId };
+
+  if (setup.source === "request") {
+    let summary: Awaited<ReturnType<typeof httpLoginSummary>> | null = null;
+    let problem: string | null = null;
+    try {
+      summary = await httpLoginSummary(connectDeps(ctx), setup, loginId);
+    } catch (e) {
+      unstable_rethrow(e);
+      logFailure("read login", setup.id, e);
+      problem = failureMessage(e, setup.name);
+    }
+    return (
+      <>
+        <ConnectHeader
+          brandName={brand.name}
+          connections={base}
+          step={3}
+          title="Build an HTTP request"
+        />
+        <Card className="flex max-w-3xl min-w-0 flex-col gap-4">
+          <p className="text-xs text-muted">
+            Login: <span className="break-words text-text-2">{login.label}</span>
+            {saved ? ` · saved ${savedLoginDetail(saved, brand.reportingTimeZone, locale)}` : null}
+          </p>
+          {summary ? (
+            <HttpWizard
+              slug={ctx.workspace.slug}
+              brandId={brand.id}
+              provider={setup.id}
+              loginId={loginId}
+              origin={summary.origin}
+              secretNames={summary.secretNames}
+              start={presetEntries(summary)}
+              brandZone={brand.reportingTimeZone}
+              zones={Intl.supportedValuesOf("timeZone")}
+            />
+          ) : (
+            <Alert tone="danger" role="alert">
+              {problem}
+            </Alert>
+          )}
+        </Card>
+      </>
+    );
+  }
 
   if (setup.source === "table") {
     return (
