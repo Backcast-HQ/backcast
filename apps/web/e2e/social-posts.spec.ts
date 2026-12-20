@@ -100,9 +100,19 @@ test("sets a post's category by hand, which wins over the field's rules", async 
   await page.goto(`${PAGE}?field=${fieldKey(info.project.name)}`);
   const top = page.getByRole("list", { name: "Top posts" }).getByRole("listitem");
   const first = top.first();
-  await first.getByRole("combobox", { name: /Video type \(e2e\) of this post/ }).fill("Tutorial");
-  await first.getByRole("button", { name: "Set" }).click();
-  await expect(page.getByText("Tutorial (set by hand)").first()).toBeVisible();
+  const set = page.getByText("Tutorial (set by hand)").first();
+  // Typed and clicked before the page hydrates, the box is reset and the click does nothing (on a
+  // cold `next dev`), so it types and clicks again until the pick shows. Setting it twice is the
+  // same as once.
+  await expect(async () => {
+    if (!(await set.isVisible())) {
+      await first
+        .getByRole("combobox", { name: /Video type \(e2e\) of this post/ })
+        .fill("Tutorial", { timeout: 2_000 });
+      await first.getByRole("button", { name: "Set" }).click({ timeout: 2_000 });
+    }
+    await expect(set).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Use the rules" }).first()).toBeVisible();
   await expectAccessible(page);
 });
