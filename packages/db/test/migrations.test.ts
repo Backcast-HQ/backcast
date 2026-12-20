@@ -2013,6 +2013,88 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0114 adds outbound clicks to the social days, null on the days already there, and its down drops it", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0114");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const column = async () =>
+      (
+        await c.query<{ name: string; type: string; nullable: string }>(
+          `select column_name as name, data_type as type, is_nullable as nullable
+           from information_schema.columns
+           where table_schema = 'wh' and table_name = 'social_account_daily'
+             and column_name = 'outbound_clicks'`,
+        )
+      ).rows;
+    expect(await column()).toEqual([]);
+    const ws = "00000000-0000-4000-8000-000000000114";
+    const brand = "00000000-0000-4000-8000-000000000213";
+    const conn = "00000000-0000-4000-8000-000000000313";
+    const run = "00000000-0000-4000-8000-000000000513";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0114')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'pinterest', '1000000000001', 'c')`,
+      [ws, conn, brand],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.social_account_daily'::regclass, '2026-11-01', '2026-11-30')",
+    );
+    // A day already here keeps its values, and the new column is null on it: no data, not 0.
+    await c.query(
+      `insert into wh.social_account_daily (workspace_id, connection_id, date, account_id,
+         source_tz, impressions, clicks, run_id)
+       values ($1, $2, '2026-11-02', '1000000000001', 'UTC', 120, 9, $3)`,
+      [ws, conn, run],
+    );
+
+    expect(await migrateUp(c)).toContain("0114_social_outbound_clicks");
+    expect(await column()).toEqual([{ name: "outbound_clicks", type: "bigint", nullable: "YES" }]);
+    const days = () =>
+      c.query(
+        `select date::text as date, impressions, clicks, outbound_clicks
+         from wh.social_account_daily where workspace_id = $1 order by date`,
+        [ws],
+      );
+    expect((await days()).rows).toEqual([
+      { date: "2026-11-02", impressions: "120", clicks: "9", outbound_clicks: null },
+    ]);
+    // On every partition, new and old: a day lands with its outbound clicks, never below 0.
+    await c.query(
+      `insert into wh.social_account_daily (workspace_id, connection_id, date, account_id,
+         source_tz, outbound_clicks, run_id)
+       values ($1, $2, '2026-11-03', '1000000000001', 'UTC', 4, $3)`,
+      [ws, conn, run],
+    );
+    expect((await days()).rows.map((r) => r.outbound_clicks)).toEqual([null, "4"]);
+    await expect(
+      c.query(
+        `insert into wh.social_account_daily (workspace_id, connection_id, date, account_id,
+           source_tz, outbound_clicks, run_id)
+         values ($1, $2, '2026-11-04', '1000000000001', 'UTC', -1, $3)`,
+        [ws, conn, run],
+      ),
+    ).rejects.toThrow(/outbound_clicks_check/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await column()).toEqual([]);
+    // The days stay; only the column goes.
+    const kept = await c.query(
+      "select date::text as date from wh.social_account_daily where workspace_id = $1 order by date",
+      [ws],
+    );
+    expect(kept.rows.map((r) => r.date)).toEqual(["2026-11-02", "2026-11-03"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0112 adds the call and form submission tables with row level security and brands' CallRail lead choices, and its down drops them", async () => {
     const tables = ["wh.call_daily", "wh.call_trackers", "wh.form_submission_daily"];
     const leadColumns = async () =>

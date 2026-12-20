@@ -433,3 +433,14 @@ The connector PRs make the checks these answers call for.
 6. **Pins as posts.** Add `pins:read` to the Pinterest login now so Pins land in
    `wh.social_posts`, or wait for the per-post ADR? _Recommended:_ wait. It would make every
    Pinterest Ads grant re-consent for data nothing reads yet.
+
+## Amended at build
+
+Built as a stack: migration `0114_social_outbound_clicks`, the `@backcast/connector-tiktok` and
+`@backcast/connector-pinterest` connectors, their warehouse mappings and catalog bindings, and the
+connect flow in the app, labeled Beta. The build settled what the decision left open this way:
+
+1. **Warehouse.** As decided: `wh.social_account_daily.outbound_clicks bigint`, nullable, with a
+   `>= 0` check, in one migration with up and down tests. Days already stored keep their values
+   and have it null. The YouTube, LinkedIn, Facebook Pages and Instagram mappings don't name it,
+   so it stays null on their rows.
