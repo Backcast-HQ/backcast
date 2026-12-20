@@ -961,7 +961,12 @@
               "metric": { "type": "string" },
               "input": { "type": "string" },
               "dimension": { "type": "string" },
-              "platform": { "type": "string" }
+              "platform": { "type": "string" },
+              "left_out": {
+                "type": "object",
+                "properties": { "dimension": { "type": "string" }, "value": { "type": "string" } },
+                "required": ["dimension", "value"]
+              }
             },
             "required": ["code", "metric", "input", "dimension"]
           },

@@ -117,6 +117,24 @@ describe("warningNotices", () => {
     ]);
   });
 
+  it("names the rows a breakdown has no place for, such as store reviews by product", () => {
+    const w = {
+      code: "not_by_dimension" as const,
+      metric: "new_reviews@judge-me",
+      input: "new_reviews@judge-me",
+      dimension: "review.product",
+      left_out: { dimension: "review.subject", value: "store" },
+    };
+    const names: Record<string, string> = {
+      "new_reviews@judge-me": "New reviews",
+      "review.product": "Review product",
+      "review.subject": "Review subject",
+    };
+    expect(warningNotices([w], (k) => names[k] ?? k)).toEqual([
+      'New reviews by Review product leaves out the rows where Review subject is "store", which have no Review product.',
+    ]);
+  });
+
   it("says a metric that isn't read by campaign can't be split by a campaign dimension", () => {
     const own = { code: "not_by_dimension" as const, input: "spend", dimension: "web.medium" };
     expect(

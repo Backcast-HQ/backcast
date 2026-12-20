@@ -185,6 +185,13 @@ export interface Binding {
    * (a value no call had), which would turn no data into 0.
    */
   syncedDays?: true;
+  /**
+   * On a re-cut: rows of its totals it has no place for (ADR 0047's store reviews, which name no
+   * product), as the value of a dimension the totals carry and the condition, over the totals'
+   * table, that finds them with something counted. A query that reads the re-cut while such rows
+   * are in range leaves them out with a `not_by_dimension` warning naming them.
+   */
+  leavesOut?: { dimension: ColumnDimension; value: string; rows: SQL };
 }
 
 /** A column a binding carries: a built-in column dimension, or a picked one's key (ADR 0044). */
@@ -1265,6 +1272,11 @@ function reviewBinding(
       "review.product": reviewProductName,
       "review.rating": sql`${reviewProductDaily.rating}::text`,
       "review.subject": sql`'product'`,
+    },
+    leavesOut: {
+      dimension: "review.subject",
+      value: "store",
+      rows: sql`${reviewDaily.subject} = 'store' and ${reviewDaily.reviews} > 0`,
     },
   };
   return {

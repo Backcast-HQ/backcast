@@ -190,6 +190,8 @@ export type QueryWarning =
       dimension: string;
       /** The platform left out, where the input's other platforms split (ADR 0035). */
       platform?: string;
+      /** The rows left out, by a dimension's value, where the rest split (ADR 0047). */
+      left_out?: { dimension: string; value: string };
     }
   /**
    * The metric can't be added up across the result's periods: it counts distinct people, stored
@@ -673,6 +675,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         const covered: Binding[] = [];
         for (const [i, b] of read.entries()) {
           covered.push(...(await coveredBy(b, bindings[i] as Binding, input)));
+          if (b !== null) await leftOutRows(b, bindings[i] as Binding, input);
         }
         bound.set(input, covered);
         // Each value is right, but they have no total: say so, so no total row adds them.
@@ -708,6 +711,46 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         if (inputsOf(metricOf(metric)).includes(input)) {
           warnings.push({ code: "not_by_dimension", metric, input, dimension });
         }
+      }
+    }
+  }
+  /**
+   * A re-cut with rows of its totals it has no place for (`leavesOut`) warns when any are in
+   * range on the connections it reads, unless a filter already keeps them out.
+   */
+  async function leftOutRows(b: Binding, totals: Binding, input: string): Promise<void> {
+    const out = b.leavesOut;
+    if (!out || b === totals) return;
+    const kept = filtersOf(query.filter).find((f) => f.dimension === out.dimension);
+    if (kept && !kept.values.includes(out.value)) return;
+    const ids = accounts
+      .filter(
+        (a) => (totals.connectionIds?.includes(a.id) ?? true) && (split?.source(a.id).kept ?? true),
+      )
+      .map((a) => a.id);
+    if (ids.length === 0) return;
+    const [found] = await tx
+      .select({ one: sql<number>`1` })
+      .from(totals.table)
+      .where(
+        and(
+          inArray(totals.connectionId, ids),
+          daysBetweenOf(totals.date, query.from, query.to),
+          out.rows,
+        ),
+      )
+      .limit(1);
+    if (!found) return;
+    const dimension = dimensions.find((d) => !carries(totals, d)) ?? dimensions[0] ?? "";
+    for (const metric of query.metrics) {
+      if (inputsOf(metricOf(metric)).includes(input)) {
+        warnings.push({
+          code: "not_by_dimension",
+          metric,
+          input,
+          dimension,
+          left_out: { dimension: out.dimension, value: out.value },
+        });
       }
     }
   }
