@@ -101,6 +101,8 @@ export const brands = pgTable(
     businessType: text("business_type", { enum: BUSINESS_TYPES }).notNull().default("online_store"),
     /** GA4 key event names that count as its leads; none chosen means leads has no source. */
     leadEvents: text("lead_events").array().notNull().default([]),
+    /** Competitor domains its SEO connections read beside its own (ADR 0022, settled answer 6). */
+    seoCompetitors: text("seo_competitors").array().notNull().default([]),
     /** The seed of its theme, six-digit lowercase hex; null is Contour's own (ADR 0029). */
     accentColor: text("accent_color"),
     /** The color behind its logo in both modes, six-digit lowercase hex; null is white. */

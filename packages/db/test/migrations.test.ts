@@ -1972,6 +1972,60 @@ describe.runIf(adminUrl)("migrations", () => {
     await migrateUp(c);
   });
 
+  it("0110 adds the SEO rank and domain tables with row level security and brands' competitors, and its down drops them", async () => {
+    const tables = [
+      "wh.rank_keyword_daily",
+      "wh.rank_keywords",
+      "wh.seo_backlinks_monthly",
+      "wh.seo_domain_monthly",
+    ];
+    const competitors = async () =>
+      (
+        await c.query(
+          "select count(*)::int as n from information_schema.columns where table_name = 'brands' and column_name = 'seo_competitors'",
+        )
+      ).rows[0]?.n;
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0110");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    expect(await competitors()).toBe(0);
+
+    expect(await migrateUp(c)).toContain("0110_seo_rank");
+    expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
+    expect(await competitors()).toBe(1);
+    for (const table of tables) {
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        [table.slice("wh.".length)],
+      );
+      expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = $1::regclass",
+        [table],
+      );
+      expect(rls).toEqual([{ on: true, forced: true }]);
+    }
+    // The facts are partitioned by month; the keyword dimension isn't.
+    const { rows: kinds } = await c.query<{ t: string; kind: string }>(
+      "select relname as t, relkind as kind from pg_class where oid = any($1::regclass[]) order by 1",
+      [tables],
+    );
+    expect(kinds).toEqual([
+      { t: "rank_keyword_daily", kind: "p" },
+      { t: "rank_keywords", kind: "r" },
+      { t: "seo_backlinks_monthly", kind: "p" },
+      { t: "seo_domain_monthly", kind: "p" },
+    ]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    expect(await competitors()).toBe(0);
+    await migrateUp(c);
+  });
+
   it("0109 adds wh.ad_change_events, wh.ad_settings_snapshot and an index of ads' days served, and its down drops them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
@@ -3942,7 +3996,10 @@ describe.runIf(adminUrl)("migrations", () => {
           not_null: col.notNull,
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
-      expect(rows, config.name).toEqual(expected);
+      // Sorted the same way on both sides: the database's collation and localeCompare can order
+      // `_1_3` and `_11_20` differently.
+      const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+      expect([...rows].sort(byName), config.name).toEqual(expected);
     }
   });
 
