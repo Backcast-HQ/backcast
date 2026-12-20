@@ -233,8 +233,11 @@ export const APPS_PAGE = "/w/demo/settings/integrations";
 /** Opens a platform's row in the Apps table, if it isn't open, and returns its panel. */
 export async function openAppsRow(page: Page, platform: string): Promise<Locator> {
   const row = page.getByRole("button", { name: platform, exact: true });
-  if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
-  await expect(row).toHaveAttribute("aria-expanded", "true");
+  // A click before the page hydrates does nothing, so it clicks again until the row opens.
+  await expect(async () => {
+    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+    await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 2_000 });
+  }).toPass();
   return page.getByRole("region", { name: platform, exact: true });
 }
 

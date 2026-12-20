@@ -138,6 +138,9 @@ importers:
       '@backcast/connector-instagram':
         specifier: workspace:*
         version: link:../../packages/connectors/instagram
+      '@backcast/connector-judge-me':
+        specifier: workspace:*
+        version: link:../../packages/connectors/judge-me
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -159,6 +162,9 @@ importers:
       '@backcast/connector-mntn':
         specifier: workspace:*
         version: link:../../packages/connectors/mntn
+      '@backcast/connector-okendo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/okendo
       '@backcast/connector-pinterest-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest-ads
@@ -334,6 +340,9 @@ importers:
       '@backcast/connector-instagram':
         specifier: workspace:*
         version: link:../../packages/connectors/instagram
+      '@backcast/connector-judge-me':
+        specifier: workspace:*
+        version: link:../../packages/connectors/judge-me
       '@backcast/connector-klaviyo':
         specifier: workspace:*
         version: link:../../packages/connectors/klaviyo
@@ -355,6 +364,9 @@ importers:
       '@backcast/connector-mntn':
         specifier: workspace:*
         version: link:../../packages/connectors/mntn
+      '@backcast/connector-okendo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/okendo
       '@backcast/connector-pinterest-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest-ads

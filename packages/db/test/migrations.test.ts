@@ -29,7 +29,9 @@ const qualified = (table: PgTable) => {
   return `${config.schema ?? "public"}.${config.name}`;
 };
 
-describe.runIf(adminUrl)("migrations", () => {
+// Each test migrates down past its migration and up again: well under a second alone, but on a
+// busy CI runner a walk down to an early migration and back passed the 5s default (#545).
+describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
   let db: { url: string; drop: () => Promise<void> };
   let c: pg.Client;
 

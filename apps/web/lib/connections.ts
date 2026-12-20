@@ -55,6 +55,8 @@ const PROVIDERS: Record<string, string> = {
   hubspot: "HubSpot",
   recharge: "Recharge",
   semrush: "Semrush",
+  okendo: "Okendo",
+  "judge-me": "Judge.me",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",
