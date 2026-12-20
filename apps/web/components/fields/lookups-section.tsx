@@ -78,7 +78,7 @@ export function LookupsSection({
     <section
       id="lookups"
       aria-labelledby="lookups-title"
-      className="flex scroll-mt-4 flex-col gap-4"
+      className="flex scroll-mt-20 flex-col gap-4 lg:scroll-mt-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex max-w-2xl flex-col gap-1">

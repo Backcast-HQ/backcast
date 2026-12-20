@@ -453,7 +453,7 @@ export default async function ConversionsPage({
           {leadEvents ? (
             <Card
               id="lead-events"
-              className="flex scroll-mt-4 flex-col gap-3"
+              className="flex scroll-mt-20 flex-col gap-3 lg:scroll-mt-4"
               role="region"
               aria-labelledby="lead-events-title"
             >

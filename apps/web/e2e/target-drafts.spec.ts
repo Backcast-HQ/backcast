@@ -171,3 +171,20 @@ test("a discarded target draft adds nothing", async ({ page, request }, info) =>
   await expect(page.getByText("That draft is gone")).toBeVisible();
   await expect(page.getByRole("list", { name: "Targets" })).toHaveCount(0);
 });
+
+test("a link to the targets clears the phone's sticky header", async ({ page, request }, info) => {
+  const user = await e2eUser(request);
+  const engagement = await seedEngagement(info, "anchor");
+  const id = await seedDraft(user, target(engagement.id), "A spend ceiling.");
+  await page.goto(`${engagement.url}?draft=${id}#targets`);
+  const card = page.locator("#targets");
+  await expect(card.getByRole("region", { name: /Stay below \$9,000/ })).toBeVisible();
+  // The header bar shows on phone only (lg:hidden); on desktop nothing sits over the page.
+  const bar = page.locator("header").filter({ visible: true }).first();
+  const bottom = (await bar.count()) > 0 ? ((await bar.boundingBox())?.height ?? 0) : 0;
+  await expect.poll(async () => (await card.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(bottom);
+  if (project(info) === "phone") {
+    // The card sits below the fold on phone, so the link did scroll and the check above means something.
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  }
+});

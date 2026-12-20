@@ -44,7 +44,7 @@ export function SourceFieldsSection({
     <section
       id="source-fields"
       aria-labelledby="source-fields-title"
-      className="flex scroll-mt-4 flex-col gap-4"
+      className="flex scroll-mt-20 flex-col gap-4 lg:scroll-mt-4"
     >
       <div className="flex max-w-2xl flex-col gap-1">
         <h2 id="source-fields-title" className="font-display text-lg font-bold">
