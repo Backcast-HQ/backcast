@@ -1397,6 +1397,11 @@ export const socialAccountDaily = whSchema.table(
     saves: count("saves"),
     /** A platform's own engagement figure, beside the cross-platform social_engagements. */
     platformEngagements: count("platform_engagements"),
+    /**
+     * Clicks off the platform to a link the account set (ADR 0050): Pinterest's outbound clicks, a
+     * TikTok profile's bio link clicks. Apart from `clicks`, on-platform clicks on content.
+     */
+    outboundClicks: count("outbound_clicks"),
   },
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.accountId] }),
