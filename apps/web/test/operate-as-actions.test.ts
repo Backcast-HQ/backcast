@@ -35,6 +35,8 @@ const READS = ["previewDimension", "previewMetric", "reportHistoryAction", "unna
  * from its template.
  */
 const WRITES = [
+  "acceptFieldChange",
+  "acceptFieldDraft",
   "acceptLookupDraft",
   "acceptMetricDraft",
   "acceptTargetDraft",
