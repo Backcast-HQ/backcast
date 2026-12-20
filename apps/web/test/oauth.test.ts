@@ -1,7 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  appKindOf,
   authorizeUrl,
+  callbackPath,
   claimedNonce,
   exchangeCode,
   newNonce,
@@ -71,6 +73,8 @@ const appFor = (provider: string): SignInApp => {
     meta: [ENV.BACKCAST_META_APP_ID, ENV.BACKCAST_META_APP_SECRET],
     shopify: [ENV.BACKCAST_SHOPIFY_CLIENT_ID, ENV.BACKCAST_SHOPIFY_CLIENT_SECRET],
     tiktok: [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
+    // The same TikTok app as the advertiser login (ADR 0050).
+    "tiktok-account": [ENV.TIKTOK_APP_ID, ENV.TIKTOK_APP_SECRET],
     linkedin: [ENV.LINKEDIN_CLIENT_ID, ENV.LINKEDIN_CLIENT_SECRET],
     pinterest: [ENV.PINTEREST_APP_ID, ENV.PINTEREST_APP_SECRET],
     snapchat: [ENV.SNAPCHAT_CLIENT_ID, ENV.SNAPCHAT_CLIENT_SECRET],
@@ -193,6 +197,35 @@ describe("oauth apps", () => {
     );
     expect(OAUTH_PROVIDERS["linkedin-pages"]?.family).toBe("linkedin");
     expect(OAUTH_PROVIDERS["linkedin-pages"]?.fullAccessReason).toMatch(/page admin access/);
+  });
+
+  it("signs a TikTok account holder in through the TikTok app, at its own page and callback (ADR 0050)", () => {
+    expect(OAUTH_PROVIDERS.tiktok?.family).toBe("tiktok-account");
+    expect(appKindOf("tiktok-account")).toBe("tiktok");
+    expect(appKindOf("tiktok")).toBe("tiktok");
+    expect(appKindOf("pinterest")).toBe("pinterest");
+    // TikTok refuses an account holder redirect URL that doesn't end in a slash.
+    expect(callbackPath("tiktok-account")).toBe("/api/connect/callback/tiktok-account/");
+    expect(callbackPath("tiktok")).toBe("/api/connect/callback/tiktok");
+    const url = authorizeUrl(
+      "tiktok",
+      appFor("tiktok"),
+      "https://t.example/api/connect/callback/tiktok-account/",
+      "st",
+    );
+    expect(url.origin + url.pathname).toBe("https://www.tiktok.com/v2/auth/authorize/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_key: ENV.TIKTOK_APP_ID,
+      scope:
+        "user.info.basic,user.info.username,user.info.stats,user.insights,user.account.type,video.list",
+      response_type: "code",
+      redirect_uri: "https://t.example/api/connect/callback/tiktok-account/",
+      state: "st",
+    });
+  });
+
+  it("asks organic Pinterest for exactly what Pinterest Ads asks, through the same app (ADR 0050)", () => {
+    expect(OAUTH_PROVIDERS.pinterest).toEqual(OAUTH_PROVIDERS["pinterest-ads"]);
   });
 
   it("asks Pinterest for its read-only ad scope and the user's account, comma-separated", () => {
@@ -499,6 +532,57 @@ describe("trading the code", () => {
     });
     expect(await sent[1]?.text()).toContain("grant_type=fb_exchange_token");
     expect(sent.every((r) => !r.url.includes("secret"))).toBe(true);
+  });
+
+  it("trades a TikTok account holder's code for a day's token, a year's refresh token and the account", async () => {
+    const { http, sent } = replies({
+      body: {
+        code: 0,
+        message: "OK",
+        data: {
+          access_token: "tt-access-not-real",
+          expires_in: 86400,
+          refresh_token: "tt-refresh-not-real",
+          refresh_token_expires_in: 31536000,
+          open_id: "-000aDemoOpenIdForTests0000000001",
+        },
+      },
+    });
+    const app = appFor("tiktok");
+    const granted = await exchangeCode(
+      http,
+      "tiktok",
+      app,
+      "c-1",
+      "https://t.example/api/connect/callback/tiktok-account/",
+      {},
+      () => NOW.getTime(),
+    );
+    expect(granted).toEqual({
+      credentials: {
+        appId: ENV.TIKTOK_APP_ID,
+        appSecret: ENV.TIKTOK_APP_SECRET,
+        refreshToken: "tt-refresh-not-real",
+        accessToken: "tt-access-not-real",
+        openId: "-000aDemoOpenIdForTests0000000001",
+      },
+      expiresAt: new Date(NOW.getTime() + 86_400_000).toISOString(),
+    });
+    expect(sent[0]?.url).toBe(
+      "https://business-api.tiktok.com/open_api/v1.3/tt_user/oauth2/token/",
+    );
+    // A refusal is never saved as a login, and never echoed.
+    const refused = replies({ body: { code: 40002, message: "auth_code is invalid", data: {} } });
+    const error = await exchangeCode(
+      refused.http,
+      "tiktok",
+      app,
+      "c",
+      "https://t.example/",
+      {},
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TokenExchangeError);
+    expect(String(error)).not.toContain("auth_code is invalid");
   });
 
   it("trades TikTok's auth code in a JSON body, and reads its outcome from the body", async () => {

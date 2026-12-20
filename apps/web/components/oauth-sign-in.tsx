@@ -8,6 +8,7 @@ const FAMILY_NAMES: Record<OAuthFamily, string> = {
   meta: "Meta",
   shopify: "Shopify",
   tiktok: "TikTok",
+  "tiktok-account": "TikTok",
   microsoft: "Microsoft",
   linkedin: "LinkedIn",
   pinterest: "Pinterest",

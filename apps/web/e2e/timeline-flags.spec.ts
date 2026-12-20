@@ -86,6 +86,11 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
   // A note on each organic account of the demo brand, scoped to it: the Posts tab shows its own.
   let seeded: { id: string; connection_id: string }[] = [];
   await inDemo(async (db) => {
+    // Left by an earlier run of this test that didn't finish: it reads its own notes only.
+    await db.query("delete from brand_notes where brand_id = $1 and body like $2", [
+      DEMO_BRAND_ID,
+      `${said}%`,
+    ]);
     const { rows } = await db.query<{ id: string; connection_id: string }>(
       `insert into brand_notes (workspace_id, id, brand_id, starts_on, body, connection_id)
        select c.workspace_id, gen_random_uuid(), c.brand_id, '2026-12-10', $2, c.id
@@ -102,13 +107,22 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
   const row = page.getByRole("group", { name: /^Flags under/ });
   await expect(row).toBeVisible();
   const list = page.getByRole("region", { name: /^Flags on/ });
-  // Its marker is one of the row's: open each until the list shows it.
+  // Its marker is one of the row's: open each until the list shows it. Each opened list is waited
+  // for, by its heading naming the marker's days, before it's read: a list read before it redraws
+  // would send the loop on past the marker (#558).
   const markers = row.getByRole("button");
   await expect(markers.first()).toBeVisible();
-  for (let i = 0; i < (await markers.count()); i += 1) {
-    await markers.nth(i).click();
-    if (await list.getByText(said, { exact: true }).isVisible()) break;
-  }
+  const openMarkerWith = async (words: string): Promise<void> => {
+    for (let i = 0; i < (await markers.count()); i += 1) {
+      const marker = markers.nth(i);
+      const days = ((await marker.getAttribute("aria-label")) ?? "").replace(/^\d+ flags?, /, "");
+      if ((await marker.getAttribute("aria-expanded")) !== "true") await marker.click();
+      await expect(list.getByRole("heading", { level: 4 })).toHaveText(days);
+      if (await list.getByText(words, { exact: true }).isVisible()) return;
+    }
+    throw new Error(`no marker lists ${words}`);
+  };
+  await openMarkerWith(said);
   const item = list.getByRole("listitem").filter({ hasText: said });
   await item.getByRole("button", { name: /^Edit the note/ }).click();
   await expect(page.getByLabel("Note", { exact: true })).toHaveValue(said);
@@ -132,15 +146,8 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
   expect(after[0]?.connection_id).toBe(seeded.find((s) => s.id === after[0]?.id)?.connection_id);
 
   // Deleted from the chart too.
-  await expect(async () => {
-    if (!(await list.getByText(`${said}, edited`).isVisible())) {
-      for (let i = 0; i < (await markers.count()); i += 1) {
-        await markers.nth(i).click();
-        if (await list.getByText(`${said}, edited`).isVisible()) break;
-      }
-    }
-    await expect(list.getByText(`${said}, edited`)).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  // The row redraws with the edit once the page has it, so the search is tried until it's there.
+  await expect(() => openMarkerWith(`${said}, edited`)).toPass();
   const edited = list.getByRole("listitem").filter({ hasText: `${said}, edited` });
   // Still its account's: the list names the source beside it.
   await expect(edited.getByText(/^Note · .+ · Shared$/)).toBeVisible();

@@ -495,3 +495,13 @@ connect flow in the app, labeled Beta. The build settled what the decision left 
     `social_outbound_clicks@tiktok` "bio link clicks". The app shows it after the metric's name
     ("Social video views (organic and paid) · TikTok"), and the metric reference as a note. It's a
     label, not a new metric: the query API's answers don't change.
+11. **The app.** Both connect from a brand's connections and from Integrations, labeled Beta. The
+    OAuth family `tiktok-account` signs in through the `tiktok` app kind (`appKindOf`), at
+    `www.tiktok.com/v2/auth/authorize/` with the app id as `client_key` and the six scopes. Its
+    callback is `/api/connect/callback/tiktok-account/`, ending in `/` as TikTok requires; Next
+    answers the route without the slash, so that request is redirected (308, query kept) to it.
+    The TikTok row on Integrations shows this second redirect URL beside the advertiser one, and,
+    until a TikTok login works, that TikTok needs the TikTok Accounts permission, as LinkedIn Pages'
+    row does. Organic Pinterest asks for exactly Pinterest Ads' scopes through the same app. Both
+    rows now carry the platform's mark. The e2e stand-ins are in `lib/e2e-google.ts`; the
+    Integrations row count is unchanged (rows are app kinds, and both already had one).

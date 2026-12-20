@@ -194,11 +194,14 @@ describe("Integrations rows", () => {
     expect(linkedin.connectors.map((c) => c.provider)).toEqual(["linkedin-ads", "linkedin-pages"]);
     expect(linkedin.tile).toBe("linkedin");
     // ADR 0052, section 6: said until a working LinkedIn Pages login shows an app has it.
-    expect([...needingApp([])]).toEqual(["linkedin-pages"]);
+    expect([...needingApp([])]).toEqual(["linkedin-pages", "tiktok"]);
     expect([...needingApp([{ provider: "linkedin-pages", status: "reauth" }])]).toEqual([
       "linkedin-pages",
+      "tiktok",
     ]);
-    expect(needingApp([{ provider: "linkedin-pages", status: "ok" }]).size).toBe(0);
+    expect(needingApp([{ provider: "linkedin-pages", status: "ok" }]).has("linkedin-pages")).toBe(
+      false,
+    );
     expect(needingApp([{ provider: "linkedin-ads", status: "ok" }]).has("linkedin-pages")).toBe(
       true,
     );
@@ -208,6 +211,19 @@ describe("Integrations rows", () => {
     expect(appsRowDetail(linkedin, new Set())).toBe(
       "For LinkedIn Ads (beta), LinkedIn Pages (beta)",
     );
+  });
+
+  it("cover TikTok Ads and TikTok in one row, TikTok needing the Accounts permission (ADR 0050)", () => {
+    const tiktok = appsRows().find((r) => r.id === "tiktok");
+    if (!tiktok) throw new Error("tiktok");
+    expect(tiktok.connectors.map((c) => c.provider)).toEqual(["tiktok", "tiktok-ads"]);
+    expect(needingApp([{ provider: "tiktok-ads", status: "ok" }]).has("tiktok")).toBe(true);
+    expect(needingApp([{ provider: "tiktok", status: "ok" }]).has("tiktok")).toBe(false);
+    expect(appsRowDetail(tiktok, new Set(), needingApp([]))).toBe(
+      "For TikTok (beta, needs the TikTok Accounts permission), TikTok Ads (beta)",
+    );
+    const pinterest = appsRows().find((r) => r.id === "pinterest");
+    expect(pinterest?.connectors.map((c) => c.provider)).toEqual(["pinterest", "pinterest-ads"]);
   });
 
   it("say plainly that hiding a connector leaves its connections alone", () => {

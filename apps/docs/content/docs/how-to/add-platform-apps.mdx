@@ -16,9 +16,9 @@ brand.
 | Google Ads, Google Analytics 4, Search Console, Merchant Center, Google Sheets, YouTube | A **Google client**: an OAuth client ID        | Google Cloud console         | **Client ID**, **Client secret**                                    |
 | Meta Ads, Facebook Pages, Instagram                                                     | A **Meta app**                                 | Meta for Developers          | **App ID**, **App secret**                                          |
 | Shopify                                                                                 | A **Shopify app**                              | Shopify's Dev Dashboard      | **Client ID**, **Client secret**                                    |
-| TikTok Ads                                                                              | A **TikTok app**                               | TikTok API for Business      | **App ID**, **Secret**                                              |
+| TikTok Ads, TikTok                                                                      | A **TikTok app**                               | TikTok API for Business      | **App ID**, **Secret**                                              |
 | LinkedIn Ads, LinkedIn Pages                                                            | A **LinkedIn app**, one for each               | LinkedIn Developer Portal    | **Client ID**, **Client secret**                                    |
-| Pinterest Ads                                                                           | A **Pinterest app**                            | Pinterest Developers         | **App ID**, **App secret key**                                      |
+| Pinterest Ads, Pinterest                                                                | A **Pinterest app**                            | Pinterest Developers         | **App ID**, **App secret key**                                      |
 | Snapchat Ads                                                                            | A **Snapchat app**: an OAuth app               | Snap's Business Manager      | **OAuth client ID**, **OAuth client secret**                        |
 | Reddit Ads                                                                              | A **Reddit app**                               | Reddit Ads Manager           | **App ID**, **Secret**                                              |
 | Amazon Ads                                                                              | An **Amazon app**: a Login with Amazon client  | Amazon Developer Console     | **Client ID**, **Client secret**                                    |
@@ -47,9 +47,11 @@ sections. In short:
 | Facebook Pages        | Sign in through the same Meta app                                                  | A pasted long-lived user token                                                                                                                          |
 | Instagram             | Sign in through the same Meta app, offered beside its Page                         | A pasted long-lived user token                                                                                                                          |
 | TikTok Ads            | Sign in through one TikTok app added under Integrations                            | A pasted access token, with the app's ID and secret                                                                                                     |
+| TikTok                | The account holder signs in through the same TikTok app, with TikTok Accounts on   | A pasted app ID, secret and refresh token                                                                                                               |
 | LinkedIn Ads          | Sign in through one LinkedIn app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
 | LinkedIn Pages        | Sign in through a second LinkedIn app, with the Community Management API           | A pasted client ID, secret and refresh token                                                                                                            |
 | Pinterest Ads         | Sign in through one Pinterest app added under Integrations                         | A pasted app ID, secret key and refresh token                                                                                                           |
+| Pinterest             | Sign in through the same Pinterest app                                             | A pasted app ID, secret key and refresh token                                                                                                           |
 | Snapchat Ads          | Sign in through one Snapchat app added under Integrations                          | A pasted client ID, secret and refresh token                                                                                                            |
 | Reddit Ads            | Sign in through one Reddit app added under Integrations                            | A pasted client ID, secret and refresh token                                                                                                            |
 | Criteo                | Sign in through one Criteo app added under Integrations                            | A pasted client ID, secret and refresh token                                                                                                            |
@@ -113,8 +115,13 @@ such as `/settings/integrations#meta`, opens that row.
   | Snapchat  | `https://<your-host>/api/connect/callback/snapchat`  |
   | Reddit    | `https://<your-host>/api/connect/callback/reddit`    |
   | Amazon    | `https://<your-host>/api/connect/callback/amazon`    |
-  | Criteo    | `https://<your-host>/api/connect/callback/criteo`    |
-  | AdRoll    | `https://<your-host>/api/connect/callback/adroll`    |
+
+  The TikTok row shows a second one, for the account holder's sign-in that
+  [TikTok](../connectors/tiktok.mdx#set-up-the-tiktok-app) uses:
+  `https://<your-host>/api/connect/callback/tiktok-account/`. It ends in `/`, and TikTok takes it
+  only on an `https://` address with no port.
+  | Criteo | `https://<your-host>/api/connect/callback/criteo` |
+  | AdRoll | `https://<your-host>/api/connect/callback/adroll` |
 
   `<your-host>` is the address Backcast is served at, as the server's `BACKCAST_BASE_URL` says (in
   the Docker Compose setup, `https://` followed by `BACKCAST_DOMAIN`). With
@@ -274,6 +281,11 @@ system user tokens, for pasting a login that doesn't expire. The same app signs 
 Business: registering as a developer, the app's permissions and advertiser redirect URL, and
 TikTok's review.
 
+[TikTok](../connectors/tiktok.mdx#set-up-the-tiktok-app), organic, signs in through the same app
+once its **TikTok Accounts** permission is on, after TikTok's Accounts API access form, with the
+account holder redirect URL the row shows allowed. The person who signs in is the account holder.
+Until a TikTok login works, the row says TikTok needs the TikTok Accounts permission.
+
 ## LinkedIn
 
 [LinkedIn Ads](../connectors/linkedin-ads.mdx#set-up-a-linkedin-app) has the steps in the LinkedIn
@@ -302,6 +314,9 @@ copy of both, so sign in again afterwards.
 Developers: creating the app, requesting Standard access, and allowing the redirect URL. Each login
 keeps its own copy of the app's secret key, so if you reset it on Pinterest, edit the app here and
 sign in again as the same person.
+
+[Pinterest](../connectors/pinterest.mdx), organic, signs in through the same app with the same
+permissions: there's nothing to change on the app.
 
 ## Snapchat
 

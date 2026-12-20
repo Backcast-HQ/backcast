@@ -82,7 +82,14 @@ describe("app models", () => {
   });
 
   it("say what a connector needs of its app beyond its platform's other connectors", () => {
-    expect(APP_MODELS.filter((c) => c.needs).map((c) => c.provider)).toEqual(["linkedin-pages"]);
+    expect(APP_MODELS.filter((c) => c.needs).map((c) => c.provider)).toEqual([
+      "linkedin-pages",
+      "tiktok",
+    ]);
+    expect(appNeeds("tiktok")).toMatchObject({
+      product: "the TikTok Accounts permission",
+      href: "https://docs.backcasthq.com/connectors/tiktok#set-up-the-tiktok-app",
+    });
     expect(appNeeds("linkedin-pages")).toMatchObject({
       product: "the Community Management API",
       href: "https://docs.backcasthq.com/connectors/linkedin-pages#set-up-a-linkedin-app",

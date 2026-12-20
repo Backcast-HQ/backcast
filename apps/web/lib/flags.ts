@@ -72,7 +72,14 @@ const AD_SOURCES = new Set([
   "adroll",
   "mntn",
 ]);
-const POST_SOURCES = new Set(["facebook-pages", "instagram", "youtube", "linkedin-pages"]);
+const POST_SOURCES = new Set([
+  "facebook-pages",
+  "instagram",
+  "youtube",
+  "linkedin-pages",
+  "tiktok",
+  "pinterest",
+]);
 
 /** A chart's place from its metrics' sources: every one an ad platform's, or every one a post source's. */
 export function placeOf(metrics: readonly string[], overview: boolean): FlagPlace {

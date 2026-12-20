@@ -168,6 +168,9 @@ importers:
       '@backcast/connector-okendo':
         specifier: workspace:*
         version: link:../../packages/connectors/okendo
+      '@backcast/connector-pinterest':
+        specifier: workspace:*
+        version: link:../../packages/connectors/pinterest
       '@backcast/connector-pinterest-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest-ads
@@ -189,6 +192,9 @@ importers:
       '@backcast/connector-snapchat-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/snapchat-ads
+      '@backcast/connector-tiktok':
+        specifier: workspace:*
+        version: link:../../packages/connectors/tiktok
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads

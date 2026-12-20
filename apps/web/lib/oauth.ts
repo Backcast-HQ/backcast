@@ -24,6 +24,11 @@ import {
 } from "@backcast/connector-criteo";
 import { ORGANIC_SCOPES } from "@backcast/connector-facebook-pages";
 import { PAGE_SCOPES as LINKEDIN_PAGE_SCOPES } from "@backcast/connector-linkedin-pages";
+import {
+  ACCOUNT_SCOPES as TIKTOK_ACCOUNT_SCOPES,
+  AUTHORIZE_URL as TIKTOK_ACCOUNT_AUTHORIZE_URL,
+  exchangeAuthCode as tiktokAccountToken,
+} from "@backcast/connector-tiktok";
 import { TOKEN_URL as KLAVIYO_TOKEN_URL } from "@backcast/connector-klaviyo";
 import {
   AUTHORIZE_URL as MICROSOFT_AUTHORIZE_URL,
@@ -55,6 +60,7 @@ export type OAuthFamily =
   | "meta"
   | "shopify"
   | "tiktok"
+  | "tiktok-account"
   | "linkedin"
   | "pinterest"
   | "snapchat"
@@ -66,6 +72,22 @@ export type OAuthFamily =
   | "microsoft";
 
 export { AMAZON_REGIONS, type AmazonRegion };
+
+/**
+ * The workspace app kind a family signs in through: its own name, except a TikTok account holder's
+ * login (ADR 0050), which signs in through the same TikTok app as the advertiser login.
+ */
+export function appKindOf(family: OAuthFamily): Exclude<OAuthFamily, "tiktok-account"> {
+  return family === "tiktok-account" ? "tiktok" : family;
+}
+
+/**
+ * Where a family's sign-in comes back to. A TikTok account holder's redirect URL must end in `/`
+ * (ADR 0050); the route answers without it, so the request is redirected there, query and all.
+ */
+export function callbackPath(family: OAuthFamily): string {
+  return `/api/connect/callback/${family}${family === "tiktok-account" ? "/" : ""}`;
+}
 
 export interface OAuthApp {
   clientId: string;
@@ -135,6 +157,9 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   // TikTok fixes an app's permissions when the app is made, and its sign-in takes no scopes: the
   // app should have only Ad Account Management (read) and Reporting.
   "tiktok-ads": { family: "tiktok", scopes: [] },
+  // Organic TikTok (ADR 0050): the account holder's own sign-in, through the same app once its
+  // "TikTok Accounts" permission is on, asking only to read the account, its insights and posts.
+  tiktok: { family: "tiktok-account", scopes: TIKTOK_ACCOUNT_SCOPES },
   // LinkedIn's ad scopes are read-only; r_basicprofile names the member, which keys the login.
   "linkedin-ads": { family: "linkedin", scopes: ["r_ads", "r_ads_reporting", "r_basicprofile"] },
   // LinkedIn Pages signs in through an app with the Community Management API (ADR 0022). Follower
@@ -147,6 +172,9 @@ export const OAUTH_PROVIDERS: Readonly<Record<string, ProviderOAuth>> = {
   },
   // Pinterest's ad scope is read-only; user_accounts:read names the user, which keys the login.
   "pinterest-ads": { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
+  // Organic Pinterest (ADR 0050) asks for the same: user_accounts:read reads a profile's analytics,
+  // and ads:read lists the ad accounts whose owners it can read.
+  pinterest: { family: "pinterest", scopes: ["ads:read", "user_accounts:read"] },
   // Snap has one scope for the Marketing API; reading is all Backcast does with it.
   "snapchat-ads": { family: "snapchat", scopes: [SNAPCHAT_SCOPE] },
   // Reddit's read-only ads scope; it also reads the user's id, which keys the login.
@@ -389,6 +417,18 @@ export function authorizeUrl(
       app_id: app.clientId,
       state,
       redirect_uri: redirectUri,
+    }).toString();
+    return url;
+  }
+  if (app.family === "tiktok-account") {
+    // TikTok's account holder sign-in: the app id as client_key, scopes comma-separated.
+    const url = new URL(TIKTOK_ACCOUNT_AUTHORIZE_URL);
+    url.search = new URLSearchParams({
+      client_key: app.clientId,
+      scope: app.scopes.join(","),
+      response_type: "code",
+      redirect_uri: redirectUri,
+      state,
     }).toString();
     return url;
   }
@@ -834,6 +874,16 @@ export async function exchangeCode(
       },
       expiresAt: null,
     };
+  }
+  if (app.family === "tiktok-account") {
+    // The account holder's token lasts a day and its refresh token a year; the grant names the
+    // account (`open_id`), which keys the login.
+    try {
+      const granted = await tiktokAccountToken(http, app, code, redirectUri, now);
+      return { credentials: granted.credentials, expiresAt: granted.expiresAt };
+    } catch {
+      throw new TokenExchangeError("TikTok sent no account holder token");
+    }
   }
   if (app.family === "microsoft") {
     if (!app.developerToken)

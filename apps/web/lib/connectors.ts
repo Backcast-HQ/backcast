@@ -22,6 +22,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as okendo } from "@backcast/connector-okendo";
+import { connector as pinterest } from "@backcast/connector-pinterest";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import {
   checkedToken,
@@ -33,6 +34,7 @@ import { connector as semrush, normalizeDomain } from "@backcast/connector-semru
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktok } from "@backcast/connector-tiktok";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
 import { connector as youtube } from "@backcast/connector-youtube";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
@@ -190,6 +192,31 @@ const SETUPS: readonly ProviderSetup[] = [
       "Meta lists the Instagram professional accounts linked to the Facebook Pages the signed-in person has a task on. Link the account to its Page in the Page's settings, switch it to a professional (business or creator) account, or sign in again to grant the Instagram permissions.",
   },
   {
+    id: "tiktok",
+    name: "TikTok",
+    connector: as(tiktok),
+    pasteHelp:
+      "Use your TikTok app's ID and secret, and a refresh token from the account holder's authorization through it, with the TikTok Accounts scopes user.info.basic, user.info.username, user.info.stats, user.insights, user.account.type and video.list.",
+    fields: [
+      { name: "appId", label: "App ID", secret: false },
+      { name: "appSecret", label: "App secret", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From the account holder's sign-in through the app. It lasts a year.",
+      },
+    ],
+    // A sign-in brings a day's access token; a pasted refresh token is traded for one first, and
+    // the trade names the account.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    configFor: (a) => ({ businessId: a.id }),
+    pickHelp:
+      "A TikTok sign-in is one account, its holder's own. TikTok gives 60 days of history, so the account's history in Backcast starts there and grows from today.",
+    emptyHelp:
+      "A TikTok login lists the one account its holder signed in with. Have the brand's account holder sign in through the app.",
+  },
+  {
     id: "tiktok-ads",
     name: "TikTok Ads",
     connector: as(tiktokAds),
@@ -323,6 +350,31 @@ const SETUPS: readonly ProviderSetup[] = [
       help: "The advertiser profile's ID, a long number, one per marketplace. Your Amazon Ads partner or the profiles API shows it.",
       normalize: (v) => v.replace(/\s/g, ""),
     },
+  },
+  {
+    id: "pinterest",
+    name: "Pinterest",
+    connector: as(pinterest),
+    pasteHelp:
+      "Use the Pinterest app your workspace signs in to Pinterest Ads through: its ID and secret key, and a refresh token granted to it with the ads:read and user_accounts:read scopes.",
+    fields: [
+      { name: "clientId", label: "App ID", secret: false },
+      { name: "clientSecret", label: "App secret key", secret: true },
+      {
+        name: "refreshToken",
+        label: "Refresh token",
+        secret: true,
+        help: "From a sign-in through the app. It lasts 60 days and Backcast keeps it renewed.",
+      },
+    ],
+    // A sign-in brings an access token; a pasted refresh token is traded for one first.
+    refreshFirst: (pasted) => !pasted.accessToken,
+    // A profile read through an ad account it owns keeps that ad account (ADR 0050).
+    configFor: (a) => ({ profileId: a.id, ...(a.parentId ? { adAccountId: a.parentId } : {}) }),
+    pickHelp:
+      "Each business profile is listed once: the signed-in person's own, and the owner of each ad account they can read. Pinterest gives 90 days of history, so a profile's history in Backcast starts there and grows from today.",
+    emptyHelp:
+      "Pinterest lists the signed-in person's own profile if it's a business account, and the owner of each ad account shared with them through Business Access. Sign in as the business profile, or have one of its ad accounts shared with you.",
   },
   {
     id: "pinterest-ads",

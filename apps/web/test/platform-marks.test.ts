@@ -43,6 +43,11 @@ describe("platform marks", () => {
     expect(platformMark("meta")).toBe(MARKS["meta-ads"]);
   });
 
+  it("show TikTok's and Pinterest's marks on their organic connectors and their apps' rows", () => {
+    expect(platformMark("tiktok")).toBe(MARKS["tiktok-ads"]);
+    expect(platformMark("pinterest")).toBe(MARKS["pinterest-ads"]);
+  });
+
   it("show the several-products row as a neutral G, not Google's logo", () => {
     expect(platformMark(GOOGLE_SEVERAL)).toBeUndefined();
   });

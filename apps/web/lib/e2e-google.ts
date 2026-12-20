@@ -209,6 +209,111 @@ function fakeCallRail(request: Request, url: URL): Response | null {
   return json({ error: "Not found" }, 404);
 }
 
+/** The last 8 characters of a stand-in token, which name each spec's own account. */
+const tailOf = (token: string) => token.slice(-8);
+/** A tail as digits, for platforms whose ids are numbers. */
+const digitsOf = (tail: string) => String(Number.parseInt(tail, 16) || 0).padStart(10, "0");
+
+/**
+ * Organic TikTok's account holder login and Accounts API (ADR 0050), for refresh tokens starting
+ * "e2e-tiktok-account-": the refresh names an account `-000e2e<the token's last 8 characters>`,
+ * a Verified Business Account called `E2E Roasters <the same>`, so each spec's token is its own
+ * account. Its days and posts are empty. Any other token goes to the network (or e2e/fake-tiktok.mjs,
+ * TikTok Ads' stand-in).
+ */
+async function fakeTikTokAccount(request: Request, url: URL): Promise<Response | null> {
+  if (url.origin !== "https://business-api.tiktok.com") return null;
+  const path = url.pathname.replace(/^\/open_api\/v[\d.]+/, "");
+  const reply = (data: unknown, code = 0) =>
+    json({ code, message: code === 0 ? "OK" : "error", request_id: "e2e", data });
+  if (request.method === "POST" && path.startsWith("/tt_user/oauth2/")) {
+    const body = (await request
+      .clone()
+      .json()
+      .catch(() => ({}))) as Record<string, string | undefined>;
+    const token = body.refresh_token ?? body.auth_code ?? "";
+    if (!token.startsWith("e2e-tiktok-account-")) return null;
+    const tail = tailOf(token);
+    return reply({
+      access_token: `e2e-tiktok-account-access-${tail}`,
+      expires_in: 86400,
+      refresh_token: `e2e-tiktok-account-refresh-${tail}`,
+      refresh_token_expires_in: 31536000,
+      open_id: `-000e2e${tail}`,
+    });
+  }
+  const access = request.headers.get("access-token") ?? "";
+  if (!access.startsWith("e2e-tiktok-account-access-")) return null;
+  const tail = tailOf(access);
+  if (url.searchParams.get("business_id") !== `-000e2e${tail}`) {
+    return reply({}, 40001);
+  }
+  if (path === "/business/get/") {
+    return reply({
+      display_name: `E2E Roasters ${tail}`,
+      username: `e2e.roasters.${tail}`,
+      followers_count: 1200,
+      videos_count: 14,
+      is_business_account: true,
+      has_advanced_access: true,
+      metrics: [],
+    });
+  }
+  if (path === "/business/video/list/") return reply({ videos: [], cursor: 0, has_more: false });
+  return reply({}, 40002);
+}
+
+/**
+ * Organic Pinterest (ADR 0050), for refresh tokens starting "e2e-pinterest-": the login's own
+ * business profile `E2E Roasters <the token's last 8 characters>`, and through a shared ad account
+ * a second, `E2E Tea House <the same>`, so each spec's token is its own profiles. Their days are
+ * empty. Any other token goes to the network.
+ */
+async function fakePinterest(request: Request, url: URL): Promise<Response | null> {
+  if (url.origin !== "https://api.pinterest.com") return null;
+  if (request.method === "POST" && url.pathname === "/v5/oauth/token") {
+    const form = new URLSearchParams(await request.clone().text());
+    const refresh = form.get("refresh_token") ?? form.get("code") ?? "";
+    if (!refresh.startsWith("e2e-pinterest-")) return null;
+    return json({
+      access_token: `e2e-pinterest-access-${tailOf(refresh)}`,
+      refresh_token: refresh,
+      expires_in: 2592000,
+      refresh_token_expires_in: 5184000,
+    });
+  }
+  const access = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+  if (!access.startsWith("e2e-pinterest-access-")) return null;
+  const tail = tailOf(access);
+  const digits = digitsOf(tail);
+  const own = { id: `1${digits}`, name: `E2E Roasters ${tail}`, username: `e2e.roasters.${tail}` };
+  const shared = { id: `2${digits}`, name: `E2E Tea House ${tail}`, username: `e2e.tea.${tail}` };
+  const sharedAdAccount = `54${digits}`;
+  const profile = (p: typeof own) => ({
+    account_type: "BUSINESS",
+    id: p.id,
+    username: p.username,
+    business_name: p.name,
+    follower_count: 4200,
+  });
+  if (url.pathname === "/v5/user_account") {
+    const via = url.searchParams.get("ad_account_id");
+    if (!via) return json(profile(own));
+    if (via === sharedAdAccount) return json(profile(shared));
+    return json({ code: 29, message: "You are not permitted to access that resource." }, 403);
+  }
+  if (url.pathname === "/v5/ad_accounts") {
+    return json({
+      items: [{ id: sharedAdAccount, name: `E2E Tea House Ads ${tail}` }],
+      bookmark: null,
+    });
+  }
+  if (url.pathname === "/v5/user_account/analytics") {
+    return json({ all: { daily_metrics: [], summary_metrics: {} } });
+  }
+  return json({ code: 404, message: "Not found" }, 404);
+}
+
 /**
  * The refresh token of the stand-in login the demo's GA4 and Google Ads connections are reached
  * through in e2e runs (`e2eDemoLogin`). The fake token endpoint below trades it for `e2e-` and the
@@ -481,6 +586,8 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
     fakeReviewApps(request, url) ??
     fakeCallRail(request, url);
   if (klaviyo) return klaviyo;
+  const organic = (await fakeTikTokAccount(request, url)) ?? (await fakePinterest(request, url));
+  if (organic) return organic;
   const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
   if (ga4) return ga4;
   if (url.origin === E2E_FILE_HOST) {

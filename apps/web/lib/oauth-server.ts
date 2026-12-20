@@ -1,5 +1,5 @@
 import "server-only";
-import { nonceLedger, type OAuthFamily } from "./oauth.ts";
+import { callbackPath, nonceLedger, type OAuthFamily } from "./oauth.ts";
 
 /**
  * The cookie holding the nonce a sign-in's state pairs with, only sent to the callbacks. One per
@@ -23,7 +23,7 @@ export function stateSecret(): string {
 
 /** Where a platform sends the person back. Register this URL in the platform's app settings. */
 export function redirectUri(family: OAuthFamily): string {
-  return new URL(`/api/connect/callback/${family}`, env("BACKCAST_BASE_URL")).toString();
+  return new URL(callbackPath(family), env("BACKCAST_BASE_URL")).toString();
 }
 
 export function secureCookies(): boolean {
