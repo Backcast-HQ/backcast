@@ -434,10 +434,12 @@ Key `cost_per_lead` · Amount in the brand's reporting currency · By default lo
 
 **Currency:** amounts are converted to the brand's reporting currency at each day's rate before dividing.
 
-**Sources:** [AdRoll](../connectors/adroll.mdx), [Amazon Ads](../connectors/amazon-ads.mdx), [Choozle](../connectors/choozle.mdx), [Criteo](../connectors/criteo.mdx), [Google Analytics 4](../connectors/ga4.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [MNTN](../connectors/mntn.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx), [Reddit Ads](../connectors/reddit-ads.mdx), [Snapchat Ads](../connectors/snapchat-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx), once the brand's setup (its chosen key events or conversion actions) is done (`no lead events chosen: pick which key events count as leads on the brand's Conversions page`).
+**Sources:** [AdRoll](../connectors/adroll.mdx), [Amazon Ads](../connectors/amazon-ads.mdx), [CallRail](../connectors/callrail.mdx), [Choozle](../connectors/choozle.mdx), [Criteo](../connectors/criteo.mdx), [Google Analytics 4](../connectors/ga4.mdx), [Google Ads](../connectors/google-ads.mdx), [LinkedIn Ads](../connectors/linkedin-ads.mdx), [Meta Ads](../connectors/meta-ads.mdx), [Microsoft Advertising](../connectors/microsoft-ads.mdx), [MNTN](../connectors/mntn.mdx), [Pinterest Ads](../connectors/pinterest-ads.mdx), [Reddit Ads](../connectors/reddit-ads.mdx), [Snapchat Ads](../connectors/snapchat-ads.mdx) and [TikTok Ads](../connectors/tiktok-ads.mdx), once the brand's setup (its chosen key events or conversion actions) is done (`no leads chosen: pick which key events, or which CallRail calls and form submissions, count as leads on the brand's Conversions page`).
 
 **Notes:**
 
+- CallRail writes no row for a day with nothing to count: a day its connection has synced reads 0, and a day before its history or after its last sync is no data.
+- Each platform credits itself, so a total across Google Analytics 4 and CallRail can count one conversion or lead twice.
 - Until it has a source, a query answers no data for it, never zero.
 
 ## Cost per order [#cost_per_order]

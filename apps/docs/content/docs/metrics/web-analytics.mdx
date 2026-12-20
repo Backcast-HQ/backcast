@@ -11,12 +11,14 @@ Key `leads` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Google Analytics 4](../connectors/ga4.mdx), once the brand's setup (its chosen key events or conversion actions) is done (`no lead events chosen: pick which key events count as leads on the brand's Conversions page`).
+**Sources:** [CallRail](../connectors/callrail.mdx) and [Google Analytics 4](../connectors/ga4.mdx), once the brand's setup (its chosen key events or conversion actions) is done (`no leads chosen: pick which key events, or which CallRail calls and form submissions, count as leads on the brand's Conversions page`).
 
-**Split by:** `platform`, `web.channel_group`.
+**Split by:** `platform`, `web.channel_group` (Google Analytics 4 only).
 
 **Notes:**
 
+- CallRail writes no row for a day with nothing to count: a day its connection has synced reads 0, and a day before its history or after its last sync is no data.
+- Each platform credits itself, so a total across Google Analytics 4 and CallRail can count one conversion or lead twice.
 - Until it has a source, a query answers no data for it, never zero.
 
 ## Sessions [#sessions]

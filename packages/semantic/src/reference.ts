@@ -36,6 +36,8 @@ export const AREAS = [
   { slug: "seo", title: "SEO", prefix: "seo_", also: "rank_" },
   // Product reviews (ADR 0047): review_ tables.
   { slug: "reviews", title: "Reviews", prefix: "review_" },
+  // Calls and form submissions (ADR 0049): call_ and form_submission_ tables.
+  { slug: "calls", title: "Calls and forms", prefix: "call_", also: "form_submission_" },
   { slug: "no-source-yet", title: "Metrics with no source yet", prefix: null },
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -51,12 +53,15 @@ const AREA_PRIORITY = [
   "subscriptions",
   "seo",
   "reviews",
+  "calls",
 ];
 
 /** Brand choices that bind every input that waits on one, to see which sources it can read. */
 const ID = "00000000-0000-0000-0000-000000000000";
 const CHOSEN: BrandChoices = {
   leadEvents: ["lead"],
+  leadCallRule: "all_calls",
+  leadForms: "all_submissions",
   leadActions: [{ connectionId: ID, actionId: "0" }],
   purchaseActions: [{ connectionId: ID, actionId: "0" }],
 };
@@ -314,6 +319,13 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
     const rounded = [...(ROUNDED.get(input) ?? [])].map((p) => names(p).name);
     if (rounded.length > 0) {
       out.push(`≈ Approximate where ${list(rounded)} feeds it: the platform rounds the count.`);
+    }
+    const synced = bindingsOf(input, CHOSEN);
+    if (typeof synced !== "string" && synced.some((b) => b.syncedDays)) {
+      const by = uniq(synced.filter((b) => b.syncedDays).flatMap(providersOf));
+      out.push(
+        `${list(by.map((p) => names(p).name))} writes no row for a day with nothing to count: a day its connection has synced reads 0, and a day before its history or after its last sync is no data.`,
+      );
     }
     const credited = [...(SELF_CREDITED.get(input) ?? [])].map((p) => names(p).name);
     if (credited.length > 0) {

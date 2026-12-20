@@ -247,6 +247,13 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   // SEO (ADR 0022): a domain's monthly figures by domain and market, and rank tracking's keyword.
   "seo.domain": "SEO domain",
   "seo.market": "SEO market",
+  // Calls and form submissions (ADR 0049).
+  "call.source": "Call source",
+  "call.medium": "Call medium",
+  "call.campaign": "Call campaign",
+  "call.tracker": "Call tracker",
+  "call.tracker_type": "Call tracker type",
+  "form.name": "Form name",
   "rank.keyword": "Rank keyword",
   // Reviews (ADR 0047): star rating, product or store, and the product reviewed.
   "review.rating": "Review rating",

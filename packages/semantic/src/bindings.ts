@@ -18,7 +18,10 @@ import {
   ads,
   adSearchShareDaily,
   adSearchTermDaily,
+  callDaily,
+  callTrackers,
   customDaily,
+  formSubmissionDaily,
   pickedDaily,
   crmContactDaily,
   crmDeals,
@@ -62,6 +65,8 @@ import {
   webUsersWeekly,
   PURCHASE_ACTION_PROVIDERS,
   type EffortObjectType,
+  type LeadCallRule,
+  type LeadFormRule,
 } from "@backcast/db";
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -173,6 +178,13 @@ export interface Binding {
    * total, so the values are never added together.
    */
   overlaps?: true;
+  /**
+   * The connector writes no row for a day with nothing to count (ADR 0049's calls): a day its
+   * stream has synced, from its backfill's first day through `complete_through`, reads 0 for each
+   * connection, not no data. Never set on a binding whose rows can be missing for another reason
+   * (a value no call had), which would turn no data into 0.
+   */
+  syncedDays?: true;
 }
 
 /** A column a binding carries: a built-in column dimension, or a picked one's key (ADR 0044). */
@@ -251,6 +263,12 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "review.rating",
   "review.subject",
   "review.product",
+  "call.source",
+  "call.medium",
+  "call.campaign",
+  "call.tracker",
+  "call.tracker_type",
+  "form.name",
 ]);
 
 /**
@@ -1106,6 +1124,44 @@ const email = (
     columns: t === emailCampaignDaily ? EMAIL_COLUMNS.campaign : EMAIL_COLUMNS.flow,
   }));
 
+// Calls and form submissions (ADR 0049), each the call tracking provider's own source, counted per
+// brand day by the connector. A day it has synced with no calls has no row and reads 0
+// (`syncedDays`); a value no call that day had is no data, never 0. Source, medium and campaign are
+// the provider's text, never matched to an ad platform's campaigns, and read from either table, so
+// leads from calls and forms split by them together.
+const unset = (c: PgColumn) => sql`nullif(${c}, '')`;
+/** A tracker's name as the provider last listed it, or its id where it isn't listed. */
+const trackerOf = (field: "name" | "type") =>
+  sql`(select ${field === "name" ? sql`coalesce(nullif(max(${callTrackers.name}), ''), nullif(${callDaily.trackerId}, ''))` : sql`max(${callTrackers.type})`} from ${callTrackers} where ${callTrackers.connectionId} = ${callDaily.connectionId} and ${callTrackers.trackerId} = ${callDaily.trackerId})`;
+const CALL_COLUMNS = {
+  "call.source": unset(callDaily.source),
+  "call.medium": unset(callDaily.medium),
+  "call.campaign": unset(callDaily.campaign),
+  "call.tracker": trackerOf("name"),
+  "call.tracker_type": trackerOf("type"),
+} as const;
+const FORM_COLUMNS = {
+  "call.source": unset(formSubmissionDaily.source),
+  "call.medium": unset(formSubmissionDaily.medium),
+  "call.campaign": unset(formSubmissionDaily.campaign),
+  "form.name": unset(formSubmissionDaily.formName),
+} as const;
+const callDays = {
+  table: callDaily,
+  connectionId: callDaily.connectionId,
+  date: callDaily.date,
+  columns: CALL_COLUMNS,
+};
+const formDays = {
+  table: formSubmissionDaily,
+  connectionId: formSubmissionDaily.connectionId,
+  date: formSubmissionDaily.date,
+  columns: FORM_COLUMNS,
+};
+/** A count of calls: a synced day with none reads 0. */
+const callCount = (measure: SQL): Binding => ({ ...callDays, measure, syncedDays: true });
+const formCount = (measure: SQL): Binding => ({ ...formDays, measure, syncedDays: true });
+
 // HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on
 // the day they were created or closed, in the zone they were bucketed in.
 const contacts = {
@@ -1845,6 +1901,34 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       measure: sql`${subscriptionCharges.totalRefunds}`,
     },
   ],
+  calls: [callCount(sql`${callDaily.calls}`)],
+  answered_calls: [callCount(sql`${callDaily.answeredCalls}`)],
+  // Computed, never stored (ADR 0049).
+  missed_calls: [callCount(sql`${callDaily.calls} - ${callDaily.answeredCalls}`)],
+  voicemail_calls: [callCount(sql`${callDaily.voicemailCalls}`)],
+  first_time_calls: [callCount(sql`${callDaily.firstTimeCalls}`)],
+  qualified_calls: [callCount(sql`${callDaily.goodLeadCalls}`)],
+  call_duration_seconds: [callCount(sql`${callDaily.answeredDurationSeconds}`)],
+  // Only the days some call had a value: one with none is no data, never 0.
+  call_value: [
+    {
+      ...callDays,
+      currency: callDaily.currency,
+      measure: sql`${callDaily.callValue}`,
+      rows: sql`${callDaily.callValue} is not null`,
+    },
+  ],
+  form_submissions: [formCount(sql`${formSubmissionDaily.submissions}`)],
+  first_time_form_submissions: [formCount(sql`${formSubmissionDaily.firstTimeSubmissions}`)],
+  qualified_form_submissions: [formCount(sql`${formSubmissionDaily.goodLeadSubmissions}`)],
+  form_submission_value: [
+    {
+      ...formDays,
+      currency: formSubmissionDaily.currency,
+      measure: sql`${formSubmissionDaily.submissionValue}`,
+      rows: sql`${formSubmissionDaily.submissionValue} is not null`,
+    },
+  ],
   keywords_tracked: [rankLevel(sql`true`)],
   keywords_ranked: [rankLevel(RANKED)],
   keywords_top_3: [rankLevel(sql`${rankKeywordDaily.position} <= 3`)],
@@ -1972,7 +2056,7 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
  */
 export const UNBOUND: Readonly<Record<string, string>> = {
   leads:
-    "no lead events chosen: pick which key events count as leads on the brand's Conversions page",
+    "no leads chosen: pick which key events, or which CallRail calls and form submissions, count as leads on the brand's Conversions page",
   organic_conversions: "organic key event binding not built yet (ADR 0009)",
   // Every keyword a domain ranks for, by position (ADR 0036): no SEO provider reads them yet.
   organic_keywords_top_3: "no SEO provider reads a domain's keywords by position yet (ADR 0036)",
@@ -1998,6 +2082,10 @@ export type Resolved = { bindings: readonly Binding[] } | { unbound: string };
 export interface BrandChoices {
   /** GA4 key event names that count as its leads. */
   leadEvents?: readonly string[];
+  /** The CallRail calls that count as its leads (ADR 0049); absent or `none`, none do. */
+  leadCallRule?: LeadCallRule;
+  /** The CallRail form submissions that count as its leads (ADR 0049); absent or `none`, none. */
+  leadForms?: LeadFormRule;
   /** The ad platform conversion actions that count as its purchases, each by its connection. */
   purchaseActions?: readonly { connectionId: string; actionId: string }[];
   /** The Google Ads conversion actions that count as its ad leads, each by its connection. */
@@ -2081,6 +2169,79 @@ function leadBindings(events: readonly string[]): Binding[] {
   ];
 }
 
+/** What each CallRail call rule counts (ADR 0049). */
+const CALL_RULES: Readonly<Record<Exclude<LeadCallRule, "none">, SQL>> = {
+  all_calls: sql`${callDaily.calls}`,
+  first_time_calls: sql`${callDaily.firstTimeCalls}`,
+  answered_first_time_calls: sql`${callDaily.answeredFirstTimeCalls}`,
+  qualified_calls: sql`${callDaily.goodLeadCalls}`,
+};
+const FORM_RULES: Readonly<Record<Exclude<LeadFormRule, "none">, SQL>> = {
+  all_submissions: sql`${formSubmissionDaily.submissions}`,
+  first_time_submissions: sql`${formSubmissionDaily.firstTimeSubmissions}`,
+  qualified_submissions: sql`${formSubmissionDaily.goodLeadSubmissions}`,
+};
+
+/** Why `leads@ga4` has nothing chosen, and why `leads@callrail` hasn't. */
+export const NO_GA4_LEADS =
+  "no lead events chosen: pick which key events count as leads on the brand's Conversions page";
+export const NO_CALLRAIL_LEADS =
+  "no CallRail outcomes chosen as leads: pick which calls and form submissions count on the brand's Conversions page";
+
+/**
+ * Leads from CallRail (ADR 0049): the chosen calls plus the chosen form submissions, two of
+ * CallRail's own tables, one source, as `leads@ga4` adds several GA4 events. Never added to GA4's:
+ * the bindings name CallRail, so a split CallRail can't make (`web.channel_group`) leaves its
+ * connections out with a warning rather than making GA4's leads unsplittable. A day CallRail
+ * synced with none of either reads 0.
+ */
+function callrailLeadBindings(calls: LeadCallRule, forms: LeadFormRule): Binding[] {
+  const out: Binding[] = [];
+  if (calls !== "none") out.push({ ...callCount(CALL_RULES[calls]), providers: ["callrail"] });
+  if (forms !== "none") out.push({ ...formCount(FORM_RULES[forms]), providers: ["callrail"] });
+  return out;
+}
+
+/** The lead sources (ADR 0013, 0049), each never added to another. */
+const LEAD_SOURCES = ["ga4", "callrail"] as const;
+
+/**
+ * The lead bindings a query of these providers' connections reads (a sourced key, ADR 0042): GA4's
+ * on GA4's, CallRail's on CallRail's, so `leads@callrail` splits by `call.source` though the brand
+ * has GA4 events chosen too, and `leads@ga4` by `web.channel_group` as before.
+ */
+export function leadBindingsFor(
+  bindings: readonly Binding[],
+  providers: ReadonlySet<string>,
+): Binding[] {
+  return bindings.filter((b) =>
+    // GA4's bindings name no provider: every query reads them but one of CallRail's alone.
+    b.providers
+      ? b.providers.some((p) => providers.has(p))
+      : !(providers.size === 1 && providers.has("callrail")),
+  );
+}
+
+/**
+ * Why `leads` has no value for a query that reads only these providers' connections (a sourced
+ * key, ADR 0042), given what the brand chose: `leads@callrail` with no CallRail outcomes chosen,
+ * `leads@ga4` with no events, says so rather than answering no data. Null when it reads a source
+ * with something chosen, or connections of another provider, which read nothing either way.
+ */
+export function leadsUnboundFor(
+  providers: ReadonlySet<string>,
+  brand: BrandChoices,
+): string | null {
+  if (providers.size === 0) return null;
+  if (![...providers].every((p) => (LEAD_SOURCES as readonly string[]).includes(p))) return null;
+  const ga4 = (brand.leadEvents?.length ?? 0) > 0;
+  const callrail = callrailLeadBindings(brand.leadCallRule ?? "none", brand.leadForms ?? "none");
+  if ((providers.has("ga4") && ga4) || (providers.has("callrail") && callrail.length > 0)) {
+    return null;
+  }
+  return providers.has("callrail") ? NO_CALLRAIL_LEADS : NO_GA4_LEADS;
+}
+
 /**
  * A custom metric (ADR 0015): its value in wh.custom_daily, over every kept table of the brand's
  * that has a column making its key. A blank cell has no row, so a day without one is no data.
@@ -2148,8 +2309,14 @@ export function resolveInput(
     }
     return { bindings: [pickedBinding(read)] };
   }
-  if (input === "leads" && brand.leadEvents && brand.leadEvents.length > 0) {
-    return { bindings: leadBindings(brand.leadEvents) };
+  if (input === "leads") {
+    // GA4's chosen key events and CallRail's chosen outcomes, each its own source (ADR 0049).
+    const ga4 =
+      brand.leadEvents && brand.leadEvents.length > 0 ? leadBindings(brand.leadEvents) : [];
+    const callrail = callrailLeadBindings(brand.leadCallRule ?? "none", brand.leadForms ?? "none");
+    const bindings = [...ga4, ...callrail];
+    if (bindings.length > 0) return { bindings };
+    return { unbound: UNBOUND.leads ?? NO_GA4_LEADS };
   }
   if (input === "ad_leads" && brand.leadActions && brand.leadActions.length > 0) {
     return { bindings: [...(BINDINGS.ad_leads ?? []), ...googleLeads(brand.leadActions)] };

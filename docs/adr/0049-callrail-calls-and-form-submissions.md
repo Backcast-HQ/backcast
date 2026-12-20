@@ -412,3 +412,29 @@ and lead settings in the app, labeled Beta. The build settled what the decision 
    would each count the budget as theirs. A 429 fails the run, which tries again on the next.
 10. **Trackers per window.** Each call read lists the company's trackers (`company_id` filter) for
     their names and kinds; a call on a tracker not listed lands with no name.
+11. **Breakdowns.** `call.source`, `call.medium` and `call.campaign` read both tables (CallRail's
+    source, medium and campaign of a call or a submission), so `leads@callrail`, which adds the two,
+    splits by them; `call.tracker` (the tracker's name, or its id where CallRail doesn't list it)
+    and `call.tracker_type` read calls only, and `form.name` submissions only. A metric split by
+    one its table lacks answers null with `not_by_dimension`. `''` reads as unset.
+12. **Zero on synced days.** A new binding flag, `syncedDays`, marks the count bindings: a day from
+    the stream's `backfilled_from` through its `complete_through`, per connection, reads 0 when it
+    has no row, and every other day is no data, as decided. The value bindings (`call_value`,
+    `form_submission_value`) don't carry it, and read only the rows that have a value.
+13. **`call_duration_seconds`** is an internal input (the API answers it, pickers don't offer it),
+    labeled Talk time, as GA4's engagement time is.
+14. **Leads.** `leads` binds GA4's chosen events and CallRail's chosen outcomes together; CallRail's
+    bindings name the provider, so a bare `leads` by `web.channel_group` still splits GA4's and
+    leaves CallRail out with a warning. A sourced read (`leads@callrail`, `leads@ga4`) reads only its
+    own source's bindings, and with nothing chosen for that source says so (`no CallRail outcomes
+chosen as leads`, or the GA4 words as before), even when the other source has leads chosen.
+    `SELF_CREDITED` gains `leads` for GA4 and CallRail, which gives a custom metric adding the two
+    its `attribution_overlap` warning (the ADR's list of overlapping inputs), and a bare `leads`
+    read of both the same warning. The starter Dashboard keeps `leads@ga4` for a brand with neither,
+    and reads `leads@callrail` for a brand with CallRail alone.
+15. **Answered first-time calls.** The decided table counted answered and first-time calls apart,
+    so the `answered_first_time_calls` lead rule had nothing to read. By the maintainer's decision
+    on 2026-12-20, `wh.call_daily` gained `answered_first_time_calls` (calls both answered and from
+    a first-time caller, checked against both), now in the table above. The connector counts it,
+    `leads@callrail` under that rule sums it like the other rules, and the Conversions page offers
+    it. It's a lead rule's count only: no catalog metric reads it on its own.

@@ -32,6 +32,12 @@ describe("starterSources", () => {
     // With no source at all, a total of several platforms has no tile to keep.
     expect(starterSources(new Set()).keys("spend")).toEqual([]);
     expect(starterSources(new Set()).keys("leads")).toEqual(["leads@ga4"]);
+    // Leads come from GA4 or CallRail (ADR 0049): a brand with CallRail alone reads its own.
+    expect(starterSources(new Set(["callrail"])).keys("leads")).toEqual(["leads@callrail"]);
+    expect(starterSources(new Set(["callrail", "ga4"])).keys("leads")).toEqual([
+      "leads@callrail",
+      "leads@ga4",
+    ]);
   });
 
   it("reads back what a Dashboard was made for, so an unedited one is known", () => {

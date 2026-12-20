@@ -86,6 +86,8 @@ export function bindingSources(b: Binding): string[] {
 const NO_ID = "00000000-0000-0000-0000-000000000000";
 const EVERY_CHOICE: BrandChoices = {
   leadEvents: ["lead"],
+  leadCallRule: "all_calls",
+  leadForms: "all_submissions",
   purchaseActions: [{ connectionId: NO_ID, actionId: "purchase" }],
   leadActions: [{ connectionId: NO_ID, actionId: "lead" }],
 };

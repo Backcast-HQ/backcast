@@ -389,6 +389,26 @@ export const METRICS: readonly MetricDefinition[] = [
   // Net of discounts and refunds, before tax and shipping: the closest match to net sales.
   input("subscription_revenue", "Subscription revenue", { unit: "currency" }),
   input("subscription_refunds", "Subscription refunds", { unit: "currency", direction: "down" }),
+  // Calls and form submissions (ADR 0049), each its call tracking provider's own source. Inbound
+  // calls only; qualified is what the team marked a good lead, never the provider's own "leads".
+  // Values are what a team typed on a call or submission: never revenue.
+  input("calls", "Calls"),
+  input("answered_calls", "Answered calls"),
+  input("missed_calls", "Missed calls", { direction: "down" }),
+  input("voicemail_calls", "Voicemails", { direction: "neutral" }),
+  input("first_time_calls", "First-time calls"),
+  input("qualified_calls", "Qualified calls"),
+  // Talk time of answered calls: average call duration's numerator.
+  input("call_duration_seconds", "Talk time", {
+    unit: "seconds",
+    direction: "neutral",
+    internal: true,
+  }),
+  input("call_value", "Call value", { unit: "currency" }),
+  input("form_submissions", "Form submissions"),
+  input("first_time_form_submissions", "First-time form submissions"),
+  input("qualified_form_submissions", "Qualified form submissions"),
+  input("form_submission_value", "Form submission value", { unit: "currency" }),
   // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
   input("paid_engagements", "Paid engagements"),
   // The platforms' own conversions, with no setup (ADR 0032): Google Ads' primary actions plus
@@ -628,6 +648,16 @@ export const METRICS: readonly MetricDefinition[] = [
     "listing_clicks",
   ),
   rate("deal_win_rate", "Deal win rate", "deals_won", "deals_closed"),
+  // Calls (ADR 0049): ratios of the day's counts, never stored.
+  rate("call_answer_rate", "Call answer rate", "answered_calls", "calls"),
+  rate("call_qualified_rate", "Call qualified rate", "qualified_calls", "calls"),
+  rate(
+    "average_call_duration",
+    "Average call duration",
+    "call_duration_seconds",
+    "answered_calls",
+    { unit: "seconds" },
+  ),
   // Cancellations in the period over the active count the day before it starts (ADR 0048).
   rate(
     "subscription_churn_rate",
