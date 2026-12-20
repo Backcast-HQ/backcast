@@ -12,6 +12,7 @@ import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
+import { connector as judgeMe } from "@backcast/connector-judge-me";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as linkedinPages } from "@backcast/connector-linkedin-pages";
@@ -19,6 +20,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
+import { connector as okendo } from "@backcast/connector-okendo";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as recharge } from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
@@ -65,6 +67,8 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(hubspot),
     register(recharge),
     register(semrush),
+    register(okendo),
+    register(judgeMe),
     register(klaviyo),
     register(merchantCenter),
     register(youtube),

@@ -18,6 +18,22 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     opened.push(lock);
     return lock;
   };
+  /** How many sessions are waiting for this test's key, not yet granted it. */
+  const waitingOnKey = async (): Promise<number> => {
+    const admin = new pg.Client({ connectionString: adminUrl });
+    await admin.connect();
+    try {
+      const { rows } = await admin.query<{ n: string }>(
+        `select count(*) as n from pg_locks
+          where locktype = 'advisory' and not granted
+            and ((classid::bigint << 32) | objid::bigint) = $1`,
+        [KEY],
+      );
+      return Number(rows[0]?.n ?? 0);
+    } finally {
+      await admin.end();
+    }
+  };
   afterEach(async () => {
     await Promise.all(opened.splice(0).map((l) => l.close()));
   });
@@ -26,21 +42,29 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     const events: string[] = [];
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
+    let started = () => {};
+    const aHolds = new Promise<void>((resolve) => (started = resolve));
     const a = open();
     const b = open();
     const first = a.run(async () => {
       events.push("a starts");
+      started();
       await held;
       events.push("a ends");
     });
-    // Let a take the lock first.
-    await new Promise((r) => setTimeout(r, 100));
-    const second = b.run(async () => void events.push("b runs"));
-    const third = a.run(async () => void events.push("a again"));
-    await new Promise((r) => setTimeout(r, 200));
-    expect(events).toEqual(["a starts"]);
-    release();
-    await Promise.all([first, second, third]);
+    try {
+      // Wait until a holds the lock: a fixed pause lost the race on a busy CI runner.
+      await aHolds;
+      const second = b.run(async () => void events.push("b runs"));
+      const third = a.run(async () => void events.push("a again"));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(events).toEqual(["a starts"]);
+      release();
+      await Promise.all([first, second, third]);
+    } finally {
+      // A failure above still lets the lock go, so the next tests don't wait on it.
+      release();
+    }
     expect(events.slice(0, 2)).toEqual(["a starts", "a ends"]);
     expect(events.slice(2).sort()).toEqual(["a again", "b runs"]);
   });
@@ -54,10 +78,18 @@ describe.runIf(adminUrl)("advisoryLock", () => {
   it("gives up after the timeout instead of waiting forever", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    const first = open().run(() => held);
-    await new Promise((r) => setTimeout(r, 100));
-    await expect(open(200).run(async () => "late")).rejects.toMatchObject({ code: "55P03" });
-    release();
+    let started = () => {};
+    const holds = new Promise<void>((resolve) => (started = resolve));
+    const first = open().run(async () => {
+      started();
+      await held;
+    });
+    try {
+      await holds;
+      await expect(open(200).run(async () => "late")).rejects.toMatchObject({ code: "55P03" });
+    } finally {
+      release();
+    }
     await first;
   });
 
@@ -136,13 +168,19 @@ describe.runIf(adminUrl)("advisoryLock", () => {
     });
     await expect.poll(() => events.length).toBe(2);
     // The exclusive holder waits for both, and a shared request after it waits behind it.
-    const alone = open().run(async () => void events.push("alone"));
-    await new Promise((r) => setTimeout(r, 100));
-    const late = shared.run(async () => void events.push("shared late"));
-    await new Promise((r) => setTimeout(r, 200));
-    expect(events.sort()).toEqual(["shared 1", "shared 2"]);
-    release();
-    await Promise.all([one, two, alone, late]);
+    try {
+      const alone = open().run(async () => void events.push("alone"));
+      // Wait until Postgres has the exclusive request queued: a fixed pause lost the race on a
+      // busy CI runner.
+      await expect.poll(waitingOnKey).toBe(1);
+      const late = shared.run(async () => void events.push("shared late"));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(events.sort()).toEqual(["shared 1", "shared 2"]);
+      release();
+      await Promise.all([one, two, alone, late]);
+    } finally {
+      release();
+    }
     expect(events.slice(2)).toEqual(["alone", "shared late"]);
   });
 

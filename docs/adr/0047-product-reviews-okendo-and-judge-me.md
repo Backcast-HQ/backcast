@@ -389,3 +389,9 @@ The build settled what the decision left open this way:
     leaves store reviews out, but without the `not_by_dimension` warning the decision asks for:
     the semantic layer warns for a re-cut only by platform, and Judge.me's product reviews are in
     the re-cut. Saying so needs a re-cut to name rows it leaves out, a follow-up.
+12. **Connecting.** Both are pasted logins with no workspace app, so each has an Integrations row
+    for its saved logins and an "Add a login" there, and both are labeled Beta
+    (`connector-beta.ts`) until a real account clears them. The connection takes the brand's
+    reporting zone when it's made (`brandZone`), so `source_tz` is the brand's. The connect forms
+    say where the credentials are, that Okendo may have to turn on Merchant API access, and that
+    no reviewer's details or words are kept. The demo brand gets no review data.

@@ -130,6 +130,36 @@ function fakeSemrush(url: URL): Response | null {
 }
 
 /**
+ * Okendo, for API keys starting "e2eokendo" (the store lists no reviews) or "e2enoaccess" (no
+ * Merchant API access, 403); and Judge.me, for tokens starting "e2ejudgeme", whose shop is named
+ * after its domain and lists no reviews. Anything else goes to the network.
+ */
+function fakeReviewApps(request: Request, url: URL): Response | null {
+  if (url.origin === "https://api.okendo.io") {
+    const auth = request.headers.get("authorization") ?? "";
+    const pair = auth.startsWith("Basic ")
+      ? Buffer.from(auth.slice("Basic ".length), "base64").toString("utf8")
+      : "";
+    const key = pair.slice(pair.indexOf(":") + 1);
+    if (key.startsWith("e2enoaccess")) return json({ message: "Forbidden" }, 403);
+    if (!key.startsWith("e2eokendo")) return null;
+    if (url.pathname === "/enterprise/reviews") return json({ reviews: [] });
+    return json({ message: "Not found" }, 404);
+  }
+  if (url.origin === "https://api.judge.me") {
+    if (!request.headers.get("x-api-token")?.startsWith("e2ejudgeme")) return null;
+    const domain = url.searchParams.get("shop_domain") ?? "";
+    if (url.pathname === "/api/v1/shops/info") {
+      return json({ shop: { name: `E2E shop ${domain.split(".")[0] ?? ""}`, domain } });
+    }
+    if (url.pathname === "/api/v1/reviews")
+      return json({ current_page: 1, per_page: 100, reviews: [] });
+    return json({ error: "Not found" }, 404);
+  }
+  return null;
+}
+
+/**
  * The refresh token of the stand-in login the demo's GA4 and Google Ads connections are reached
  * through in e2e runs (`e2eDemoLogin`). The fake token endpoint below trades it for `e2e-` and the
  * token, as it does every refresh token.
@@ -394,7 +424,11 @@ function readGrantCode(code: string): { refreshToken: string; scope: string } | 
 
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
-  const klaviyo = fakeKlaviyo(request, url) ?? fakeApi(request, url) ?? fakeSemrush(url);
+  const klaviyo =
+    fakeKlaviyo(request, url) ??
+    fakeApi(request, url) ??
+    fakeSemrush(url) ??
+    fakeReviewApps(request, url);
   if (klaviyo) return klaviyo;
   const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
   if (ga4) return ga4;

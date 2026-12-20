@@ -12,6 +12,7 @@ import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
+import { connector as judgeMe, normalizeShopDomain } from "@backcast/connector-judge-me";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as linkedinPages } from "@backcast/connector-linkedin-pages";
@@ -19,6 +20,7 @@ import { connector as merchantCenter } from "@backcast/connector-merchant-center
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
+import { connector as okendo } from "@backcast/connector-okendo";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import {
   checkedToken,
@@ -690,6 +692,44 @@ const SETUPS: readonly ProviderSetup[] = [
       help: "The brand's website domain, such as example.com.",
       normalize: (v) => normalizeDomain(v) ?? v,
     },
+  },
+  {
+    id: "okendo",
+    name: "Okendo",
+    connector: as(okendo),
+    pasteHelp:
+      "In the Okendo app, open Settings, then Integrations, and copy the store's Okendo User ID and its Merchant API key. Okendo may have to turn on Merchant API access for the store first: ask Okendo support if connecting is refused. Backcast only reads reviews, and counts them without keeping any reviewer's details or words.",
+    fields: [
+      { name: "userId", label: "Okendo User ID", secret: false, normalize: (v) => v.trim() },
+      { name: "apiKey", label: "Merchant API key", secret: true },
+    ],
+    configFor: (a) => ({ storeId: a.id }),
+    // Reviews are counted on the brand's reporting days (ADR 0047).
+    brandZone: true,
+    emptyHelp:
+      "An Okendo User ID and key reach one store. If none is listed, copy them again from the Okendo app's integration settings.",
+  },
+  {
+    id: "judge-me",
+    name: "Judge.me",
+    connector: as(judgeMe),
+    pasteHelp:
+      "In the Judge.me admin, open Settings, then Integrations, select View API token and copy the private token. Type the shop's domain beside it. Backcast only reads reviews, and counts them without keeping any reviewer's details or words.",
+    fields: [
+      {
+        name: "shopDomain",
+        label: "Shop domain",
+        secret: false,
+        help: "Such as example.myshopify.com",
+        normalize: normalizeShopDomain,
+      },
+      { name: "apiToken", label: "Private API token", secret: true },
+    ],
+    configFor: (a) => ({ shopDomain: a.id }),
+    // Reviews are counted on the brand's reporting days (ADR 0047).
+    brandZone: true,
+    emptyHelp:
+      "A Judge.me private token reaches one shop. If none is listed, check the shop domain is the myshopify.com one and copy the token again.",
   },
 ];
 

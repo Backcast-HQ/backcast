@@ -69,7 +69,9 @@ describe("mapping a login's accounts to brands", () => {
     expect(pasteLoginProviders().sort()).toEqual([
       "choozle",
       "hubspot",
+      "judge-me",
       "mntn",
+      "okendo",
       "recharge",
       "semrush",
     ]);

@@ -391,6 +391,30 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "okendo",
+    name: "Okendo",
+    models: [
+      {
+        kind: "key",
+        title: "A User ID and API key per store",
+        guidance:
+          "Copy the store's Okendo User ID and Merchant API key from the integration settings in the Okendo app, and paste them. They reach one store.",
+      },
+    ],
+  },
+  {
+    provider: "judge-me",
+    name: "Judge.me",
+    models: [
+      {
+        kind: "token",
+        title: "A private API token per shop",
+        guidance:
+          "Copy the shop's private API token from Judge.me's Settings, Integrations, View API token, and paste it with the shop's domain. A token reaches one shop.",
+      },
+    ],
+  },
+  {
     provider: "semrush",
     name: "Semrush",
     models: [
@@ -572,6 +596,8 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   hubspot: "connectors/hubspot",
   recharge: "connectors/recharge",
   semrush: "connectors/semrush",
+  okendo: "connectors/okendo",
+  "judge-me": "connectors/judge-me",
   klaviyo: "connectors/klaviyo",
   "linkedin-ads": "connectors/linkedin-ads",
   "linkedin-pages": "connectors/linkedin-pages",
