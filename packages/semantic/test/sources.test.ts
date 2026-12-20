@@ -49,7 +49,10 @@ describe("sourced metric keys", () => {
   it("lists an input's sources from the providers it's bound on", () => {
     expect(metricSources("spend")).toEqual(AD);
     expect(metricSources("sessions")).toEqual(["ga4"]);
-    expect(metricSources("leads")).toEqual(["ga4"]);
+    // Each lead source its own (ADR 0049): never one total of both.
+    expect(metricSources("leads")).toEqual(["callrail", "ga4"]);
+    expect(metricSources("calls")).toEqual(["callrail"]);
+    expect(metricSources("call_answer_rate")).toEqual(["callrail"]);
     expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo"]);
     // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's alone.
     expect(metricSources("email_conversions")).toEqual(["klaviyo"]);

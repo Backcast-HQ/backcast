@@ -290,6 +290,25 @@ the reviews each platform marks as verified, by its own definition.
 | `review.subject` | `product` or `store` (Judge.me's reviews of the shop itself) | Every review metric  |
 | `review.product` | The product, by the name its latest review gave it           | Product reviews only |
 
+### Calls and form submissions
+
+CallRail's call and form metrics (asked for as `@callrail`, such as `calls@callrail` or
+`call_answer_rate@callrail`) count inbound calls and form submissions per day. A day the connection
+has synced with no calls is 0; a day before its history or after its last sync is `null`. A value
+no call that day had (`call_value`, `form_submission_value`) is `null`, never 0. `leads@callrail`
+is the calls and submissions the brand chose as leads on its Conversions page; with none chosen
+it's `null` with an `unbound_metric` warning. It's never added to `leads@ga4`: a custom metric
+adding the two carries an `attribution_overlap` warning.
+
+| Dimension           | What it is                                                         | Metrics                                     |
+| ------------------- | ------------------------------------------------------------------ | ------------------------------------------- |
+| `call.source`       | The source CallRail credits a call or submission to, as it says it | Calls, form submissions and leads from both |
+| `call.medium`       | CallRail's medium, such as `CPC` or `Organic`                      | Calls, form submissions and leads from both |
+| `call.campaign`     | CallRail's campaign, as text: never matched to an ad campaign      | Calls, form submissions and leads from both |
+| `call.tracker`      | The tracking number's name                                         | Calls only                                  |
+| `call.tracker_type` | `source` (a number per channel) or `session` (a pool per visitor)  | Calls only                                  |
+| `form.name`         | The form's name in CallRail                                        | Form submissions only                       |
+
 ### Organic posts
 
 Organic posts (Facebook Pages, Instagram and YouTube) are measured at the same age: each post's

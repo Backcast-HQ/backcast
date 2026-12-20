@@ -47,6 +47,8 @@ import {
   carries,
   columnOf as bindingColumn,
   isColumnKey,
+  leadBindingsFor,
+  leadsUnboundFor,
   resolveInput,
   type Binding,
   type StoredPeriod,
@@ -358,6 +360,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
       tz: brands.reportingTimeZone,
       currency: brands.reportingCurrency,
       leadEvents: brands.leadEvents,
+      leadCallRule: brands.leadCallRule,
+      leadForms: brands.leadForms,
     })
     .from(brands)
     .where(eq(brands.id, query.brandId));
@@ -405,12 +409,25 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const bound = new Map<string, readonly Binding[]>();
   for (const input of inputs) {
     if (isPeriodInput(input)) continue; // read below, at its own period
-    const resolved = resolveInput(input, scope, query.revenueBasis ?? "net", {
+    const choices = {
       leadEvents: brand.leadEvents,
+      leadCallRule: brand.leadCallRule,
+      leadForms: brand.leadForms,
       purchaseActions,
       leadActions,
       ...(pickedMetrics ? { pickedMetrics } : {}),
-    });
+    };
+    let resolved = resolveInput(input, scope, query.revenueBasis ?? "net", choices);
+    // Leads read from one source's connections (`leads@callrail`) with nothing chosen there say
+    // so (ADR 0049), even when the other source has leads chosen.
+    if (input === "leads" && query.connectionIds) {
+      const providers = new Set(accounts.map((a) => a.provider));
+      const reason = leadsUnboundFor(providers, choices);
+      if (reason !== null) resolved = { unbound: reason };
+      else if ("bindings" in resolved) {
+        resolved = { bindings: leadBindingsFor(resolved.bindings, providers) };
+      }
+    }
     if ("unbound" in resolved) {
       unbound.add(input);
       for (const metric of query.metrics) {
@@ -877,6 +894,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
           ? CUMULATIVE_FROM
           : query.from;
       const rows = await readBinding(tx, binding, accounts, from, to, perCampaign, columns);
+      // A day the stream synced with nothing to count has no row: it reads 0 (ADR 0049).
+      if (binding.syncedDays) {
+        for (const [connectionId, days] of await syncedDays(tx, binding, accounts, from, to)) {
+          if (split && !split.source(connectionId).kept) continue;
+          const seen = seenDays.get(connectionId) ?? new Set<string>();
+          for (const day of days) seen.add(day);
+          seenDays.set(connectionId, seen);
+        }
+      }
       for (const row of rows) {
         if (isCustomMetricKey(input)) {
           sources.set(input, (sources.get(input) ?? new Set<string>()).add(row.connection_id));
@@ -1294,6 +1320,9 @@ export const SELF_CREDITED: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     ]),
   ],
   ["ad_leads", new Set(["google-ads", "meta-ads", "pinterest-ads"])],
+  // Leads across sources (ADR 0049): CallRail can send calls to GA4 as events, and one form is
+  // often a GA4 key event too, so GA4's leads and CallRail's can be the same lead.
+  ["leads", new Set(["ga4", "callrail"])],
 ]);
 
 /** Counts a platform rounds, by input: YouTube's subscriber count (ADR 0022). */
@@ -1776,6 +1805,61 @@ export async function syncedThrough(
   return rows.flatMap((r) =>
     r.completeThrough === null ? [] : [{ ...r, completeThrough: r.completeThrough }],
   );
+}
+
+/**
+ * The days each connection's streams feeding a binding's table have synced, within `from`..`to`:
+ * from the backfill's first day (`backfilled_from`) through `complete_through`, for a binding whose
+ * connector writes no row for a day with nothing to count (ADR 0049). A connection never synced
+ * cleanly has none.
+ */
+async function syncedDays(
+  tx: ScopedTx,
+  binding: Binding,
+  accounts: readonly { id: string; provider: string }[],
+  from: string,
+  to: string,
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const feeds = mappings.tableFeeds.filter(
+    (m) => m.table === binding.table && (binding.providers?.includes(m.provider) ?? true),
+  );
+  const own = accounts.filter(
+    (a) =>
+      feeds.some((f) => f.provider === a.provider) &&
+      (binding.connectionIds?.includes(a.id) ?? true),
+  );
+  if (own.length === 0) return out;
+  const providerOf = new Map(own.map((a) => [a.id, a.provider]));
+  const rows = await tx
+    .select({
+      connectionId: syncState.connectionId,
+      stream: syncState.stream,
+      backfilledFrom: syncState.backfilledFrom,
+      completeThrough: syncState.completeThrough,
+    })
+    .from(syncState)
+    .where(
+      and(
+        inArray(
+          syncState.connectionId,
+          own.map((a) => a.id),
+        ),
+        isNotNull(syncState.backfilledFrom),
+        isNotNull(syncState.completeThrough),
+      ),
+    );
+  for (const r of rows) {
+    const provider = providerOf.get(r.connectionId);
+    if (!feeds.some((f) => f.provider === provider && f.stream === r.stream)) continue;
+    if (r.backfilledFrom === null || r.completeThrough === null) continue;
+    const first = r.backfilledFrom > from ? r.backfilledFrom : from;
+    const last = r.completeThrough < to ? r.completeThrough : to;
+    const days = out.get(r.connectionId) ?? [];
+    for (let day = first; day <= last; day = addDays(day, 1)) days.push(day);
+    out.set(r.connectionId, days);
+  }
+  return out;
 }
 
 function valueFor(

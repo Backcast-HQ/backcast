@@ -68,10 +68,12 @@ describe("catalog integrity", () => {
     expect(listed).toContain("average_rank");
     expect(listed).not.toContain("rating_sum_total");
     expect(listed).toContain("review_rating");
-    expect(METRICS.length - listed.length).toBe(19);
+    expect(listed).not.toContain("call_duration_seconds");
+    expect(listed).toContain("average_call_duration");
+    expect(METRICS.length - listed.length).toBe(20);
   });
 
-  it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals, ads launched and the position intermediate neutral, everything else up", () => {
+  it("marks costs, bounces, unsubscribes, search position, lost deals, missed calls and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals, voicemails, talk time, ads launched and the position intermediate neutral, everything else up", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
@@ -86,6 +88,7 @@ describe("catalog integrity", () => {
         "cost_per_video_view",
         "cpm",
         "deals_lost",
+        "missed_calls",
         "email_bounce_rate",
         "email_bounces",
         "followers_lost",
@@ -123,6 +126,8 @@ describe("catalog integrity", () => {
       "posts_measured_7d",
       "posts_measured_30d",
       "deals_closed",
+      "voicemail_calls",
+      "call_duration_seconds",
       "search_share_impressions",
       "search_eligible_impressions",
       "search_lost_budget_impressions",
@@ -231,6 +236,10 @@ const twoDays = [
     "social_views~social_engagements": "1000",
     deals_won: "1",
     deals_closed: "4",
+    calls: "10",
+    answered_calls: "8",
+    qualified_calls: "2",
+    call_duration_seconds: "800",
     won_revenue: "1000",
     won_deals_with_amount: "1",
     // A paired rate's parts: spend and impressions only on rows that report the count.
@@ -324,6 +333,10 @@ const twoDays = [
     "social_engagements~social_views": "80",
     "social_views~social_engagements": "3000",
     deals_won: "2",
+    calls: "30",
+    answered_calls: "22",
+    qualified_calls: "4",
+    call_duration_seconds: "2200",
     deals_closed: "4",
     won_revenue: "500",
     won_deals_with_amount: "2",
@@ -415,6 +428,10 @@ describe("derived rates are a ratio of sums", () => {
     ["average_rank", "6"], // 60 / 10
     ["rank_visibility", "5"], // 80 / 16, already a percentage
     ["deal_win_rate", "37.5"], // 3 / 8 * 100
+    // Calls (ADR 0049): ratios of the days' sums.
+    ["call_answer_rate", "75"], // 30 / 40 * 100, not the days' mean of 76.67
+    ["call_qualified_rate", "15"], // 6 / 40 * 100
+    ["average_call_duration", "100"], // 3000 seconds / 30 answered
     ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.
     ["cost_per_video_view", "0.2"], // 160 / 800

@@ -216,7 +216,13 @@
                   "rank.keyword",
                   "review.rating",
                   "review.subject",
-                  "review.product"
+                  "review.product",
+                  "call.source",
+                  "call.medium",
+                  "call.campaign",
+                  "call.tracker",
+                  "call.tracker_type",
+                  "form.name"
                 ]
               },
               { "type": "string", "enum": ["connection"] },
@@ -304,7 +310,13 @@
                           "rank.keyword",
                           "review.rating",
                           "review.subject",
-                          "review.product"
+                          "review.product",
+                          "call.source",
+                          "call.medium",
+                          "call.campaign",
+                          "call.tracker",
+                          "call.tracker_type",
+                          "form.name"
                         ]
                       },
                       { "type": "string", "enum": ["connection"] },
@@ -408,7 +420,13 @@
                             "rank.keyword",
                             "review.rating",
                             "review.subject",
-                            "review.product"
+                            "review.product",
+                            "call.source",
+                            "call.medium",
+                            "call.campaign",
+                            "call.tracker",
+                            "call.tracker_type",
+                            "form.name"
                           ]
                         },
                         { "type": "string", "enum": ["connection"] },

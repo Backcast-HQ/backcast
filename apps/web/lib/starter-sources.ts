@@ -11,8 +11,11 @@ import { overviewTiles } from "./overview.ts";
  * bare key did: one is rewritten to that source, several become a key each, and a total no one
  * source answers (whole-store ROAS, cost per order, cost per lead) is left out: only a team's
  * custom metric can make one (ADR 0045). A metric the brand has no source of keeps its tile only
- * where one source alone answers it.
+ * where one source alone answers it, or where one is the usual source (leads: GA4's, beside
+ * CallRail's, ADR 0049).
  */
+const USUAL_SOURCE: Readonly<Record<string, string>> = { leads: "ga4" };
+
 export function starterSources(providers: ReadonlySet<string>): StarterSources {
   return {
     keys: (metric) => {
@@ -24,7 +27,9 @@ export function starterSources(providers: ReadonlySet<string>): StarterSources {
       // A metric the brand has no source of yet, which only one source could ever answer
       // (revenue from Shopify, leads from GA4), keeps its tile, saying it has no source yet.
       const only = bareKeyReads(metric, new Set(has));
-      return only.length === 1 && only[0] !== undefined ? [`${metric}@${only[0]}`] : [];
+      if (only.length === 1 && only[0] !== undefined) return [`${metric}@${only[0]}`];
+      const usual = USUAL_SOURCE[metric];
+      return usual !== undefined && only.includes(usual) ? [`${metric}@${usual}`] : [];
     },
     name: providerName,
   };

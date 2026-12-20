@@ -20,7 +20,10 @@
  * figures (ADR 0022): the domain (the brand's own, or a competitor saved on the brand) and the
  * market a domain's monthly figures were read for (`seo.`), and a rank tracker's keyword
  * (`rank.keyword`). Reviews (ADR 0047): a review's star rating, 1 to 5, what it's of, `product`
- * or `store`, and the product, by the name its latest review gave it (`review.`).
+ * or `store`, and the product, by the name its latest review gave it (`review.`). Calls and form
+ * submissions (ADR 0049): the source, medium and campaign the call tracking provider credits a call
+ * or a submission to, as it reports them, the tracker a call came in on, by name, and its kind
+ * (`call.`), and a form's name (`form.name`).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -93,6 +96,12 @@ export const BUILT_IN_DIMENSIONS = [
   "review.rating",
   "review.subject",
   "review.product",
+  "call.source",
+  "call.medium",
+  "call.campaign",
+  "call.tracker",
+  "call.tracker_type",
+  "form.name",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
