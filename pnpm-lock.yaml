@@ -316,6 +316,9 @@ importers:
       '@backcast/connector-gsc':
         specifier: workspace:*
         version: link:../../packages/connectors/gsc
+      '@backcast/connector-http':
+        specifier: workspace:*
+        version: link:../../packages/connectors/http
       '@backcast/connector-hubspot':
         specifier: workspace:*
         version: link:../../packages/connectors/hubspot
@@ -401,6 +404,9 @@ importers:
         specifier: 12.41.0
         version: 12.41.0(@opentelemetry/api@1.10.0)
     devDependencies:
+      '@backcast/semantic':
+        specifier: workspace:*
+        version: link:../../packages/semantic
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1

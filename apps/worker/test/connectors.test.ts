@@ -25,6 +25,7 @@ describe("the connector registry", () => {
         "ga4",
         "google-ads",
         "gsc",
+        "http",
         "hubspot",
         "instagram",
         "klaviyo",

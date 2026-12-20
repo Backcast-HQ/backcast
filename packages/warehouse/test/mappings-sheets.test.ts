@@ -101,6 +101,17 @@ describe("sheets mapping", () => {
     expect(mappings.windowLoaderFor("csv", "table_daily")).toBeDefined();
   });
 
+  it("loads an HTTP request's records the same way, as the http provider's stream", () => {
+    const r = row({ Spend: "12.50", Clicks: "3" });
+    expect(mappings.httpTableDaily).toMatchObject({
+      provider: "http",
+      stream: "table_daily",
+      table: mappings.sheetsTableDaily.table,
+    });
+    expect(mappings.httpTableDaily.map(r, ctx)).toEqual(mappings.sheetsTableDaily.map(r, ctx));
+    expect(mappings.windowLoaderFor("http", "table_daily")).toBeDefined();
+  });
+
   it("gives every column of a clash, and a header that makes no key, a key of its own", () => {
     const out = mappings.sheetsTableDaily.map(
       row({ Spend: "0.1", "spend!": "2", ℝevenue: "3", Revenue: "4", $$: "5", Leads: "6" }),

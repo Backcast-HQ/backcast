@@ -12,6 +12,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
   },
   "devDependencies": {
+    "@backcast/semantic": "workspace:*",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "pg": "^8.23.1",
@@ -29,6 +30,7 @@
     "@backcast/connector-ga4": "workspace:*",
     "@backcast/connector-google-ads": "workspace:*",
     "@backcast/connector-gsc": "workspace:*",
+    "@backcast/connector-http": "workspace:*",
     "@backcast/connector-hubspot": "workspace:*",
     "@backcast/connector-instagram": "workspace:*",
     "@backcast/connector-klaviyo": "workspace:*",

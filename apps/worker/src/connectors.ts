@@ -9,6 +9,7 @@ import { connector as facebookPages } from "@backcast/connector-facebook-pages";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
@@ -67,5 +68,6 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(youtube),
     register(sheets),
     register(csv),
+    register(http),
   ].map((c) => [c.id, c]),
 );
