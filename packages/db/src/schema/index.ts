@@ -103,6 +103,9 @@ import {
   rankKeywordDaily,
   seoDomainMonthly,
   seoBacklinksMonthly,
+  reviewDaily,
+  reviewProductDaily,
+  reviewProducts,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -197,6 +200,9 @@ export const allTables = {
   rankKeywordDaily,
   seoDomainMonthly,
   seoBacklinksMonthly,
+  reviewDaily,
+  reviewProductDaily,
+  reviewProducts,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,
