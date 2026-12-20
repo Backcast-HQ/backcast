@@ -407,7 +407,9 @@ N-1 complete months before it, counted in UTC: 13 on December 10, 2026 keeps Dec
   the data retention setting" instead of "No data". Year-over-year comparisons need 25 months, so
   the worker warns when the limit is lower.
 - **HubSpot deals are never deleted.** A deal won today can have been created years ago, so deals
-  are kept whole, whatever the limit.
+  are kept whole, whatever the limit. So are Recharge subscriptions, for the same reason, and the
+  daily review counts from Okendo and Judge.me, since a brand's total reviews and lifetime rating
+  add up every review since its first.
 - **Brands' logos aren't data retention's.** They're kept in the database with the brand, whatever
   the limit, and deleted with it.
 - **Backups** keep deleted months until those backups rotate out (14 days with the `backup`

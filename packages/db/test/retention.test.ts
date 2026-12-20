@@ -68,6 +68,8 @@ describe.runIf(adminUrl)("data retention", () => {
       "wh.crm_contact_daily",
       "wh.crm_deals",
       "wh.subscriptions",
+      "wh.review_daily",
+      "wh.review_product_daily",
     ]) {
       await admin.query("select ensure_month_partitions($1::regclass, $2::date, $3::date)", [
         table,
@@ -163,14 +165,20 @@ describe.runIf(adminUrl)("data retention", () => {
     ).toBe(false);
   });
 
-  it("never lists CRM deals or subscriptions, kept whole, though other CRM months go", async () => {
-    expect(KEPT_WHOLE).toEqual(["wh.crm_deals", "wh.subscriptions"]);
+  it("never lists CRM deals, subscriptions or reviews, kept whole, though other CRM months go", async () => {
+    expect(KEPT_WHOLE).toEqual([
+      "wh.crm_deals",
+      "wh.subscriptions",
+      "wh.review_daily",
+      "wh.review_product_daily",
+    ]);
     const expired = await expiredPartitions(
       system,
       retentionCutoffs({ rawMonths: 13, whMonths: 13 }),
     );
     expect(expired.some((p) => p.parent === "wh.crm_deals")).toBe(false);
     expect(expired.some((p) => p.parent === "wh.subscriptions")).toBe(false);
+    expect(expired.some((p) => p.parent.startsWith("wh.review_"))).toBe(false);
     expect(expired.filter((p) => p.parent === "wh.crm_contact_daily")).toHaveLength(18);
     expect(await retentionDryRun(system, { rawMonths: 13, whMonths: 13 })).not.toContain(
       "crm_deals",
@@ -189,6 +197,15 @@ describe.runIf(adminUrl)("data retention", () => {
     const error = await failure(dropExpiredPartition(system, old, month(-12)));
     expect(error?.message).toBe(`${old} is kept whole: retention never drops it`);
     expect(await children("wh.subscriptions")).toContain(`subscriptions_p${suffix(-30)}`);
+  });
+
+  it("refuses to drop a reviews month even when asked, keeping it attached", async () => {
+    for (const table of ["review_daily", "review_product_daily"]) {
+      const old = `wh.${table}_p${suffix(-30)}`;
+      const error = await failure(dropExpiredPartition(system, old, month(-12)));
+      expect(error?.message).toBe(`${old} is kept whole: retention never drops it`);
+      expect(await children(`wh.${table}`)).toContain(`${table}_p${suffix(-30)}`);
+    }
   });
 
   it("the dry run lists them and drops nothing", async () => {

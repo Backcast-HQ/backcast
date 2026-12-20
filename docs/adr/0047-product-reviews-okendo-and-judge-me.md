@@ -321,9 +321,10 @@ The build settled what the decision left open this way:
    connection names its app. `wh.review_product_daily` holds only product-days with a review, so
    its `reviews` is checked `> 0`; `product_id` is digits only on both product tables. Both day
    tables are partitioned by month; `wh.review_products` isn't. Retention (ADR 0025, optional and
-   off by default) can still drop old months of the day tables, which would lower
-   `reviews_total` and `review_rating`: keeping them whole needs `drop_expired_partition` changed
-   as migration 0106 did for subscriptions, left for a follow-up if a workspace turns retention on.
+   off by default) keeps both day tables whole, since dropping an old month would lower
+   `reviews_total` and `review_rating`. The first build left this open. Migration 0113 now makes
+   `drop_expired_partition` refuse them, as 0106 did for subscriptions, and the job's
+   `KEPT_WHOLE` list names them.
 2. **Windows: twenty years, as decided.** The connector SDK capped `restatementWindowDays` at 366
    and `backfillDays` at 3,660, so the first build shipped a year restated and ten years of
    history. EJ chose on 2026-12-20 to raise both caps to 7,305 days (`MAX_WINDOW_DAYS` in the
