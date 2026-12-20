@@ -106,6 +106,12 @@ import {
 } from "./linkedin-ads.ts";
 import { linkedinPageDaily, linkedinPageFollowers } from "./linkedin-pages.ts";
 import {
+  judgeMeReviewProductsDaily,
+  judgeMeReviewsDaily,
+  okendoReviewProductsDaily,
+  okendoReviewsDaily,
+} from "./reviews.ts";
+import {
   semrushBacklinksMonthly,
   semrushDomainMonthly,
   semrushPositionTracking,
@@ -450,6 +456,16 @@ export {
   type SemrushDomainMonth,
   type SemrushKeywordDay,
 } from "./semrush.ts";
+export {
+  judgeMeReviewProductsDaily,
+  judgeMeReviewsDaily,
+  okendoReviewProductsDaily,
+  okendoReviewsDaily,
+  reviewDay,
+  reviewProductDay,
+  type ReviewDay,
+  type ReviewProductDay,
+} from "./reviews.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -597,6 +613,10 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(semrushDomainMonthly),
   entry(semrushBacklinksMonthly),
   entry(semrushPositionTracking),
+  entry(okendoReviewsDaily),
+  entry(okendoReviewProductsDaily),
+  entry(judgeMeReviewsDaily),
+  entry(judgeMeReviewProductsDaily),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */

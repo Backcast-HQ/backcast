@@ -1717,3 +1717,70 @@ export const seoBacklinksMonthly = whSchema.table(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.domain] }), factKeys(t)],
 );
+
+// Product reviews from review apps (ADR 0047; migration 0111): daily counts of published reviews,
+// never review records. Each connection is one app's store, so two apps are never added together.
+
+/** What a review is of: a product, or the store itself (Judge.me's store reviews). */
+export const REVIEW_SUBJECTS = ["product", "store"] as const;
+export type ReviewSubject = (typeof REVIEW_SUBJECTS)[number];
+
+/** The day's published reviews by subject and star rating, 0 on a day with none. */
+export const reviewDaily = whSchema.table(
+  "review_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    subject: text("subject").$type<ReviewSubject>().notNull(),
+    rating: smallint("rating").notNull(),
+    reviews: count("reviews").notNull(),
+    /** Always `reviews * rating`, so a rating is a ratio of two sums. */
+    ratingSum: count("rating_sum").notNull(),
+    /** The platform's own verified definition; null where it doesn't say. */
+    verifiedReviews: count("verified_reviews"),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.subject, t.rating] }),
+    factKeys(t),
+  ],
+);
+
+/** An uncapped re-cut of review_daily's product rows by product: only product-days with one. */
+export const reviewProductDaily = whSchema.table(
+  "review_product_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    /** The Shopify product id, as text. */
+    productId: text("product_id").notNull(),
+    rating: smallint("rating").notNull(),
+    reviews: count("reviews").notNull(),
+    ratingSum: count("rating_sum").notNull(),
+    verifiedReviews: count("verified_reviews"),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.productId, t.rating] }),
+    factKeys(t),
+  ],
+);
+
+/** The products reviews name, from each one's latest review (a dimension). */
+export const reviewProducts = whSchema.table(
+  "review_products",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    productId: text("product_id").notNull(),
+    title: text("title"),
+    /** Judge.me only. */
+    handle: text("handle"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.productId] }), factKeys(t)],
+);
