@@ -21,6 +21,7 @@ import {
   type PostsTab,
 } from "../../../../../../../lib/social-posts.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
+import { providerName } from "../../../../../../../lib/connections.ts";
 import { readOnly } from "../../../../../../../lib/workspace-access.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
@@ -73,7 +74,8 @@ export default async function SocialPostsPage({
   const locale = pickLocale((await headers()).get("accept-language"));
   const tab = await inWorkspace(ctx, (tx) => loadPostsTab(tx, brandId, query, appNow()));
   if (!tab) notFound();
-  const canSet = canAddBrands(ctx.workspace.role) && (await readOnly(ctx.workspace)) === null;
+  const writable = (await readOnly(ctx.workspace)) === null;
+  const canSet = canAddBrands(ctx.workspace.role) && writable;
   const base = workspacePath(ctx.workspace.slug, `/b/${brandId}`);
   return (
     <div className="flex flex-col gap-5">
@@ -92,6 +94,7 @@ export default async function SocialPostsPage({
           slug={ctx.workspace.slug}
           base={base}
           canSet={canSet}
+          writable={writable}
         />
       ) : (
         <Card className="flex flex-col items-start gap-3">
@@ -115,12 +118,15 @@ function PostsBody({
   slug,
   base,
   canSet,
+  writable,
 }: {
   tab: PostsTab;
   locale: string | undefined;
   slug: string;
   base: string;
   canSet: boolean;
+  /** Whether the workspace takes changes: a note can be added from the timeline. */
+  writable: boolean;
 }) {
   const source = tab.source;
   if (!source) return null;
@@ -253,6 +259,13 @@ function PostsBody({
           hasReach={hasReach}
           currency={tab.brand.currency}
           locale={locale}
+          flags={tab.timeline.flags}
+          sourceNames={Object.fromEntries(
+            [...new Set(tab.timeline.flags.flatMap((f) => (f.source ? [f.source] : [])))].map(
+              (s) => [s, providerName(s)],
+            ),
+          )}
+          notes={writable ? { slug, brandId: tab.brand.id } : undefined}
         />
       </Card>
 

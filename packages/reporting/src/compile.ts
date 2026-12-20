@@ -189,10 +189,11 @@ function queriesFor(
       }
       if (module.chart === "funnel") return [{ role: "main", request: request("total", compared) }];
       const g = module.granularity ?? "auto";
+      // A chart over time shows the flags of what it charts (ADR 0053) under its axis.
       return [
         {
           role: "main",
-          request: request(g === "auto" ? autoGranularity(range) : g, compared),
+          request: request(g === "auto" ? autoGranularity(range) : g, { ...compared, flags: true }),
         },
       ];
     }

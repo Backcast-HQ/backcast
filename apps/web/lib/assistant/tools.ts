@@ -8,6 +8,7 @@ import type { DataTool, ToolAnswer, TurnSoFar } from "@backcast/ai";
 import {
   DraftCustomMetricInput,
   DraftLookupInput,
+  DraftNoteInput,
   DraftTargetInput,
   ListMetricTemplatesInput,
   ListBrandsInput,
@@ -22,7 +23,13 @@ import {
 } from "@backcast/core";
 import { METRICS } from "@backcast/semantic";
 import type { z } from "zod";
-import { draftCustomMetric, draftLookup, draftTarget, type DraftWriter } from "../ai-drafts.ts";
+import {
+  draftCustomMetric,
+  draftLookup,
+  draftNote,
+  draftTarget,
+  type DraftWriter,
+} from "../ai-drafts.ts";
 import {
   listBrandsTool,
   listMetricTemplatesTool,
@@ -49,7 +56,7 @@ const answer = <T extends Record<string, unknown>>(outcome: ToolOutcome<T>): Too
 /** A draft the assistant made in this turn, for the chat's card. */
 export interface MadeDraft {
   id: string;
-  kind: "custom_metric" | "lookup" | "target";
+  kind: "custom_metric" | "lookup" | "target" | "note";
   label: string;
   summary: string;
   flagged: number;
@@ -163,6 +170,7 @@ export function assistantTools(
           draft_custom_metric: draftTool(tools, drafting),
           draft_lookup: lookupDraftTool(tools, drafting),
           draft_target: targetDraftTool(tools, drafting),
+          draft_note: noteDraftTool(tools, drafting),
         }
       : {}),
   };
@@ -236,6 +244,31 @@ function targetDraftTool(
           summary: input.summary,
           flagged: outcome.result.flagged,
           engagementId: outcome.result.engagement_id,
+        });
+      }
+      return answer(outcome);
+    },
+    { drafts: true },
+  );
+}
+
+/** draft_note, for any member: notes are every member's to write (ADR 0053). */
+function noteDraftTool(
+  deps: AssistantToolDeps,
+  drafting: { writer: DraftWriter; made: (draft: MadeDraft) => void },
+): DataTool {
+  return readTool(
+    "Drafts a note on the brand: a few words pinned to a day (or a run of days), shown as a flag on its charts, such as a sale, a site change or a launch the person tells you about. Internal unless the person asks for it shared. The person opens it on the brand's Notes page and accepts or discards it; nothing is saved until they accept. Never write that something caused a change in the numbers. The numbers in its text and summary are checked.",
+    DraftNoteInput,
+    async (input, turn) => {
+      const outcome = await draftNote(deps, drafting.writer, input, turn, METRIC_WORDS);
+      if (outcome.ok) {
+        drafting.made({
+          id: outcome.result.draft_id,
+          kind: "note",
+          label: outcome.result.label,
+          summary: input.summary,
+          flagged: outcome.result.flagged,
         });
       }
       return answer(outcome);

@@ -27,6 +27,8 @@ const GROUPS: readonly (readonly BrandPage[])[] = [
     { sub: "/reports", label: "Reports", icon: "report" },
     // Organic posts beside how the account did (ADR 0052).
     { sub: "/social", label: "Social posts", icon: "share" },
+    // Notes pinned to days, shown as flags on the brand's charts (ADR 0053).
+    { sub: "/notes", label: "Notes", icon: "flag" },
   ],
   [
     { sub: "/efforts", label: "Efforts", icon: "trend" },

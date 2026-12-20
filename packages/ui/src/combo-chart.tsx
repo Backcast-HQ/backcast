@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback } from "react";
-import { EChart, tooltipLines, tooltipStyle, type ChartColors } from "./echart.tsx";
+import {
+  EChart,
+  tooltipLines,
+  tooltipStyle,
+  type CategoryLayout,
+  type ChartColors,
+} from "./echart.tsx";
 import { formatValue, type ValueUnit } from "./format.ts";
 
 export interface ComboSeries {
@@ -32,6 +38,8 @@ export interface ComboChartProps {
   /** Says what the chart shows, for screen readers. */
   label: string;
   className?: string | undefined;
+  /** Told where each label sits along the x axis whenever the chart draws or resizes. */
+  onLayout?: CategoryLayout | undefined;
 }
 
 /** The value axes a combo draws: one per unit, in order of first use, at most two. */
@@ -154,7 +162,14 @@ export function ComboChart(props: ComboChartProps) {
     },
     [labels, compareLabels, series, currency, locale],
   );
-  return <EChart option={option} label={props.label} className={props.className} />;
+  return (
+    <EChart
+      option={option}
+      label={props.label}
+      className={props.className}
+      onLayout={props.onLayout}
+    />
+  );
 }
 
 /**

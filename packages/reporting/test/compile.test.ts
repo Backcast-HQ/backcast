@@ -64,12 +64,18 @@ describe("compileModule", () => {
     expect(queries[1]?.request.granularity).toBe("week");
   });
 
-  it("a chart over time picks its granularity from the range, or takes the module's", () => {
+  it("a chart over time picks its granularity from the range, or takes the module's, with its flags", () => {
     const line: Module = { id: "c", type: "chart", chart: "line", metrics: ["sessions"] };
     expect(compile(line).queries).toEqual([
       {
         role: "main",
-        request: { ...span, metrics: ["sessions"], granularity: "day", compare: "previous_period" },
+        request: {
+          ...span,
+          metrics: ["sessions"],
+          granularity: "day",
+          compare: "previous_period",
+          flags: true,
+        },
       },
     ]);
     const year = view(days("2025-12-01", "2026-11-30"));
@@ -94,6 +100,7 @@ describe("compileModule", () => {
           metrics: ["spend", "roas"],
           granularity: "week",
           compare: "previous_period",
+          flags: true,
         },
       },
     ]);

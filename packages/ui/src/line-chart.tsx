@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { categoryPositions, type CategoryLayout } from "./echart.tsx";
 import { formatValue, type ValueUnit } from "./format.ts";
 
 export interface LineChartProps {
@@ -31,6 +32,8 @@ export interface LineChartProps {
   /** A filled line (the default), a plain line, or bars, one per label. */
   kind?: "area" | "line" | "bar" | undefined;
   className?: string;
+  /** Told where each label sits along the x axis whenever the chart draws or resizes. */
+  onLayout?: CategoryLayout | undefined;
 }
 
 // The chart reads its colors from CSS variables on its own element, so dark mode and any scoped
@@ -63,6 +66,10 @@ export function LineChart(props: LineChartProps) {
     props;
   const { emptyLabels, compareEmptyLabels } = props;
   const kind = props.kind ?? "area";
+  const laidOut = useRef(props.onLayout);
+  useEffect(() => {
+    laidOut.current = props.onLayout;
+  }, [props.onLayout]);
 
   useEffect(() => {
     const el = ref.current;
@@ -193,9 +200,13 @@ export function LineChart(props: LineChartProps) {
           },
           { notMerge: true },
         );
+        laidOut.current?.(categoryPositions(chart));
       };
       draw();
-      const resize = new ResizeObserver(() => chart.resize());
+      const resize = new ResizeObserver(() => {
+        chart.resize();
+        laidOut.current?.(categoryPositions(chart));
+      });
       resize.observe(el);
       const theme = new MutationObserver(draw);
       theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });

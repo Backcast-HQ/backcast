@@ -21,6 +21,7 @@ import {
   runReportPages,
 } from "../../../../../../../../lib/report-run.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../../lib/workspace.ts";
+import { readOnly } from "../../../../../../../../lib/workspace-access.ts";
 import { shownReport } from "../../../../../../../../lib/report-shown.ts";
 import { canManageAllShareLinks } from "../../../../../../../../lib/share-link-forms.ts";
 import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
@@ -49,6 +50,8 @@ export default async function SavedReportPage({
   const query = await searchParams;
   const internal = one(query.internal) === "1";
   const now = appNow();
+  // A read-only workspace adds no notes from a chart.
+  const writable = (await readOnly(ctx.workspace)) === null;
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -200,6 +203,7 @@ export default async function SavedReportPage({
         picks={one(query.c)}
         internal={internal}
         internalToggle={`?${otherReader.toString()}`}
+        notes={writable ? { slug: ctx.workspace.slug, brandId: brand.id } : undefined}
         csvHref={(moduleId, tabId) => {
           const q = new URLSearchParams({ module: moduleId, tab: tabId });
           const c = one(query.c);

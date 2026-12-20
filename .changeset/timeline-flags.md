@@ -9,6 +9,7 @@
 "@backcast/connector-google-ads": minor
 "@backcast/connector-meta-ads": minor
 "@backcast/connector-tiktok-ads": minor
+"@backcast/reporting": minor
 ---
 
 Timeline flags (ADR 0053), part one: a brand's notes. A new table, `brand_notes` (migration 0108),
@@ -34,5 +35,12 @@ history the connector can read, stores each campaign's and ad group's status, da
 type every day in `wh.ad_settings_snapshot`, and a change from one day to the next is flagged "on
 or before" the day it was seen. Meta does the same while its login can't read the activity log,
 and the query API says so with a `change_log_unavailable` warning.
+
+Every chart over time now shows a row of flags under its axis: a dot on each day with flags, one
+marker with a count for several, which lists them when tapped. **Flags shown** picks the kinds, and
+notes and campaign changes show by default everywhere, creative launches and posts on charts of ad
+metrics and on Social posts. A new **Notes** page lists a brand's notes, and a note can be added
+from any chart. The assistant and MCP clients can draft a note, which is saved only when someone
+adds it. "Include internal targets" on a report is now "Include internal targets and notes".
 
 Upgrade: none.

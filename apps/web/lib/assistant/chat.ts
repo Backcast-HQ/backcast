@@ -24,13 +24,14 @@ export interface ChatMessage {
 }
 
 /** The kinds of draft an answer makes (ADR 0037). */
-export type ChatDraftKind = "custom_metric" | "lookup" | "target";
+export type ChatDraftKind = "custom_metric" | "lookup" | "target" | "note";
 
 /** What a draft's card calls its kind. */
 export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
   custom_metric: "custom metric",
   lookup: "lookup",
   target: "target",
+  note: "note",
 };
 
 /** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
@@ -144,6 +145,9 @@ export function draftHref(
   fields: string,
   draft: Pick<ChatDraft, "id" | "kind" | "engagementId">,
 ): string {
+  if (draft.kind === "note") {
+    return `${fields.replace(/\/fields$/, "")}/notes?draft=${draft.id}#note-draft`;
+  }
   if (draft.kind === "target") {
     const brand = fields.replace(/\/fields$/, "");
     return `${brand}/engagements/${draft.engagementId ?? ""}?draft=${draft.id}#targets`;

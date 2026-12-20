@@ -68,6 +68,31 @@ export function tooltipLines(lines: readonly { text: string; faded?: boolean }[]
   return box;
 }
 
+/**
+ * Where each category of a chart's x axis sits, in pixels from the chart's left edge: what a
+ * row of markers under the chart (ADR 0053's flags) lines up with. Empty for a chart with no
+ * category axis.
+ */
+export type CategoryLayout = (xs: readonly number[]) => void;
+
+interface PixelChart {
+  convertToPixel: (finder: { xAxisIndex: number }, value: number) => unknown;
+  getOption: () => unknown;
+}
+
+/** Each category's x, read off a drawn chart. */
+export function categoryPositions(chart: PixelChart): number[] {
+  const option = chart.getOption() as { xAxis?: { type?: string; data?: unknown[] }[] };
+  const axis = option.xAxis?.[0];
+  if (!axis || axis.type !== "category" || !Array.isArray(axis.data)) return [];
+  const xs: number[] = [];
+  for (let i = 0; i < axis.data.length; i++) {
+    const x = chart.convertToPixel({ xAxisIndex: 0 }, i);
+    xs.push(typeof x === "number" ? x : Array.isArray(x) ? Number(x[0]) : Number.NaN);
+  }
+  return xs.every(Number.isFinite) ? xs : [];
+}
+
 /** A map outline a chart draws on: its name, and where the app serves its GeoJSON. */
 export interface MapOutline {
   name: string;
@@ -103,6 +128,7 @@ export function EChart({
   style,
   map,
   onPointClick,
+  onLayout,
 }: {
   option: ChartOption;
   label: string;
@@ -114,12 +140,18 @@ export function EChart({
    * opens must also be reachable from a control beside the chart, for keyboards.
    */
   onPointClick?: ((point: { seriesName: string; dataIndex: number }) => void) | undefined;
+  /** Told where each category of the x axis sits whenever the chart draws or resizes. */
+  onLayout?: CategoryLayout | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const clicked = useRef(onPointClick);
+  const laidOut = useRef(onLayout);
   useEffect(() => {
     clicked.current = onPointClick;
   }, [onPointClick]);
+  useEffect(() => {
+    laidOut.current = onLayout;
+  }, [onLayout]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -164,9 +196,13 @@ export function EChart({
           },
           { notMerge: true },
         );
+        laidOut.current?.(categoryPositions(chart));
       };
       draw();
-      const resize = new ResizeObserver(() => chart.resize());
+      const resize = new ResizeObserver(() => {
+        chart.resize();
+        laidOut.current?.(categoryPositions(chart));
+      });
       resize.observe(el);
       const theme = new MutationObserver(draw);
       theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });

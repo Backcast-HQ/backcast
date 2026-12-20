@@ -1278,3 +1278,20 @@ The SMTP sender and its settings live in `@backcast/core/email`, shared with the
   category is a table in a focusable scrolling region. `e2e/social-posts.spec.ts` reads the demo's
   YouTube channel with a field of its own per project, and sets one post's category:
   `docs/screenshots/posts-{light,dark}-*`.
+
+- **Timeline flags** (ADR 0053, `components/flags`). Every date-axis chart (a report or the
+  Overview's line, area, bar and combo charts, and the Posts tab's timeline) has a marker row under
+  its axis: `LineChart`, `ComboChart` and `EChart` take an `onLayout` callback that gives each
+  category's x (`categoryPositions`), and `FlagRow` places a 24-pixel button there, a `--viz-N` dot
+  per kind (notes `--viz-4`, campaign changes `--viz-2`, creative `--viz-3`, posts `--viz-5`,
+  efforts `--viz-6`) with a count when several share it. Markers closer than 24 pixels join into
+  one (`markersAt`), so every one can be tapped at 375 px. Each button is named "3 flags, Mar 12";
+  tapping one lists its flags below in a region named for its days, each with its kind in words,
+  so the color is never alone. **Flags shown** is a `details` with a checkbox per kind, kept per
+  place (the Overview, ad views, the Posts tab, other reports) in `localStorage`; the defaults are
+  ADR 0053's (`defaultGroups`). **Add a note** opens `NoteForm` under the chart, on a day the list
+  names or the last day shown; none on a share link or in a read-only workspace. The **Notes** page
+  (`/b/<id>/notes`, in the sidebar after Social posts) lists the brand's notes with **Edit** and a
+  two-step **Delete**, and opens an assistant's note draft (`?draft=`) to accept or discard.
+  `e2e/timeline-flags.spec.ts` adds a note from the Posts timeline, opens its marker, and edits
+  and deletes it on Notes.
