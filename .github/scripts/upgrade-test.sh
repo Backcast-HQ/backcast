@@ -59,6 +59,18 @@ read_orders() {
     jq -r --arg key "$key" '.rows[0].values[$key] // "null"'
 }
 
+# Pulls the old release's images first, trying again after a pause: a registry's passing 502
+# (Docker Hub's, for postgres) would otherwise fail the run before anything is tested.
+pull_with_retries() {
+  local dir="$1" try
+  for try in 1 2 3 4 5; do
+    compose "$dir" pull --quiet postgres migrate web worker && return 0
+    log "pull failed (try $try of 5), trying again in $((try * 15))s"
+    sleep $((try * 15))
+  done
+  fail "couldn't pull the images after 5 tries"
+}
+
 wait_healthy() {
   for _ in $(seq 1 90); do
     curl -fsS "http://localhost:$PORT/api/health" 2> /dev/null && return 0
@@ -83,6 +95,8 @@ start() {
   } > "$ENV_FILE"
   printf 'services:\n  web:\n    ports: ["%s:3000"]\n' "$PORT" > "$WORK/ports.yml"
 
+  log "pulling $tag's images"
+  pull_with_retries "$WORK/old"
   log "starting $tag"
   compose "$WORK/old" up -d --no-build --wait --wait-timeout 300 postgres migrate web worker
   log "waiting for $tag to load the demo workspace"
