@@ -100,7 +100,10 @@ export function NoteForm({
             ))}
           </select>
         </Field>
-      ) : null}
+      ) : (
+        // No choice offered (a chart's form): an edited note keeps where it's shown.
+        <input type="hidden" name="connection_id" value={initial.connection_id ?? ""} />
+      )}
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
