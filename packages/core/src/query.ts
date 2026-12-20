@@ -258,7 +258,8 @@ export const QueryWarning = z.discriminatedUnion("code", [
    * periods, campaigns, accounts or platforms (ADR 0035): `periods` are the ones stored, and a
    * row that doesn't cover exactly one of them, of one account or one campaign, is null. Organic
    * reach (ADR 0046) is stored per day, per 7 days (`week`) and 28 days (`days_28`) ending on a
-   * day, and per calendar month.
+   * day, and per calendar month. Or it reads a domain's SEO figures (ADR 0022), levels stored per
+   * calendar month: a row that isn't one whole month of one domain in one market is null.
    */
   z.object({
     code: z.literal("not_by_period"),

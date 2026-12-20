@@ -17,30 +17,30 @@ Key `organic_conversions` · Count · By default higher is better
 
 - Until it has a source, a query answers no data for it, never zero.
 
-## Keywords in top 10 [#keywords_top_10]
+## Organic keywords in top 3 [#organic_keywords_top_3]
 
-Key `keywords_top_10` · Count · By default higher is better
+Key `organic_keywords_top_3` · Count · By default higher is better
 
-**How it's calculated:** The latest day's value in the period, for each account, added across accounts.
+**How it's calculated:** A level as of each calendar month, stored by month: never added across months, domains or markets.
 
-**Sources:** none yet (`no warehouse table yet`).
+**Sources:** none yet (`no SEO provider reads a domain's keywords by position yet (ADR 0036)`).
 
 **Notes:**
 
-- A level, not a flow: a period shows its latest day's value, never a sum of days.
+- Has a value only for exactly one whole calendar month, of one domain in one market: a week, a day, a range of months, or a total over two domains or markets shows no value, with a warning. The month in progress has none until it's over. A query by `seo.domain` adds the competitors saved on the brand, each its own row.
 - Until it has a source, a query answers no data for it, never zero.
 
-## Keywords in top 3 [#keywords_top_3]
+## Organic keywords in top 10 [#organic_keywords_top_10]
 
-Key `keywords_top_3` · Count · By default higher is better
+Key `organic_keywords_top_10` · Count · By default higher is better
 
-**How it's calculated:** The latest day's value in the period, for each account, added across accounts.
+**How it's calculated:** A level as of each calendar month, stored by month: never added across months, domains or markets.
 
-**Sources:** none yet (`no warehouse table yet`).
+**Sources:** none yet (`no SEO provider reads a domain's keywords by position yet (ADR 0036)`).
 
 **Notes:**
 
-- A level, not a flow: a period shows its latest day's value, never a sum of days.
+- Has a value only for exactly one whole calendar month, of one domain in one market: a week, a day, a range of months, or a total over two domains or markets shows no value, with a warning. The month in progress has none until it's over. A query by `seo.domain` adds the competitors saved on the brand, each its own row.
 - Until it has a source, a query answers no data for it, never zero.
 
 ## Engagements [#engagements]

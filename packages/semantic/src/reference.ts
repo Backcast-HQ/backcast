@@ -32,6 +32,8 @@ export const AREAS = [
   { slug: "social", title: "Social", prefix: "social_" },
   { slug: "crm", title: "CRM", prefix: "crm_" },
   { slug: "subscriptions", title: "Subscriptions", prefix: "subscription" },
+  // Rank tracking and a domain's monthly figures (ADR 0022): rank_ and seo_ tables.
+  { slug: "seo", title: "SEO", prefix: "seo_", also: "rank_" },
   { slug: "no-source-yet", title: "Metrics with no source yet", prefix: null },
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -45,6 +47,7 @@ const AREA_PRIORITY = [
   "social",
   "crm",
   "subscriptions",
+  "seo",
 ];
 
 /** Brand choices that bind every input that waits on one, to see which sources it can read. */
@@ -176,7 +179,10 @@ export function metricEntries(): MetricEntry[] {
       .map((p) => (isPeriodInput(baseInput(p)) ? null : bindingsOf(p, {})))
       .find((b): b is string => typeof b === "string");
     const tables = chosen.length > 0 ? parts.flatMap(partTables) : [];
-    const areas = AREAS.filter((a) => a.prefix && tables.some((t) => t.startsWith(a.prefix)));
+    const areas = AREAS.filter((a) => {
+      const prefixes = [a.prefix, "also" in a ? a.also : null];
+      return tables.some((t) => prefixes.some((p) => p !== null && t.startsWith(p)));
+    });
     const area =
       AREA_PRIORITY.map((s) => areas.find((a) => a.slug === s)).find((a) => a !== undefined) ??
       areas[0] ??
@@ -276,6 +282,10 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
       out.push(
         "A row has a value only when it covers exactly one stored week or month (the current one counts, to date) of one account, or, split by campaign, one campaign. A total over two accounts, or a platform with two, shows no value, with a warning.",
       );
+    } else if (m.monthly) {
+      out.push(
+        "Has a value only for exactly one whole calendar month, of one domain in one market: a week, a day, a range of months, or a total over two domains or markets shows no value, with a warning. The month in progress has none until it's over. A query by `seo.domain` adds the competitors saved on the brand, each its own row.",
+      );
     } else if (m.byPeriod) {
       out.push(
         "Has a value only for exactly one whole day, Monday-to-Sunday week or calendar month; any other range shows no value, with a warning. A filter keeping more than one value of a dimension it isn't grouped by leaves it with no value too.",
@@ -339,6 +349,9 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
   }
   if (isPeriodInput(m.key)) {
     return "Stored at the platform's own period, each week and month, never by day: a value covers exactly one stored week or month of one account or campaign, and is never added up across periods, campaigns or platforms.";
+  }
+  if (m.monthly) {
+    return "A level as of each calendar month, stored by month: never added across months, domains or markets.";
   }
   if (m.byPeriod) {
     return "Stored for each whole day, Monday-to-Sunday week and calendar month, never added up from shorter periods.";

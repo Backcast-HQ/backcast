@@ -244,6 +244,10 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "subscription.is_prepaid": "Prepaid",
   "subscription.cancellation_reason": "Cancellation reason",
   "subscription.charge_type": "Charge type",
+  // SEO (ADR 0022): a domain's monthly figures by domain and market, and rank tracking's keyword.
+  "seo.domain": "SEO domain",
+  "seo.market": "SEO market",
+  "rank.keyword": "Rank keyword",
   "post.id": "Post ID",
 };
 

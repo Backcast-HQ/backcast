@@ -256,6 +256,24 @@ before. `subscription_churn_rate` divides the subscriptions canceled in a row's 
 active on the day before the period starts; with no count that day it's `null`, with a
 `no_snapshot` warning naming the first such day.
 
+### SEO
+
+Semrush's SEO metrics (asked for as `@semrush`) come in two kinds. A domain's monthly figures
+(`organic_keywords`, `organic_traffic_est`, `organic_traffic_value`, `backlinks`,
+`referring_domains`, `authority_score`) are levels as of a calendar month: a row has a value only
+when it's one whole month (ask by `month`, or for one month in total) of one domain in one market.
+Anything else, including the month in progress, is `null` with a `not_by_period` warning; a month
+with no figure is `null`, never 0. They read the brand's own domain. Rank tracking's
+`keywords_tracked`, `keywords_ranked`, `keywords_top_3` and `keywords_top_10` are counts like
+`followers`, each tracking campaign's latest checked day in the row's period; `average_rank` and
+`rank_visibility` are means over the keyword-days that report a position or a visibility.
+
+| Dimension      | What it is                                                                   | Metrics                                 |
+| -------------- | ---------------------------------------------------------------------------- | --------------------------------------- |
+| `seo.domain`   | The brand's own domain, or a competitor saved on the brand, each its own row | A domain's monthly figures              |
+| `seo.market`   | The Semrush database the figures were read from (`us`, `uk`, `mobile-us`...) | Organic keywords, traffic and its value |
+| `rank.keyword` | A tracked keyword                                                            | Rank tracking's metrics                 |
+
 ### Organic posts
 
 Organic posts (Facebook Pages, Instagram and YouTube) are measured at the same age: each post's

@@ -40,7 +40,9 @@ describe("metric reference", () => {
     expect(entry("open_rate").area.slug).toBe("email");
     expect(entry("search_ctr").area.slug).toBe("search");
     expect(entry("followers").area.slug).toBe("social");
-    expect(entry("keywords_top_10").area.slug).toBe("no-source-yet");
+    expect(entry("keywords_top_10").area.slug).toBe("seo");
+    expect(entry("organic_keywords").area.slug).toBe("seo");
+    expect(entry("organic_keywords_top_10").area.slug).toBe("no-source-yet");
   });
 
   it("names the connectors feeding a metric, and those that need the brand's setup", () => {

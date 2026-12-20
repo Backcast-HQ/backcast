@@ -39,6 +39,9 @@ import {
   subscriptionProducts,
   subscriptions,
   subscriptionSnapshot,
+  rankKeywordDaily,
+  seoBacklinksMonthly,
+  seoDomainMonthly,
   searchQueryDaily,
   shopifyOrders,
   shopifySales,
@@ -239,6 +242,9 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "subscription.is_prepaid",
   "subscription.cancellation_reason",
   "subscription.charge_type",
+  "seo.domain",
+  "seo.market",
+  "rank.keyword",
 ]);
 
 /**
@@ -1161,6 +1167,57 @@ const activeSubscriptions = {
   },
 };
 
+// SEO rank and domain facts (ADR 0022, as ADR 0036 shapes them). Rank tracking: each tracked
+// keyword on each day the tracker checked it, its levels taken per tracking campaign and location.
+// A day the tracker checked a keyword with no position counts as tracked, not ranked.
+const rankDay = {
+  table: rankKeywordDaily,
+  connectionId: rankKeywordDaily.connectionId,
+  date: rankKeywordDaily.date,
+  columns: { "rank.keyword": rankKeywordDaily.keyword },
+};
+const rankLevel = (where: SQL): Binding => ({
+  ...rankDay,
+  measure: sql`case when ${where} then 1 else 0 end`,
+  subject: sql`(${rankKeywordDaily.trackingId} || '|' || ${rankKeywordDaily.location})`,
+});
+const RANKED = sql`${rankKeywordDaily.position} is not null`;
+
+/**
+ * A domain's figure as of a month (ADR 0022): the brand's own domain, by market. A query by
+ * `seo.domain` reads the competitors saved on the brand too, each its own row; nothing adds two
+ * domains, markets or months together (`monthly`). A month without the figure is no data.
+ */
+function seoMonth(
+  t: typeof seoDomainMonthly | typeof seoBacklinksMonthly,
+  measure: PgColumn,
+  opts: { currency?: PgColumn } = {},
+): Binding {
+  const market = t === seoDomainMonthly ? seoDomainMonthly.market : null;
+  const base = {
+    table: t,
+    connectionId: t.connectionId,
+    date: t.date,
+    period: "month" as const,
+    measure: sql`${measure}`,
+    ...(opts.currency ? { currency: opts.currency } : {}),
+    subject: market ? sql`(${t.domain} || '|' || ${market})` : sql`${t.domain}`,
+  };
+  const markets = market ? { "seo.market": market } : {};
+  return {
+    ...base,
+    rows: sql`${t.role} = 'own' and ${measure} is not null`,
+    columns: markets,
+    recuts: [
+      {
+        ...base,
+        rows: sql`${measure} is not null`,
+        columns: { "seo.domain": t.domain, ...markets },
+      },
+    ],
+  };
+}
+
 // Shopify's sales lines (ADR 0009), in the shop's currency, on the day each happened in the
 // brand's zone. Amounts are before tax. A return or cancellation is a negative sale on its own
 // day. Shipping, fee, duty, gift card and tip lines count nowhere. The three parts add up to net
@@ -1744,6 +1801,40 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       measure: sql`${subscriptionCharges.totalRefunds}`,
     },
   ],
+  keywords_tracked: [rankLevel(sql`true`)],
+  keywords_ranked: [rankLevel(RANKED)],
+  keywords_top_3: [rankLevel(sql`${rankKeywordDaily.position} <= 3`)],
+  keywords_top_10: [rankLevel(sql`${rankKeywordDaily.position} <= 10`)],
+  rank_position_sum: [{ ...rankDay, measure: sql`${rankKeywordDaily.position}`, rows: RANKED }],
+  ranked_keyword_days: [{ ...rankDay, measure: sql`1`, rows: RANKED }],
+  visibility_sum: [
+    {
+      ...rankDay,
+      measure: sql`${rankKeywordDaily.visibility}`,
+      rows: sql`${rankKeywordDaily.visibility} is not null`,
+    },
+  ],
+  visibility_keyword_days: [
+    { ...rankDay, measure: sql`1`, rows: sql`${rankKeywordDaily.visibility} is not null` },
+  ],
+  rank_est_traffic: [
+    {
+      ...rankDay,
+      measure: sql`${rankKeywordDaily.estimatedTraffic}`,
+      rows: sql`${rankKeywordDaily.estimatedTraffic} is not null`,
+    },
+  ],
+  organic_keywords: [seoMonth(seoDomainMonthly, seoDomainMonthly.organicKeywords)],
+  organic_traffic_est: [seoMonth(seoDomainMonthly, seoDomainMonthly.organicTraffic)],
+  organic_traffic_value: [
+    seoMonth(seoDomainMonthly, seoDomainMonthly.organicTrafficCost, {
+      currency: seoDomainMonthly.currency,
+    }),
+  ],
+  referring_domains: [seoMonth(seoBacklinksMonthly, seoBacklinksMonthly.referringDomains)],
+  backlinks: [seoMonth(seoBacklinksMonthly, seoBacklinksMonthly.backlinks)],
+  // Read only where it's Semrush's own score (ADR 0036): Ahrefs' rows hold none.
+  authority_score: [seoMonth(seoBacklinksMonthly, seoBacklinksMonthly.authorityScore)],
   gross_sales: [grossSales],
   // Negative, as Shopify reports it.
   discounts: [{ ...sales, measure: sql`-${shopifySales.totalDiscountBeforeTaxes}`, filter: SOLD }],
@@ -1825,8 +1916,9 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   leads:
     "no lead events chosen: pick which key events count as leads on the brand's Conversions page",
   organic_conversions: "organic key event binding not built yet (ADR 0009)",
-  keywords_top_10: "no warehouse table yet",
-  keywords_top_3: "no warehouse table yet",
+  // Every keyword a domain ranks for, by position (ADR 0036): no SEO provider reads them yet.
+  organic_keywords_top_3: "no SEO provider reads a domain's keywords by position yet (ADR 0036)",
+  organic_keywords_top_10: "no SEO provider reads a domain's keywords by position yet (ADR 0036)",
   // Read at the platform's own period (ADR 0035), never by day: see period.ts.
   reach: "stored per week or month, never by day",
   reach_impressions: "stored per week or month, never by day",
