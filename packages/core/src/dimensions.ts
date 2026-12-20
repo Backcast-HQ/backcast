@@ -16,7 +16,10 @@
  * lookup can name them: every ad platform's `campaign_id`, Klaviyo's campaign and flow and their
  * ids (`email.`), and Shopify's `product.id`. Recharge's subscriptions (ADR 0048): the product and
  * variant subscribed to, by name, the interval ("1 month"), whether prepaid, the cancellation
- * reason a customer picked, and a charge's type, checkout or recurring (`subscription.`).
+ * reason a customer picked, and a charge's type, checkout or recurring (`subscription.`). SEO
+ * figures (ADR 0022): the domain (the brand's own, or a competitor saved on the brand) and the
+ * market a domain's monthly figures were read for (`seo.`), and a rank tracker's keyword
+ * (`rank.keyword`).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -83,6 +86,9 @@ export const BUILT_IN_DIMENSIONS = [
   "subscription.is_prepaid",
   "subscription.cancellation_reason",
   "subscription.charge_type",
+  "seo.domain",
+  "seo.market",
+  "rank.keyword",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */

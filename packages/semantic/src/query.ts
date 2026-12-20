@@ -861,6 +861,9 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   const sources = new Map<string, Set<string>>(); // custom input -> connections with rows
   const members = new Map<string, Set<string>>(); // group -> connections with rows placed in it
   const claimed = new Map<string, Set<string>>(); // group/input -> platforms claiming any of it
+  // group/input/month -> the stored rows (subjects) in it, for a monthly input (ADR 0022): a cell
+  // holding more than one has no value, never their sum.
+  const monthRows = new Map<string, Set<string>>();
   for (const [input, bindings] of bound) {
     const seenDays = new Map<string, Set<string>>();
     reported.set(input, seenDays);
@@ -898,6 +901,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         if (claims?.has(platform) && !new D(row.value).isZero()) {
           const key = `${group}\u0000${input}`;
           claimed.set(key, (claimed.get(key) ?? new Set<string>()).add(platform));
+        }
+        if (isMonthly(input)) {
+          const cell = `${group}\u0000${input}\u0000${day}`;
+          monthRows.set(cell, (monthRows.get(cell) ?? new Set<string>()).add(subjectKey(row)));
         }
         const days = groupOf(group).get(input) ?? new Map<string, Map<string, Decimal>>();
         const byCurrency = days.get(day) ?? new Map<string, Decimal>();
@@ -1073,7 +1080,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     const held = perCampaign ? members.get(group) : undefined;
     if (perCampaign && group === ALL && !held) continue;
     for (const [input, days] of sums) {
-      if (isPickedMetricKey(baseInput(input))) continue;
+      // Nor a monthly level (ADR 0022): a month without its row is no data, never 0.
+      if (isPickedMetricKey(baseInput(input)) || isMonthly(input)) continue;
       for (const [connectionId, seen] of reported.get(input) ?? []) {
         const own = split?.source(connectionId).group;
         if (own !== undefined && groupKey(own) !== group) continue;
@@ -1123,6 +1131,15 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
   }
   for (const [currency, date] of missing) {
     warnings.push({ code: "missing_fx_rate", currency, date });
+  }
+  // A month holding more than one stored row of a monthly input (two domains, markets or
+  // connections) has no value: they're levels, never added (ADR 0002, 0022).
+  const severalRows = new Set<string>();
+  for (const [cell, subjects] of monthRows) {
+    if (subjects.size < 2) continue;
+    const [group = "", input = "", day = ""] = cell.split("\u0000");
+    dailyByGroup.get(group)?.get(input)?.delete(day);
+    severalRows.add(input);
   }
   const approximate = query.metrics.filter((key) => {
     const metric = metricOf(key);
@@ -1201,7 +1218,10 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     // No source reported it at all (no GA4 property): there's nothing a period could add up.
     const fed = [...(reported.get(m.key)?.values() ?? [])].some((days) => days.size > 0);
     if (!fed) continue;
-    if (asked.some((p) => storedPeriod(p) === null)) {
+    const unstored = m.monthly
+      ? asked.some((p) => storedPeriod(p) !== "month")
+      : asked.some((p) => storedPeriod(p) === null);
+    if (unstored || severalRows.has(m.key)) {
       warnings.push({ code: "not_by_period", metric, input: m.key });
     }
   }
@@ -1824,6 +1844,12 @@ function valueFor(
 /** Whether an input is a level read as each subject's latest day (`last`, ADR 0022). */
 function isLevel(input: string): boolean {
   return metricOf(baseInput(input)).aggregation === "last";
+}
+
+/** Whether an input is stored per calendar month, a level never summed (ADR 0022). */
+function isMonthly(input: string): boolean {
+  const metric = metricOf(baseInput(input));
+  return !isRate(metric) && metric.monthly === true;
 }
 
 /** Whether an input is a level read on the day before each period starts (ADR 0048). */

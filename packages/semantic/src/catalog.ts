@@ -50,6 +50,12 @@ export interface InputMetric extends BaseMetric {
    */
   byPeriod?: boolean;
   /**
+   * Stored per calendar month as a level (ADR 0022's SEO figures, ADR 0002): a result row answers
+   * only where it is exactly one whole month and one stored row, never a sum of months, domains or
+   * markets; any other row is null, with `not_by_period`. Implies `byPeriod`.
+   */
+  monthly?: boolean;
+  /**
    * An intermediate a rate is built from, never a number to show (ADR 0032): the API answers it,
    * but metric pickers, the MCP server's list and the assistant never offer it.
    */
@@ -101,6 +107,7 @@ const input = (
     additive?: boolean;
     internal?: boolean;
     byPeriod?: boolean;
+    monthly?: boolean;
     opening?: boolean;
   } = {},
 ): InputMetric => ({
@@ -110,9 +117,10 @@ const input = (
   direction: opts.direction ?? "up",
   aggregation: opts.aggregation ?? "sum",
   // A distinct count over a period isn't the sum of its days'.
-  additive: opts.additive ?? opts.aggregation !== "distinct",
+  additive: opts.monthly ? false : (opts.additive ?? opts.aggregation !== "distinct"),
   ...(opts.internal ? { internal: true } : {}),
-  ...(opts.byPeriod ? { byPeriod: true } : {}),
+  ...(opts.byPeriod || opts.monthly ? { byPeriod: true } : {}),
+  ...(opts.monthly ? { monthly: true } : {}),
   ...(opts.opening ? { opening: true } : {}),
 });
 
@@ -247,8 +255,36 @@ export const METRICS: readonly MetricDefinition[] = [
     direction: "neutral",
     internal: true,
   }),
+  // Rank tracking (ADR 0022): the keywords a rank tracker follows, each day it checked them. The
+  // counts are levels, each tracking campaign's latest checked day in the period: summed across
+  // days they'd be keyword-days, not keywords.
+  input("keywords_tracked", "Keywords tracked", { aggregation: "last", direction: "neutral" }),
+  input("keywords_ranked", "Keywords ranked", { aggregation: "last" }),
   input("keywords_top_10", "Keywords in top 10", { aggregation: "last" }),
   input("keywords_top_3", "Keywords in top 3", { aggregation: "last" }),
+  // Average rank's and visibility's parts, sums over tracked keyword-days (ADR 0022, 0036): only
+  // the days with a position count toward average rank, and only those with a visibility toward it.
+  input("rank_position_sum", "Rank position sum", { direction: "neutral", internal: true }),
+  input("ranked_keyword_days", "Ranked keyword-days", { direction: "neutral", internal: true }),
+  input("visibility_sum", "Visibility sum", { direction: "neutral", internal: true }),
+  input("visibility_keyword_days", "Keyword-days with a visibility", {
+    direction: "neutral",
+    internal: true,
+  }),
+  input("rank_est_traffic", "Estimated traffic from tracked keywords"),
+  // A domain's SEO figures (ADR 0022, 0036), as of a month: each provider's estimate from its own
+  // crawl, never another provider's, and never summed across months, domains or markets. The
+  // brand's own domain only; competitors are read by `seo.domain`.
+  input("organic_keywords", "Organic keywords", { monthly: true }),
+  input("organic_traffic_est", "Estimated organic traffic", { monthly: true }),
+  input("organic_traffic_value", "Organic traffic value", { unit: "currency", monthly: true }),
+  // Every keyword the domain ranks for in the top 3 or 10, not only tracked ones (ADR 0036).
+  input("organic_keywords_top_3", "Organic keywords in top 3", { monthly: true }),
+  input("organic_keywords_top_10", "Organic keywords in top 10", { monthly: true }),
+  input("referring_domains", "Referring domains", { monthly: true }),
+  input("backlinks", "Backlinks", { monthly: true }),
+  // Semrush's own score, 0 to 100: never compared with another provider's (ADR 0036).
+  input("authority_score", "Authority Score", { monthly: true }),
   input("reach", "Reach", { additive: false }),
   // The impressions of the same stored week or month as reach (ADR 0035), so frequency divides
   // within one row; never the daily impressions, which cover other campaigns and days.
@@ -484,6 +520,16 @@ export const METRICS: readonly MetricDefinition[] = [
     "search_impressions",
     { unit: "ratio", direction: "down" },
   ),
+  // Over tracked keyword-days with a position (ADR 0022). Position 1 is the top, so down is good.
+  rate("average_rank", "Average rank", "rank_position_sum", "ranked_keyword_days", {
+    unit: "ratio",
+    direction: "down",
+  }),
+  // The mean of the tracker's own visibility, already a percentage, over the keyword-days that
+  // report one (ADR 0036), so a provider without it doesn't dilute it.
+  rate("rank_visibility", "Visibility", "visibility_sum", "visibility_keyword_days", {
+    multiplier: 1,
+  }),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
   // Paired rows (ADR 0022): only the days an account reports both parts.
   rate(

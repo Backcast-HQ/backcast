@@ -210,7 +210,10 @@
                   "subscription.interval",
                   "subscription.is_prepaid",
                   "subscription.cancellation_reason",
-                  "subscription.charge_type"
+                  "subscription.charge_type",
+                  "seo.domain",
+                  "seo.market",
+                  "rank.keyword"
                 ]
               },
               { "type": "string", "enum": ["connection"] },
@@ -292,7 +295,10 @@
                           "subscription.interval",
                           "subscription.is_prepaid",
                           "subscription.cancellation_reason",
-                          "subscription.charge_type"
+                          "subscription.charge_type",
+                          "seo.domain",
+                          "seo.market",
+                          "rank.keyword"
                         ]
                       },
                       { "type": "string", "enum": ["connection"] },
@@ -390,7 +396,10 @@
                             "subscription.interval",
                             "subscription.is_prepaid",
                             "subscription.cancellation_reason",
-                            "subscription.charge_type"
+                            "subscription.charge_type",
+                            "seo.domain",
+                            "seo.market",
+                            "rank.keyword"
                           ]
                         },
                         { "type": "string", "enum": ["connection"] },

@@ -41,9 +41,11 @@ describe("catalog integrity", () => {
           ? 1000
           : m.key === "social_average_view_duration"
             ? 60 // watch minutes to seconds
-            : m.unit === "percent"
-              ? 100
-              : 1;
+            : m.key === "rank_visibility"
+              ? 1 // the tracker's visibility is a percentage already
+              : m.unit === "percent"
+                ? 100
+                : 1;
       expect(m.multiplier, m.key).toBe(expected);
     }
   });
@@ -60,7 +62,9 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("search_eligible_impressions");
     expect(listed).toContain("search_impression_share");
     expect(listed).not.toContain("subscriptions_active_before");
-    expect(METRICS.length - listed.length).toBe(11);
+    expect(listed).not.toContain("rank_position_sum");
+    expect(listed).toContain("average_rank");
+    expect(METRICS.length - listed.length).toBe(15);
   });
 
   it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals, ads launched and the position intermediate neutral, everything else up", () => {
@@ -84,6 +88,7 @@ describe("catalog integrity", () => {
         "bounced_sessions",
         "web_bounce_rate",
         "search_average_position",
+        "average_rank",
         "search_lost_is_budget",
         "search_lost_is_rank",
         "subscription_churn_rate",
@@ -102,6 +107,11 @@ describe("catalog integrity", () => {
       "event_count",
       "engagement_seconds",
       "search_position_impressions",
+      "keywords_tracked",
+      "rank_position_sum",
+      "ranked_keyword_days",
+      "visibility_sum",
+      "visibility_keyword_days",
       "reach_impressions",
       "followers_gained_paid",
       "ads_launched",
@@ -119,9 +129,25 @@ describe("catalog integrity", () => {
     ]);
   });
 
-  it("never builds a rate from users, which are stored per period and can't be summed", () => {
+  it("never builds a rate from users or monthly SEO levels, which are stored per period and can't be summed", () => {
     const byPeriod = METRICS.filter((m) => !isRate(m) && m.byPeriod).map((m) => m.key);
-    expect(byPeriod.sort()).toEqual(["web_returning_users", "web_total_users", "web_users"]);
+    expect(byPeriod.sort()).toEqual([
+      "authority_score",
+      "backlinks",
+      "organic_keywords",
+      "organic_keywords_top_10",
+      "organic_keywords_top_3",
+      "organic_traffic_est",
+      "organic_traffic_value",
+      "referring_domains",
+      "web_returning_users",
+      "web_total_users",
+      "web_users",
+    ]);
+    // The SEO figures are stored by month alone, and never added (ADR 0022).
+    const monthly = METRICS.filter((m) => !isRate(m) && m.monthly);
+    expect(monthly.every((m) => !isRate(m) && !m.additive)).toBe(true);
+    expect(monthly).toHaveLength(8);
     for (const m of METRICS.filter(isRate)) {
       expect(byPeriod, m.key).not.toContain(m.numerator);
       expect(byPeriod, m.key).not.toContain(m.denominator);
@@ -229,6 +255,10 @@ const twoDays = [
     sessions: "200",
     engaged_sessions: "20",
     search_position_impressions: "2000",
+    rank_position_sum: "30",
+    ranked_keyword_days: "5",
+    visibility_sum: "40",
+    visibility_keyword_days: "8",
     email_recipients: "1000",
     email_bounces: "10",
     units_sold: "5",
@@ -371,6 +401,8 @@ describe("derived rates are a ratio of sums", () => {
     ["engagement_rate", "15"], // 300 / 2000 * 100
     // Summed here only to test the rate; queries never sum reach across periods (ADR 0035).
     ["frequency", "3"], // 6000 / 2000
+    ["average_rank", "6"], // 60 / 10
+    ["rank_visibility", "5"], // 80 / 16, already a percentage
     ["deal_win_rate", "37.5"], // 3 / 8 * 100
     ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.
