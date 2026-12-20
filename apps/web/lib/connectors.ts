@@ -2,6 +2,7 @@
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
 import { connector as adroll } from "@backcast/connector-adroll";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
+import { connector as callrail } from "@backcast/connector-callrail";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
@@ -653,6 +654,23 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
+  },
+  {
+    id: "callrail",
+    name: "CallRail",
+    connector: as(callrail),
+    pasteHelp:
+      "In CallRail, open Settings, then Integrations, then API Keys, and create an API V3 key as a user who can see the brand's company: a Reporting user limited to it is safest, since a key reaches everything its user can see. Paste it here.",
+    fields: [{ name: "apiKey", label: "API key", secret: true }],
+    configFor: (a) => ({ accountId: a.parentId, companyId: a.id }),
+    // Calls count on the brand's reporting days, and values typed on calls take the brand's
+    // currency, as CallRail gives them none (ADR 0049).
+    brandZone: true,
+    brandCurrency: true,
+    pickHelp:
+      "Each company is one brand's calls and form submissions. Pick the brand's company. Its values are counted in the brand's reporting currency.",
+    emptyHelp:
+      "The key's user can see no CallRail company. Make a key as a user who can see the brand's company, or ask a CallRail admin to give this user access.",
   },
   {
     id: "recharge",

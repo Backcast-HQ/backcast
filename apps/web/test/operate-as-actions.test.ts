@@ -62,6 +62,7 @@ const WRITES = [
   "resetDashboardToType",
   "restoreReportAction",
   "saveBrandSettings",
+  "saveCallRailLeads",
   "saveField",
   "saveLeadEvents",
   "saveLookup",

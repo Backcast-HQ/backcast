@@ -28,6 +28,7 @@ describe("provider setups", () => {
     expect(ids.sort()).toEqual([
       "adroll",
       "amazon-ads",
+      "callrail",
       "choozle",
       "criteo",
       "csv",
@@ -127,6 +128,31 @@ describe("provider setups", () => {
     });
   });
 
+  it("read a CallRail company in the brand's zone, its values in the brand's currency", () => {
+    const setup = providerSetup("callrail");
+    if (!setup) throw new Error("no callrail setup");
+    // Calls count on the brand's days; CallRail gives values no currency (ADR 0049).
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBe(true);
+    expect(setup.fields.find((f) => f.name === "apiKey")?.secret).toBe(true);
+    // A company is picked from the key's accounts, never typed.
+    expect(() => typedAccountId(setup, "COM1")).toThrow("can't be typed in");
+    const account = {
+      id: "COM0000000000000000000000000000c1",
+      name: "Example HVAC",
+      timeZone: null,
+      currency: null,
+      parentId: "ACC0000000000000000000000000000a1",
+    };
+    expect(
+      setup.connector.configSchema.parse({ ...setup.configFor(account), currency: "USD" }),
+    ).toEqual({
+      accountId: "ACC0000000000000000000000000000a1",
+      companyId: "COM0000000000000000000000000000c1",
+      currency: "USD",
+    });
+  });
+
   it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
     const setup = providerSetup("choozle");
     if (!setup) throw new Error("no choozle setup");
@@ -154,6 +180,7 @@ describe("provider setups", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
       "AdRoll",
       "Amazon Ads",
+      "CallRail",
       "Choozle",
       "Criteo",
       "CSV file",

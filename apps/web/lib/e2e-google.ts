@@ -160,6 +160,56 @@ function fakeReviewApps(request: Request, url: URL): Response | null {
 }
 
 /**
+ * CallRail, for keys starting "e2ecallrail" (ADR 0049): one agency account whose companies are
+ * `Example HVAC <the key's last 8 characters>` and a disabled one, so each spec's key is its own
+ * company. Any other key goes to the network; a key starting "e2ecallrailnoapi" is refused as a
+ * user without API access is.
+ */
+function fakeCallRail(request: Request, url: URL): Response | null {
+  if (url.origin !== "https://api.callrail.com") return null;
+  const auth = request.headers.get("Authorization") ?? "";
+  const prefix = 'Token token="';
+  if (!auth.startsWith(prefix) || !auth.endsWith('"')) return null;
+  const key = auth.slice(prefix.length, -1);
+  if (!key.startsWith("e2ecallrail")) return null;
+  if (key.startsWith("e2ecallrailnoapi")) {
+    return json({ error: "API access is disabled for this user" }, 403);
+  }
+  const account = "ACCe2e0000000000000000000000000a1";
+  const tail = key.slice(-8);
+  const companies = [
+    {
+      id: `COMe2e${tail}`,
+      name: `Example HVAC ${tail}`,
+      status: "active",
+      time_zone: "America/Denver",
+    },
+    {
+      id: `COMe2eoff${tail}`,
+      name: `Example Dental ${tail}`,
+      status: "disabled",
+      time_zone: "America/Chicago",
+    },
+  ];
+  const page = (key: string, items: unknown[]) =>
+    json({ page: 1, per_page: 250, total_pages: 1, total_records: items.length, [key]: items });
+  if (url.pathname === "/v3/a.json") {
+    return page("accounts", [{ id: account, name: "Example Agency", hipaa_account: false }]);
+  }
+  if (url.pathname === `/v3/a/${account}/companies.json`) return page("companies", companies);
+  const company = companies.find((c) => url.pathname === `/v3/a/${account}/companies/${c.id}.json`);
+  if (company) return json(company);
+  if (url.pathname === `/v3/a/${account}/trackers.json`) return page("trackers", []);
+  if (url.pathname === `/v3/a/${account}/calls.json`) {
+    return json({ per_page: 250, has_next_page: false, next_page: null, calls: [] });
+  }
+  if (url.pathname === `/v3/a/${account}/form_submissions.json`) {
+    return page("form_submissions", []);
+  }
+  return json({ error: "Not found" }, 404);
+}
+
+/**
  * The refresh token of the stand-in login the demo's GA4 and Google Ads connections are reached
  * through in e2e runs (`e2eDemoLogin`). The fake token endpoint below trades it for `e2e-` and the
  * token, as it does every refresh token.
@@ -428,7 +478,8 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
     fakeKlaviyo(request, url) ??
     fakeApi(request, url) ??
     fakeSemrush(url) ??
-    fakeReviewApps(request, url);
+    fakeReviewApps(request, url) ??
+    fakeCallRail(request, url);
   if (klaviyo) return klaviyo;
   const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
   if (ga4) return ga4;

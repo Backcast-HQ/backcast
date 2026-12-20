@@ -3,6 +3,7 @@
 import { asError, nothing, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
 import {
   getBrand,
+  setCallRailLeads,
   setLeadActions,
   setLeadEvents,
   setPurchaseActions,
@@ -15,6 +16,10 @@ import { isBrandPart, withPart } from "../../../../../../../lib/business-types.t
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { nextPurchaseActions } from "../../../../../../../lib/conversions.ts";
 import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
+import {
+  parseCallRailLeads,
+  type CallRailLeadsState,
+} from "../../../../../../../lib/callrail-leads.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -140,6 +145,39 @@ export const saveLeadEvents = workspaceAction(
     if (outcome === "missing") return { error: "This brand is gone or archived." };
     revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
     return { done: "Leads saved. They now count these events." };
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Saves which CallRail calls and form submissions count as the brand's leads, `leads@callrail`
+ * (ADR 0049), never added to GA4's. Owners and admins only, checked in the same transaction as the
+ * update. None of either is allowed: CallRail's leads then have no source.
+ */
+export const saveCallRailLeads = workspaceAction(
+  asError,
+  async function saveCallRailLeads(
+    slug: string,
+    brandId: string,
+    _prev: CallRailLeadsState,
+    form: FormData,
+  ): Promise<CallRailLeadsState> {
+    const ctx = await requireWorkspace(slug);
+    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    const parsed = parseCallRailLeads(form.get("calls"), form.get("forms"));
+    if (!parsed.ok) return { error: parsed.error };
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "forbidden" as const;
+      return (await setCallRailLeads(tx, brandId, parsed.choice))
+        ? ("saved" as const)
+        : ("missing" as const);
+    });
+    if (outcome === "forbidden") {
+      return { error: "Only the workspace's owners and admins can change a brand." };
+    }
+    if (outcome === "missing") return { error: "This brand is gone or archived." };
+    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+    return { done: "CallRail leads saved." };
   },
   { operateAs: "write" },
 );
