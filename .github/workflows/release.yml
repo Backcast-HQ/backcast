@@ -100,7 +100,15 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           CI_READ_TOKEN: ${{ github.token }}
 
+      - name: Version PR description
+        # Read before the changesets step, which checks out the Version PR's branch without them.
+        if: >-
+          !cancelled() && steps.app-token.outcome == 'success' &&
+          (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+        run: node scripts/release-pr-notes.mjs write "$RUNNER_TEMP/release-pr-notes.md"
+
       - name: Version PR
+        id: changesets
         # Also after a held release, so the Version PR stays current while CI is fixed.
         if: >-
           !cancelled() && steps.app-token.outcome == 'success' &&
@@ -113,3 +121,14 @@ jobs:
           version-script: pnpm version-packages
           pr-title: "chore: version packages"
           commit-message: "chore: version packages"
+
+      - name: Version PR changes, each listed once
+        # changesets/action repeats each change under every package in the fixed group, which
+        # passes GitHub's size limit and leaves the description's sections empty.
+        if: >-
+          !cancelled() && steps.changesets.outcome == 'success' &&
+          steps.changesets.outputs.pullRequestNumber != ''
+        run: gh pr edit "$PR" --body-file "$RUNNER_TEMP/release-pr-notes.md"
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ steps.changesets.outputs.pullRequestNumber }}

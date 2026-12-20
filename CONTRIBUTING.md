@@ -156,6 +156,8 @@ needed.
   upgrade notes page with every `Upgrade:` paragraph from that version's changelogs, or "No
   action needed". The workflow rebuilds that PR on every push to main, so an edit made in it is
   lost if anything merges first: edit the wording just before merging it, or afterwards on main.
+  Its description lists each changeset once, with the packages it touches
+  (`scripts/release-pr-notes.mjs`), since every package is versioned together.
 - **On release**, the same paragraphs head the GitHub release's notes, whichever package's
   changelog they're in.
 
