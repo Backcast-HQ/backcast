@@ -138,3 +138,15 @@ two rules that each repeated the platform test. Issue #185 asked for OR.
 - The same evaluator still runs in the semantic layer and the browser, so the preview, reports
   and the API agree. Nothing is stored differently: `rules` stays jsonb, checked by the Zod schema
   in `packages/core`, so no migration.
+
+## Amended at build: tabs, and lead events on Conversions (2026-12-19)
+
+- The Fields page is tabbed, one link per section: **Fields** (the page's own address),
+  **Lookups** (`?tab=lookups`), **Custom metrics** (`?tab=metrics`) and **From your sources**
+  (`?tab=sources`). The server loads only what the open tab shows. An AI draft (`?draft=`) opens
+  on its kind's tab whatever `tab` says.
+- **Leads move to Conversions** (superseding "Leads move under Fields" above). The Lead events
+  picker is the **Lead events from Google Analytics** card in the Leads half of the brand's
+  Conversions page, beside Google Ads leads, and shows there with no ad accounts too. Storage is
+  unchanged (`brands.lead_events`). The brand's halves (online sales, leads) are added and removed
+  there too, and Settings keeps only how the brand looks: name, theme and logo.

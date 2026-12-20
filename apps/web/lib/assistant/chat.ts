@@ -2,6 +2,8 @@
 // message as the panel reads it, the events an answer streams, the words for each tool, and an
 // answer cut into plain text and flagged numbers. No database or provider here.
 
+import { draftTab, fieldsTabHref } from "../fields-tabs.ts";
+
 /** A tool call as the panel discloses it: which tool, with what input. Never its result. */
 export interface ChatToolCall {
   tool: string;
@@ -139,7 +141,7 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
 
 /**
  * Where a draft's card opens it: on the brand's Fields page, as the workspace links to it, at its
- * kind's section, or for a target, on its engagement's page beside the Fields page, at its targets.
+ * kind's tab and section, or for a target, on its engagement's page beside the Fields page, at its targets.
  */
 export function draftHref(
   fields: string,
@@ -152,7 +154,9 @@ export function draftHref(
     const brand = fields.replace(/\/fields$/, "");
     return `${brand}/engagements/${draft.engagementId ?? ""}?draft=${draft.id}#targets`;
   }
-  return `${fields}?draft=${draft.id}#${draft.kind === "lookup" ? "lookups" : "custom-metrics"}`;
+  // On its kind's tab, at its section, where the page opens it.
+  const tab = draftTab(draft.kind === "lookup" ? "lookup" : "custom_metric");
+  return `${fieldsTabHref(fields, tab)}&draft=${draft.id}#${tab === "lookups" ? "lookups" : "custom-metrics"}`;
 }
 
 /** What a flagged number says to a screen reader, after it. */

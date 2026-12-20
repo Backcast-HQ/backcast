@@ -1,5 +1,6 @@
-// What the "Lead events" form on the Fields page accepts: GA4 key event names, ticked from the
-// ones the brand's analytics reported or added by hand. The database checks the same shape again.
+// What the "Lead events from Google Analytics" form on the Conversions page accepts: GA4 key event
+// names, ticked from the ones the brand's analytics reported or added by hand. The database
+// checks the same shape again.
 
 /** A GA4 event name: a letter, then letters, digits and underscores, up to 40 in all. */
 export const EVENT_NAME = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;

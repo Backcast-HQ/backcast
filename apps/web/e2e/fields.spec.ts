@@ -147,3 +147,58 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `fields-${theme}`);
   });
 }
+
+test("each section of the Fields page is a tab of its own, kept in the address", async ({
+  page,
+}) => {
+  await page.goto(FIELDS);
+  const tabs = page.getByRole("navigation", { name: "Fields sections" });
+  const tab = (name: string) => tabs.getByRole("link", { name, exact: true });
+  await expect(tab("Fields")).toHaveAttribute("aria-current", "page");
+  // The page's own actions are the Fields tab's.
+  await expect(page.getByRole("button", { name: "New field" })).toBeVisible();
+
+  await tab("Lookups").click();
+  await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=lookups$`));
+  await expect(tab("Lookups")).toHaveAttribute("aria-current", "page");
+  await expect(tab("Fields")).not.toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 2, name: "Lookups" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New field" })).toHaveCount(0);
+
+  await tab("Custom metrics").click();
+  await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=metrics$`));
+  await expect(page.getByRole("heading", { level: 2, name: "Custom metrics" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Lookups" })).toHaveCount(0);
+
+  await tab("From your sources").click();
+  await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=sources$`));
+  await expect(page.getByRole("region", { name: "From your sources" })).toBeVisible();
+
+  // A reload keeps the tab; back goes to the one before.
+  await page.reload();
+  await expect(tab("From your sources")).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=metrics$`));
+
+  // A tab that doesn't exist is Fields.
+  await page.goto(`${FIELDS}?tab=nonsense`);
+  await expect(tab("Fields")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: "New field" })).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`the Lookups tab is accessible in ${theme} mode`, async ({ page }, info) => {
+    await useTheme(page, theme);
+    await page.goto(`${FIELDS}?tab=lookups`);
+    await expect(page.getByRole("heading", { level: 2, name: "Lookups" })).toBeVisible();
+    if (await page.getByRole("dialog", { name: "Menu" }).isVisible())
+      await page.keyboard.press("Escape");
+    // The tab row scrolls within itself on a phone; the page never scrolls sideways.
+    const wide = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wide).toBe(false);
+    await expectAccessible(page);
+    await screenshot(page, info, `fields-tabs-lookups-${theme}`);
+  });
+}

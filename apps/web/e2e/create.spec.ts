@@ -63,7 +63,7 @@ test("someone creates a workspace, then adds its first brand", async ({ page }, 
 // The Overview is the brand's Dashboard: its numbers, chart, campaigns and targets.
 const tiles = (page: Page) => page.getByRole("main");
 
-test("a brand's kind of business picks its Dashboard's numbers, and its settings change it", async ({
+test("a brand's kind of business picks its Dashboard's numbers, and its Conversions page changes it", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "kind");
@@ -81,34 +81,52 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   await expect(tiles(page)).toContainText("Leads");
   await expect(tiles(page)).not.toContainText("Revenue");
 
-  // Its settings have leads, and don't assume a store: that's one button away.
-  await followMenuLink(page, "Settings");
-  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Leads" })).toBeVisible();
+  // What it counts is on Conversions: leads, without assuming a store, which is one button away.
+  // It has no ad accounts, and the halves show anyway.
+  await followMenuLink(page, "Conversions");
+  await expect(page.getByRole("heading", { level: 1, name: "Conversions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No ad accounts in reports" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
+  await expect(page.getByText(/set when the brand was added/)).toBeVisible();
   // With only leads, leads can't be removed.
   await expect(page.getByRole("button", { name: "Remove leads" })).toHaveCount(0);
   await page.getByRole("button", { name: "Add online sales" }).click();
   await expect(page.getByRole("heading", { name: "Online sales" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add online sales" })).toHaveCount(0);
-  await page.getByLabel("Brand name").fill("BLKDG");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(toast(page)).toHaveText("Brand name saved.");
 
   // Nobody edited the Dashboard, so it followed the new type: the starter for both halves.
+  await expect(page).toHaveURL(/\/conversions\?dashboard=reset$/);
   await expect(page.getByRole("status").filter({ hasText: "The Dashboard is now" })).toContainText(
     "the starter for online sales and leads",
   );
+  await useTheme(page, "light");
+  await page.reload();
+  await screenshot(page, info, "conversions-both-halves-light");
+  await useTheme(page, "dark");
+  await page.reload();
+  await screenshot(page, info, "conversions-both-halves-dark");
+
+  // Settings keep only how the brand looks.
+  await page.goto(`${overview}/settings`);
+  await expect(page.getByRole("heading", { name: "Online sales" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Leads" })).toHaveCount(0);
+  await expect(page.getByText("Time zone", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Brand name").fill("BLKDG");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(toast(page)).toHaveText("Brand name saved.");
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("BLKDG");
   await expect(tiles(page)).toContainText("Revenue");
   await expect(tiles(page)).toContainText("Leads");
 
   // Choosing which key events count gives leads a source, though this brand has no data yet.
-  // They're chosen under Lead events on the Fields page, which Settings links to.
+  // They're chosen under Lead events from Google Analytics on Conversions, which Settings links to.
   await page.goto(`${overview}/settings`);
-  await page.getByRole("link", { name: "Fields", exact: true }).last().click();
-  await expect(page.getByRole("heading", { name: "Lead events" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Conversions", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Lead events from Google Analytics" }),
+  ).toBeVisible();
   await expect(page.getByText("No key events from Google Analytics yet")).toBeVisible();
   const eventName = page.getByLabel("Add an event name");
   await eventName.fill("form-submit");
@@ -126,16 +144,25 @@ test("a brand's kind of business picks its Dashboard's numbers, and its settings
   await eventName.press("Enter");
   await page.getByRole("button", { name: "Save leads" }).click();
   await expect(toast(page)).toHaveText("Leads saved. They now count these events.");
-  await screenshot(page, test.info(), "lead-events");
+  await screenshot(page, info, "lead-events");
 
   // Removing leads leaves a store, and the leads section becomes a button again.
-  await page.goto(`${overview}/settings`);
+  await page.goto(`${overview}/conversions`);
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Add leads" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Leads" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Leads", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Lead events from Google Analytics" }),
+  ).toHaveCount(0);
+  await useTheme(page, "light");
+  await page.reload();
+  await screenshot(page, info, "conversions-one-half-light");
+  await useTheme(page, "dark");
+  await page.reload();
+  await screenshot(page, info, "conversions-one-half-dark");
   // The events chosen are kept: adding leads back brings them back.
   await page.getByRole("button", { name: "Add leads" }).click();
-  await expect(page.getByText("Leads count 2 Google Analytics key events.")).toBeVisible();
+  await expect(page.getByText("Leads count 2 Google Analytics key events")).toBeVisible();
   await page.getByRole("button", { name: "Remove leads" }).click();
   await expect(page.getByRole("button", { name: "Remove online sales" })).toHaveCount(0);
 });
@@ -162,9 +189,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
     await expect(page.getByText("Draft saved.")).toBeVisible();
 
-    // Adding leads asks, and says what a reset replaces and that nothing is lost.
-    await page.goto(`${overview}/settings`);
+    // Adding leads, on Conversions, asks there, and says what a reset replaces and that nothing
+    // is lost.
+    await page.goto(`${overview}/conversions`);
     await page.getByRole("button", { name: "Add leads" }).click();
+    await expect(page).toHaveURL(/\/conversions\?dashboard=ask$/);
     const choice = page.getByRole("region", {
       name: "Reset the Dashboard for online sales and leads?",
     });
@@ -173,6 +202,7 @@ for (const theme of ["light", "dark"] as const) {
     await screenshot(page, info, `dashboard-type-choice-${theme}`, { fullPage: false });
     await choice.getByRole("link", { name: "Keep my Dashboard" }).click();
     await expect(choice).toBeHidden();
+    await expect(page).toHaveURL(/\/conversions$/);
     await page.goto(overview);
     await page.getByRole("link", { name: "Edit the Dashboard" }).click();
     // The canvas is drawn (its modules each have Edit), and the targets aren't among them.
@@ -180,7 +210,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: "Edit Targets", exact: true })).toHaveCount(0);
 
     // Removing them asks again; a reset brings the starter back, targets and all.
-    await page.goto(`${overview}/settings`);
+    await page.goto(`${overview}/conversions`);
     await page.getByRole("button", { name: "Remove leads" }).click();
     await page
       .getByRole("region", { name: "Reset the Dashboard for an online store?" })
@@ -189,6 +219,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByRole("status").filter({ hasText: "The Dashboard is now" }),
     ).toContainText("the starter for an online store");
+    await expect(page).toHaveURL(/\/conversions\?dashboard=reset$/);
     await page.goto(overview);
     await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible();
   });
@@ -271,7 +302,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("a lead generation brand's Fields page offers the key events its analytics reported", async ({
+test("a lead generation brand's Conversions page offers the key events its analytics reported, with no ad accounts", async ({
   page,
 }, info) => {
   const slug = freshSlug(info, "events");
@@ -284,10 +315,23 @@ test("a lead generation brand's Fields page offers the key events its analytics 
   const brandId = page.url().split("/").at(-1) ?? "";
   test.skip(!(await seedKeyEvents(brandId, ["sign_up", "purchase"])), "needs DATABASE_SYSTEM_URL");
 
-  await page.goto(`/w/${slug}/b/${brandId}/fields`);
-  const events = page.getByRole("group", { name: /Key events from Google Analytics/ });
+  // Its only source is GA4: no ad accounts, and the lead events still show.
+  await page.goto(`/w/${slug}/b/${brandId}/conversions`);
+  await expect(page.getByRole("heading", { name: "No ad accounts in reports" })).toBeVisible();
+  const card = page.getByRole("region", { name: "Lead events from Google Analytics" });
+  await expect(card).toBeVisible();
+  const events = card.getByRole("group", { name: /Key events from Google Analytics/ });
   await expect(events.getByRole("checkbox", { name: "sign_up" })).toBeVisible();
   await expect(events.getByRole("checkbox", { name: "purchase" })).toBeVisible();
+  // The month picker is a form of its own: the lead events save apart from it.
+  await expect(page.getByRole("button", { name: "Show" })).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await useTheme(page, theme);
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, `conversions-lead-events-${theme}`);
+  }
 
   // A reported name typed in ticks its box rather than adding a chip; a bad one is refused there.
   await page.getByLabel("Add an event name").fill("sign_up");

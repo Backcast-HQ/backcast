@@ -43,7 +43,7 @@ test.beforeEach(async ({ request }) => {
 });
 
 test("each source in reports lists its picked fields with their status", async ({ page }, info) => {
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=sources`);
   const section = page.getByRole("region", { name: "From your sources" });
   await expect(section).toBeVisible();
   const ga4 = section.locator("li", { hasText: "Form ID" });
@@ -63,7 +63,7 @@ test("each source in reports lists its picked fields with their status", async (
 test("Add fields reads the source's catalog through its login, grouped as the platform groups it", async ({
   page,
 }, info) => {
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=sources`);
   const section = page.getByRole("region", { name: "From your sources" });
   const dialog = page.getByRole("dialog", { name: "Add Google Analytics 4 fields" });
   await clickUntilShown(
@@ -95,7 +95,7 @@ test("a field found by searching the catalog is picked, backfills, and is remove
   const label = `E2E source fields ${project}`;
   await removeSpecPick(project);
   try {
-    await page.goto(FIELDS);
+    await page.goto(`${FIELDS}?tab=sources`);
     const section = page.getByRole("region", { name: "From your sources" });
     const dialog = page.getByRole("dialog", { name: "Add Google Analytics 4 fields" });
     await clickUntilShown(
@@ -123,7 +123,7 @@ test("a field found by searching the catalog is picked, backfills, and is remove
 
 test("a pick pauses, keeping its rows, and resumes", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Pausing changes the demo's pick for every project.");
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=sources`);
   const section = page.getByRole("region", { name: "From your sources" });
   const pick = section.locator("li", { hasText: "Ad network type" });
   await pick.getByRole("button", { name: "Pause Ad network type" }).click();

@@ -179,6 +179,32 @@ export async function withAiSettingsLock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Runs `fn` while holding a lock the other Playwright project's specs on the demo brand's halves
+ * wait on, with the demo store given leads too (`both`) when `leads` is set, and a store again
+ * after. The demo brand is a store; its Leads half, where Google Ads lead actions are chosen, shows
+ * only while it counts leads.
+ */
+export async function withDemoBrandType<T>(leads: boolean, fn: () => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: databaseUrl() });
+  await client.connect();
+  const type = (t: string) =>
+    inDemo((c) =>
+      c
+        .query("update brands set business_type = $2 where id = $1", [DEMO_BRAND_ID, t])
+        .then(() => undefined),
+    );
+  try {
+    await client.query("select pg_advisory_lock(hashtext('e2e:demo_brand_type'))");
+    if (leads) await type("both");
+    return await fn();
+  } finally {
+    if (leads) await type("online_store");
+    // Ending the session releases the lock.
+    await client.end();
+  }
+}
+
 /** Clears the demo brand's purchase actions, so it starts with none chosen (ADR 0016). */
 /** Removes the demo brand's Google Ads lead actions (ADR 0032), so a spec starts from none. */
 export async function clearDemoLeadActions(): Promise<void> {

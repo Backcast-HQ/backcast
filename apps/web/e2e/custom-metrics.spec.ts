@@ -26,7 +26,7 @@ test.afterEach(async ({}, info) => {
 });
 
 async function openBuilder(page: Page) {
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=metrics`);
   const dialog = page.getByRole("dialog", { name: "New metric" });
   await clickUntilShown(page.getByRole("button", { name: "New metric" }), dialog);
   return dialog;

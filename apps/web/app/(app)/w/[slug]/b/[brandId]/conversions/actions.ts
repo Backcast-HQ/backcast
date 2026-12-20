@@ -1,9 +1,20 @@
 "use server";
 
-import { asError, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
-import { setLeadActions, setPurchaseActions } from "@backcast/db";
+import { asError, nothing, workspaceAction } from "../../../../../../../lib/workspace-action.ts";
+import {
+  getBrand,
+  setLeadActions,
+  setLeadEvents,
+  setPurchaseActions,
+  updateBrand,
+} from "@backcast/db";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { dashboardAfterTypeChange, resetDashboard } from "../../../../../../../lib/dashboard.ts";
+import { isBrandPart, withPart } from "../../../../../../../lib/business-types.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { nextPurchaseActions } from "../../../../../../../lib/conversions.ts";
+import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -98,4 +109,108 @@ export const saveLeadActions = workspaceAction(
         return { saved: clear ? "cleared" : "chosen" };
     }
   },
+);
+
+/**
+ * Saves which GA4 key events count as the brand's leads. Owners and admins only, checked in the
+ * same transaction as the update. An empty choice is allowed: leads then has no source.
+ */
+export const saveLeadEvents = workspaceAction(
+  asError,
+  async function saveLeadEvents(
+    slug: string,
+    brandId: string,
+    _prev: LeadEventsState,
+    form: FormData,
+  ): Promise<LeadEventsState> {
+    const ctx = await requireWorkspace(slug);
+    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
+    const names = form.getAll("event").filter((v): v is string => typeof v === "string");
+    const parsed = parseLeadEvents(names, "");
+    if (!parsed.ok) return { error: parsed.error };
+    const outcome = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "forbidden" as const;
+      return (await setLeadEvents(tx, brandId, parsed.events))
+        ? ("saved" as const)
+        : ("missing" as const);
+    });
+    if (outcome === "forbidden") {
+      return { error: "Only the workspace's owners and admins can change a brand." };
+    }
+    if (outcome === "missing") return { error: "This brand is gone or archived." };
+    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
+    return { done: "Leads saved. They now count these events." };
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Adds or removes a brand's sales or its leads: the button on each half of the Conversions page. A brand keeps at least
+ * one. Removing leads keeps the chosen key events, so adding leads back restores them. Owners and
+ * admins only, checked in the same transaction as the update.
+ */
+export const changeBrandPart = workspaceAction(
+  nothing,
+  async function changeBrandPart(
+    slug: string,
+    brandId: string,
+    part: string,
+    on: boolean,
+  ): Promise<void> {
+    if (!isBrandPart(part)) return;
+    const ctx = await requireWorkspace(slug);
+    const dashboard = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return "none";
+      const brand = await getBrand(tx, brandId);
+      const next = brand ? withPart(brand.businessType, part, on) : null;
+      if (!brand || !next || next === brand.businessType) return "none";
+      await updateBrand(tx, brandId, { businessType: next });
+      // A Dashboard nobody edited follows the new type; an edited one is the person's to choose.
+      return dashboardAfterTypeChange(tx, {
+        brandId,
+        from: brand.businessType,
+        userId: ctx.user.id,
+      });
+    });
+    // The whole workspace's layout: the menu's switcher and brand section show the name too.
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
+    // Says what happened to the Dashboard, or asks about an edited one.
+    if (dashboard !== "none") {
+      redirect(
+        workspacePath(ctx.workspace.slug, `/b/${brandId}/conversions?dashboard=${dashboard}`),
+      );
+    }
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * The person's answer after a type change, for a Dashboard they'd edited: reset it to the starter
+ * for the brand's type now and publish it (what it replaces stays in History). Keeping it needs no
+ * action. Owners and admins only, as the type change is.
+ */
+export const resetDashboardToType = workspaceAction(
+  nothing,
+  async function resetDashboardToType(
+    slug: string,
+    brandId: string,
+    shownAt: string,
+  ): Promise<void> {
+    const loadedAt = new Date(shownAt);
+    if (Number.isNaN(loadedAt.getTime())) return;
+    const ctx = await requireWorkspace(slug);
+    const reset = await inWorkspace(ctx, async (tx, role) => {
+      if (!canAddBrands(role)) return false;
+      // Refused if the Dashboard was saved after the choice was shown: the person asks again.
+      return resetDashboard(tx, { brandId, userId: ctx.user.id, loadedAt });
+    });
+    revalidatePath(`/w/${ctx.workspace.slug}`, "layout");
+    redirect(
+      workspacePath(
+        ctx.workspace.slug,
+        `/b/${brandId}/conversions?dashboard=${reset ? "reset" : "changed"}`,
+      ),
+    );
+  },
+  { operateAs: "write" },
 );

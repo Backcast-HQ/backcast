@@ -197,7 +197,7 @@ export default async function SavedReportPage({
         all={all}
         choices={choices}
         // Owners and admins name a lookup's values on the Fields page (ADR 0043).
-        unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields#lookups` : undefined}
+        unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields?tab=lookups` : undefined}
         dimensions={names}
         locale={locale}
         picks={one(query.c)}

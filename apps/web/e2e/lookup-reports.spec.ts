@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(scroll).toBeVisible();
     await expect(scroll.getByRole("link", { name: "no name yet" })).toHaveAttribute(
       "href",
-      /\/fields#lookups$/,
+      /\/fields\?tab=lookups$/,
     );
     await expectAccessible(page);
     await screenshot(page, info, `lookups-report-${theme}`, { fullPage: false });

@@ -82,21 +82,24 @@ The list holds only the brands you can open.
 
 ## Change a brand
 
-Open the brand, then **Settings** in the menu. Owners and admins can change its name: edit
-**Brand name** and select **Save**. Members can read the settings, and the page tells them "Only
-owners and admins can change a brand." Which key events count as leads is on the brand's
-**Fields** page.
+Open the brand, then **Settings** in the menu. Settings hold how the brand looks: its name, theme
+and logo. Owners and admins can change its name: edit **Brand name** and select **Save**. Members
+can read the settings, and the page tells them "Only owners and admins can change a brand."
 
-Settings only show the halves a brand has. A store has an **Online sales** section and an **Add
-leads** button; a lead generation business has a **Leads** section and an **Add online sales**
-button. Add the other half when a brand does both. When a brand has both, each section has a
-**Remove online sales** or **Remove leads** button for when it stops; a brand always keeps one. Reports follow straight away. So does the Overview's Dashboard, if nobody
-has edited it: it becomes the starter for the brand's new kind of business, published. If someone
-has, Settings asks whether to **Keep my Dashboard** or **Reset to the starter** (see
-[The Dashboard](reports.mdx#the-dashboard)). Removing leads keeps the key events you chose, so
-adding leads back restores them.
+## Change what a brand counts
 
-The **Reporting** section shows the brand's time zone and currency. They're set when the brand is
+What a brand counts is on its **Conversions** page: its halves, **Online sales** and **Leads**,
+and where each comes from. The page shows only the halves a brand has. A store has an **Online
+sales** section and an **Add leads** button; a lead generation business has a **Leads** section and
+an **Add online sales** button. Add the other half when a brand does both. When a brand has both,
+each section has a **Remove online sales** or **Remove leads** button for when it stops; a brand
+always keeps one. Only owners and admins add or remove a half. Reports follow straight away. So
+does the Overview's Dashboard, if nobody has edited it: it becomes the starter for the brand's new
+kind of business, published. If someone has, the Conversions page asks whether to **Keep my
+Dashboard** or **Reset to the starter** (see [The Dashboard](reports.mdx#the-dashboard)). Removing
+leads keeps the key events you chose, so adding leads back restores them.
+
+The line under the month shows the brand's currency and time zone. They're set when the brand is
 added and can't be changed yet, since changing them would recount every day already reported.
 
 There's no way to delete a brand in the app yet.
@@ -141,9 +144,9 @@ Leads are whatever the brand counts as one: a quote form for one business, a cal
 another. Backcast counts them from Google Analytics key events, so mark the event as a key event in
 GA4 first, then connect the brand's GA4 property.
 
-On the brand's **Fields** page, under **Lead events**, owners and admins tick the key events that
-count; members see the ones chosen. The section shows only for a brand with leads (**Lead
-generation** or **Both**). Backcast lists the key events the brand's GA4 reported in the last 90
+On the brand's **Conversions** page, under **Lead events from Google Analytics** in the **Leads**
+section, owners and admins tick the key events that count; members see the ones chosen. The card
+shows only for a brand with leads (**Lead generation** or **Both**), with or without ad accounts. Backcast lists the key events the brand's GA4 reported in the last 90
 days, most frequent first. For an event it
 hasn't reported yet, type its name under **Add an event name** and select **Add**: the name is
 checked as you add it, and shows as a chip you can remove. Then select **Save leads**.

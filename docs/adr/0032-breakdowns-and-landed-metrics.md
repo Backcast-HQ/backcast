@@ -258,3 +258,10 @@ campaign ones.
 - The order of the stacked implementation: breakdowns first, then the GA4, Search Console and
   Klaviyo metrics, then the ad metrics and platform pairing, then the builder, then Google lead
   actions (with a migration number from the maintainer).
+
+## Amended at build: Google lead actions under the Leads half (2026-12-19)
+
+The Conversions page groups what a brand counts by its halves. The **Google Ads leads** card and
+each Google row's **Count as a lead** box sit in the **Leads** half, so they show only for a brand
+with leads (`lead_generation` or `both`); a store's saved choice is kept, unread by the page until
+leads are added back.

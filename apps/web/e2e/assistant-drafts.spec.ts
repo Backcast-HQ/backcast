@@ -93,7 +93,13 @@ test("a draft from the assistant is added only once it's accepted on the Fields 
 
     // Nothing is added yet: Open goes to the Fields page's panel.
     await card.getByRole("link", { name: "Open" }).click();
-    await expect(page).toHaveURL(/\/fields\?draft=/);
+    // It lands on the Custom metrics tab, with the draft open.
+    await expect(page).toHaveURL(/\/fields\?tab=metrics&draft=/);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Fields sections" })
+        .getByRole("link", { name: "Custom metrics" }),
+    ).toHaveAttribute("aria-current", "page");
     // Opening it closes the chat, so the draft isn't behind it.
     await expect(chat).toBeHidden();
     const panel = page.getByRole("region", { name: label, exact: true });
@@ -125,7 +131,7 @@ test("a discarded draft adds nothing", async ({ page }, info) => {
     const card = chat.getByRole("region", { name: `AI draft: E2E drafts ${key}` });
     await card.getByRole("button", { name: "Discard" }).click();
     await expect(card.getByRole("status")).toHaveText("Discarded.");
-    await page.goto(`${BRAND}/fields`);
+    await page.goto(`${BRAND}/fields?tab=metrics`);
     await expect(page.getByText(`E2E drafts ${key}`)).toHaveCount(0);
   });
 });
@@ -150,7 +156,7 @@ test("a lookup drafted by the assistant opens in the lookup card, made only once
     await page.emulateMedia({ colorScheme: "light" });
 
     await card.getByRole("link", { name: "Open" }).click();
-    await expect(page).toHaveURL(/\/fields\?draft=.*#lookups$/);
+    await expect(page).toHaveURL(/\/fields\?tab=lookups&draft=.*#lookups$/);
     await expect(chat).toBeHidden();
     const draft = page.getByRole("region", { name: label, exact: true });
     await expect(draft).toContainText("AI draft by e2e-draft");
