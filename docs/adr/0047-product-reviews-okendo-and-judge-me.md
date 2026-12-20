@@ -324,3 +324,39 @@ The build settled what the decision left open this way:
    off by default) can still drop old months of the day tables, which would lower
    `reviews_total` and `review_rating`: keeping them whole needs `drop_expired_partition` changed
    as migration 0106 did for subscriptions, left for a follow-up if a workspace turns retention on.
+2. **Windows: a year restated, ten years of history, not twenty.** The connector SDK caps
+   `restatementWindowDays` at 366 and `backfillDays` at 3,660, and the SDK is a shared contract
+   this ADR doesn't amend, so both connectors declare those maximums instead of 7,305. The daily
+   full pass lists every published review, as decided, but restates only the last year; older days
+   are written once, by backfill. So an edit, unpublish or deletion of a review more than a year old
+   doesn't reach its day, and `reviews_total` and `review_rating` keep counting it, and a store's
+   reviews from more than ten years before connecting aren't loaded. Raising the two caps is an SDK
+   change for a maintainer to decide; the connectors then only change their two constants.
+3. **Streams.** Each connector has `reviews_daily` (key `subject`, `rating`) and
+   `review_products_daily` (key `productId`, `rating`), declared `cutOf: "reviews_daily"` with the
+   same three measures, `timeZone: "account"`. Day rows run from the earliest published review to
+   the window's last day, which may be today: the semantic layer reports complete days only. Each
+   product row carries the title (and Judge.me's handle) of the product's latest review in the
+   listing, so every row of a product upserts the same name into `wh.review_products`.
+4. **One listing.** A listing is kept in memory per connection for 15 minutes, so every window a
+   run plans and both streams read one listing. A sparse product window whose only reviews went
+   away reads 0 rows where rows exist, which the runner's zero-row check holds for review like any
+   other window.
+5. **Okendo.** The connection's account is the store's Okendo User ID (named "Okendo store" and the
+   ID's first eight characters: the Merchant API has no store name), and `check` refuses a login
+   for another User ID. Listing sends `status=approved&isSyndicated=false`, and the connector also
+   drops any review with `syndicatedFromSubscriberId`, another status or `source:
+admin-test-capture`. A product id that isn't `shopify-<digits>` counts in the totals but not by
+   product. The quick window (14 days, full pass every 24 hours) lists with `dateFrom` at UTC
+   midnight of the day before the window; its zeros start from the earliest review day the last
+   full pass found, kept as the stream's cursor. Okendo's sort parameter isn't used. 401 asks for
+   new credentials and 403 says Okendo may have to turn on Merchant API access (open question 1).
+6. **Reconciliation waits.** Neither published count could be checked against a real account
+   (Okendo's Storefront `review_aggregate` fields are undocumented; Judge.me's `/reviews/count`
+   may include unpublished reviews), and the SDK has no sync warning a connector can raise, so the
+   connectors log how many reviews they listed and compare nothing yet. The comparison lands with
+   the first real recording.
+7. **Open questions to check against a real account** (both connectors are Beta, built from the
+   public references with hand-made fixtures; each package's `test/fixtures/README.md` lists every
+   assumption): Okendo's answer shape and filters, whether imported reviews keep their dates
+   (question 4), and the request rate a 50,000-review store sustains (question 7).

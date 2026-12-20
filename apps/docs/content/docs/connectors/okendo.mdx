@@ -1,0 +1,121 @@
+---
+title: Okendo
+description: Product review volume, star rating and verified reviews from Okendo, by day and product.
+---
+
+The Okendo connector reads a store's published product reviews from Okendo's Merchant REST API
+(version 2025-02-01) and counts them: how many came in each day, their star ratings, how many were
+from verified buyers, and which products they were for. It only reads. It connects with the
+store's Okendo User ID and Merchant API key.
+
+Okendo is its own source. Its counts never add into another review app's: a brand that moved from
+Okendo to Judge.me has two series, and a team that wants one number across them builds a custom
+metric in **Fields**.
+
+## What it loads
+
+| Stream                  | What it holds                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reviews_daily`         | For each day since the store's first published review, how many published reviews came in with each star rating, and how many of them were verified, 0s included. |
+| `review_products_daily` | The same reviews by Shopify product, only on days a product had one, with each product's name from its latest review.                                             |
+
+- **Metrics.** Each is asked for as Okendo's own, such as `new_reviews@okendo`.
+
+  | Metric                   | What it is                                                        |
+  | ------------------------ | ----------------------------------------------------------------- |
+  | **New reviews**          | Published reviews created in the period                           |
+  | **New review rating**    | Their average star rating: the period's stars over its reviews    |
+  | **Reviews**              | Every published review created on or before the period's last day |
+  | **Review rating**        | The average star rating of all of those                           |
+  | **New verified reviews** | New reviews Okendo marks as from a verified reviewer              |
+
+- **Breakdowns.** Split by **Review rating** (1 to 5 stars) for the star mix, or by **Review
+  product**. Okendo's reviews are all product reviews, so **Review subject** shows only `product`.
+- **Days.** A review counts on the day it was created, in the brand's reporting time zone. Okendo
+  doesn't say when a review was approved, so a review approved days later still counts on the day
+  it was written.
+- **Ratings are never averages of averages.** A month's rating is the month's stars over its
+  reviews, and a product's lifetime rating is all its stars over all its reviews.
+
+## Which reviews count
+
+Only reviews shoppers can see: approved reviews. Pending and rejected reviews don't count, nor a
+copy of a review syndicated from another store (two stores of one brand would count it twice), nor
+a test review captured from Okendo's admin. Imported reviews count, on the date the import gave
+them.
+
+A review that's unpublished, deleted, changes rating or moves to another product leaves the day it
+was counted on at the next daily pass, so a past period's count can still change.
+
+## History and syncing
+
+- **History.** A new connection loads ten years of reviews, back to the store's first.
+- **How often.** About once an hour, reading the last two weeks' reviews. Once a day it lists every
+  published review and restates the last year, since Okendo can't say which reviews changed or
+  were deleted.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made.
+- **Rate limits.** Okendo allows 2 calls a second. Backcast keeps to that, reading 100 reviews a
+  call: a store with 50,000 reviews takes about four minutes for its daily pass.
+
+## Ways to connect
+
+Okendo connects one way:
+
+1. **A User ID and API key per store**: Copy the store's Okendo User ID and Merchant API key from the integration settings in the Okendo app, and paste them. They reach one store.
+
+## Before you start
+
+- **An admin in the store's Okendo app** who can see its integration settings.
+- **Merchant API access.** Okendo describes its Merchant REST API as for enterprise customers and
+  doesn't say which plans include it. If connecting says the store has no access, ask Okendo
+  support to turn on Merchant API access for the store.
+- **No workspace app.** Okendo connects by pasting, so there's nothing to add under
+  **Integrations**.
+
+## Copy the User ID and key from Okendo
+
+Okendo's guide is the
+[Merchant REST API quick start](https://docs.okendo.io/docs/merchant-rest-api/quick-start).
+Okendo's menus move; this is the path at the time of writing.
+
+1. In the Okendo app, open **Settings**, then **Integrations**, and find the API section.
+2. Copy the **Okendo User ID**, and the **API key**, a 32-character string.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Okendo**.
+2. Paste the User ID under **Okendo User ID** and the key under **Merchant API key**, and select
+   **Check and continue**. Backcast lists one review to check them.
+3. Tick the store and select **Connect 1 account**. The first sync starts within a few minutes.
+
+The key is saved as a login, encrypted, and never shown again.
+
+## Troubleshooting
+
+| What you see                                                 | Usual cause on Okendo                                   | What to do                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------- |
+| "The store may not have Merchant API access" when connecting | Okendo hasn't turned on the Merchant API for the store. | Ask Okendo support to turn it on, then connect again.                   |
+| **Needs a login** on the card                                | The key was changed, so Okendo answers 401.             | Copy the User ID and key again and add a connection with them.          |
+| Last month's review count changed                            | Reviews were approved, removed or edited since.         | Nothing: counts follow what shoppers see, restated every day.           |
+| A sync fails saying a review has no time zone                | Okendo sent a time Backcast can't place on a day.       | Report it on the Backcast issue tracker: it means Okendo's API changed. |
+
+## Limits
+
+- **Ten years of history.** Reviews created more than ten years before connecting aren't loaded,
+  and the daily pass restates the last year: an older review deleted later still counts.
+- **No review text.** Titles, bodies, photos, replies and the reviewer's answers to questions
+  aren't read.
+- **Product names, not products.** The product breakdown names each product as its latest review
+  does. Match it to Shopify's products with a lookup in **Fields** if you need to.
+- **Shopify products only** in the product breakdown; a product from another platform still counts
+  in the totals.
+
+## Privacy
+
+- **Nothing about a reviewer.** No reviewer names, emails, locations, order ids, review ids or text
+  reach Backcast, not even its raw copy of what Okendo sent: reviews are counted as they're read
+  and never kept.
+- **Read only.** Backcast never changes anything in Okendo.
+- **Revoke access** by changing the store's API key in Okendo. Remove the connection in Backcast to
+  delete its data too: see [Manage connections](../how-to/connections.mdx).

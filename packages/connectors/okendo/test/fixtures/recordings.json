@@ -1,0 +1,400 @@
+{
+  "_note": "Built by hand from Okendo's public Merchant REST API reference (2025-02-01) and ADR 0047; every id, name and value is made up. See README.md.",
+  "credentials": {
+    "userId": "00000000-0000-4000-a000-000000000001",
+    "apiKey": "demookendokey0000000000000000000"
+  },
+  "reviews": [
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000001",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2025-09-01T15:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000002",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 4,
+      "status": "approved",
+      "dateCreated": "2025-11-20T18:30:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": false
+      },
+      "verifiedStatus": "unverified",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000003",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000002",
+      "productName": "Demo Linen Shirt",
+      "variantId": "shopify-7100000001",
+      "rating": 3,
+      "status": "approved",
+      "dateCreated": "2026-03-02T16:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000004",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2026-06-15T05:30:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000005",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000002",
+      "productName": "Demo Linen Shirt (new)",
+      "variantId": "shopify-7100000001",
+      "rating": 1,
+      "status": "approved",
+      "dateCreated": "2026-11-30T20:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": false
+      },
+      "verifiedStatus": "unverified",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000006",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2026-12-03T17:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000007",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2026-12-03T19:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": false
+      },
+      "verifiedStatus": "unverified",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000008",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "bigcommerce-55",
+      "productName": "Not a Shopify product",
+      "variantId": "shopify-7100000001",
+      "rating": 4,
+      "status": "approved",
+      "dateCreated": "2026-12-08T21:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000009",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 2,
+      "status": "pending",
+      "dateCreated": "2026-12-09T14:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000010",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 3,
+      "status": "rejected",
+      "dateCreated": "2026-12-09T15:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000011",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2026-12-10T16:00:00.000Z",
+      "source": "review-request-email",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": [],
+      "syndicatedFromSubscriberId": "00000000-0000-4000-a000-000000000002"
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000012",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 5,
+      "status": "approved",
+      "dateCreated": "2026-12-10T17:00:00.000Z",
+      "source": "admin-test-capture",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    },
+    {
+      "reviewId": "00000000-0000-4000-8000-000000000013",
+      "subscriberId": "00000000-0000-4000-a000-000000000001",
+      "productId": "shopify-7000000001",
+      "productName": "Demo Wool Socks",
+      "variantId": "shopify-7100000001",
+      "rating": 4,
+      "status": "approved",
+      "dateCreated": "2026-12-12T22:00:00.000Z",
+      "source": "importer",
+      "title": "Made-up title",
+      "body": "Made-up review text that must never land.",
+      "isRecommended": true,
+      "sentiment": "positive",
+      "reviewer": {
+        "name": "Demo Reviewer",
+        "email": "reviewer@example.com",
+        "location": {
+          "country": {
+            "code": "US"
+          }
+        },
+        "isVerified": true
+      },
+      "verifiedStatus": "verified-buyer",
+      "order": {
+        "orderId": "shopify-9000000001"
+      },
+      "media": []
+    }
+  ]
+}
