@@ -9,6 +9,9 @@ export const STREAM_DEFAULTS = {
   backfillDays: 365,
 } as const;
 
+/** The longest restatement window or backfill a stream may ask for: 20 years (7,305 days). */
+export const MAX_WINDOW_DAYS = 7305;
+
 type StreamInput<C, K, Row extends BaseRow> = Omit<
   StreamDefinition<C, K, Row>,
   keyof typeof STREAM_DEFAULTS | "key"
@@ -80,9 +83,11 @@ const metadata = z.object({
           fullWindowEveryHours: z.int().min(1).max(168).optional(),
           everyHours: z.int().min(1).max(168).optional(),
           readsConfig: z.array(z.string().min(1)).optional(),
-          restatementWindowDays: z.int().min(1).max(366),
+          // Up to 20 years, for a stream that re-reads its whole history daily because its API
+          // lists no edits or deletions (ADR 0047's reviews), inside ensure_month_partitions' 2000.
+          restatementWindowDays: z.int().min(1).max(MAX_WINDOW_DAYS),
           reportingLagDays: z.int().min(0).max(30),
-          backfillDays: z.int().min(1).max(3660),
+          backfillDays: z.int().min(1).max(MAX_WINDOW_DAYS),
           key: z.array(z.string()).min(1),
         })
         .refine((s) => s.backfillDays >= s.restatementWindowDays, {

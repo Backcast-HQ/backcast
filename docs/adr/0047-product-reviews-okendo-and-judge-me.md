@@ -324,14 +324,11 @@ The build settled what the decision left open this way:
    off by default) can still drop old months of the day tables, which would lower
    `reviews_total` and `review_rating`: keeping them whole needs `drop_expired_partition` changed
    as migration 0106 did for subscriptions, left for a follow-up if a workspace turns retention on.
-2. **Windows: a year restated, ten years of history, not twenty.** The connector SDK caps
-   `restatementWindowDays` at 366 and `backfillDays` at 3,660, and the SDK is a shared contract
-   this ADR doesn't amend, so both connectors declare those maximums instead of 7,305. The daily
-   full pass lists every published review, as decided, but restates only the last year; older days
-   are written once, by backfill. So an edit, unpublish or deletion of a review more than a year old
-   doesn't reach its day, and `reviews_total` and `review_rating` keep counting it, and a store's
-   reviews from more than ten years before connecting aren't loaded. Raising the two caps is an SDK
-   change for a maintainer to decide; the connectors then only change their two constants.
+2. **Windows: twenty years, as decided.** The connector SDK capped `restatementWindowDays` at 366
+   and `backfillDays` at 3,660, so the first build shipped a year restated and ten years of
+   history. EJ chose on 2026-12-20 to raise both caps to 7,305 days (`MAX_WINDOW_DAYS` in the
+   SDK) for this ADR's whole-history pass, and both connectors now declare it: an edit, unpublish
+   or deletion of a review of any age leaves its day by the next full pass.
 3. **Streams.** Each connector has `reviews_daily` (key `subject`, `rating`) and
    `review_products_daily` (key `productId`, `rating`), declared `cutOf: "reviews_daily"` with the
    same three measures, `timeZone: "account"`. Day rows run from the earliest published review to

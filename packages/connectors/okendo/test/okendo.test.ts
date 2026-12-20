@@ -122,30 +122,25 @@ describe("okendo reviews_daily", () => {
     // A product Okendo doesn't name as Shopify's still counts in the totals.
     expect(byRating(rows, "2026-12-08")).toEqual({ 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 });
     const total = rows.reduce((n, r) => n + Number(r.reviews), 0);
-    // Dec 14 2025 to today: reviews 3 to 8 and 13.
-    expect(total).toBe(7);
+    // The whole history: reviews 1 to 8 and 13.
+    expect(total).toBe(9);
   });
 
-  it("writes rows only from the earliest published review, and backfills older days", async () => {
+  it("writes rows from the earliest published review in its first pass, leaving nothing to backfill", async () => {
     const first = await sync("reviews_daily");
-    // Three 30-day chunks a run: two runs reach September 2025.
-    const once = await sync("reviews_daily", ctx(), {
+    const days = [...new Set(first.rows.map((r) => String(r.date)))].sort();
+    expect(days[0]).toBe("2025-09-01");
+    expect(byRating(first.rows, "2025-09-01")).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 });
+    // The cursor keeps the earliest day, for the quick window.
+    expect(first.result.state.cursor).toBe("2025-09-01");
+    // Every pass reads the whole history (ADR 0047), so a backfill reads no window.
+    const back = await sync("reviews_daily", ctx(), {
       mode: "backfill",
       state: first.result.state,
       dest: first.dest,
     });
-    const back = await sync("reviews_daily", ctx(), {
-      mode: "backfill",
-      state: once.result.state,
-      dest: first.dest,
-    });
     expect(back.result.error).toBeUndefined();
-    const days = [...new Set(back.rows.map((r) => String(r.date)))].sort();
-    expect(days[0]).toBe("2025-09-01");
-    expect(byRating(back.rows, "2025-09-01")).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 });
-    expect(back.rows.every((r) => String(r.date) >= "2025-09-01")).toBe(true);
-    // The cursor keeps the earliest day, for the quick window.
-    expect(back.result.state.cursor).toBe("2025-09-01");
+    expect(back.result.windows).toEqual([]);
   });
 
   it("never lets a reviewer, text, order or review id out of memory", async () => {
@@ -204,6 +199,8 @@ describe("okendo review_products_daily", () => {
     const { result, rows } = await sync("review_products_daily");
     expect(result.error).toBeUndefined();
     expect(rows).toEqual([
+      expect.objectContaining({ date: "2025-09-01", productId: "7000000001", rating: 5 }),
+      expect.objectContaining({ date: "2025-11-20", productId: "7000000001", rating: 4 }),
       {
         date: "2026-03-02",
         productId: "7000000002",

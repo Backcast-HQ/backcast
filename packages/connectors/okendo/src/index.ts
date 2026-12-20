@@ -22,6 +22,7 @@ import {
   type DateString,
   type DateWindow,
   type ReadRequest,
+  MAX_WINDOW_DAYS,
 } from "@backcast/connectors-sdk";
 import { z } from "zod";
 import {
@@ -162,10 +163,10 @@ async function probe(ctx: Pick<Ctx, "credentials" | "http" | "signal">): Promise
   }
 }
 
-// A full pass every day restates the last year; history loads ten years back (the most the
-// connector SDK plans; ADR 0047 asked for twenty: see its "Amended at build").
-const RESTATEMENT_DAYS = 366;
-const BACKFILL_DAYS = 3660;
+// A full pass every day restates the whole history, 20 years (ADR 0047): the API lists no edits
+// or deletions, so listing everything again is the only way to see them.
+const RESTATEMENT_DAYS = MAX_WINDOW_DAYS;
+const BACKFILL_DAYS = MAX_WINDOW_DAYS;
 const MEASURES = ["reviews", "ratingSum", "verifiedReviews"];
 const counts = {
   rating: z.number().int().min(1).max(5),

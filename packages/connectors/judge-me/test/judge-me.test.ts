@@ -96,25 +96,23 @@ describe("judge-me reviews_daily", () => {
     expect(byRating(rows, "2026-12-09")).toEqual(ZERO);
     expect(byRating(rows, "2026-12-10")).toEqual(ZERO);
     expect(byRating(rows, "2026-12-12")).toEqual({ ...ZERO, 4: 1 });
-    // Dec 14 2025 to today: reviews 3 to 9 and 13.
-    expect(rows.reduce((n, r) => n + Number(r.reviews), 0)).toBe(8);
+    // The whole history: reviews 1 to 9 and 13.
+    expect(rows.reduce((n, r) => n + Number(r.reviews), 0)).toBe(10);
   });
 
-  it("writes rows only from the earliest published review, and backfills older days", async () => {
+  it("writes rows from the earliest published review in its first pass, leaving nothing to backfill", async () => {
     const first = await sync("reviews_daily");
-    const once = await sync("reviews_daily", ctx(), {
+    const days = [...new Set(first.rows.map((r) => String(r.date)))].sort();
+    expect(days[0]).toBe("2025-09-01");
+    expect(byRating(first.rows, "2025-09-01")).toEqual({ ...ZERO, 5: 1 });
+    // Every pass reads the whole history (ADR 0047), so a backfill reads no window.
+    const back = await sync("reviews_daily", ctx(), {
       mode: "backfill",
       state: first.result.state,
       dest: first.dest,
     });
-    const back = await sync("reviews_daily", ctx(), {
-      mode: "backfill",
-      state: once.result.state,
-      dest: first.dest,
-    });
-    const days = [...new Set(back.rows.map((r) => String(r.date)))].sort();
-    expect(days[0]).toBe("2025-09-01");
-    expect(byRating(back.rows, "2025-09-01")).toEqual({ ...ZERO, 5: 1 });
+    expect(back.result.error).toBeUndefined();
+    expect(back.result.windows).toEqual([]);
   });
 
   it("never lets a reviewer, email, IP address, text or review id out of memory", async () => {
@@ -164,7 +162,7 @@ describe("judge-me review_products_daily", () => {
   it("cuts product reviews by Shopify product, with the latest title and handle, no store reviews", async () => {
     const { result, rows } = await sync("review_products_daily");
     expect(result.error).toBeUndefined();
-    expect(rows[0]).toEqual({
+    expect(rows.find((r) => r.date === "2026-03-02")).toEqual({
       date: "2026-03-02",
       productId: "7000000002",
       rating: 3,
@@ -175,6 +173,8 @@ describe("judge-me review_products_daily", () => {
       productHandle: "demo-linen-shirt-new",
     });
     expect(rows.map((r) => r.date)).toEqual([
+      "2025-09-01",
+      "2025-11-20",
       "2026-03-02",
       "2026-06-14",
       "2026-11-30",

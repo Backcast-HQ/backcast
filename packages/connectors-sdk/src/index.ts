@@ -75,7 +75,7 @@ export {
   type PickedWindowOutcome,
   type PickState,
 } from "./picked.ts";
-export { defineConnector, defineStream, STREAM_DEFAULTS } from "./define.ts";
+export { defineConnector, defineStream, MAX_WINDOW_DAYS, STREAM_DEFAULTS } from "./define.ts";
 export {
   AccessDeniedError,
   assertUsageReport,
