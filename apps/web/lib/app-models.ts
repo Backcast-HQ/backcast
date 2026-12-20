@@ -453,6 +453,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "http",
+    name: "HTTP request",
+    models: [
+      {
+        kind: "link",
+        title: "A request",
+        guidance:
+          "Name the API's https origin and its secrets (a token, a key, a user name and password, or a client ID and secret), then build the request, test it and map its fields.",
+      },
+    ],
+  },
+  {
     provider: "csv",
     name: "CSV file",
     models: [
@@ -544,6 +556,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   ga4: "connectors/ga4",
   "google-ads": "connectors/google-ads",
   gsc: "connectors/search-console",
+  http: "connectors/http",
   hubspot: "connectors/hubspot",
   recharge: "connectors/recharge",
   klaviyo: "connectors/klaviyo",

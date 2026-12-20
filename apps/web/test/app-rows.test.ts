@@ -23,6 +23,7 @@ describe("Integrations rows", () => {
       "Criteo",
       "CSV file",
       "Google",
+      "HTTP request",
       "HubSpot",
       "Klaviyo",
       "LinkedIn",
@@ -122,6 +123,9 @@ describe("Integrations rows", () => {
     expect(status("csv", 0)).toEqual({ label: "File link per brand", tone: "neutral" });
     expect(status("csv", 4, 1)).toEqual({ label: "File link per brand", tone: "neutral" });
     expect(linkOnly(row("csv"))).toBe(true);
+    // So is an HTTP request: built in a brand's Connections, with its login made there.
+    expect(status("http", 2)).toEqual({ label: "Request per brand", tone: "neutral" });
+    expect(linkOnly(row("http"))).toBe(true);
     expect(linkOnly(row("choozle"))).toBe(false);
     expect(linkOnly(row("google"))).toBe(false);
   });

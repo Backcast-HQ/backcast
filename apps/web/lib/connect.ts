@@ -89,10 +89,11 @@ export interface ProviderSetup {
   /** Config keys a person sets on the connection afterwards, kept when it's connected again. */
   keepConfig?: readonly string[];
   /**
-   * The login lists no accounts: the person names what to read (a spreadsheet) and maps its
-   * columns after signing in, instead of picking from a list.
+   * The login lists no accounts: the person names what to read and maps it after signing in,
+   * instead of picking from a list. "table": a spreadsheet's tab or a file's columns. "request":
+   * an HTTP request built and tested in its own wizard (ADR 0027), with a login form of its own.
    */
-  source?: "table";
+  source?: "table" | "request";
   /** The saved login's name, from what was pasted (never a secret), for a source-named login. */
   loginLabel?: (pasted: Record<string, string>) => string;
   /** Why a login can list no accounts here, and what to do about it, in a sentence or two. */

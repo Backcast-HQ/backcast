@@ -441,9 +441,11 @@ function NoAppPanel({ row }: { row: AppsRow }) {
         const way = c.models[0]?.title ?? "Credentials";
         return (
           <li key={c.provider}>
-            {byLink
-              ? `${c.name} has no sign-in or API to set up: add a file link in a brand's Connections, under Add a connection, and each file becomes that brand's connection.`
-              : `${c.name} has no app to add: it connects with ${way.charAt(0).toLowerCase() + way.slice(1)}, pasted once below or in a brand's Connections. Each one is saved as a login for the whole workspace, and its accounts can be mapped to any brand.`}
+            {byLink && c.provider === "http"
+              ? `${c.name} has no app to set up: build a request in a brand's Connections, under Add a connection, and each request becomes that brand's connection.`
+              : byLink
+                ? `${c.name} has no sign-in or API to set up: add a file link in a brand's Connections, under Add a connection, and each file becomes that brand's connection.`
+                : `${c.name} has no app to add: it connects with ${way.charAt(0).toLowerCase() + way.slice(1)}, pasted once below or in a brand's Connections. Each one is saved as a login for the whole workspace, and its accounts can be mapped to any brand.`}
           </li>
         );
       })}

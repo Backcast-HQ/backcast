@@ -80,7 +80,10 @@ export function loginTally(
   return { total: mine.length, reauth: mine.filter((l) => l.status !== "ok").length };
 }
 
-/** A row whose only way in is a file's link (CSV): nothing is set up for the workspace. */
+/**
+ * A row whose only way in is named per brand, a file's link (CSV) or a request (HTTP request):
+ * nothing is set up for the workspace.
+ */
 export function linkOnly(row: AppsRow): boolean {
   return (
     !row.app && !row.noApi && row.connectors.every((c) => c.models.every((m) => m.kind === "link"))
@@ -120,7 +123,10 @@ export function appsRowStatus(
     }
     return { label: "No app yet", tone: "neutral" };
   }
-  if (linkOnly(row)) return { label: "File link per brand", tone: "neutral" };
+  if (linkOnly(row)) {
+    const requests = row.connectors.every((c) => c.provider === "http");
+    return { label: requests ? "Request per brand" : "File link per brand", tone: "neutral" };
+  }
   const { total, reauth } = state.logins;
   if (total === 0) return { label: "No login yet", tone: "neutral" };
   if (reauth > 0) {

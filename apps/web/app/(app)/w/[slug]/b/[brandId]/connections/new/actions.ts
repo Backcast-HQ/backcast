@@ -24,6 +24,14 @@ import {
 import { canManageConnections } from "../../../../../../../../lib/connections.ts";
 import { providerSetup } from "../../../../../../../../lib/connectors.ts";
 import { connectCsv, readCsv } from "../../../../../../../../lib/csv-source.ts";
+import {
+  connectHttp,
+  readHttpLogin,
+  TEST_LIMIT,
+  testHttp,
+  type HttpTest,
+} from "../../../../../../../../lib/http-source.ts";
+import { rateLimiter } from "../../../../../../../../lib/rate-limits.ts";
 import { GOOGLE_PRODUCTS } from "../../../../../../../../lib/oauth.ts";
 import { picksByLogin } from "../../../../../../../../lib/pickable-accounts.ts";
 import { connectSheet, readSheet } from "../../../../../../../../lib/sheet-source.ts";
@@ -386,5 +394,172 @@ export const connectPageAccountsAction = workspaceAction(
       invalid: "Those accounts can't be connected.",
       missing: "That Meta login wasn't found. Sign in again.",
     });
+  },
+);
+
+export interface HttpLoginState {
+  error?: string;
+  /** What was typed that isn't secret, to fill it in again. Never a secret. */
+  values?: { origin: string; auth: string; token_url: string; scope: string; client_auth: string };
+}
+
+/**
+ * An HTTP request login (ADR 0027): named secrets and the origin they may go to. Nothing is sent
+ * anywhere yet: the wizard's test request proves it. Saved sealed, then on to the wizard.
+ */
+export const addHttpLoginAction = workspaceAction(
+  asError,
+  async function addHttpLoginAction(
+    _prev: HttpLoginState,
+    form: FormData,
+  ): Promise<HttpLoginState> {
+    const parsed = target.safeParse(Object.fromEntries(form));
+    const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+    if (!parsed.success || setup?.source !== "request") {
+      return { error: "That platform can't be connected." };
+    }
+    const { slug, brandId } = parsed.data;
+    const keep = (name: string) => String(form.get(name) ?? "").trim();
+    const values = {
+      origin: keep("origin"),
+      auth: keep("auth"),
+      token_url: keep("token_url"),
+      scope: keep("scope"),
+      client_auth: keep("client_auth"),
+    };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    let loginId: string;
+    try {
+      const login = readHttpLogin(form);
+      // A login is its secrets and origin: the same ones pasted again are the same login.
+      loginId = await addLogin(connectDeps(ctx), setup, login as unknown as Record<string, string>);
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("add login", setup.id, error);
+      return { error: failureMessage(error, setup.name), values };
+    }
+    redirect(workspacePath(slug, `/b/${brandId}/connections/new/${loginId}`));
+  },
+);
+
+export interface HttpTestState {
+  error?: string;
+  test?: HttpTest;
+  /** Whether the test showed a mapping's rows. */
+  mapped?: boolean;
+}
+
+const httpTarget = target.extend({
+  loginId: z.uuid(),
+  /** The request, and for a connect the mapping, as JSON the wizard builds. */
+  payload: z.string().max(4 * 1024 * 1024),
+});
+
+const testLimiter = rateLimiter(TEST_LIMIT);
+
+function payloadOf(raw: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The wizard's test request: one request with the saved login, its first page, and the rows a
+ * mapping makes of it. Owners and admins only, within the workspace's limit. Saves nothing.
+ */
+export const testHttpRequestAction = workspaceAction(
+  asError,
+  async function testHttpRequestAction(
+    _prev: HttpTestState,
+    form: FormData,
+  ): Promise<HttpTestState> {
+    const parsed = httpTarget.safeParse(Object.fromEntries(form));
+    const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+    if (!parsed.success || setup?.source !== "request") {
+      return { error: "That platform can't be connected." };
+    }
+    const { slug, brandId, loginId } = parsed.data;
+    const payload = payloadOf(parsed.data.payload);
+    if (!payload) return { error: "Backcast can't read that request." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    try {
+      const deps = connectDeps(ctx);
+      const brand = await deps.write((tx) => getBrand(tx, brandId));
+      const mapping = payload.mapping;
+      const test = await testHttp(
+        deps,
+        setup,
+        loginId,
+        {
+          request: payload.request,
+          mapping,
+          timeZone: typeof payload.timeZone === "string" ? payload.timeZone : undefined,
+        },
+        testLimiter,
+        brand?.reportingTimeZone ?? "UTC",
+      );
+      return { test, mapped: mapping !== undefined };
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("test request", setup.id, error);
+      return { error: failureMessage(error, setup.name) };
+    }
+  },
+);
+
+export interface HttpConnectState {
+  error?: string;
+}
+
+/** The wizard's last step: the request and mapping saved as a connection, after a check. */
+export const connectHttpAction = workspaceAction(
+  asError,
+  async function connectHttpAction(
+    _prev: HttpConnectState,
+    form: FormData,
+  ): Promise<HttpConnectState> {
+    const parsed = httpTarget.safeParse(Object.fromEntries(form));
+    const setup = parsed.success ? providerSetup(parsed.data.provider) : undefined;
+    if (!parsed.success || setup?.source !== "request") {
+      return { error: "That platform can't be connected." };
+    }
+    const { slug, brandId, loginId } = parsed.data;
+    const payload = payloadOf(parsed.data.payload);
+    if (!payload) return { error: "Backcast can't read that request." };
+    const ctx = await managing(slug, brandId);
+    if (!ctx) return { error: FORBIDDEN };
+    let connectionId: string;
+    try {
+      connectionId = await connectHttp(
+        connectDeps(ctx),
+        setup,
+        brandId,
+        loginId,
+        {
+          request: payload.request,
+          mapping: payload.mapping,
+          timeZone: typeof payload.timeZone === "string" ? payload.timeZone : "",
+          name: typeof payload.name === "string" ? payload.name : "",
+        },
+        testLimiter,
+      );
+    } catch (error) {
+      unstable_rethrow(error);
+      if (error instanceof ForbiddenError) return { error: FORBIDDEN };
+      logFailure("connect request", setup.id, error);
+      return { error: failureMessage(error, setup.name) };
+    }
+    redirect(
+      addedConnectionsPath(workspacePath(slug, `/b/${brandId}/connections`), [connectionId]),
+    );
   },
 );

@@ -1,5 +1,6 @@
-// A stand-in for Google's token, userinfo and Sheets endpoints, and for a server of CSV files, so
-// the browser checks can walk the sheet and file wizards to the end without reaching the network.
+// A stand-in for Google's token, userinfo and Sheets endpoints, for a server of CSV files, and for a
+// JSON API, so the browser checks can walk the sheet, file and HTTP request wizards to the end
+// without reaching the network.
 // Only with BACKCAST_E2E_FAKE_GOOGLE=on and outside production, as lib/clock.ts pins time; every
 // other request goes to the network. Spreadsheet ids starting "1E2eSheet" are answered; any other
 // id is a 404. On the file host, any path ending ".csv" is the same file. GA4's metadata and
@@ -37,6 +38,37 @@ export function e2eCsvText(): string {
     );
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** Where the fake JSON API is: any path ending /daily, behind a bearer token starting e2e-http-. */
+export const E2E_API_HOST = "https://api.e2e.example";
+
+/**
+ * The fake JSON API: two channels a day between `start` and `end`, five records a page under
+ * data.rows, page numbers from 1. Every value is invented.
+ */
+function fakeApi(request: Request, url: URL): Response | null {
+  if (url.origin !== E2E_API_HOST) return null;
+  if (!request.headers.get("authorization")?.startsWith("Bearer e2e-http-")) {
+    return json({ error: "unauthorized" }, 401);
+  }
+  if (!url.pathname.endsWith("/daily")) return json({ error: "not found" }, 404);
+  const from = url.searchParams.get("start") ?? "";
+  const to = url.searchParams.get("end") ?? "";
+  const rows: unknown[] = [];
+  const day = new Date(`${from}T00:00:00Z`);
+  for (let n = 0; n < 62 && day.toISOString().slice(0, 10) <= to; n++) {
+    const date = day.toISOString().slice(0, 10);
+    rows.push({
+      date,
+      channel: { name: "Radio" },
+      metrics: { spend: 100 + n * 12.5, calls: n % 4 },
+    });
+    rows.push({ date, channel: { name: "Print" }, metrics: { spend: 40.25, calls: 1 } });
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  const page = Number(url.searchParams.get("page") ?? "1");
+  return json({ data: { rows: rows.slice((page - 1) * 5, page * 5) } });
 }
 
 /**
@@ -338,7 +370,7 @@ function readGrantCode(code: string): { refreshToken: string; scope: string } | 
 
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
-  const klaviyo = fakeKlaviyo(request, url);
+  const klaviyo = fakeKlaviyo(request, url) ?? fakeApi(request, url);
   if (klaviyo) return klaviyo;
   const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
   if (ga4) return ga4;

@@ -34,7 +34,8 @@ export function InitialsTile({
 
 /**
  * A platform's tile: its Simple Icons mark (lib/platform-marks.ts) on a white tile, the neutral file
- * icon for CSV, or else its short label (lib/platform-tiles.ts), which no other platform shares.
+ * icon for CSV and code icon for an HTTP request, or else its short label (lib/platform-tiles.ts),
+ * which no other platform shares.
  * Always decorative: the platform's name is shown beside it.
  */
 export function PlatformTile({
@@ -48,7 +49,7 @@ export function PlatformTile({
 }) {
   const side = size ?? 32;
   const glyph = Math.round(side * 0.6);
-  if (provider === "csv") {
+  if (provider === "csv" || provider === "http") {
     return (
       <span
         aria-hidden="true"
@@ -56,7 +57,7 @@ export function PlatformTile({
         style={{ width: side, height: side }}
         className="flex shrink-0 items-center justify-center rounded-md bg-sunken text-text-2"
       >
-        <Icon name="report" size={glyph} />
+        <Icon name={provider === "csv" ? "report" : "code"} size={glyph} />
       </span>
     );
   }

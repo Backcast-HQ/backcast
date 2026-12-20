@@ -13,6 +13,7 @@ import { notFound } from "next/navigation";
 import { AppNeedsNote } from "../../../../../../../../components/app-needs.tsx";
 import { ConnectHeader } from "../../../../../../../../components/connect-header.tsx";
 import { CredentialsForm } from "../../../../../../../../components/credentials-form.tsx";
+import { HttpLoginForm } from "../../../../../../../../components/http-login-form.tsx";
 import { LinkList, LinkListItem, PlatformTile } from "../../../../../../../../components/list.tsx";
 import { OAuthSignIn } from "../../../../../../../../components/oauth-sign-in.tsx";
 import { connectStepTitle } from "../../../../../../../../lib/connect-steps.ts";
@@ -169,20 +170,31 @@ export default async function NewConnectionPage({
                 .
               </p>
             ) : null}
-            <CredentialsForm
-              slug={ctx.workspace.slug}
-              brandId={brand.id}
-              provider={setup.id}
-              fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
-              olderChoice={setup.olderChoice}
-              collapsed={signIn}
-            >
-              <p className="text-sm text-text-2">{setup.pasteHelp}</p>
-              <p className="text-xs text-muted">
-                Backcast checks the credentials with {setup.name}, then stores them encrypted.
-                They&apos;re never shown again.
-              </p>
-            </CredentialsForm>
+            {setup.source === "request" ? (
+              <HttpLoginForm slug={ctx.workspace.slug} brandId={brand.id} provider={setup.id}>
+                <p className="text-sm text-text-2">{setup.pasteHelp}</p>
+                <p className="text-xs text-muted">
+                  Backcast stores the secrets encrypted and only ever sends them to the API&apos;s
+                  origin. They&apos;re never shown again, and nothing is sent until you test a
+                  request.
+                </p>
+              </HttpLoginForm>
+            ) : (
+              <CredentialsForm
+                slug={ctx.workspace.slug}
+                brandId={brand.id}
+                provider={setup.id}
+                fields={setup.fields.map(({ normalize: _server, ...field }) => field)}
+                olderChoice={setup.olderChoice}
+                collapsed={signIn}
+              >
+                <p className="text-sm text-text-2">{setup.pasteHelp}</p>
+                <p className="text-xs text-muted">
+                  Backcast checks the credentials with {setup.name}, then stores them encrypted.
+                  They&apos;re never shown again.
+                </p>
+              </CredentialsForm>
+            )}
           </Card>
         </div>
       ) : (

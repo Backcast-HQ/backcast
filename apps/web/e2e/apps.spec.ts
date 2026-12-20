@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(22);
+    await expect(rows).toHaveCount(23);
     const names = [
       "AdRoll",
       "Amazon",
@@ -73,6 +73,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       "Criteo",
       "CSV file",
       "Google",
+      "HTTP request",
       "HubSpot",
       "Klaviyo",
       "LinkedIn",

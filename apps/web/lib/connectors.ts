@@ -9,6 +9,7 @@ import { connector as facebookPages } from "@backcast/connector-facebook-pages";
 import { connector as ga4 } from "@backcast/connector-ga4";
 import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
+import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
@@ -517,6 +518,24 @@ const SETUPS: readonly ProviderSetup[] = [
     emptyHelp: "A file is connected by pasting its link, not picked from a list.",
   },
   {
+    id: "http",
+    name: "HTTP request",
+    connector: as(http),
+    pasteHelp:
+      "Any JSON API that reports daily numbers, such as a call-tracking service, a review site or your own. Name the https origin the API is on and how it signs in; the secrets are stored encrypted and only ever sent there. Then build the request, test it and choose what each field holds.",
+    // Its own form: named secrets and the origin they go to (components/http-login-form.tsx).
+    fields: [],
+    // Named after its API's host, never a secret.
+    loginLabel: (pasted) =>
+      typeof pasted.origin === "string" && pasted.origin
+        ? `HTTP API at ${pasted.origin.replace(/^https:\/\//, "")}`
+        : "Public HTTP APIs",
+    source: "request",
+    // A request is built in the wizard, not picked from a list.
+    configFor: () => ({}),
+    emptyHelp: "A request is built and tested in the wizard, not picked from a list.",
+  },
+  {
     id: "choozle",
     name: "Choozle",
     connector: as(choozle),
@@ -667,4 +686,4 @@ export const WORKER_PROVIDERS: ReadonlySet<string> = new Set(PROVIDERS.map((p) =
  * Platforms whose data is custom (ADR 0015): each number column is a `custom.` metric the query
  * API reads, which dashboards can't pick yet.
  */
-export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["csv", "sheets"]);
+export const CUSTOM_DATA_PROVIDERS: ReadonlySet<string> = new Set(["csv", "http", "sheets"]);

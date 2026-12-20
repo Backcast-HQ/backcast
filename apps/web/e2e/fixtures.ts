@@ -620,6 +620,39 @@ export async function deleteFixtureFiles(project: string): Promise<void> {
   });
 }
 
+/** One project's request on the fake JSON API (lib/e2e-google.ts), and its login's token. */
+export function httpFixture(project: string) {
+  const name = project.replace(/[^a-z]/gi, "").toLowerCase();
+  return {
+    origin: "https://api.e2e.example",
+    url: `https://api.e2e.example/${name}/daily`,
+    token: `e2e-http-${name}`,
+    /** The connection's external id starts with this. */
+    prefix: `api.e2e.example/${name}/`,
+  };
+}
+
+/** Deletes the HTTP request connections one project's spec made, their logins, and their data. */
+export async function deleteHttpFixtures(project: string): Promise<void> {
+  const { prefix } = httpFixture(project);
+  await inDemo(async (c) => {
+    const mine = await c.query<{ id: string }>(
+      "select id from connections where workspace_id = $1 and provider = 'http' and starts_with(external_account_id, $2)",
+      [DEMO_WORKSPACE_ID, prefix],
+    );
+    const ids = mine.rows.map((r) => r.id);
+    await c.query(
+      `delete from logins where workspace_id = $1 and provider = 'http'
+         and id in (select login_id from connection_logins where connection_id = any($2))`,
+      [DEMO_WORKSPACE_ID, ids],
+    );
+    await c.query("delete from connections where workspace_id = $1 and id = any($2)", [
+      DEMO_WORKSPACE_ID,
+      ids,
+    ]);
+  });
+}
+
 /**
  * Removes the demo brand's connections to the fake Meta ad accounts (e2e/fake-meta.mjs) that the
  * account-picker spec connected, by account. The logins stay: both projects share them.
