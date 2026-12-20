@@ -150,6 +150,7 @@ import {
   amazonSearchTerms,
 } from "./amazon-ads.ts";
 export { csvTableDaily } from "./csv.ts";
+export { httpTableDaily } from "./http.ts";
 export {
   changeEventRecord,
   changeLogMapping,
@@ -162,6 +163,7 @@ export {
   tiktokSettingsSnapshot,
 } from "./ad-changes.ts";
 import { csvTableDaily } from "./csv.ts";
+import { httpTableDaily } from "./http.ts";
 
 export {
   CUSTOM_METRIC_MAX,
@@ -573,6 +575,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(rechargeSnapshot),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
+  entry(httpTableDaily),
   entry(metaSettingsSnapshot),
   entry(tiktokSettingsSnapshot),
 ];

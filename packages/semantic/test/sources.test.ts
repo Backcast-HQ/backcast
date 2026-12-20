@@ -183,7 +183,7 @@ describe("sourced metric keys", () => {
   });
 
   it("never lists a generic connector as a catalog metric's source", () => {
-    expect(genericProviders().sort()).toEqual(["csv", "sheets"]);
+    expect(genericProviders().sort()).toEqual(["csv", "http", "sheets"]);
     for (const metric of METRICS) {
       for (const source of metricSources(metric.key) ?? []) {
         expect(genericProviders(), `${metric.key}@${source}`).not.toContain(source);
