@@ -10,6 +10,7 @@ import {
   numeric,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uuid,
@@ -1603,4 +1604,116 @@ export const adSettingsSnapshot = whSchema.table(
     primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.level, t.objectId] }),
     factKeys(t),
   ],
+);
+
+// SEO rank and domain facts (ADR 0022, as ADR 0036 changes it; migration 0110): provider-neutral,
+// each row carrying its provider, so Semrush and Ahrefs are never added together.
+
+/** The providers an SEO row can come from (ADR 0036). */
+export const SEO_PROVIDERS = ["semrush", "ahrefs"] as const;
+export type SeoProvider = (typeof SEO_PROVIDERS)[number];
+/** Whether a domain row is the brand's own, or a competitor saved on the brand (ADR 0022). */
+export const SEO_ROLES = ["own", "competitor"] as const;
+export type SeoRole = (typeof SEO_ROLES)[number];
+
+/** The keywords a rank tracker follows, with their tags and search volume (a dimension). */
+export const rankKeywords = whSchema.table(
+  "rank_keywords",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    /** A Semrush Position Tracking campaign; an Ahrefs project and device. */
+    trackingId: text("tracking_id").notNull(),
+    /** '' for Semrush, whose campaign is one location; Ahrefs' `<country>:<location>`. */
+    location: text("location").notNull().default(""),
+    keyword: text("keyword").notNull(),
+    tags: text("tags").array().notNull().default([]),
+    searchVolume: count("search_volume"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.trackingId, t.location, t.keyword],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Each tracked keyword's checked day: position null outside the top 100. */
+export const rankKeywordDaily = whSchema.table(
+  "rank_keyword_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    provider: text("provider").$type<SeoProvider>().notNull(),
+    trackingId: text("tracking_id").notNull(),
+    location: text("location").notNull().default(""),
+    keyword: text("keyword").notNull(),
+    position: smallint("position"),
+    visibility: numeric("visibility"),
+    estimatedTraffic: numeric("estimated_traffic"),
+    landingUrl: text("landing_url"),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.trackingId, t.location, t.keyword],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** A domain's search figures as of a month, dated the 1st (a level, never summed across months). */
+export const seoDomainMonthly = whSchema.table(
+  "seo_domain_monthly",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    provider: text("provider").$type<SeoProvider>().notNull(),
+    domain: text("domain").notNull(),
+    /** Semrush's regional database; Ahrefs' country, or `all`. */
+    market: text("market").notNull(),
+    role: text("role").$type<SeoRole>().notNull(),
+    organicKeywords: count("organic_keywords"),
+    organicTraffic: count("organic_traffic"),
+    organicTrafficCost: money("organic_traffic_cost"),
+    paidKeywords: count("paid_keywords"),
+    paidTraffic: count("paid_traffic"),
+    paidTrafficCost: money("paid_traffic_cost"),
+    currency: char("currency", { length: 3 }).notNull().default("USD"),
+    organicKeywords1To3: count("organic_keywords_1_3"),
+    organicKeywords4To10: count("organic_keywords_4_10"),
+    organicKeywords11To20: count("organic_keywords_11_20"),
+    organicKeywords21To50: count("organic_keywords_21_50"),
+    organicKeywords51To100: count("organic_keywords_51_100"),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.domain, t.market] }),
+    factKeys(t),
+  ],
+);
+
+/** A domain's backlink profile as of a month, with each provider's own score. */
+export const seoBacklinksMonthly = whSchema.table(
+  "seo_backlinks_monthly",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    provider: text("provider").$type<SeoProvider>().notNull(),
+    domain: text("domain").notNull(),
+    role: text("role").$type<SeoRole>().notNull(),
+    backlinks: count("backlinks"),
+    referringDomains: count("referring_domains"),
+    authorityScore: smallint("authority_score"),
+    domainRating: numeric("domain_rating", { precision: 5, scale: 2 }),
+    sourceTz: text("source_tz").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.domain] }), factKeys(t)],
 );

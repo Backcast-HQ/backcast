@@ -106,6 +106,11 @@ import {
 } from "./linkedin-ads.ts";
 import { linkedinPageDaily, linkedinPageFollowers } from "./linkedin-pages.ts";
 import {
+  semrushBacklinksMonthly,
+  semrushDomainMonthly,
+  semrushPositionTracking,
+} from "./semrush.ts";
+import {
   pinterestAdActions,
   pinterestAdGroups,
   pinterestAds,
@@ -434,6 +439,17 @@ export {
   subscriptionSnapshotRow,
 } from "./recharge.ts";
 export { postSnapshot, postSnapshotMapping, type PostSnapshot } from "./social-post-snapshot.ts";
+export {
+  semrushBacklinksMonth,
+  semrushBacklinksMonthly,
+  semrushDomainMonth,
+  semrushDomainMonthly,
+  semrushKeywordDay,
+  semrushPositionTracking,
+  type SemrushBacklinksMonth,
+  type SemrushDomainMonth,
+  type SemrushKeywordDay,
+} from "./semrush.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -578,6 +594,9 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(httpTableDaily),
   entry(metaSettingsSnapshot),
   entry(tiktokSettingsSnapshot),
+  entry(semrushDomainMonthly),
+  entry(semrushBacklinksMonthly),
+  entry(semrushPositionTracking),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */

@@ -30,6 +30,10 @@ import {
   socialPostSnapshot,
   adChangeEvents,
   adSettingsSnapshot,
+  rankKeywordDaily,
+  rankKeywords,
+  seoBacklinksMonthly,
+  seoDomainMonthly,
   adGroups,
   adKeywordDaily,
   adKeywords,
@@ -140,6 +144,9 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(socialPostSnapshot, socialPostSnapshot.date),
     byDay(adChangeEvents, adChangeEvents.reportDate),
     byDay(adSettingsSnapshot, adSettingsSnapshot.date),
+    byDay(rankKeywordDaily, rankKeywordDaily.date),
+    byDay(seoDomainMonthly, seoDomainMonthly.date),
+    byDay(seoBacklinksMonthly, seoBacklinksMonthly.date),
     // A listing's staged ids go with it (ADR 0041).
     whole(rawLiveIdListings),
     whole(adCampaigns),
@@ -154,6 +161,7 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     whole(subscriptionProducts),
     whole(socialAccounts),
     whole(socialPosts),
+    whole(rankKeywords),
     whole(pickedRecordFields),
   ].map((t) => {
     const config = getTableConfig(t.table);

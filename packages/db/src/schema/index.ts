@@ -99,6 +99,10 @@ import {
   socialPostSnapshot,
   adChangeEvents,
   adSettingsSnapshot,
+  rankKeywords,
+  rankKeywordDaily,
+  seoDomainMonthly,
+  seoBacklinksMonthly,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -189,6 +193,10 @@ export const allTables = {
   socialPostSnapshot,
   adChangeEvents,
   adSettingsSnapshot,
+  rankKeywords,
+  rankKeywordDaily,
+  seoDomainMonthly,
+  seoBacklinksMonthly,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,
