@@ -127,8 +127,8 @@ jobs:
         # passes GitHub's size limit and leaves the description's sections empty.
         if: >-
           !cancelled() && steps.changesets.outcome == 'success' &&
-          steps.changesets.outputs.pullRequestNumber != ''
+          steps.changesets.outputs.pr-number != ''
         run: gh pr edit "$PR" --body-file "$RUNNER_TEMP/release-pr-notes.md"
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ steps.changesets.outputs.pullRequestNumber }}
+          PR: ${{ steps.changesets.outputs.pr-number }}
