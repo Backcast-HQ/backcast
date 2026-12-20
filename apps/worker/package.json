@@ -23,6 +23,7 @@
     "@sentry/node": "^11.23.0",
     "@backcast/connector-adroll": "workspace:*",
     "@backcast/connector-amazon-ads": "workspace:*",
+    "@backcast/connector-callrail": "workspace:*",
     "@backcast/connector-choozle": "workspace:*",
     "@backcast/connector-criteo": "workspace:*",
     "@backcast/connector-csv": "workspace:*",
