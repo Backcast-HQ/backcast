@@ -77,7 +77,9 @@ describe.runIf(adminUrl)("migrations", () => {
     expect(await publicTables(c)).toEqual([]);
 
     expect(await migrateUp(c)).toEqual(all);
-  });
+    // Every migration three times over: about 2s alone, but it passed the 5s default on a busy CI
+    // runner (holding 0.19.0), and it grows with each migration.
+  }, 60_000);
 
   it("0024 marks efforts merged before it as merged", async () => {
     await migrateDown(c, "0023_shopify_redactions");
