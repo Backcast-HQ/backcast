@@ -156,6 +156,30 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "tiktok",
+    name: "TikTok",
+    models: [
+      {
+        kind: "agency-app",
+        app: "tiktok",
+        title: "The workspace's TikTok app, signed in by the account holder",
+        guidance:
+          "Turn on the TikTok Accounts permission on the TikTok app the workspace already uses for TikTok Ads, allow its account holder redirect URL, and have each brand's account holder sign in.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance:
+          "Paste the app's ID and secret with a refresh token from the account holder's authorization.",
+      },
+    ],
+    needs: {
+      product: "the TikTok Accounts permission",
+      text: "TikTok signs in the account holder through the workspace's TikTok app once its TikTok Accounts permission is on, after TikTok's Accounts API access form, with the account holder redirect URL allowed. That URL must be https with no port. TikTok Ads keeps working as it is.",
+      anchor: "set-up-the-tiktok-app",
+    },
+  },
+  {
     provider: "tiktok-ads",
     name: "TikTok Ads",
     models: [
@@ -252,6 +276,24 @@ const MODELS: readonly ConnectorAppModels[] = [
         title: "A pasted refresh token",
         guidance:
           "Paste a Login with Amazon client's ID and secret, approved for the Amazon Ads API, with a refresh token granted to it by a user with access to the advertising accounts.",
+      },
+    ],
+  },
+  {
+    provider: "pinterest",
+    name: "Pinterest",
+    models: [
+      {
+        kind: "agency-app",
+        app: "pinterest",
+        title: "The workspace's Pinterest app",
+        guidance:
+          "Sign in through the Pinterest app the workspace uses for Pinterest Ads, as the profile's owner or a person each brand's ad accounts are shared with through Business Access. No new permission is asked for.",
+      },
+      {
+        kind: "token",
+        title: "A pasted refresh token",
+        guidance: "Paste the app's ID and secret key with a refresh token granted to the app.",
       },
     ],
   },
@@ -621,10 +663,12 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   sheets: "connectors/google-sheets",
   shopify: "connectors/shopify",
   "tiktok-ads": "connectors/tiktok-ads",
+  tiktok: "connectors/tiktok",
   "microsoft-ads": "connectors/microsoft-ads",
   mntn: "connectors/mntn",
   "amazon-ads": "connectors/amazon-ads",
   "pinterest-ads": "connectors/pinterest-ads",
+  pinterest: "connectors/pinterest",
   "snapchat-ads": "connectors/snapchat-ads",
   "reddit-ads": "connectors/reddit-ads",
   youtube: "connectors/youtube",

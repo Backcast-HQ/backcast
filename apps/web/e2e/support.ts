@@ -244,7 +244,7 @@ export async function openAppsRow(page: Page, platform: string): Promise<Locator
 /**
  * Adds a platform app through the Apps page, as an owner or admin, and returns its row. `noun` is
  * what the page calls it: "Google client", "Shopify app", "Meta app", "TikTok app", "LinkedIn app",
- * "Amazon app", "Klaviyo app" or "Microsoft app".
+ * "Pinterest app", "Amazon app", "Klaviyo app" or "Microsoft app".
  */
 export async function addPlatformApp(
   page: Page,
@@ -254,6 +254,7 @@ export async function addPlatformApp(
     | "Meta app"
     | "TikTok app"
     | "LinkedIn app"
+    | "Pinterest app"
     | "Amazon app"
     | "Klaviyo app"
     | "Microsoft app",
@@ -266,9 +267,15 @@ export async function addPlatformApp(
   await panel.getByRole("button", { name: add }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: add });
   await form.getByLabel("Name").fill(app.label);
-  const appId = noun === "Meta app" || noun === "TikTok app";
+  const appId = noun === "Meta app" || noun === "TikTok app" || noun === "Pinterest app";
   const secretLabel =
-    noun === "Meta app" ? "App secret" : noun === "TikTok app" ? "Secret" : "Client secret";
+    noun === "Meta app"
+      ? "App secret"
+      : noun === "TikTok app"
+        ? "Secret"
+        : noun === "Pinterest app"
+          ? "App secret key"
+          : "Client secret";
   const clientIdLabel =
     noun === "Microsoft app" ? "Application (client) ID" : appId ? "App ID" : "Client ID";
   await form.getByLabel(clientIdLabel).fill(app.clientId);

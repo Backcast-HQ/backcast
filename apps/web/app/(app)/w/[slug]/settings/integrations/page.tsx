@@ -523,9 +523,18 @@ function PlatformPanel({
         <AppHelp kind={kind} />
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="min-w-0 text-xs text-muted">
-          Redirect URL to allow: <code className="font-mono break-all">{redirectUri(kind)}</code>
-        </p>
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="min-w-0 text-xs text-muted">
+            Redirect URL to allow: <code className="font-mono break-all">{redirectUri(kind)}</code>
+          </p>
+          {kind === "tiktok" ? (
+            // The account holder's sign-in for organic TikTok has its own (ADR 0050).
+            <p className="min-w-0 text-xs text-muted">
+              Account holder redirect URL to allow, for TikTok:{" "}
+              <code className="font-mono break-all">{redirectUri("tiktok-account")}</code>
+            </p>
+          ) : null}
+        </div>
         {editable ? <AddAppButton slug={slug} kind={kind} /> : null}
       </div>
       <DocsLinks row={row} />

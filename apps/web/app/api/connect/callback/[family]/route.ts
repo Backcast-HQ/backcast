@@ -41,6 +41,7 @@ const FAMILIES = new Set<string>([
   "meta",
   "shopify",
   "tiktok",
+  "tiktok-account",
   "linkedin",
   "klaviyo",
   "microsoft",

@@ -59,11 +59,11 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   tiktok: {
     title: "TikTok",
     description:
-      "Developer apps people sign in to TikTok for Business through to connect advertisers.",
+      "Developer apps people sign in to TikTok through: advertisers for TikTok Ads, and an account holder's own account for TikTok.",
     noun: "TikTok app",
     clientIdLabel: "App ID",
     secretLabel: "Secret",
-    help: "From the app's page under My Apps in TikTok API for Business. Give the app the Ad Account Management and Reporting permissions, read only.",
+    help: "From the app's page under My Apps in TikTok API for Business. For TikTok Ads, give the app the Ad Account Management and Reporting permissions, read only. For TikTok, also turn on the TikTok Accounts permission and allow the account holder redirect URL below.",
   },
   linkedin: {
     title: "LinkedIn",
@@ -76,7 +76,8 @@ export const APP_KINDS: Readonly<Record<PlatformAppKind, AppKindCopy>> = {
   },
   pinterest: {
     title: "Pinterest",
-    description: "Developer apps people sign in to Pinterest through to connect ad accounts.",
+    description:
+      "Developer apps people sign in to Pinterest through to connect ad accounts and business profiles.",
     noun: "Pinterest app",
     clientIdLabel: "App ID",
     secretLabel: "App secret key",

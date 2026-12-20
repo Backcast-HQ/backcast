@@ -78,9 +78,12 @@ export const MARKS: Readonly<Record<string, PlatformMark>> = {
 };
 
 // The Meta app kind's row covers Meta Ads, Facebook Pages and Instagram (ADR 0046): Meta's mark.
+// Organic TikTok and Pinterest (ADR 0050), and their app kinds' rows, carry their platform's.
 const BY_ID: ReadonlyMap<string, PlatformMark> = new Map([
   ...Object.entries(MARKS),
   ["meta", MARKS["meta-ads"] as PlatformMark],
+  ["tiktok", MARKS["tiktok-ads"] as PlatformMark],
+  ["pinterest", MARKS["pinterest-ads"] as PlatformMark],
 ]);
 
 /** A provider's mark, or undefined when it has none. Unknown ids have none. */
