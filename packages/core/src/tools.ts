@@ -70,11 +70,11 @@ export const ToolMetric = z.object({
   direction: z.enum(["up", "down", "neutral"]).meta({
     description: "Which way is good news by default; neutral when it depends on the brand.",
   }),
-  aggregation: z.enum(["sum", "last", "distinct", "ratio"]).meta({
+  aggregation: z.enum(["sum", "last", "distinct", "cumulative", "ratio"]).meta({
     description:
-      "sum: days add up. last: the latest day's level. distinct: each one counted once in the period (customers), never added up across days. ratio: recomputed from the summed numerator and denominator, never averaged.",
+      "sum: days add up. last: the latest day's level. distinct: each one counted once in the period (customers), never added up across days. cumulative: every day up to the period's last, a running total (reviews to date). ratio: recomputed from the summed numerator and denominator, never averaged.",
   }),
-  /** For sum, last and distinct: false where adding days or sources overcounts (reach, customers). */
+  /** For sum, last, distinct and cumulative: false where adding days or sources overcounts (reach, customers). */
   additive: z.boolean().optional(),
   /** For a ratio: what it divides, and what the quotient is multiplied by (100 for a percent). */
   numerator: z.string().optional(),

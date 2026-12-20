@@ -34,6 +34,8 @@ export const AREAS = [
   { slug: "subscriptions", title: "Subscriptions", prefix: "subscription" },
   // Rank tracking and a domain's monthly figures (ADR 0022): rank_ and seo_ tables.
   { slug: "seo", title: "SEO", prefix: "seo_", also: "rank_" },
+  // Product reviews (ADR 0047): review_ tables.
+  { slug: "reviews", title: "Reviews", prefix: "review_" },
   { slug: "no-source-yet", title: "Metrics with no source yet", prefix: null },
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -48,6 +50,7 @@ const AREA_PRIORITY = [
   "crm",
   "subscriptions",
   "seo",
+  "reviews",
 ];
 
 /** Brand choices that bind every input that waits on one, to see which sources it can read. */
@@ -274,6 +277,11 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
         "Counts each one once per period: never added up across days, connections or groups.",
       );
     }
+    if (m.aggregation === "cumulative") {
+      out.push(
+        "A running total: a period shows everything up to its last day, so periods never add up to a longer one's.",
+      );
+    }
     if (isSocialPeriodInput(m.key)) {
       out.push(
         "A row has a value only when it is exactly one stored period of one account: a day, the 7 or 28 days ending on a day, or a calendar month, as the platform stores them. A total over two accounts, or any other range, shows no value, with a warning.",
@@ -365,6 +373,8 @@ function calculation(m: MetricDefinition, entries: readonly MetricEntry[], area:
         : "The latest day's value in the period, for each account, added across accounts.";
     case "distinct":
       return "Each one counted once over the whole period, however many days, connections or groups it appears in.";
+    case "cumulative":
+      return "Summed over every day up to the period's last, not only the period's: a running total since the source's first day.";
   }
 }
 

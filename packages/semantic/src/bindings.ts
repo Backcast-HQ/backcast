@@ -40,6 +40,9 @@ import {
   subscriptions,
   subscriptionSnapshot,
   rankKeywordDaily,
+  reviewDaily,
+  reviewProductDaily,
+  reviewProducts,
   seoBacklinksMonthly,
   seoDomainMonthly,
   searchQueryDaily,
@@ -245,6 +248,9 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "seo.domain",
   "seo.market",
   "rank.keyword",
+  "review.rating",
+  "review.subject",
+  "review.product",
 ]);
 
 /**
@@ -1183,6 +1189,44 @@ const rankLevel = (where: SQL): Binding => ({
 });
 const RANKED = sql`${rankKeywordDaily.position} is not null`;
 
+// Product reviews (ADR 0047): each day's published reviews by subject and star rating, 0s written,
+// one connection per review app, so two apps are never added together. By default every subject
+// counts; `review.subject` splits product from store reviews. A query by `review.product` reads
+// the uncapped product re-cut instead, never with the totals: store reviews have no product.
+/** A product's name from its latest review, or its id where no review named it. */
+const reviewProductName = sql`coalesce((select nullif(${reviewProducts.title}, '') from ${reviewProducts} where ${reviewProducts.connectionId} = ${reviewProductDaily.connectionId} and ${reviewProducts.productId} = ${reviewProductDaily.productId}), ${reviewProductDaily.productId})`;
+function reviewBinding(
+  measure: (t: typeof reviewDaily | typeof reviewProductDaily) => SQL,
+  opts: { rows?: (t: typeof reviewDaily | typeof reviewProductDaily) => SQL } = {},
+): Binding {
+  const recut: Binding = {
+    table: reviewProductDaily,
+    connectionId: reviewProductDaily.connectionId,
+    date: reviewProductDaily.date,
+    measure: measure(reviewProductDaily),
+    ...(opts.rows ? { rows: opts.rows(reviewProductDaily) } : {}),
+    columns: {
+      "review.product": reviewProductName,
+      "review.rating": sql`${reviewProductDaily.rating}::text`,
+      "review.subject": sql`'product'`,
+    },
+  };
+  return {
+    table: reviewDaily,
+    connectionId: reviewDaily.connectionId,
+    date: reviewDaily.date,
+    measure: measure(reviewDaily),
+    ...(opts.rows ? { rows: opts.rows(reviewDaily) } : {}),
+    columns: {
+      "review.rating": sql`${reviewDaily.rating}::text`,
+      "review.subject": reviewDaily.subject,
+    },
+    recuts: [recut],
+  };
+}
+const reviewCount = reviewBinding((t) => sql`${t.reviews}`);
+const reviewStars = reviewBinding((t) => sql`${t.ratingSum}`);
+
 /**
  * A domain's figure as of a month (ADR 0022): the brand's own domain, by market. A query by
  * `seo.domain` reads the competitors saved on the brand too, each its own row; nothing adds two
@@ -1835,6 +1879,20 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   backlinks: [seoMonth(seoBacklinksMonthly, seoBacklinksMonthly.backlinks)],
   // Read only where it's Semrush's own score (ADR 0036): Ahrefs' rows hold none.
   authority_score: [seoMonth(seoBacklinksMonthly, seoBacklinksMonthly.authorityScore)],
+  // Every product review here is rated, so the rated count is the review count (ADR 0047).
+  new_reviews: [reviewCount],
+  new_review_rating_sum: [reviewStars],
+  new_rated_reviews: [reviewCount],
+  // Running totals since the first review: `cumulative` reads every day up to the period's last.
+  reviews_total: [reviewCount],
+  rating_sum_total: [reviewStars],
+  rated_reviews_total: [reviewCount],
+  // A platform that doesn't say whether a review is verified has no data, never 0.
+  new_verified_reviews: [
+    reviewBinding((t) => sql`${t.verifiedReviews}`, {
+      rows: (t) => sql`${t.verifiedReviews} is not null`,
+    }),
+  ],
   gross_sales: [grossSales],
   // Negative, as Shopify reports it.
   discounts: [{ ...sales, measure: sql`-${shopifySales.totalDiscountBeforeTaxes}`, filter: SOLD }],

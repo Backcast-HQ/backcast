@@ -248,6 +248,10 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "seo.domain": "SEO domain",
   "seo.market": "SEO market",
   "rank.keyword": "Rank keyword",
+  // Reviews (ADR 0047): star rating, product or store, and the product reviewed.
+  "review.rating": "Review rating",
+  "review.subject": "Review subject",
+  "review.product": "Review product",
   "post.id": "Post ID",
 };
 

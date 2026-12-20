@@ -26,9 +26,11 @@ export type MetricDirection = (typeof METRIC_DIRECTIONS)[number];
  * - `last`: the latest day's value (a level, such as keywords ranking in the top 10).
  * - `distinct`: count what the period's rows name, each once (customers, ADR 0034): never summed
  *   across days, connections or groups.
+ * - `cumulative`: add every day up to the period's last, not only the period's (ADR 0022, built
+ *   with ADR 0047's reviews): a running total such as every review ever written.
  * - `ratio`: recompute from the summed numerator and denominator.
  */
-export type MetricAggregation = "sum" | "last" | "distinct" | "ratio";
+export type MetricAggregation = "sum" | "last" | "distinct" | "cumulative" | "ratio";
 
 interface BaseMetric {
   key: string;
@@ -38,7 +40,7 @@ interface BaseMetric {
 }
 
 export interface InputMetric extends BaseMetric {
-  aggregation: "sum" | "last" | "distinct";
+  aggregation: "sum" | "last" | "distinct" | "cumulative";
   /**
    * False when summing across days or sources overcounts (reach, users): the sum is still
    * returned, with an additivity warning.
@@ -103,7 +105,7 @@ const input = (
   opts: {
     unit?: MetricUnit;
     direction?: MetricDirection;
-    aggregation?: "sum" | "last" | "distinct";
+    aggregation?: "sum" | "last" | "distinct" | "cumulative";
     additive?: boolean;
     internal?: boolean;
     byPeriod?: boolean;
@@ -116,8 +118,10 @@ const input = (
   unit: opts.unit ?? "count",
   direction: opts.direction ?? "up",
   aggregation: opts.aggregation ?? "sum",
-  // A distinct count over a period isn't the sum of its days'.
-  additive: opts.monthly ? false : (opts.additive ?? opts.aggregation !== "distinct"),
+  // A distinct count over a period isn't the sum of its days', nor a running total its periods'.
+  additive: opts.monthly
+    ? false
+    : (opts.additive ?? (opts.aggregation !== "distinct" && opts.aggregation !== "cumulative")),
   ...(opts.internal ? { internal: true } : {}),
   ...(opts.byPeriod || opts.monthly ? { byPeriod: true } : {}),
   ...(opts.monthly ? { monthly: true } : {}),
@@ -285,6 +289,22 @@ export const METRICS: readonly MetricDefinition[] = [
   input("backlinks", "Backlinks", { monthly: true }),
   // Semrush's own score, 0 to 100: never compared with another provider's (ADR 0036).
   input("authority_score", "Authority Score", { monthly: true }),
+  // Reviews (ADR 0022, bound to product reviews by ADR 0047): published reviews created in the
+  // period, their stars, and running totals since the first. Every review here is rated, but the
+  // rating inputs stay apart so a source with unrated reviews (Business Profile) divides by rated
+  // ones only.
+  input("new_reviews", "New reviews"),
+  input("new_review_rating_sum", "New review stars", { internal: true }),
+  input("new_rated_reviews", "New rated reviews", { internal: true }),
+  input("reviews_total", "Reviews", { aggregation: "cumulative" }),
+  input("rating_sum_total", "Review stars to date", { aggregation: "cumulative", internal: true }),
+  input("rated_reviews_total", "Rated reviews to date", {
+    aggregation: "cumulative",
+    internal: true,
+  }),
+  // Each platform's own verified definition (ADR 0047): Okendo's verified reviewer, Judge.me's
+  // verified buyer.
+  input("new_verified_reviews", "New verified reviews"),
   input("reach", "Reach", { additive: false }),
   // The impressions of the same stored week or month as reach (ADR 0035), so frequency divides
   // within one row; never the daily impressions, which cover other campaigns and days.
@@ -529,6 +549,14 @@ export const METRICS: readonly MetricDefinition[] = [
   // report one (ADR 0036), so a provider without it doesn't dilute it.
   rate("rank_visibility", "Visibility", "visibility_sum", "visibility_keyword_days", {
     multiplier: 1,
+  }),
+  // Stars over rated reviews (ADR 0022, 0047): the period's, and every review's to date. Ratios of
+  // sums, never an average of daily averages.
+  rate("new_review_rating", "New review rating", "new_review_rating_sum", "new_rated_reviews", {
+    unit: "ratio",
+  }),
+  rate("review_rating", "Review rating", "rating_sum_total", "rated_reviews_total", {
+    unit: "ratio",
   }),
   rate("engagement_rate", "Engagement rate", "engagements", "reach"),
   // Paired rows (ADR 0022): only the days an account reports both parts.

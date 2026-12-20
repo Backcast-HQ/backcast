@@ -19,7 +19,8 @@
  * reason a customer picked, and a charge's type, checkout or recurring (`subscription.`). SEO
  * figures (ADR 0022): the domain (the brand's own, or a competitor saved on the brand) and the
  * market a domain's monthly figures were read for (`seo.`), and a rank tracker's keyword
- * (`rank.keyword`).
+ * (`rank.keyword`). Reviews (ADR 0047): a review's star rating, 1 to 5, what it's of, `product`
+ * or `store`, and the product, by the name its latest review gave it (`review.`).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -89,6 +90,9 @@ export const BUILT_IN_DIMENSIONS = [
   "seo.domain",
   "seo.market",
   "rank.keyword",
+  "review.rating",
+  "review.subject",
+  "review.product",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
