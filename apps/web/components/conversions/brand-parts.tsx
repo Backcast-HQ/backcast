@@ -29,7 +29,11 @@ export function BrandPart({
   children?: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-4 flex-col gap-4">
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="flex scroll-mt-20 flex-col gap-4 lg:scroll-mt-4"
+    >
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3">
           <h2 id={`${id}-title`} className="font-display text-xl font-bold">

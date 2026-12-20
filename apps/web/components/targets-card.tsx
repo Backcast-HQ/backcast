@@ -67,7 +67,7 @@ export function TargetsCard({
   const fields = { slug, brandId };
   const choices = { ...TARGET_CHOICES, metrics, ...(effortMetrics ? { effortMetrics } : {}) };
   return (
-    <Card id="targets" className="flex scroll-mt-4 flex-col gap-3">
+    <Card id="targets" className="flex scroll-mt-20 flex-col gap-3 lg:scroll-mt-4">
       <CardTitle>Targets</CardTitle>
       {draftGone ? <TargetDraftGone /> : null}
       {draft && editable ? (
