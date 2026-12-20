@@ -294,7 +294,7 @@ export async function runQuery(
         ? request.filter
         : [request.filter]
       : [];
-    const { flags, truncated } = await queryFlags(tx, {
+    const { flags, truncated, unread } = await queryFlags(tx, {
       brandId: request.brand_id,
       from: request.from,
       to: request.to,
@@ -307,6 +307,14 @@ export async function runQuery(
     });
     response.flags = flags;
     if (truncated) response.meta.warnings.push({ code: "flags_truncated", kept: flags.length });
+    for (const u of unread) {
+      response.meta.warnings.push({
+        code: "change_log_unavailable",
+        connection_id: u.connectionId,
+        provider: u.provider,
+        fallback: u.fallback,
+      });
+    }
   }
   return response;
 }

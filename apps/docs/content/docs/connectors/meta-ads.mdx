@@ -20,6 +20,8 @@ changes a campaign, a budget or an ad.
 | `device_actions_daily`    | Each campaign's conversions per day on phones, tablets and desktop, by action type.                                |
 | `reach_weekly`            | People reached each Monday-to-Sunday week, per campaign and for the whole ad account, with the week's impressions. |
 | `reach_monthly`           | The same per calendar month.                                                                                       |
+| `change_events`           | The ad account's activity log: each change to a campaign, ad set or ad, with the kind of change, the last 90 days. |
+| `settings_snapshot`       | Each campaign's and ad set's status, daily budget and bid strategy as they are today, read every 6 hours.          |
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them (click-through rate, cost per click, cost per thousand impressions) beside
@@ -41,6 +43,10 @@ changes a campaign, a budget or an ad.
   and Android tablets are tablets; desktop is desktop; the rest is other.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
+- **Campaign changes.** Each activity becomes a [campaign change flag](../how-to/timeline-flags.mdx)
+  on charts of Meta Ads metrics. When the login can't read the activity log, Backcast compares
+  each day's settings with the day before's instead, and marks each change "on or before" its day.
+  It never reads who made a change.
 
 Reach counts people, so it can't be added up across days, weeks or campaigns: someone reached on
 Monday and again on Friday is one person. Backcast reads it as Meta reports it, for each week

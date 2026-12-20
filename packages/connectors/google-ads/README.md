@@ -65,6 +65,14 @@ days). Only `DISPLAY`, `VIDEO`, `DEMAND_GEN` (and `DISCOVERY`) and `MULTI_CHANNE
 row: Google measures people on no other type, and a missing count is no data, not 0. There is no
 account row: Google gives no deduplicated reach for a whole account.
 
+| Stream          | Grain  | Key       | Notes                                                                                                                                                                                                                                                                                                                 |
+| --------------- | ------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `change_events` | record | `eventId` | The account's `change_event` log (ADR 0053), restated by `eventId`: one row per change and kind (status, budget, bid, targeting, creative, schedule, name, other), with old and new values for statuses, names, budgets and bids. Every 6 hours, the last 7 days; backfills 29 (Google keeps 30). Never `user_email`. |
+
+A change log the login can't read (`AccessDeniedError`) lands nothing and leaves
+`{"denied":["change_event"]}` in the stream's cursor (`changeLogAccess`), and the query API warns
+`change_log_unavailable` on that connection's campaign changes.
+
 ## Errors
 
 - A login Google no longer accepts (revoked, expired grant) asks for a reconnect.

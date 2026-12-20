@@ -16,3 +16,18 @@ request it answers (`method`, `url`, and strings the request body must contain).
 `fields.json` holds the exchanges the fields capability makes (ADR 0044): `googleAdsFields:search`
 for the resources, segments, metrics and attributes, with each field's `selectableWith`, and the
 picked `searchStream` queries, every field and value invented.
+
+The `change_event` exchanges (ADR 0053, `change_events`) are made up from the `ChangeEvent`
+reference: a budget raised, a campaign paused and renamed in one edit, an ad group's CPC bid, a new
+ad and a new keyword in the recent window, and a bidding strategy switched in the older one. A real
+recording must confirm:
+
+- `changeDateTime` comes as `yyyy-MM-dd HH:mm:ss.ffffff` in the account's time zone, with no offset.
+- `changedFields` comes as one comma-separated string of field paths in lowerCamelCase, relative
+  to the changed resource (`status,name`), and not as `{ paths: [...] }`.
+- `oldResource` and `newResource` hold only the changed resource's own object (`campaign`,
+  `adGroup`, `campaignBudget`, `adGroupAd`), with its changed fields filled in.
+- `campaign` and `adGroup` are filled for budget, criterion and ad changes, and `campaign` may be
+  empty for a shared budget's.
+- A `LIMIT` of 10,000 is accepted, and a `change_date_time` range starting 29 days back in the
+  account's zone isn't refused as too old.

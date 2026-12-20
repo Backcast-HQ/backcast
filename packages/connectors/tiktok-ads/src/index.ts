@@ -339,6 +339,36 @@ const ACTION_FIELDS = Object.values(ACTION_METRICS).flatMap((a) =>
   a.value ? [a.count, a.value] : [a.count],
 );
 
+import {
+  AD_GROUP_SETTINGS_FIELDS,
+  CAMPAIGN_SETTINGS_FIELDS,
+  settingsRow,
+  type SettingsRow,
+  toSettingsRow,
+} from "./settings.ts";
+export { toSettingsRow, type SettingsRow } from "./settings.ts";
+
+/** Every item of a paged list endpoint (campaign/get, adgroup/get). */
+async function readList(
+  ctx: CallContext,
+  path: string,
+  params: Record<string, string | readonly string[]>,
+): Promise<unknown[]> {
+  const page = z.object({
+    list: z.array(z.unknown()).default([]),
+    page_info: z.object({ total_page: z.number().int().nonnegative().optional() }).optional(),
+  });
+  const items: unknown[] = [];
+  for (let n = 1; ; n++) {
+    const data = page.parse(
+      (await tiktokGet(ctx, path, { ...params, page: String(n), page_size: String(PAGE_SIZE) })) ??
+        {},
+    );
+    items.push(...data.list);
+    if (n >= (data.page_info?.total_page ?? 1)) return items;
+  }
+}
+
 export const connector = defineConnector<Config, Credentials>({
   id: "tiktok-ads",
   name: "TikTok Ads",
@@ -414,6 +444,37 @@ export const connector = defineConnector<Config, Credentials>({
   },
 
   streams: [
+    // Today's settings of each campaign and ad group (ADR 0053), compared day to day: TikTok has
+    // no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const advertiserId = ctx.config.advertiserId;
+        const currency = await currencyOf(ctx, advertiserId);
+        const campaigns = await readList(ctx, "/campaign/get/", {
+          advertiser_id: advertiserId,
+          fields: CAMPAIGN_SETTINGS_FIELDS,
+        });
+        const groups = await readList(ctx, "/adgroup/get/", {
+          advertiser_id: advertiserId,
+          fields: AD_GROUP_SETTINGS_FIELDS,
+        });
+        const rows = [
+          ...campaigns.map((c) => toSettingsRow(c, "campaign", window.to, currency)),
+          ...groups.map((g) => toSettingsRow(g, "ad_group", window.to, currency)),
+        ].filter((r) => r !== null);
+        ctx.log("tiktok settings read", { campaigns: campaigns.length, groups: groups.length });
+        return { rows, cursor: null };
+      },
+    }),
     defineStream<Config, Credentials, CampaignReportRow>({
       name: "campaign_report_daily",
       grain: "day",

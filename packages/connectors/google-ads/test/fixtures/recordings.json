@@ -1460,5 +1460,147 @@
     "body": {
       "sub": "100000000000000000001"
     }
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM change_event", "'2026-12-01 00:00:00'"],
+    "body": [
+      {
+        "results": [
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1764950400000000~0~0",
+              "changeDateTime": "2026-12-02 09:15:02.104233",
+              "changeResourceType": "CAMPAIGN_BUDGET",
+              "changeResourceName": "customers/1234567890/campaignBudgets/30000000001",
+              "resourceChangeOperation": "UPDATE",
+              "changedFields": "amountMicros",
+              "oldResource": {
+                "campaignBudget": {
+                  "amountMicros": "50000000"
+                }
+              },
+              "newResource": {
+                "campaignBudget": {
+                  "amountMicros": "80000000"
+                }
+              },
+              "campaign": "customers/1234567890/campaigns/20000000001"
+            }
+          },
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1765036800000000~1~0",
+              "changeDateTime": "2026-12-03 23:40:11.000512",
+              "changeResourceType": "CAMPAIGN",
+              "changeResourceName": "customers/1234567890/campaigns/20000000002",
+              "resourceChangeOperation": "UPDATE",
+              "changedFields": "status,name",
+              "oldResource": {
+                "campaign": {
+                  "status": "ENABLED",
+                  "name": "Demo Campaign 2"
+                }
+              },
+              "newResource": {
+                "campaign": {
+                  "status": "PAUSED",
+                  "name": "Demo Campaign 2 (paused)"
+                }
+              },
+              "campaign": "customers/1234567890/campaigns/20000000002"
+            }
+          },
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1765123200000000~0~0",
+              "changeDateTime": "2026-12-05 14:02:59.731000",
+              "changeResourceType": "AD_GROUP",
+              "changeResourceName": "customers/1234567890/adGroups/40000000001",
+              "resourceChangeOperation": "UPDATE",
+              "changedFields": "cpcBidMicros",
+              "oldResource": {
+                "adGroup": {
+                  "cpcBidMicros": "1200000"
+                }
+              },
+              "newResource": {
+                "adGroup": {
+                  "cpcBidMicros": "1500000"
+                }
+              },
+              "campaign": "customers/1234567890/campaigns/20000000001",
+              "adGroup": "customers/1234567890/adGroups/40000000001"
+            }
+          },
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1765209600000000~0~0",
+              "changeDateTime": "2026-12-06 10:30:00.000000",
+              "changeResourceType": "AD_GROUP_AD",
+              "changeResourceName": "customers/1234567890/adGroupAds/40000000001~50000000009",
+              "resourceChangeOperation": "CREATE",
+              "changedFields": "adGroup,ad,status",
+              "newResource": {
+                "adGroupAd": {
+                  "status": "ENABLED"
+                }
+              },
+              "campaign": "customers/1234567890/campaigns/20000000001",
+              "adGroup": "customers/1234567890/adGroups/40000000001"
+            }
+          },
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1765209600000000~1~0",
+              "changeDateTime": "2026-12-06 10:31:20.000000",
+              "changeResourceType": "AD_GROUP_CRITERION",
+              "changeResourceName": "customers/1234567890/adGroupCriteria/40000000001~60000000001",
+              "resourceChangeOperation": "CREATE",
+              "changedFields": "keyword.text,keyword.matchType",
+              "campaign": "customers/1234567890/campaigns/20000000001",
+              "adGroup": "customers/1234567890/adGroups/40000000001"
+            }
+          }
+        ],
+        "fieldMask": "changeEvent.resourceName,changeEvent.changeDateTime,changeEvent.changeResourceType,changeEvent.changeResourceName,changeEvent.resourceChangeOperation,changeEvent.changedFields,changeEvent.oldResource,changeEvent.newResource,changeEvent.campaign,changeEvent.adGroup",
+        "requestId": "demo-change-1"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["FROM change_event", "'2026-11-09 00:00:00'"],
+    "body": [
+      {
+        "results": [
+          {
+            "changeEvent": {
+              "resourceName": "customers/1234567890/changeEvents/1763500000000000~0~0",
+              "changeDateTime": "2026-11-18 08:00:00.000000",
+              "changeResourceType": "CAMPAIGN",
+              "changeResourceName": "customers/1234567890/campaigns/20000000001",
+              "resourceChangeOperation": "UPDATE",
+              "changedFields": "biddingStrategyType,maximizeConversions.targetCpaMicros",
+              "oldResource": {
+                "campaign": {
+                  "biddingStrategyType": "MAXIMIZE_CONVERSIONS"
+                }
+              },
+              "newResource": {
+                "campaign": {
+                  "biddingStrategyType": "TARGET_CPA"
+                }
+              },
+              "campaign": "customers/1234567890/campaigns/20000000001"
+            }
+          }
+        ],
+        "fieldMask": "changeEvent.resourceName,changeEvent.changeDateTime,changeEvent.changeResourceType,changeEvent.changeResourceName,changeEvent.resourceChangeOperation,changeEvent.changedFields,changeEvent.oldResource,changeEvent.newResource,changeEvent.campaign,changeEvent.adGroup",
+        "requestId": "demo-change-2"
+      }
+    ]
   }
 ]

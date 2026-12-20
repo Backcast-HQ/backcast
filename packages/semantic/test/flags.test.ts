@@ -4,6 +4,8 @@
 // the brand's zone; kinds can be picked. Tenant isolation too. Ids, names and text are made up.
 import { randomUUID } from "node:crypto";
 import {
+  adCampaigns,
+  adChangeEvents,
   adDaily,
   adGroups,
   ads,
@@ -14,6 +16,7 @@ import {
   effortLinks,
   efforts,
   socialPosts,
+  syncState,
   workspaces,
   type Connection,
   type ScopedTx,
@@ -187,6 +190,68 @@ describe.runIf(adminUrl)("timeline flags", () => {
         // A row with no impressions is no day served.
         adDay("2026-03-26", "a2", "s1", 0),
       ]);
+      await tx.execute(
+        sql`select ensure_month_partitions('wh.ad_change_events'::regclass, '2026-03-01', '2026-03-31')`,
+      );
+      await tx.insert(adCampaigns).values([
+        { workspaceId: A, connectionId: meta, campaignId: "m1", name: "Prospecting" },
+        { workspaceId: A, connectionId: google, campaignId: "g1", name: "Brand search" },
+      ]);
+      const changed = {
+        workspaceId: A,
+        reportTz: "America/Chicago",
+        runId: run,
+      };
+      await tx.insert(adChangeEvents).values([
+        {
+          ...changed,
+          connectionId: google,
+          eventId: "g#budget",
+          changedAt: new Date("2026-03-14T15:00:00Z"),
+          reportDate: "2026-03-14",
+          precision: "exact",
+          origin: "log",
+          level: "campaign",
+          campaignId: "g1",
+          changeKind: "budget",
+          oldValue: "50",
+          newValue: "80",
+        },
+        {
+          ...changed,
+          connectionId: meta,
+          eventId: "snapshot:ad_group:s1:status:2026-03-15",
+          changedAt: null,
+          reportDate: "2026-03-15",
+          precision: "on_or_before",
+          origin: "snapshot",
+          level: "ad_group",
+          campaignId: "m1",
+          adGroupId: "s1",
+          changeKind: "status",
+          oldValue: "ACTIVE",
+          newValue: "PAUSED",
+        },
+        {
+          ...changed,
+          connectionId: meta,
+          eventId: "m#created",
+          changedAt: new Date("2026-03-16T15:00:00Z"),
+          reportDate: "2026-03-16",
+          precision: "exact",
+          origin: "log",
+          level: "campaign",
+          campaignId: "m1",
+          changeKind: "status",
+          newValue: "CREATED",
+        },
+      ]);
+      await tx.insert(syncState).values({
+        workspaceId: A,
+        connectionId: meta,
+        stream: "change_events",
+        cursor: JSON.stringify({ denied: ["ads_read"] }),
+      });
       // 04:30 UTC on the 10th is the 9th in Chicago.
       await tx.insert(socialPosts).values([
         {
@@ -320,6 +385,37 @@ describe.runIf(adminUrl)("timeline flags", () => {
         result.rows.map((r) => [r.dimensions?.["ad.ad_group"], r.values.ads_launched]),
       ),
     ).toEqual({ "UGC set": "2", Static: "1" });
+  });
+
+  it("flags campaign changes of the sources read, named, with how precise each day is", async () => {
+    const meta = await ask({ flags: ["campaign_change"] });
+    expect(
+      meta.flags?.map((f) => [
+        f.date,
+        f.label,
+        f.object?.name,
+        f.change?.precision,
+        f.change?.new_value,
+      ]),
+    ).toEqual([
+      ["2026-03-15", "Ad set status changed", "UGC set", "on_or_before", "PAUSED"],
+      ["2026-03-16", "Campaign created", "Prospecting", "exact", "CREATED"],
+    ]);
+    // Meta's activity log can't be read: its changes come from the snapshots, and it says so.
+    expect(meta.meta.warnings).toContainEqual({
+      code: "change_log_unavailable",
+      connection_id: meta.flags?.[0]?.connection_id,
+      provider: "meta-ads",
+      fallback: "snapshot",
+    });
+    const google = await ask({ metrics: ["spend@google-ads"], flags: ["campaign_change"] });
+    expect(google.flags?.map((f) => [f.label, f.change])).toEqual([
+      [
+        "Campaign budget changed",
+        { kind: "budget", old_value: "50", new_value: "80", precision: "exact" },
+      ],
+    ]);
+    expect(google.meta.warnings.some((w) => w.code === "change_log_unavailable")).toBe(false);
   });
 
   it("keeps each workspace's flags to itself", async () => {
