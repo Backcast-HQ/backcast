@@ -638,3 +638,46 @@ soon as this ADR is accepted, because both reviews take weeks.
     isn't in this build. It reads the posts `postsByDay` lists, by URN, through
     `organizationalEntityShareStatistics` with `shares=List(…)` and `ugcPosts=List(…)` and no time
     range (lifetime counters), needing `r_organization_social`, which `page_daily` needs too.
+17. **Semrush's tables carry a role, and competitors live on the brand.** Settled answer 6 makes a
+    competitor a domain saved on the brand, so there's no `own` or `competitor` connection setting:
+    `brands.seo_competitors` (up to 10 lowercase hosts, migration 0110) holds the list, and each
+    Semrush connection's config holds a copy (`competitors`), written in the same transaction
+    whenever the list changes (the connection's **SEO settings** page) and when the domain is
+    connected, so a change reads the new domains' history. `wh.seo_domain_monthly` and
+    `wh.seo_backlinks_monthly` add `role` (`own` or `competitor`) beside `domain`; the catalog
+    reads `own` rows, and the `seo.domain` breakdown reads every row, each domain its own row.
+    `seo.market` and `rank.keyword` are breakdowns too.
+18. **Month grain in the query.** The monthly metrics are `monthly` catalog inputs read on the
+    `byPeriod` path with `period: "month"` bindings: a result row answers only one whole calendar
+    month holding exactly one stored row (one connection, domain and market); two markets, two
+    domains, a range of months, a week or the month in progress answer null with `not_by_period`.
+    A month with no row, or a null figure, is no data: monthly inputs take no zero fill.
+    `tracked_keyword_days` isn't built: ADR 0036 replaced it with `visibility_keyword_days` before
+    anything read it.
+19. **What the monthly streams read.** `domain_monthly` (`domain_rank_history`, columns
+    `Dt,Or,Ot,Oc,Ad,At,Ac`) and `backlinks_monthly` (`backlinks_historical`, `target_type`
+    `root_domain`) run weekly over the month before and this one, a day behind, and write only
+    months that are over; a backfill reads 12 months. Semrush lists both newest first with no date
+    filter, so a read pages back from the newest line only until it passes its window, and pages
+    bought in the process are kept six hours, so a backfill's windows don't buy newer lines again.
+    `domain_rank_history`'s line dated the 15th is its month's figure. Backlink points may come
+    weekly (the reference's example is), so each month takes its latest point. Both assumptions
+    wait on a real account; the connector is Beta until then.
+20. **Position Tracking.** Projects are listed with `filter=all` (100 units) and the campaigns of
+    those whose domain is the connection's (100 units each) are read with
+    `tracking_position_organic` and no `url`, so each date's map holds the campaign's own target. A
+    position outside 1 to 100 (`0`, `-`, absent) is null. History is one extra 30-day read
+    (`backfillDays` 64), since every read bills each keyword whatever its range. With no campaign
+    for the domain, the stream fails with words saying so, which Connections and Health show for
+    that stream, and the monthly streams carry on.
+21. **Units.** Before each read, a stream asks Semrush for the key's balance (free) and doesn't
+    start a read it can't pay for: it waits a day as `quota_exhausted`. Semrush's own unit errors
+    (`ERROR 131`, `132`, `134`) wait the same way; `ERROR 130` (no API) and `133` (market not in
+    the plan) fail the stream with words saying which. There's no per-connection budget: ADR
+    0036's is Ahrefs'. The setup page can't know a domain's tracked keywords before it's
+    connected, so the account picker states the cost per domain and per tracked keyword, and the
+    connection's **SEO settings** shows the estimate from its domains and the keywords its last
+    read listed.
+22. **API version.** Semrush lists the Standard and Projects API v3 as deprecated in favor of v4,
+    which needs a key of its own, with no end date. The connector reads v3 and moves when a date is
+    set.

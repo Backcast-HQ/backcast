@@ -23,7 +23,7 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
 
   it("matches the pinned dataset, so a change to the generator is deliberate", () => {
     const hash = createHash("sha256").update(JSON.stringify(data)).digest("hex");
-    expect(hash).toBe("36cd5ee43f7e4c9904e5cfb42f0744db351682c6bee5d9776277d461d3f5ff22");
+    expect(hash).toBe("0059ac68375f355394432e1312c57ccc8791251ff27cdf5af8096e6d5d0af9e0");
   });
 
   it("lands rows in exactly the shapes the warehouse mappings accept", () => {
@@ -66,6 +66,9 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
       ["youtube/video_daily", mappings.videoDaily],
       ["youtube/channel_snapshot", mappings.channelSnapshot],
       ["youtube/traffic_daily", mappings.trafficDaily],
+      ["semrush/domain_monthly", mappings.semrushDomainMonth],
+      ["semrush/backlinks_monthly", mappings.semrushBacklinksMonth],
+      ["semrush/position_tracking", mappings.semrushKeywordDay],
     ] as const) {
       for (const row of data.streams[stream])
         expect(schema.safeParse(row).success, stream).toBe(true);
@@ -90,6 +93,9 @@ describe("generateDemo", { timeout: GENERATE_MS }, () => {
         "google-ads/reach_monthly": 12,
         "meta-ads/reach_weekly": 53,
         "meta-ads/reach_monthly": 12,
+        // Semrush's domain figures are dated each month's 1st (ADR 0022).
+        "semrush/domain_monthly": 12,
+        "semrush/backlinks_monthly": 12,
       };
       const expected = periods[name] ?? 365;
       expect(covered.size, name).toBe(expected);

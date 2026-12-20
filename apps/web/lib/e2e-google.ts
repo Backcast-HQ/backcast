@@ -106,6 +106,30 @@ function fakeKlaviyo(request: Request, url: URL): Response | null {
 }
 
 /**
+ * Semrush, for keys starting "e2esemrush" (250,000 units) or "e2ezerounits" (none): the key's
+ * one project tracks `shop-<the key's last 8 characters>.example`, so each spec's key is its own
+ * domain. Any other key goes to the network.
+ */
+function fakeSemrush(url: URL): Response | null {
+  const key = url.searchParams.get("key") ?? "";
+  if (!key.startsWith("e2esemrush") && !key.startsWith("e2ezerounits")) return null;
+  if (url.origin === "https://www.semrush.com" && url.pathname === "/users/countapiunits.html") {
+    return new Response(key.startsWith("e2ezerounits") ? "0" : "250000");
+  }
+  if (url.origin === "https://api.semrush.com" && url.pathname === "/management/v1/projects") {
+    return json([
+      {
+        url: `shop-${key.slice(-8)}.example`,
+        project_id: 1000001,
+        project_name: "E2E store",
+        tools: [{ tool: "tracking" }],
+      },
+    ]);
+  }
+  return new Response("ERROR 50 :: NOTHING FOUND");
+}
+
+/**
  * The refresh token of the stand-in login the demo's GA4 and Google Ads connections are reached
  * through in e2e runs (`e2eDemoLogin`). The fake token endpoint below trades it for `e2e-` and the
  * token, as it does every refresh token.
@@ -370,7 +394,7 @@ function readGrantCode(code: string): { refreshToken: string; scope: string } | 
 
 async function fakeGoogle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
-  const klaviyo = fakeKlaviyo(request, url) ?? fakeApi(request, url);
+  const klaviyo = fakeKlaviyo(request, url) ?? fakeApi(request, url) ?? fakeSemrush(url);
   if (klaviyo) return klaviyo;
   const ga4 = (await fakeGa4(request, url)) ?? (await fakeGoogleAds(request, url));
   if (ga4) return ga4;

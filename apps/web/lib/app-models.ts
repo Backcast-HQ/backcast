@@ -391,6 +391,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "semrush",
+    name: "Semrush",
+    models: [
+      {
+        kind: "key",
+        title: "Your Semrush API key, for every brand",
+        guidance:
+          "Copy the API key from Subscription info in your Semrush account, which needs a Business plan with API units, and paste it. One key reaches every domain; each brand's connection names its domain. Semrush bills API units for each read.",
+      },
+    ],
+  },
+  {
     provider: "choozle",
     name: "Choozle",
     models: [
@@ -559,6 +571,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   http: "connectors/http",
   hubspot: "connectors/hubspot",
   recharge: "connectors/recharge",
+  semrush: "connectors/semrush",
   klaviyo: "connectors/klaviyo",
   "linkedin-ads": "connectors/linkedin-ads",
   "linkedin-pages": "connectors/linkedin-pages",

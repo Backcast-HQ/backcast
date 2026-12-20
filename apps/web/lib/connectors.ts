@@ -26,6 +26,7 @@ import {
   type Credentials as RechargeCredentials,
 } from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
+import { connector as semrush, normalizeDomain } from "@backcast/connector-semrush";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -667,6 +668,28 @@ const SETUPS: readonly ProviderSetup[] = [
     tokenExpiry: async (ctx) =>
       (await checkedToken({ ...ctx, credentials: ctx.credentials as RechargeCredentials }))
         .expiresAt,
+  },
+  {
+    id: "semrush",
+    name: "Semrush",
+    connector: as(semrush),
+    pasteHelp:
+      "In Semrush, open Subscription info, then API units, and copy the API key. It needs a Business plan with API units bought on top. Backcast reads the key's unit balance for free, then lists the domains of your Semrush projects, which costs 100 API units.",
+    fields: [{ name: "apiKey", label: "API key", secret: true }],
+    configFor: (a) => ({ domain: a.id, market: "us" }),
+    // Picked under SEO settings, and kept when a new key connects the domain again.
+    keepConfig: ["market"],
+    // Every SEO connection reads the competitors saved on the brand (ADR 0022, settled answer 6).
+    brandCompetitors: true,
+    pickHelp:
+      "Semrush bills API units for every read. Each week Backcast reads about 100 units for each domain (the brand's and each competitor's), plus 100 units for each keyword the domain's Position Tracking campaigns track, and about 650 units for each domain once for its history. SEO settings shows the estimate once it's connected.",
+    emptyHelp:
+      "The key's account has no Semrush projects, or the key can't list them. Type the brand's domain instead: domain figures and backlinks need no project, and rankings need a Position Tracking campaign for the domain.",
+    typedId: {
+      label: "Domain",
+      help: "The brand's website domain, such as example.com.",
+      normalize: (v) => normalizeDomain(v) ?? v,
+    },
   },
 ];
 

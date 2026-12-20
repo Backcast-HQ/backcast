@@ -295,7 +295,13 @@ function HealthRow({
             </p>
             {error ? (
               <div className="mt-2">
-                <SyncErrorNote error={error} timeZone={c.brandTimeZone} locale={locale} zone />
+                <SyncErrorNote
+                  error={error}
+                  provider={c.provider}
+                  timeZone={c.brandTimeZone}
+                  locale={locale}
+                  zone
+                />
               </div>
             ) : null}
             {note ? <p className="mt-2 text-xs text-text-2">{note}</p> : null}

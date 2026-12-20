@@ -29,6 +29,7 @@ import {
   credentialStore,
   getBrand,
   getLogin,
+  getSeoCompetitors,
   holdLogin,
   linkLogin,
   markLoginReauth,
@@ -84,6 +85,14 @@ export interface ProviderSetup {
    * reporting currency goes in the connection's config as `currency`. Taken when connecting.
    */
   brandCurrency?: boolean;
+  /**
+   * The connection reads the competitor domains saved on the brand (ADR 0022, settled answer 6):
+   * they go in the config as `competitors`, taken when connecting and whenever the brand's list
+   * changes. Semrush.
+   */
+  brandCompetitors?: boolean;
+  /** What to know before picking accounts, such as what each one costs to read. */
+  pickHelp?: string;
   /** The connection's config for an account the login lists. */
   configFor(account: AccountInfo): Record<string, unknown>;
   /** Config keys a person sets on the connection afterwards, kept when it's connected again. */
@@ -540,9 +549,14 @@ async function connectOne(
 ): Promise<{ id: string; name: string }> {
   const { connector } = setup;
   const currency = setup.brandCurrency ? await brandReportingCurrency(deps, brandId) : null;
+  const own = setup.configFor(account);
+  const competitors = setup.brandCompetitors
+    ? (await deps.write((tx) => getSeoCompetitors(tx, brandId))).filter((d) => d !== own.domain)
+    : null;
   const config = connector.configSchema.safeParse({
-    ...setup.configFor(account),
+    ...own,
     ...(currency ? { currency } : {}),
+    ...(competitors ? { competitors } : {}),
   });
   if (!config.success) {
     throw new ConnectError(

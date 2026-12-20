@@ -66,6 +66,12 @@ describe("mapping a login's accounts to brands", () => {
   });
 
   it("adds logins on Integrations only for connectors pasted once, with no app", () => {
-    expect(pasteLoginProviders().sort()).toEqual(["choozle", "hubspot", "mntn", "recharge"]);
+    expect(pasteLoginProviders().sort()).toEqual([
+      "choozle",
+      "hubspot",
+      "mntn",
+      "recharge",
+      "semrush",
+    ]);
   });
 });

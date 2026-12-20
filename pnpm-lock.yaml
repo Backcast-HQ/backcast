@@ -168,6 +168,9 @@ importers:
       '@backcast/connector-reddit-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/reddit-ads
+      '@backcast/connector-semrush':
+        specifier: workspace:*
+        version: link:../../packages/connectors/semrush
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets
@@ -361,6 +364,9 @@ importers:
       '@backcast/connector-reddit-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/reddit-ads
+      '@backcast/connector-semrush':
+        specifier: workspace:*
+        version: link:../../packages/connectors/semrush
       '@backcast/connector-sheets':
         specifier: workspace:*
         version: link:../../packages/connectors/sheets

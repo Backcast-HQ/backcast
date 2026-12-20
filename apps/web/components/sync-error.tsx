@@ -7,11 +7,14 @@ import { formatInstant, streamName, syncErrorWords, type LastError } from "../li
  */
 export function SyncErrorNote({
   error,
+  provider,
   timeZone,
   locale,
   zone = false,
 }: {
   error: LastError;
+  /** The connection's platform, for words about its own streams. */
+  provider?: string | undefined;
   timeZone: string;
   locale?: string | undefined;
   /** Name the zone, on pages that mix brands' zones. */
@@ -25,7 +28,7 @@ export function SyncErrorNote({
         <span className="text-text-2">
           ({streamName(error.stream)}, {formatInstant(error.at, timeZone, locale, { zone })})
         </span>
-        : {syncErrorWords(error.code)}
+        : {syncErrorWords(error.code, provider ? { provider, stream: error.stream } : undefined)}
       </span>
     </p>
   );

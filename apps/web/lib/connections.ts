@@ -54,6 +54,7 @@ const PROVIDERS: Record<string, string> = {
   klaviyo: "Klaviyo",
   hubspot: "HubSpot",
   recharge: "Recharge",
+  semrush: "Semrush",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",
@@ -222,9 +223,26 @@ const SYNC_ERROR_WORDS: Record<SyncError, string> = {
   unknown: "Something went wrong in the sync.",
 };
 
+/**
+ * Fixed words for a code on one platform's stream, where its usual cause is known: what's missing
+ * is said, never shown as no data (Semrush's access, ADR 0022).
+ */
+const STREAM_ERROR_WORDS: Readonly<Record<string, string>> = {
+  "semrush/position_tracking/platform_refused":
+    "No Position Tracking campaign in the Semrush account tracks this domain, or Semrush refused to read one. Set one up in Semrush to report rankings; domain figures and backlinks keep syncing.",
+  "semrush/domain_monthly/platform_refused":
+    "Semrush refused the request: the key's plan may have no API access, or not include this market's database. Pick a market the plan includes under SEO settings.",
+  "semrush/backlinks_monthly/platform_refused":
+    "Semrush refused the request: the key's plan may have no API access to backlinks.",
+};
+
 /** A stored sync error, in a sentence. Fixed words only: platform text is never shown. */
-export function syncErrorWords(code: SyncError): string {
-  return SYNC_ERROR_WORDS[code];
+export function syncErrorWords(
+  code: SyncError,
+  where?: { provider: string; stream: string },
+): string {
+  const own = where ? STREAM_ERROR_WORDS[`${where.provider}/${where.stream}/${code}`] : undefined;
+  return own ?? SYNC_ERROR_WORDS[code];
 }
 
 export interface LastError {

@@ -27,18 +27,26 @@ import { DEMO_FROM, DEMO_TO } from "./calendar.ts";
 import { DEMO_BRAND, generateDemo, type DemoDataset } from "./generate.ts";
 import { formRows, loadDemoPicks, networkRows, quoteRows } from "./picks.ts";
 import { DEMO_WORKSPACE } from "./workspace.ts";
+import { SEMRUSH_COMPETITORS, SEMRUSH_DOMAIN } from "./semrush.ts";
 import { YOUTUBE_CHANNEL } from "./youtube.ts";
 
 export { DEMO_WORKSPACE };
 const DEMO_BRAND_ID = "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de002";
 
 type StreamName = keyof DemoDataset["streams"];
-type Provider = "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify" | "youtube";
+type Provider =
+  "google-ads" | "meta-ads" | "gsc" | "ga4" | "klaviyo" | "shopify" | "youtube" | "semrush";
 
 /** Each provider's demo connection: a fixed id and the zone its platform reports days in. */
 const CONNECTIONS: Record<
   Provider,
-  { id: string; account: string; timeZone: string; currency?: null }
+  {
+    id: string;
+    account: string;
+    timeZone: string;
+    currency?: null;
+    config?: Record<string, unknown>;
+  }
 > = {
   "google-ads": {
     id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de101",
@@ -77,6 +85,13 @@ const CONNECTIONS: Record<
     account: YOUTUBE_CHANNEL,
     timeZone: "America/Los_Angeles",
     currency: null,
+  },
+  // Semrush's days are UTC and its amounts USD (ADR 0022); it reads the brand's competitors.
+  semrush: {
+    id: "8d1c3f0e-5a7b-4c2d-9e6f-0de0de0de108",
+    account: SEMRUSH_DOMAIN,
+    timeZone: "UTC",
+    config: { domain: SEMRUSH_DOMAIN, market: "us", competitors: [...SEMRUSH_COMPETITORS] },
   },
 };
 
@@ -134,6 +149,10 @@ const STREAMS = {
   "youtube/channel_daily": { key: ["channelId"] },
   "youtube/channel_snapshot": { key: ["channelId"] },
   "youtube/traffic_daily": { key: ["channelId", "trafficSource", "contentType"] },
+  // The connector's stream keys (packages/connectors/semrush).
+  "semrush/domain_monthly": { key: ["domain", "market"] },
+  "semrush/backlinks_monthly": { key: ["domain"] },
+  "semrush/position_tracking": { key: ["trackingId", "keyword"] },
 } satisfies Record<StreamName, { key: string[]; restateBy?: string }>;
 
 // Orders per Shopify batch: one raw landing and one group load each.
@@ -409,16 +428,19 @@ async function createWorkspace(db: Connection): Promise<void> {
         .insert(workspaces)
         .values({ id: DEMO_WORKSPACE.id, slug: DEMO_WORKSPACE.slug, ...workspace })
         .onConflictDoUpdate({ target: workspaces.id, set: workspace });
+      // The competitors the brand's Semrush connection reads (ADR 0022, settled answer 6).
+      const brand = { ...DEMO_BRAND, seoCompetitors: [...SEMRUSH_COMPETITORS] };
       await tx
         .insert(brands)
-        .values({ workspaceId: DEMO_WORKSPACE.id, id: DEMO_BRAND_ID, ...DEMO_BRAND })
-        .onConflictDoUpdate({ target: brands.id, set: { ...DEMO_BRAND } });
+        .values({ workspaceId: DEMO_WORKSPACE.id, id: DEMO_BRAND_ID, ...brand })
+        .onConflictDoUpdate({ target: brands.id, set: brand });
       for (const [provider, c] of Object.entries(CONNECTIONS)) {
         const fields = {
           externalAccountId: c.account,
           name: `${DEMO_BRAND.name}: ${provider}`,
           accountTimeZone: c.timeZone,
           accountCurrency: c.currency === null ? null : DEMO_BRAND.reportingCurrency,
+          ...(c.config ? { config: c.config } : {}),
         };
         await tx
           .insert(connections)

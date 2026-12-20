@@ -38,6 +38,7 @@ describe("the connector registry", () => {
         "pinterest-ads",
         "recharge",
         "reddit-ads",
+        "semrush",
         "sheets",
         "shopify",
         "snapchat-ads",

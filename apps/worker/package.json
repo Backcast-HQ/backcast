@@ -43,6 +43,7 @@
     "@backcast/connector-pinterest-ads": "workspace:*",
     "@backcast/connector-recharge": "workspace:*",
     "@backcast/connector-reddit-ads": "workspace:*",
+    "@backcast/connector-semrush": "workspace:*",
     "@backcast/connector-snapchat-ads": "workspace:*",
     "@backcast/connector-sheets": "workspace:*",
     "@backcast/connector-shopify": "workspace:*",
