@@ -238,6 +238,12 @@ export const QueryWarning = z.discriminatedUnion("code", [
      * left out of the values, not folded into "(not set)".
      */
     platform: z.string().optional(),
+    /**
+     * Set when the rows with this value of another dimension have no place in the split, and the
+     * rest do (ADR 0047: store reviews name no product): they're left out of the values, not
+     * folded into "(not set)".
+     */
+    left_out: z.object({ dimension: z.string(), value: z.string() }).optional(),
   }),
   /**
    * Grouped by a dimension picked from a source (ADR 0044) whose values overlap for the metric:

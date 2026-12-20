@@ -297,6 +297,35 @@ describe.runIf(adminUrl)("review metrics", () => {
     });
   });
 
+  it("says a breakdown by product leaves out Judge.me's store reviews, unless a filter does", async () => {
+    const storeLeftOut = {
+      code: "not_by_dimension",
+      metric: "new_reviews@judge-me",
+      input: expect.any(String),
+      dimension: "review.product",
+      left_out: { dimension: "review.subject", value: "store" },
+    };
+    const byProduct = await query(A, brandA, {
+      metrics: ["new_reviews@judge-me"],
+      groupBy: "review.product",
+    });
+    expect(byProduct.warnings).toContainEqual(storeLeftOut);
+    // The store's two reviews aren't folded into any product.
+    expect(byProduct.rows.some((r) => r.values["new_reviews@judge-me"] === "2")).toBe(false);
+    const productsOnly = await query(A, brandA, {
+      metrics: ["new_reviews@judge-me"],
+      groupBy: "review.product",
+      filter: { dimension: "review.subject", values: ["product"] },
+    });
+    expect(productsOnly.warnings).not.toContainEqual(storeLeftOut);
+    // Okendo has no store reviews in range, so nothing is left out.
+    const okendo = await query(A, brandA, {
+      metrics: ["new_reviews@okendo"],
+      groupBy: "review.product",
+    });
+    expect(okendo.warnings.filter((w) => w.code === "not_by_dimension")).toEqual([]);
+  });
+
   it("shows a workspace only its own reviews", async () => {
     const other = await query(B, brandB, { metrics: ["new_reviews@okendo"] });
     expect(other.rows[0]?.values["new_reviews@okendo"]).toBe("50");

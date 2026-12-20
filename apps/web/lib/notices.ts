@@ -49,6 +49,13 @@ export function warningNotices(
           );
           break;
         }
+        // Rows the breakdown has no place for (ADR 0047): store reviews name no product.
+        if (w.left_out) {
+          add(
+            `${label(w.metric)} by ${label(w.dimension)} leaves out the rows where ${label(w.left_out.dimension)} is "${w.left_out.value}", which have no ${label(w.dimension)}.`,
+          );
+          break;
+        }
         // A source's own breakdown (ADR 0032) is dotted; the others need campaigns (ADR 0014).
         add(
           w.dimension.includes(".")

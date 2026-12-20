@@ -383,9 +383,12 @@ The build settled what the decision left open this way:
     `product` or `store`; `review.product` is the product's title from `wh.review_products`, or
     its id where no review named it, so two products with one name group together, as
     `subscription.product` does. A breakdown by `review.product` reads the product re-cut and
-    leaves store reviews out, but without the `not_by_dimension` warning the decision asks for:
-    the semantic layer warns for a re-cut only by platform, and Judge.me's product reviews are in
-    the re-cut. Saying so needs a re-cut to name rows it leaves out, a follow-up.
+    leaves store reviews out with the `not_by_dimension` warning the decision asks for. The
+    semantic layer warned for a re-cut only by platform, and Judge.me's product reviews are in
+    the re-cut, so a re-cut now names the rows of its totals it has no place for (`leavesOut`):
+    store rows with a review in range. The warning carries them as `left_out` (`review.subject`
+    `store`) rather than a `platform`. It's skipped when a `review.subject` filter already keeps
+    store reviews out.
 12. **Connecting.** Both are pasted logins with no workspace app, so each has an Integrations row
     for its saved logins and an "Add a login" there, and both are labeled Beta
     (`connector-beta.ts`) until a real account clears them. The connection takes the brand's
