@@ -1,0 +1,155 @@
+---
+title: HTTP request
+description: Read daily numbers from any JSON API into custom metrics, by building the request yourself. For tools Backcast has no connector for.
+---
+
+The HTTP request connector reads daily numbers from a JSON API you configure: a call-tracking
+service, a review site, an affiliate network, a booking system or your own API. You build the
+request (its URL, headers, query, body, date range and pages), test it, and say which field dates
+each record and what the others hold. Each number field becomes a custom metric. It only reads,
+on a schedule.
+
+## What it loads
+
+| Stream        | What it holds                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `table_daily` | One row per day and set of text values: the records' text fields as breakdowns, number fields as values. |
+
+- **Metrics.** Each number field becomes a **custom metric**, named `custom.` and its label (or
+  its field path when it has no label), as a [Google Sheet's](./google-sheets.mdx) columns do. The
+  [query API](../how-to/query-the-api.mdx) reads them; dashboards can't show them yet.
+- **Records.** Each record is flattened to dotted field paths, such as `metrics.spend`. Fields
+  inside lists aren't read. Two records with the same date and text values are added up.
+
+## History and syncing
+
+- **History.** The last year is loaded when you connect, from the **earliest date** you set if the
+  API has nothing before it.
+- **How often.** About once an hour. Every sync reads the last 30 days again and replaces them, so
+  late conversions and corrections are followed. A change older than 30 days isn't picked up.
+- **Time zone and currency.** You pick the zone the API reports days in, the brand's by default.
+  Dates sent as instants or Unix times are counted in that zone. An API has no currency here:
+  check that connections sharing a label count in the same currency or unit.
+- **Rate limits.** One request at a time per connection, with an optional pause between requests.
+  A 429, 408, 5xx or dropped connection is retried three times, after the API's Retry-After or
+  with backoff, before the sync tries again later.
+
+## Ways to connect
+
+An HTTP request connects one way:
+
+1. **A request**: Name the API's https origin and its secrets (a token, a key, a user name and password, or a client ID and secret), then build the request, test it and map its fields.
+
+## Before you start
+
+You need:
+
+- **The API's `https` address** that Backcast's server can reach. Addresses that aren't `https`,
+  that carry a user name or password, or that lead to a private network address are refused (see
+  [APIs on your own network](#apis-on-your-own-network)).
+- **A JSON response with a list of records**, each with a date (or one request per day, see
+  below) and at least one number.
+- **How the API signs in**, if it does: a bearer token, an API key, a user name and password, or
+  an OAuth2 client ID and secret with its token URL.
+- **No app in Backcast.** There's nothing to add under **Integrations**.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **HTTP request**.
+2. Use a saved login, or make one: choose **How the API signs in**, type the **API origin** (such
+   as `https://api.example.com`) and the secrets it asks for, then select **Save and continue**.
+   The secrets are stored encrypted and only ever sent to that origin.
+3. **Build the request.** Pick the **Method** and type the **URL**. Add **Headers** and **Query
+   parameters** as name and value pairs, and for POST, PUT or PATCH a JSON or form **Body**. Refer
+   to the login's secrets as `{{secret.<name>}}`, such as `Bearer {{secret.token}}`, and to the
+   first and last day read as `{{start}}` and `{{end}}`. The login's preset fills in the usual
+   `Authorization` header for you to check.
+4. **Dates.** Pick the **Date format** the API takes, the **Time zone** it reports days in and the
+   **Days per request** (up to 31). Tick the box if the API's ranges end the day before `{{end}}`.
+5. **Pages and records.** Pick how the API pages: page numbers, offset and limit, a cursor from the
+   response, or a next page's URL (from a field or the `Link` header). Type the **Records path**,
+   such as `data.rows` or `results[0].items`, or leave it empty when the response is the list.
+6. Select **Test request**. Backcast sends one request for the last 7 complete days, first page
+   only, and shows the status, size, how many records it found, whether there's a next page, and
+   the first 20 records.
+7. **Say what each field holds**: pick the **Date field**, then mark the others **Text**,
+   **Number** or **Skip**, and give any a label. Select **Show the rows this makes** to see the rows
+   and the `custom.` key each metric lands under.
+8. Select **Connect request**.
+
+Each request is its own connection, named after its URL's host and path unless you name it. The
+same request connected again changes its mapping.
+
+### Placeholders
+
+| Placeholder                            | What it becomes                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `{{start}}`                            | The first day read, in the date format you picked. Works in the URL, headers, query and body.    |
+| `{{end}}`                              | The last day read, or the day after it when you tick the box.                                    |
+| `{{secret.<name>}}`                    | One of the login's secrets. Headers, query and body only, never the URL.                         |
+| `{{secret.basic}}`                     | `Basic` and the base64 of the login's user name and password: the whole `Authorization` value.   |
+| `{{secret.access_token}}`              | An OAuth2 access token from the login's token URL, fetched for each sync and never stored.       |
+| `{{page}}`, `{{offset}}`, `{{cursor}}` | Where the paging is, for APIs that take it in a header or the body instead of a query parameter. |
+
+Anything else in double braces is refused. In a JSON body, placeholders are filled inside string
+values, so a value can't break out of its string; a string that is only `{{page}}`, `{{offset}}`,
+or a date in Unix format becomes a number.
+
+### A day's totals with no date
+
+Some APIs return totals for the range asked for, with no date in them. Set **Days per request** to
+1 and tick **Date each record by its request**: each record counts on the day it was asked for.
+
+### APIs on your own network
+
+Every request, redirect and page goes through the same check every connector's requests do: the
+address Backcast actually connects to must be public, and cloud metadata addresses are always
+refused. GET follows up to five redirects on the same origin; other methods follow none. To read
+an API on your own network on a server you host yourself, list its address in
+`BACKCAST_EGRESS_ALLOW`: see
+[Read CSV files from your own network](../get-started/self-hosting.mdx#read-csv-files-from-your-own-network).
+
+## Keeping secrets secret
+
+- **Secrets live on the login**, encrypted with the workspace's key, and are never shown again.
+  Everyone who sees the connection can read its request, which holds only `{{secret.<name>}}`
+  references. Use a secret for anything that grants access, never a plain header or query value.
+- **A login's secrets only go to its origin.** A request, page or redirect anywhere else is
+  refused rather than sent without them, and a connection whose URL isn't on its login's origin
+  can't be saved. Any connection on a login may use any of its secrets.
+- **Backcast never logs a request's query, headers or body**, only its method, host and path.
+- **Secrets are redacted** wherever they turn up: in errors, test results and every row a sync
+  lands. If an API echoes a key into a field, the field reads `[redacted]` and the test request
+  warns you.
+- **Backcast's address is shared** on Backcast Cloud, by every workspace. Never allowlist it as the
+  only check on an API: use a secret.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause                                                                                                                                     | What to do                                                                                        |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The API refused a secret (a 401), or the token URL refused the client ID and secret.                                                            | Under **Add a connection**, make a new login for the same origin, then connect the request again. |
+| **Failing**, "The login no longer has access to this account." | A 401 when no secret was sent, or a 403: the request isn't allowed.                                                                             | Check the API's permissions, or add the secret it needs.                                          |
+| "The platform refused the request."                            | Another 4xx, a body that isn't JSON, a records path that leads nowhere, a limit reached, or a redirect or address Backcast won't follow.        | Test the request again: it says which.                                                            |
+| "The platform didn't answer after several tries."              | The API was down, slow (30 seconds a request), or limiting requests.                                                                            | Nothing: Backcast retries. Add a pause between requests if the API limits them.                   |
+| Some days are missing                                          | Their records have no readable date, are dated outside the days asked for, or the API returned no records for them, which is no data, not zero. | Check the **Date field** and **Time zone**, and test the request for those days.                  |
+
+## Limits
+
+- **JSON only**, with GET, POST, PUT or PATCH. No DELETE, XML, CSV, multipart or binary bodies.
+- **Logins**: bearer, Basic, API key, any named secrets, and OAuth2 client credentials. OAuth2
+  authorization code, digest, OAuth1, request signing and client certificates aren't offered.
+- **Per request**: 30 headers, 50 query parameters, 8 KB of header values, a 1 MB body, a 10 MB
+  response and 30 seconds.
+- **Per sync window**: 100 pages for each request, 500 requests, 200 MB of responses and 100,000
+  rows (days times sets of text values).
+- **Per record**: 500 fields and 10 levels deep. Up to 20 text fields and 50 number fields.
+- **The last year**, and a change older than 30 days isn't picked up.
+- **Field names are the mapping.** An API that renames a mapped field stops the sync until you
+  connect the request again.
+
+## Privacy
+
+Backcast stores only the fields you map, by day, and the request as you built it. Fields you mark
+**Skip** are read on each sync but never stored, so skip any that hold personal data. The login's
+secrets are stored encrypted with the workspace's key and only ever sent to its origin.

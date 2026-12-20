@@ -30,6 +30,7 @@
     "hubspot",
     "recharge",
     "csv",
+    "http",
     "write-a-connector"
   ]
 }
