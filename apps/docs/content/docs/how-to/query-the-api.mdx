@@ -274,6 +274,22 @@ with no figure is `null`, never 0. They read the brand's own domain. Rank tracki
 | `seo.market`   | The Semrush database the figures were read from (`us`, `uk`, `mobile-us`...) | Organic keywords, traffic and its value |
 | `rank.keyword` | A tracked keyword                                                            | Rank tracking's metrics                 |
 
+### Reviews
+
+Review metrics come from each review app as its own source: ask for `new_reviews@okendo` or
+`new_reviews@judge-me`, never one added to the other. `new_reviews` counts published reviews
+created in a row's period, and `new_review_rating` is their stars over their count. `reviews_total`
+is a running total: every published review created on or before the row's last day, so a month's
+value is never the sum of its days'. `review_rating` is the stars of all those over their count.
+Both ratings are ratios of sums, never averages of daily averages. `new_verified_reviews` counts
+the reviews each platform marks as verified, by its own definition.
+
+| Dimension        | What it is                                                   | Metrics              |
+| ---------------- | ------------------------------------------------------------ | -------------------- |
+| `review.rating`  | The star rating, `1` to `5`                                  | Every review metric  |
+| `review.subject` | `product` or `store` (Judge.me's reviews of the shop itself) | Every review metric  |
+| `review.product` | The product, by the name its latest review gave it           | Product reviews only |
+
 ### Organic posts
 
 Organic posts (Facebook Pages, Instagram and YouTube) are measured at the same age: each post's

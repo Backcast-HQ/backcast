@@ -36,7 +36,9 @@ function latest(key: string, days: readonly DailyValues[]): Decimal | null {
  * A metric's value over a period, as an exact decimal string, or null when there is no data or a
  * rate's denominator is zero. Rates are a ratio of sums: the numerator and denominator are each
  * summed over the period first, then divided. A distinct input (customers) can't be summed from
- * daily counts: the caller passes the period's own count on one day, as queryMetrics does.
+ * daily counts: the caller passes the period's own count on one day, as queryMetrics does. Nor a
+ * cumulative input (a running total): the caller passes its total to the period's last day on one
+ * day, as queryMetrics does, and it's summed like any other.
  */
 export function aggregate(
   metricOrKey: MetricDefinition | string,

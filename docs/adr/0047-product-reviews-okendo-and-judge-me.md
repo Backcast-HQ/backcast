@@ -371,3 +371,21 @@ The build settled what the decision left open this way:
    stops past 2,000 pages (200,000 reviews) with a message rather than run past the sync job's
    limit (question 7). `not-yet` reviews aren't counted (question 2). The client sends one call a
    second and backs off at least 5 seconds on a 429.
+9. **`cumulative`** is built here (Business Profile isn't yet): a fourth input aggregation beside
+   `sum`, `last` and `distinct`. A cumulative input reads every day from 2000-01-01 (the partition
+   floor) to the row's last day, and a row's value is their sum, set on that day; a row with no day
+   on or before its end is no data. It isn't additive, and rates divide two cumulatives
+   (`review_rating`) as any other inputs. The MCP and assistant metric list says `cumulative`.
+10. **Catalog.** As decided, with labels "New reviews", "New review rating", "Reviews", "Review
+    rating" and "New verified reviews"; the inputs `new_review_rating_sum`, `new_rated_reviews`,
+    `rating_sum_total` and `rated_reviews_total` are internal, as rate parts are. Every product
+    review is rated, so the rated inputs bind to `reviews` too. `new_verified_reviews` reads only
+    rows whose `verified_reviews` isn't null, so a platform that doesn't say has no data. The
+    metric reference gets a Reviews area (`review_` tables).
+11. **Dimensions.** `review.rating` is the rating as text (`1` to `5`); `review.subject` is
+    `product` or `store`; `review.product` is the product's title from `wh.review_products`, or
+    its id where no review named it, so two products with one name group together, as
+    `subscription.product` does. A breakdown by `review.product` reads the product re-cut and
+    leaves store reviews out, but without the `not_by_dimension` warning the decision asks for:
+    the semantic layer warns for a re-cut only by platform, and Judge.me's product reviews are in
+    the re-cut. Saying so needs a re-cut to name rows it leaves out, a follow-up.

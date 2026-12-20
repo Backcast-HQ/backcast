@@ -869,8 +869,13 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     reported.set(input, seenDays);
     if (ids.length === 0) continue;
     for (const binding of bindings) {
-      // A level read on the day before each period (ADR 0048) reads from the day before the range.
-      const from = isOpening(input) ? addDays(query.from, -1) : query.from;
+      // A level read on the day before each period (ADR 0048) reads from the day before the range;
+      // a running total (ADR 0022, 0047), every day since the warehouse's first.
+      const from = isOpening(input)
+        ? addDays(query.from, -1)
+        : isCumulative(input)
+          ? CUMULATIVE_FROM
+          : query.from;
       const rows = await readBinding(tx, binding, accounts, from, to, perCampaign, columns);
       for (const row of rows) {
         if (isCustomMetricKey(input)) {
@@ -1820,6 +1825,19 @@ function valueFor(
       byDay.set(period.to, { ...byDay.get(period.to), [input]: total.toFixed() });
       continue;
     }
+    if (isCumulative(input)) {
+      // A running total (ADR 0022, 0047): every day up to the period's last, set on that day so
+      // the period's sum is the total. No day on or before it is no data.
+      let total: Decimal | null = null;
+      for (const [day, value] of daily.get(input) ?? []) {
+        if (day > period.to) continue;
+        if (value === NO_FX) return NO_FX;
+        total = (total ?? new D(0)).plus(value);
+      }
+      if (total !== null)
+        byDay.set(period.to, { ...byDay.get(period.to), [input]: total.toFixed() });
+      continue;
+    }
     const distinct = metricOf(baseInput(input)).aggregation === "distinct";
     // A distinct input's period value is its own count (ADR 0034), set on the period's first
     // reported day so the sum over days is that count; with no day reported, it has no data.
@@ -1844,6 +1862,14 @@ function valueFor(
 /** Whether an input is a level read as each subject's latest day (`last`, ADR 0022). */
 function isLevel(input: string): boolean {
   return metricOf(baseInput(input)).aggregation === "last";
+}
+
+/** The first day a running total reads from: the warehouse's partition floor (ADR 0002). */
+const CUMULATIVE_FROM = "2000-01-01";
+
+/** Whether an input is a running total, every day up to each period's last (ADR 0022, 0047). */
+function isCumulative(input: string): boolean {
+  return metricOf(baseInput(input)).aggregation === "cumulative";
 }
 
 /** Whether an input is stored per calendar month, a level never summed (ADR 0022). */

@@ -25,11 +25,13 @@ describe("catalog integrity", () => {
         const def = getMetric(part);
         expect(def, `${m.key} uses ${part}`).toBeDefined();
         // A distinct part is the period's own count, never summed from days (ADR 0034); a level
-        // part only the one read on the day before the period (ADR 0048).
+        // part only the one read on the day before the period (ADR 0048); a running total's
+        // (ADR 0022, 0047) is its total to the period's last day.
         const opening = def !== undefined && !isRate(def) && def.opening === true;
-        expect(opening ? ["last"] : ["sum", "distinct"], `${m.key} uses ${part}`).toContain(
-          def?.aggregation,
-        );
+        expect(
+          opening ? ["last"] : ["sum", "distinct", "cumulative"],
+          `${m.key} uses ${part}`,
+        ).toContain(def?.aggregation);
       }
     }
   });
@@ -64,7 +66,9 @@ describe("catalog integrity", () => {
     expect(listed).not.toContain("subscriptions_active_before");
     expect(listed).not.toContain("rank_position_sum");
     expect(listed).toContain("average_rank");
-    expect(METRICS.length - listed.length).toBe(15);
+    expect(listed).not.toContain("rating_sum_total");
+    expect(listed).toContain("review_rating");
+    expect(METRICS.length - listed.length).toBe(19);
   });
 
   it("marks costs, bounces, unsubscribes, search position, lost deals and subscription cancellations, refunds and churn down-is-good, spend, discounts, returns, closed deals, ads launched and the position intermediate neutral, everything else up", () => {
@@ -285,6 +289,8 @@ const twoDays = [
     keyed_orders: "3",
     keyed_revenue: "300",
     subscriptions_canceled: "1",
+    new_review_rating_sum: "9",
+    new_rated_reviews: "2",
   }),
   day("2026-11-02", {
     ...postDay(300, 2000, 1),
@@ -374,6 +380,11 @@ const twoDays = [
     keyed_orders: "3",
     keyed_revenue: "500",
     subscriptions_canceled: "2",
+    new_review_rating_sum: "13",
+    new_rated_reviews: "3",
+    // A running total is passed once, on the period's last day, as queryMetrics does.
+    rating_sum_total: "52",
+    rated_reviews_total: "13",
     // The active count the day before the period, placed on one day as queryMetrics does.
     subscriptions_active_before: "50",
   }),
@@ -442,6 +453,8 @@ describe("derived rates are a ratio of sums", () => {
     ["social_engagement_rate", "5"], // 200 / 4000 * 100, not the days' mean of 3.67
     ["social_view_engagement_rate", "2.5"], // 100 / 4000 * 100, not the days' mean of 2.33
     ["subscription_churn_rate", "6"], // 3 canceled / 50 active the day before * 100
+    ["new_review_rating", "4.4"], // 22 stars / 5 reviews, not the days' mean of 4.42
+    ["review_rating", "4"], // 52 stars / 13 reviews to date
     // Posts (ADR 0052): 400 / 3000 * 100, not the days' mean of 12.5; per post, over 3 posts.
     ...POST_AGES.flatMap((age): [string, string][] => [
       [`post_engagement_rate_${age}d`, "13.33333333333333333333333333333333"],

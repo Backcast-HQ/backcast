@@ -213,7 +213,10 @@
                   "subscription.charge_type",
                   "seo.domain",
                   "seo.market",
-                  "rank.keyword"
+                  "rank.keyword",
+                  "review.rating",
+                  "review.subject",
+                  "review.product"
                 ]
               },
               { "type": "string", "enum": ["connection"] },
@@ -298,7 +301,10 @@
                           "subscription.charge_type",
                           "seo.domain",
                           "seo.market",
-                          "rank.keyword"
+                          "rank.keyword",
+                          "review.rating",
+                          "review.subject",
+                          "review.product"
                         ]
                       },
                       { "type": "string", "enum": ["connection"] },
@@ -399,7 +405,10 @@
                             "subscription.charge_type",
                             "seo.domain",
                             "seo.market",
-                            "rank.keyword"
+                            "rank.keyword",
+                            "review.rating",
+                            "review.subject",
+                            "review.product"
                           ]
                         },
                         { "type": "string", "enum": ["connection"] },
