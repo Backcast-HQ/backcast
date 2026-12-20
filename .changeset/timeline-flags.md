@@ -43,4 +43,9 @@ metrics and on Social posts. A new **Notes** page lists a brand's notes, and a n
 from any chart. The assistant and MCP clients can draft a note, which is saved only when someone
 adds it. "Include internal targets" on a report is now "Include internal targets and notes".
 
+Two new field templates sort the paid side by ad set and ad: **Creative type** (UGC, video, static)
+and **Ad set funnel stage** (prospecting, retargeting), from their names and the ad's format. The
+assistant can suggest ad sets' categories as a lookup draft on the ad set, saved only when someone
+accepts it.
+
 Upgrade: none.
