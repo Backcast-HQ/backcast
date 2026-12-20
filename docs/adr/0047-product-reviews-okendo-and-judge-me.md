@@ -345,8 +345,8 @@ The build settled what the decision left open this way:
 5. **Okendo.** The connection's account is the store's Okendo User ID (named "Okendo store" and the
    ID's first eight characters: the Merchant API has no store name), and `check` refuses a login
    for another User ID. Listing sends `status=approved&isSyndicated=false`, and the connector also
-   drops any review with `syndicatedFromSubscriberId`, another status or `source:
-admin-test-capture`. A product id that isn't `shopify-<digits>` counts in the totals but not by
+   drops any review with `syndicatedFromSubscriberId`, another status or the source
+   `admin-test-capture`. A product id that isn't `shopify-<digits>` counts in the totals but not by
    product. The quick window (14 days, full pass every 24 hours) lists with `dateFrom` at UTC
    midnight of the day before the window; its zeros start from the earliest review day the last
    full pass found, kept as the stream's cursor. Okendo's sort parameter isn't used. 401 asks for
@@ -359,4 +359,15 @@ admin-test-capture`. A product id that isn't `shopify-<digits>` counts in the to
 7. **Open questions to check against a real account** (both connectors are Beta, built from the
    public references with hand-made fixtures; each package's `test/fixtures/README.md` lists every
    assumption): Okendo's answer shape and filters, whether imported reviews keep their dates
-   (question 4), and the request rate a 50,000-review store sustains (question 7).
+   (question 4), and the request rate a 50,000-review store sustains (question 7); for Judge.me,
+   whether auto-published reviews read `curated: ok` (question 2), that a store review has no
+   `product_external_id` (question 3), `/shops/info`'s shape, and the list's order.
+8. **Judge.me.** The connection's account is the shop's domain, named from `/shops/info`, of which
+   only `shop.name` is read. The domain is normalized as pasted (case, scheme, path) and checked
+   label by label. The list's order isn't documented and couldn't be checked, so, as the decision
+   allows, Judge.me declares no quick window: both streams run once a day (`everyHours: 24`), every
+   pass full. Listing pages by `page` and `per_page=100` until a short or empty page (going by the
+   answer's `per_page` if Judge.me serves fewer), fails on a page that repeats the one before, and
+   stops past 2,000 pages (200,000 reviews) with a message rather than run past the sync job's
+   limit (question 7). `not-yet` reviews aren't counted (question 2). The client sends one call a
+   second and backs off at least 5 seconds on a 429.

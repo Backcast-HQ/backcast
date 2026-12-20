@@ -1,0 +1,118 @@
+---
+title: Judge.me
+description: Product and store review volume, star rating and verified reviews from Judge.me, by day and product.
+---
+
+The Judge.me connector reads a shop's published reviews from Judge.me's REST API (v1) and counts
+them: how many came in each day, for products and for the store itself, their star ratings, how
+many were from verified buyers, and which products they were for. It only reads. It connects with
+the shop's private API token.
+
+Judge.me is its own source. Its counts never add into another review app's: a brand that moved
+from Judge.me to Okendo has two series, and a team that wants one number across them builds a
+custom metric in **Fields**.
+
+## What it loads
+
+| Stream                  | What it holds                                                                                                                                                              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reviews_daily`         | For each day since the shop's first published review, how many published product and store reviews came in with each star rating, and how many were verified, 0s included. |
+| `review_products_daily` | The same product reviews by Shopify product, only on days a product had one, with each product's name and handle from its latest review.                                   |
+
+- **Metrics.** Each is asked for as Judge.me's own, such as `new_reviews@judge-me`.
+
+  | Metric                   | What it is                                                        |
+  | ------------------------ | ----------------------------------------------------------------- |
+  | **New reviews**          | Published reviews created in the period, product and store        |
+  | **New review rating**    | Their average star rating: the period's stars over its reviews    |
+  | **Reviews**              | Every published review created on or before the period's last day |
+  | **Review rating**        | The average star rating of all of those                           |
+  | **New verified reviews** | New reviews from buyers Judge.me verified                         |
+
+- **Breakdowns.** Split by **Review subject** to see product and store reviews apart (every metric
+  counts both, as Judge.me's own all-reviews count does), by **Review rating** (1 to 5 stars) for
+  the star mix, or by **Review product**, which leaves store reviews out.
+- **Days.** A review counts on the day it was created, in the brand's reporting time zone.
+  Judge.me doesn't say when a review was published, so one published days later still counts on
+  the day it was written.
+- **Ratings are never averages of averages.** A month's rating is the month's stars over its
+  reviews, and a product's lifetime rating is all its stars over all its reviews.
+
+## Which reviews count
+
+Only reviews shoppers can see: reviews Judge.me has published (curated **OK**). Reviews awaiting
+curation, marked as spam or archived don't count. Imported reviews count, on the date the import
+gave them.
+
+A review that's unpublished, deleted or edited to another rating leaves the day it was counted on
+at the next daily pass, so a past period's count can still change.
+
+## History and syncing
+
+- **History.** A new connection loads ten years of reviews, back to the shop's first.
+- **How often.** Once a day. Judge.me can't list reviews by date or say which changed, so each
+  sync lists every review and restates the last year.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made.
+- **Rate limits.** Judge.me publishes none. Backcast reads 100 reviews a call, one call a second:
+  a shop with 50,000 reviews takes about eight minutes a day.
+
+## Ways to connect
+
+Judge.me connects one way:
+
+1. **A private API token per shop**: Copy the shop's private API token from Judge.me's Settings, Integrations, View API token, and paste it with the shop's domain. A token reaches one shop.
+
+## Before you start
+
+- **Access to the shop's Judge.me admin**, to copy its API token.
+- **A plan with API access.** Judge.me doesn't say whether the API needs its paid Awesome plan. If
+  connecting is refused, check the shop's plan with Judge.me.
+- **No workspace app.** Judge.me connects by pasting, so there's nothing to add under
+  **Integrations**.
+
+## Copy the token from Judge.me
+
+Judge.me's guide is the [Judge.me API article](https://judge.me/help/en/articles/8409180-judge-me-api).
+Judge.me's menus move; this is the path at the time of writing.
+
+1. In the Judge.me admin, open **Settings**, then **Integrations**.
+2. Select **View API token** and copy the **private** token, not the public one. It can't be
+   regenerated, so keep it as you would a password.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Judge.me**.
+2. Type the shop's domain, such as `example.myshopify.com`, under **Shop domain**, paste the token
+   under **Private API token**, and select **Check and continue**.
+3. Tick the shop and select **Connect 1 account**. The first sync starts within a few minutes.
+
+The token is saved as a login, encrypted, and never shown again.
+
+## Troubleshooting
+
+| What you see                                  | Usual cause on Judge.me                             | What to do                                                                    |
+| --------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Needs a login**, or a 401 when connecting   | The token or the shop domain is wrong.              | Copy the private token again and check the domain is the `myshopify.com` one. |
+| "may not include API access" when connecting  | The shop's Judge.me plan doesn't include the API.   | Check the plan with Judge.me.                                                 |
+| Last month's review count changed             | Reviews were published, archived or edited since.   | Nothing: counts follow what shoppers see, restated every day.                 |
+| A sync fails saying a review has no time zone | Judge.me sent a time Backcast can't place on a day. | Report it on the Backcast issue tracker: it means Judge.me's API changed.     |
+
+## Limits
+
+- **Ten years of history.** Reviews created more than ten years before connecting aren't loaded,
+  and the daily pass restates the last year: an older review deleted later still counts.
+- **About 200,000 reviews.** A shop with more stops syncing with a message saying so.
+- **No review text.** Titles, bodies, pictures and replies aren't read.
+- **Product names, not products.** The product breakdown names each product as its latest review
+  does. Match it to Shopify's products with a lookup in **Fields** if you need to.
+
+## Privacy
+
+- **Nothing about a reviewer.** No reviewer names, emails, phone numbers, IP addresses, review ids
+  or text reach Backcast, not even its raw copy of what Judge.me sent: reviews are counted as
+  they're read and never kept. Of the shop's details only its name and domain are kept, never the
+  owner's name, email or phone.
+- **Read only.** Backcast never changes anything in Judge.me.
+- **Revoke access** by asking Judge.me to reset the token, since a merchant can't. Remove the
+  connection in Backcast to delete its data too: see [Manage connections](../how-to/connections.mdx).
