@@ -480,3 +480,18 @@ connect flow in the app, labeled Beta. The build settled what the decision left 
    and every read checks the ad account's owner is still the connection's profile. No
    `metric_types` is sent, so `VIDEO_MRC_VIEW` is landed in `video_views` wherever a day carries
    it; `READY` and `ESTIMATE` days are stored, and the others counted in the log.
+8. **Mappings.** `packages/warehouse/src/mappings/tiktok.ts` and `pinterest.ts`, as the tables in
+   the decision say. TikTok's posts are a derived feed of `account_daily` into `wh.social_posts`.
+   The shared reach mapping takes a provider's account id shape, so TikTok's `open_id` (not
+   digits, as Meta's are) lands in `wh.social_reach`. The worker syncs both.
+9. **Catalog.** `social_outbound_clicks` (sum, up) beside `social_clicks`, and the bindings' table
+   as decided. Pinterest landing in the social tables would have made it a source of every column
+   no `sources` entry narrowed, so likes, `followers_gained` and `net_followers` now name their
+   sources too (Pinterest has none). Pinterest's video views aren't bound (§): unconfirmed.
+   `social_posts_published` reads `wh.social_posts`, so TikTok is one of its sources too; the post
+   snapshot metrics of ADR 0052 aren't TikTok's (no per-post stats, as decided).
+10. **Labels by source.** The catalog gains `SOURCE_LABELS`, what a metric is from one source
+    where that source counts it its own way: `social_video_views@tiktok` "organic and paid" and
+    `social_outbound_clicks@tiktok` "bio link clicks". The app shows it after the metric's name
+    ("Social video views (organic and paid) · TikTok"), and the metric reference as a note. It's a
+    label, not a new metric: the query API's answers don't change.

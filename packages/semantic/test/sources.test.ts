@@ -139,36 +139,77 @@ describe("sourced metric keys", () => {
 
   it("names the organic providers that fill each social column, and Meta's own metrics", () => {
     // ADR 0046: a Page reports no comments, shares or saves by day, so no engagements either.
+    // ADR 0050: Pinterest reports no reactions, comments, shares or follows at the account level.
     expect(metricSources("social_likes")).toEqual([
       "facebook-pages",
       "instagram",
       "linkedin-pages",
+      "tiktok",
       "youtube",
     ]);
-    expect(metricSources("social_comments")).toEqual(["instagram", "linkedin-pages", "youtube"]);
-    expect(metricSources("social_engagements")).toEqual(["instagram", "linkedin-pages", "youtube"]);
+    expect(metricSources("social_comments")).toEqual([
+      "instagram",
+      "linkedin-pages",
+      "tiktok",
+      "youtube",
+    ]);
+    expect(metricSources("social_engagements")).toEqual([
+      "instagram",
+      "linkedin-pages",
+      "tiktok",
+      "youtube",
+    ]);
     expect(metricSources("social_views")).toEqual(["facebook-pages", "instagram"]);
-    expect(metricSources("social_saves")).toEqual(["instagram"]);
-    expect(metricSources("social_platform_engagements")).toEqual(["facebook-pages", "instagram"]);
-    expect(metricSources("social_video_views")).toEqual(["facebook-pages", "youtube"]);
-    expect(metricSources("social_reach")).toEqual(["facebook-pages", "instagram"]);
-    // The views-based rate is Instagram's alone; the impressions-based one isn't Meta's.
+    expect(metricSources("social_saves")).toEqual(["instagram", "pinterest"]);
+    expect(metricSources("social_platform_engagements")).toEqual([
+      "facebook-pages",
+      "instagram",
+      "pinterest",
+    ]);
+    expect(metricSources("social_video_views")).toEqual(["facebook-pages", "tiktok", "youtube"]);
+    expect(metricSources("social_reach")).toEqual(["facebook-pages", "instagram", "tiktok"]);
+    expect(metricSources("social_outbound_clicks")).toEqual(["pinterest", "tiktok"]);
+    // The views-based rate is Instagram's alone; the impressions-based one isn't Meta's, and
+    // neither is TikTok's (no impressions) or Pinterest's (no engagements).
     expect(metricSources("social_view_engagement_rate")).toEqual(["instagram"]);
-    // ADR 0022: LinkedIn Pages is the one organic source with impressions, clicks and paid gains.
+    // ADR 0022: LinkedIn Pages has impressions, clicks and paid gains; ADR 0050 Pinterest too.
     expect(metricSources("social_engagement_rate")).toEqual(["linkedin-pages"]);
-    expect(metricSources("social_impressions")).toEqual(["linkedin-pages"]);
-    expect(metricSources("social_clicks")).toEqual(["linkedin-pages"]);
+    expect(metricSources("social_impressions")).toEqual(["linkedin-pages", "pinterest"]);
+    expect(metricSources("social_clicks")).toEqual(["linkedin-pages", "pinterest"]);
     expect(metricSources("followers_gained_paid")).toEqual(["linkedin-pages"]);
-    expect(metricSources("followers_lost")).toEqual(["facebook-pages", "instagram", "youtube"]);
+    expect(metricSources("followers_lost")).toEqual([
+      "facebook-pages",
+      "instagram",
+      "tiktok",
+      "youtube",
+    ]);
+    expect(metricSources("followers_gained")).toEqual([
+      "facebook-pages",
+      "instagram",
+      "linkedin-pages",
+      "tiktok",
+      "youtube",
+    ]);
+    expect(metricSources("net_followers")).toEqual(metricSources("followers_gained"));
     expect(metricSources("followers")).toEqual([
       "facebook-pages",
       "instagram",
       "linkedin-pages",
+      "pinterest",
+      "tiktok",
       "youtube",
     ]);
     expect(sourcedKeyProblem("social_comments@facebook-pages")).toMatch(/has no source/);
     expect(sourcedKeyProblem("social_impressions@youtube")).toMatch(/has no source/);
     expect(sourcedKeyProblem("followers_lost@linkedin-pages")).toMatch(/has no source/);
+    // Each its own source, apart from its ad platform (ADR 0042, 0050).
+    expect(sourcedKeyProblem("social_video_views@tiktok")).toBeNull();
+    expect(sourcedKeyProblem("social_likes@pinterest")).toMatch(/has no source/);
+    expect(sourcedKeyProblem("social_engagements@pinterest")).toMatch(/has no source/);
+    expect(sourcedKeyProblem("social_engagement_rate@tiktok")).toMatch(/has no source/);
+    expect(sourcedKeyProblem("social_video_views@pinterest")).toMatch(/has no source/);
+    expect(sourcedKeyProblem("social_saves@tiktok")).toMatch(/has no source/);
+    expect(sourcedKeyProblem("social_outbound_clicks@tiktok-ads")).toMatch(/has no source/);
   });
 
   it("says why a sourced key can't be asked for", () => {

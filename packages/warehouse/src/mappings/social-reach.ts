@@ -19,8 +19,17 @@ const LAST_DAY = (date: string) => {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
 };
 
-/** The mapping for one provider's reach stream of one period. */
-export function socialReachMapping(provider: string, stream: string, period: WhPeriod) {
+/**
+ * The mapping for one provider's reach stream of one period. Account ids are digits (Meta's)
+ * unless the provider's are another shape: a TikTok account's `open_id` (ADR 0050).
+ */
+export function socialReachMapping(
+  provider: string,
+  stream: string,
+  period: WhPeriod,
+  accountId: z.ZodType<string> = socialReachRow.shape.accountId,
+) {
+  const row = socialReachRow.extend({ accountId });
   return defineWhMapping({
     provider,
     stream,
@@ -29,11 +38,11 @@ export function socialReachMapping(provider: string, stream: string, period: WhP
     // A month row is dated on the month's last day; anything else is a connector bug.
     payload:
       period === "month"
-        ? socialReachRow.refine((r) => r.date === LAST_DAY(r.date), {
+        ? row.refine((r) => r.date === LAST_DAY(r.date), {
             message: "a month's reach is dated on its last day",
             path: ["date"],
           })
-        : socialReachRow,
+        : row,
     map: (row: SocialReachRow, ctx) => [
       {
         workspaceId: ctx.workspaceId,
