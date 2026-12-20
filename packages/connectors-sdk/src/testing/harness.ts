@@ -78,7 +78,11 @@ export function describeConnectorContract<C, K>(
           expect(dest.snapshot()).toBe(first);
         });
 
-        it.skipIf(stream.grain === "snapshot")(
+        // A stream whose every pass re-reads its whole history (ADR 0047's reviews) has nothing
+        // older to backfill: its incremental window already reaches backfillDays.
+        const wholeHistory = stream.backfillDays === stream.restatementWindowDays;
+
+        it.skipIf(stream.grain === "snapshot" || wholeHistory)(
           "backfills older history without overlapping what it has",
           async () => {
             const dest = new MemoryDestination();
@@ -102,6 +106,29 @@ export function describeConnectorContract<C, K>(
             expect(back.windows.every((w) => w.window.to < incFrom)).toBe(true);
             expect(dest.rows(ctx.connectionId, stream.name).length).toBeGreaterThanOrEqual(before);
             expect(back.windows.at(-1)?.window.from).toBe(backFrom);
+          },
+        );
+
+        it.runIf(stream.grain !== "snapshot" && wholeHistory)(
+          "reads its whole history every pass, so a backfill reads nothing older",
+          async () => {
+            const dest = new MemoryDestination();
+            const ctx = setup.context();
+            const base = { today: setup.today, now: instant, sleep: noSleep };
+            const inc = await runSync(connector, stream.name, ctx, dest, {
+              ...base,
+              mode: "incremental",
+              state: null,
+            });
+            const rows = dest.snapshot();
+            const back = await runSync(connector, stream.name, ctx, dest, {
+              ...base,
+              mode: "backfill",
+              state: inc.state,
+            });
+            expect(back.error).toBeUndefined();
+            expect(back.windows).toEqual([]);
+            expect(dest.snapshot()).toBe(rows);
           },
         );
 

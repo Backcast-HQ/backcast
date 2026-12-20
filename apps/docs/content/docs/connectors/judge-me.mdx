@@ -49,9 +49,9 @@ at the next daily pass, so a past period's count can still change.
 
 ## History and syncing
 
-- **History.** A new connection loads ten years of reviews, back to the shop's first.
+- **History.** A new connection loads 20 years of reviews, back to the shop's first.
 - **How often.** Once a day. Judge.me can't list reviews by date or say which changed, so each
-  sync lists every review and restates the last year.
+  sync lists every review and restates its whole history.
 - **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
   it's made.
 - **Rate limits.** Judge.me publishes none. Backcast reads 100 reviews a call, one call a second:
@@ -100,8 +100,7 @@ The token is saved as a login, encrypted, and never shown again.
 
 ## Limits
 
-- **Ten years of history.** Reviews created more than ten years before connecting aren't loaded,
-  and the daily pass restates the last year: an older review deleted later still counts.
+- **20 years of history.** Reviews created more than 20 years before connecting aren't loaded.
 - **About 200,000 reviews.** A shop with more stops syncing with a message saying so.
 - **No review text.** Titles, bodies, pictures and replies aren't read.
 - **Product names, not products.** The product breakdown names each product as its latest review

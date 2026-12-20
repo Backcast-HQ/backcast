@@ -8,6 +8,7 @@ import {
   defineConnector,
   defineStream,
   incrementalWindow,
+  MAX_WINDOW_DAYS,
   microsToDecimal,
   periodStart,
   runSync,
@@ -107,6 +108,19 @@ const connectorWith = (streams: StreamDefinition[]) =>
   ({ ...fakeAdsConnector, streams }) as ConnectorDefinition;
 
 describe("stream declarations", () => {
+  it("allows a window of up to 20 years, for a stream that re-reads its whole history", () => {
+    const span = (days: number) =>
+      defineConnector(
+        connectorWith([streamWith({ restatementWindowDays: days, backfillDays: days })]),
+      );
+    expect(MAX_WINDOW_DAYS).toBe(7305);
+    expect(() => span(MAX_WINDOW_DAYS)).not.toThrow();
+    expect(() => span(MAX_WINDOW_DAYS + 1)).toThrow();
+    expect(
+      incrementalWindow({ ...windows, restatementWindowDays: MAX_WINDOW_DAYS }, "2026-12-20"),
+    ).toEqual({ from: "2006-12-21", to: "2026-12-20" });
+  });
+
   it("accepts a fixed IANA time zone and rejects a made-up one", () => {
     const tz = (fixed: string) =>
       defineConnector(connectorWith([streamWith({ timeZone: { fixed } })]));
