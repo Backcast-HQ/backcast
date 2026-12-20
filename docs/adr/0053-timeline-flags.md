@@ -148,3 +148,21 @@ Choices the ADR left open, made in the build.
    connection. A note scoped to a connection is deleted with the connection, as its data is.
    Deleting a note marks it (`deleted_at`) so its change log, `brand_note_changes` (`created`,
    `edited` with what it said before and after, `deleted`), keeps what it said. Both behind RLS.
+2. **Flags in the query API**: `flags` on the request is `true` (every kind) or a list of kinds;
+   the answer's `flags` holds them by day, then kind (note, campaign change, creative refresh,
+   launched, stopped, effort started, ended, post published). The kinds are `note`,
+   `campaign_change`, `creative_launched`, `creative_stopped`, `creative_refresh` (several
+   launches in one ad set on one day: its own kind, listing the ads in `ads`), `post_published`,
+   `effort_started` and `effort_ended`. A flag's `label` is Backcast's words for what happened, or
+   a note's text; what it's about is in `object` (`campaign`, `ad_group`, `ad`, `post` or
+   `effort`, by the platform's id, with its name), kept apart from Backcast's words since names
+   are data. At most 5,000 a query, the latest kept, with a `flags_truncated` warning.
+3. **Which flags a query gets**: those of the sources its sourced keys name, and those a custom
+   metric reads, on the brand's connections in reports; a `platform` or `connection` filter
+   narrows them as it narrows the metrics. A note on every chart comes with every query; a note
+   scoped to a connection only with a query reading that connection. The reader that decides
+   which targets a query gets decides notes too: shared only, unless internal.
+4. **Days**: a note's are the brand's days, and a post falls on its publish day in the brand's
+   zone (as ADR 0052's post metrics count it). An effort's dates are its own (ADR 0011: the
+   platform's first and last days with rows), and an effort linked to two connections read is
+   flagged once.

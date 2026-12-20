@@ -207,3 +207,11 @@ export {
   NoteSnapshot,
   type NoteValues,
 } from "./notes.ts";
+export {
+  CHANGE_KINDS,
+  ChangeKind,
+  FLAG_KINDS,
+  FlagKind,
+  MAX_QUERY_FLAGS,
+  QueryFlag,
+} from "./flags.ts";

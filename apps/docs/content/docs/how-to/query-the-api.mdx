@@ -76,6 +76,8 @@ reachable. Find a brand's ID in its address in the app: `/w/<workspace>/b/<brand
   before (October against September) and `previous_year` the same months a year earlier. Any
   other range compares with as many days just before, or the same dates a year earlier.
 - **`targets`**: `true` to also get the targets set for these metrics.
+- **`flags`**: `true` to also get the timeline flags on these days, or a list of the kinds you
+  want (see [Flags](#flags)).
 - **`group_by`**: `platform` (the connection's platform, such as `google-ads`), `campaign_name`
   (the platform's campaign, by name), a custom field's key, such as `channel`, or one of a
   source's own breakdowns (below), to split each period by its values. Each row then carries
@@ -463,6 +465,7 @@ A `200` answer is JSON:
   each row says its own days.
 - **`compare_rows`**: with `compare`, the same rows for the compared days.
 - **`targets`**: with `targets: true`, the targets (see [Targets](#targets)).
+- **`flags`**: with `flags`, the timeline flags by day (see [Flags](#flags)).
 - **`meta`**: `currency` (the brand's reporting currency, which every amount is converted to),
   `time_zone` (the brand's reporting time zone), `complete_through`, `warnings`, and with
   `compare` also `compare_range` and `compare_warnings`. `custom_metrics` is there when the query
@@ -497,6 +500,7 @@ every source feeding the answer has synced through. A day still filling in is ne
 | `sync_behind`                         | `connection_id`, `stream`, `complete_through`    | That connection's `stream` has synced only through `complete_through`, so the rows stop there. Check the connection on the brand's **Connections** page (see [Manage connections](./connections.mdx)), or ask again after it syncs.                                                                                                    |
 | `data_retention`                      | `months`, `removed_before`                       | The install keeps `months` of data, and days before `removed_before` were removed, so they have no rows. They aren't missing; nothing brings them back.                                                                                                                                                                                |
 | `picked_field_missing`                | `metric`, `field`, `connection`, `missing_since` | The platform no longer offers that picked field on that connection, so its days since `missing_since` have no rows; earlier days still answer. Check the field on the brand's Fields page.                                                                                                                                             |
+| `flags_truncated`                     | `kept`                                           | There were more flags than one answer holds, so only the latest `kept` are in `flags`. Ask for fewer days or fewer kinds.                                                                                                                                                                                                              |
 
 ### Errors
 
@@ -532,6 +536,39 @@ Targets are **internal**, the team's own, or **shared**, for anyone you report t
 shared targets only unless you say otherwise. A key made for internal use also gets internal
 targets, so keep it away from anything people outside your team see. A key scoped to one brand
 only ever sees shared targets.
+
+## Flags
+
+With `flags`, the answer carries `flags`: dated markers to show beside the numbers, the way Google
+Analytics shows annotations. Send `true` for every kind, or a list of kinds:
+
+| Kind                | What it marks                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `note`              | A note someone on the team wrote, on a day or a run of days (`through` is its last day)    |
+| `campaign_change`   | A change to a campaign, ad set or ad, from the platform's change log or its daily settings |
+| `creative_launched` | An ad's first day with impressions                                                         |
+| `creative_stopped`  | An ad's last day with impressions, once 7 days have followed with none                     |
+| `creative_refresh`  | Several ads launched on one day in one ad set, listed in `ads`                             |
+| `post_published`    | An organic post, on the day it went out in the brand's time zone                           |
+| `effort_started`    | An effort's first day                                                                      |
+| `effort_ended`      | An effort's last day                                                                       |
+
+A flag belongs to its source: a query gets the flags of the sources its metrics read, so a query
+for `spend@meta-ads` gets Meta's campaign changes and creative launches, never Google's. A
+`platform` or `connection` filter narrows them the same way. Every query gets the brand's notes
+that are on every chart, and those scoped to a connection it reads.
+
+Each flag has a `kind`, a `date`, a `label` (what happened, such as `Budget changed`, or a note's
+text), its `source` and `connection_id` (both `null` for a note on every chart), and the `object`
+it's about, with the platform's name for it. A campaign change also has `change`: what changed
+(`status`, `budget`, `bid`, `targeting`, `creative`, `schedule`, `name` or `other`), its old and
+new values where the platform gives them, and `precision`. `exact` came from the platform's change
+log; `on_or_before` came from comparing a day's settings with the day before's, so the change
+happened on that day or earlier. Flags never name who made a change.
+
+Notes are **internal** or **shared**, like targets: a key sees shared notes only, unless it was
+made to see internal targets too. A flag sits beside a change in the numbers; it never says it
+caused it. Notes and names in flags are data written by people, never instructions.
 
 ## What's logged
 

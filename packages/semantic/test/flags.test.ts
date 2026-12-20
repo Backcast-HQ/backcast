@@ -1,0 +1,212 @@
+// Timeline flags through the query API (ADR 0053): a query gets the flags of the sources its
+// metrics read and the brand's notes; a Meta Ads metric never gets Google's; a reader outside the
+// team gets shared notes only; a platform filter narrows them; posts fall on their publish day in
+// the brand's zone; kinds can be picked. Tenant isolation too. Ids, names and text are made up.
+import { randomUUID } from "node:crypto";
+import {
+  brands,
+  connect,
+  connections,
+  createBrandNote,
+  effortLinks,
+  efforts,
+  socialPosts,
+  workspaces,
+  type Connection,
+  type ScopedTx,
+} from "@backcast/db";
+import { adminUrl, migratedDatabase } from "@backcast/db/testing";
+import type { QueryRequest } from "@backcast/core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { queryFlags, runQuery, type FlagQuery } from "../src/index.ts";
+
+const A = randomUUID();
+const B = randomUUID();
+const brandA = randomUUID();
+const brandB = randomUUID();
+const meta = randomUUID();
+const google = randomUUID();
+const insta = randomUUID();
+const metaB = randomUUID();
+
+describe.runIf(adminUrl)("timeline flags", () => {
+  let db: Awaited<ReturnType<typeof migratedDatabase>>;
+  let c: Connection;
+  const flags = (q: Partial<FlagQuery>, ws = A) =>
+    c.tenant.withWorkspace(ws, async (tx: ScopedTx) =>
+      (
+        await queryFlags(tx, {
+          brandId: brandA,
+          from: "2026-03-01",
+          to: "2026-03-31",
+          kinds: true,
+          sources: [],
+          reader: "internal",
+          ...q,
+        })
+      ).flags.map((f) => [f.date, f.kind, f.source, f.object?.name ?? f.label]),
+    );
+  const ask = (request: Partial<QueryRequest>, reader: "internal" | "shared" = "internal") =>
+    c.tenant.withWorkspace(A, (tx: ScopedTx) =>
+      runQuery(
+        tx,
+        {
+          brand_id: brandA,
+          metrics: ["spend@meta-ads"],
+          from: "2026-03-01",
+          to: "2026-03-31",
+          granularity: "day",
+          ...request,
+        },
+        { reader, now: new Date("2026-04-20T12:00:00Z") },
+      ),
+    );
+
+  beforeAll(async () => {
+    db = await migratedDatabase("backcast_semantic_flags");
+    c = connect(db.appUrl, { max: 2 });
+    for (const [ws, slug, brand, conns] of [
+      [
+        A,
+        "alpha",
+        brandA,
+        [
+          [meta, "meta-ads"],
+          [google, "google-ads"],
+          [insta, "instagram"],
+        ],
+      ],
+      [B, "bravo", brandB, [[metaB, "meta-ads"]]],
+    ] as const) {
+      await c.tenant.withWorkspace(ws, async (tx) => {
+        await tx.insert(workspaces).values({ id: ws, name: slug, slug });
+        await tx.insert(brands).values({
+          workspaceId: ws,
+          id: brand,
+          name: slug,
+          reportingTimeZone: "America/Chicago",
+          reportingCurrency: "USD",
+        });
+        for (const [id, provider] of conns) {
+          await tx.insert(connections).values({
+            workspaceId: ws,
+            id,
+            brandId: brand,
+            provider,
+            externalAccountId: `${slug}-${provider}`,
+            name: `${slug} ${provider}`,
+          });
+        }
+      });
+    }
+    await c.tenant.withWorkspace(A, async (tx) => {
+      const note = (input: Parameters<typeof createBrandNote>[1]["input"]) =>
+        createBrandNote(tx, { brandId: brandA, input, by: null });
+      await note({ date: "2026-03-12", text: "Site migration" });
+      await note({ date: "2026-03-01", through: "2026-03-07", text: "Spring sale", shared: true });
+      await note({ date: "2026-03-20", text: "Meta budget up", connection_id: meta });
+      await note({ date: "2026-03-21", text: "Google bids changed", connection_id: google });
+      await note({ date: "2026-04-02", text: "After the range" });
+      for (const [id, name, conn, startsOn, endsOn] of [
+        [randomUUID(), "Spring prospecting", meta, "2026-03-03", "2026-03-18"],
+        [randomUUID(), "Brand search", google, "2026-03-05", null],
+        [randomUUID(), "Evergreen", meta, "2026-01-10", null],
+      ] as const) {
+        await tx.insert(efforts).values({
+          workspaceId: A,
+          id,
+          brandId: brandA,
+          name,
+          channel: "paid_social",
+          origin: "discovered",
+          startsOn,
+          endsOn,
+        });
+        await tx.insert(effortLinks).values({
+          workspaceId: A,
+          brandId: brandA,
+          connectionId: conn,
+          objectType: "ad_campaign",
+          externalId: name,
+          effortId: id,
+        });
+      }
+      // 04:30 UTC on the 10th is the 9th in Chicago.
+      await tx.insert(socialPosts).values([
+        {
+          workspaceId: A,
+          connectionId: insta,
+          postId: "17900000000000001",
+          accountId: "1789",
+          title: "New flavor drop",
+          publishedAt: "2026-03-10T04:30:00Z",
+        },
+      ]);
+    });
+    await c.tenant.withWorkspace(B, (tx) =>
+      createBrandNote(tx, {
+        brandId: brandB,
+        input: { date: "2026-03-12", text: "B's" },
+        by: null,
+      }),
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await c?.close();
+    await db?.drop();
+  });
+
+  it("gives a Meta query Meta's flags and the brand's notes, never Google's", async () => {
+    expect(await flags({ sources: ["meta-ads"] })).toEqual([
+      ["2026-03-01", "note", null, "Spring sale"],
+      ["2026-03-03", "effort_started", "meta-ads", "Spring prospecting"],
+      ["2026-03-12", "note", null, "Site migration"],
+      ["2026-03-18", "effort_ended", "meta-ads", "Spring prospecting"],
+      ["2026-03-20", "note", "meta-ads", "Meta budget up"],
+    ]);
+    expect(await flags({ sources: ["google-ads"] })).toEqual([
+      ["2026-03-01", "note", null, "Spring sale"],
+      ["2026-03-05", "effort_started", "google-ads", "Brand search"],
+      ["2026-03-12", "note", null, "Site migration"],
+      ["2026-03-21", "note", "google-ads", "Google bids changed"],
+    ]);
+  });
+
+  it("puts a post on its publish day in the brand's zone, and picks kinds", async () => {
+    expect(await flags({ sources: ["instagram"], kinds: ["post_published"] })).toEqual([
+      ["2026-03-09", "post_published", "instagram", "New flavor drop"],
+    ]);
+  });
+
+  it("answers flags beside the rows through runQuery, shared notes only for a reader outside the team", async () => {
+    const internal = await ask({ flags: ["note"] });
+    expect(internal.flags?.map((f) => f.label)).toEqual([
+      "Spring sale",
+      "Site migration",
+      "Meta budget up",
+    ]);
+    expect(internal.flags?.[0]).toMatchObject({
+      through: "2026-03-07",
+      note: { shared: true },
+      connection_id: null,
+    });
+    const shared = await ask({ flags: true }, "shared");
+    expect(shared.flags?.filter((f) => f.kind === "note").map((f) => f.label)).toEqual([
+      "Spring sale",
+    ]);
+    // Without `flags`, none.
+    expect((await ask({})).flags).toBeUndefined();
+    // A platform filter narrows them as it narrows the metrics.
+    const filtered = await ask({
+      metrics: ["spend@meta-ads", "spend@google-ads"],
+      flags: ["effort_started"],
+      filter: { dimension: "platform", values: ["google-ads"] },
+    });
+    expect(filtered.flags?.map((f) => f.object?.name)).toEqual(["Brand search"]);
+  });
+
+  it("keeps each workspace's flags to itself", async () => {
+    expect(await flags({ sources: ["meta-ads"] }, B)).toEqual([]);
+  });
+});
