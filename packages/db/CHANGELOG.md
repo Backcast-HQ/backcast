@@ -1,5 +1,119 @@
 # @backcast/db
 
+## 0.19.0
+
+### Minor Changes
+
+- 67fd1f8: Ad clicks can be unknown (ADR 0051). A platform with nothing to click, like streaming TV, leaves
+  clicks empty rather than writing 0. Clicks, CTR and cost per click then show no data for it instead
+  of 0, and the click rates count impressions, spend and conversions only where clicks are reported.
+
+  Upgrade: none.
+
+- 071f0ff: New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app
+  as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows,
+  unfollows, follower count and reach by day, and an Instagram professional account's views, likes,
+  comments, shares, saves, total interactions, follows, unfollows, follower count and reach. Choosing
+  a Page after signing in offers its linked Instagram account in the same step; each stays its own
+  connection and source. New metrics **Social views**, **Social saves**, **Platform's own
+  engagements**, **Social engagement rate (views)** and **Social reach**, which is stored at the
+  platform's own periods (a day, 7 or 28 days, a week or a month) and never added up. **Social
+  engagements** now counts saves where a platform reports them, and only rows reporting likes,
+  comments and shares. Every Meta sign-in asks for the Page and
+  Instagram permissions beside ads_read; an existing Meta Ads login keeps working.
+
+  Upgrade: none.
+
+- 1b85b5b: A plugin can refuse a session that can make changes just before it starts, with the new `allowOperateAsWrite` host service (cloud request CR-23). The core asks it after recording the session, so a plugin that ends running sessions when an owner turns changes off can't miss one.
+- 44c3fd2: Plugins can send email through the install's own email setup with `core.mail.send` (cloud request CR-22): to a workspace's owners, its members or one member, in the core's layout, within hourly limits per kind, with every send recorded and listed by `core.mail.sent`.
+- c5d13dc: Organic post performance (ADR 0052). A new warehouse table, `wh.social_post_snapshot` (migration
+  0107), holds each post's lifetime counters as read on a day, with its age then, so posts can be
+  compared at the same age. Facebook Pages and Instagram read each post's counters every day for its
+  first 30 days, then on days 60 and 90 (a new connection reads every post of the last two years once,
+  at its real age); YouTube's come from its per-video days as running totals. A grant that can't read
+  post insights skips them, and the account's totals keep syncing.
+
+  New metrics measure posts at the same age: **Post views**, **Post reach**, **Post engagements**,
+  **Post engagement rate**, **Posts measured** and views, reach and engagements **per post**, each at
+  1, 7 and 30 days, by the day a post was published; and **Posts published**. They split by new post
+  dimensions (`post.id`, `post.caption`, `post.format`, `post.published_date`, `post.weekday`,
+  `post.hour`, the last three in the brand's time zone), which a custom field's rules can read.
+
+  Post categories are fields over posts. A category set by hand on one post is kept in a lookup of
+  the field's on `post.id`, which the field reads before its rules, so it always wins and is in the
+  lookup's change log. The assistant can suggest categories from posts' captions as a lookup draft
+  that does nothing until someone accepts it, and describes patterns between posts without saying a
+  post caused a change in the account's numbers.
+
+  A new **Social posts** page for each brand shows one organic account at a time: an account metric by
+  day with a dot on each day a post went out (and, on its own axis, Google Analytics sessions from
+  organic social or Shopify orders), the top posts at 1, 7 or 30 days, and each category of a field
+  over posts against the period before. A category can be set on a post by hand there. When a grant
+  can't read post insights, the page says which permission to grant.
+
+  Upgrade: none.
+
+- dd29922: New Recharge connector, in beta (ADR 0048): a subscription store's subscriptions, the charges that took money and a daily count of active subscriptions, from a pasted API token with read access only. Recharge is its own source and never adds into Shopify's revenue or orders. No customer data is read: no ids, names, emails, addresses or the customer's own cancellation comments.
+
+  New metrics, each asked for as Recharge's own (`@recharge`): new, canceled and active subscriptions, subscription charges, subscription revenue (after discounts and refunds, before tax and shipping), subscription refunds and the subscription churn rate. Active subscriptions and churn start the day the store is connected, from the daily count: Recharge keeps no history of them. Churn divides a period's cancellations by the active count the day before it starts, and is empty with a `no_snapshot` warning when there's none. New breakdowns: `subscription.product`, `subscription.variant`, `subscription.interval`, `subscription.is_prepaid`, `subscription.cancellation_reason` and `subscription.charge_type`.
+
+  A Recharge token can be made to expire. Its date is kept with the login, and the connection shows it, with a warning in the last week, so a new token can be pasted in time; an expired one asks for a new login.
+
+  A custom metric that adds Recharge's subscription revenue to Shopify's revenue or gross sales counts the same orders' money twice: it now carries a `same_orders_overlap` warning, in the builder as it's built and wherever it's read, and can still be saved. Fields offers a **Revenue per charge (Recharge)** template.
+
+  The warehouse gains `wh.subscriptions` and `wh.subscription_charges` as records, the products they name in `wh.subscription_products`, and `wh.subscription_snapshot` for the daily count. Subscriptions are kept whole under retention, as CRM deals are.
+
+  Upgrade: none.
+
+- 144cb22: Timeline flags (ADR 0053), part one: a brand's notes. A new table, `brand_notes` (migration 0108),
+  holds text pinned to a day or a run of days, for the whole brand or one connection or campaign,
+  with a change log of every edit and delete. Notes are internal unless marked shared.
+
+  The query API answers timeline flags beside a time series: send `flags: true` (or the kinds you
+  want) and the answer carries `flags`, by day: the brand's notes, posts published and efforts'
+  starts and ends, from the sources the metrics read and never another source's. A key that sees
+  shared targets only gets shared notes only. MCP's `query_metrics` and the assistant read them; the
+  assistant may cite a note as context, and never says a flag caused a change.
+
+  Creative launches come from each ad's days with impressions: an ad's first day is a "creative
+  launched" flag, several in one ad set on one day one "creative refresh" flag listing them, and its
+  last day, once 7 days with none follow, a "creative stopped" flag. A new metric, **Ads launched**,
+  counts ads by their first day with impressions, by platform, campaign, ad set or ad.
+
+  Campaign changes land in a new warehouse table, `wh.ad_change_events` (migration 0109), and become
+  flags on charts of their platform: Google Ads reads the account's change history (the last 30
+  days) and Meta Ads the ad account's activity log, each change with what changed and its old and
+  new values where the platform gives them, never who made it. TikTok Ads, which has no change
+  history the connector can read, stores each campaign's and ad group's status, daily budget and bid
+  type every day in `wh.ad_settings_snapshot`, and a change from one day to the next is flagged "on
+  or before" the day it was seen. Meta does the same while its login can't read the activity log,
+  and the query API says so with a `change_log_unavailable` warning.
+
+  Every chart over time now shows a row of flags under its axis: a dot on each day with flags, one
+  marker with a count for several, which lists them when tapped. **Flags shown** picks the kinds, and
+  notes and campaign changes show by default everywhere, creative launches and posts on charts of ad
+  metrics and on Social posts. A new **Notes** page lists a brand's notes, and a note can be added
+  from any chart. The assistant and MCP clients can draft a note, which is saved only when someone
+  adds it. "Include internal targets" on a report is now "Include internal targets and notes".
+
+  Two new field templates sort the paid side by ad set and ad: **Creative type** (UGC, video, static)
+  and **Ad set funnel stage** (prospecting, retargeting), from their names and the ad's format. The
+  assistant can suggest ad sets' categories as a lookup draft on the ad set, saved only when someone
+  accepts it.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [071f0ff]
+- Updated dependencies [85a4e65]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [c5d13dc]
+- Updated dependencies [dd29922]
+- Updated dependencies [144cb22]
+  - @backcast/core@0.19.0
+  - @backcast/reporting@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes

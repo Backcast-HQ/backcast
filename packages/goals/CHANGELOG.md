@@ -1,5 +1,22 @@
 # @backcast/goals
 
+## 0.19.0
+
+### Patch Changes
+
+- 85a4e65: New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key. Clicks are read only when MNTN offers them to the advertiser and are otherwise unknown, never 0; clicks and the click rates aren't offered for MNTN until a real account shows what its clicks count (ADR 0051).
+
+  Upgrade: none.
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [c5d13dc]
+- Updated dependencies [dd29922]
+- Updated dependencies [144cb22]
+  - @backcast/db@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes
