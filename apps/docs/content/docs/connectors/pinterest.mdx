@@ -1,0 +1,123 @@
+---
+title: Pinterest
+description: A Pinterest business profile's organic impressions, Pin clicks, outbound clicks, saves, engagements and followers by day, from Pinterest's API v5, through the same app and login as Pinterest Ads.
+---
+
+The Pinterest connector reads how a brand's own Pinterest business profile performs organically,
+from Pinterest's API (v5): impressions, Pin clicks, outbound clicks, saves and engagements, by
+day, and the follower count. It only reads. It's its own source, apart from
+[Pinterest Ads](./pinterest-ads.mdx), which reads promoted Pins: Backcast never adds the two
+together, or Pinterest's numbers to another platform's. A team that wants a number across them
+builds a [custom metric](../how-to/fields.mdx#custom-metrics-preview).
+
+This connector is in **beta**: it's built from Pinterest's API reference and tested against
+responses shaped from it, but not yet synced from a real profile. Compare a few days with
+Pinterest Analytics before you rely on them.
+
+## What it loads
+
+| Stream              | What it holds                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `profile_daily`     | The profile's organic day: impressions, Pin clicks, outbound clicks, saves, engagements, and video views where Pinterest gives them. |
+| `profile_followers` | The profile's follower count on the day it's read, and its business name and username.                                               |
+
+- **Organic only, as Pinterest Analytics shows it.** Each day counts organic activity on the
+  profile's own Pins and on other people's Pins from its claimed website, Pinterest Analytics'
+  default view. Promoted activity is left out: Pinterest Ads reports it.
+- **Metrics.** The profile's days feed the organic social metrics every organic platform shares,
+  by the sourced key `<metric>@pinterest`:
+
+  | Metric                          | What it is                                                                       |
+  | ------------------------------- | -------------------------------------------------------------------------------- |
+  | **Social impressions**          | Times the profile's Pins were on screen                                          |
+  | **Social clicks**               | Pin clicks: clicks that open a Pin in close-up                                   |
+  | **Social outbound clicks**      | Clicks through to a Pin's destination off Pinterest                              |
+  | **Social saves**                | Times people saved the profile's Pins to a board                                 |
+  | **Social platform engagements** | Pinterest's own engagements: saves, Pin clicks, outbound clicks, carousel swipes |
+  | **Followers**                   | The profile's follower count                                                     |
+
+- **No likes, comments, shares or follows by day.** Pinterest's profile analytics don't give
+  them, so there's no **Social engagements** or **Social engagement rate** for Pinterest rather
+  than an undercount. For Pinterest's own engagement rate, build a custom metric of **Social
+  platform engagements** over **Social impressions**, both from Pinterest.
+- **Video views** are read only where Pinterest gives them for the profile by day, and aren't
+  offered as a metric until a real profile shows they are.
+- **Days Pinterest hasn't finished.** A day Pinterest still marks as processing, or that falls
+  before the profile was a business account or claimed, isn't stored: no data, not 0. A day
+  Pinterest marks as an estimate is stored and replaced when it's read again.
+
+## History and syncing
+
+- **History is short.** Pinterest gives a profile's organic figures for the last 90 days only,
+  so a new connection loads the last 89 days, newest first. Backcast keeps every day it reads from
+  then on, and older days are never read again or removed. **Connect early.**
+- **How often.** About once an hour. Each sync reads the last 60 days again.
+- **Lag.** A day isn't read until it's over.
+- **Followers by day.** Pinterest gives the follower count only as it stands, so **Followers**
+  has history only from the day the profile is connected.
+- **Time zone.** Pinterest counts a profile's days in UTC, so each counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
+- **Requests.** A sync makes two, well inside Pinterest's 60 analytics requests a minute.
+
+## Ways to connect
+
+Pinterest connects two ways, the recommended one first:
+
+1. **The workspace's Pinterest app** (recommended): Sign in through the Pinterest app the workspace uses for Pinterest Ads, as the profile's owner or a person each brand's ad accounts are shared with through Business Access. No new permission is asked for.
+2. **A pasted refresh token**: Paste the app's ID and secret key with a refresh token granted to the app.
+
+## Before you start
+
+You need:
+
+- **The Pinterest app** your workspace uses for [Pinterest Ads](./pinterest-ads.mdx), under
+  **Integrations**. Organic Pinterest asks for the same `ads:read` and `user_accounts:read`
+  permissions, so every existing Pinterest grant can list profiles: there's nothing to change on
+  the app.
+- **A business profile.** Personal profiles have no analytics, so they aren't offered.
+- **Access to the profile**, one of two ways:
+  - sign in as the profile itself; or
+  - sign in as a person an ad account the profile owns is shared with through Business Access.
+    Backcast then reads the profile through that ad account. Pinterest names no role for a
+    profile's analytics read this way; it asks **Admin** or **Analyst** for a Pin's. If the
+    connection check is refused with **Analyst**, ask the profile for **Admin**.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Pinterest**.
+2. Choose one way in:
+   - **Use a saved login**: a Pinterest login the workspace already has for organic Pinterest.
+   - **Sign in with Pinterest**: pick the **App** if there's more than one, and approve access.
+   - Or paste the app's **App ID** and **App secret key** with a **Refresh token** granted to the
+     app, then **Check and continue**.
+3. **Pick the profile.** Backcast lists the signed-in person's own business profile, and the owner
+   of each ad account they can read, once each. Tick the brand's and select **Connect**.
+
+Before it saves the connection, Backcast reads the profile and a day of its analytics. Each
+profile becomes its own connection, and its first sync starts within a few minutes. Access tokens
+last 30 days and refresh tokens 60, renewed as the connection syncs.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Pinterest                                                           | What to do                                                                          |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **Needs a login**                                              | The refresh token went 60 days unused, or the person removed the app's access.     | Sign in with Pinterest again as the same person.                                    |
+| **Failing**, "is no longer owned by profile"                   | The ad account the profile was read through moved to another owner.                | Connect the profile again through an ad account it owns, or sign in as the profile. |
+| **Failing**, "The login no longer has access to this account." | The person lost their Business Access role on the ad account.                      | Give them the Analyst or Admin role again, or connect through another login.        |
+| The login lists no profiles                                    | The person's profile is personal, and no ad account they can read is a business's. | Sign in as the business profile, or share one of its ad accounts with them.         |
+
+## Limits
+
+- **90 days of history**, Pinterest's limit, growing from the day the profile is connected.
+- **No Pins yet.** Listing Pins needs a new permission on every Pinterest grant, so Pins and their
+  own stats wait for a later release.
+- **No audience insights, monthly views or split by source, format or device.**
+- **Organic only.** Promoted Pins are read by [Pinterest Ads](./pinterest-ads.mdx).
+
+## Privacy
+
+Backcast stores the profile's daily totals, its business name, username and follower count. It
+reads no Pins, boards, followers, audiences or anyone's personal data. The app's secret key and
+each login's refresh and access tokens are stored encrypted with the workspace's key and only ever
+sent to Pinterest. To cut off access at Pinterest, the person opens **Settings**, then **Security
+and logins** (or **Apps**), and removes the app.

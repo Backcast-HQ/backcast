@@ -1,0 +1,19 @@
+{
+  "name": "@backcast/connector-pinterest",
+  "version": "0.19.0",
+  "private": true,
+  "description": "Organic Pinterest connector",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connector-pinterest-ads": "workspace:*",
+    "@backcast/connectors-sdk": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

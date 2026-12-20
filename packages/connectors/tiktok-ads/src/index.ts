@@ -53,7 +53,14 @@ import {
 } from "./rows.ts";
 import { periodSpans, type ReachPeriod, type ReachRow, reachRow, toReachRow } from "./reach.ts";
 
-export { API_BASE, apiUrl, tiktokError } from "./client.ts";
+export {
+  API_BASE,
+  API_VERSION,
+  apiUrl,
+  tiktokError,
+  tiktokGet,
+  type TokenContext,
+} from "./client.ts";
 export { periodSpans, toReachRow } from "./reach.ts";
 export type { ReachRow } from "./reach.ts";
 export {

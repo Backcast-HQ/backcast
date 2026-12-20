@@ -49,11 +49,17 @@ import {
 
 export {
   API_BASE,
+  API_VERSION,
   apiUrl,
   basicAuth,
+  credentialsSchema,
   pinterestError,
+  pinterestGet,
+  pinterestPages,
   refreshAccessToken,
   TOKEN_URL,
+  userId,
+  type CallContext,
 } from "./client.ts";
 export {
   LEVELS,
