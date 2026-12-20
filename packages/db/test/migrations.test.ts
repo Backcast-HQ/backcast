@@ -2061,6 +2061,38 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0113 makes drop_expired_partition refuse the review tables, and its down lets it ask as before", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0113_keep_reviews_whole");
+    if (!migration) throw new Error("0113_keep_reviews_whole is missing");
+    // This month's partitions: too new before 0113, kept whole after it, checked first.
+    const now = new Date();
+    const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    for (const table of ["review_daily", "review_product_daily"]) {
+      await c.query("select ensure_month_partitions($1::regclass, $2::date, $2::date)", [
+        `wh.${table}`,
+        month,
+      ]);
+      const partition = `wh.${table}_p${month.slice(0, 7).replace("-", "")}`;
+      const refusal = () =>
+        c.query("select * from drop_expired_partition($1, '2000-01-01')", [partition]).then(
+          () => "dropped",
+          (e: { message: string }) => e.message,
+        );
+      expect(await refusal()).toBe(`${partition} is kept whole: retention never drops it`);
+      await c.query(migration.down);
+      expect(await refusal()).toMatch(/is not entirely before/);
+      await c.query(migration.up);
+      expect(await refusal()).toMatch(/kept whole/);
+    }
+    // CRM deals and subscriptions stay kept whole, both ways.
+    await c.query(migration.down);
+    const { rows } = await c.query<{ src: string }>(
+      "select prosrc as src from pg_proc where proname = 'drop_expired_partition'",
+    );
+    expect(rows[0]?.src).toContain("('crm_deals', 'subscriptions')");
+    await c.query(migration.up);
+  });
+
   it("0110 adds the SEO rank and domain tables with row level security and brands' competitors, and its down drops them", async () => {
     const tables = [
       "wh.rank_keyword_daily",

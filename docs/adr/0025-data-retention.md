@@ -285,6 +285,11 @@ A maintainer accepted this ADR on December 10, 2026, and settled:
    a change of reporting zone, leaves it on the days it had. A
    query reaching before the `wh` limit still carries the `data_retention` warning, though deal
    metrics there are whole.
+2. **Product reviews are kept whole too** (ADR 0047, migration 0113). `reviews_total` and
+   `review_rating` add up every review since the first, so dropping an old month of
+   `wh.review_daily` or `wh.review_product_daily` would lower them in months still kept. Both are
+   in `KEPT_WHOLE`, and `drop_expired_partition` refuses them, as it does CRM deals and Recharge's
+   `wh.subscriptions` (ADR 0048, migration 0106).
 
 ## Open questions
 

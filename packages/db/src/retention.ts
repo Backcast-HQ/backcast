@@ -32,9 +32,16 @@ export interface ExpiredPartition {
  * Partitioned tables retention never drops, schema-qualified. A deal is one row on the day it was
  * created, and it's won or lost months later: dropping its creation month would take wins out of
  * months still kept, so CRM deals are kept whole (ADR 0025, amended). Subscriptions likewise: one
- * created years ago and canceled today counts on today (ADR 0048).
+ * created years ago and canceled today counts on today (ADR 0048). And product reviews: their
+ * running totals add up every review since the first, so an old month dropped would lower them in
+ * months still kept (ADR 0047).
  */
-export const KEPT_WHOLE: readonly string[] = ["wh.crm_deals", "wh.subscriptions"];
+export const KEPT_WHOLE: readonly string[] = [
+  "wh.crm_deals",
+  "wh.subscriptions",
+  "wh.review_daily",
+  "wh.review_product_daily",
+];
 
 /** Each schema's first kept day, from the settings, at `now`. */
 export function retentionCutoffs(settings: RetentionSettings, now?: Date): RetentionCutoffs {
