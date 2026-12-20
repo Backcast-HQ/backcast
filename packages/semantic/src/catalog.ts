@@ -286,6 +286,9 @@ export const METRICS: readonly MetricDefinition[] = [
   input("followers_lost", "Followers lost", { direction: "down" }),
   input("net_followers", "Net followers"),
   input("followers", "Followers", { aggregation: "last" }),
+  // Creative launches (ADR 0053): ads counted on their first day with impressions, so how often a
+  // team refreshes creative is a chart. Neither more nor fewer is simply good news.
+  input("ads_launched", "Ads launched", { direction: "neutral" }),
   // Posting activity (ADR 0052): posts by the day they were published, in the brand's zone.
   input("social_posts_published", "Posts published"),
   // Organic posts measured at the same age (ADR 0052): each post's lifetime counters 1, 7 or 30

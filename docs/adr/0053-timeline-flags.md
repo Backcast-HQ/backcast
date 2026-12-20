@@ -166,3 +166,13 @@ Choices the ADR left open, made in the build.
    zone (as ADR 0052's post metrics count it). An effort's dates are its own (ADR 0011: the
    platform's first and last days with rows), and an effort linked to two connections read is
    flagged once.
+5. **Creative flags** are on the platform's own days, as the ad rows are, not moved into the
+   brand's zone. An ad's last day with impressions is a stop once 7 days without any have
+   followed it by the day the answer is complete through (`meta.complete_through`), so a sync
+   that's behind doesn't make stops. Several launches in one ad set on one day are one
+   `creative_refresh`; an ad with no ad set is always its own launch. **The first day an
+   account's ads were loaded launches nothing**, in flags and in `ads_launched` alike: an ad
+   serving then may have started long before, and that day is only where the history starts.
+6. **`ads_launched`** (catalog, neutral direction) reads `wh.ad_daily` like the `ad.` re-cut:
+   the same platforms, splitting by the `ad.` dimensions, campaign and custom dimensions, 0 on a
+   day the account reported ads but launched none.

@@ -281,6 +281,11 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
         "Has a value only for exactly one whole day, Monday-to-Sunday week or calendar month; any other range shows no value, with a warning. A filter keeping more than one value of a dimension it isn't grouped by leaves it with no value too.",
       );
     }
+    if (m.key === "ads_launched") {
+      out.push(
+        "Counts each ad once, on its first day with impressions. An account's first day loaded launches nothing: its ads may have started before the history Backcast holds.",
+      );
+    }
     if (m.internal) {
       out.push(
         "An intermediate a rate is built from: the API answers it, but metric pickers, the MCP server's list and the assistant don't offer it.",

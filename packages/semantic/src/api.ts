@@ -303,6 +303,7 @@ export async function runQuery(
       platforms: filters.find((f) => f.dimension === "platform")?.values,
       connectionIds: filters.find((f) => f.dimension === "connection")?.values,
       reader: opts.reader ?? "shared",
+      completeThrough: main.completeThrough,
     });
     response.flags = flags;
     if (truncated) response.meta.warnings.push({ code: "flags_truncated", kept: flags.length });
