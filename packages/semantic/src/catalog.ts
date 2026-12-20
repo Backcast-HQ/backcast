@@ -320,6 +320,9 @@ export const METRICS: readonly MetricDefinition[] = [
   input("social_video_views", "Social video views"),
   input("social_watch_minutes", "Watch time (minutes)"),
   input("social_clicks", "Social clicks"),
+  // Clicks off the platform to a link the account set (ADR 0050): a Pin's destination, a TikTok
+  // profile's bio link. Apart from social_clicks, which stay on the platform.
+  input("social_outbound_clicks", "Social outbound clicks"),
   input("social_likes", "Social likes"),
   input("social_comments", "Social comments"),
   input("social_shares", "Social shares"),
@@ -743,6 +746,21 @@ export const LISTED_METRICS: readonly MetricDefinition[] = METRICS.filter(
 
 export function getMetric(key: string): MetricDefinition | undefined {
   return BY_KEY.get(key);
+}
+
+/**
+ * What a metric is from one source, where the source counts it its own way (ADR 0050): TikTok's
+ * account video views include paid plays, and its outbound clicks are bio link clicks. Shown beside
+ * the metric's label wherever its sourced key is (`social_video_views@tiktok`).
+ */
+export const SOURCE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  social_video_views: { tiktok: "organic and paid" },
+  social_outbound_clicks: { tiktok: "bio link clicks" },
+};
+
+/** A catalog metric's label for one source, or undefined where it's the catalog's own. */
+export function sourceLabel(metric: string, source: string): string | undefined {
+  return SOURCE_LABELS[metric]?.[source];
 }
 
 /**

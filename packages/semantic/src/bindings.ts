@@ -891,20 +891,38 @@ const socialDay = {
  * fills has no entry. A connector that starts filling one of these columns is added here.
  */
 const SOCIAL_REPORTED_BY = {
-  // LinkedIn Pages is the one organic source with impressions, post clicks and paid follower
-  // gains (ADR 0022); it reports no losses, only a net change.
-  impressions: ["linkedin-pages"],
-  clicks: ["linkedin-pages"],
+  // LinkedIn Pages has impressions, post clicks and paid follower gains (ADR 0022), and Pinterest
+  // impressions and Pin clicks (ADR 0050); LinkedIn reports no losses, only a net change.
+  impressions: ["linkedin-pages", "pinterest"],
+  clicks: ["linkedin-pages", "pinterest"],
   followersGainedPaid: ["linkedin-pages"],
-  followersLost: ["facebook-pages", "instagram", "youtube"],
-  videoViews: ["facebook-pages", "youtube"],
+  followersLost: ["facebook-pages", "instagram", "tiktok", "youtube"],
+  // TikTok's include paid plays (ADR 0050). Pinterest's, where an account gives them by day, aren't
+  // bound until a real profile shows it does.
+  videoViews: ["facebook-pages", "tiktok", "youtube"],
   watchMinutes: ["youtube"],
-  comments: ["instagram", "linkedin-pages", "youtube"],
-  shares: ["instagram", "linkedin-pages", "youtube"],
+  // Pinterest reports no reactions, comments or shares at the account level (ADR 0050).
+  likes: ["facebook-pages", "instagram", "linkedin-pages", "tiktok", "youtube"],
+  comments: ["instagram", "linkedin-pages", "tiktok", "youtube"],
+  shares: ["instagram", "linkedin-pages", "tiktok", "youtube"],
   views: ["facebook-pages", "instagram"],
-  saves: ["instagram"],
-  platformEngagements: ["facebook-pages", "instagram"],
+  saves: ["instagram", "pinterest"],
+  platformEngagements: ["facebook-pages", "instagram", "pinterest"],
+  // Clicks off the platform to a link the account set (ADR 0050): a Pin's destination, a TikTok
+  // profile's bio link.
+  outboundClicks: ["pinterest", "tiktok"],
 } as const satisfies Record<string, readonly string[]>;
+/**
+ * The organic social providers with follower gains or a net change on their days: every one but
+ * Pinterest, whose account analytics have no follows (ADR 0050).
+ */
+const FOLLOWER_CHANGE_SOURCES = [
+  "facebook-pages",
+  "instagram",
+  "linkedin-pages",
+  "tiktok",
+  "youtube",
+] as const;
 type SocialColumn =
   | "impressions"
   | "videoViews"
@@ -917,7 +935,8 @@ type SocialColumn =
   | "followersLost"
   | "views"
   | "saves"
-  | "platformEngagements";
+  | "platformEngagements"
+  | "outboundClicks";
 const social = (column: SocialColumn): Binding => {
   const sources = (SOCIAL_REPORTED_BY as Record<string, readonly string[] | undefined>)[column];
   return {
@@ -1818,6 +1837,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   social_video_views: [socialReach("videoViews")],
   social_watch_minutes: [socialReach("watchMinutes")],
   social_clicks: [social("clicks")],
+  social_outbound_clicks: [social("outboundClicks")],
   social_likes: [social("likes")],
   social_comments: [social("comments")],
   social_shares: [social("shares")],
@@ -1826,7 +1846,7 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       ...socialDay,
       measure: SOCIAL_ENGAGEMENTS,
       rows: sql`(${socialAccountDaily.likes} is not null and ${socialAccountDaily.comments} is not null and ${socialAccountDaily.shares} is not null)`,
-      sources: ["instagram", "linkedin-pages", "youtube"],
+      sources: ["instagram", "linkedin-pages", "tiktok", "youtube"],
     },
   ],
   social_views: [social("views")],
@@ -1837,12 +1857,18 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       ...socialDay,
       measure: FOLLOWERS_GAINED,
       rows: sql`(${socialAccountDaily.followersGained} is not null or ${socialAccountDaily.followersGainedPaid} is not null)`,
+      sources: FOLLOWER_CHANGE_SOURCES,
     },
   ],
   followers_gained_paid: [social("followersGainedPaid")],
   followers_lost: [social("followersLost")],
   net_followers: [
-    { ...socialDay, measure: NET_FOLLOWERS, rows: sql`${NET_FOLLOWERS} is not null` },
+    {
+      ...socialDay,
+      measure: NET_FOLLOWERS,
+      rows: sql`${NET_FOLLOWERS} is not null`,
+      sources: FOLLOWER_CHANGE_SOURCES,
+    },
   ],
   social_posts_published: [postsPublished],
   ads_launched: [adsLaunched],

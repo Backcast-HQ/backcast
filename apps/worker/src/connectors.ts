@@ -22,6 +22,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as okendo } from "@backcast/connector-okendo";
+import { connector as pinterest } from "@backcast/connector-pinterest";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as recharge } from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
@@ -29,6 +30,7 @@ import { connector as semrush } from "@backcast/connector-semrush";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as tiktok } from "@backcast/connector-tiktok";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
 import { connector as youtube } from "@backcast/connector-youtube";
 
@@ -50,11 +52,13 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(googleAds),
     register(metaAds),
     register(tiktokAds),
+    register(tiktok),
     register(microsoftAds),
     register(linkedinAds),
     register(linkedinPages),
     register(amazonAds),
     register(pinterestAds),
+    register(pinterest),
     register(snapchatAds),
     register(redditAds),
     register(choozle),

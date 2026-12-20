@@ -25,6 +25,7 @@ import {
   isSourcedKey,
   parseSourcedKey,
   pickedMetricUnit,
+  sourceLabel,
   type MetricDirection,
 } from "@backcast/semantic";
 import { formatValue, type FormatOptions, type ValueUnit } from "@backcast/ui";
@@ -94,10 +95,15 @@ export function metricInfo(
   if (sourced) {
     const base = metricInfo(sourced.metric);
     const source = UUID.test(sourced.source) ? "a sheet or file" : providerName(sourced.source);
+    // What the metric is from a source that counts it its own way (ADR 0050): TikTok's video views
+    // include paid plays.
+    const counted = sourceLabel(sourced.metric, sourced.source);
+    const name = counted ? `${base.name} (${counted})` : base.name;
     return {
       ...base,
       key,
-      label: `${base.name} · ${source}`,
+      name,
+      label: `${name} · ${source}`,
       source,
       direction: own ?? base.direction,
     };

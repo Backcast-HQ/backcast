@@ -16,6 +16,7 @@ import {
   isRevenueMetric,
   METRICS,
   pairsOf,
+  SOURCE_LABELS,
   type MetricDefinition,
 } from "./catalog.ts";
 import { isPeriodInput, isSocialPeriodInput, periodTable } from "./period.ts";
@@ -314,6 +315,9 @@ function warnings(e: MetricEntry, entries: readonly MetricEntry[], names: Names)
         "An intermediate a rate is built from: the API answers it, but metric pickers, the MCP server's list and the assistant don't offer it.",
       );
     }
+  }
+  for (const [provider, label] of Object.entries(SOURCE_LABELS[m.key] ?? {})) {
+    out.push(`From ${names(provider).name}: ${label} (\`${m.key}@${provider}\`).`);
   }
   for (const input of inputsOf(m).map(baseInput)) {
     const rounded = [...(ROUNDED.get(input) ?? [])].map((p) => names(p).name);

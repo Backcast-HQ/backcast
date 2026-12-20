@@ -11,7 +11,7 @@ Key `social_impressions` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [LinkedIn Pages](../connectors/linkedin-pages.mdx).
+**Sources:** [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [Pinterest](../connectors/pinterest.mdx).
 
 **Split by:** `platform`.
 
@@ -21,9 +21,13 @@ Key `social_video_views` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`, `social.traffic_source` (YouTube only), `social.content_type` (YouTube only).
+
+**Notes:**
+
+- From TikTok: organic and paid (`social_video_views@tiktok`).
 
 ## Watch time (minutes) [#social_watch_minutes]
 
@@ -41,9 +45,23 @@ Key `social_clicks` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [LinkedIn Pages](../connectors/linkedin-pages.mdx).
+**Sources:** [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [Pinterest](../connectors/pinterest.mdx).
 
 **Split by:** `platform`.
+
+## Social outbound clicks [#social_outbound_clicks]
+
+Key `social_outbound_clicks` · Count · By default higher is better
+
+**How it's calculated:** Summed over the days in the period.
+
+**Sources:** [Pinterest](../connectors/pinterest.mdx) and [TikTok](../connectors/tiktok.mdx).
+
+**Split by:** `platform`.
+
+**Notes:**
+
+- From TikTok: bio link clicks (`social_outbound_clicks@tiktok`).
 
 ## Social likes [#social_likes]
 
@@ -51,7 +69,7 @@ Key `social_likes` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -61,7 +79,7 @@ Key `social_comments` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -71,7 +89,7 @@ Key `social_shares` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -81,7 +99,7 @@ Key `social_engagements` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -101,7 +119,7 @@ Key `social_saves` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Instagram](../connectors/instagram.mdx).
+**Sources:** [Instagram](../connectors/instagram.mdx) and [Pinterest](../connectors/pinterest.mdx).
 
 **Split by:** `platform`.
 
@@ -111,7 +129,7 @@ Key `social_platform_engagements` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [Instagram](../connectors/instagram.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [Pinterest](../connectors/pinterest.mdx).
 
 **Split by:** `platform`.
 
@@ -121,7 +139,7 @@ Key `social_reach` · Count · By default higher is better
 
 **How it's calculated:** Stored at the platform's own periods, each dated on its last day: a day, the 7 or 28 days ending on a day (Facebook Pages), or a Monday-to-Sunday week or calendar month (Instagram). A value is one stored period of one account, never added up across periods, days or accounts.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx) and [Instagram](../connectors/instagram.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [TikTok](../connectors/tiktok.mdx).
 
 **Split by:** `platform`.
 
@@ -135,7 +153,7 @@ Key `followers_gained` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -155,7 +173,7 @@ Key `followers_lost` · Count · By default lower is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -165,7 +183,7 @@ Key `net_followers` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -175,7 +193,7 @@ Key `followers` · Count · By default higher is better
 
 **How it's calculated:** The latest day's value in the period, for each account, added across accounts.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [LinkedIn Pages](../connectors/linkedin-pages.mdx), [Pinterest](../connectors/pinterest.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`.
 
@@ -190,7 +208,7 @@ Key `social_posts_published` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx) and [YouTube](../connectors/youtube.mdx).
+**Sources:** [Facebook Pages](../connectors/facebook-pages.mdx), [Instagram](../connectors/instagram.mdx), [TikTok](../connectors/tiktok.mdx) and [YouTube](../connectors/youtube.mdx).
 
 **Split by:** `platform`, `post.caption`, `post.format`, `post.published_date`, `post.weekday`, `post.hour`.
 

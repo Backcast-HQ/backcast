@@ -106,7 +106,7 @@ const byPlatform: QueryResponse = {
     {
       from: "2026-11-01",
       to: "2026-11-30",
-      dimensions: { platform: "tiktok" },
+      dimensions: { platform: "zoomcast" },
       values: { spend: "5", ctr: "0.03" },
     },
   ],
@@ -132,7 +132,7 @@ const byPlatform: QueryResponse = {
     {
       from: "2026-10-01",
       to: "2026-10-30",
-      dimensions: { platform: "tiktok" },
+      dimensions: { platform: "zoomcast" },
       values: { spend: null },
     },
   ],
@@ -192,6 +192,18 @@ describe("labels", () => {
       direction: "down",
     });
     expect(fileLabel(metricInfo("spend@meta-ads"))).toBe("Spend (Meta Ads)");
+    // A source that counts a metric its own way says so (ADR 0050).
+    expect(metricInfo("social_video_views@tiktok")).toMatchObject({
+      label: "Social video views (organic and paid) · TikTok",
+      name: "Social video views (organic and paid)",
+      source: "TikTok",
+    });
+    expect(metricInfo("social_outbound_clicks@tiktok").label).toBe(
+      "Social outbound clicks (bio link clicks) · TikTok",
+    );
+    expect(metricInfo("social_outbound_clicks@pinterest").label).toBe(
+      "Social outbound clicks · Pinterest",
+    );
     // A custom metric's answer names it; before one, the key's own words.
     expect(metricInfo("metric.total_ad_spend")).toMatchObject({ label: "Total ad spend" });
     const names = metricNames([sourcedAnswer]);
@@ -225,7 +237,7 @@ describe("labels", () => {
     );
     expect(dimensionLabel("funnel")).toBe("funnel");
     expect(valueLabel("platform", "meta-ads")).toBe("Meta Ads");
-    expect(valueLabel("platform", "tiktok")).toBe("tiktok");
+    expect(valueLabel("platform", "zoomcast")).toBe("zoomcast");
     expect(valueLabel("channel", null)).toBe("(not set)");
     expect(valueLabel("campaign_name", "meta-ads")).toBe("meta-ads");
     expect(dimensionLabel("geo.country")).toBe("Country");
@@ -309,7 +321,7 @@ describe("breakdownBars", () => {
     expect(bars.map((b) => [b.label, b.amount, b.previous])).toEqual([
       ["Google Ads", "60", "60"],
       ["Meta Ads", "40", "20"],
-      ["tiktok", "5", null],
+      ["zoomcast", "5", null],
       ["(not set)", null, null],
     ]);
     expect(more).toBe(0);
@@ -335,7 +347,7 @@ describe("donutSlices", () => {
     expect(slices.map((s) => [s.label, s.amount, s.share.toFixed(3), s.previous])).toEqual([
       ["Google Ads", "60", "0.571", "60"],
       ["Meta Ads", "40", "0.381", "20"],
-      ["tiktok", "5", "0.048", null],
+      ["zoomcast", "5", "0.048", null],
     ]);
     expect(left).toBe(1);
   });
@@ -680,14 +692,14 @@ describe("tableLines", () => {
     const rows = { breakdown: "platform" };
     expect(
       tableLines({ rows, metrics: ["spend", "ctr"] }, byPlatform, label).lines.map((l) => l.label),
-    ).toEqual(["Google Ads", "Meta Ads", "tiktok", "(not set)"]);
+    ).toEqual(["Google Ads", "Meta Ads", "zoomcast", "(not set)"]);
     const byCtr = tableLines(
       { rows, metrics: ["spend", "ctr"], sort: { by: "ctr", direction: "asc" }, limit: 3 },
       byPlatform,
       label,
     );
     // Ascending still puts no data last.
-    expect(byCtr.lines.map((l) => l.label)).toEqual(["Meta Ads", "(not set)", "tiktok"]);
+    expect(byCtr.lines.map((l) => l.label)).toEqual(["Meta Ads", "(not set)", "zoomcast"]);
     expect(byCtr.more).toBe(1);
     const byName = tableLines(
       { rows, metrics: ["spend"], sort: { by: "label", direction: "asc" } },
@@ -698,7 +710,7 @@ describe("tableLines", () => {
       "(not set)",
       "Google Ads",
       "Meta Ads",
-      "tiktok",
+      "zoomcast",
     ]);
     expect(byName.lines[1]?.previous).toEqual({ spend: "60" });
   });

@@ -303,9 +303,11 @@ describe.runIf(adminUrl)("organic post metrics", () => {
     expect(v).toEqual({ post_views_7d: "300" });
     expect(metricSources("post_views_7d")).toEqual(["facebook-pages", "instagram", "youtube"]);
     expect(metricSources("post_reach_7d")).toEqual(["facebook-pages", "instagram"]);
+    // TikTok's posts land in wh.social_posts too (ADR 0050), with no snapshots yet.
     expect(metricSources("social_posts_published")).toEqual([
       "facebook-pages",
       "instagram",
+      "tiktok",
       "youtube",
     ]);
   });
