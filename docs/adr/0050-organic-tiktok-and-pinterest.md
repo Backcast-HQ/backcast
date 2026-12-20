@@ -444,3 +444,39 @@ connect flow in the app, labeled Beta. The build settled what the decision left 
    `>= 0` check, in one migration with up and down tests. Days already stored keep their values
    and have it null. The YouTube, LinkedIn, Facebook Pages and Instagram mappings don't name it,
    so it stays null on their rows.
+2. **Connectors, unrecorded.** No TikTok account or Pinterest business profile was available, so
+   both connectors' fixtures are built by hand from the platforms' references with made-up ids,
+   names and figures, and every point the references leave open is listed in
+   `packages/connectors/{tiktok,pinterest}/test/fixtures/README.md` for a recording from a real
+   account to confirm. The checks the decision asks the connector PR to make (whether day 60 and
+   day 90 are accepted, whether photo posts count in TikTok's views, whether Pinterest's account
+   endpoint gives video views by day, how long a Pinterest day stays an estimate, which Business
+   Access roles read a shared profile) wait on that recording; until then both are labeled Beta.
+3. **Look-back, the safe bound.** Without that check, the oldest day either connector asks for is
+   one short of the platform's documented limit: TikTok's account days re-read 58 days ending
+   yesterday, and ask for the day before too (for the follower change), so the oldest is 59 days
+   back; Pinterest backfills 89 days. That's also each one's backfill: TikTok's streams have no
+   backfill beyond their window, and stored days older than it are never re-read or deleted.
+4. **TikTok streams.** `account_daily` (the daily facts, with posts riding on each publish day's
+   row for `wh.social_posts`), `account_followers` (the daily follower total into past snapshot
+   days, and today's row with the lifetime follower and post counts and the names) and `reach_day`
+   (`unique_video_views` as `day` rows), each its own request: one stream per table. Every
+   request asks for the tier flags (`has_advanced_access`, `is_business_account`), as the decision
+   says; flags TikTok leaves out are read as the general tier, so nothing tier-bound is stored by
+   mistake. `posts` on the snapshot is set only on the day read: the next run restates that day
+   from the daily totals, so it holds only on the newest row (nothing reads it yet).
+5. **TikTok's login.** The token exchange and refresh live in the connector
+   (`exchangeAuthCode`, `refreshAccessToken`), at `/tt_user/oauth2/token/` and
+   `/tt_user/oauth2/refresh_token/` with a JSON body of `client_id`, `client_secret` and the grant.
+   Credentials are the app's id and secret, the refresh and access tokens, and the `open_id`, which
+   keys the login. A pasted refresh token is traded first, and the refresh names the account. A
+   connection's config is `businessId`, refused when it isn't the login's own account.
+6. **Posts.** TikTok's post list keeps its place in the stream's cursor: the newest post's
+   `create_time` and the day of the last whole listing, which runs again after 7 days. With no day
+   in a read to carry the posts, the cursor isn't advanced. `media_type` is lowercased; one that
+   isn't a plain word is stored as no format.
+7. **Pinterest.** Streams `profile_daily` and `profile_followers`. A profile read through an ad
+   account carries that `adAccountId` in its config (as the account's `parentId` in discovery),
+   and every read checks the ad account's owner is still the connection's profile. No
+   `metric_types` is sent, so `VIDEO_MRC_VIEW` is landed in `video_views` wherever a day carries
+   it; `READY` and `ESTIMATE` days are stored, and the others counted in the log.

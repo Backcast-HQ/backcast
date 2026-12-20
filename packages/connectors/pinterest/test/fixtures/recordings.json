@@ -1,0 +1,2976 @@
+[
+  {
+    "method": "POST",
+    "path": "/v5/oauth/token",
+    "body": {
+      "access_token": "demo-pinterest-access-token-2",
+      "refresh_token": "demo-pinterest-refresh-token-2",
+      "response_type": "refresh_token",
+      "token_type": "bearer",
+      "expires_in": 2592000,
+      "refresh_token_expires_in": 5184000,
+      "scope": "ads:read,user_accounts:read"
+    }
+  },
+  {
+    "path": "/v5/user_account",
+    "body": {
+      "account_type": "BUSINESS",
+      "id": "1000000000001",
+      "username": "demo.roasters",
+      "business_name": "Demo Roasters",
+      "profile_image": "https://example.invalid/avatar.jpg",
+      "website_url": "https://example.invalid",
+      "board_count": 12,
+      "pin_count": 340,
+      "follower_count": 4200,
+      "following_count": 18,
+      "monthly_views": 51000
+    }
+  },
+  {
+    "path": "/v5/user_account",
+    "query": {
+      "ad_account_id": "549000000001"
+    },
+    "body": {
+      "account_type": "BUSINESS",
+      "id": "1000000000001",
+      "username": "demo.roasters",
+      "business_name": "Demo Roasters",
+      "profile_image": "https://example.invalid/avatar.jpg",
+      "website_url": "https://example.invalid",
+      "board_count": 12,
+      "pin_count": 340,
+      "follower_count": 4200,
+      "following_count": 18,
+      "monthly_views": 51000
+    }
+  },
+  {
+    "path": "/v5/user_account",
+    "query": {
+      "ad_account_id": "549000000002"
+    },
+    "body": {
+      "account_type": "BUSINESS",
+      "id": "1000000000002",
+      "username": "demo.teahouse",
+      "business_name": "Demo Tea House",
+      "profile_image": "https://example.invalid/avatar.jpg",
+      "website_url": "https://example.invalid",
+      "board_count": 12,
+      "pin_count": 340,
+      "follower_count": 980,
+      "following_count": 18,
+      "monthly_views": 51000
+    }
+  },
+  {
+    "path": "/v5/user_account",
+    "query": {
+      "ad_account_id": "549000000003"
+    },
+    "body": {
+      "account_type": "PINNER",
+      "id": "1000000000003",
+      "username": "demo.person",
+      "profile_image": "https://example.invalid/avatar.jpg",
+      "website_url": "https://example.invalid",
+      "board_count": 12,
+      "pin_count": 340,
+      "follower_count": 12,
+      "following_count": 18,
+      "monthly_views": 51000
+    }
+  },
+  {
+    "path": "/v5/user_account",
+    "query": {
+      "ad_account_id": "549000000004"
+    },
+    "status": 403,
+    "body": {
+      "code": 29,
+      "message": "You are not permitted to access that resource."
+    }
+  },
+  {
+    "path": "/v5/ad_accounts",
+    "query": {
+      "include_shared_accounts": "true"
+    },
+    "body": {
+      "items": [
+        {
+          "id": "549000000001",
+          "name": "Demo Roasters Ads",
+          "owner": {
+            "username": "demo.roasters"
+          }
+        },
+        {
+          "id": "549000000002",
+          "name": "Demo Tea House Ads",
+          "owner": {
+            "username": "demo.teahouse"
+          }
+        },
+        {
+          "id": "549000000003",
+          "name": "Demo Personal Ads",
+          "owner": {
+            "username": "demo.person"
+          }
+        },
+        {
+          "id": "549000000004",
+          "name": "Demo Closed Ads",
+          "owner": {
+            "username": "demo.closed"
+          }
+        }
+      ],
+      "bookmark": null
+    }
+  },
+  {
+    "path": "/v5/user_account/analytics",
+    "query": {
+      "content_type": "ORGANIC",
+      "source": "ALL",
+      "from_claimed_content": "BOTH"
+    },
+    "body": {
+      "all": {
+        "daily_metrics": [
+          {
+            "date": "2026-09-08",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-09",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-10",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-11",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2319,
+              "SAVE": 51,
+              "PIN_CLICK": 101,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 171,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2348,
+              "SAVE": 52,
+              "PIN_CLICK": 102,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 172,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2377,
+              "SAVE": 53,
+              "PIN_CLICK": 103,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 173,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2006,
+              "SAVE": 54,
+              "PIN_CLICK": 104,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 174,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2035,
+              "SAVE": 55,
+              "PIN_CLICK": 105,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 175,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2064,
+              "SAVE": 56,
+              "PIN_CLICK": 106,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 176,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2093,
+              "SAVE": 40,
+              "PIN_CLICK": 107,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 177,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2122,
+              "SAVE": 41,
+              "PIN_CLICK": 108,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 178,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2151,
+              "SAVE": 42,
+              "PIN_CLICK": 109,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 179,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2180,
+              "SAVE": 43,
+              "PIN_CLICK": 110,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 180,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2209,
+              "SAVE": 44,
+              "PIN_CLICK": 111,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 181,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2238,
+              "SAVE": 45,
+              "PIN_CLICK": 112,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 182,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2267,
+              "SAVE": 46,
+              "PIN_CLICK": 90,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 183,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2296,
+              "SAVE": 47,
+              "PIN_CLICK": 91,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 184,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2325,
+              "SAVE": 48,
+              "PIN_CLICK": 92,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 185,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2354,
+              "SAVE": 49,
+              "PIN_CLICK": 93,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 186,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2383,
+              "SAVE": 50,
+              "PIN_CLICK": 94,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 187,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2012,
+              "SAVE": 51,
+              "PIN_CLICK": 95,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 188,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-09-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2041,
+              "SAVE": 52,
+              "PIN_CLICK": 96,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 189,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2070,
+              "SAVE": 53,
+              "PIN_CLICK": 97,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 190,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2099,
+              "SAVE": 54,
+              "PIN_CLICK": 98,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 160,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2128,
+              "SAVE": 55,
+              "PIN_CLICK": 99,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 161,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2157,
+              "SAVE": 56,
+              "PIN_CLICK": 100,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 162,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-05",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2186,
+              "SAVE": 40,
+              "PIN_CLICK": 101,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 163,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-06",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2215,
+              "SAVE": 41,
+              "PIN_CLICK": 102,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 164,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-07",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2244,
+              "SAVE": 42,
+              "PIN_CLICK": 103,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 165,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-08",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2273,
+              "SAVE": 43,
+              "PIN_CLICK": 104,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 166,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-09",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2302,
+              "SAVE": 44,
+              "PIN_CLICK": 105,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 167,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-10",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2331,
+              "SAVE": 45,
+              "PIN_CLICK": 106,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 168,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-11",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2360,
+              "SAVE": 46,
+              "PIN_CLICK": 107,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 169,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2389,
+              "SAVE": 47,
+              "PIN_CLICK": 108,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 170,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2018,
+              "SAVE": 48,
+              "PIN_CLICK": 109,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 171,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2047,
+              "SAVE": 49,
+              "PIN_CLICK": 110,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 172,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2076,
+              "SAVE": 50,
+              "PIN_CLICK": 111,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 173,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2105,
+              "SAVE": 51,
+              "PIN_CLICK": 112,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 174,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2134,
+              "SAVE": 52,
+              "PIN_CLICK": 90,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 175,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2163,
+              "SAVE": 53,
+              "PIN_CLICK": 91,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 176,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2192,
+              "SAVE": 54,
+              "PIN_CLICK": 92,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 177,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2221,
+              "SAVE": 55,
+              "PIN_CLICK": 93,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 178,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2250,
+              "SAVE": 56,
+              "PIN_CLICK": 94,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 179,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2279,
+              "SAVE": 40,
+              "PIN_CLICK": 95,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 180,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2308,
+              "SAVE": 41,
+              "PIN_CLICK": 96,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 181,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2337,
+              "SAVE": 42,
+              "PIN_CLICK": 97,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 182,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2366,
+              "SAVE": 43,
+              "PIN_CLICK": 98,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 183,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2395,
+              "SAVE": 44,
+              "PIN_CLICK": 99,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 184,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2024,
+              "SAVE": 45,
+              "PIN_CLICK": 100,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 185,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2053,
+              "SAVE": 46,
+              "PIN_CLICK": 101,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 186,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2082,
+              "SAVE": 47,
+              "PIN_CLICK": 102,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 187,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2111,
+              "SAVE": 48,
+              "PIN_CLICK": 103,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 188,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-10-31",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2140,
+              "SAVE": 49,
+              "PIN_CLICK": 104,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 189,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2169,
+              "SAVE": 50,
+              "PIN_CLICK": 105,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 190,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2198,
+              "SAVE": 51,
+              "PIN_CLICK": 106,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 160,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2227,
+              "SAVE": 52,
+              "PIN_CLICK": 107,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 161,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2256,
+              "SAVE": 53,
+              "PIN_CLICK": 108,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 162,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-05",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2285,
+              "SAVE": 54,
+              "PIN_CLICK": 109,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 163,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-06",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2314,
+              "SAVE": 55,
+              "PIN_CLICK": 110,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 164,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-07",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2343,
+              "SAVE": 56,
+              "PIN_CLICK": 111,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 165,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-08",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2372,
+              "SAVE": 40,
+              "PIN_CLICK": 112,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 166,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-09",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2001,
+              "SAVE": 41,
+              "PIN_CLICK": 90,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 167,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-10",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2030,
+              "SAVE": 42,
+              "PIN_CLICK": 91,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 168,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-11",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2059,
+              "SAVE": 43,
+              "PIN_CLICK": 92,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 169,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2088,
+              "SAVE": 44,
+              "PIN_CLICK": 93,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 170,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2117,
+              "SAVE": 45,
+              "PIN_CLICK": 94,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 171,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2146,
+              "SAVE": 46,
+              "PIN_CLICK": 95,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 172,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2175,
+              "SAVE": 47,
+              "PIN_CLICK": 96,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 173,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2204,
+              "SAVE": 48,
+              "PIN_CLICK": 97,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 174,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2233,
+              "SAVE": 49,
+              "PIN_CLICK": 98,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 175,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2262,
+              "SAVE": 50,
+              "PIN_CLICK": 99,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 176,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2291,
+              "SAVE": 51,
+              "PIN_CLICK": 100,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 177,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2320,
+              "SAVE": 52,
+              "PIN_CLICK": 101,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 178,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2349,
+              "SAVE": 53,
+              "PIN_CLICK": 102,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 179,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2378,
+              "SAVE": 54,
+              "PIN_CLICK": 103,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 180,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2007,
+              "SAVE": 55,
+              "PIN_CLICK": 104,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 181,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2036,
+              "SAVE": 56,
+              "PIN_CLICK": 105,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 182,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2065,
+              "SAVE": 40,
+              "PIN_CLICK": 106,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 183,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2094,
+              "SAVE": 41,
+              "PIN_CLICK": 107,
+              "OUTBOUND_CLICK": 34,
+              "ENGAGEMENT": 184,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2123,
+              "SAVE": 42,
+              "PIN_CLICK": 108,
+              "OUTBOUND_CLICK": 35,
+              "ENGAGEMENT": 185,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2152,
+              "SAVE": 43,
+              "PIN_CLICK": 109,
+              "OUTBOUND_CLICK": 25,
+              "ENGAGEMENT": 186,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2181,
+              "SAVE": 44,
+              "PIN_CLICK": 110,
+              "OUTBOUND_CLICK": 26,
+              "ENGAGEMENT": 187,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-11-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2210,
+              "SAVE": 45,
+              "PIN_CLICK": 111,
+              "OUTBOUND_CLICK": 27,
+              "ENGAGEMENT": 188,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2239,
+              "SAVE": 46,
+              "PIN_CLICK": 112,
+              "OUTBOUND_CLICK": 28,
+              "ENGAGEMENT": 189,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2268,
+              "SAVE": 47,
+              "PIN_CLICK": 90,
+              "OUTBOUND_CLICK": 29,
+              "ENGAGEMENT": 190,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2297,
+              "SAVE": 48,
+              "PIN_CLICK": 91,
+              "OUTBOUND_CLICK": 30,
+              "ENGAGEMENT": 160,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 2326,
+              "SAVE": 49,
+              "PIN_CLICK": 92,
+              "OUTBOUND_CLICK": 31,
+              "ENGAGEMENT": 161,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-05",
+            "data_status": "ESTIMATE",
+            "metrics": {
+              "IMPRESSION": 2355,
+              "SAVE": 50,
+              "PIN_CLICK": 93,
+              "OUTBOUND_CLICK": 32,
+              "ENGAGEMENT": 162,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-06",
+            "data_status": "ESTIMATE",
+            "metrics": {
+              "IMPRESSION": 2384,
+              "SAVE": 51,
+              "PIN_CLICK": 94,
+              "OUTBOUND_CLICK": 33,
+              "ENGAGEMENT": 163,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125
+            }
+          },
+          {
+            "date": "2026-12-07",
+            "data_status": "PROCESSING",
+            "metrics": {}
+          }
+        ],
+        "summary_metrics": {
+          "IMPRESSION": 1,
+          "SAVE": 1
+        }
+      }
+    }
+  },
+  {
+    "path": "/v5/user_account/analytics",
+    "query": {
+      "content_type": "ORGANIC",
+      "source": "ALL",
+      "from_claimed_content": "BOTH",
+      "ad_account_id": "549000000002"
+    },
+    "body": {
+      "all": {
+        "daily_metrics": [
+          {
+            "date": "2026-09-08",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-09",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-10",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-11",
+            "data_status": "BEFORE_ACCOUNT_CLAIMED",
+            "metrics": {}
+          },
+          {
+            "date": "2026-09-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4638,
+              "SAVE": 102,
+              "PIN_CLICK": 202,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 342,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 311,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4696,
+              "SAVE": 104,
+              "PIN_CLICK": 204,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 344,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 312,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4754,
+              "SAVE": 106,
+              "PIN_CLICK": 206,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 346,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 313,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4012,
+              "SAVE": 108,
+              "PIN_CLICK": 208,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 348,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 314,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4070,
+              "SAVE": 110,
+              "PIN_CLICK": 210,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 350,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 315,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4128,
+              "SAVE": 112,
+              "PIN_CLICK": 212,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 352,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 316,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4186,
+              "SAVE": 80,
+              "PIN_CLICK": 214,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 354,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 317,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4244,
+              "SAVE": 82,
+              "PIN_CLICK": 216,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 356,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 318,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4302,
+              "SAVE": 84,
+              "PIN_CLICK": 218,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 358,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 300,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4360,
+              "SAVE": 86,
+              "PIN_CLICK": 220,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 360,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 301,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4418,
+              "SAVE": 88,
+              "PIN_CLICK": 222,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 362,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 302,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4476,
+              "SAVE": 90,
+              "PIN_CLICK": 224,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 364,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 303,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4534,
+              "SAVE": 92,
+              "PIN_CLICK": 180,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 366,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 304,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4592,
+              "SAVE": 94,
+              "PIN_CLICK": 182,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 368,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 305,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4650,
+              "SAVE": 96,
+              "PIN_CLICK": 184,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 370,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 306,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4708,
+              "SAVE": 98,
+              "PIN_CLICK": 186,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 372,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 307,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4766,
+              "SAVE": 100,
+              "PIN_CLICK": 188,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 374,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 308,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4024,
+              "SAVE": 102,
+              "PIN_CLICK": 190,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 376,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 309,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-09-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4082,
+              "SAVE": 104,
+              "PIN_CLICK": 192,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 378,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 310,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4140,
+              "SAVE": 106,
+              "PIN_CLICK": 194,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 380,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 311,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4198,
+              "SAVE": 108,
+              "PIN_CLICK": 196,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 320,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 312,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4256,
+              "SAVE": 110,
+              "PIN_CLICK": 198,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 322,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 313,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4314,
+              "SAVE": 112,
+              "PIN_CLICK": 200,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 324,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 314,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-05",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4372,
+              "SAVE": 80,
+              "PIN_CLICK": 202,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 326,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 315,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-06",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4430,
+              "SAVE": 82,
+              "PIN_CLICK": 204,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 328,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 316,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-07",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4488,
+              "SAVE": 84,
+              "PIN_CLICK": 206,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 330,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 317,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-08",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4546,
+              "SAVE": 86,
+              "PIN_CLICK": 208,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 332,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 318,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-09",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4604,
+              "SAVE": 88,
+              "PIN_CLICK": 210,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 334,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 300,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-10",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4662,
+              "SAVE": 90,
+              "PIN_CLICK": 212,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 336,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 301,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-11",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4720,
+              "SAVE": 92,
+              "PIN_CLICK": 214,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 338,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 302,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4778,
+              "SAVE": 94,
+              "PIN_CLICK": 216,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 340,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 303,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4036,
+              "SAVE": 96,
+              "PIN_CLICK": 218,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 342,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 304,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4094,
+              "SAVE": 98,
+              "PIN_CLICK": 220,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 344,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 305,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4152,
+              "SAVE": 100,
+              "PIN_CLICK": 222,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 346,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 306,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4210,
+              "SAVE": 102,
+              "PIN_CLICK": 224,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 348,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 307,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4268,
+              "SAVE": 104,
+              "PIN_CLICK": 180,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 350,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 308,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4326,
+              "SAVE": 106,
+              "PIN_CLICK": 182,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 352,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 309,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4384,
+              "SAVE": 108,
+              "PIN_CLICK": 184,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 354,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 310,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4442,
+              "SAVE": 110,
+              "PIN_CLICK": 186,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 356,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 311,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4500,
+              "SAVE": 112,
+              "PIN_CLICK": 188,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 358,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 312,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4558,
+              "SAVE": 80,
+              "PIN_CLICK": 190,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 360,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 313,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4616,
+              "SAVE": 82,
+              "PIN_CLICK": 192,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 362,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 314,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4674,
+              "SAVE": 84,
+              "PIN_CLICK": 194,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 364,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 315,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4732,
+              "SAVE": 86,
+              "PIN_CLICK": 196,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 366,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 316,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4790,
+              "SAVE": 88,
+              "PIN_CLICK": 198,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 368,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 317,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4048,
+              "SAVE": 90,
+              "PIN_CLICK": 200,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 370,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 318,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4106,
+              "SAVE": 92,
+              "PIN_CLICK": 202,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 372,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 300,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4164,
+              "SAVE": 94,
+              "PIN_CLICK": 204,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 374,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 301,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4222,
+              "SAVE": 96,
+              "PIN_CLICK": 206,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 376,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 302,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-10-31",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4280,
+              "SAVE": 98,
+              "PIN_CLICK": 208,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 378,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 303,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4338,
+              "SAVE": 100,
+              "PIN_CLICK": 210,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 380,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 304,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4396,
+              "SAVE": 102,
+              "PIN_CLICK": 212,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 320,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 305,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4454,
+              "SAVE": 104,
+              "PIN_CLICK": 214,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 322,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 306,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4512,
+              "SAVE": 106,
+              "PIN_CLICK": 216,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 324,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 307,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-05",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4570,
+              "SAVE": 108,
+              "PIN_CLICK": 218,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 326,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 308,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-06",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4628,
+              "SAVE": 110,
+              "PIN_CLICK": 220,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 328,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 309,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-07",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4686,
+              "SAVE": 112,
+              "PIN_CLICK": 222,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 330,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 310,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-08",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4744,
+              "SAVE": 80,
+              "PIN_CLICK": 224,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 332,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 311,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-09",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4002,
+              "SAVE": 82,
+              "PIN_CLICK": 180,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 334,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 312,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-10",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4060,
+              "SAVE": 84,
+              "PIN_CLICK": 182,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 336,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 313,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-11",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4118,
+              "SAVE": 86,
+              "PIN_CLICK": 184,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 338,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 314,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-12",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4176,
+              "SAVE": 88,
+              "PIN_CLICK": 186,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 340,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 315,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-13",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4234,
+              "SAVE": 90,
+              "PIN_CLICK": 188,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 342,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 316,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-14",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4292,
+              "SAVE": 92,
+              "PIN_CLICK": 190,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 344,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 317,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-15",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4350,
+              "SAVE": 94,
+              "PIN_CLICK": 192,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 346,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 318,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-16",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4408,
+              "SAVE": 96,
+              "PIN_CLICK": 194,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 348,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 300,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-17",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4466,
+              "SAVE": 98,
+              "PIN_CLICK": 196,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 350,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 301,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-18",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4524,
+              "SAVE": 100,
+              "PIN_CLICK": 198,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 352,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 302,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-19",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4582,
+              "SAVE": 102,
+              "PIN_CLICK": 200,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 354,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 303,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-20",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4640,
+              "SAVE": 104,
+              "PIN_CLICK": 202,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 356,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 304,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-21",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4698,
+              "SAVE": 106,
+              "PIN_CLICK": 204,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 358,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 305,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-22",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4756,
+              "SAVE": 108,
+              "PIN_CLICK": 206,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 360,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 306,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-23",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4014,
+              "SAVE": 110,
+              "PIN_CLICK": 208,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 362,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 307,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-24",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4072,
+              "SAVE": 112,
+              "PIN_CLICK": 210,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 364,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 308,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-25",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4130,
+              "SAVE": 80,
+              "PIN_CLICK": 212,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 366,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 309,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-26",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4188,
+              "SAVE": 82,
+              "PIN_CLICK": 214,
+              "OUTBOUND_CLICK": 68,
+              "ENGAGEMENT": 368,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 310,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-27",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4246,
+              "SAVE": 84,
+              "PIN_CLICK": 216,
+              "OUTBOUND_CLICK": 70,
+              "ENGAGEMENT": 370,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 311,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-28",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4304,
+              "SAVE": 86,
+              "PIN_CLICK": 218,
+              "OUTBOUND_CLICK": 50,
+              "ENGAGEMENT": 372,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 312,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-29",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4362,
+              "SAVE": 88,
+              "PIN_CLICK": 220,
+              "OUTBOUND_CLICK": 52,
+              "ENGAGEMENT": 374,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 313,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-11-30",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4420,
+              "SAVE": 90,
+              "PIN_CLICK": 222,
+              "OUTBOUND_CLICK": 54,
+              "ENGAGEMENT": 376,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 314,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-01",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4478,
+              "SAVE": 92,
+              "PIN_CLICK": 224,
+              "OUTBOUND_CLICK": 56,
+              "ENGAGEMENT": 378,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 315,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-02",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4536,
+              "SAVE": 94,
+              "PIN_CLICK": 180,
+              "OUTBOUND_CLICK": 58,
+              "ENGAGEMENT": 380,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 316,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-03",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4594,
+              "SAVE": 96,
+              "PIN_CLICK": 182,
+              "OUTBOUND_CLICK": 60,
+              "ENGAGEMENT": 320,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 317,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-04",
+            "data_status": "READY",
+            "metrics": {
+              "IMPRESSION": 4652,
+              "SAVE": 98,
+              "PIN_CLICK": 184,
+              "OUTBOUND_CLICK": 62,
+              "ENGAGEMENT": 322,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 318,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-05",
+            "data_status": "ESTIMATE",
+            "metrics": {
+              "IMPRESSION": 4710,
+              "SAVE": 100,
+              "PIN_CLICK": 186,
+              "OUTBOUND_CLICK": 64,
+              "ENGAGEMENT": 324,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 300,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-06",
+            "data_status": "ESTIMATE",
+            "metrics": {
+              "IMPRESSION": 4768,
+              "SAVE": 102,
+              "PIN_CLICK": 188,
+              "OUTBOUND_CLICK": 66,
+              "ENGAGEMENT": 326,
+              "ENGAGEMENT_RATE": 0.08,
+              "SAVE_RATE": 0.02,
+              "PIN_CLICK_RATE": 0.045,
+              "OUTBOUND_CLICK_RATE": 0.0125,
+              "VIDEO_MRC_VIEW": 301,
+              "VIDEO_V50_WATCH_TIME": 10031
+            }
+          },
+          {
+            "date": "2026-12-07",
+            "data_status": "PROCESSING",
+            "metrics": {}
+          }
+        ],
+        "summary_metrics": {
+          "IMPRESSION": 1,
+          "SAVE": 1
+        }
+      }
+    }
+  }
+]

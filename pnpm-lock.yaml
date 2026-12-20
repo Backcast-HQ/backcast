@@ -774,6 +774,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/connectors/pinterest:
+    dependencies:
+      '@backcast/connector-pinterest-ads':
+        specifier: workspace:*
+        version: link:../pinterest-ads
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/connectors/pinterest-ads:
     dependencies:
       '@backcast/connectors-sdk':
@@ -833,6 +845,18 @@ importers:
 
   packages/connectors/snapchat-ads:
     dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/tiktok:
+    dependencies:
+      '@backcast/connector-tiktok-ads':
+        specifier: workspace:*
+        version: link:../tiktok-ads
       '@backcast/connectors-sdk':
         specifier: workspace:*
         version: link:../../connectors-sdk

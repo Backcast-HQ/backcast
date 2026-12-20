@@ -34,6 +34,16 @@ export interface CallContext {
   signal: AbortSignal;
 }
 
+/**
+ * What a GET needs: a token, whoever granted it. The organic TikTok connector (ADR 0050) calls the
+ * same Business API with a TikTok account holder's token, which has no app id or secret beside it.
+ */
+export interface TokenContext {
+  credentials: { accessToken: string };
+  http: (request: Request) => Promise<Response>;
+  signal: AbortSignal;
+}
+
 const envelope = z.object({
   code: z.number(),
   message: z.string().optional(),
@@ -67,7 +77,7 @@ export function apiUrl(path: string, params: Record<string, string | readonly st
 
 /** One GET, unwrapped from TikTok's envelope. Throws a sorted error for any non-zero code. */
 export async function tiktokGet(
-  ctx: CallContext,
+  ctx: TokenContext,
   path: string,
   params: Record<string, string | readonly string[]>,
 ): Promise<unknown> {

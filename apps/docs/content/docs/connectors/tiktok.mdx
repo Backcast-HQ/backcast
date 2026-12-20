@@ -1,0 +1,155 @@
+---
+title: TikTok
+description: A TikTok account's organic video views, likes, comments, shares, followers, reach and bio link clicks by day, from TikTok's Accounts API, signed in by the account holder through the workspace's TikTok app.
+---
+
+The TikTok connector reads how a brand's own TikTok account performs, from TikTok's Accounts API
+(part of TikTok API for Business, v1.3): video views, likes, comments and shares, follower gains,
+losses and total, reach and bio link clicks, by day, with the posts the account published. It only
+reads. It's its own source, apart from [TikTok Ads](./tiktok-ads.mdx): Backcast never adds the two
+together. A team that wants a number across them builds a
+[custom metric](../how-to/fields.mdx#custom-metrics-preview).
+
+This connector is in **beta**: it's built from TikTok's API reference and tested against
+responses shaped from it, but not yet synced from a real account. Compare a few days with TikTok
+Studio before you rely on them.
+
+## What it loads
+
+| Stream              | What it holds                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account_daily`     | The account's day: video views, likes, comments, shares, follower gains and losses, bio link clicks, and the posts published (caption cut short). |
+| `account_followers` | The follower total on each day, and on the day read the number of posts, with the account's display name and username.                            |
+| `reach_day`         | People the account's posts reached each day (TikTok's "daily reached audience").                                                                  |
+
+- **Metrics.** The account's days feed the organic social metrics every organic platform shares,
+  by the sourced key `<metric>@tiktok`:
+
+  | Metric                     | What it is                                                                    |
+  | -------------------------- | ----------------------------------------------------------------------------- |
+  | **Social video views**     | Plays of the account's posts, **organic and paid**: TikTok doesn't split them |
+  | **Social likes**           | Likes, as TikTok counts them: unlikes aren't taken away                       |
+  | **Social comments**        | Comments on the account's posts                                               |
+  | **Social shares**          | Shares, including in-app "send to friends"                                    |
+  | **Social engagements**     | Likes, comments and shares                                                    |
+  | **Social outbound clicks** | Bio link clicks                                                               |
+  | **Social reach**           | People reached, one day for one account at a time                             |
+  | **New followers**          | Followers gained                                                              |
+  | **Followers lost**         | Followers lost                                                                |
+  | **Net followers**          | Gains less losses, or the day-to-day change in the follower total             |
+  | **Followers**              | The account's follower total                                                  |
+
+- **Video views include paid.** TikTok's account views count plays from Spark Ads and promoted
+  posts too, and TikTok offers no organic-only figure. Backcast keeps them as TikTok reports them
+  and never takes TikTok Ads' views away from them.
+- **What an account's tier gets.** TikTok gives some figures only to some accounts:
+
+  | Account                                                              | Gets                                                                       |
+  | -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+  | Any account                                                          | Video views, likes, comments, shares, the follower total and net followers |
+  | Advanced Access (linked to TikTok for Business or a Business Center) | Also reach, followers gained and followers lost                            |
+  | Verified Business Account                                            | Also bio link clicks                                                       |
+
+  A figure an account's tier doesn't get has no data, never 0. For an account without Advanced
+  Access, **Net followers** is the change in the follower total from one day to the next, only
+  between two days TikTok returned.
+
+- **Posts.** Each post is kept with its first 300 characters, publish time, type (video, photo or
+  text) and length. The first sync lists every post; later syncs list only new ones, and a weekly
+  pass picks up edited captions. Posts aren't [efforts](../how-to/connections.mdx): a Spark Ad is
+  already one through its TikTok Ads campaign.
+
+## History and syncing
+
+- **History is short.** TikTok gives an account's daily figures for the last 60 days only, so a
+  new connection starts with at most that much history. Backcast keeps every day it reads from
+  then on, and older days are never read again or removed. **Connect early.**
+- **Days before Analytics was on.** TikTok returns no days from before the account holder turned
+  on Analytics in the app. Those days have no data, not 0.
+- **How often.** About once an hour. TikTok updates a day's figures within 24 to 48 hours, so
+  each sync reads the last 58 days again.
+- **Time zone.** TikTok counts an account's days in UTC, so each counts as
+  [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
+- **Requests.** A sync makes three requests for the account's days, and one for every 20 new
+  posts, well inside TikTok's 40 a minute per account.
+
+## Ways to connect
+
+TikTok connects two ways, the recommended one first:
+
+1. **The workspace's TikTok app, signed in by the account holder** (recommended): Turn on the TikTok Accounts permission on the TikTok app the workspace already uses for TikTok Ads, allow its account holder redirect URL, and have each brand's account holder sign in.
+2. **A pasted refresh token**: Paste the app's ID and secret with a refresh token from the account holder's authorization.
+
+## Before you start
+
+TikTok is the hardest connector to set up. You need:
+
+- **The account holder.** The Accounts API is authorized by the person who holds the TikTok
+  account, not an advertiser. If your team doesn't have the brand's TikTok login, add the
+  connection while the brand's account holder signs in, such as on a call. One sign-in is one
+  TikTok account.
+- **A TikTok app with the TikTok Accounts permission.** It's the same TikTok for Business
+  developer app [TikTok Ads](./tiktok-ads.mdx) uses, with one more permission. Since March 20,
+  2026, TikTok asks every developer to complete its **Accounts API Access Application Form**
+  before it reviews an app or a scope increase that includes TikTok Accounts. Apply early: TikTok
+  reviews each request.
+- **An https address with no port.** TikTok refuses an account holder redirect URL with a port or
+  without `https://`, so a self-hosted Backcast must be reachable at an `https://` address without
+  a port (such as `https://backcast.example.com`, not `http://localhost:3000`) to sign in.
+
+## Set up the TikTok app
+
+1. **Turn on TikTok Accounts.** In the
+   [TikTok API for Business portal](https://business-api.tiktok.com/portal/apps), open your app,
+   complete the Accounts API Access Application Form if TikTok asks for it, and add the **TikTok
+   Accounts** permission with these scopes: `user.info.basic`, `user.info.username`,
+   `user.info.stats`, `user.insights`, `user.account.type` and `video.list`. Backcast asks for
+   nothing else: it never comments, publishes or reads messages.
+2. **Allow the account holder redirect URL.** App Detail then shows a **TikTok account holder
+   authorization URL** beside the advertiser one. Add the redirect URL Backcast's Integrations
+   page shows for TikTok accounts: `https://<your domain>/api/connect/callback/tiktok-account/`.
+   It ends in `/`, as TikTok requires. The advertiser redirect URL TikTok Ads uses stays as it is.
+3. **Use the same app in Backcast.** If the app is already under **Integrations**, **TikTok**,
+   there's nothing more to add: the same app serves both logins.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **TikTok**.
+2. Choose one way in:
+   - **Use a saved login**: a TikTok login the workspace already has for the account.
+   - **Sign in with TikTok**: pick the **App**, and have the account holder sign in.
+   - Or paste the app's **App ID** and **App secret** with a **Refresh token** from the account
+     holder's authorization, then **Check and continue**.
+3. **Pick the account**, the one the sign-in was for, and select **Connect**.
+
+Before it saves the connection, Backcast reads a day of the account's insights. Access tokens last
+a day, and Backcast renews them before each sync. The refresh token lasts a year; if it goes
+unused that long, the connection shows **Needs a login**: have the account holder sign in again.
+
+## Troubleshooting
+
+| What you see                                             | Usual cause on TikTok                                                             | What to do                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| TikTok says the redirect URL isn't allowed               | The account holder redirect URL isn't added, or Backcast's address has a port.    | Add the URL from Integrations, ending in `/`, on an `https://` address.    |
+| **Needs a login**                                        | The refresh token's year ran out, or the account holder removed the app's access. | Have the account holder sign in again.                                     |
+| **Failing**, "This TikTok login is for another account." | The connection's account isn't the one the login was granted for.                 | Sign in as that account's holder, or connect the account the login is for. |
+| No reach, gains or losses                                | The account has no Advanced Access.                                               | Link the account to TikTok for Business or a Business Center.              |
+| No bio link clicks                                       | The account isn't a Verified Business Account.                                    | Verify the business account in TikTok.                                     |
+
+## Limits
+
+- **60 days of history**, TikTok's limit, growing from the day the account is connected.
+- **No impressions, clicks, saves or watch time by day.** TikTok's account figures don't give
+  them, so there's no **Social engagement rate** for TikTok.
+- **No per-post stats yet.** TikTok gives posts lifetime counters only.
+- **No demographics, profile views or profile button clicks** other than the bio link.
+- **Organic and paid views together**, by TikTok's design.
+
+## Privacy
+
+Backcast stores the account's daily totals, its display name, username and follower and post
+counts, and its posts with their first 300 characters, publish time, type and length. It reads no
+follower, viewer or commenter, no comment text and no messages. The app's secret and each login's
+refresh and access tokens are stored encrypted with the workspace's key and only ever sent to
+TikTok. To cut off access at TikTok, the account holder opens **Settings and privacy**, then
+**Security and permissions**, then **Apps and services permissions**, and removes the app.
