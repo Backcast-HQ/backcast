@@ -28,7 +28,7 @@ test("a template saves as the team's own custom metric, with the ad platforms th
 }, info) => {
   const label = `E2E templates ${info.project.name} ROAS`;
   const key = `${prefix(info.project.name)}roas`;
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=metrics`);
   const dialog = page.getByRole("dialog", { name: "Metric templates" });
   await clickUntilShown(page.getByRole("button", { name: "Metric templates" }), dialog);
 

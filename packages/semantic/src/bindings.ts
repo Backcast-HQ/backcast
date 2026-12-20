@@ -1822,7 +1822,8 @@ const SCOPED: Readonly<Record<string, Partial<Record<RevenueScope, readonly Bind
  * Inputs with no binding yet, and why. A query for one answers null with a warning, never zero.
  */
 export const UNBOUND: Readonly<Record<string, string>> = {
-  leads: "no lead events chosen: pick which key events count as leads in the brand's settings",
+  leads:
+    "no lead events chosen: pick which key events count as leads on the brand's Conversions page",
   organic_conversions: "organic key event binding not built yet (ADR 0009)",
   keywords_top_10: "no warehouse table yet",
   keywords_top_3: "no warehouse table yet",

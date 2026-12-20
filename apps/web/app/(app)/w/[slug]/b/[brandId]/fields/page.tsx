@@ -1,9 +1,9 @@
-import { getBrand, getLeadEvents, listBrandFields, listBrands } from "@backcast/db";
-import { brandDimensions, campaignTotals, listKeyEvents } from "@backcast/semantic";
+import { getBrand, listBrandFields, listBrands, type ScopedTx } from "@backcast/db";
+import { brandDimensions, campaignTotals } from "@backcast/semantic";
 import { providerName } from "../../../../../../../lib/connections.ts";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "../../../../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../../../../components/empty-state.tsx";
 import { FieldCard } from "../../../../../../../components/fields/field-card.tsx";
@@ -17,11 +17,9 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { addDays, todayIn } from "../../../../../../../lib/overview.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { LeadEventsForm } from "../../../../../../../components/fields/lead-events-form.tsx";
-import { hasLeads } from "../../../../../../../lib/business-types.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
 import { FieldTemplates } from "../../../../../../../components/fields/field-templates.tsx";
-import { addField, copyFields, previewDimension, saveLeadEvents } from "./actions.ts";
+import { addField, copyFields, previewDimension } from "./actions.ts";
 import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
 import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
 import { CAMPAIGN_FIELDS, COLUMN_DIMENSION_KEYS, dimensionReads } from "@backcast/core";
@@ -41,6 +39,15 @@ import {
   type MetricDraftProps,
 } from "../../../../../../../components/fields/metric-draft.tsx";
 import { loadLookupDraft, lookupDraftProps } from "../../../../../../../lib/lookup-drafts.ts";
+import { LinkTabs } from "../../../../../../../components/link-tabs.tsx";
+import {
+  FIELDS_TAB_LABELS,
+  FIELDS_TABS,
+  fieldsTab,
+  fieldsTabHref,
+  type FieldsTab,
+} from "../../../../../../../lib/fields-tabs.ts";
+import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 /** A draft as the panel takes it. */
 const draftProps = (d: MetricDraftView): MetricDraftProps => ({
@@ -58,17 +65,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PREVIEW_DAYS = 30;
 
 /**
- * A brand's custom fields (ADR 0014): its own buckets for campaigns, such as channel or funnel
- * stage, made of rules over campaign names and accounts. Each shows what it resolves to over the
- * last 30 days. Owners and admins add and edit them; members read.
+ * A brand's custom fields (ADR 0014) and what they build on, one tab each: its own buckets for
+ * campaigns, such as channel or funnel stage, made of rules over campaign names and accounts
+ * (each shows what it resolves to over the last 30 days); lookups (ADR 0043); custom metrics; and
+ * the fields picked from its sources (ADR 0044). `?tab=` picks the tab, and the page loads only
+ * what that one shows. Owners and admins add and edit them; members read.
  */
 export default async function FieldsPage({
   params,
   searchParams,
 }: PageProps<"/w/[slug]/b/[brandId]/fields">) {
   const { slug, brandId } = await params;
+  const query = await searchParams;
   // An AI draft of a custom metric or a lookup to review (ADR 0037), from the assistant's card.
-  const asked = (await searchParams).draft;
+  // It opens on its own kind's tab, whatever `tab` says.
+  const asked = query.draft;
   const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
@@ -85,116 +96,95 @@ export default async function FieldsPage({
       opening && lookupDraft === "gone"
         ? await loadMetricDraft(tx, ctx.user.id, brandId, opening)
         : undefined;
+    const tab: FieldsTab =
+      lookupDraft !== undefined && lookupDraft !== "gone"
+        ? "lookups"
+        : metricDraft !== undefined && metricDraft !== "gone"
+          ? "metrics"
+          : fieldsTab(query.tab);
+    // A live draft's address names its tab, so it stays there once the draft is accepted or
+    // discarded and the page shows the lookup or metric it made.
+    if (opening !== null && tab !== fieldsTab(query.tab)) return { redirectTo: tab };
     const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
     const from = addDays(to, -(PREVIEW_DAYS - 1));
     const fields = await listBrandFields(tx, brandId);
-    const totals = await campaignTotals(tx, brandId, from, to);
-    const leads = hasLeads(brand.businessType)
-      ? {
-          chosen: (await getLeadEvents(tx, brandId)) ?? [],
-          seen: await listKeyEvents(tx, brandId, { now: appNow() }),
-        }
-      : null;
-    const otherBrands = (await listBrands(tx))
-      .filter((b) => b.id !== brandId)
-      .map((b) => ({ id: b.id, name: b.name }));
     const time = new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
       timeStyle: "short",
       timeZone: brand.reportingTimeZone,
     });
-    // Lookups (ADR 0043).
-    const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
-    const opened =
-      lookupDraft && lookupDraft !== "gone"
-        ? lookupDraftProps(lookupDraft, lookups, {
-            at: appNow().toISOString(),
-            text: time.format(appNow()),
-          })
-        : undefined;
-    // A draft that can't be opened as either kind says it's gone, once, at the top.
-    const draftGone = opening !== null && (opened ?? metricDraft ?? "gone") === "gone";
-    // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
-    // lookups it reads too.
-    const byKey = new Map<string, FieldRules>([
-      ...fields.map((f) => [f.key, f] as const),
-      ...lookupFields(lookups).map((f) => [f.key, f] as const),
-    ]);
-    const read = new Set(
-      fields.flatMap((f) => {
-        const dims = dimensionReads(byKey, f.key);
-        return dims.length === 1 ? dims : [];
-      }),
-    );
-    const previews: Record<string, DimensionPreview[]> = {};
-    const carried = await brandDimensions(tx, brandId);
-    // What a custom metric's filter can read: a campaign's fields, the dimensions the brand's
-    // sources carry, and its own fields and lookups, as a field's rule can (ADR 0043).
-    const conditionFields: ConditionField[] = [
-      ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
-      ...carried.map(({ dimension, sources, label }) => ({
-        key: dimension,
-        label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
-      })),
-      ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
-      ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
-    ];
-    const metrics = await loadCustomMetrics(
-      tx,
-      brandId,
-      { from, to },
-      {
-        now: appNow(),
-        formatTime: time.format,
-        fields: new Map(conditionFields.map((f) => [f.key, f.label])),
-      },
-    );
-    for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
-    const day = new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeZone: brand.reportingTimeZone,
-    });
-    const sourceFields = await loadSourceFields(tx, brandId, { formatDay: day.format });
-    return {
-      sourceFields,
-      brand,
-      fields,
-      totals,
-      from,
-      to,
-      leads,
-      otherBrands,
-      lookups,
-      previews,
-      carried,
-      metrics,
-      conditionFields,
-      metricDraft: metricDraft === "gone" ? undefined : metricDraft,
-      lookupDraft: opened === "gone" ? undefined : opened,
-      draftGone,
-    };
+    const common = { brand, fields, from, to };
+    // A live draft decides the tab above, so on any other tab a draft asked for is gone; it
+    // says so, once, at the top.
+    switch (tab) {
+      case "fields":
+        return {
+          ...common,
+          draftGone: opening !== null,
+          view: await loadFieldsTab(tx, brandId, fields, from, to, time.format),
+        };
+      case "lookups": {
+        const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
+        const opened =
+          lookupDraft !== undefined && lookupDraft !== "gone"
+            ? lookupDraftProps(lookupDraft, lookups, {
+                at: appNow().toISOString(),
+                text: time.format(appNow()),
+              })
+            : "gone";
+        return {
+          ...common,
+          draftGone: opening !== null && opened === "gone",
+          view: {
+            tab,
+            lookups,
+            ...(opened === "gone" ? {} : { draft: opened }),
+          },
+        };
+      }
+      case "metrics": {
+        const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
+        const conditionFields = conditionFieldsOf(
+          fields,
+          lookups,
+          await brandDimensions(tx, brandId),
+        );
+        const metrics = await loadCustomMetrics(
+          tx,
+          brandId,
+          { from, to },
+          {
+            now: appNow(),
+            formatTime: time.format,
+            fields: new Map(conditionFields.map((f) => [f.key, f.label])),
+          },
+        );
+        const draft = metricDraft !== undefined && metricDraft !== "gone" ? metricDraft : null;
+        return {
+          ...common,
+          draftGone: opening !== null && draft === null,
+          view: { tab, metrics, conditionFields, ...(draft ? { draft: draftProps(draft) } : {}) },
+        };
+      }
+      case "sources": {
+        const day = new Intl.DateTimeFormat(locale, {
+          dateStyle: "medium",
+          timeZone: brand.reportingTimeZone,
+        });
+        return {
+          ...common,
+          draftGone: opening !== null,
+          view: { tab, cards: await loadSourceFields(tx, brandId, { formatDay: day.format }) },
+        };
+      }
+    }
   });
   if (!found) notFound();
-  const {
-    brand,
-    fields,
-    totals,
-    from,
-    to,
-    leads,
-    otherBrands,
-    lookups,
-    previews,
-    carried,
-    metrics,
-    conditionFields,
-    sourceFields,
-    metricDraft,
-    lookupDraft,
-    draftGone,
-  } = found;
-  // An operate-as session may pick and pause, never remove (ADR 0030).
-  const removable = (await currentOperateAs()) === null;
+  if ("redirectTo" in found) {
+    const to = workspacePath(ctx.workspace.slug, `/b/${brandId}/fields`);
+    redirect(`${fieldsTabHref(to, found.redirectTo)}&draft=${draftId ?? ""}`);
+  }
+  const { brand, fields, from, to, draftGone, view } = found;
   const editable = canAddBrands(ctx.workspace.role);
   const views: FieldView[] = fields.map((f) => ({
     id: f.id,
@@ -208,139 +198,188 @@ export default async function FieldsPage({
   }));
   const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
   const dayOf = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
-  const context: EditorContext = {
-    // A rule can read a lookup like a field (ADR 0043), compiled as queries compile it.
-    fields: [...views, ...lookupFields(lookups)],
-    campaigns: totals.campaigns,
-    currency: totals.currency,
-    locale,
-    window: `${dayOf(from)} to ${dayOf(to)}`,
-    suggestions: suggestionsFrom(totals.campaigns.map((c) => c.campaign)),
-    dimensions: {
-      // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
-      labels: new Map([
-        ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
-        ...carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
-      ]),
-      offered: [...carried]
-        .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
-        .map(({ dimension, sources, label }) => ({
-          key: dimension,
-          label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
-        })),
-      loaded: previews,
-      load: previewDimension.bind(null, ctx.workspace.slug, brandId),
-    },
-  };
+  const window = `${dayOf(from)} to ${dayOf(to)}`;
   const target = { slug: ctx.workspace.slug, brandId: brand.id };
-  const add = editable ? (
-    <div className="flex flex-wrap gap-2">
-      {otherBrands.length > 0 ? (
-        <CopyFields
-          brands={otherBrands}
-          copy={copyFields.bind(null, ctx.workspace.slug, brand.id)}
+  const page = workspacePath(ctx.workspace.slug, `/b/${brand.id}/fields`);
+  const tabs = FIELDS_TABS.map((t) => ({
+    href: fieldsTabHref(page, t),
+    label: FIELDS_TAB_LABELS[t],
+  }));
+  const context: EditorContext | null =
+    view.tab === "fields"
+      ? {
+          // A rule can read a lookup like a field (ADR 0043), compiled as queries compile it.
+          fields: [...views, ...lookupFields(view.lookups)],
+          campaigns: view.totals.campaigns,
+          currency: view.totals.currency,
+          locale,
+          window,
+          suggestions: suggestionsFrom(view.totals.campaigns.map((c) => c.campaign)),
+          dimensions: {
+            // Picked dimensions (ADR 0044) by the label their platform gave, after the built-in ones.
+            labels: new Map([
+              ...COLUMN_DIMENSION_KEYS.map((d) => [d, dimensionLabel(d)] as const),
+              ...view.carried.flatMap((d) => (d.label ? [[d.dimension, d.label] as const] : [])),
+            ]),
+            offered: [...view.carried]
+              .sort((a, b) => dimensionRank(a.dimension) - dimensionRank(b.dimension))
+              .map(({ dimension, sources, label }) => ({
+                key: dimension,
+                label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+              })),
+            loaded: view.previews,
+            load: previewDimension.bind(null, ctx.workspace.slug, brandId),
+          },
+        }
+      : null;
+  // The page's own actions are the Fields tab's; each other tab's section has its own.
+  const add =
+    editable && context && view.tab === "fields" ? (
+      <div className="flex flex-wrap gap-2">
+        {view.otherBrands.length > 0 ? (
+          <CopyFields
+            brands={view.otherBrands}
+            copy={copyFields.bind(null, ctx.workspace.slug, brand.id)}
+          />
+        ) : null}
+        <FieldTemplates
+          context={context}
+          save={addField.bind(null, ctx.workspace.slug, brand.id)}
         />
-      ) : null}
-      <FieldTemplates context={context} save={addField.bind(null, ctx.workspace.slug, brand.id)} />
-      <FieldEditor
-        field={null}
-        context={context}
-        save={addField.bind(null, ctx.workspace.slug, brand.id)}
-        trigger={{ label: "New field", variant: "primary" }}
-      />
-    </div>
-  ) : null;
+        <FieldEditor
+          field={null}
+          context={context}
+          save={addField.bind(null, ctx.workspace.slug, brand.id)}
+          trigger={{ label: "New field", variant: "primary" }}
+        />
+      </div>
+    ) : null;
   return (
     <>
       <PageHeader eyebrow={brand.name} title="Fields" actions={add} />
-      <p className="max-w-2xl text-sm text-text-2">
-        Your own ways to group campaigns, such as channel, funnel stage or product line, worked out
-        from campaign names, types and accounts by rules you set. Reports and the API can split
-        spend, clicks and click-through rate by any field that&apos;s on.
-      </p>
+      <LinkTabs label="Fields sections" items={tabs} current={fieldsTabHref(page, view.tab)} />
       {draftGone ? <MetricDraftGone /> : null}
-      {views.length === 0 ? (
-        <EmptyState title="No fields yet">
-          {editable
-            ? "Add one to group this brand's campaigns your way. You'll see what it resolves to as you write the rules."
-            : "Owners and admins can add fields to group this brand's campaigns."}
-        </EmptyState>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {views.map((field) => (
-            <FieldCard
-              key={field.key}
-              field={field}
-              context={context}
-              editable={editable}
-              target={target}
-            />
-          ))}
-        </div>
-      )}
-      <LookupsSection
-        data={lookups}
-        taken={views.map((f) => f.key)}
-        editable={editable}
-        target={target}
-        currency={totals.currency}
-        locale={locale}
-        {...(lookupDraft ? { draft: lookupDraft } : {})}
-      />
-      <MetricsSection
-        data={metrics}
-        fields={conditionFields}
-        currency={totals.currency}
-        locale={locale}
-        window={context.window}
-        editable={editable}
-        target={target}
-        {...(metricDraft ? { draft: draftProps(metricDraft) } : {})}
-      />
-      <SourceFieldsSection
-        cards={sourceFields}
-        editable={editable}
-        removable={removable}
-        target={target}
-      />
-      {leads ? (
-        <section
-          id="lead-events"
-          aria-labelledby="lead-events-title"
-          className="flex max-w-xl scroll-mt-4 flex-col gap-4 rounded-lg border border-border bg-surface p-5 sm:p-6"
-        >
-          <div className="flex flex-col gap-1">
-            <h2 id="lead-events-title" className="text-base font-semibold">
-              Lead events
-            </h2>
-            <p className="text-sm text-text-2">
-              Which Google Analytics key events count as a lead, such as a quote form or a call.
-              Only these count toward leads and cost per lead.
-            </p>
-          </div>
-          {editable ? (
-            <LeadEventsForm
-              action={saveLeadEvents.bind(null, ctx.workspace.slug, brand.id)}
-              seen={leads.seen}
-              chosen={leads.chosen}
-              locale={locale}
-            />
-          ) : leads.chosen.length > 0 ? (
-            <ul className="flex flex-col gap-1 font-mono text-sm">
-              {leads.chosen.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
+      {view.tab === "fields" && context ? (
+        <>
+          <p className="max-w-2xl text-sm text-text-2">
+            Your own ways to group campaigns, such as channel, funnel stage or product line, worked
+            out from campaign names, types and accounts by rules you set. Reports and the API can
+            split spend, clicks and click-through rate by any field that&apos;s on.
+          </p>
+          {views.length === 0 ? (
+            <EmptyState title="No fields yet">
+              {editable
+                ? "Add one to group this brand's campaigns your way. You'll see what it resolves to as you write the rules."
+                : "Owners and admins can add fields to group this brand's campaigns."}
+            </EmptyState>
           ) : (
-            <p className="text-sm text-muted">None chosen yet, so leads has no source.</p>
+            <div className="flex flex-col gap-4">
+              {views.map((field) => (
+                <FieldCard
+                  key={field.key}
+                  field={field}
+                  context={context}
+                  editable={editable}
+                  target={target}
+                />
+              ))}
+            </div>
           )}
-        </section>
+        </>
+      ) : null}
+      {view.tab === "lookups" ? (
+        <LookupsSection
+          data={view.lookups}
+          taken={views.map((f) => f.key)}
+          editable={editable}
+          target={target}
+          currency={brand.reportingCurrency}
+          locale={locale}
+          {...(view.draft ? { draft: view.draft } : {})}
+        />
+      ) : null}
+      {view.tab === "metrics" ? (
+        <MetricsSection
+          data={view.metrics}
+          fields={view.conditionFields}
+          currency={brand.reportingCurrency}
+          locale={locale}
+          window={window}
+          editable={editable}
+          target={target}
+          {...(view.draft ? { draft: view.draft } : {})}
+        />
+      ) : null}
+      {view.tab === "sources" ? (
+        <SourceFieldsSection
+          cards={view.cards}
+          editable={editable}
+          // An operate-as session may pick and pause, never remove (ADR 0030).
+          removable={(await currentOperateAs()) === null}
+          target={target}
+        />
       ) : null}
       {editable ? null : (
         <p className="text-xs text-muted">Only owners and admins can change fields.</p>
       )}
     </>
   );
+}
+
+/**
+ * What the Fields tab reads: each field's preview over the window, through the lookups it reads
+ * (ADR 0043), and what the field editor offers: the window's campaigns, the dimensions the brand's
+ * sources carry, and the other brands to copy from.
+ */
+async function loadFieldsTab(
+  tx: ScopedTx,
+  brandId: string,
+  fields: readonly (FieldRules & { key: string })[],
+  from: string,
+  to: string,
+  formatTime: (at: Date) => string,
+) {
+  const lookups = await loadLookups(tx, brandId, { formatTime });
+  const totals = await campaignTotals(tx, brandId, from, to);
+  const otherBrands = (await listBrands(tx))
+    .filter((b) => b.id !== brandId)
+    .map((b) => ({ id: b.id, name: b.name }));
+  // Each dimension a field reads on its own (ADR 0043), for the fields' previews, through the
+  // lookups it reads too.
+  const byKey = new Map<string, FieldRules>([
+    ...fields.map((f) => [f.key, f] as const),
+    ...lookupFields(lookups).map((f) => [f.key, f] as const),
+  ]);
+  const read = new Set(
+    fields.flatMap((f) => {
+      const dims = dimensionReads(byKey, f.key);
+      return dims.length === 1 ? dims : [];
+    }),
+  );
+  const previews: Record<string, DimensionPreview[]> = {};
+  for (const d of read) previews[d] = await dimensionPreviews(tx, brandId, d, from, to, appNow());
+  const carried = await brandDimensions(tx, brandId);
+  return { tab: "fields" as const, lookups, totals, otherBrands, previews, carried };
+}
+
+/**
+ * What a custom metric's filter can read: a campaign's fields, the dimensions the brand's sources
+ * carry, and its own fields and lookups, as a field's rule can (ADR 0043).
+ */
+function conditionFieldsOf(
+  fields: readonly { key: string; label: string; enabled: boolean }[],
+  lookups: LookupsData,
+  carried: Awaited<ReturnType<typeof brandDimensions>>,
+): ConditionField[] {
+  return [
+    ...CAMPAIGN_FIELDS.map((f) => ({ key: f, label: CAMPAIGN_FIELD_LABELS[f] })),
+    ...carried.map(({ dimension, sources, label }) => ({
+      key: dimension,
+      label: `${label ?? dimensionLabel(dimension)} · ${sources.map(providerName).join(", ")}`,
+    })),
+    ...fields.filter((f) => f.enabled).map((f) => ({ key: f.key, label: `${f.label} (field)` })),
+    ...lookupFields(lookups).map((f) => ({ key: f.key, label: f.label })),
+  ];
 }
 
 /** Built-in dimensions in their own order, then picked ones (already sorted by key). */

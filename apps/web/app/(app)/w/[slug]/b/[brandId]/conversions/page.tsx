@@ -1,11 +1,18 @@
-import { getBrand, getLeadActions, getPurchaseActions } from "@backcast/db";
+import {
+  getBrand,
+  getLeadActions,
+  getLeadEvents,
+  getPurchaseActions,
+  listReports,
+} from "@backcast/db";
 import {
   conversionBreakdown,
+  listKeyEvents,
   queryMetrics,
   type ConversionActionLine,
   type ConversionSource,
 } from "@backcast/semantic";
-import { Alert, Badge, Button, Card, CardTitle, formatValue, Select } from "@backcast/ui";
+import { Alert, Badge, Button, Card, formatValue, Select } from "@backcast/ui";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
@@ -44,7 +51,22 @@ import {
 } from "../../../../../../../lib/report.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
-import { saveLeadActions, savePurchaseActions } from "./actions.ts";
+import {
+  changeBrandPart,
+  resetDashboardToType,
+  saveLeadActions,
+  saveLeadEvents,
+  savePurchaseActions,
+} from "./actions.ts";
+import { LeadEventsForm } from "../../../../../../../components/conversions/lead-events-form.tsx";
+import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
+import {
+  AddPart,
+  BrandPart,
+  DashboardChoice,
+  STARTER_FOR,
+} from "../../../../../../../components/conversions/brand-parts.tsx";
+import { readOnly } from "../../../../../../../lib/workspace-access.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Conversions" };
@@ -66,11 +88,14 @@ const OVERLAPPING: Readonly<Record<string, { title: string; label: string; why: 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * What a brand's ad platform conversions are made of, for one complete month: every Google Ads,
- * Meta, TikTok and LinkedIn conversion action, its category, count, share and value, and whether
- * Google's actions add up to its own total. Owners and admins tick which actions count as purchases (ADR 0016); the page
- * says what that choice adds up to, and where it would count the same purchases twice. Action and
- * account names are platform data, rendered as text only.
+ * What a brand counts: its halves, online sales and leads, each on or off (a brand keeps one), and
+ * where each comes from. For one complete month it shows every Google Ads, Meta, TikTok and
+ * LinkedIn conversion action, its category, count, share and value, and whether Google's actions
+ * add up to its own total. Owners and admins tick which actions count as purchases (ADR 0016) and
+ * which of Google's count as ad leads (ADR 0032); the page says what the purchases add up to, and
+ * where they'd count the same purchase twice. A brand with leads picks which Google Analytics key
+ * events count as one here too, with or without ad accounts. Action and account names are
+ * platform data, rendered as text only.
  */
 export default async function ConversionsPage({
   params,
@@ -82,6 +107,9 @@ export default async function ConversionsPage({
   const locale = pickLocale((await headers()).get("accept-language"));
   const now = appNow();
   const query = await searchParams;
+  // After a change of type: "reset" when the Dashboard followed it, "ask" when it was edited, and
+  // "changed" when a reset was refused because the Dashboard was saved after the choice was shown.
+  const dashboard = query.dashboard;
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -103,11 +131,49 @@ export default async function ConversionsPage({
             now,
           })
         : null;
-    return { brand, role, today, month, span, breakdown, chosen, leadActions, attributed };
+    // The GA4 key events that count as leads, for a brand that counts them.
+    const leadEvents = hasLeads(brand.businessType)
+      ? {
+          chosen: (await getLeadEvents(tx, brandId)) ?? [],
+          seen: await listKeyEvents(tx, brandId, { now }),
+        }
+      : null;
+    const asking = dashboard === "ask" || dashboard === "changed";
+    const shown = asking ? (await listReports(tx, brandId)).find((r) => r.dashboard) : undefined;
+    return {
+      shown,
+      brand,
+      role,
+      today,
+      month,
+      span,
+      breakdown,
+      chosen,
+      leadActions,
+      attributed,
+      leadEvents,
+    };
   });
   if (!data) notFound();
-  const { brand, today, month, span, breakdown, chosen, leadActions, attributed } = data;
+  const {
+    brand,
+    today,
+    month,
+    span,
+    breakdown,
+    chosen,
+    leadActions,
+    attributed,
+    leadEvents,
+    shown: dashboardShown,
+  } = data;
   const editable = canAddBrands(data.role);
+  // A read-only workspace can't save, so it isn't offered a reset.
+  const canReset = editable && (await readOnly(ctx.workspace)) === null;
+  const sales = hasSales(brand.businessType);
+  const counting = hasLeads(brand.businessType);
+  const part = (name: "sales" | "leads", on: boolean) =>
+    changeBrandPart.bind(null, ctx.workspace.slug, brand.id, name, on);
   const picked = new Set(chosen.map(actionKey));
   const leads = new Set(leadActions.map(actionKey));
   // Shown with saved choices too, so a month without Google's conversions can still clear them.
@@ -145,6 +211,73 @@ export default async function ConversionsPage({
     locale,
   );
 
+  const purchasesCard = (
+    <Card className="flex flex-col gap-3" role="region" aria-labelledby="purchases-title">
+      <h3 id="purchases-title" className="font-display text-lg font-bold">
+        Purchases from ad platforms
+      </h3>
+      <p className="text-sm text-text-2">
+        Attributed orders and revenue, and the ROAS and cost per order built on them, count only the
+        actions chosen as purchases, wherever they&apos;re read: reports, targets and the API.
+        {editable ? " Tick them in the tables below, then save." : ""}
+      </p>
+      {chosen.length === 0 ? (
+        <Alert tone="warning">
+          No purchase actions chosen yet, so attributed orders and revenue have no source.
+        </Alert>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-3 text-sm sm:max-w-md">
+            <div>
+              <dt className="text-muted">Attributed orders</dt>
+              <dd className="tabular font-mono text-lg">
+                {values.orders != null ? formatCount(values.orders, locale) : empty}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted">Attributed revenue</dt>
+              <dd className="tabular font-mono text-lg">
+                {(values.revenue != null
+                  ? formatValue(values.revenue, {
+                      unit: "currency",
+                      currency: breakdown.currency,
+                      locale,
+                    })
+                  : null) ?? empty}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-xs text-muted">
+            {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
+            {offPage > 0
+              ? `, ${offPage} of them not listed below (${gone ? gone.toLowerCase() : `no conversions in ${window}`}, or on an account out of reports)`
+              : ""}
+            .
+            {overlap
+              ? " They're on more than one ad platform, and each credits itself, so a purchase both claim counts twice in this sum."
+              : ""}
+          </p>
+        </>
+      )}
+      {doubles.length > 0 ? (
+        <Alert tone="warning">
+          <div className="flex flex-col gap-1.5">
+            <p className="font-semibold">
+              {doubles.some((d) => d.certain)
+                ? "Some chosen actions count the same purchases twice"
+                : "Some chosen actions may count the same purchases twice"}
+            </p>
+            <ul className="flex list-disc flex-col gap-1 pl-4">
+              {doubles.map((d) => (
+                <li key={d.text}>{d.text}</li>
+              ))}
+            </ul>
+          </div>
+        </Alert>
+      ) : null}
+    </Card>
+  );
+
   return (
     <>
       <PageHeader
@@ -155,6 +288,25 @@ export default async function ConversionsPage({
         }
         title="Conversions"
       />
+      {dashboardShown && canReset ? (
+        <DashboardChoice
+          kind={STARTER_FOR[brand.businessType]}
+          changed={dashboard === "changed"}
+          reset={resetDashboardToType.bind(
+            null,
+            ctx.workspace.slug,
+            brand.id,
+            dashboardShown.updatedAt.toISOString(),
+          )}
+          keepHref={`${base}/conversions`}
+        />
+      ) : null}
+      {dashboard === "reset" ? (
+        <Alert tone="info" role="status" className="max-w-xl">
+          The Dashboard is now the starter for {STARTER_FOR[brand.businessType]}, and the Overview
+          shows it.
+        </Alert>
+      ) : null}
       <form method="get" className="flex flex-wrap items-end gap-2.5">
         <label className="flex min-w-0 flex-col gap-1 text-xs text-text-2 sm:w-48">
           Month
@@ -170,13 +322,19 @@ export default async function ConversionsPage({
           Show
         </Button>
       </form>
-      <p className="text-sm text-text-2">
-        {window}
-        <span className="text-muted">
-          {" "}
-          · {breakdown.currency} · {breakdown.timeZone.replaceAll("_", " ")}
-        </span>
-      </p>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-text-2">
+          {window}
+          <span className="text-muted">
+            {" "}
+            · {breakdown.currency} · {breakdown.timeZone.replaceAll("_", " ")}
+          </span>
+        </p>
+        <p className="text-xs text-muted">
+          The currency and time zone were set when the brand was added. Changing them would recount
+          every day already reported, so it isn&apos;t offered yet.
+        </p>
+      </div>
       {breakdown.completeThrough < span.to ? (
         <Alert tone="warning">
           {breakdown.completeThrough < span.from
@@ -193,116 +351,67 @@ export default async function ConversionsPage({
           </ul>
         </Alert>
       ) : null}
-      {breakdown.sources.length === 0 ? (
-        <EmptyState
-          title="No ad accounts in reports"
-          action={
-            <Button asChild variant="secondary">
-              <Link href={`${base}/connections`}>Go to Connections</Link>
-            </Button>
+      {sales ? (
+        <BrandPart
+          id="online-sales"
+          title="Online sales"
+          remove={
+            editable && counting
+              ? { label: "Remove online sales", action: part("sales", false) }
+              : null
+          }
+          intro={
+            <>
+              Revenue, orders and average order value come from the brand&apos;s Shopify store.
+              Connect it on the{" "}
+              <Link
+                href={`${base}/connections`}
+                className="text-action underline underline-offset-2"
+              >
+                Connections
+              </Link>{" "}
+              page.
+            </>
           }
         >
-          Connect the brand&apos;s Google Ads, Meta, TikTok or LinkedIn account, and each conversion
-          action it records shows here.
-        </EmptyState>
+          {breakdown.sources.length > 0 || chosen.length > 0 ? purchasesCard : null}
+        </BrandPart>
       ) : (
-        <>
-          <Card className="flex flex-col gap-3" role="region" aria-labelledby="purchases-title">
-            <CardTitle id="purchases-title">Purchases</CardTitle>
-            <p className="text-sm text-text-2">
-              Attributed orders and revenue, and the ROAS and cost per order built on them, count
-              only the actions chosen as purchases, wherever they&apos;re read: reports, targets and
-              the API.{editable ? " Tick them in the tables below, then save." : ""}
-            </p>
-            {chosen.length === 0 ? (
-              <Alert tone="warning">
-                No purchase actions chosen yet, so attributed orders and revenue have no source.
-              </Alert>
-            ) : (
-              <>
-                <dl className="grid grid-cols-2 gap-3 text-sm sm:max-w-md">
-                  <div>
-                    <dt className="text-muted">Attributed orders</dt>
-                    <dd className="tabular font-mono text-lg">
-                      {values.orders != null ? formatCount(values.orders, locale) : empty}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Attributed revenue</dt>
-                    <dd className="tabular font-mono text-lg">
-                      {(values.revenue != null
-                        ? formatValue(values.revenue, {
-                            unit: "currency",
-                            currency: breakdown.currency,
-                            locale,
-                          })
-                        : null) ?? empty}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="text-xs text-muted">
-                  {chosen.length} {chosen.length === 1 ? "action" : "actions"} chosen
-                  {offPage > 0
-                    ? `, ${offPage} of them not listed below (${gone ? gone.toLowerCase() : `no conversions in ${window}`}, or on an account out of reports)`
-                    : ""}
-                  .
-                  {overlap
-                    ? " They're on more than one ad platform, and each credits itself, so a purchase both claim counts twice in this sum."
-                    : ""}
-                </p>
-              </>
-            )}
-            {doubles.length > 0 ? (
-              <Alert tone="warning">
-                <div className="flex flex-col gap-1.5">
-                  <p className="font-semibold">
-                    {doubles.some((d) => d.certain)
-                      ? "Some chosen actions count the same purchases twice"
-                      : "Some chosen actions may count the same purchases twice"}
-                  </p>
-                  <ul className="flex list-disc flex-col gap-1 pl-4">
-                    {doubles.map((d) => (
-                      <li key={d.text}>{d.text}</li>
-                    ))}
-                  </ul>
-                </div>
-              </Alert>
-            ) : null}
-          </Card>
-          {breakdown.sources.map((source) => (
-            <SourceCard
-              key={source.connectionId}
-              source={source}
-              window={window}
-              gone={gone}
-              currency={breakdown.currency}
-              locale={locale}
-              picked={picked}
-              leads={leads}
-              editable={editable}
-            />
-          ))}
-          {editable ? (
-            <Card className="flex flex-col gap-3">
-              <p className="text-sm text-text-2">
-                Save the ticked actions as this brand&apos;s purchases. Actions chosen before that
-                had no conversions this month stay chosen.
-              </p>
-              <PurchaseActionsForm
-                action={savePurchaseActions.bind(null, ctx.workspace.slug, brand.id)}
-                chosen={chosen.length > 0}
-              />
-            </Card>
-          ) : null}
+        <AddPart
+          editable={editable}
+          action={part("sales", true)}
+          label="Add online sales"
+          help="For a brand that also sells online: revenue and orders join its Overview and reports."
+        />
+      )}
+      {counting ? (
+        <BrandPart
+          id="leads"
+          title="Leads"
+          remove={
+            editable && sales ? { label: "Remove leads", action: part("leads", false) } : null
+          }
+          intro={
+            leadEvents && leadEvents.chosen.length > 0
+              ? `Leads count ${leadEvents.chosen.length === 1 ? "1 Google Analytics key event" : `${leadEvents.chosen.length} Google Analytics key events`}, and ad leads count the platforms' lead forms and the Google Ads actions chosen.`
+              : "No key events chosen yet, so leads has no source. Choose them below."
+          }
+        >
           {google ? (
-            <Card className="flex flex-col gap-3" role="region" aria-labelledby="leads-title">
-              <CardTitle id="leads-title">Google Ads leads</CardTitle>
+            <Card
+              className="flex flex-col gap-3"
+              role="region"
+              aria-labelledby="google-leads-title"
+            >
+              <h3 id="google-leads-title" className="font-display text-lg font-bold">
+                Google Ads leads
+              </h3>
               <p className="text-sm text-text-2">
                 Ad leads count Meta&apos;s and LinkedIn&apos;s lead forms as they are. Google&apos;s
                 lead actions are yours to choose, since Google lists secondary actions beside
                 primary ones and a rule by category could count one lead twice.
                 {editable
-                  ? " Tick them under Count as a lead in the Google Ads tables, then save."
+                  ? " Tick them under Count as a lead in the Google Ads tables below, then save."
                   : ""}
               </p>
               <p className="text-xs text-muted">
@@ -319,10 +428,104 @@ export default async function ConversionsPage({
               ) : null}
             </Card>
           ) : null}
-        </>
+          {leadEvents ? (
+            <Card
+              id="lead-events"
+              className="flex scroll-mt-4 flex-col gap-3"
+              role="region"
+              aria-labelledby="lead-events-title"
+            >
+              <h3 id="lead-events-title" className="font-display text-lg font-bold">
+                Lead events from Google Analytics
+              </h3>
+              <p className="text-sm text-text-2">
+                Which Google Analytics key events count as a lead, such as a quote form or a call.
+                Only these count toward leads and cost per lead, in every month.
+              </p>
+              {editable ? (
+                <LeadEventsForm
+                  action={saveLeadEvents.bind(null, ctx.workspace.slug, brand.id)}
+                  seen={leadEvents.seen}
+                  chosen={leadEvents.chosen}
+                  locale={locale}
+                />
+              ) : leadEvents.chosen.length > 0 ? (
+                <ul className="flex flex-col gap-1 font-mono text-sm">
+                  {leadEvents.chosen.map((name) => (
+                    <li key={name}>{name}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">None chosen yet, so leads has no source.</p>
+              )}
+            </Card>
+          ) : null}
+        </BrandPart>
+      ) : (
+        <AddPart
+          editable={editable}
+          action={part("leads", true)}
+          label="Add leads"
+          help="For a brand that also wins customers through form fills, calls or inquiries: leads and cost per lead join its Overview and reports."
+        />
+      )}
+      <section aria-labelledby="ad-actions-title" className="flex flex-col gap-4">
+        <h2 id="ad-actions-title" className="font-display text-xl font-bold">
+          Ad platform conversion actions
+        </h2>
+        {breakdown.sources.length === 0 ? (
+          <EmptyState
+            title="No ad accounts in reports"
+            action={
+              <Button asChild variant="secondary">
+                <Link href={`${base}/connections`}>Go to Connections</Link>
+              </Button>
+            }
+          >
+            Connect the brand&apos;s Google Ads, Meta, TikTok or LinkedIn account, and each
+            conversion action it records shows here.
+          </EmptyState>
+        ) : (
+          <>
+            {breakdown.sources.map((source) => (
+              <SourceCard
+                key={source.connectionId}
+                source={source}
+                window={window}
+                gone={gone}
+                currency={breakdown.currency}
+                locale={locale}
+                picked={picked}
+                leads={leads}
+                choose={{ purchases: editable && sales, leads: editable && counting }}
+              />
+            ))}
+            {editable && sales ? (
+              <Card className="flex flex-col gap-3">
+                <p className="text-sm text-text-2">
+                  Save the ticked actions as this brand&apos;s purchases. Actions chosen before that
+                  had no conversions this month stay chosen.
+                </p>
+                <PurchaseActionsForm
+                  action={savePurchaseActions.bind(null, ctx.workspace.slug, brand.id)}
+                  chosen={chosen.length > 0}
+                />
+              </Card>
+            ) : null}
+          </>
+        )}
+      </section>
+      {editable ? null : (
+        <p className="text-xs text-muted">Only owners and admins can change what a brand counts.</p>
       )}
     </>
   );
+}
+
+/** Which of an action's checkboxes show, for owners and admins: one per half the brand has. */
+interface Choose {
+  purchases: boolean;
+  leads: boolean;
 }
 
 function SourceCard({
@@ -333,7 +536,7 @@ function SourceCard({
   locale,
   picked,
   leads,
-  editable,
+  choose,
 }: {
   source: ConversionSource;
   window: string;
@@ -343,7 +546,8 @@ function SourceCard({
   locale: string | undefined;
   picked: ReadonlySet<string>;
   leads: ReadonlySet<string>;
-  editable: boolean;
+  /** Which checkboxes show: purchases for a brand with online sales, leads for one with leads. */
+  choose: Choose;
 }) {
   const money = (v: string | number | null) =>
     v === null ? "No rate" : (formatValue(v, { unit: "currency", currency, locale }) ?? "–");
@@ -373,7 +577,7 @@ function SourceCard({
       aria-label={`${providerName(source.provider)}: ${source.name}`}
     >
       <div className="flex flex-col gap-1">
-        <CardTitle>{providerName(source.provider)}</CardTitle>
+        <h3 className="font-display text-lg font-bold">{providerName(source.provider)}</h3>
         <p className="text-[13px] break-words text-muted">{source.name}</p>
         <p className="text-sm text-text-2">
           {intro[source.provider] ??
@@ -403,7 +607,7 @@ function SourceCard({
             locale={locale}
             picked={picked}
             leads={leads}
-            editable={editable}
+            choose={choose}
             footer={
               <tr className="border-t border-border font-medium">
                 <th scope="row" className="py-2 pr-2 text-left">
@@ -446,7 +650,7 @@ function SourceCard({
               locale={locale}
               picked={picked}
               leads={leads}
-              editable={editable}
+              choose={choose}
             />
           </div>
         </details>
@@ -463,7 +667,7 @@ function ActionTable({
   locale,
   picked,
   leads,
-  editable,
+  choose,
   footer,
 }: {
   label: string;
@@ -474,7 +678,7 @@ function ActionTable({
   picked: ReadonlySet<string>;
   /** Google's actions chosen as ad leads (ADR 0032). */
   leads: ReadonlySet<string>;
-  editable: boolean;
+  choose: Choose;
   footer?: ReactNode;
 }) {
   return (
@@ -502,13 +706,13 @@ function ActionTable({
             const part = share(line, source);
             const label = actionLabel(source, line);
             const key = actionKey({ connectionId: source.connectionId, actionId: line.actionId });
-            const chosen = picked.has(key);
-            const lead = leads.has(key);
+            const chosen = choose.purchases && picked.has(key);
+            const lead = choose.leads && leads.has(key);
             const google = source.provider === "google-ads";
             return (
               <tr key={line.actionId} className="border-t border-sunken">
                 <th scope="row" className="py-2 pr-2 align-top font-normal">
-                  {editable ? (
+                  {choose.purchases ? (
                     <>
                       <input type="hidden" form={PURCHASE_FORM_ID} name="shown" value={key} />
                       <label className="flex min-h-6 items-start gap-2.5">
@@ -534,7 +738,7 @@ function ActionTable({
                       {line.actionId}
                     </span>
                   ) : null}
-                  {editable && google ? (
+                  {choose.leads && google ? (
                     <>
                       <input type="hidden" form={LEAD_FORM_ID} name="leadShown" value={key} />
                       <label className="mt-1.5 flex min-h-6 items-center gap-2.5 text-xs text-text-2">

@@ -99,7 +99,7 @@ export default async function OverviewPage({
           pages={[dashboard.run]}
           all={false}
           choices={dashboard.choices}
-          unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields#lookups` : undefined}
+          unnamedHref={canAddBrands(ctx.workspace.role) ? `${base}/fields?tab=lookups` : undefined}
           dimensions={dashboard.dimensions}
           locale={locale}
           picks={one(query.c)}

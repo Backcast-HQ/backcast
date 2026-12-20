@@ -34,7 +34,7 @@ for (const theme of ["light", "dark"] as const) {
     page,
   }, info) => {
     await useTheme(page, theme);
-    await page.goto(FIELDS);
+    await page.goto(`${FIELDS}?tab=lookups`);
     const dialog = page.getByRole("dialog", { name: "New lookup" });
     await clickUntilShown(page.getByRole("button", { name: "New lookup" }), dialog);
     await dialog.getByLabel("Source").selectOption("ga4");
@@ -97,7 +97,7 @@ for (const theme of ["light", "dark"] as const) {
 
 /** Makes a lookup over GA4's event names with two entries, through the page, and returns its card. */
 async function makeLookup(page: Page, key: string, label: string) {
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=lookups`);
   const dialog = page.getByRole("dialog", { name: "New lookup" });
   await clickUntilShown(page.getByRole("button", { name: "New lookup" }), dialog);
   await dialog.getByLabel("Source").selectOption("ga4");
@@ -155,7 +155,10 @@ for (const theme of ["light", "dark"] as const) {
     await copy.getByRole("button", { name: "Copy lookup" }).click();
     await expect(toast(page)).toContainText("copied with its entries");
 
-    // A field's rule can read it.
+    // A field's rule can read it, on the Fields tab.
+    const tabs = page.getByRole("navigation", { name: "Fields sections" });
+    await tabs.getByRole("link", { name: "Fields", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${FIELDS}$`));
     const editor = page.getByRole("dialog", { name: "New field" });
     await clickUntilShown(page.getByRole("button", { name: "New field" }), editor);
     const field = editor.getByLabel("Rule 1, condition 1: field");
@@ -163,6 +166,8 @@ for (const theme of ["light", "dark"] as const) {
       field.locator("option", { hasText: `${label} (lookup · Google Analytics 4)` }),
     ).toHaveCount(1);
     await editor.getByRole("button", { name: "Cancel" }).click();
+    await tabs.getByRole("link", { name: "Lookups" }).click();
+    await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=lookups$`));
 
     // Save it as a workspace lookup, then reset the brand's to it.
     await card.getByRole("button", { name: "Save as template" }).click();

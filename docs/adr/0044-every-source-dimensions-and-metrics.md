@@ -1238,3 +1238,9 @@ no member (`created_by` null), so the helpers take a null maker.
 Removing the switches settled this:
 
 67. **No switches.** `BACKCAST_SOURCE_FIELDS` (item 64) and `BACKCAST_CUSTOM_METRICS` (B7, B33), with `sourceFieldsEnabled`, `customMetricsEnabled` and `packages/core/src/flags.ts`, were removed at EJ's direction on 2026-12-16 ("I don't want a feature switch"): a source's picked fields and custom metrics are always on, offered, read and synced.
+
+Tabbing the Fields page settled this:
+
+68. **Its own tab** (superseding item 52's first sentence). "From your sources" is the Fields
+    page's last tab, `?tab=sources`, after Fields, Lookups and Custom metrics; lead events moved to
+    the Conversions page (ADR 0014, amended at build).

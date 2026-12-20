@@ -111,7 +111,14 @@ for (const theme of ["light", "dark"] as const) {
       },
       "Names the two events the funnel reads most.",
     );
+    // A link with no tab lands on the Lookups tab, its address naming it, with the draft open.
     await page.goto(`${FIELDS}?draft=${id}#lookups`);
+    await expect(page).toHaveURL(new RegExp(`${FIELDS}\\?tab=lookups&draft=${id}#lookups$`));
+    await expect(
+      page
+        .getByRole("navigation", { name: "Fields sections" })
+        .getByRole("link", { name: "Lookups" }),
+    ).toHaveAttribute("aria-current", "page");
     const card = page.getByRole("region", { name: label, exact: true });
     await expect(card).toContainText("AI draft by e2e-draft");
     await expect(card).toContainText("A new lookup with 2 entries.");
@@ -151,7 +158,7 @@ test("a discarded lookup draft makes nothing", async ({ page, request }, info) =
   await card.getByRole("button", { name: "Discard draft" }).click();
   await expect(toast(page)).toHaveText("Draft discarded.");
   await expect(card).toBeHidden();
-  await page.goto(FIELDS);
+  await page.goto(`${FIELDS}?tab=lookups`);
   await expect(page.getByText(label)).toHaveCount(0);
 });
 

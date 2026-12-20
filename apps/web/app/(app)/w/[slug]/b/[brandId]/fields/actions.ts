@@ -10,7 +10,6 @@ import {
   listBrandFields,
   makeFieldTemplate,
   setBrandFieldEnabled,
-  setLeadEvents,
   updateField,
   type ScopedTx,
 } from "@backcast/db";
@@ -25,7 +24,6 @@ import { appNow } from "../../../../../../../lib/clock.ts";
 import { dimensionPreviews, previewDays } from "../../../../../../../lib/field-previews.ts";
 import { type DimensionPreview } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
-import { parseLeadEvents, type LeadEventsState } from "../../../../../../../lib/lead-events.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 
@@ -238,39 +236,6 @@ export const copyFields = workspaceAction(
     });
     return result.error ? result : counts;
   },
-);
-
-/**
- * Saves which GA4 key events count as the brand's leads. Owners and admins only, checked in the
- * same transaction as the update. An empty choice is allowed: leads then has no source.
- */
-export const saveLeadEvents = workspaceAction(
-  asError,
-  async function saveLeadEvents(
-    slug: string,
-    brandId: string,
-    _prev: LeadEventsState,
-    form: FormData,
-  ): Promise<LeadEventsState> {
-    const ctx = await requireWorkspace(slug);
-    if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
-    const names = form.getAll("event").filter((v): v is string => typeof v === "string");
-    const parsed = parseLeadEvents(names, "");
-    if (!parsed.ok) return { error: parsed.error };
-    const outcome = await inWorkspace(ctx, async (tx, role) => {
-      if (!canAddBrands(role)) return "forbidden" as const;
-      return (await setLeadEvents(tx, brandId, parsed.events))
-        ? ("saved" as const)
-        : ("missing" as const);
-    });
-    if (outcome === "forbidden") {
-      return { error: "Only the workspace's owners and admins can change a brand." };
-    }
-    if (outcome === "missing") return { error: "This brand is gone or archived." };
-    revalidatePath(`/w/${ctx.workspace.slug}/b/${brandId}`, "layout");
-    return { done: "Leads saved. They now count these events." };
-  },
-  { operateAs: "write" },
 );
 
 /**

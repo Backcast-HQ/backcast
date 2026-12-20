@@ -320,13 +320,15 @@ ADR 0019. `/w/<slug>/b/<brand id>/reports` lists the brand's saved reports (`lis
 
 ## Conversions
 
-`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorized** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
+`/w/<slug>/b/<brand id>/conversions?month=YYYY-MM`: what the brand counts. At the top, after an optional **Reset the Dashboard for …?** choice (`DashboardChoice` in `components/conversions/brand-parts.tsx`, `?dashboard=ask|changed|reset` after `changeBrandPart` and `resetDashboardToType` in `conversions/actions.ts`), the month picker and the line giving the brand's currency and time zone (set when the brand was added, not editable). Then the brand's halves, as sections only when it has them: **Online sales** (`#online-sales`, with **Purchases from ad platforms**) and **Leads** (`#leads`, with **Google Ads leads** and **Lead events from Google Analytics**). A missing half is a dashed **Add online sales** / **Add leads** button (`withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. An off half also hides its checkboxes in the action tables. Last, **Ad platform conversion actions**: what the brand's ad platform conversions are made of, for one complete month (default: the last), from `conversionBreakdown` in `@backcast/semantic` (the conversion re-cut, complete days only, values converted per day). One card per Google Ads and Meta account in reports: chips per category, then a table of actions (category badge, **Uncategorized** in the warning tone, count, share, value) with a total and how many are purchases. Under Google's table, `reconciliation` in `lib/conversions.ts` checks the actions against Google's own total at the printed precision: parts above it are secondary actions (said, not flagged); parts below it by more than half a percent or one conversion are flagged in a warning. Meta's overlapping types (one source's view of a standard event, custom conversions) sit in an **Other types Meta reports** disclosure, listed but not added up. Names are platform data, rendered as text. The table region is focusable for sideways scrolling on a phone.
 
-**Purchases** (ADR 0016). A card above the accounts says what attributed orders and revenue come to with the brand's chosen purchase actions (`getPurchaseActions`, read through `queryMetrics` on the attributed scope), or warns that none are chosen, so they have no source. `doubleCounts` in `lib/conversions.ts` lists chosen actions that count the same purchases twice: two of Meta's types of one event (certain), a Meta custom conversion beside another chosen type, or two Google Purchase actions on one account (possible). Owners and admins tick actions in the tables (every row, Meta's other types too) and save with the form at the foot of the page; the checkboxes and a hidden list of the actions shown join that form through their `form` attribute. `savePurchaseActions` checks the role in the same transaction, keeps saved actions the page didn't show, and `setPurchaseActions` in `@backcast/db` refuses an action on a connection that isn't one of the brand's Google Ads or Meta accounts. Chosen rows carry a **Counts as a purchase** badge for everyone.
+**Purchases from ad platforms** (ADR 0016). A card in the Online sales half says what attributed orders and revenue come to with the brand's chosen purchase actions (`getPurchaseActions`, read through `queryMetrics` on the attributed scope), or warns that none are chosen, so they have no source. `doubleCounts` in `lib/conversions.ts` lists chosen actions that count the same purchases twice: two of Meta's types of one event (certain), a Meta custom conversion beside another chosen type, or two Google Purchase actions on one account (possible). Owners and admins tick actions in the tables (every row, Meta's other types too) and save with the form at the foot of the page; the checkboxes and a hidden list of the actions shown join that form through their `form` attribute. `savePurchaseActions` checks the role in the same transaction, keeps saved actions the page didn't show, and `setPurchaseActions` in `@backcast/db` refuses an action on a connection that isn't one of the brand's Google Ads or Meta accounts. Chosen rows carry a **Counts as a purchase** badge for everyone.
+
+**Lead events from Google Analytics** (`#lead-events`), in the Leads half, shows with or without ad accounts, so a brand on GA4 alone reaches it: owners and admins tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it hasn't reported yet one at a time (`LeadEventsForm` in `components/conversions/`, saved by `saveLeadEvents` in `conversions/actions.ts`). Each added name is checked against `EVENT_NAME` as it's added, with the problem announced in `#lead-error`, and shows as a removable chip. A reported name typed in ticks its box instead. Members read the list.
 
 ## Brand settings
 
-`/w/<slug>/b/<brand id>/settings`: owners and admins change the brand's name. The brand's halves show as sections only when it has them: **Online sales** for a store, **Leads** for lead generation, both for both. A missing half is a dashed **Add online sales** / **Add leads** button (`changeBrandPart`, `withPart` in `lib/business-types.ts`); a present half has **Remove** only when the other half exists, so a brand keeps one. The Leads section says how many key events count and links to **Lead events** on the Fields page, where they're chosen. The reporting time zone and currency are shown, not editable.
+`/w/<slug>/b/<brand id>/settings`: how the brand looks. Owners and admins change its name, theme and logo; members read them. What the brand counts (its halves, their sources, the reporting currency and time zone) is on **Conversions**, which a line at the top links to.
 
 ## Brand Overview
 
@@ -351,6 +353,15 @@ workspace's it inherits, each as a card: what it resolves to over the last 30 co
 (spend, share and clicks per value, and the spend with no value with up to three example campaign
 names), its rules in words under a disclosure, what it reads and what reads it. Badges say
 **Off**, **Workspace field** or **Changed for this brand**.
+
+The page is tabbed (`LinkTabs` in `components/link-tabs.tsx`, the same row as Settings' tabs: a
+`nav` of links, the open one `aria-current="page"`, scrolling sideways on a phone). `?tab=` picks
+one (`lib/fields-tabs.ts`): none is **Fields** (the field cards, with **New field**, templates and
+**Copy from a brand** in the page header), `lookups`, `metrics` (**Custom metrics**) and `sources`
+(**From your sources**); anything else is Fields. The server loads only the open tab's data. A
+`?draft=<id>` the person can open lands on its kind's tab whatever `tab` says (`draftHref` in
+`lib/assistant/chat.ts` writes `?tab=…&draft=…#…`); a draft that's gone says so on the tab asked
+for.
 
 Owners and admins add a field with **New field** and change one with **Edit rules**, both a modal
 `<dialog>` (full screen on a phone, two columns from `lg`): name and key, the rule editor, the
@@ -425,7 +436,7 @@ preview and a share page name dimensions by `brandDimensionNames`, fields and lo
 A raw value a lookup has no name for (`meta.lookups[].unnamed`, `unnamedIn` in
 `lib/report-view.ts`) keeps its value and gets a "no name yet" mark after it in a breakdown's bars
 and a table's row header (`NoName` in `components/reports/report-modules.tsx`), after a real space
-so it reads as its own words: a `text-action` link to the Fields page's `#lookups` for an owner or
+so it reads as its own words: a `text-action` link to the Fields page's Lookups tab (`?tab=lookups`) for an owner or
 admin (`ViewContext.unnamedHref`, set on the report page and the Overview), muted text for everyone
 else and on a share link. A filter control by a lookup lists its names first, then its unnamed
 values, each alphabetical, with the same muted mark (`FilterChoice.unnamed` from `filterChoices`).
@@ -532,12 +543,6 @@ With the flag on, the starters and the Dashboard read the brand's sources: `star
 rewrites each starter module from it, a module per source where a metric has several (ADR 0042,
 Amended at build 22 to 24). `loadDashboard` resets an unedited Dashboard to the starter for the
 brand's sources when it's opened (`refreshDashboard`). Backcast offers no blends (ADR 0045).
-
-**Lead events** (`#lead-events`) follows the field cards on a brand with leads: owners and admins
-tick which GA4 key events count (from those its GA4 reported in the last 90 days), and add names it
-hasn't reported yet one at a time (`LeadEventsForm` in `components/fields/`). Each added name is
-checked against `EVENT_NAME` as it's added, with the problem announced in `#lead-error`, and shows
-as a removable chip. A reported name typed in ticks its box instead. Members read the list.
 
 Beside **New field**, when the workspace has another brand, **Copy from a brand** opens the shared
 `Modal` (`CopyFields`): a brand select and a **Replace fields this brand already has** checkbox.

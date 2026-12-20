@@ -27,7 +27,7 @@ export function isBusinessType(value: string): value is BusinessType {
   return (BUSINESS_TYPE_OPTIONS as readonly string[]).includes(value);
 }
 
-/** The two halves a brand can have. Settings add or remove each; a brand keeps at least one. */
+/** The two halves a brand can have. The Conversions page adds or removes each; a brand keeps at least one. */
 export type BrandPart = "sales" | "leads";
 
 export const hasSales = (t: BusinessType) => t !== "lead_generation";

@@ -88,8 +88,8 @@ describe("an answer's drafts", () => {
       ["lookup", 0],
     ]);
     expect(drafts.map((d) => draftHref("/f", d))).toEqual([
-      "/f?draft=m#custom-metrics",
-      "/f?draft=l#lookups",
+      "/f?tab=metrics&draft=m#custom-metrics",
+      "/f?tab=lookups&draft=l#lookups",
     ]);
   });
 
