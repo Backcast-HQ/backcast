@@ -489,7 +489,7 @@ engagement: `docs/screenshots/custom-metrics-target-*`.
 
 An AI draft of a custom metric (ADR 0037) shows in the assistant as `DraftCard` under its answer
 (`components/assistant-chat.tsx`): a `section` named "AI draft: <name>", `border-warning-border`
-on `bg-sunken`, "AI draft · custom metric" (or "· lookup" or "· target", `DRAFT_KIND_WORDS`) in `text-warning-text`, the name, the summary, a flag
+on `bg-sunken`, "AI draft · custom metric" (or "· lookup", "· target", "· field" or "· field change", `DRAFT_KIND_WORDS`) in `text-warning-text`, the name, the summary, a flag
 count, **Open** (a small primary link that closes the chat) and **Discard**, which becomes
 "Discarded." On the Fields page, `?draft=<id>` puts `MetricDraftPanel`
 (`components/fields/metric-draft.tsx`) above the custom metrics: a `section` named by the draft's
@@ -522,7 +522,10 @@ the rules in words on `bg-sunken` (a change shows "Rules now" beside "As drafted
 numbers in the name or a value while left as drafted). A change whose field was saved since shows a
 `warning` `Alert` and no **Review and accept**. `e2e/field-drafts.spec.ts` seeds its fields and
 drafts per project and theme, keyed `e2efd_<project>_<theme>_…`:
-`docs/screenshots/field-draft-{new,change}-{light,dark}-*`.
+`docs/screenshots/field-draft-{new,change}-{light,dark}-*`. Its card in the chat reads "AI draft ·
+field" or "· field change" and opens at `?draft=<id>#field-draft` (`draftHref`), and
+`e2e/assistant-drafts.spec.ts` drafts one with the stand-in model, keyed `e2efda_<project>`:
+`docs/screenshots/assistant-field-draft-card-{light,dark}-*`.
 A target draft (`lib/target-drafts.ts`) opens on its engagement's page at `?draft=<id>#targets`:
 `TargetDraftPanel` (`components/target-draft.tsx`) at the top of `TargetsCard`, a `section` named
 by the target in words in an `h3`, `border-warning-border` on `bg-surface`, who drafted it, the

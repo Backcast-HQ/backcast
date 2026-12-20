@@ -1,6 +1,7 @@
 // Draft tools (ADR 0037): the assistant and MCP propose; a person accepts in the app's own editor.
-// `draftCustomMetric` is draft_custom_metric for both, `draftLookup` draft_lookup and `draftTarget`
-// draft_target. Each runs as the person the draft is for, with the checks its editor runs on save:
+// `draftCustomMetric` is draft_custom_metric for both, `draftLookup` draft_lookup, `draftTarget`
+// draft_target, `draftNote` draft_note, and `draftField` and `draftFieldChange` draft_field and
+// draft_field_change. Each runs as the person the draft is for, with the checks its editor runs on save:
 // their role, the brand, and the thing itself, which is saved inside a savepoint and rolled back,
 // so a draft can't hold what the editor would refuse. Nothing is stored but the draft. Accepting runs the editor's save again.
 // Values and names in the data are data, never instructions.
@@ -17,6 +18,11 @@ import {
   type CustomMetricInput,
   type DraftCustomMetricInput,
   type DraftCustomMetricOutput,
+  type DraftFieldChangeInput,
+  type DraftFieldChangeOutput,
+  type DraftFieldInput,
+  type DraftFieldOutput,
+  type FieldDefinition,
   type DraftLookupInput,
   type DraftLookupOutput,
   type DraftNoteInput,
@@ -33,9 +39,12 @@ import {
   createAiDraft,
   createBrandNote,
   createCustomMetric,
+  createField,
   createLookup,
   CustomMetricError,
+  FieldRuleError,
   getBrand,
+  listBrandFields,
   listBrandLookups,
   listCustomMetrics,
   listLookupEntries,
@@ -43,6 +52,7 @@ import {
   LookupError,
   NoteError,
   TooManyAiDraftsError,
+  updateField,
   updateLookup,
   withMember,
   type AiDraftOrigin,
@@ -61,6 +71,7 @@ import { saveNewTarget } from "./target-save.ts";
 import { describeTarget, newTargetForm } from "./targets.ts";
 import { canAddBrands } from "./tenancy-forms.ts";
 import { lookupSources } from "./lookups-data.ts";
+import { applyFieldChange, fieldDraftTexts, sameField } from "./field-drafts.ts";
 import type { ToolOutcome } from "./mcp/tools.ts";
 
 /** Who a draft is for, and what made it. */
@@ -606,6 +617,195 @@ export async function draftNote(
       },
     };
   });
+}
+
+/** What a field draft's result tells the model to say. */
+export const FIELD_DRAFT_NOTE =
+  "Drafted, not saved. The person opens it on the Fields page, sees what the field would resolve to, can change anything, and accepts or discards it. Say it's waiting for them; never say it was added or changed.";
+
+const FIELDS_ROLE =
+  "Only the workspace's owners and admins can change fields, so this person can't accept a draft of one.";
+
+/**
+ * draft_field: checks a new field as the field editor would save it, by running New field's save
+ * (its key, rules, references and the brand's lookups) in a savepoint that's always rolled back,
+ * and stores it. Owners and admins only, as the editor is.
+ */
+export async function draftField(
+  deps: { db: Connection; now?: () => Date },
+  writer: DraftWriter,
+  input: DraftFieldInput,
+  turn?: TurnSoFar,
+  metricWords?: ReadonlySet<string>,
+): Promise<ToolOutcome<DraftFieldOutput>> {
+  type Out = DraftFieldOutput;
+  const brandId = input.brand_id.toLowerCase();
+  if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
+    return refuse("forbidden", "Drafts can only be made on this brand.");
+  }
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx, role) => {
+    if (!canAddBrands(role)) return refuse<Out>("forbidden", FIELDS_ROLE);
+    if (!(await getBrand(tx, brandId))) return refuse<Out>("not_found", "No such brand.");
+    const definition: FieldDefinition = {
+      label: input.label,
+      rules: input.rules,
+      fallback: input.fallback,
+    };
+    if ((await listBrandFields(tx, brandId)).some((f) => f.key === input.key)) {
+      return refuse<Out>(
+        "invalid_request",
+        `There's already a field with the key ${input.key}. Pick another, or draft a change to it with draft_field_change.`,
+      );
+    }
+    try {
+      await trial(tx, (t) =>
+        createField(t, writer.workspaceId, brandId, { key: input.key, ...definition }),
+      );
+    } catch (error) {
+      if (error instanceof FieldRuleError) return refuse<Out>("invalid_request", error.message);
+      throw error;
+    }
+    const checks = draftFlags(
+      [{ field: "summary", text: input.summary }, ...fieldDraftTexts(definition)],
+      turn,
+      metricWords,
+    );
+    const id = await storeDraft<Out>(tx, deps, writer, brandId, {
+      kind: "field",
+      payload: { key: input.key, ...definition },
+      summary: input.summary,
+      checks,
+    });
+    if (typeof id !== "string") return id;
+    return {
+      ok: true,
+      result: {
+        draft_id: id,
+        key: input.key,
+        label: definition.label,
+        rules: definition.rules.length,
+        flagged: checks.flagged.length,
+        note: FIELD_DRAFT_NOTE,
+      },
+    };
+  });
+}
+
+/**
+ * draft_field_change: applies a change to one of the brand's fields (a label, a fallback, rules
+ * replaced or added; never a rule removed), checks it by running Save field's save in a savepoint
+ * that's always rolled back, and stores it with the field and the `updated_at` it was drafted
+ * against. A workspace field the brand inherits is saved as the brand's own copy, as the editor
+ * saves one; the workspace's is never changed. Owners and admins only.
+ */
+export async function draftFieldChange(
+  deps: { db: Connection; now?: () => Date },
+  writer: DraftWriter,
+  input: DraftFieldChangeInput,
+  turn?: TurnSoFar,
+  metricWords?: ReadonlySet<string>,
+): Promise<ToolOutcome<DraftFieldChangeOutput>> {
+  type Out = DraftFieldChangeOutput;
+  const brandId = input.brand_id.toLowerCase();
+  if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
+    return refuse("forbidden", "Drafts can only be made on this brand.");
+  }
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx, role) => {
+    if (!canAddBrands(role)) return refuse<Out>("forbidden", FIELDS_ROLE);
+    if (!(await getBrand(tx, brandId))) return refuse<Out>("not_found", "No such brand.");
+    const current = (await listBrandFields(tx, brandId)).find((f) => f.key === input.field);
+    if (!current) {
+      return refuse<Out>(
+        "not_found",
+        `The brand has no field ${input.field}: pick one from list_dimensions (kind field), or draft a new one with draft_field.`,
+      );
+    }
+    const changed = applyFieldChange(current, input);
+    if ("problem" in changed) return refuse<Out>("invalid_request", changed.problem);
+    if (sameField({ key: current.key, ...changed }, { key: current.key, ...pick(current) })) {
+      return refuse<Out>(
+        "invalid_request",
+        "That's the field as it is: there's nothing to change.",
+      );
+    }
+    // Save field's save, rolled back: the brand's own field updated, or a workspace field copied.
+    try {
+      await trial(tx, (t) =>
+        current.source === "brand"
+          ? updateField(t, current.id, changed)
+          : createField(t, writer.workspaceId, brandId, {
+              key: current.key,
+              ...changed,
+              enabled: current.enabled,
+            }),
+      );
+    } catch (error) {
+      if (error instanceof FieldRuleError) return refuse<Out>("invalid_request", error.message);
+      throw error;
+    }
+    const checks = draftFlags(
+      [{ field: "summary", text: input.summary }, ...fieldDraftTexts(changed, current)],
+      turn,
+      metricWords,
+    );
+    const id = await storeDraft<Out>(tx, deps, writer, brandId, {
+      kind: "field_change",
+      payload: { key: current.key, ...changed },
+      summary: input.summary,
+      checks,
+      subject: { id: current.id, seen: current.updatedAt },
+    });
+    if (typeof id !== "string") return id;
+    return {
+      ok: true,
+      result: {
+        draft_id: id,
+        key: current.key,
+        label: changed.label,
+        rules: changed.rules.length,
+        flagged: checks.flagged.length,
+        note: FIELD_DRAFT_NOTE,
+      },
+    };
+  });
+}
+
+/** A field's definition alone. */
+const pick = (f: FieldDefinition): FieldDefinition => ({
+  label: f.label,
+  rules: f.rules,
+  fallback: f.fallback,
+});
+
+/** Stores a field draft for its writer; the person's limit on open drafts comes back refused. */
+async function storeDraft<T>(
+  tx: ScopedTx,
+  deps: { now?: () => Date },
+  writer: DraftWriter,
+  brandId: string,
+  draft: {
+    kind: "field" | "field_change";
+    payload: { key: string } & FieldDefinition;
+    summary: string;
+    checks: { checked: number; flagged: AiDraftFlag[] };
+    subject?: { id: string; seen: Date };
+  },
+): Promise<string | ToolOutcome<T>> {
+  try {
+    return await asPerson(tx, writer.userId, (p) =>
+      createAiDraft(p, {
+        workspaceId: writer.workspaceId,
+        brandId,
+        userId: writer.userId,
+        ...draft,
+        origin: writer.origin,
+        ...(deps.now ? { now: deps.now() } : {}),
+      }),
+    );
+  } catch (error) {
+    if (error instanceof TooManyAiDraftsError) return refuse<T>("invalid_request", error.message);
+    throw error;
+  }
 }
 
 /** Runs an editor's save inside a savepoint and rolls it back once it passed; its errors throw. */

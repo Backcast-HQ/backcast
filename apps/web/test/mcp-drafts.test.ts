@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import {
   ApiError,
   DraftCustomMetricOutput,
+  DraftFieldChangeOutput,
+  DraftFieldOutput,
   DraftLookupOutput,
   DraftTargetOutput,
 } from "@backcast/core";
@@ -14,8 +16,10 @@ import {
   connect,
   connections,
   createApiKey,
+  createField,
   getAiDraft,
   listCustomMetrics,
+  listBrandFields,
   listLookups,
   memberships,
   systemDatabase,
@@ -159,7 +163,15 @@ describe.runIf(adminUrl)("MCP drafts", () => {
     expect(reads).toContain("list_metric_templates");
     const { tools } = await (await client(keys.drafts)).listTools();
     expect(reads).not.toContain("draft_target");
-    for (const name of ["draft_custom_metric", "draft_lookup", "draft_target"]) {
+    expect(reads).not.toContain("draft_field");
+    expect(reads).not.toContain("draft_field_change");
+    for (const name of [
+      "draft_custom_metric",
+      "draft_lookup",
+      "draft_target",
+      "draft_field",
+      "draft_field_change",
+    ]) {
       const tool = tools.find((t) => t.name === name);
       expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     }
@@ -242,6 +254,70 @@ describe.runIf(adminUrl)("MCP drafts", () => {
         lookup: "x",
         entries: [{ key: "a", value: "A" }],
       },
+    });
+    expect(ApiError.parse(member.structuredContent).error.code).toBe("forbidden");
+  });
+
+  it("drafts a field and a change to one for the key's maker, flags every new number, and changes nothing", async () => {
+    const rule = (value: string, then: string) => ({
+      when: [{ field: "campaign_name", op: "contains" as const, value }],
+      then: { value: then },
+    });
+    const res = await (
+      await client(keys.drafts)
+    ).callTool({
+      name: "draft_field",
+      arguments: {
+        brand_id: brand,
+        summary: "Sorts the campaigns by season.",
+        key: "season",
+        label: "Season",
+        rules: [rule("spring", "Spring 2026")],
+      },
+    });
+    expect(res.isError ?? false, JSON.stringify(res.structuredContent)).toBe(false);
+    const out = DraftFieldOutput.parse(res.structuredContent);
+    expect(out).toMatchObject({ key: "season", rules: 1, flagged: 1 });
+    expect(out.url).toBe(draftUrl("mcpdrafts", brand, { id: out.draft_id, kind: "field" }));
+    expect(out.url).toMatch(/\/fields\?draft=.*#field-draft$/);
+    const stored = await conn.tenant.withWorkspaceUser(A, ana, (tx) =>
+      getAiDraft(tx, out.draft_id, now()),
+    );
+    expect(stored).toMatchObject({ source: "mcp", kind: "field", status: "open" });
+    expect(stored?.checks.flagged).toMatchObject([{ field: "rules.0", text: "2026" }]);
+    expect(await withMember(conn.tenant, ana, A, (tx) => listBrandFields(tx, brand))).toEqual([]);
+
+    await withMember(conn.tenant, ana, A, (tx) =>
+      createField(tx, A, brand, {
+        key: "channel",
+        label: "Channel",
+        rules: [rule("brand", "Brand")],
+        fallback: null,
+      }),
+    );
+    const change = await (
+      await client(keys.drafts)
+    ).callTool({
+      name: "draft_field_change",
+      arguments: {
+        brand_id: brand,
+        summary: "Names what no rule catches.",
+        field: "channel",
+        fallback: { value: "Other" },
+      },
+    });
+    expect(change.isError ?? false, JSON.stringify(change.structuredContent)).toBe(false);
+    const changed = DraftFieldChangeOutput.parse(change.structuredContent);
+    expect(changed).toMatchObject({ key: "channel", label: "Channel", rules: 1, flagged: 0 });
+    expect(changed.url).toMatch(/#field-draft$/);
+    const field = (await withMember(conn.tenant, ana, A, (tx) => listBrandFields(tx, brand)))[0];
+    expect(field?.fallback).toBeNull();
+    // A member's key is refused: only owners and admins change fields.
+    const member = await (
+      await client(keys.member)
+    ).callTool({
+      name: "draft_field_change",
+      arguments: { brand_id: brand, summary: "x", field: "channel", label: "x" },
     });
     expect(ApiError.parse(member.structuredContent).error.code).toBe("forbidden");
   });

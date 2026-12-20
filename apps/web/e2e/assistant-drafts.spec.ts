@@ -20,11 +20,16 @@ const prefix = (project: string) => `e2edrafts_${project}_`;
 let fake: FakeOpenAI;
 
 const lookupKey = (project: string) => `e2eld_${project}_assistant`;
+const fieldKey = (project: string) => `e2efda_${project}`;
 const engagementName = (project: string) => `E2E assistant target ${project}`;
 const removeOwn = (project: string) =>
   inDemo(async (c) => {
     await c.query("delete from custom_metrics where starts_with(key, $1)", [prefix(project)]);
     await c.query("delete from lookup_tables where key = $1", [lookupKey(project)]);
+    await c.query("delete from custom_dimensions where workspace_id = $1 and key = $2", [
+      DEMO_WORKSPACE_ID,
+      fieldKey(project),
+    ]);
     await c.query("delete from engagements where workspace_id = $1 and name = $2", [
       DEMO_WORKSPACE_ID,
       engagementName(project),
@@ -166,6 +171,42 @@ test("a lookup drafted by the assistant opens in the lookup card, made only once
     await expect(
       page.getByRole("region", { name: label, exact: true }).getByText("Change log (1)"),
     ).toBeVisible();
+  });
+});
+
+test("a field drafted by the assistant opens in the field editor, added only once accepted", async ({
+  page,
+}, info) => {
+  await withAiSettingsLock(async () => {
+    await clearDemoAiSettings();
+    await setUpDraftModel(page);
+    const key = fieldKey(info.project.name);
+    const label = `E2E drafts ${key}`;
+    const chat = await askForDraft(page, key, "Sort the campaigns by channel in a field keyed");
+    const card = chat.getByRole("region", { name: `AI draft: ${label}` });
+    await expect(card).toContainText("AI draft · field");
+    await expect(card).toContainText(
+      "Sorts campaigns into brand search, paid social and the rest.",
+    );
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-field-draft-card-light", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectAccessible(page);
+    await screenshot(page, info, "assistant-field-draft-card-dark", { fullPage: false });
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await card.getByRole("link", { name: "Open" }).click();
+    await expect(page).toHaveURL(/\/fields\?draft=.*#field-draft$/);
+    await expect(chat).toBeHidden();
+    const panel = page.getByRole("region", { name: `New field: ${label}`, exact: true });
+    await expect(panel).toContainText("AI draft by e2e-draft");
+    await expect(page.getByRole("region", { name: label, exact: true })).toHaveCount(0);
+    await panel.getByRole("button", { name: "Review and accept" }).click();
+    const editor = page.getByRole("dialog", { name: "Review the draft" });
+    await expect(editor.getByLabel("Key", { exact: true })).toHaveValue(key);
+    await editor.getByRole("button", { name: "Accept" }).click();
+    await expect(toast(page)).toHaveText(`${label} accepted and added.`);
+    await expect(page.getByRole("region", { name: label, exact: true })).toBeVisible();
   });
 });
 

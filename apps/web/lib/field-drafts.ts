@@ -4,7 +4,15 @@
 // and marks the draft accepted in the same transaction. A change is checked against the field as
 // it stands: one changed or removed since the draft was made says so instead of overwriting.
 // Labels and values are data, shown as text.
-import type { AiDraftFlag, FieldChangeDraft, NewFieldDraft } from "@backcast/core";
+import type {
+  AiDraftFlag,
+  DraftFieldChangeInput,
+  FieldChangeDraft,
+  FieldDefinition,
+  FieldOutput,
+  FieldRule,
+  NewFieldDraft,
+} from "@backcast/core";
 import {
   acceptAiDraft,
   asPerson,
@@ -16,6 +24,7 @@ import {
   type BrandField,
   type ScopedTx,
 } from "@backcast/db";
+import { outputValues } from "./fields.ts";
 import { draftBy } from "./metric-drafts.ts";
 
 /** The person's open field draft, as the page opens it. */
@@ -106,6 +115,63 @@ export function flaggedTexts(
     if (then && "value" in then) out.add(then.value);
   }
   return [...out];
+}
+
+/**
+ * A field's definition with a drafted change applied: a new label or fallback, rules replaced by
+ * their place (counted from 1), and rules added before a place in the list as it is, or after the
+ * last. Nothing is removed. A problem, in words for the model, when a place isn't in the list.
+ */
+export function applyFieldChange(
+  current: FieldDefinition,
+  change: Pick<DraftFieldChangeInput, "label" | "fallback" | "replace_rules" | "add_rules">,
+): FieldDefinition | { problem: string } {
+  const count = current.rules.length;
+  const outside = [
+    ...(change.replace_rules ?? []).map((r) => r.rule),
+    ...(change.add_rules ?? []).flatMap((a) => (a.before === undefined ? [] : [a.before])),
+  ].find((at) => at > count);
+  if (outside !== undefined) {
+    return {
+      problem: `The field has ${count === 1 ? "1 rule" : `${count} rules`}, so there's no rule ${outside}.`,
+    };
+  }
+  const replaced = new Map((change.replace_rules ?? []).map((r) => [r.rule, r.with]));
+  const before = (at: number | undefined) =>
+    (change.add_rules ?? []).filter((a) => a.before === at).map((a) => a.rule);
+  const rules: FieldRule[] = [];
+  current.rules.forEach((rule, i) => {
+    rules.push(...before(i + 1), replaced.get(i + 1) ?? rule);
+  });
+  rules.push(...before(undefined));
+  return {
+    label: change.label ?? current.label,
+    rules,
+    fallback: change.fallback !== undefined ? change.fallback : current.fallback,
+  };
+}
+
+/**
+ * The text of a field draft its numbers are checked in: the model's own words a report will show.
+ * Its label and each value its rules and fallback answer, except what the field already had: a
+ * change's unchanged label and values are the team's words, not the model's.
+ */
+export function fieldDraftTexts(
+  drafted: FieldDefinition,
+  current?: FieldDefinition,
+): { field: string; text: string }[] {
+  const had = new Set(current ? outputValues(current) : []);
+  const fresh = (o: FieldOutput | null) =>
+    o && "value" in o && !had.has(o.value) ? o.value : null;
+  const texts: { field: string; text: string }[] = [];
+  if (drafted.label !== current?.label) texts.push({ field: "label", text: drafted.label });
+  drafted.rules.forEach((rule, i) => {
+    const text = fresh(rule.then);
+    if (text !== null) texts.push({ field: `rules.${i}`, text });
+  });
+  const fallback = fresh(drafted.fallback);
+  if (fallback !== null) texts.push({ field: "fallback", text: fallback });
+  return texts;
 }
 
 /** A value with its object keys in order, so two equal definitions stringify the same. */

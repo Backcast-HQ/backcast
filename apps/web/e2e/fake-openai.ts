@@ -140,6 +140,33 @@ function draftStep(req: ChatRequest): Record<string, unknown> {
       ],
     };
   }
+  const fieldKey = /\b(e2efda_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
+  if (fieldKey) {
+    const field = {
+      brand_id: brandOf(req).id,
+      summary: "Sorts campaigns into brand search, paid social and the rest.",
+      key: fieldKey,
+      label: `E2E drafts ${fieldKey}`,
+      rules: [
+        {
+          when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+          then: { value: "Brand search" },
+        },
+      ],
+      fallback: { value: "Other" },
+    };
+    return {
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: "call_draft",
+          type: "function",
+          function: { name: "draft_field", arguments: JSON.stringify(field) },
+        },
+      ],
+    };
+  }
   const lookupKey = /\b(e2eld_[a-z0-9_]+)\b/.exec(typeof asked === "string" ? asked : "")?.[1];
   if (lookupKey) {
     const lookup = {

@@ -8,6 +8,7 @@ import {
   parseAiDraftPayload,
   TargetDraft,
 } from "../src/ai-drafts.ts";
+import { DraftFieldChangeInput, DraftFieldInput } from "../src/tools.ts";
 
 const lookup = {
   key: "form_name",
@@ -143,5 +144,51 @@ describe("field drafts", () => {
     ).toBe(false);
     expect(FieldChangeDraft.safeParse({ ...field, enabled: true }).success).toBe(false);
     expect(FieldChangeDraft.safeParse({ ...field, label: "  " }).success).toBe(false);
+  });
+});
+
+describe("the field draft tools' input", () => {
+  const brand_id = "6f1c1d1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f";
+  const rule = { when: [], then: { value: "Everything" } };
+
+  it("takes a new field's rules with no fallback by default, and a key the editor would take", () => {
+    const parsed = DraftFieldInput.parse({
+      brand_id,
+      summary: "s",
+      key: "channel",
+      label: "Channel",
+      rules: [rule],
+    });
+    expect(parsed.fallback).toBeNull();
+    expect(
+      DraftFieldInput.safeParse({ ...parsed, key: "campaign_name" }).success,
+      "a campaign field's name",
+    ).toBe(false);
+    expect(DraftFieldInput.safeParse({ ...parsed, rules: [] }).success).toBe(false);
+  });
+
+  it("asks a change for something to change, and replaces each rule at most once", () => {
+    const base = { brand_id, summary: "s", field: "channel" };
+    expect(DraftFieldChangeInput.safeParse(base).success).toBe(false);
+    expect(DraftFieldChangeInput.safeParse({ ...base, label: "Channels" }).success).toBe(true);
+    expect(
+      DraftFieldChangeInput.safeParse({ ...base, add_rules: [{ rule, before: 1 }] }).success,
+    ).toBe(true);
+    expect(
+      DraftFieldChangeInput.safeParse({
+        ...base,
+        replace_rules: [
+          { rule: 1, with: rule },
+          { rule: 1, with: rule },
+        ],
+      }).success,
+    ).toBe(false);
+    // There's no way to remove: a rule's place starts at 1, and a fallback can't be cleared.
+    expect(
+      DraftFieldChangeInput.safeParse({ ...base, replace_rules: [{ rule: 0, with: rule }] })
+        .success,
+    ).toBe(false);
+    expect(DraftFieldChangeInput.safeParse({ ...base, fallback: null }).success).toBe(false);
+    expect(DraftFieldChangeInput.safeParse({ ...base, remove_rules: [1] }).success).toBe(false);
   });
 });
