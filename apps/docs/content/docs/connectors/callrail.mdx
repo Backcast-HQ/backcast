@@ -1,0 +1,135 @@
+---
+title: CallRail
+description: Phone calls and form submissions by source, campaign and tracking number, answered, first-time and qualified, from CallRail, as leads if the brand chooses.
+---
+
+The CallRail connector reads a company's phone calls and form submissions from CallRail's
+[API v3](https://apidocs.callrail.com/), so a lead generation brand's calls sit beside its
+marketing. It only reads. It connects with a CallRail user's API key, pasted, in every edition.
+
+## What it loads
+
+| Stream                  | What it holds                                                                                                                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `call_daily`            | Inbound calls per day, by tracking number and CallRail's source, medium and campaign: how many, answered, voicemail, first-time callers, marked good lead or not a lead, talk time, and the values your team set. Counts, not callers. |
+| `form_submission_daily` | Form submissions per day, by the form's name and CallRail's source, medium and campaign: how many, first-time, marked good lead or not a lead, and their values. Counts, not people.                                                   |
+
+- **Metrics.** Every metric is CallRail's own source, such as `calls@callrail`.
+
+  | Metric                               | What it is                                                  |
+  | ------------------------------------ | ----------------------------------------------------------- |
+  | **Calls**                            | Inbound calls                                               |
+  | **Answered calls**, **Missed calls** | Calls answered, and the rest                                |
+  | **Voicemails**                       | Calls that went to voicemail                                |
+  | **First-time calls**                 | Calls from a number calling the company for the first time  |
+  | **Qualified calls**                  | Calls your team marked **Good lead** in CallRail            |
+  | **Call answer rate**                 | Answered calls over calls                                   |
+  | **Call qualified rate**              | Qualified calls over calls                                  |
+  | **Average call duration**            | Talk time of answered calls over answered calls, in seconds |
+  | **Call value**                       | The values your team set on calls                           |
+  | **Form submissions**                 | Form submissions                                            |
+  | **First-time form submissions**      | A visitor's first submission                                |
+  | **Qualified form submissions**       | Submissions your team marked **Good lead**                  |
+  | **Form submission value**            | The values your team set on submissions                     |
+
+- **Breakdowns.** Calls split by **Call source**, **Call medium** and **Call campaign** (as CallRail
+  reports them), **Call tracker** (the tracking number's name) and **Call tracker type** (a number
+  per channel, or a pool swapped per web visitor). Form submissions split by **Form name** and the
+  same source, medium and campaign.
+- **Leads.** On the brand's **Conversions** page, choose which calls (all, first-time, answered
+  first-time, or qualified) and which form submissions (all, first-time or qualified) count as
+  leads. They're `leads@callrail`, never added to GA4's leads: CallRail can send calls to GA4 as
+  events, so a total of the two can count one lead twice. To see both in one number, build a
+  custom metric in **Fields**; it carries a warning saying so.
+- **Qualified** counts only calls and submissions your team marked **Good lead**. It isn't
+  CallRail's own "leads" figure, whose rules CallRail doesn't publish.
+- **Values** are whatever your team typed on a call or submission in CallRail. CallRail gives them
+  no currency, so they're in the brand's reporting currency, as set when the connection was made.
+  A day with no value set shows no value, never 0. They're never revenue.
+- **Campaigns stay CallRail's.** CallRail's campaign is the text CallRail reports. Backcast never
+  matches it to an ad platform's campaigns or adds calls to ad conversions. To see calls beside
+  spend, group both by a custom dimension or lookup over campaign names; a cost per call is a
+  custom metric you build.
+- **Left out.** Outbound calls (your team calling out), calls CallRail marks as spam, texts,
+  keywords, landing pages, referrers, and CallRail's first-touch and lead-created attribution.
+
+## History and syncing
+
+- **History.** A new connection loads everything CallRail still keeps: 25 months.
+- **How often.** About once an hour.
+- **What each sync reads again.** The last 60 days, so calls your team scores or values later are
+  counted. A call scored more than 60 days after it came in keeps what it had.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made, whatever zone the CallRail account is set to, and each call counts on the brand's day
+  it started.
+- **Days with no calls** show 0 once the connection has synced them, and no data before the
+  history it loaded or after its last sync.
+- **Rate limits.** CallRail allows 1,000 requests an hour and 10,000 a day per CallRail account,
+  shared with every other integration on it. Backcast reads one request at a time; a daily sync
+  takes tens of requests, and a company with 100,000 calls in 25 months backfills in about 400.
+  When the allowance runs out, the sync tries again on its next run.
+
+## Ways to connect
+
+CallRail connects one way:
+
+1. **A CallRail API key, pasted**: Make an API key in CallRail as a user who can see the brand's company (a reporting user limited to it is safest), and paste it. A key reaches every company its user can see; each brand's connection picks its company.
+
+## Before you start
+
+- **A CallRail user who can see the brand's company.** A key reaches everything its user sees, so
+  a user with the **Reporting** role limited to the brand's company is safest.
+- **API access.** An admin can have CallRail limit the API to admins or turn it off. A key whose
+  user can't use the API is refused when you connect, saying so.
+- **No workspace app.** CallRail connects by pasting a key, so there's nothing to add under
+  **Integrations**.
+
+## Make a key in CallRail
+
+CallRail's menus move; this is the path at the time of writing.
+
+1. Sign in to CallRail as the user whose access the key should have.
+2. Open **Settings**, then **Integrations**, then **API Keys** (or your user menu, then **API
+   Keys**), and select **Create API V3 Key**.
+3. Copy the key. CallRail shows it once.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **CallRail**.
+2. Paste the key under **API key** and select **Check and continue**.
+3. **Pick accounts.** Backcast lists every company in every CallRail account the key reaches. Tick
+   the brand's company and connect it.
+4. To count calls or form submissions as leads, open the brand's **Conversions** page and choose
+   which.
+
+The key is saved as a login, encrypted, and never shown again or logged. Each sync checks the key
+still sees the connection's company and stops if it doesn't, so a key from another account never
+mixes two brands' calls.
+
+## Troubleshooting
+
+| What you see                                                  | Usual cause on CallRail                                                         | What to do                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **Needs a login**                                             | CallRail stopped accepting the key: it was deleted, or its user removed.        | Make a new key and connect again with it.                                       |
+| "The key's user can't use CallRail's API" when connecting     | API access is off for the account, or limited to admins.                        | Ask a CallRail admin to have CallRail allow it, or use an admin's key.          |
+| "This CallRail API key can't see company …" on the connection | The key was replaced with one whose user can't see the company.                 | Paste a key from a user who can see the brand's company.                        |
+| **Waiting for quota**, or syncs falling behind                | The account's hourly or daily allowance is spent, often by another integration. | Nothing: the next sync tries again. Heavy Zapier or CRM syncs share the budget. |
+
+## Limits
+
+- Calls scored or valued more than 60 days after they came in aren't reflected.
+- CallRail's 25 months of retention is all the history there is.
+- Partner sign-in for CallRail (OAuth) isn't available; keys only.
+
+## Privacy
+
+- **What's stored.** The API key, encrypted with the workspace's own key; it's never shown again or
+  sent to the browser. Per day: counts of calls and form submissions by tracker, source, medium,
+  campaign and form name, with their talk time and values. Each tracker's name, kind and status.
+- **What isn't.** No caller's phone number, name or email, recording, transcript, note, tag, form
+  field, click id, keyword, landing page or tracking phone number. A call is never stored as a
+  record: only the day's counts.
+- **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on
+  the CallRail connection, with **Also delete its logins that no other connection uses** ticked, to
+  delete the connection, its data and the saved key. In CallRail, delete the API key, which stops
+  Backcast at its next sync.

@@ -310,6 +310,9 @@ importers:
       '@backcast/connector-amazon-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/amazon-ads
+      '@backcast/connector-callrail':
+        specifier: workspace:*
+        version: link:../../packages/connectors/callrail
       '@backcast/connector-choozle':
         specifier: workspace:*
         version: link:../../packages/connectors/choozle
@@ -533,6 +536,15 @@ importers:
         version: 4.6.7
 
   packages/connectors/amazon-ads:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/connectors/callrail:
     dependencies:
       '@backcast/connectors-sdk':
         specifier: workspace:*

@@ -2,6 +2,7 @@
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import { connector as adroll } from "@backcast/connector-adroll";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
+import { connector as callrail } from "@backcast/connector-callrail";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
 import { connector as csv } from "@backcast/connector-csv";
@@ -65,6 +66,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(ga4),
     register(gsc),
     register(hubspot),
+    register(callrail),
     register(recharge),
     register(semrush),
     register(okendo),

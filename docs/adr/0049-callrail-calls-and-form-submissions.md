@@ -385,3 +385,30 @@ and lead settings in the app, labeled Beta. The build settled what the decision 
    last had, rather than the table being replaced whole each run.
 3. **Lead choices.** `brands.lead_call_rule` and `brands.lead_forms` are text with checks on the
    ADR's lists, `none` by default, in the same migration.
+4. **Connector, unrecorded.** No CallRail key was available, so the fixtures are built by hand
+   from the API v3 reference with made-up ids and figures, and every point the reference leaves
+   open is listed in `packages/connectors/callrail/test/fixtures/README.md` for a recording from a
+   real account to confirm. Open questions 1 and 6, and the 60-day window's measurement, wait on
+   that recording; until then the connector is labeled Beta.
+5. **Spam (answer 1).** Whether the call list leaves spam out isn't known without an account. The
+   connector drops any call or submission carrying `spam: true`, which is right either way.
+6. **Form submissions (answer 6).** Asked by `start_date` and `end_date` (date-times with the brand
+   zone's offsets, as calls are) and `sort=submitted_at&order=desc`; the read stops at the first
+   page that passes the window's first day and counts only submissions whose own time falls in the
+   window, so it's right whether CallRail applies the dates or ignores them. A `submitted_at`
+   without an offset is read in the company's `time_zone`.
+7. **Config and currency (answer 3).** A connection's config is `accountId`, `companyId` and
+   `currency`. The currency is the brand's reporting currency when the connection is made (the
+   web's existing `brandCurrency` setup), stored on each valued row. There's no page to change it
+   afterwards yet; a brand reporting in another currency than its calls' values reconnects.
+8. **Retention.** Backfill plans 762 days, and each read cuts its window to the first day
+   CallRail still keeps (25 months back from the connection's today, plus a day), so no request
+   reaches past the retention CallRail refuses.
+9. **Accounts.** `listAccounts` lists every company of every account the key reaches, named with
+   its account when there's more than one and marked when disabled. The company is the
+   connection's external account (`parentId` the CallRail account). `rateLimit` declares 16 a
+   minute with `sharedBy: "account"`; the dispatcher doesn't act on `sharedBy` yet, and when it
+   does, the external account it keys is the company, so two companies on one CallRail account
+   would each count the budget as theirs. A 429 fails the run, which tries again on the next.
+10. **Trackers per window.** Each call read lists the company's trackers (`company_id` filter) for
+    their names and kinds; a call on a tracker not listed lands with no name.
