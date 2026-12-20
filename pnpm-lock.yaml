@@ -750,6 +750,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/connectors/semrush:
+    dependencies:
+      '@backcast/connectors-sdk':
+        specifier: workspace:*
+        version: link:../../connectors-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/connectors/sheets:
     dependencies:
       '@backcast/connector-csv':

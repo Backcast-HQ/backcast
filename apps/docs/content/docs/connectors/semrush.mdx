@@ -1,0 +1,135 @@
+---
+title: Semrush
+description: A domain's organic keywords, traffic and backlinks by month, its competitors' beside it, and Position Tracking's daily rankings, from Semrush with your own API key.
+---
+
+The Semrush connector reads SEO figures from Semrush's
+[Standard API and Projects API](https://developer.semrush.com/api/) with your own Semrush API key,
+in every edition: Backcast doesn't resell rank data. It only reads. Semrush bills API units for
+almost every read, so this page says what each one costs.
+
+## What it loads
+
+| Stream              | What it holds                                                                                                                                                    |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain_monthly`    | Each month's organic keywords, estimated organic traffic and its value, and paid keywords, traffic and cost, for the brand's domain and each competitor, in USD. |
+| `backlinks_monthly` | Each month's backlinks, referring domains and Authority Score, for the brand's domain and each competitor.                                                       |
+| `position_tracking` | Each tracked keyword's position (or none outside the top 100), visibility, estimated traffic and landing page, on each day Semrush checked it, with its tags.    |
+
+- **Monthly figures.** **Organic keywords**, **Estimated organic traffic**, **Organic traffic
+  value**, **Backlinks**, **Referring domains** and **Authority Score** are levels as of a month:
+  they answer for a whole calendar month only, never summed across months, domains or markets. A
+  week, a day or a range of months shows no value, with a note saying why. The month in progress
+  has no value until it's over.
+- **Competitors.** Each competitor saved on the brand is read beside its own domain. The metrics
+  above read the brand's own domain; break one down by **SEO domain** (`seo.domain`) to see each
+  competitor's figure beside it.
+- **Rankings.** **Keywords tracked**, **Keywords ranked**, **Keywords in top 3** and **Keywords in
+  top 10** are each campaign's latest checked day in the period. **Average rank** is the mean
+  position over the keyword-days that had one, **Visibility** the mean of Semrush's visibility,
+  and **Estimated traffic from tracked keywords** adds up Semrush's estimate. Break them down by
+  **Rank keyword** (`rank.keyword`).
+- **Semrush's estimates.** Traffic, its value and visibility are Semrush's estimates from its own
+  data, not visits. Search Console's clicks are what Google counted; Backcast never adds the two
+  together.
+- **Not read.** Semrush Rank (a global ordinal with no meaningful total), keyword lists beyond the
+  tracked ones, and Position Tracking's competitors.
+
+## History and syncing
+
+- **How often.** Once a week for every stream: Semrush bills each read, and Position Tracking bills
+  every keyword each time it's read.
+- **Monthly figures.** Each weekly read covers the month before and this one, and writes a month
+  once it's over. A new connection loads the last 12 months, newest first.
+- **Rankings.** Each weekly read covers the last 35 days, so no checked day is missed. A new
+  connection loads about two months back. Days Semrush didn't check have no row.
+- **Time zone and currency.** Days are UTC, as Semrush reports them; amounts are US dollars,
+  converted to the brand's currency when Backcast reports.
+
+## What it costs
+
+Semrush charges API units per line it returns. Before every read, Backcast asks Semrush how many
+units the key has left (that call is free) and doesn't start a read it can't pay for: the stream
+waits a day and tries again. A week of reading costs about:
+
+| Read                        | API units                                                |
+| --------------------------- | -------------------------------------------------------- |
+| Monthly figures, per domain | 10 a month read: about 20 a week                         |
+| Backlinks, per domain       | 40 a point: 80 a week or more                            |
+| Position Tracking projects  | 100, plus 100 for each project of the domain             |
+| Position Tracking rankings  | 100 per tracked keyword, every week                      |
+| History, once, per domain   | about 130 for monthly figures, 520 or more for backlinks |
+
+So a brand with its domain, five competitors and a 100-keyword campaign spends about 10,800 units a
+week, most of it on rankings. Backlink points can come weekly, so backlinks may cost up to four
+times the figure above. The connection's **SEO settings** page shows the estimate for its domains
+and tracked keywords.
+
+## Ways to connect
+
+Semrush connects one way:
+
+1. **An API key**: Copy the API key from Subscription info, then API units, in Semrush, and paste it.
+   One key reaches every domain; each brand's connection names its domain.
+
+## Before you start
+
+- **A Semrush plan with API access** (Business) and **API units** bought on top. A plan without
+  them is refused when you connect, saying which is missing.
+- **Position Tracking campaigns**, for rankings: set one up in Semrush for the brand's domain.
+  Without one, rankings say so on the connection, and the monthly figures keep syncing.
+- **No workspace app.** Semrush has no sign-in for other apps, so there's nothing to add under
+  **Integrations**. You paste the key instead.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Semrush**.
+2. Paste the key under **API key** and select **Check and continue**. Backcast asks Semrush for the
+   key's unit balance, free, before it saves anything.
+3. **Pick accounts.** Backcast lists the domains of the account's projects (listing costs 100
+   units). Tick the brand's domain, or type it under **Domain**, and connect it.
+4. Open the connection's **SEO settings** to pick the **Market** (the Semrush database its
+   monthly figures are read from, United States by default) and save the brand's competitors.
+
+The key is saved as a login, encrypted, and never shown again or logged. Semrush takes the key in
+each request's web address; Backcast never logs those addresses.
+
+## SEO settings
+
+Owners and admins open a Semrush connection's **SEO settings** from the brand's **Connections**:
+
+- **Market**: the Semrush regional database the monthly figures are read from.
+- **Competitors**: up to 10 domains, saved on the brand, so every SEO connection of the brand
+  reads them. Adding one reads its last 12 months; saving re-reads the monthly figures' history.
+- **Estimated units**: what the connection spends a week and once for history.
+
+## Troubleshooting
+
+| What you see                                                                                                | Usual cause on Semrush                                                                                          | What to do                                                                                     |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| "Semrush said: this key has no API units left…" when connecting                                             | The key's account has no API units.                                                                             | Buy API units in Semrush, then connect again.                                                  |
+| "Semrush said: The Semrush plan behind this key has no API access…" when connecting                         | The plan isn't Business, or has no API.                                                                         | Upgrade the plan in Semrush, or use a key from an account that has the API.                    |
+| **Needs a login**                                                                                           | Semrush stopped accepting the key.                                                                              | Copy the current key from Subscription info and connect again with it.                         |
+| On the rankings stream: "No Position Tracking campaign tracks this domain, or Semrush refused to read one." | No Position Tracking campaign in the account tracks the connection's domain, or the key can't read the project. | Set up a campaign for the domain in Semrush's Position Tracking. The monthly figures carry on. |
+| On a monthly stream: "Semrush refused the request: the plan may not include this market or report."         | The plan can't read the market's database, or Semrush retired the report.                                       | Pick a market the plan includes in **SEO settings**.                                           |
+| **Waiting for quota**                                                                                       | The key's API units ran out, or are fewer than the next read needs.                                             | Buy more units in Semrush. The read runs again within a day.                                   |
+
+## Limits
+
+- One market per connection. Connect the domain again for another market: its figures stay apart.
+- Backlinks are read for the root domain.
+- Semrush's figures are estimates and differ from Search Console's and from other SEO tools'.
+- Position Tracking history before about two months before connecting isn't loaded.
+- Semrush has marked these API versions as deprecated in favor of v4, with no end date yet.
+
+## Privacy
+
+- **What's stored.** The API key, encrypted with the workspace's own key; it's never shown again or
+  sent to the browser. The brand's domain, market and competitors. Per month: each domain's figures.
+  Per day: each tracked keyword's position, visibility, estimated traffic and landing page, and its
+  tags and search volume.
+- **What isn't.** Semrush's figures hold no people.
+- **Revoking access.** In Backcast, open the brand, then **Connections**, and select **Remove…** on
+  the Semrush connection, with **Also delete its logins that no other connection uses** ticked, to
+  delete the connection, its data and the saved key. In Semrush, generate a new API key, which stops
+  Backcast at its next read.
