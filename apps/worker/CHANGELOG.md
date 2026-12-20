@@ -1,5 +1,91 @@
 # @backcast/worker
 
+## 0.19.0
+
+### Minor Changes
+
+- 071f0ff: New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app
+  as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows,
+  unfollows, follower count and reach by day, and an Instagram professional account's views, likes,
+  comments, shares, saves, total interactions, follows, unfollows, follower count and reach. Choosing
+  a Page after signing in offers its linked Instagram account in the same step; each stays its own
+  connection and source. New metrics **Social views**, **Social saves**, **Platform's own
+  engagements**, **Social engagement rate (views)** and **Social reach**, which is stored at the
+  platform's own periods (a day, 7 or 28 days, a week or a month) and never added up. **Social
+  engagements** now counts saves where a platform reports them, and only rows reporting likes,
+  comments and shares. Every Meta sign-in asks for the Page and
+  Instagram permissions beside ads_read; an existing Meta Ads login keeps working.
+
+  Upgrade: none.
+
+- a00eb29: New LinkedIn Pages connector, in beta (ADR 0022): a company page's organic impressions, clicks, reactions, comments, shares, net and paid follower gains and follower count by day, with the posts it published, from LinkedIn's Community Management API. It signs in through a LinkedIn app of its own, since LinkedIn allows that product only alone on an app; LinkedIn Ads' app and logins keep working. Until a LinkedIn Pages login works, the connection form and the LinkedIn row on Integrations say the app needs the Community Management API, and a sign-in through an app without it says so. A scope removed later stops only the streams that need it and asks for a fresh sign-in. **Social impressions**, **Social clicks**, **Paid followers gained** and **Social engagement rate** now answer for LinkedIn Pages, and **Social comments**, **Social shares** and **Social engagements** gain it as a source.
+
+  Upgrade: none.
+
+- 85a4e65: New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key. Clicks are read only when MNTN offers them to the advertiser and are otherwise unknown, never 0; clicks and the click rates aren't offered for MNTN until a real account shows what its clicks count (ADR 0051).
+
+  Upgrade: none.
+
+- 1b85b5b: A plugin can refuse a session that can make changes just before it starts, with the new `allowOperateAsWrite` host service (cloud request CR-23). The core asks it after recording the session, so a plugin that ends running sessions when an owner turns changes off can't miss one.
+- 44c3fd2: Plugins can send email through the install's own email setup with `core.mail.send` (cloud request CR-22): to a workspace's owners, its members or one member, in the core's layout, within hourly limits per kind, with every send recorded and listed by `core.mail.sent`.
+- dd29922: New Recharge connector, in beta (ADR 0048): a subscription store's subscriptions, the charges that took money and a daily count of active subscriptions, from a pasted API token with read access only. Recharge is its own source and never adds into Shopify's revenue or orders. No customer data is read: no ids, names, emails, addresses or the customer's own cancellation comments.
+
+  New metrics, each asked for as Recharge's own (`@recharge`): new, canceled and active subscriptions, subscription charges, subscription revenue (after discounts and refunds, before tax and shipping), subscription refunds and the subscription churn rate. Active subscriptions and churn start the day the store is connected, from the daily count: Recharge keeps no history of them. Churn divides a period's cancellations by the active count the day before it starts, and is empty with a `no_snapshot` warning when there's none. New breakdowns: `subscription.product`, `subscription.variant`, `subscription.interval`, `subscription.is_prepaid`, `subscription.cancellation_reason` and `subscription.charge_type`.
+
+  A Recharge token can be made to expire. Its date is kept with the login, and the connection shows it, with a warning in the last week, so a new token can be pasted in time; an expired one asks for a new login.
+
+  A custom metric that adds Recharge's subscription revenue to Shopify's revenue or gross sales counts the same orders' money twice: it now carries a `same_orders_overlap` warning, in the builder as it's built and wherever it's read, and can still be saved. Fields offers a **Revenue per charge (Recharge)** template.
+
+  The warehouse gains `wh.subscriptions` and `wh.subscription_charges` as records, the products they name in `wh.subscription_products`, and `wh.subscription_snapshot` for the daily count. Subscriptions are kept whole under retention, as CRM deals are.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [67fd1f8]
+- Updated dependencies [071f0ff]
+- Updated dependencies [a00eb29]
+- Updated dependencies [85a4e65]
+- Updated dependencies [1b85b5b]
+- Updated dependencies [44c3fd2]
+- Updated dependencies [c5d13dc]
+- Updated dependencies [dd29922]
+- Updated dependencies [144cb22]
+  - @backcast/db@0.19.0
+  - @backcast/warehouse@0.19.0
+  - @backcast/core@0.19.0
+  - @backcast/connector-meta-ads@0.19.0
+  - @backcast/connector-facebook-pages@0.19.0
+  - @backcast/connector-instagram@0.19.0
+  - @backcast/connector-linkedin-pages@0.19.0
+  - @backcast/connector-linkedin-ads@0.19.0
+  - @backcast/connector-mntn@0.19.0
+  - @backcast/goals@0.19.0
+  - @backcast/plugin-api@0.19.0
+  - @backcast/connector-recharge@0.19.0
+  - @backcast/connector-google-ads@0.19.0
+  - @backcast/connector-tiktok-ads@0.19.0
+  - @backcast/demo@0.19.0
+  - @backcast/connector-ga4@0.19.0
+  - @backcast/connector-gsc@0.19.0
+  - @backcast/connector-hubspot@0.19.0
+  - @backcast/connector-klaviyo@0.19.0
+  - @backcast/connector-merchant-center@0.19.0
+  - @backcast/connector-youtube@0.19.0
+  - @backcast/plugins@0.19.0
+  - @backcast/connectors-sdk@0.19.0
+  - @backcast/connector-adroll@0.19.0
+  - @backcast/connector-amazon-ads@0.19.0
+  - @backcast/connector-choozle@0.19.0
+  - @backcast/connector-criteo@0.19.0
+  - @backcast/connector-csv@0.19.0
+  - @backcast/connector-microsoft-ads@0.19.0
+  - @backcast/connector-pinterest-ads@0.19.0
+  - @backcast/connector-reddit-ads@0.19.0
+  - @backcast/connector-sheets@0.19.0
+  - @backcast/connector-shopify@0.19.0
+  - @backcast/connector-snapchat-ads@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes
