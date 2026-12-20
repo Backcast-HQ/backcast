@@ -1,8 +1,10 @@
 import {
   getBrand,
+  getCallRailLeads,
   getLeadActions,
   getLeadEvents,
   getPurchaseActions,
+  listBrandConnections,
   listReports,
 } from "@backcast/db";
 import {
@@ -54,11 +56,14 @@ import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspac
 import {
   changeBrandPart,
   resetDashboardToType,
+  saveCallRailLeads,
   saveLeadActions,
   saveLeadEvents,
   savePurchaseActions,
 } from "./actions.ts";
 import { LeadEventsForm } from "../../../../../../../components/conversions/lead-events-form.tsx";
+import { CallRailLeadsForm } from "../../../../../../../components/conversions/callrail-leads-form.tsx";
+import { callRailLeadsWords } from "../../../../../../../lib/callrail-leads.ts";
 import { hasLeads, hasSales } from "../../../../../../../lib/business-types.ts";
 import {
   AddPart,
@@ -138,6 +143,18 @@ export default async function ConversionsPage({
           seen: await listKeyEvents(tx, brandId, { now }),
         }
       : null;
+    // CallRail's calls and forms as leads (ADR 0049), for a brand with a CallRail connection or a
+    // choice saved before one went.
+    const callrailChosen = hasLeads(brand.businessType)
+      ? await getCallRailLeads(tx, brandId)
+      : null;
+    const callrail =
+      callrailChosen &&
+      (callrailChosen.calls !== "none" ||
+        callrailChosen.forms !== "none" ||
+        (await listBrandConnections(tx, brandId)).some((c) => c.provider === "callrail"))
+        ? callrailChosen
+        : null;
     const asking = dashboard === "ask" || dashboard === "changed";
     const shown = asking ? (await listReports(tx, brandId)).find((r) => r.dashboard) : undefined;
     return {
@@ -152,6 +169,7 @@ export default async function ConversionsPage({
       leadActions,
       attributed,
       leadEvents,
+      callrail,
     };
   });
   if (!data) notFound();
@@ -165,6 +183,7 @@ export default async function ConversionsPage({
     leadActions,
     attributed,
     leadEvents,
+    callrail,
     shown: dashboardShown,
   } = data;
   const editable = canAddBrands(data.role);
@@ -391,11 +410,14 @@ export default async function ConversionsPage({
           remove={
             editable && sales ? { label: "Remove leads", action: part("leads", false) } : null
           }
-          intro={
+          intro={[
             leadEvents && leadEvents.chosen.length > 0
               ? `Leads count ${leadEvents.chosen.length === 1 ? "1 Google Analytics key event" : `${leadEvents.chosen.length} Google Analytics key events`}, and ad leads count the platforms' lead forms and the Google Ads actions chosen.`
-              : "No key events chosen yet, so leads has no source. Choose them below."
-          }
+              : "No key events chosen yet, so leads from Google Analytics have no source. Choose them below.",
+            callrail ? callRailLeadsWords(callrail) : null,
+          ]
+            .filter((x) => x !== null)
+            .join(" ")}
         >
           {google ? (
             <Card
@@ -457,6 +479,34 @@ export default async function ConversionsPage({
                 </ul>
               ) : (
                 <p className="text-sm text-muted">None chosen yet, so leads has no source.</p>
+              )}
+            </Card>
+          ) : null}
+          {callrail ? (
+            <Card
+              id="callrail-leads"
+              // Clears the phone's sticky header when a link lands on it.
+              className="flex scroll-mt-20 flex-col gap-3 lg:scroll-mt-4"
+              role="region"
+              aria-labelledby="callrail-leads-title"
+            >
+              <h3 id="callrail-leads-title" className="font-display text-lg font-bold">
+                Leads from CallRail
+              </h3>
+              <p className="text-sm text-text-2">
+                Which calls and form submissions CallRail tracks count as a lead. They&apos;re
+                CallRail&apos;s leads, never added to Google Analytics&apos;: CallRail can send
+                calls to Google Analytics as events, so a total of both could count one lead twice.
+              </p>
+              {editable ? (
+                <CallRailLeadsForm
+                  action={saveCallRailLeads.bind(null, ctx.workspace.slug, brand.id)}
+                  chosen={callrail}
+                />
+              ) : (
+                <p className="text-sm text-muted">
+                  {callRailLeadsWords(callrail) ?? "None chosen yet, so CallRail adds no leads."}
+                </p>
               )}
             </Card>
           ) : null}

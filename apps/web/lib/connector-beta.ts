@@ -8,6 +8,7 @@
 export const BETA_CONNECTORS: ReadonlySet<string> = new Set([
   "adroll",
   "amazon-ads",
+  "callrail",
   "choozle",
   "criteo",
   "facebook-pages",

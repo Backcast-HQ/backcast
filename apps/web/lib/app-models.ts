@@ -379,6 +379,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "callrail",
+    name: "CallRail",
+    models: [
+      {
+        kind: "key",
+        title: "A CallRail API key, pasted",
+        guidance:
+          "Make an API key in CallRail as a user who can see the brand's company (a reporting user limited to it is safest), and paste it. A key reaches every company its user can see; each brand's connection picks its company.",
+      },
+    ],
+  },
+  {
     provider: "recharge",
     name: "Recharge",
     models: [
@@ -594,6 +606,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   gsc: "connectors/search-console",
   http: "connectors/http",
   hubspot: "connectors/hubspot",
+  callrail: "connectors/callrail",
   recharge: "connectors/recharge",
   semrush: "connectors/semrush",
   okendo: "connectors/okendo",

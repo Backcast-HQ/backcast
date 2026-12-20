@@ -438,3 +438,11 @@ chosen as leads`, or the GA4 words as before), even when the other source has le
     a first-time caller, checked against both), now in the table above. The connector counts it,
     `leads@callrail` under that rule sums it like the other rules, and the Conversions page offers
     it. It's a lead rule's count only: no catalog metric reads it on its own.
+16. **Connecting.** A pasted key, no sign-in: the setup takes the brand's zone and currency
+    (`brandZone`, `brandCurrency`), and a company is picked from the list, never typed. A key whose
+    user has no API access is refused at the check, in the app's fixed words.
+17. **Lead settings.** The Conversions page's Leads half shows a **Leads from CallRail** card for a
+    brand with a CallRail connection (or a choice saved before the connection went, so it can be
+    cleared): one choice for calls (none, every inbound call, first-time callers, answered calls
+    from first-time callers, calls marked Good lead) and one for form submissions (none, every one,
+    a visitor's first, those marked Good lead), saved together by owners and admins.

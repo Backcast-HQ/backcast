@@ -108,6 +108,9 @@ importers:
       '@backcast/connector-amazon-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/amazon-ads
+      '@backcast/connector-callrail':
+        specifier: workspace:*
+        version: link:../../packages/connectors/callrail
       '@backcast/connector-choozle':
         specifier: workspace:*
         version: link:../../packages/connectors/choozle

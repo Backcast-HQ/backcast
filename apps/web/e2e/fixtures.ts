@@ -215,6 +215,17 @@ export async function clearDemoLeadActions(): Promise<void> {
   );
 }
 
+/** Puts the demo brand's CallRail lead choices back to none (ADR 0049). */
+export async function clearDemoCallRailLeads(): Promise<void> {
+  await inDemo((c) =>
+    c
+      .query("update brands set lead_call_rule = 'none', lead_forms = 'none' where id = $1", [
+        DEMO_BRAND_ID,
+      ])
+      .then(() => undefined),
+  );
+}
+
 export async function clearDemoPurchaseActions(): Promise<void> {
   await inDemo((c) =>
     c

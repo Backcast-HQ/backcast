@@ -7,10 +7,12 @@ import {
   brands,
   connect,
   getBrand,
+  getCallRailLeads,
   getLeadEvents,
   listBrands,
   memberships,
   NotAMemberError,
+  setCallRailLeads,
   setLeadEvents,
   updateBrand,
   users,
@@ -208,6 +210,27 @@ describe.runIf(adminUrl)("members", () => {
     expect(await inA((tx) => getLeadEvents(tx, brandB))).toBeNull();
     expect(await withMember(conn.tenant, other, B, (tx) => getLeadEvents(tx, brandB))).toEqual([]);
     await inA((tx) => setLeadEvents(tx, brandA1, []));
+  });
+
+  it("keeps a brand's CallRail lead choices, none by default, only in its own workspace", async () => {
+    const inA = <T>(fn: Parameters<typeof withMember<T>>[3]) =>
+      withMember(conn.tenant, owner, A, fn);
+    expect(await inA((tx) => getCallRailLeads(tx, brandA1))).toEqual({
+      calls: "none",
+      forms: "none",
+    });
+    const choice = { calls: "qualified_calls", forms: "first_time_submissions" } as const;
+    expect(await inA((tx) => setCallRailLeads(tx, brandA1, choice))).toBe(true);
+    expect(await inA((tx) => getCallRailLeads(tx, brandA1))).toEqual(choice);
+    // Another workspace's brand, or an archived one, can't be read or changed from A.
+    expect(await inA((tx) => setCallRailLeads(tx, brandB, choice))).toBe(false);
+    expect(await inA((tx) => getCallRailLeads(tx, brandB))).toBeNull();
+    expect(await inA((tx) => setCallRailLeads(tx, archivedA, choice))).toBe(false);
+    expect(await withMember(conn.tenant, other, B, (tx) => getCallRailLeads(tx, brandB))).toEqual({
+      calls: "none",
+      forms: "none",
+    });
+    await inA((tx) => setCallRailLeads(tx, brandA1, { calls: "none", forms: "none" }));
   });
 
   it("refuses a lead event GA4 couldn't have named", async () => {

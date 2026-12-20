@@ -8,6 +8,8 @@ import {
   memberships,
   workspaces,
   type BusinessType,
+  type LeadCallRule,
+  type LeadFormRule,
   type MembershipRole,
 } from "./schema/tenancy.ts";
 import { noteActive } from "./activity.ts";
@@ -298,6 +300,42 @@ export async function setLeadEvents(
   const rows = await tx
     .update(brands)
     .set({ leadEvents })
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
+    .returning({ id: brands.id });
+  return rows.length > 0;
+}
+
+/** The CallRail calls and form submissions that count as a brand's leads (ADR 0049). */
+export interface CallRailLeads {
+  calls: LeadCallRule;
+  forms: LeadFormRule;
+}
+
+/** Which CallRail outcomes count as a brand's leads, or null if it's gone or archived. */
+export async function getCallRailLeads(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<CallRailLeads | null> {
+  const [row] = await tx
+    .select({ calls: brands.leadCallRule, forms: brands.leadForms })
+    .from(brands)
+    .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)));
+  return row ?? null;
+}
+
+/**
+ * Sets which CallRail calls and form submissions count as a brand's leads, `leads@callrail`
+ * (ADR 0049). Run inside withMember; the caller decides which roles may. False when the brand is
+ * gone or archived.
+ */
+export async function setCallRailLeads(
+  tx: ScopedTx,
+  brandId: string,
+  choice: CallRailLeads,
+): Promise<boolean> {
+  const rows = await tx
+    .update(brands)
+    .set({ leadCallRule: choice.calls, leadForms: choice.forms })
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
     .returning({ id: brands.id });
   return rows.length > 0;
