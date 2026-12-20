@@ -241,3 +241,16 @@ recommended answer.
 6. **Row cap.** The connector PR finds out whether Lite's 100-row cap applies to Rank Tracker and
    pages by tag or keyword if so; if it can't page, it fails loudly rather than load a partial
    project.
+
+## Amended at build
+
+1. **Built with Semrush, in migration 0110.** The four tables land with `provider`, `market`,
+   `location`, the position bucket columns and `domain_rating` as this ADR specifies, plus a
+   `role` column on the two monthly tables (ADR 0022, amended at build, item 17): competitors are
+   domains saved on the brand, and both providers will read them. `organic_traffic_value` and
+   `visibility_keyword_days` ship with Semrush. `organic_keywords_top_3` and `_top_10` join the
+   catalog unbound, since Semrush doesn't fill the buckets; the Ahrefs connector binds them.
+2. **Not built yet:** the brand's SEO provider setting and `Binding.exclusiveBy`, which only
+   matter with a second provider, and `domain_rating`, as the build order has it. Until then a
+   brand with two Semrush connections reading one domain gets null with `not_by_period` for a
+   month that holds both rows (ADR 0022, amended at build, item 18), never their sum.

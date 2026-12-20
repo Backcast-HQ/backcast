@@ -176,7 +176,14 @@ export default async function ConnectionsPage({
                       <Badge tone={state.tone}>{state.label}</Badge>
                     </div>
                   </div>
-                  {error ? <SyncErrorNote error={error} timeZone={zone} locale={locale} /> : null}
+                  {error ? (
+                    <SyncErrorNote
+                      error={error}
+                      provider={c.provider}
+                      timeZone={zone}
+                      locale={locale}
+                    />
+                  ) : null}
                   {error?.code === "platform_refused" && c.provider === "klaviyo" && editable ? (
                     // Klaviyo refuses to report without a conversion metric, and an account with
                     // no Placed Order has none until one is chosen.
@@ -312,6 +319,16 @@ export default async function ConnectionsPage({
                             aria-label={`Conversion metric: ${c.name}`}
                           >
                             Conversion metric
+                          </Link>
+                        </Button>
+                      ) : null}
+                      {c.provider === "semrush" ? (
+                        <Button asChild variant="secondary" size="sm">
+                          <Link
+                            href={`${base}/connections/${c.id}/seo`}
+                            aria-label={`SEO settings: ${c.name}`}
+                          >
+                            SEO settings
                           </Link>
                         </Button>
                       ) : null}

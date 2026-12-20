@@ -68,6 +68,7 @@ const WRITES = [
   "savePick",
   "savePurchaseActions",
   "saveReportAction",
+  "saveSeoSettingsAction",
   "saveTemplateAction",
   "setCategory",
   "setConversionMetricAction",

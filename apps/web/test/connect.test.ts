@@ -591,6 +591,38 @@ describe.runIf(adminUrl)("connecting an account", () => {
     expect(config.rows[0]?.config).toEqual({ accountId: "acct-2", currency: "USD" });
   });
 
+  it("puts the brand's saved competitors in the config where the provider reads them, never its own domain", async () => {
+    const seo: ProviderSetup = {
+      ...keyedSetup,
+      brandCompetitors: true,
+      configFor: (a) => ({ accountId: a.id, domain: "acct-2.example" }),
+      connector: {
+        ...keyedSetup.connector,
+        configSchema: z.object({
+          accountId: z.string(),
+          domain: z.string(),
+          competitors: z.array(z.string()),
+        }),
+      },
+    };
+    await raw.query("update brands set seo_competitors = $1 where id = $2", [
+      ["rival.example", "acct-2.example"],
+      brand,
+    ]);
+    try {
+      const loginId = await addLogin(deps, seo, { apiKey: KEY });
+      const id = await connectAccount(deps, seo, brand, loginId, "acct-2");
+      const config = await raw.query("select config from connections where id = $1", [id]);
+      expect(config.rows[0]?.config).toEqual({
+        accountId: "acct-2",
+        domain: "acct-2.example",
+        competitors: ["rival.example"],
+      });
+    } finally {
+      await raw.query("update brands set seo_competitors = '{}' where id = $1", [brand]);
+    }
+  });
+
   it("saves nothing when the check fails or the login doesn't reach the account", async () => {
     const loginId = await addLogin(deps, keyedSetup, { apiKey: KEY });
     const before = (await raw.query("select count(*)::int as n from connections")).rows[0]?.n;

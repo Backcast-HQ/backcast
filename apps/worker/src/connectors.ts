@@ -22,6 +22,7 @@ import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as recharge } from "@backcast/connector-recharge";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
+import { connector as semrush } from "@backcast/connector-semrush";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
@@ -63,6 +64,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(gsc),
     register(hubspot),
     register(recharge),
+    register(semrush),
     register(klaviyo),
     register(merchantCenter),
     register(youtube),

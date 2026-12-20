@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { DEMO_TO, demand, eachDay, isPromoDay, localDate, zonedTimeToUtc } from "./calendar.ts";
+import { semrushRows, type SemrushStreams } from "./semrush.ts";
 import { youtubeRows, type YoutubeStreams } from "./youtube.ts";
 import type { mappings } from "@backcast/warehouse";
 import type { z } from "zod";
@@ -65,7 +66,8 @@ export type SaleRow = z.infer<typeof mappings.saleLine>;
 export interface DemoDataset {
   brand: typeof DEMO_BRAND;
   streams: AdDetailStreams &
-    YoutubeStreams & {
+    YoutubeStreams &
+    SemrushStreams & {
       "google-ads/campaign_performance_daily": GoogleCampaignRow[];
       "google-ads/conversion_action_daily": GoogleActionRow[];
       "meta-ads/campaign_insights_daily": MetaCampaignRow[];
@@ -407,6 +409,7 @@ export function generateDemo(): DemoDataset {
   const streams: DemoDataset["streams"] = {
     ...emptyAdDetail(),
     ...youtubeRows(days),
+    ...semrushRows(days),
     "google-ads/campaign_performance_daily": [],
     "google-ads/conversion_action_daily": [],
     "meta-ads/campaign_insights_daily": [],

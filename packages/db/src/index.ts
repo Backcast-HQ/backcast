@@ -536,3 +536,10 @@ export {
   type BrandNote,
   type BrandNoteChange,
 } from "./brand-notes.ts";
+export {
+  getSeoCompetitors,
+  MAX_SEO_COMPETITORS,
+  SEO_COMPETITOR_PROVIDERS,
+  setSeoCompetitors,
+  trackedKeywords,
+} from "./seo-competitors.ts";

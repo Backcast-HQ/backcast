@@ -613,7 +613,8 @@ describe.runIf(adminUrl)("syncConnection", { timeout: 30_000 }, () => {
   });
 
   // Each test runs several syncs that list every demo order: slower than one sync.
-  describe("live ids (ADR 0041)", { timeout: 30_000 }, () => {
+  // Three syncs a test: about 4s alone, but one passed 30s on a busy CI runner (#540).
+  describe("live ids (ADR 0041)", { timeout: 90_000 }, () => {
     const orderIds = async () =>
       (
         await conn.tenant.withWorkspace(A, (tx) =>

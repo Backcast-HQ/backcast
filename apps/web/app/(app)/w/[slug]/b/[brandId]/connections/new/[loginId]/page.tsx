@@ -251,6 +251,7 @@ export default async function PickAccountPage({
           Login: <span className="break-words text-text-2">{login.label}</span>
           {saved ? ` · saved ${savedLoginDetail(saved, brand.reportingTimeZone, locale)}` : null}
         </p>
+        {setup.pickHelp && !error ? <p className="text-sm text-text-2">{setup.pickHelp}</p> : null}
         {error ? (
           <>
             <Alert tone="danger" role="alert">
