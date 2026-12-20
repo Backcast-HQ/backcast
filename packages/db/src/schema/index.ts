@@ -106,6 +106,9 @@ import {
   reviewDaily,
   reviewProductDaily,
   reviewProducts,
+  callDaily,
+  formSubmissionDaily,
+  callTrackers,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -203,6 +206,9 @@ export const allTables = {
   reviewDaily,
   reviewProductDaily,
   reviewProducts,
+  callDaily,
+  formSubmissionDaily,
+  callTrackers,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,

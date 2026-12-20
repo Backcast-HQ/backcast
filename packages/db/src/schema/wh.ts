@@ -1784,3 +1784,95 @@ export const reviewProducts = whSchema.table(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.productId] }), factKeys(t)],
 );
+
+// Phone calls and form submissions (ADR 0049; migration 0112): counts per day, never a record per
+// call, named for the subject so another call tracking provider can fill them under its own ADR.
+
+/** A tracker's kind: a number per channel, or a pool swapped per web visitor. */
+export const CALL_TRACKER_TYPES = ["source", "session"] as const;
+export type CallTrackerType = (typeof CALL_TRACKER_TYPES)[number];
+
+/** Inbound calls per day by tracker, source, medium and campaign ('' where unset). */
+export const callDaily = whSchema.table(
+  "call_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    trackerId: text("tracker_id").notNull(),
+    source: text("source").notNull(),
+    medium: text("medium").notNull(),
+    campaign: text("campaign").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    calls: count("calls").notNull(),
+    answeredCalls: count("answered_calls").notNull(),
+    voicemailCalls: count("voicemail_calls").notNull(),
+    firstTimeCalls: count("first_time_calls").notNull(),
+    /** Calls both answered and from a first-time caller. */
+    answeredFirstTimeCalls: count("answered_first_time_calls").notNull(),
+    durationSeconds: count("duration_seconds").notNull(),
+    answeredDurationSeconds: count("answered_duration_seconds").notNull(),
+    goodLeadCalls: count("good_lead_calls").notNull(),
+    notALeadCalls: count("not_a_lead_calls").notNull(),
+    /** Null where no call that day has a value: no data, never 0. */
+    callValue: money("call_value"),
+    valuedCalls: count("valued_calls").notNull(),
+    /** The connection's currency; null when callValue is. */
+    currency: char("currency", { length: 3 }),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.trackerId, t.source, t.medium, t.campaign],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Form submissions per day by form name, source, medium and campaign ('' where unset). */
+export const formSubmissionDaily = whSchema.table(
+  "form_submission_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    /** The provider's name for the form, never its URL. */
+    formName: text("form_name").notNull(),
+    source: text("source").notNull(),
+    medium: text("medium").notNull(),
+    campaign: text("campaign").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    submissions: count("submissions").notNull(),
+    firstTimeSubmissions: count("first_time_submissions").notNull(),
+    goodLeadSubmissions: count("good_lead_submissions").notNull(),
+    notALeadSubmissions: count("not_a_lead_submissions").notNull(),
+    submissionValue: money("submission_value"),
+    valuedSubmissions: count("valued_submissions").notNull(),
+    currency: char("currency", { length: 3 }),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.formName, t.source, t.medium, t.campaign],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Each tracker's name and kind, so a rename shows on all history. No phone numbers. */
+export const callTrackers = whSchema.table(
+  "call_trackers",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    trackerId: text("tracker_id").notNull(),
+    name: text("name").notNull(),
+    type: text("type").$type<CallTrackerType>().notNull(),
+    /** The provider's source type for a source tracker (search, offline...); null for session. */
+    sourceType: text("source_type"),
+    status: text("status").$type<"active" | "disabled">().notNull(),
+    runId: uuid("run_id").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.trackerId] }), factKeys(t)],
+);
