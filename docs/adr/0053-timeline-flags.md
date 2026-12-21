@@ -239,7 +239,18 @@ Choices the ADR left open, made in the build.
       `budget.budget` when `budgetType` is `DAILY`, from `sp/campaigns/list`, and each ad group's
       `state`, from `sp/adGroups/list`, enabled and paused ones. No bid type: an ad group has a
       default bid amount but no strategy of its own (its campaign's `dynamicBidding`).
-    - Criteo, Choozle, AdRoll and MNTN are left for later builds.
+    - **Criteo**: each ad set's `schedule.activationStatus` and `bidding.costController` (its bid
+      strategy), from `marketing-solutions/ad-sets/search`. No campaign rows: a Criteo campaign has
+      no status, only a spend limit (a cap, not a budget). No budget: an ad set's `budgetAmount`
+      is in the advertiser's own currency, which the API doesn't give (a connection's currency is
+      the one Criteo converts its reports into), and a budget is never kept without its currency.
+    - **Not built, no settings to read**: Choozle's Outbound Reporting API has only accounts and
+      reports, whose rows carry no status, budget or bid; MNTN's Reporting API 3.0 offers
+      performance columns only (`CampaignInfo` has an id and a name); AdRoll's connector reads the
+      GraphQL reporting API, whose campaigns it knows only by id and name, and no campaign status,
+      budget or bid field in it could be confirmed from the codebase. These three have no campaign
+      change flags. AdRoll's campaign settings may come from its CRUD API in a later build, once
+      its fields are confirmed against a real advertisable.
 13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
     budget changed", "Campaign created"), with the object's current name from the names tables.
 14. **The marker row** sits under each chart's axis, its markers placed at the chart's own

@@ -31,3 +31,8 @@ header, never a URL.
 
 **Before release, re-record every file here from a real advertiser**, strip tokens, ids and names,
 and check the connector still passes. The JSON report's shape is the part most likely to differ.
+
+The `marketing-solutions/ad-sets/search` exchange (ADR 0053's `settings_snapshot`) is made up from
+the Marketing Solutions ad set reference. A real recording must confirm that each ad set comes as
+`data[]` with `id` and `attributes.campaignId`, `attributes.schedule.activationStatus` (`on` or
+`off`) and `attributes.bidding.costController`, and whether the search pages.

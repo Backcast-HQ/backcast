@@ -1,5 +1,44 @@
 [
   {
+    "method": "POST",
+    "url": "https://api.criteo.com/2026-07/marketing-solutions/ad-sets/search",
+    "request": { "filters": { "advertiserIds": ["100001"] } },
+    "body": {
+      "data": [
+        {
+          "id": "300001",
+          "type": "AdSet",
+          "attributes": {
+            "name": "Demo Retargeting Ad Set",
+            "advertiserId": "100001",
+            "campaignId": "200001",
+            "schedule": { "activationStatus": "on", "deliveryStatus": "live" },
+            "bidding": { "bidAmount": null, "costController": "COS" },
+            "budget": {
+              "budgetStrategy": "capped",
+              "budgetRenewal": "daily",
+              "budgetAmount": { "value": 40 }
+            }
+          }
+        },
+        {
+          "id": "300002",
+          "type": "AdSet",
+          "attributes": {
+            "name": "Demo Prospecting Ad Set",
+            "advertiserId": "100001",
+            "campaignId": "200002",
+            "schedule": { "activationStatus": "off", "deliveryStatus": "paused" },
+            "bidding": { "bidAmount": 1.2, "costController": "CPC" },
+            "budget": { "budgetStrategy": "uncapped", "budgetRenewal": "undefined" }
+          }
+        }
+      ],
+      "warnings": [],
+      "errors": []
+    }
+  },
+  {
     "method": "GET",
     "url": "https://api.criteo.com/2026-07/advertisers/me",
     "body": {

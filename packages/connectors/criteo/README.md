@@ -22,12 +22,13 @@ currency.
 
 ## Streams
 
-| Stream                   | Grain | Key                                     | Notes                                                                |
-| ------------------------ | ----- | --------------------------------------- | -------------------------------------------------------------------- |
-| `campaign_report_daily`  | day   | `campaignId`                            | Displays (impressions), clicks and spend, with the campaign's name.  |
-| `campaign_actions_daily` | day   | `campaignId`, `actionType`              | `sales_post_click_30d` and `sales_post_view_24h`, each with revenue. |
-| `ad_group_report_daily`  | day   | `campaignId`, `adGroupId`               | Re-cut of the campaign report by ad set, with its name.              |
-| `ad_group_actions_daily` | day   | `campaignId`, `adGroupId`, `actionType` | Re-cut of the campaign actions by ad set.                            |
+| Stream                   | Grain    | Key                                     | Notes                                                                                                                                                                                                                                                                                                                              |
+| ------------------------ | -------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`  | day      | `campaignId`                            | Displays (impressions), clicks and spend, with the campaign's name.                                                                                                                                                                                                                                                                |
+| `campaign_actions_daily` | day      | `campaignId`, `actionType`              | `sales_post_click_30d` and `sales_post_view_24h`, each with revenue.                                                                                                                                                                                                                                                               |
+| `ad_group_report_daily`  | day      | `campaignId`, `adGroupId`               | Re-cut of the campaign report by ad set, with its name.                                                                                                                                                                                                                                                                            |
+| `ad_group_actions_daily` | day      | `campaignId`, `adGroupId`, `actionType` | Re-cut of the campaign actions by ad set.                                                                                                                                                                                                                                                                                          |
+| `settings_snapshot`      | snapshot | `level`, `objectId`                     | Each ad set's `schedule.activationStatus` and `bidding.costController`, from `POST /{version}/marketing-solutions/ad-sets/search` filtered to the advertiser, today, every 6 hours (ADR 0053). No campaign rows (no campaign status) and no budget (its currency isn't given). The warehouse compares a day's with the one before. |
 
 Every stream posts to `/{version}/statistics/report` with `format: "json"`, the level's id and
 name dimensions and `Day`, at most 31 days per request, both ends included. Post-click

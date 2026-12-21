@@ -15,6 +15,7 @@ ad set.
 | `campaign_actions_daily` | Each campaign's sales per day: within 30 days of a click and within 24 hours of a display, each with revenue. |
 | `ad_group_report_daily`  | Each ad set's delivery and spend per day, with its name.                                                      |
 | `ad_group_actions_daily` | Each ad set's sales per day, as the campaign's are counted.                                                   |
+| `settings_snapshot`      | Each ad set's status (on or off) and bid strategy as they are today, read every 6 hours.                      |
 
 - **Sales.** Criteo counts a sale after a click (`SalesPc30d`) and after a display (`SalesPv24h`).
   Backcast keeps them as two actions, **Sales (post-click, 30 days)** and **Sales (post-view, 24
@@ -28,6 +29,10 @@ ad set.
 - **Channel.** The Channel field template counts Criteo as programmatic.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
+- **Campaign changes.** Criteo has no change history the connector can read, so Backcast compares
+  each ad set's status and bid strategy with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
+  Budget changes aren't flagged: Criteo doesn't say which currency an ad set's budget is in.
 - **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
   from the counts, so they stay right over any range.
 
