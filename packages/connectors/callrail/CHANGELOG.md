@@ -1,0 +1,14 @@
+# @backcast/connector-callrail
+
+## 0.20.0
+
+### Minor Changes
+
+- 78ed410: New CallRail connector package (ADR 0049): a company's inbound calls and form submissions, counted per brand day by tracking number, source, medium and campaign (and form name), with how many were answered, went to voicemail, came from first-time callers, were marked good lead or not a lead, and the values your team set. It connects with a CallRail user's API key, checks on every run that the key still sees the connection's company, backfills CallRail's 25 months, and re-reads 60 days so later scoring is counted. No caller's number, name, recording or form field is kept, and outbound calls are left out. The worker syncs it.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [c2efebf]
+  - @backcast/connectors-sdk@0.20.0

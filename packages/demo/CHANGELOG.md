@@ -1,5 +1,44 @@
 # @backcast/demo
 
+## 0.20.0
+
+### Minor Changes
+
+- ce96a1d: Semrush can be connected, in beta (ADR 0022): paste your own Semrush API key (a Business plan with API units), pick a project's domain or type one, and the worker syncs its monthly figures, backlinks and Position Tracking rankings. The account picker says what reading costs in API units before anything is saved. Each Semrush connection has **SEO settings** for its market (the Semrush database) and the brand's competitors, up to 10 domains saved on the brand and read by every SEO connection of it, with an estimate of the units it spends a week and once for history. A key without API access or units is refused when connecting, saying which; a domain with no Position Tracking campaign says so on the connection while its other figures keep syncing. The demo brand gains Semrush data, with two competitors.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [00f5887]
+- Updated dependencies [bf17c0d]
+- Updated dependencies [5f697dc]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [9b183a0]
+- Updated dependencies [b1e32bd]
+- Updated dependencies [ca3ea18]
+- Updated dependencies [01965bf]
+- Updated dependencies [1a77f76]
+- Updated dependencies [5afe453]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [c2efebf]
+- Updated dependencies [168a968]
+- Updated dependencies [1537002]
+- Updated dependencies [0e8b646]
+- Updated dependencies [2134693]
+- Updated dependencies [ce96a1d]
+- Updated dependencies [24d6604]
+- Updated dependencies [8ee1e7e]
+- Updated dependencies [34d1d3c]
+- Updated dependencies [4b5b332]
+  - @backcast/semantic@0.20.0
+  - @backcast/core@0.20.0
+  - @backcast/db@0.20.0
+  - @backcast/warehouse@0.20.0
+  - @backcast/connectors-sdk@0.20.0
+  - @backcast/goals@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes

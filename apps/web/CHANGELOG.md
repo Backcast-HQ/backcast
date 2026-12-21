@@ -1,5 +1,156 @@
 # @backcast/web
 
+## 0.20.0
+
+### Minor Changes
+
+- 00f5887: New call and form metrics from CallRail (ADR 0049), each asked for as CallRail's own (`@callrail`): **Calls**, **Answered calls**, **Missed calls**, **Voicemails**, **First-time calls**, **Qualified calls** (what your team marked a good lead), **Call answer rate**, **Call qualified rate**, **Average call duration**, **Call value**, **Form submissions**, **First-time form submissions**, **Qualified form submissions** and **Form submission value**. A day the connection has synced with no calls is 0, and a value no call that day had is no data, never 0. New breakdowns `call.source`, `call.medium`, `call.campaign` (as CallRail reports them, for calls and forms), `call.tracker`, `call.tracker_type` and `form.name`. **Leads** gain CallRail as a second source, `leads@callrail`, from the calls and form submissions a brand chooses, never added to GA4's leads; a custom metric adding the two carries the `attribution_overlap` warning. A brand with CallRail and no GA4 gets `leads@callrail` on its starter Dashboard. Generated metric docs (a Calls and forms page), the API docs and OpenAPI.
+
+  Upgrade: none.
+
+- 5f697dc: CallRail can be connected, in beta (ADR 0049): paste a CallRail user's API key, pick the brand's company from every company the key reaches, and the worker syncs its calls and form submissions on the brand's days, with values in the brand's reporting currency. A key whose user can't use CallRail's API is refused when connecting. On the Conversions page, a brand counting leads with a CallRail connection chooses which calls (every inbound call, first-time callers, answered calls from first-time callers, or calls marked Good lead) and which form submissions (every one, a visitor's first, or those marked Good lead) count as its leads, `leads@callrail`, never added to GA4's. CallRail joins Integrations, the connector table and the docs.
+
+  Upgrade: none.
+
+- f6eacf4: A note can be edited or deleted from a chart (ADR 0053): open its marker, then Edit or Delete
+  beside it, as on the Notes page. An edit from a chart keeps where the note shows.
+- de98539: Fields can be drafted (ADR 0037). Two kinds of AI draft, `field` and `field_change`, hold a new field of the brand, or new rules, fallback or name for one of its fields, as the field editor saves them. The Fields page opens one above the fields with who drafted it, its summary and its rules in words (a change shows the rules now beside the rules as drafted); **Review and accept** opens the field editor filled in, with its live preview, and **Accept** runs New field's or Save field's own save with every check again. A change to a field someone saved or removed since the draft was made says so and can only be discarded, so it never overwrites their change. A drafted name or value with a number the check couldn't trace keeps Accept off until it's changed or ticked as checked. AI drafts now return the subject they were drafted against. The assistant and MCP tools that make these drafts follow in the next change.
+
+  Upgrade: none.
+
+- 9c0909d: The assistant and MCP keys that can draft can draft fields (ADR 0037). `draft_field` drafts a new field of the brand with its key, label, rules and fallback; `draft_field_change` drafts a new label or fallback, rules replaced by their place, or rules added for one of the brand's fields, never removing anything, and a workspace field only as the brand's own copy. Both are for owners and admins, never in a read-only workspace, checked by running the field editor's own save in a savepoint that's rolled back, and their new names and values are checked for numbers like the summary. The chat's card reads **AI draft · field** or **AI draft · field change** and opens on the Fields page, as does MCP's answer. `PROMPT_VERSION` is `2026-12-20`.
+
+  Upgrade: none.
+
+- 9b183a0: New HTTP request connector, in beta (ADR 0027): daily numbers from a JSON API a team configures itself, without code. A login holds named secrets and the one origin they may go to; the connection's request (method, URL, headers, query, a JSON or form body, the date range in the API's format, days per request, pagination by page, offset, cursor or next URL, and where the records are) refers to them as `{{secret.<name>}}`, so members who see the connection never see a secret. Bearer, Basic, API key and OAuth2 client credentials logins are offered as presets. Every request goes through the egress guard, follows same-origin redirects on GET only, and is bounded in size, pages, requests and time; secrets are redacted from logs, errors, test results and the rows a sync lands.
+
+  An HTTP request connection's metric fields land in `wh.custom_daily` as `custom.` metrics named after their labels, as a sheet's or CSV file's columns do.
+
+  In the app, **Add a connection** offers **HTTP request**: a login form for the API's origin and secrets, then a wizard to build the request, test it (one request, first page, 20 tests a minute per workspace), map its fields with optional labels, see the rows and `custom.` keys they make, and connect. `BACKCAST_EGRESS_ALLOW` opens addresses on your own network to it as to CSV links.
+
+  Upgrade: none.
+
+- 01965bf: The Social posts page lists LinkedIn company pages (ADR 0052). Their posts link to LinkedIn, show LinkedIn's formats (document, poll, repost), can be put in a category by hand like any other post, and the activity timeline can draw impressions. When the grant lacks `r_organization_social`, the page names it and asks for a fresh LinkedIn sign-in instead of a Meta one.
+
+  Upgrade: none.
+
+- d5f195d: Connect organic TikTok and Pinterest, in beta (ADR 0050).
+
+  - **TikTok**: the brand's account holder signs in through the workspace's TikTok app, once its TikTok Accounts permission is on and its account holder redirect URL (`/api/connect/callback/tiktok-account/`, ending in a slash) is allowed; or paste the app's ID and secret with a refresh token. The login lists the one account it was granted for. The TikTok row on Integrations shows the second redirect URL, and says TikTok needs the TikTok Accounts permission until a TikTok login works.
+  - **Pinterest**: sign in through the same Pinterest app and permissions as Pinterest Ads, or paste a refresh token. The login offers its own business profile and the owner of each ad account it can read, once each.
+
+  Upgrade: none. A self-hosted Backcast must be reachable at an https address without a port for TikTok's account holder sign-in.
+
+- 4f3f0ef: Connect Okendo and Judge.me, both in beta (ADR 0047): Okendo with the store's Okendo User ID and Merchant API key, Judge.me with the shop's domain and private API token, each pasted once and sealed like every credential. Each connection takes the brand's reporting time zone, so reviews count on the brand's days. The worker syncs both; Integrations gains an Okendo and a Judge.me row for their saved logins, and the docs' connector table lists them.
+
+  Upgrade: none.
+
+- 0e8b646: New SEO metrics from Semrush (ADR 0022, as ADR 0036 changes it), each asked for as Semrush's own (`@semrush`). A domain's monthly figures: **Organic keywords**, **Estimated organic traffic**, **Organic traffic value**, **Backlinks**, **Referring domains** and **Authority Score**, levels as of a calendar month that answer only for one whole month of one domain in one market, never summed across months, domains or markets (`not_by_period` otherwise), and no data, never 0, for a month without a figure. Rank tracking: **Keywords tracked** and **Keywords ranked** beside the existing **Keywords in top 3** and **Keywords in top 10**, each campaign's latest checked day in the period, **Average rank** and **Visibility** as means over the keyword-days that report them, and **Estimated traffic from tracked keywords**. **Organic keywords in top 3** and **in top 10** join the catalog with no source yet. New breakdowns: `seo.domain` (the brand's own domain, or each competitor saved on the brand, which only this breakdown reads), `seo.market` and `rank.keyword`. The metric reference gains an SEO page.
+
+  Upgrade: none.
+
+- ce96a1d: Semrush can be connected, in beta (ADR 0022): paste your own Semrush API key (a Business plan with API units), pick a project's domain or type one, and the worker syncs its monthly figures, backlinks and Position Tracking rankings. The account picker says what reading costs in API units before anything is saved. Each Semrush connection has **SEO settings** for its market (the Semrush database) and the brand's competitors, up to 10 domains saved on the brand and read by every SEO connection of it, with an estimate of the units it spends a week and once for history. A key without API access or units is refused when connecting, saying which; a domain with no Position Tracking campaign says so on the connection while its other figures keep syncing. The demo brand gains Semrush data, with two competitors.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- bc7d6cf: A link to a card or section now lands with its title below the phone's sticky header, rather than
+  under it: the targets on an engagement, the lead events from Google Analytics, the conversion
+  sections and the field sections. On desktop, where there's no header bar, nothing changes.
+- 7f71e18: The assistant's note drafts keep their card when a conversation reloads, the panel says "Drafting a
+  note" while it drafts one, and the MCP guide lists `draft_note`.
+- 1a77f76: Organic TikTok and Pinterest land in the organic social tables and the metric catalog (ADR 0050), each by its own source key, `@tiktok` and `@pinterest`, never added to TikTok Ads' or Pinterest Ads'. The worker syncs both.
+
+  - New metric **Social outbound clicks** (`social_outbound_clicks`): clicks off the platform to a link the account set, a Pin's destination or a TikTok bio link.
+  - TikTok answers social video views (labeled "organic and paid", as TikTok counts them), likes, comments, shares, engagements, outbound clicks (bio link clicks), reach, new followers, followers lost, net followers, followers and posts published.
+  - Pinterest answers social impressions, social clicks (Pin clicks), outbound clicks, saves, its own engagements and followers. It has no social engagements or engagement rate rather than an undercount: build Pinterest's own rate as a custom metric of its engagements over its impressions.
+
+  Upgrade: none.
+
+- bcb7bac: A breakdown of reviews by product now says it leaves Judge.me's store reviews out (ADR 0047), with
+  a `not_by_dimension` warning whose new `left_out` field names them (`review.subject` `store`).
+  Charts show it as a notice. A `review.subject` filter that keeps store reviews out already, or an
+  app with no store reviews in range, gets no warning.
+- 168a968: Product review metrics from Okendo and Judge.me (ADR 0047, binding ADR 0022's review metrics): **New reviews**, **New review rating**, **Reviews** (every review to date), **Review rating** (the rating of all of them) and **New verified reviews**, each asked for as one app's own (`new_reviews@okendo`, `new_reviews@judge-me`) and never added together. Ratings are ratios of summed stars over summed reviews, never averages of averages. The catalog gains the `cumulative` aggregation for running totals: a period's value counts every day up to its last, so totals never add up across periods, and there's no data before the first review. New breakdowns `review.rating` (1 to 5 stars), `review.subject` (product or store) and `review.product`, usable in fields like every dimension. Metric reference docs gain a Reviews page.
+
+  Upgrade: none.
+
+- Updated dependencies [78ed410]
+- Updated dependencies [00f5887]
+- Updated dependencies [bf17c0d]
+- Updated dependencies [5f697dc]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [9b183a0]
+- Updated dependencies [b1e32bd]
+- Updated dependencies [ca3ea18]
+- Updated dependencies [01965bf]
+- Updated dependencies [da2d949]
+- Updated dependencies [1a77f76]
+- Updated dependencies [5afe453]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [c2efebf]
+- Updated dependencies [757c244]
+- Updated dependencies [168a968]
+- Updated dependencies [b65fb81]
+- Updated dependencies [1537002]
+- Updated dependencies [94696da]
+- Updated dependencies [0e8b646]
+- Updated dependencies [2134693]
+- Updated dependencies [ce96a1d]
+- Updated dependencies [24d6604]
+- Updated dependencies [8ee1e7e]
+- Updated dependencies [34d1d3c]
+- Updated dependencies [4b5b332]
+  - @backcast/connector-callrail@0.20.0
+  - @backcast/semantic@0.20.0
+  - @backcast/core@0.20.0
+  - @backcast/db@0.20.0
+  - @backcast/warehouse@0.20.0
+  - @backcast/ai@0.20.0
+  - @backcast/connector-http@0.20.0
+  - @backcast/connector-linkedin-pages@0.20.0
+  - @backcast/connector-tiktok@0.20.0
+  - @backcast/connector-pinterest@0.20.0
+  - @backcast/connector-tiktok-ads@0.20.0
+  - @backcast/connector-pinterest-ads@0.20.0
+  - @backcast/connectors-sdk@0.20.0
+  - @backcast/connector-okendo@0.20.0
+  - @backcast/connector-judge-me@0.20.0
+  - @backcast/connector-semrush@0.20.0
+  - @backcast/demo@0.20.0
+  - @backcast/connector-criteo@0.20.0
+  - @backcast/connector-google-ads@0.20.0
+  - @backcast/connector-microsoft-ads@0.20.0
+  - @backcast/connector-linkedin-ads@0.20.0
+  - @backcast/connector-snapchat-ads@0.20.0
+  - @backcast/connector-reddit-ads@0.20.0
+  - @backcast/connector-amazon-ads@0.20.0
+  - @backcast/auth@0.20.0
+  - @backcast/reporting@0.20.0
+  - @backcast/goals@0.20.0
+  - @backcast/plugin-api@0.20.0
+  - @backcast/connector-facebook-pages@0.20.0
+  - @backcast/connector-ga4@0.20.0
+  - @backcast/connector-gsc@0.20.0
+  - @backcast/connector-hubspot@0.20.0
+  - @backcast/connector-instagram@0.20.0
+  - @backcast/connector-klaviyo@0.20.0
+  - @backcast/connector-merchant-center@0.20.0
+  - @backcast/connector-youtube@0.20.0
+  - @backcast/connector-adroll@0.20.0
+  - @backcast/connector-choozle@0.20.0
+  - @backcast/connector-csv@0.20.0
+  - @backcast/connector-meta-ads@0.20.0
+  - @backcast/connector-mntn@0.20.0
+  - @backcast/connector-recharge@0.20.0
+  - @backcast/connector-sheets@0.20.0
+  - @backcast/connector-shopify@0.20.0
+  - @backcast/plugins@0.20.0
+  - @backcast/branding@0.20.0
+  - @backcast/ui@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes

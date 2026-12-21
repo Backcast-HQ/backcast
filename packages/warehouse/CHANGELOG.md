@@ -1,5 +1,107 @@
 # @backcast/warehouse
 
+## 0.20.0
+
+### Minor Changes
+
+- bf17c0d: The warehouse gains the call and form submission tables of ADR 0049, named for the subject so any call tracking provider can fill them: `wh.call_daily` (inbound calls per day by tracker, source, medium and campaign, with answered, voicemail, first-time, scored and valued counts and talk time), `wh.form_submission_daily` (submissions per day by form name, source, medium and campaign) and `wh.call_trackers` (each tracking number's name and kind, never the number). They hold counts, never a record per call: no caller number, name, recording or form field is stored. Brands keep which CallRail calls and form submissions count as their leads (`lead_call_rule`, `lead_forms`, both `none` until chosen).
+
+  Upgrade: none.
+
+- 9b183a0: New HTTP request connector, in beta (ADR 0027): daily numbers from a JSON API a team configures itself, without code. A login holds named secrets and the one origin they may go to; the connection's request (method, URL, headers, query, a JSON or form body, the date range in the API's format, days per request, pagination by page, offset, cursor or next URL, and where the records are) refers to them as `{{secret.<name>}}`, so members who see the connection never see a secret. Bearer, Basic, API key and OAuth2 client credentials logins are offered as presets. Every request goes through the egress guard, follows same-origin redirects on GET only, and is bounded in size, pages, requests and time; secrets are redacted from logs, errors, test results and the rows a sync lands.
+
+  An HTTP request connection's metric fields land in `wh.custom_daily` as `custom.` metrics named after their labels, as a sheet's or CSV file's columns do.
+
+  In the app, **Add a connection** offers **HTTP request**: a login form for the API's origin and secrets, then a wizard to build the request, test it (one request, first page, 20 tests a minute per workspace), map its fields with optional labels, see the rows and `custom.` keys they make, and connect. `BACKCAST_EGRESS_ALLOW` opens addresses on your own network to it as to CSV links.
+
+  Upgrade: none.
+
+- ca3ea18: LinkedIn Pages reads post snapshots (ADR 0052, section 6). A new `post_snapshots` stream reads each of the page's posts' lifetime counts from LinkedIn's share statistics (`shares=List(...)` and `ugcPosts=List(...)`, 20 posts a request) every 6 hours: daily for a post's first 30 days, then on days 60 and 90, and every post of the last 364 days once on a connection's first read. Each lands in `wh.social_post_snapshot` with impressions, unique impressions as reach, clicks, reactions as likes, comments and reposts; LinkedIn gives no views, video views or saves per post. A grant without `r_organization_social` lands nothing and says so in the stream's cursor for the Posts tab, while the page's totals keep syncing. Post engagements, post reach and posts measured (and their per-post forms) now read LinkedIn; post views and the post engagement rate say they have no LinkedIn source instead of answering no data, and posts published counts LinkedIn's posts.
+
+  Upgrade: none.
+
+- 1a77f76: Organic TikTok and Pinterest land in the organic social tables and the metric catalog (ADR 0050), each by its own source key, `@tiktok` and `@pinterest`, never added to TikTok Ads' or Pinterest Ads'. The worker syncs both.
+
+  - New metric **Social outbound clicks** (`social_outbound_clicks`): clicks off the platform to a link the account set, a Pin's destination or a TikTok bio link.
+  - TikTok answers social video views (labeled "organic and paid", as TikTok counts them), likes, comments, shares, engagements, outbound clicks (bio link clicks), reach, new followers, followers lost, net followers, followers and posts published.
+  - Pinterest answers social impressions, social clicks (Pin clicks), outbound clicks, saves, its own engagements and followers. It has no social engagements or engagement rate rather than an undercount: build Pinterest's own rate as a custom metric of its engagements over its impressions.
+
+  Upgrade: none.
+
+- 1537002: The warehouse gains the product review tables of ADR 0047: `wh.review_daily` (each day's published reviews by subject, product or store, and star rating, with their rating sum and each platform's verified count, 0 on a day with none), `wh.review_product_daily` (the same product reviews by Shopify product, only the days a product had one) and `wh.review_products` (each product's title and handle from its latest review). Reviews are counted, never kept: no review id, reviewer, text or order lands anywhere. Okendo and Judge.me map into them, each under its own connection, so their counts are never added together.
+
+  Upgrade: none.
+
+- 2134693: The warehouse gains the SEO rank and domain tables of ADR 0022, in the shape ADR 0036 gives them so a second SEO provider joins without rewriting them: `wh.rank_keywords` (each tracked keyword's tags and search volume), `wh.rank_keyword_daily` (each checked day's position, visibility, estimated traffic and landing URL), `wh.seo_domain_monthly` (a domain's organic and paid figures as of a month, by market) and `wh.seo_backlinks_monthly` (backlinks, referring domains and the provider's own score as of a month). Every row carries its `provider` and is never added to another provider's. Brands keep the competitor domains their SEO connections read (`brands.seo_competitors`, up to 10).
+
+  Upgrade: none.
+
+- 24d6604: Criteo campaign changes now show on charts (ADR 0053). Criteo has no change history the connector
+  can read, so a new `settings_snapshot` stream reads each ad set's status (on or off) and bid
+  strategy every 6 hours, and Backcast flags a change from one day to the next "on or before" the day
+  it was seen. Budgets aren't compared: Criteo doesn't say which currency an ad set's budget is in.
+  Choozle, AdRoll and MNTN have no campaign change flags: the APIs Backcast reads from them give no
+  campaign settings.
+
+  Upgrade: none.
+
+- 8ee1e7e: Google Ads campaign changes no longer go missing when the login can't read the account's change
+  history (ADR 0053). A new `settings_snapshot` stream reads each campaign's status, daily budget
+  (only a daily one), and each ad group's status, every 6 hours. Backcast
+  compares one day's with the day before's only while the change history is refused, as it does for
+  Meta, so a connection never gets both, and each change is flagged "on or before" the day it was
+  seen. The query API's `change_log_unavailable` warning now says `fallback: snapshot` for Google.
+
+  Upgrade: none.
+
+- 34d1d3c: Microsoft Advertising, LinkedIn Ads and Pinterest Ads campaign changes now show on charts (ADR
+  0053). None of them has a change history the connector can read, so each gains a
+  `settings_snapshot` stream, read every 6 hours, and Backcast flags a change from one day to the
+  next "on or before" the day it was seen:
+
+  - **Microsoft Advertising**: each campaign's status and daily budget, and each ad group's status
+    and bid strategy.
+  - **LinkedIn Ads**: each campaign's status and daily budget (LinkedIn has no ad groups).
+  - **Pinterest Ads**: each campaign's status and, under campaign budget optimization, daily budget;
+    each ad group's status, daily budget and bid strategy.
+
+  Upgrade: none.
+
+- 4b5b332: Snapchat Ads, Reddit Ads and Amazon Ads campaign changes now show on charts (ADR 0053). None of
+  them has a change history the connector can read, so each gains a `settings_snapshot` stream,
+  read every 6 hours, and Backcast flags a change from one day to the next "on or before" the day
+  it was seen:
+
+  - **Snapchat Ads**: each campaign's status, and each ad squad's status, daily budget and bid
+    strategy.
+  - **Reddit Ads**: each campaign's and ad group's status and daily budget, and each ad group's bid
+    strategy.
+  - **Amazon Ads**: each Sponsored Products campaign's status and daily budget, and each ad group's
+    status.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [00f5887]
+- Updated dependencies [bf17c0d]
+- Updated dependencies [5f697dc]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [b1e32bd]
+- Updated dependencies [01965bf]
+- Updated dependencies [5afe453]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [c2efebf]
+- Updated dependencies [168a968]
+- Updated dependencies [1537002]
+- Updated dependencies [0e8b646]
+- Updated dependencies [2134693]
+- Updated dependencies [ce96a1d]
+  - @backcast/core@0.20.0
+  - @backcast/db@0.20.0
+  - @backcast/connectors-sdk@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes
