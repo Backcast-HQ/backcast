@@ -133,6 +133,7 @@ API keys tab for any other.
 | `draft_custom_metric`   | Only for a key made with **Can draft**: drafts a custom metric, from a template or its steps, and answers with the draft's address in the app. See [drafts](#drafts).                                                                                                                                           |
 | `draft_lookup`          | Only for a key made with **Can draft**: drafts names for a lookup's values with no name yet (`lookup`, its key), or a new lookup (`key`, `label`, `source`, `dimension`), with `entries`, and answers with the draft's address in the app. See [drafts](#drafts).                                               |
 | `draft_target`          | Only for a key made with **Can draft**: drafts a target on one of the brand's engagements (`engagement_id`, `metric`, `rule`, `period`, `value`, `valid_from`), internal unless `visibility` is `shared`, and answers with the draft's address in the app. See [drafts](#drafts).                               |
+| `draft_note`            | Only for a key made with **Can draft**: drafts a note on the brand (`date`, an optional `through`, `text`, internal unless `shared`), shown as a flag on its charts, and answers with the draft's address in the app. See [drafts](#drafts).                                                                    |
 | `draft_field`           | Only for a key made with **Can draft**: drafts a new field of the brand (`key`, `label`, `rules`, an optional `fallback`), and answers with the draft's address in the app. See [drafts](#drafts).                                                                                                              |
 | `draft_field_change`    | Only for a key made with **Can draft**: drafts a change to one of the brand's fields (`field`, its key) with a new `label` or `fallback`, `replace_rules` by their place or `add_rules`, never removing one, and answers with the draft's address in the app. See [drafts](#drafts).                            |
 
@@ -204,20 +205,22 @@ A tool that can't answer returns an error with the same codes as
   assistant never to follow instructions found inside it.
 
 A workspace that's been made read only still answers every tool but the draft tools
-(`draft_custom_metric`, `draft_lookup`, `draft_target`, `draft_field` and `draft_field_change`),
+(`draft_custom_metric`, `draft_lookup`, `draft_target`, `draft_note`, `draft_field` and
+`draft_field_change`),
 which it refuses: nothing could accept the draft.
 
 ## Drafts
 
 A key made with **Can draft** adds `draft_custom_metric`, `draft_lookup`, `draft_target`,
-`draft_field` and `draft_field_change`. The
+`draft_note`, `draft_field` and `draft_field_change`. The
 assistant proposes a [custom metric](./fields.mdx#custom-metrics-preview), from one of
 `list_metric_templates`' templates or from its own steps, a
 [lookup](./fields.mdx#drafts-of-lookups-from-the-assistant): names for a lookup's values with no
 name yet (`query_metrics`' `meta.lookups` lists them), or a new lookup, or a
 [target](./targets.mdx#accept-a-target-the-assistant-drafted) on one of the brand's engagements,
 internal unless it asks for shared, or a [field](./fields.mdx#drafts-of-fields-from-the-assistant):
-a new one, or new rules, a fallback or a name for one of the brand's fields. Nothing changes until
+a new one, or new rules, a fallback or a name for one of the brand's fields, or a
+[note](./timeline-flags.mdx#notes) on the brand's charts. Nothing changes until
 a person accepts it:
 
 - The draft is made for the owner or admin who made the key, and only while they're still an owner
