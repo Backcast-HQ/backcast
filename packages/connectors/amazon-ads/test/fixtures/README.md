@@ -18,3 +18,8 @@ two days of data; any other range answers an empty report.
 works), strip tokens, profile and account ids, names and search terms, and check the connector
 still passes. Each recording lists the request it answers (`method`, `url`, and strings the
 request body must contain).
+
+The `sp/campaigns/list` and `sp/adGroups/list` exchanges (ADR 0053's `settings_snapshot`) are
+made up from the Sponsored Products v3 reference. A real recording must confirm that
+`budget.budget` comes as a bare JSON number in the profile's currency with `budgetType` `DAILY`,
+that ids come as strings, and that `nextToken` pages the list.

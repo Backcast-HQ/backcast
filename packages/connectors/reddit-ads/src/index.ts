@@ -46,6 +46,13 @@ import {
   toCampaignReportRow,
 } from "./rows.ts";
 import { type Level, readStats, type StatsRecord } from "./stats.ts";
+import {
+  settingsRow,
+  type SettingsRow,
+  toAdGroupSettings,
+  toCampaignSettings,
+} from "./settings.ts";
+export { toAdGroupSettings, toCampaignSettings, type SettingsRow } from "./settings.ts";
 
 export {
   API_BASE,
@@ -328,6 +335,31 @@ export const connector = defineConnector<Config, Credentials>({
         const got = await read(ctx, "ad", ACTION_STATS, window);
         const rows = got.records.flatMap((r) => toAdActionsRows(r, got.names, got.currency));
         ctx.log("reddit ad actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    // Today's settings of each campaign and ad group (ADR 0053), compared day to day: Reddit has
+    // no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const campaigns = await redditPages(ctx, `/ad_accounts/${id}/campaigns`);
+        const groups = await redditPages(ctx, `/ad_accounts/${id}/ad_groups`);
+        const rows = [
+          ...campaigns.map((c) => toCampaignSettings(c, window.to, currency)),
+          ...groups.map((g) => toAdGroupSettings(g, window.to, currency)),
+        ].filter((r) => r !== null);
+        ctx.log("reddit settings read", { campaigns: campaigns.length, groups: groups.length });
         return { rows, cursor: null };
       },
     }),

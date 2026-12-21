@@ -99,6 +99,71 @@
     }
   },
   {
+    "url": "https://adsapi.snapchat.com/v1/adaccounts/00000000-0000-4000-8000-00000000ad01/campaigns?limit=1000",
+    "body": {
+      "request_status": "SUCCESS",
+      "request_id": "00000000-demo-request",
+      "paging": {},
+      "campaigns": [
+        {
+          "sub_request_status": "SUCCESS",
+          "campaign": {
+            "id": "00000000-0000-4000-8000-0000000c0001",
+            "name": "Demo Campaign 1",
+            "ad_account_id": "00000000-0000-4000-8000-00000000ad01",
+            "status": "ACTIVE",
+            "objective": "WEB_CONVERSION",
+            "daily_budget_micro": 500000000
+          }
+        },
+        {
+          "sub_request_status": "SUCCESS",
+          "campaign": {
+            "id": "00000000-0000-4000-8000-0000000c0002",
+            "name": "Demo Campaign 2",
+            "ad_account_id": "00000000-0000-4000-8000-00000000ad01",
+            "status": "PAUSED",
+            "objective": "AWARENESS"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "url": "https://adsapi.snapchat.com/v1/adaccounts/00000000-0000-4000-8000-00000000ad01/adsquads?limit=1000",
+    "body": {
+      "request_status": "SUCCESS",
+      "request_id": "00000000-demo-request",
+      "paging": {},
+      "adsquads": [
+        {
+          "sub_request_status": "SUCCESS",
+          "adsquad": {
+            "id": "00000000-0000-4000-8000-0000000a0001",
+            "name": "Demo Ad Squad 1",
+            "campaign_id": "00000000-0000-4000-8000-0000000c0001",
+            "status": "ACTIVE",
+            "type": "SNAP_ADS",
+            "daily_budget_micro": 25500000,
+            "bid_strategy": "AUTO_BID"
+          }
+        },
+        {
+          "sub_request_status": "SUCCESS",
+          "adsquad": {
+            "id": "00000000-0000-4000-8000-0000000a0002",
+            "name": "Demo Ad Squad 2",
+            "campaign_id": "00000000-0000-4000-8000-0000000c0002",
+            "status": "PAUSED",
+            "type": "SNAP_ADS",
+            "lifetime_budget_micro": 900000000,
+            "bid_strategy": "LOWEST_COST_WITH_MAX_BID"
+          }
+        }
+      ]
+    }
+  },
+  {
     "url": "https://adsapi.snapchat.com/v1/adaccounts/00000000-0000-4000-8000-00000000ad01/campaigns?limit=1000&read_deleted_entities=true",
     "body": {
       "request_status": "SUCCESS",

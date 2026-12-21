@@ -15,6 +15,7 @@ API (v3), per day. It only reads: it never changes a campaign, a budget or an ad
 | `ad_group_report_daily`  | Each ad group's delivery and spend per day, with its name.                                                                                |
 | `ad_report_daily`        | Each ad's delivery and spend per day, with its name.                                                                                      |
 | `ad_actions_daily`       | Each ad's conversions per day, as the campaign's are counted.                                                                             |
+| `settings_snapshot`      | Each campaign's and ad group's status and daily budget, and each ad group's bid strategy, as they are today, read every 6 hours.          |
 
 - **Conversions.** Reddit counts each conversion after a click and after a view, with one value
   for both. Backcast stores Ads Manager's total of the two, in Reddit's default attribution, each
@@ -27,6 +28,9 @@ API (v3), per day. It only reads: it never changes a campaign, a budget or an ad
 - **Video.** Reddit's video metrics aren't read yet.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
+- **Campaign changes.** Reddit has no change history the connector can read, so Backcast
+  compares each day's settings with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
 - **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
   from the counts, so they stay right over any range.
 

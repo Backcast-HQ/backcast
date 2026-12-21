@@ -184,5 +184,23 @@
     "url": "https://offline-report-storage-us-east-1-prod.s3.amazonaws.com/demo-report-9.json.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=demo",
     "gzip": true,
     "body": "[]"
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/sp/campaigns/list",
+    "bodyIncludes": ["\"ENABLED\",\"PAUSED\"", "\"maxResults\":1000}"],
+    "body": "{\"campaigns\":[{\"campaignId\":\"200000000000000001\",\"name\":\"Demo SP Campaign 1\",\"state\":\"ENABLED\",\"targetingType\":\"MANUAL\",\"budget\":{\"budget\":50.00,\"budgetType\":\"DAILY\"},\"dynamicBidding\":{\"strategy\":\"LEGACY_FOR_SALES\"}}],\"nextToken\":\"demo-next-1\"}"
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/sp/campaigns/list",
+    "bodyIncludes": ["\"nextToken\":\"demo-next-1\""],
+    "body": "{\"campaigns\":[{\"campaignId\":\"200000000000000002\",\"name\":\"Demo SP Campaign 2\",\"state\":\"PAUSED\",\"targetingType\":\"AUTO\",\"budget\":{\"budget\":12.5,\"budgetType\":\"DAILY\"}}]}"
+  },
+  {
+    "method": "POST",
+    "url": "https://advertising-api.amazon.com/sp/adGroups/list",
+    "bodyIncludes": ["\"ENABLED\",\"PAUSED\""],
+    "body": "{\"adGroups\":[{\"adGroupId\":\"300000000000000001\",\"campaignId\":\"200000000000000001\",\"name\":\"Demo SP Ad Group\",\"state\":\"ENABLED\",\"defaultBid\":0.75}]}"
   }
 ]

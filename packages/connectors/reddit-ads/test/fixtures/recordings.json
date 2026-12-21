@@ -20,12 +20,16 @@
         {
           "id": "c_demo0001",
           "name": "Demo Campaign 1",
-          "objective": "CONVERSIONS"
+          "objective": "CONVERSIONS",
+          "configured_status": "ACTIVE",
+          "goal_type": "DAILY_SPEND",
+          "goal_value": 120000000
         },
         {
           "id": "c_demo0002",
           "name": "Demo Campaign 2",
-          "objective": "TRAFFIC"
+          "objective": "TRAFFIC",
+          "configured_status": "PAUSED"
         }
       ],
       "pagination": {
@@ -3133,12 +3137,18 @@
         {
           "id": "g_demo0001",
           "name": "Demo Ad Group 1",
-          "campaign_id": "c_demo0001"
+          "campaign_id": "c_demo0001",
+          "configured_status": "ACTIVE",
+          "bid_strategy": "MAXIMIZE_VOLUME"
         },
         {
           "id": "g_demo0002",
           "name": "Demo Ad Group 2",
-          "campaign_id": "c_demo0002"
+          "campaign_id": "c_demo0002",
+          "configured_status": "PAUSED",
+          "goal_type": "DAILY_SPEND",
+          "goal_value": 35250000,
+          "bid_strategy": "MANUAL_BIDDING"
         }
       ],
       "pagination": {

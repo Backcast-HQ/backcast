@@ -25,6 +25,7 @@ import {
   REGIONS,
 } from "./client.ts";
 import { readReport, type ReportSpec, type ReportTarget, type Sleep } from "./reports.ts";
+import { readSettings, settingsRow, type SettingsRow } from "./settings.ts";
 import {
   AD_GROUP_COLUMNS,
   type AdGroupReportRow,
@@ -49,6 +50,13 @@ import {
   toSearchTermRows,
 } from "./rows.ts";
 
+export {
+  budgetAmount,
+  SETTINGS_STATES,
+  toAdGroupSettings,
+  toCampaignSettings,
+  type SettingsRow,
+} from "./settings.ts";
 export {
   amazonError,
   parseExact,
@@ -108,6 +116,8 @@ export const BACKFILL_DAYS = 90;
 const CAMPAIGN_EVERY_HOURS = 3;
 const DETAIL_EVERY_HOURS = 12;
 const SEARCH_TERMS_EVERY_HOURS = 24;
+/** Settings are read every 6 hours, as every platform's are (ADR 0053): two list calls. */
+const SETTINGS_EVERY_HOURS = 6;
 
 const profile = z.object({
   profileId: z.string().regex(/^\d+$/),
@@ -398,6 +408,25 @@ export const connector = defineConnector<Config, Credentials>({
         const { rows, dropped } = toSearchTermRows(records, currency);
         ctx.log("amazon-ads search terms read", { window, rows: rows.length, dropped });
         return { rows, cursor: null };
+      },
+    }),
+    // Today's settings of each Sponsored Products campaign and ad group (ADR 0053), compared day
+    // to day: Amazon has no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: SETTINGS_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const { target, currency } = await reportTarget(ctx, ctx.config.profileId);
+        const got = await readSettings(ctx, target, window.to, currency);
+        ctx.log("amazon-ads settings read", { campaigns: got.campaigns, groups: got.groups });
+        return { rows: got.rows, cursor: null };
       },
     }),
   ],

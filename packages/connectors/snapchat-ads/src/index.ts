@@ -197,6 +197,14 @@ async function read(
 
 const DELIVERY_STATS = Object.values(DELIVERY_FIELDS);
 
+import {
+  settingsRow,
+  type SettingsRow,
+  toAdSquadSettings,
+  toCampaignSettings,
+} from "./settings.ts";
+export { toAdSquadSettings, toCampaignSettings, type SettingsRow } from "./settings.ts";
+
 export const connector = defineConnector<Config, Credentials>({
   id: "snapchat-ads",
   name: "Snapchat Ads",
@@ -331,6 +339,32 @@ export const connector = defineConnector<Config, Credentials>({
         const got = await read(ctx, "ad", ACTION_STATS, window);
         const rows = got.records.flatMap((r) => toAdActionsRows(r, got.names, got.currency));
         ctx.log("snapchat ad actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    // Today's settings of each live campaign and ad squad (ADR 0053), compared day to day: Snap
+    // has no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const base = `/adaccounts/${id}`;
+        const campaigns = await snapchatPages(ctx, `${base}/campaigns`, "campaigns", "campaign");
+        const squads = await snapchatPages(ctx, `${base}/adsquads`, "adsquads", "adsquad");
+        const rows = [
+          ...campaigns.map((c) => toCampaignSettings(c, window.to)),
+          ...squads.map((s) => toAdSquadSettings(s, window.to, currency)),
+        ].filter((r) => r !== null);
+        ctx.log("snapchat settings read", { campaigns: campaigns.length, squads: squads.length });
         return { rows, cursor: null };
       },
     }),

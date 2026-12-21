@@ -210,3 +210,9 @@ export const microsoftSettingsSnapshot = settingsSnapshotMapping("microsoft-ads"
 export const linkedinSettingsSnapshot = settingsSnapshotMapping("linkedin-ads");
 /** Pinterest's campaigns' and ad groups' settings: no change log the connector reads. */
 export const pinterestSettingsSnapshot = settingsSnapshotMapping("pinterest-ads");
+/** Snapchat's campaigns' and ad squads' settings: no change log the connector reads. */
+export const snapchatSettingsSnapshot = settingsSnapshotMapping("snapchat-ads");
+/** Reddit's campaigns' and ad groups' settings: no change log the connector reads. */
+export const redditSettingsSnapshot = settingsSnapshotMapping("reddit-ads");
+/** Amazon's Sponsored Products campaigns' and ad groups' settings: no change log it reads. */
+export const amazonSettingsSnapshot = settingsSnapshotMapping("amazon-ads");
