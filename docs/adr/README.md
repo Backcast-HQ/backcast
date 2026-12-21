@@ -58,5 +58,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0051](0051-nullable-ad-clicks.md)                      | Ad clicks can be null for platforms that report none                    | Accepted |
 | [0052](0052-organic-post-performance-and-categories.md) | Organic post performance, posting activity and post categories          | Accepted |
 | [0053](0053-timeline-flags.md)                          | Timeline flags: notes, campaign changes and creative launches on charts | Accepted |
+| [0054](0054-post-permalinks.md)                         | Post permalinks                                                         | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
