@@ -88,6 +88,7 @@ const TOOL_WORDS: Record<string, string> = {
   draft_custom_metric: "Drafting a custom metric",
   draft_lookup: "Drafting a lookup",
   draft_target: "Drafting a target",
+  draft_note: "Drafting a note",
   draft_field: "Drafting a field",
   draft_field_change: "Drafting a change to a field",
   compute: "Working out a number",
@@ -126,6 +127,7 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
       (kind !== "custom_metric" &&
         kind !== "lookup" &&
         kind !== "target" &&
+        kind !== "note" &&
         kind !== "field" &&
         kind !== "field_change") ||
       typeof label !== "string" ||

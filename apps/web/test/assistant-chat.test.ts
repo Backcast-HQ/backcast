@@ -94,6 +94,19 @@ describe("an answer's drafts", () => {
     ]);
   });
 
+  it("reads a note draft back, opening it on the brand's Notes page", () => {
+    // A reloaded conversation keeps its note cards (they were dropped before).
+    const drafts = readDrafts({
+      drafts: [{ id: "n", kind: "note", label: "Spring sale", summary: "s", flagged: 2 }],
+    });
+    expect(drafts).toEqual([
+      { id: "n", kind: "note", label: "Spring sale", summary: "s", flagged: 2 },
+    ]);
+    expect(draftHref("/w/demo/b/b1/fields", drafts[0] ?? { id: "", kind: "note" })).toBe(
+      "/w/demo/b/b1/notes?draft=n#note-draft",
+    );
+  });
+
   it("opens a target draft on its engagement's page, and drops one with no engagement", () => {
     const drafts = readDrafts({
       drafts: [
