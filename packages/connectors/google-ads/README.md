@@ -65,13 +65,15 @@ days). Only `DISPLAY`, `VIDEO`, `DEMAND_GEN` (and `DISCOVERY`) and `MULTI_CHANNE
 row: Google measures people on no other type, and a missing count is no data, not 0. There is no
 account row: Google gives no deduplicated reach for a whole account.
 
-| Stream          | Grain  | Key       | Notes                                                                                                                                                                                                                                                                                                                 |
-| --------------- | ------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `change_events` | record | `eventId` | The account's `change_event` log (ADR 0053), restated by `eventId`: one row per change and kind (status, budget, bid, targeting, creative, schedule, name, other), with old and new values for statuses, names, budgets and bids. Every 6 hours, the last 7 days; backfills 29 (Google keeps 30). Never `user_email`. |
+| Stream              | Grain    | Key                 | Notes                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `change_events`     | record   | `eventId`           | The account's `change_event` log (ADR 0053), restated by `eventId`: one row per change and kind (status, budget, bid, targeting, creative, schedule, name, other), with old and new values for statuses, names, budgets and bids. Every 6 hours, the last 7 days; backfills 29 (Google keeps 30). Never `user_email`.                                  |
+| `settings_snapshot` | snapshot | `level`, `objectId` | Each campaign's `status`, daily budget (`campaign_budget.amount_micros` when its `period` is `DAILY`, in the account's currency), and each ad group's `status` (no bid type: its bidding is its campaign's), today, every 6 hours. Removed ones too. The warehouse compares a day's with the one before only while `change_events` can't read the log. |
 
 A change log the login can't read (`AccessDeniedError`) lands nothing and leaves
 `{"denied":["change_event"]}` in the stream's cursor (`changeLogAccess`), and the query API warns
-`change_log_unavailable` on that connection's campaign changes.
+`change_log_unavailable` on that connection's campaign changes, with `fallback: snapshot`: its
+`settings_snapshot` is compared instead, so a connection never gets both.
 
 ## Errors
 

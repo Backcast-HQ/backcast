@@ -31,3 +31,9 @@ recording must confirm:
   empty for a shared budget's.
 - A `LIMIT` of 10,000 is accepted, and a `change_date_time` range starting 29 days back in the
   account's zone isn't refused as too old.
+
+The two settings queries (ADR 0053's `settings_snapshot`, `FROM campaign` and `FROM ad_group` with
+no `WHERE`) are made up from the `Campaign`, `CampaignBudget` and `AdGroup` references. A real
+recording must confirm that `campaignBudget.period` comes as `DAILY` for a daily budget (and
+`CUSTOM_PERIOD` for a total one, without `amountMicros`), `amountMicros` is an int64 string, and
+`status` is filled for every campaign and ad group, removed ones included.

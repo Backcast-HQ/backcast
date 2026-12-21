@@ -38,6 +38,7 @@ import {
 } from "./google-ads.ts";
 import {
   googleChangeLog,
+  googleSettingsSnapshot,
   metaChangeLog,
   metaSettingsSnapshot,
   tiktokSettingsSnapshot,
@@ -174,6 +175,7 @@ export {
   changeLogMapping,
   compareSettings,
   googleChangeLog,
+  googleSettingsSnapshot,
   metaChangeLog,
   metaSettingsSnapshot,
   settingsSnapshotMapping,
@@ -644,6 +646,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(sheetsTableDaily),
   entry(csvTableDaily),
   entry(httpTableDaily),
+  entry(googleSettingsSnapshot),
   entry(metaSettingsSnapshot),
   entry(tiktokSettingsSnapshot),
   entry(semrushDomainMonthly),
@@ -735,6 +738,7 @@ export const derivedFeeds: readonly { provider: string; stream: string; table: P
   { provider: "youtube", stream: "video_daily", table: socialPosts },
   { provider: "youtube", stream: "video_daily", table: socialPostSnapshot },
   // Changes seen by comparing settings snapshots (ADR 0053).
+  { provider: "google-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "meta-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "tiktok-ads", stream: "settings_snapshot", table: adChangeEvents },
 ];
