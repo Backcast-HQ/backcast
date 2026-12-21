@@ -201,6 +201,51 @@ describe.runIf(adminUrl)("ad change mappings, loaded", () => {
     expect(await changes(tiktok)).toHaveLength(2);
   });
 
+  it("compares Google's settings only while its change log can't be read, so never both", async () => {
+    const g = (date: string, over: Record<string, unknown> = {}) =>
+      setting(date, {
+        objectId: "20000000001",
+        campaignId: "20000000001",
+        status: "ENABLED",
+        dailyBudget: "80",
+        ...over,
+      });
+    // The connection's change log (the first test) reads: its snapshots aren't compared.
+    await loadSettings("google-ads", google, [g("2026-03-01")], "2026-03-01");
+    await loadSettings("google-ads", google, [g("2026-03-02", { status: "PAUSED" })], "2026-03-02");
+    expect((await changes(google)).filter((r) => r.precision === "on_or_before")).toEqual([]);
+    await c.tenant.withWorkspace(ws, (tx) =>
+      tx.insert(syncState).values({
+        workspaceId: ws,
+        connectionId: google,
+        stream: "change_events",
+        cursor: JSON.stringify({ denied: ["change_event"] }),
+      }),
+    );
+    await loadSettings(
+      "google-ads",
+      google,
+      [g("2026-03-02", { status: "PAUSED", dailyBudget: "95.5" })],
+      "2026-03-02",
+    );
+    expect((await changes(google)).filter((r) => r.precision === "on_or_before")).toEqual([
+      {
+        day: "2026-03-02",
+        kind: "budget",
+        old: "80",
+        new: "95.5",
+        precision: "on_or_before",
+      },
+      {
+        day: "2026-03-02",
+        kind: "status",
+        old: "ENABLED",
+        new: "PAUSED",
+        precision: "on_or_before",
+      },
+    ]);
+  });
+
   it("compares Meta's settings only while its activity log can't be read", async () => {
     await loadSettings("meta-ads", meta, [setting("2026-03-01")], "2026-03-01");
     await loadSettings(

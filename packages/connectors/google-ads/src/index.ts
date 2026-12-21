@@ -132,6 +132,14 @@ export {
   type ChangeEventRow,
 } from "./changes.ts";
 export type { ReachRow } from "./reach.ts";
+import {
+  AD_GROUP_SETTINGS_QUERY,
+  CAMPAIGN_SETTINGS_QUERY,
+  settingsRow,
+  type SettingsRow,
+  toSettingsRow,
+} from "./settings.ts";
+export { toSettingsRow, type SettingsRow } from "./settings.ts";
 
 const customerId = z
   .string()
@@ -536,6 +544,32 @@ export const connector = defineConnector<Config, Credentials>({
         }
         const rows = results.flatMap((r) => toChangeEventRows(r, ctx.accountTimeZone));
         ctx.log("google-ads change events read", { window, events: results.length });
+        return { rows, cursor: null };
+      },
+    }),
+    // Each campaign's and ad group's settings today (ADR 0053), compared day to day only while
+    // change_events can't read the change log, so a connection never gets both.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const { customerId: id, loginCustomerId } = ctx.config;
+        const run = (q: string) =>
+          asAccount(ctx, id, loginCustomerId, (login) => searchStream(ctx, id, q, login));
+        const campaigns = await run(CAMPAIGN_SETTINGS_QUERY);
+        const groups = await run(AD_GROUP_SETTINGS_QUERY);
+        const rows = [
+          ...campaigns.map((r) => toSettingsRow(r, "campaign", window.to)),
+          ...groups.map((r) => toSettingsRow(r, "ad_group", window.to)),
+        ].filter((r) => r !== null);
+        ctx.log("google-ads settings read", { campaigns: campaigns.length, groups: groups.length });
         return { rows, cursor: null };
       },
     }),

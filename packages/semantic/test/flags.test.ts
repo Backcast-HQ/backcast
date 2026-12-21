@@ -408,14 +408,30 @@ describe.runIf(adminUrl)("timeline flags", () => {
       provider: "meta-ads",
       fallback: "snapshot",
     });
-    const google = await ask({ metrics: ["spend@google-ads"], flags: ["campaign_change"] });
-    expect(google.flags?.map((f) => [f.label, f.change])).toEqual([
+    const logged = await ask({ metrics: ["spend@google-ads"], flags: ["campaign_change"] });
+    expect(logged.flags?.map((f) => [f.label, f.change])).toEqual([
       [
         "Campaign budget changed",
         { kind: "budget", old_value: "50", new_value: "80", precision: "exact" },
       ],
     ]);
-    expect(google.meta.warnings.some((w) => w.code === "change_log_unavailable")).toBe(false);
+    expect(logged.meta.warnings.some((w) => w.code === "change_log_unavailable")).toBe(false);
+    // Once Google's change log is refused, its changes come from its settings snapshots too.
+    await c.tenant.withWorkspace(A, (tx: ScopedTx) =>
+      tx.insert(syncState).values({
+        workspaceId: A,
+        connectionId: google,
+        stream: "change_events",
+        cursor: JSON.stringify({ denied: ["change_event"] }),
+      }),
+    );
+    const refused = await ask({ metrics: ["spend@google-ads"], flags: ["campaign_change"] });
+    expect(refused.meta.warnings).toContainEqual({
+      code: "change_log_unavailable",
+      connection_id: google,
+      provider: "google-ads",
+      fallback: "snapshot",
+    });
   });
 
   it("keeps each workspace's flags to itself", async () => {

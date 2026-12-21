@@ -202,16 +202,21 @@ Choices the ADR left open, made in the build.
     text or whole numbers, and an audience's never.
 11. **The fallback** (open question 2's principle, and ADR 0052 section 6's): a change log refused
     for want of a permission doesn't fail the stream; it lands nothing and keeps `{"denied": [...]}`
-    in its cursor. Meta's `settings_snapshot` is compared only while that cursor says denied, so a
-    connection never gets both. Google has no settings snapshot yet, so a Google connection that
-    can't read its change log has no campaign changes; either way the query API warns
-    `change_log_unavailable` with its `fallback` (`snapshot` or `none`), which the app shows above
-    the chart.
-12. **The settings snapshot is built for TikTok Ads** only among the other ad platforms, with
-    status, daily budget (only a daily one, `BUDGET_MODE_DAY`) and the ad group's `bid_type`.
-    Microsoft, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN are
-    left for later builds, each by the same mapping (`settingsSnapshotMapping`), as is a Google
-    settings snapshot for its fallback.
+    in its cursor. Meta's and Google's `settings_snapshot` are compared only while that cursor says
+    denied, so a connection never gets both, and the query API warns `change_log_unavailable` with
+    its `fallback`, `snapshot` for both, which the app shows above the chart. (`none` stays in the
+    warning for a later change log with no snapshot behind it.)
+12. **The settings snapshot**, each by the same mapping (`settingsSnapshotMapping`), takes only
+    what each platform's API gives: status, a daily budget only where it is one, and a bid type.
+    - **TikTok Ads**: status, daily budget (only a daily one, `BUDGET_MODE_DAY`) and the ad
+      group's `bid_type`.
+    - **Google Ads**, for its fallback (item 11): each campaign's `status`, daily budget
+      (`campaign_budget.amount_micros`, only when its `period` is `DAILY`), and each ad group's
+      `status`, removed ones too. No bid type: Google's ad groups have none of their own (their
+      bidding is the campaign's `bidding_strategy_type`), so its fallback sees no `bid` changes,
+      which its change log does.
+    - Microsoft, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN
+      are left for later builds.
 13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
     budget changed", "Campaign created"), with the object's current name from the names tables.
 14. **The marker row** sits under each chart's axis, its markers placed at the chart's own

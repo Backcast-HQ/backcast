@@ -22,6 +22,7 @@ Search, Shopping, Performance Max, Demand Gen, Video and every other campaign ty
 | `reach_weekly`               | People reached each Monday-to-Sunday week by each video, display, Demand Gen or app campaign, with its impressions.                                                                                        |
 | `reach_monthly`              | The same per calendar month.                                                                                                                                                                               |
 | `change_events`              | The account's change history: each change to a campaign, budget, ad group or ad, with what changed and its old and new values. Google keeps 30 days, so history starts 29 days before you connect.         |
+| `settings_snapshot`          | Each campaign's status and daily budget, and each ad group's status, as they are today, read every 6 hours. Used only when the change history can't be read.                                               |
 
 The ad group, ad, device, keyword and search term splits are each the campaign totals cut finer,
 never added to them.
@@ -29,6 +30,8 @@ never added to them.
 Each change becomes a [campaign change flag](../how-to/timeline-flags.mdx) on charts of Google
 Ads metrics: a status, budget, bid, schedule or name changed, a new ad, or targeting changed
 (Backcast never keeps the old and new keywords or audiences). It never reads who made a change.
+When the login can't read the change history, Backcast compares each day's settings with the day
+before's instead, and marks each change "on or before" its day.
 
 Reach counts people, so it can't be added up across days, weeks or campaigns. Google measures it
 only on video, display, Demand Gen and app campaigns, so a search or Shopping campaign has no reach,

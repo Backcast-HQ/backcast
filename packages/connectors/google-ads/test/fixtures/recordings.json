@@ -1602,5 +1602,67 @@
         "requestId": "demo-change-2"
       }
     ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["campaign_budget.period", "FROM campaign\""],
+    "body": [
+      {
+        "results": [
+          {
+            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001",
+              "status": "ENABLED"
+            },
+            "campaignBudget": {
+              "resourceName": "customers/1234567890/campaignBudgets/30000000001",
+              "amountMicros": "80000000",
+              "period": "DAILY"
+            }
+          },
+          {
+            "customer": { "resourceName": "customers/1234567890", "currencyCode": "USD" },
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000002",
+              "id": "20000000002",
+              "status": "PAUSED"
+            },
+            "campaignBudget": {
+              "resourceName": "customers/1234567890/campaignBudgets/30000000002",
+              "period": "CUSTOM_PERIOD"
+            }
+          }
+        ],
+        "fieldMask": "campaign.id,campaign.status,campaignBudget.amountMicros,campaignBudget.period,customer.currencyCode",
+        "requestId": "demo-settings-1"
+      }
+    ]
+  },
+  {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream",
+    "bodyIncludes": ["ad_group.status FROM ad_group\""],
+    "body": [
+      {
+        "results": [
+          {
+            "campaign": {
+              "resourceName": "customers/1234567890/campaigns/20000000001",
+              "id": "20000000001"
+            },
+            "adGroup": {
+              "resourceName": "customers/1234567890/adGroups/40000000001",
+              "id": "40000000001",
+              "status": "ENABLED"
+            }
+          }
+        ],
+        "fieldMask": "adGroup.id,campaign.id,adGroup.status",
+        "requestId": "demo-settings-2"
+      }
+    ]
   }
 ]

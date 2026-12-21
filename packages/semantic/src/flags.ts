@@ -446,13 +446,13 @@ const changeFlags: FlagReader = async (tx, q, read) => {
 
 /**
  * The platforms whose connectors read a change log, by its stream, and what Backcast falls back
- * to when the connection lacks the access to read it (ADR 0053): Meta's settings snapshot is
- * compared instead; Google's isn't read yet.
+ * to when the connection lacks the access to read it (ADR 0053): each one's settings snapshot is
+ * compared instead. `none` stays for a change log a later platform has no snapshot to back.
  */
 export const CHANGE_LOGS: Readonly<
   Record<string, { stream: string; fallback: "snapshot" | "none" }>
 > = {
-  "google-ads": { stream: "change_events", fallback: "none" },
+  "google-ads": { stream: "change_events", fallback: "snapshot" },
   "meta-ads": { stream: "change_events", fallback: "snapshot" },
 };
 

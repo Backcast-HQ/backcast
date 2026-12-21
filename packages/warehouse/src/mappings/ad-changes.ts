@@ -196,6 +196,8 @@ export function settingsSnapshotMapping(provider: string, logStream?: string) {
 
 /** Google Ads' change log (`change_event`). */
 export const googleChangeLog = changeLogMapping("google-ads");
+/** Google's campaigns' and ad groups' settings: compared only while its change log can't be read. */
+export const googleSettingsSnapshot = settingsSnapshotMapping("google-ads", "change_events");
 /** Meta's ad account activities. */
 export const metaChangeLog = changeLogMapping("meta-ads");
 /** Meta's campaigns' and ad sets' settings: compared only while its activities can't be read. */
