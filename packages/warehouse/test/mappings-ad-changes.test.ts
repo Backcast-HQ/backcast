@@ -17,6 +17,9 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mappings, rawDestination } from "../src/index.ts";
 
+/** Each later build's platforms with no change log the connector reads (ADR 0053 item 12). */
+const SNAPSHOT_ONLY = ["microsoft-ads", "linkedin-ads", "pinterest-ads"];
+
 const change = (over: Record<string, unknown> = {}) => ({
   date: "2026-03-10",
   changedAt: "2026-03-11T03:30:00.000Z",
@@ -64,6 +67,10 @@ describe.runIf(adminUrl)("ad change mappings, loaded", () => {
   const google = randomUUID();
   const meta = randomUUID();
   const tiktok = randomUUID();
+  /** Platforms whose only campaign changes come from comparing their settings snapshots. */
+  const snapshotOnly: Record<string, string> = Object.fromEntries(
+    SNAPSHOT_ONLY.map((p) => [p, randomUUID()]),
+  );
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
   const loadLog = async (provider: string, conn: string, rows: object[], groups: string[]) => {
@@ -138,7 +145,8 @@ describe.runIf(adminUrl)("ad change mappings, loaded", () => {
         [google, "google-ads"],
         [meta, "meta-ads"],
         [tiktok, "tiktok-ads"],
-      ] as const) {
+        ...Object.entries(snapshotOnly).map(([p, id]) => [id, p] as const),
+      ]) {
         await tx.insert(connections).values({
           workspaceId: ws,
           id,
@@ -200,6 +208,25 @@ describe.runIf(adminUrl)("ad change mappings, loaded", () => {
     );
     expect(await changes(tiktok)).toHaveLength(2);
   });
+
+  it.each(SNAPSHOT_ONLY)(
+    "compares %s's settings with the day before's, with no change log to wait on",
+    async (provider) => {
+      const conn = snapshotOnly[provider] ?? "";
+      const s = (date: string, over: Record<string, unknown> = {}) =>
+        setting(date, { level: "ad_group", objectId: "42", campaignId: "41", ...over });
+      await loadSettings(provider, conn, [s("2026-03-01", { bidStrategy: "A" })], "2026-03-01");
+      await loadSettings(
+        provider,
+        conn,
+        [s("2026-03-02", { bidStrategy: "B", dailyBudget: "150.0" })],
+        "2026-03-02",
+      );
+      expect(await changes(conn)).toEqual([
+        { day: "2026-03-02", kind: "bid", old: "A", new: "B", precision: "on_or_before" },
+      ]);
+    },
+  );
 
   it("compares Google's settings only while its change log can't be read, so never both", async () => {
     const g = (date: string, over: Record<string, unknown> = {}) =>

@@ -59,6 +59,8 @@ import {
 } from "./reach.ts";
 
 export { periodSpans, toReachRow } from "./reach.ts";
+import { settingsRow, type SettingsRow, toSettingsRow } from "./settings.ts";
+export { toSettingsRow, type SettingsRow } from "./settings.ts";
 export type { ReachRow } from "./reach.ts";
 // The Marketing API client, for the organic LinkedIn Pages connector, which reads the same
 // versioned `/rest` API with the same refresh flow through its own app (ADR 0022).
@@ -660,5 +662,28 @@ export const connector = defineConnector<Config, Credentials>({
     }),
     reachStream("week"),
     reachStream("month"),
+    // Today's status and daily budget of each campaign (ADR 0053), compared day to day: LinkedIn
+    // has no change log the connector can read. Every status, as the names are read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "utc",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const campaigns = await searchAll(ctx, `/adAccounts/${id}/adCampaigns`, CAMPAIGN_STATUSES);
+        const rows = campaigns
+          .map((c) => toSettingsRow(c, window.to, currency))
+          .filter((r) => r !== null);
+        ctx.log("linkedin settings read", { campaigns: campaigns.length });
+        return { rows, cursor: null };
+      },
+    }),
   ],
 });

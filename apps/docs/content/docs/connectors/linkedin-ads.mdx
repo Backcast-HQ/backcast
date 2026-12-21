@@ -17,6 +17,7 @@ in Campaign Manager.
 | `creative_actions_daily` | Each ad's conversions per day, as the campaign's are counted.                                                                                                                       |
 | `reach_weekly`           | Members reached each Monday-to-Sunday week (UTC), per campaign and for the whole ad account, with the week's impressions.                                                           |
 | `reach_monthly`          | The same per calendar month.                                                                                                                                                        |
+| `settings_snapshot`      | Each campaign's status and daily budget as they are today, read every 6 hours.                                                                                                      |
 
 - **Metrics.** Spend, impressions and clicks feed **Spend**, **Impressions**, **Clicks** and the
   rates built on them, beside Google Ads, Meta, TikTok and Choozle. Clicks are LinkedIn's
@@ -42,6 +43,10 @@ in Campaign Manager.
   [Paid engagement](../how-to/paid-engagement.mdx)).
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
+- **Campaign changes.** LinkedIn has no change history the connector can read, so Backcast
+  compares each campaign's status and daily budget with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
+  A campaign with only a total budget shows no budget changes.
 
 Reach counts people, so it can't be added up across days, weeks or campaigns. Backcast reads
 LinkedIn's approximate member reach for each week and each calendar month, per campaign and for

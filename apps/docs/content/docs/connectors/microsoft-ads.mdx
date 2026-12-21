@@ -16,6 +16,7 @@ campaign, a budget, a bid or a keyword.
 | `ad_group_daily`             | Each ad group's impressions, clicks, spend, conversions and revenue, with its name, status and type.                                                      |
 | `keyword_daily`              | Each keyword's impressions, clicks, spend, conversions and revenue, with its text, match type and status.                                                 |
 | `search_term_daily`          | What people searched, with the match type that served the ad, per ad group: the top 200 terms by spend and by impressions, the rest as one `(other)` row. |
+| `settings_snapshot`          | Each campaign's status and daily budget, and each ad group's status and bid strategy, as they are today, read every 6 hours.                              |
 
 - **Conversions.** A campaign's **conversions** and **revenue** are Microsoft's own: the goals
   counted in conversions, as Microsoft Advertising's **Conv.** column shows them. **All
@@ -30,6 +31,9 @@ campaign, a budget, a bid or a keyword.
   into one metric or total by Backcast. Reading them through metrics and reports comes with the
   per-source metrics planned in ADR 0042; until then they're in the warehouse and in raw.
 - **View-through conversions** are kept as Microsoft sent them, fractional, in raw only.
+- **Campaign changes.** Microsoft Advertising has no change history the connector can read, so
+  Backcast compares each day's settings with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
 
 ## History and syncing
 

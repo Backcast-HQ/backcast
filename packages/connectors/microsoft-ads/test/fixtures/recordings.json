@@ -94,6 +94,55 @@
         ],
         "PartialErrors": []
       }
+    },
+    {
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns/QueryByAccountId",
+      "bodyIncludes": ["\"AccountId\":\"130000001\"", "PerformanceMax"],
+      "body": {
+        "Campaigns": [
+          {
+            "Id": "140000001",
+            "Name": "Demo Brand Search",
+            "Status": "Active",
+            "CampaignType": "Search",
+            "BudgetType": "DailyBudgetStandard",
+            "DailyBudget": 45.5,
+            "BiddingScheme": { "Type": "EnhancedCpc" },
+            "TimeZone": "CentralTimeUSCanada"
+          },
+          {
+            "Id": "140000002",
+            "Name": "Demo Performance Max",
+            "Status": "Paused",
+            "CampaignType": "PerformanceMax",
+            "BudgetType": "DailyBudgetStandard",
+            "DailyBudget": 20,
+            "BiddingScheme": { "Type": "MaxConversions" },
+            "TimeZone": "CentralTimeUSCanada"
+          }
+        ],
+        "PartialErrors": []
+      }
+    },
+    {
+      "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups/QueryByCampaignId",
+      "bodyIncludes": ["\"CampaignId\":\"140000001\""],
+      "body": {
+        "AdGroups": [
+          {
+            "Id": "150000001",
+            "Name": "Demo Ad Group",
+            "Status": "Active",
+            "BiddingScheme": { "Type": "InheritFromParent" }
+          },
+          {
+            "Id": "150000002",
+            "Name": "Demo Ad Group Two",
+            "Status": "Paused",
+            "BiddingScheme": { "Type": "ManualCpc" }
+          }
+        ]
+      }
     }
   ],
   "token": {

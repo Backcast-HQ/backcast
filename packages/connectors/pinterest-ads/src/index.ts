@@ -25,6 +25,13 @@ import {
 } from "./client.ts";
 import { type Level, readReport, reportingZone } from "./report.ts";
 import {
+  settingsRow,
+  type SettingsRow,
+  toAdGroupSettings,
+  toCampaignSettings,
+} from "./settings.ts";
+export { toAdGroupSettings, toCampaignSettings, type SettingsRow } from "./settings.ts";
+import {
   ACTION_FIELDS,
   ATTRIBUTES,
   type AdActionsRow,
@@ -302,6 +309,31 @@ export const connector = defineConnector<Config, Credentials>({
         const rows = usable.flatMap((r) => toAdActionsRows(r, got.currency));
         const unfiled = got.records.length - usable.length;
         ctx.log("pinterest ad actions read", { window, rows: rows.length, unfiled });
+        return { rows, cursor: null };
+      },
+    }),
+    // Today's settings of each campaign and ad group (ADR 0053), compared day to day: Pinterest
+    // has no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const id = ctx.config.adAccountId;
+        const currency = await currencyOf(ctx, id);
+        const campaigns = await pinterestPages(ctx, `/ad_accounts/${id}/campaigns`);
+        const groups = await pinterestPages(ctx, `/ad_accounts/${id}/ad_groups`);
+        const rows = [
+          ...campaigns.map((c) => toCampaignSettings(c, window.to, currency)),
+          ...groups.map((g) => toAdGroupSettings(g, window.to, currency)),
+        ].filter((r) => r !== null);
+        ctx.log("pinterest settings read", { campaigns: campaigns.length, groups: groups.length });
         return { rows, cursor: null };
       },
     }),

@@ -1,5 +1,61 @@
 [
   {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/campaigns?page_size=250",
+    "body": {
+      "items": [
+        {
+          "id": "626700000001",
+          "ad_account_id": "549700000001",
+          "name": "Demo Campaign 1",
+          "status": "ACTIVE",
+          "objective_type": "WEB_CONVERSION",
+          "is_campaign_budget_optimization": true,
+          "daily_spend_cap": 75500000,
+          "lifetime_spend_cap": null
+        },
+        {
+          "id": "626700000002",
+          "ad_account_id": "549700000001",
+          "name": "Demo Campaign 2",
+          "status": "PAUSED",
+          "objective_type": "AWARENESS",
+          "is_campaign_budget_optimization": false,
+          "daily_spend_cap": 90000000,
+          "lifetime_spend_cap": null
+        }
+      ],
+      "bookmark": null
+    }
+  },
+  {
+    "url": "https://api.pinterest.com/v5/ad_accounts/549700000001/ad_groups?page_size=250",
+    "body": {
+      "items": [
+        {
+          "id": "2680000000001",
+          "ad_account_id": "549700000001",
+          "campaign_id": "626700000002",
+          "name": "Demo Ad Group 1",
+          "status": "ACTIVE",
+          "budget_in_micro_currency": 20000000,
+          "budget_type": "DAILY",
+          "bid_strategy_type": "AUTOMATIC_BID"
+        },
+        {
+          "id": "2680000000002",
+          "ad_account_id": "549700000001",
+          "campaign_id": "626700000001",
+          "name": "Demo Ad Group 2",
+          "status": "ACTIVE",
+          "budget_in_micro_currency": null,
+          "budget_type": "CBO_ADGROUP",
+          "bid_strategy_type": "MAX_BID"
+        }
+      ],
+      "bookmark": null
+    }
+  },
+  {
     "url": "https://api.pinterest.com/v5/ad_accounts/549700000001",
     "body": {
       "id": "549700000001",

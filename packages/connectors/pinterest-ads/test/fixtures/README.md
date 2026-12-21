@@ -25,3 +25,9 @@ file's link.
 **Before release, re-record every file here from a real development ad account**, strip tokens,
 ids and names, and check the connector still passes. The grouped-by-id file shape in particular is
 the one part the reference doesn't spell out.
+
+The `/campaigns` and `/ad_groups` exchanges (ADR 0053's `settings_snapshot`) are made up from
+the API v5 reference. A real recording must confirm that `daily_spend_cap` and
+`budget_in_micro_currency` come as whole micro-units of the account's currency, that a campaign
+under budget optimization keeps its daily budget in `daily_spend_cap` (and its ad groups say
+`CBO_ADGROUP`), and that `bid_strategy_type` is filled for every ad group.
