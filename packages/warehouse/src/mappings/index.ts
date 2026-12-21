@@ -45,6 +45,7 @@ import {
   microsoftSettingsSnapshot,
   pinterestSettingsSnapshot,
   amazonSettingsSnapshot,
+  criteoSettingsSnapshot,
   redditSettingsSnapshot,
   snapchatSettingsSnapshot,
   tiktokSettingsSnapshot,
@@ -188,6 +189,7 @@ export {
   microsoftSettingsSnapshot,
   pinterestSettingsSnapshot,
   amazonSettingsSnapshot,
+  criteoSettingsSnapshot,
   redditSettingsSnapshot,
   snapchatSettingsSnapshot,
   settingsSnapshotMapping,
@@ -667,6 +669,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(snapchatSettingsSnapshot),
   entry(redditSettingsSnapshot),
   entry(amazonSettingsSnapshot),
+  entry(criteoSettingsSnapshot),
   entry(semrushDomainMonthly),
   entry(semrushBacklinksMonthly),
   entry(semrushPositionTracking),
@@ -765,6 +768,7 @@ export const derivedFeeds: readonly { provider: string; stream: string; table: P
   { provider: "snapchat-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "reddit-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "amazon-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "criteo", stream: "settings_snapshot", table: adChangeEvents },
 ];
 
 /** Every stream that fills a table, by mapping or beside one: which providers a table holds. */

@@ -216,3 +216,5 @@ export const snapchatSettingsSnapshot = settingsSnapshotMapping("snapchat-ads");
 export const redditSettingsSnapshot = settingsSnapshotMapping("reddit-ads");
 /** Amazon's Sponsored Products campaigns' and ad groups' settings: no change log it reads. */
 export const amazonSettingsSnapshot = settingsSnapshotMapping("amazon-ads");
+/** Criteo's ad sets' settings: no change log the connector reads, and no campaign status. */
+export const criteoSettingsSnapshot = settingsSnapshotMapping("criteo");

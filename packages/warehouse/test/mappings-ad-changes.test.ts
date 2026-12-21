@@ -1,7 +1,8 @@
 // Campaign changes (ADR 0053): a change log lands a change at a time, dated in the brand's zone, and
 // a read finding none deletes nothing; a settings snapshot lands as read, and comparing it with the
-// day before's makes "on or before" changes: always for TikTok, and for Meta only while its activity
-// log can't be read. Never who made a change. Ids are made up.
+// day before's makes "on or before" changes: always for platforms with no change log (TikTok and
+// the later builds), and for Meta and Google only while their change log can't be read. Never who
+// made a change. Ids are made up.
 import { randomUUID } from "node:crypto";
 import {
   adChangeEvents,
@@ -25,6 +26,7 @@ const SNAPSHOT_ONLY = [
   "snapchat-ads",
   "reddit-ads",
   "amazon-ads",
+  "criteo",
 ];
 
 const change = (over: Record<string, unknown> = {}) => ({

@@ -39,6 +39,8 @@ import {
   toCampaignReportRow,
 } from "./rows.ts";
 import { type Level, readStats, type StatsRecord } from "./stats.ts";
+import { readAdSets, settingsRow, type SettingsRow, toAdSetSettings } from "./settings.ts";
+export { toAdSetSettings, type SettingsRow } from "./settings.ts";
 
 export {
   API_BASE,
@@ -226,6 +228,25 @@ export const connector = defineConnector<Config, Credentials>({
         const records = await read(ctx, "ad_set", ACTION_STATS, window);
         const rows = records.flatMap((r) => toAdGroupActionsRows(r, ctx.config.currency));
         ctx.log("criteo ad set actions read", { window, rows: rows.length });
+        return { rows, cursor: null };
+      },
+    }),
+    // Today's status and cost controller of each ad set (ADR 0053), compared day to day: Criteo
+    // has no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const adSets = await readAdSets(ctx, ctx.config.advertiserId);
+        const rows = adSets.map((s) => toAdSetSettings(s, window.to)).filter((r) => r !== null);
+        ctx.log("criteo settings read", { adSets: adSets.length });
         return { rows, cursor: null };
       },
     }),
