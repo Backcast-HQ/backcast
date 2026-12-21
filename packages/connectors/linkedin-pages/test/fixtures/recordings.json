@@ -2640,5 +2640,115 @@
         }
       ]
     }
+  },
+  {
+    "path": "/rest/organizationalEntityShareStatistics",
+    "query": {
+      "q": "organizationalEntity",
+      "organizationalEntity": "urn:li:organization:10000001",
+      "shares": "List"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "share": "urn:li:share:7000000000000000000",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 2050,
+            "clickCount": 140,
+            "likeCount": 55,
+            "commentCount": 6,
+            "impressionCount": 3100,
+            "engagement": 0.065,
+            "shareCount": 2
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "share": "urn:li:share:7000000000000000001",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 990,
+            "clickCount": 84,
+            "likeCount": 41,
+            "commentCount": 7,
+            "impressionCount": 1520,
+            "engagement": 0.089,
+            "shareCount": 3
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "share": "urn:li:share:7000000000000000002",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 610,
+            "clickCount": 122,
+            "likeCount": 12,
+            "commentCount": 1,
+            "impressionCount": 860,
+            "engagement": 0.157
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "share": "urn:li:share:7000000000000000004",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 4100,
+            "clickCount": 210,
+            "likeCount": 30,
+            "commentCount": 2,
+            "impressionCount": 5400,
+            "engagement": 0.045,
+            "shareCount": 1
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "share": "urn:li:share:7000000000000000006",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 455,
+            "clickCount": 18,
+            "likeCount": 9,
+            "commentCount": 14,
+            "impressionCount": 640,
+            "engagement": 0.064
+          }
+        }
+      ]
+    }
+  },
+  {
+    "path": "/rest/organizationalEntityShareStatistics",
+    "query": {
+      "q": "organizationalEntity",
+      "organizationalEntity": "urn:li:organization:10000001",
+      "ugcPosts": "List"
+    },
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:10000001",
+          "ugcPost": "urn:li:ugcPost:7000000000000000003",
+          "totalShareStatistics": {
+            "uniqueImpressionsCount": 1480,
+            "clickCount": 64,
+            "likeCount": 77,
+            "commentCount": 9,
+            "impressionCount": 2310,
+            "engagement": 0.068,
+            "shareCount": 5
+          }
+        }
+      ]
+    }
   }
 ]

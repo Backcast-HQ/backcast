@@ -1,5 +1,5 @@
-// Post snapshots (ADR 0052): a Facebook or Instagram post's counters land as read on the day, with
-// its age, and name the post; re-reading a day replaces that day's rows and keeps the others; and
+// Post snapshots (ADR 0052): a Facebook, Instagram or LinkedIn post's counters land as read on the
+// day, with its age, and name the post; re-reading a day replaces that day's rows and keeps the others; and
 // YouTube's come from its per-video days as running totals from each video's publish day, at each
 // snapshot age, recomputed when the days are restated. Ids are made up.
 import { randomUUID } from "node:crypto";
@@ -13,11 +13,13 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mappings, rawDestination, SNAPSHOT_AGES } from "../src/index.ts";
 
 const PAGE = "100000000000001";
+const ORG = "10000001";
+const LINKEDIN_POST = "urn:li:share:7000000000000000001";
 const CHANNEL = "UCexampleexampleexample1";
 const ctx = {
   workspaceId: "ws",
@@ -66,6 +68,53 @@ describe("post snapshot mappings", () => {
     });
   });
 
+  it("lands a LinkedIn post's impressions and reach, and leaves what LinkedIn doesn't give null", () => {
+    const linkedin = {
+      date: "2026-03-08",
+      accountId: ORG,
+      postId: LINKEDIN_POST,
+      publishedDate: "2026-03-01",
+      ageDays: 7,
+      post: {
+        id: LINKEDIN_POST,
+        text: "Read the field guide",
+        publishedAt: "2026-03-01T16:00:00.000Z",
+        format: "document",
+      },
+      impressions: 860,
+      reach: 610,
+      clicks: 122,
+      likes: 12,
+      comments: 1,
+      shares: 0,
+    };
+    const [row] = mappings.linkedinPostSnapshots.map(mappings.postSnapshot.parse(linkedin), {
+      ...ctx,
+      sourceTz: "UTC",
+    });
+    expect(row).toMatchObject({
+      accountId: ORG,
+      postId: LINKEDIN_POST,
+      impressions: 860,
+      reach: 610,
+      clicks: 122,
+      likes: 12,
+      comments: 1,
+      shares: 0,
+      views: null,
+      videoViews: null,
+      saves: null,
+      platformEngagements: null,
+      watchMinutes: null,
+    });
+    expect(mappings.linkedinPostSnapshots.provider).toBe("linkedin-pages");
+    for (const format of ["poll", "reshare", "document"]) {
+      const post = { ...linkedin.post, format };
+      expect(mappings.postSnapshot.safeParse({ ...linkedin, post }).success, format).toBe(true);
+    }
+    expect(mappings.postSnapshot.safeParse({ ...linkedin, impressions: -1 }).success).toBe(false);
+  });
+
   it("refuses rows that don't fit", () => {
     for (const bad of [
       snapshot({ ageDays: 6 }),
@@ -87,16 +136,17 @@ describe.runIf(adminUrl)("post snapshot mappings, loaded", () => {
   const ws = randomUUID();
   const page = randomUUID();
   const channel = randomUUID();
+  const org = randomUUID();
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let c: Connection;
   const landAndLoad = async (
-    provider: "facebook-pages" | "youtube",
+    provider: "facebook-pages" | "youtube" | "linkedin-pages",
     stream: string,
     key: string[],
     rows: object[],
     window: { from: string; to: string },
   ) => {
-    const conn = provider === "facebook-pages" ? page : channel;
+    const conn = { "facebook-pages": page, youtube: channel, "linkedin-pages": org }[provider];
     await rawDestination({
       db: c,
       workspaceId: ws,
@@ -147,6 +197,7 @@ describe.runIf(adminUrl)("post snapshot mappings, loaded", () => {
       for (const [id, provider] of [
         [page, "facebook-pages"],
         [channel, "youtube"],
+        [org, "linkedin-pages"],
       ] as const) {
         await tx.insert(connections).values({
           workspaceId: ws,
@@ -192,6 +243,54 @@ describe.runIf(adminUrl)("post snapshot mappings, loaded", () => {
         .where(eq(socialPosts.connectionId, page)),
     );
     expect(named).toEqual([{ title: "Spring drop is live", format: "image" }]);
+  });
+
+  it("lands a LinkedIn post's impressions and reach, and names it with its LinkedIn format", async () => {
+    const day = {
+      date: "2026-03-08",
+      accountId: ORG,
+      postId: LINKEDIN_POST,
+      publishedDate: "2026-03-01",
+      ageDays: 7,
+      post: {
+        id: LINKEDIN_POST,
+        text: "Quick poll for the team",
+        publishedAt: "2026-03-01T15:00:00.000Z",
+        format: "poll",
+      },
+      impressions: 640,
+      reach: 455,
+      clicks: 18,
+      likes: 9,
+      comments: 14,
+      shares: 0,
+    };
+    await landAndLoad("linkedin-pages", "post_snapshots", ["accountId", "postId"], [day], {
+      from: "2026-03-08",
+      to: "2026-03-08",
+    });
+    const landed = await c.tenant.withWorkspace(ws, (tx) =>
+      tx
+        .select({
+          impressions: socialPostSnapshot.impressions,
+          reach: socialPostSnapshot.reach,
+          views: socialPostSnapshot.views,
+          comments: socialPostSnapshot.comments,
+          format: socialPosts.format,
+        })
+        .from(socialPostSnapshot)
+        .innerJoin(
+          socialPosts,
+          and(
+            eq(socialPosts.connectionId, socialPostSnapshot.connectionId),
+            eq(socialPosts.postId, socialPostSnapshot.postId),
+          ),
+        )
+        .where(eq(socialPostSnapshot.connectionId, org)),
+    );
+    expect(landed).toEqual([
+      { impressions: 640, reach: 455, views: null, comments: 14, format: "poll" },
+    ]);
   });
 
   it("builds YouTube's snapshots as running totals of each video's days, restated with them", async () => {

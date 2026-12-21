@@ -1052,13 +1052,20 @@ const postAt = (
   columns: snapshotColumns,
   ...(sources ? { sources } : {}),
 });
-/** A post's views: Meta's views, or YouTube's video views, a platform's views of the post. */
+/**
+ * A post's views: Meta's views, or YouTube's video views, a platform's views of the post. LinkedIn
+ * gives impressions, not views, so it's no source of post views (nor of their rates).
+ */
 const POST_VIEWS = sql`coalesce(${socialPostSnapshot.views}, ${socialPostSnapshot.videoViews})`;
+const POST_VIEW_SOURCES = ["facebook-pages", "instagram", "youtube"] as const;
 /** Reactions, comments and shares, and saves where reported, as social_engagements counts them. */
 const POST_ENGAGEMENTS = sql`${socialPostSnapshot.likes} + ${socialPostSnapshot.comments} + ${socialPostSnapshot.shares} + coalesce(${socialPostSnapshot.saves}, 0)`;
 const POST_BINDINGS: Record<string, readonly Binding[]> = Object.fromEntries(
   POST_AGES.flatMap((age) => [
-    [`post_views_${age}d`, [postAt(age, POST_VIEWS, sql`${POST_VIEWS} is not null`)]],
+    [
+      `post_views_${age}d`,
+      [postAt(age, POST_VIEWS, sql`${POST_VIEWS} is not null`, POST_VIEW_SOURCES)],
+    ],
     [
       `post_reach_${age}d`,
       [
@@ -1066,7 +1073,8 @@ const POST_BINDINGS: Record<string, readonly Binding[]> = Object.fromEntries(
           age,
           sql`${socialPostSnapshot.reach}`,
           sql`${socialPostSnapshot.reach} is not null`,
-          ["facebook-pages", "instagram"],
+          // LinkedIn's unique impressions: the members a post reached.
+          ["facebook-pages", "instagram", "linkedin-pages"],
         ),
       ],
     ],

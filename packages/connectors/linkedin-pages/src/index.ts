@@ -36,6 +36,7 @@ import {
   readOrganization,
   withScopes,
 } from "./pages.ts";
+import { postCounters, postSnapshotRow, snapshotRead, type PostSnapshotRow } from "./snapshots.ts";
 
 export {
   adminOrganizations,
@@ -55,6 +56,23 @@ export {
   withScopes,
   type PostRow,
 } from "./pages.ts";
+export {
+  BATCH,
+  duePosts,
+  LAST_AGE,
+  listingWindow,
+  POST_GRANT,
+  postAccess,
+  postCounters,
+  postSnapshotRow,
+  readCursor,
+  SEED_DAYS,
+  snapshotDue,
+  snapshotRead,
+  type PostCounters,
+  type PostCursor,
+  type PostSnapshotRow,
+} from "./snapshots.ts";
 
 export const configSchema = z.object({
   /** The organization's numeric id, as discovery lists it. */
@@ -191,6 +209,33 @@ export const connector = defineConnector<Config, Credentials>({
           };
         });
         return { rows: [row], cursor: null };
+      },
+    }),
+    // Each post's lifetime counters, read today (ADR 0052): every 6 hours, each read replacing the
+    // day's rows, so a day is never skipped. Not backfilled: a snapshot is what was true then.
+    defineStream<Config, Credentials, PostSnapshotRow>({
+      name: "post_snapshots",
+      grain: "snapshot",
+      timeZone: "utc",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: 6,
+      rowSchema: postSnapshotRow,
+      measures: ["impressions", "reach", "clicks", "likes", "comments", "shares"],
+      key: ["accountId", "postId"],
+      async read(ctx: Ctx, { window, state }) {
+        const id = ctx.config.organizationId;
+        const result = await snapshotRead({
+          ctx,
+          today: window.to,
+          accountId: id,
+          cursor: state?.cursor,
+          list: async (listed) => postsByDay(ctx, id, listed),
+          counters: async (ids) => postCounters(ctx, id, ids, ctx.log),
+        });
+        ctx.log("linkedin page read", { stream: "post_snapshots", rows: result.rows.length });
+        return result;
       },
     }),
   ],
