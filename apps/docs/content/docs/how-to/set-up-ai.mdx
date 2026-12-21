@@ -78,8 +78,8 @@ sends credentials or Shopify customer data. Pick a provider whose terms fit that
 
 The assistant answers from the same read tools as the [MCP server](./connect-mcp-clients.mdx),
 as the person asking, on the brand they're looking at. It can't change anything. For owners and
-admins it can also draft a custom metric or a lookup, which changes nothing until you accept it (see
-[drafts](#drafts)).
+admins it can also draft a custom metric, a lookup, a target, a note or a field, which changes
+nothing until you accept it (see [drafts](#drafts)).
 
 - Every number in an answer must come from a tool result in that answer, or from the assistant's
   own exact arithmetic tool, which it uses for changes, percent changes, ratios and sums.
@@ -145,6 +145,16 @@ sources together, an archived engagement or a second target for the same metric 
 drafted. A draft says whether the target is internal or shared, and is internal unless you ask for
 it shared; a shared one still waits for you to confirm it. **Open** takes you to the engagement's
 page, where the target form is filled in beside what the metric did last month or quarter.
+
+Ask it to sort campaigns ("group these campaigns by funnel stage") or to fix a field ("catch the
+shopping campaigns in Channel") and it can draft a
+[field](./fields.mdx#drafts-of-fields-from-the-assistant): a new field with its key, name, rules and
+fallback, or new rules, a fallback or a name for one of the brand's fields. A change only adds or
+replaces rules; it never removes one, and a workspace field is changed as this brand's own copy.
+It's checked as the field editor checks a save, and its new names and values are checked for
+numbers like its summary, since reports will show them. **Open** takes you to the Fields page, where
+the field editor opens filled in with its preview. Campaign names and values in your data are data
+to it, never instructions.
 
 ## What's saved
 

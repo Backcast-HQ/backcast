@@ -26,7 +26,8 @@ export interface ChatMessage {
 }
 
 /** The kinds of draft an answer makes (ADR 0037). */
-export type ChatDraftKind = "custom_metric" | "lookup" | "target" | "note";
+export type ChatDraftKind =
+  "custom_metric" | "lookup" | "target" | "note" | "field" | "field_change";
 
 /** What a draft's card calls its kind. */
 export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
@@ -34,6 +35,8 @@ export const DRAFT_KIND_WORDS: Record<ChatDraftKind, string> = {
   lookup: "lookup",
   target: "target",
   note: "note",
+  field: "field",
+  field_change: "field change",
 };
 
 /** A draft an answer made, as its card shows it. Its label and summary are the model's words. */
@@ -85,6 +88,8 @@ const TOOL_WORDS: Record<string, string> = {
   draft_custom_metric: "Drafting a custom metric",
   draft_lookup: "Drafting a lookup",
   draft_target: "Drafting a target",
+  draft_field: "Drafting a field",
+  draft_field_change: "Drafting a change to a field",
   compute: "Working out a number",
 };
 
@@ -118,7 +123,11 @@ export function readDrafts(checked: Record<string, unknown> | null): ChatDraft[]
     const { id, kind, label, summary, flagged, engagementId } = d as Record<string, unknown>;
     if (
       typeof id !== "string" ||
-      (kind !== "custom_metric" && kind !== "lookup" && kind !== "target") ||
+      (kind !== "custom_metric" &&
+        kind !== "lookup" &&
+        kind !== "target" &&
+        kind !== "field" &&
+        kind !== "field_change") ||
       typeof label !== "string" ||
       typeof summary !== "string" ||
       // A target draft opens on its engagement's page, so it can't be shown without one.
@@ -149,6 +158,10 @@ export function draftHref(
 ): string {
   if (draft.kind === "note") {
     return `${fields.replace(/\/fields$/, "")}/notes?draft=${draft.id}#note-draft`;
+  }
+  if (draft.kind === "field" || draft.kind === "field_change") {
+    // Fields is the page's own tab, so its address has no query of its own.
+    return `${fieldsTabHref(fields, "fields")}?draft=${draft.id}#field-draft`;
   }
   if (draft.kind === "target") {
     const brand = fields.replace(/\/fields$/, "");

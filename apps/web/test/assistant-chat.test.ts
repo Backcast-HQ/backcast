@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   checkSummary,
+  DRAFT_KIND_WORDS,
   draftHref,
   flagRuns,
   flagWords,
@@ -115,6 +116,23 @@ describe("an answer's drafts", () => {
     expect(draftHref("/w/demo/b/b1/fields", target)).toBe(
       "/w/demo/b/b1/engagements/e1?draft=t#targets",
     );
+  });
+
+  it("reads field drafts back, and opens both kinds on the Fields tab", () => {
+    const drafts = readDrafts({
+      drafts: [
+        { id: "f", kind: "field", label: "Channel", summary: "s", flagged: 2 },
+        { id: "c", kind: "field_change", label: "Funnel", summary: "s" },
+      ],
+    });
+    expect(drafts.map((d) => [d.kind, d.flagged, DRAFT_KIND_WORDS[d.kind]])).toEqual([
+      ["field", 2, "field"],
+      ["field_change", 0, "field change"],
+    ]);
+    expect(drafts.map((d) => draftHref("/f", d))).toEqual([
+      "/f?draft=f#field-draft",
+      "/f?draft=c#field-draft",
+    ]);
   });
 });
 

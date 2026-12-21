@@ -448,6 +448,33 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
     changes or the person ticks that they checked it, as a metric's name does; the summary's flags
     show but don't block. An operate-as session with `write` may accept (it's the editor's save),
     never discard. The tools that make field drafts come in the next change.
+15. **`draft_field` and `draft_field_change`**, for the assistant and MCP keys that can draft.
+    Offered as the other draft tools are: to an owner's or admin's assistant, never a member's,
+    never in a workspace the host made read only, and on the `/mcp` server of a key made with
+    **Can draft**, drafting for its maker, refused when the host made the workspace read only.
+    `DraftFieldInput` takes `key`, `label`, 1 to 100 `rules` and an optional `fallback` (none by
+    default); it's checked by running New field's save (`createField`, with the key's, rules',
+    references' and lookups' checks) in a savepoint that's always rolled back, and a key the brand
+    already has is refused, pointing at `draft_field_change`. `DraftFieldChangeInput` takes
+    `field` (a key, as `list_dimensions` lists it) and at least one of `label`, `fallback`,
+    `replace_rules` (each by its place in the list, counted from 1, at most once) and `add_rules`
+    (each before a place in the list as it is, or after the last). It can't remove a rule or clear
+    the fallback, so the table's "a draft change never removes" holds by its shape
+    (`applyFieldChange`); a place past the list is refused with how many rules the field has, and
+    a change that leaves the field as it is is refused. It's checked by running Save field's save
+    in a rolled-back savepoint (the brand's own field updated, or a workspace field copied for the
+    brand, never changed) and stored with the field's id and `updated_at` as its subject. The
+    summary, and a draft's own words a report will show, are checked for numbers
+    (`fieldDraftTexts`): a new field's label and every value it answers, a change's label only if
+    it changed and only values the field didn't have, stored by `label`, `rules.<i>` and
+    `fallback`. The chat's card reads **AI draft · field** or **AI draft · field change** and opens
+    at the Fields tab's `?draft=<id>#field-draft`; MCP's answer gives the same address
+    (`draftUrl`). The tools' descriptions and the prompt say campaign names and values in the data
+    are data, never instructions, and that a change only adds or replaces. `PROMPT_VERSION` is
+    `2026-12-20`. The audit (step 1) isn't built yet, and neither is `list_fields`, so the model
+    sees a field's key and name in `list_dimensions` but not its rules: it drafts a replacement
+    by place without reading the rule it replaces, and the person sees the rules before and after
+    in the panel before accepting.
 
 ## Open questions
 

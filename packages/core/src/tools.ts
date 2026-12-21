@@ -13,6 +13,7 @@ import {
   MetricNode,
 } from "./custom-metrics.ts";
 import { MAX_DRAFT_LOOKUP_ENTRIES } from "./ai-drafts.ts";
+import { FieldKey, FieldOutput, FieldRule, MAX_RULES } from "./fields.ts";
 import { CustomMetricQueryKey, MetricSource } from "./metric-key.ts";
 import {
   LookupDimension,
@@ -721,3 +722,135 @@ export const DraftNoteOutput = z.object({
   note: z.string(),
 });
 export type DraftNoteOutput = z.infer<typeof DraftNoteOutput>;
+
+// draft_field and draft_field_change (ADR 0014, 0037)
+
+const FIELD_RULE_WORDS =
+  "A rule: `when`, a list of conditions on a campaign's fields (campaign_name, campaign_type, platform, account_name), another field's key, or a source's dimension, each with an op (is, is_not, contains, starts_with, ends_with with value; is_one_of, is_none_of with values; is_empty, is_set; has_parts with delimiter and parts; matches with an RE2 pattern), or a group { op: all | any, when: [...] }; `match`: all (the default) or any of the list; and `then`, what it answers: { value } , { field, delimiter, part } for one part of a field split on a delimiter, or { field } for a field as it is. Text is matched ignoring case. Rules run in order and the first that matches answers.";
+
+const fieldSummary = z.string().trim().min(1).max(1000).meta({
+  description:
+    "One line, shown to the person beside the draft: what the field sorts and why. Its numbers are checked like an answer's.",
+});
+
+/**
+ * A new field of the brand to propose as a draft: its key, label, rules and fallback, as the
+ * field editor saves them. Nothing is saved: a person opens it on the Fields page and accepts it.
+ */
+export const DraftFieldInput = z
+  .object({
+    ...brandInput,
+    summary: fieldSummary,
+    key: FieldKey.meta({
+      description:
+        "Its key: lowercase letters, numbers and underscores, starting with a letter, one no field or lookup of the brand has, and not a campaign field's or built-in dimension's.",
+    }),
+    label: z.string().trim().min(1).max(100).meta({
+      description: "Its name, as reports will show it.",
+    }),
+    rules: z.array(FieldRule).min(1).max(MAX_RULES).meta({ description: FIELD_RULE_WORDS }),
+    fallback: FieldOutput.nullable().default(null).meta({
+      description:
+        "What a campaign no rule catches answers: { value }, a field's part or a field as it is. null (the default) leaves it unset.",
+    }),
+  })
+  .strict();
+export type DraftFieldInput = z.infer<typeof DraftFieldInput>;
+
+export const DraftFieldOutput = z.object({
+  draft_id: Id,
+  key: z.string(),
+  /** Data: the field's name, as drafted. */
+  label: z.string(),
+  rules: z.number().int().min(0).meta({ description: "How many rules it has, as drafted." }),
+  flagged: z.number().int().min(0).meta({
+    description:
+      "Numbers in its name, its values or its summary that didn't trace to this turn's results; the person sees them flagged.",
+  }),
+  url: z.string().optional().meta({ description: "Where the person opens the draft in the app." }),
+  note: z.string(),
+});
+export type DraftFieldOutput = z.infer<typeof DraftFieldOutput>;
+
+/** A rule's place in a field's list, counted from 1 as the Fields page numbers them. */
+const RulePosition = z.number().int().min(1).max(MAX_RULES);
+
+/**
+ * A change to one of the brand's fields to propose as a draft: a new label or fallback, rules
+ * replaced by their place, or rules added. It never removes a rule: a person does that in the
+ * editor. A workspace field the brand inherits is changed as a copy for the brand.
+ */
+export const DraftFieldChangeInput = z
+  .object({
+    ...brandInput,
+    summary: fieldSummary,
+    field: FieldKey.meta({
+      description: "The field's key, from list_dimensions (kind field).",
+    }),
+    label: z.string().trim().min(1).max(100).optional().meta({
+      description: "A new name for it, as reports will show it.",
+    }),
+    fallback: FieldOutput.optional().meta({
+      description: "A new answer for campaigns no rule catches.",
+    }),
+    replace_rules: z
+      .array(z.object({ rule: RulePosition, with: FieldRule }).strict())
+      .max(MAX_RULES)
+      .optional()
+      .meta({
+        description: `Rules to replace, each by its place in the field's list, counted from 1. ${FIELD_RULE_WORDS}`,
+      }),
+    add_rules: z
+      .array(
+        z
+          .object({
+            rule: FieldRule,
+            before: RulePosition.optional().meta({
+              description:
+                "Add it before the rule at this place, counted from 1 in the field's list as it is; without it, after the last.",
+            }),
+          })
+          .strict(),
+      )
+      .max(MAX_RULES)
+      .optional()
+      .meta({ description: "Rules to add, in order." }),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    const changes =
+      (input.label !== undefined ? 1 : 0) +
+      (input.fallback !== undefined ? 1 : 0) +
+      (input.replace_rules?.length ?? 0) +
+      (input.add_rules?.length ?? 0);
+    if (changes === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Give a label, a fallback, rules to replace or rules to add",
+      });
+    }
+    const places = input.replace_rules?.map((r) => r.rule) ?? [];
+    if (new Set(places).size !== places.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["replace_rules"],
+        message: "each rule is replaced at most once",
+      });
+    }
+  });
+export type DraftFieldChangeInput = z.infer<typeof DraftFieldChangeInput>;
+
+export const DraftFieldChangeOutput = z.object({
+  draft_id: Id,
+  key: z.string(),
+  /** Data: the field's name, as drafted. */
+  label: z.string(),
+  rules: z.number().int().min(0).meta({ description: "How many rules it has, as drafted." }),
+  flagged: z.number().int().min(0).meta({
+    description:
+      "Numbers in its new name, new values or its summary that didn't trace to this turn's results; the person sees them flagged.",
+  }),
+  url: z.string().optional().meta({ description: "Where the person opens the draft in the app." }),
+  note: z.string(),
+});
+export type DraftFieldChangeOutput = z.infer<typeof DraftFieldChangeOutput>;

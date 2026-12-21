@@ -1,5 +1,5 @@
 // The MCP server (ADR 0021): read tools for one API key, served statelessly at /mcp, and for a key
-// made with Can draft, draft_custom_metric and draft_lookup (ADR 0037), which draft for the member
+// made with Can draft, the draft tools (ADR 0037), which draft for the member
 // who made the key and change nothing until they accept it in the app. Each
 // tool's input and output schema is the Zod schema in @backcast/core, so the tool list a client
 // sees is generated from the contract; query_metrics is /v1/query's own request and response.
@@ -10,6 +10,10 @@ import { DATA_TAG, dataText, inertJson, type ApiError } from "@backcast/core";
 import {
   DraftCustomMetricInput,
   DraftCustomMetricOutput,
+  DraftFieldChangeInput,
+  DraftFieldChangeOutput,
+  DraftFieldInput,
+  DraftFieldOutput,
   DraftLookupInput,
   DraftLookupOutput,
   DraftNoteInput,
@@ -53,7 +57,14 @@ import {
 } from "../query-api.ts";
 import { askWorkspaceAccess } from "../host-access.ts";
 import { workspaceUrl } from "../workspace-hosts.ts";
-import { draftCustomMetric, draftLookup, draftNote, draftTarget } from "../ai-drafts.ts";
+import {
+  draftCustomMetric,
+  draftField,
+  draftFieldChange,
+  draftLookup,
+  draftNote,
+  draftTarget,
+} from "../ai-drafts.ts";
 import { draftHref, type ChatDraftKind } from "../assistant/chat.ts";
 import {
   listBrandsTool,
@@ -63,6 +74,8 @@ import {
   listEngagementsTool,
   listMetricsTool,
   DRAFT_LOOKUP_WORDS,
+  DRAFT_FIELD_CHANGE_WORDS,
+  DRAFT_FIELD_WORDS,
   DRAFT_TARGET_WORDS,
   toolWords,
   syncStatusTool,
@@ -496,6 +509,78 @@ export function buildMcpServer(deps: McpDeps, key: ApiKeyIdentity): McpServer {
                   url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
                     id: outcome.result.draft_id,
                     kind: "note",
+                  }),
+                },
+              }
+            : outcome;
+        }),
+    );
+    server.registerTool(
+      "draft_field",
+      {
+        title: "Draft a field",
+        description: `${DRAFT_FIELD_WORDS} The person who made this key opens it on the Fields page and accepts or discards it; nothing is saved until they accept, and the draft is checked as the app's field editor checks a save. Every number in its name, values and summary is flagged for them to check. Give them the url.`,
+        inputSchema: DraftFieldInput,
+        outputSchema: DraftFieldOutput,
+        annotations: DRAFTS,
+      },
+      (input) =>
+        run("draft_field", async () => {
+          if (await locked()) return READ_ONLY_REFUSAL;
+          const outcome = await draftField(
+            tools,
+            {
+              workspaceId: key.workspaceId,
+              userId: draftsFor,
+              brandId: key.brandId,
+              origin: { source: "mcp", apiKeyId: key.keyId, clientName: null },
+            },
+            input,
+          );
+          return outcome.ok
+            ? {
+                ok: true as const,
+                result: {
+                  ...outcome.result,
+                  url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
+                    id: outcome.result.draft_id,
+                    kind: "field",
+                  }),
+                },
+              }
+            : outcome;
+        }),
+    );
+    server.registerTool(
+      "draft_field_change",
+      {
+        title: "Draft a change to a field",
+        description: `${DRAFT_FIELD_CHANGE_WORDS} The person who made this key opens it on the Fields page, with the rules before and after, and accepts or discards it; nothing is saved until they accept, and the draft is checked as the app's field editor checks a save. Every number in its new name, new values and summary is flagged for them to check. Give them the url.`,
+        inputSchema: DraftFieldChangeInput,
+        outputSchema: DraftFieldChangeOutput,
+        annotations: DRAFTS,
+      },
+      (input) =>
+        run("draft_field_change", async () => {
+          if (await locked()) return READ_ONLY_REFUSAL;
+          const outcome = await draftFieldChange(
+            tools,
+            {
+              workspaceId: key.workspaceId,
+              userId: draftsFor,
+              brandId: key.brandId,
+              origin: { source: "mcp", apiKeyId: key.keyId, clientName: null },
+            },
+            input,
+          );
+          return outcome.ok
+            ? {
+                ok: true as const,
+                result: {
+                  ...outcome.result,
+                  url: draftUrl(key.workspaceSlug, input.brand_id.toLowerCase(), {
+                    id: outcome.result.draft_id,
+                    kind: "field_change",
                   }),
                 },
               }
