@@ -104,7 +104,11 @@ import {
   linkedinReachMonthly,
   linkedinReachWeekly,
 } from "./linkedin-ads.ts";
-import { linkedinPageDaily, linkedinPageFollowers } from "./linkedin-pages.ts";
+import {
+  linkedinPageDaily,
+  linkedinPageFollowers,
+  linkedinPostSnapshots,
+} from "./linkedin-pages.ts";
 import { pinterestProfileDaily, pinterestProfileFollowers } from "./pinterest.ts";
 import { tiktokAccountDaily, tiktokAccountFollowers, tiktokReachDay } from "./tiktok.ts";
 import { callrailCalls, callrailForms } from "./callrail.ts";
@@ -437,6 +441,7 @@ export {
   linkedinPageFollowers,
   linkedinPageFollowersSnapshot,
   linkedinPost,
+  linkedinPostSnapshots,
 } from "./linkedin-pages.ts";
 export { socialReachMapping, socialReachRow } from "./social-reach.ts";
 export {
@@ -627,6 +632,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(instagramPostSnapshots),
   entry(linkedinPageDaily),
   entry(linkedinPageFollowers),
+  entry(linkedinPostSnapshots),
   entry(tiktokAccountDaily),
   entry(tiktokAccountFollowers),
   entry(tiktokReachDay),
@@ -724,6 +730,7 @@ export const allMappings: readonly {
 export const derivedFeeds: readonly { provider: string; stream: string; table: PgTable }[] = [
   { provider: "facebook-pages", stream: "page_daily", table: socialPosts },
   { provider: "instagram", stream: "account_daily", table: socialPosts },
+  { provider: "linkedin-pages", stream: "page_daily", table: socialPosts },
   { provider: "tiktok", stream: "account_daily", table: socialPosts },
   { provider: "youtube", stream: "video_daily", table: socialPosts },
   { provider: "youtube", stream: "video_daily", table: socialPostSnapshot },

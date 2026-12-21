@@ -4,7 +4,8 @@
 // statistics give the organic gain, which nets unfollows in, so it lands as the net change with
 // gains null, and the paid gain apart (ADR 0022, amended at build). LinkedIn reports no views,
 // video views, watch time, saves or losses by day, so those are null: no data, not 0. The follower
-// total is exact, dated the day read.
+// total is exact, dated the day read. Post snapshots (ADR 0052) land through the shared mapping:
+// impressions, unique impressions as reach, clicks, reactions as likes, comments and reposts.
 import {
   socialAccountDaily,
   socialAccounts,
@@ -13,6 +14,7 @@ import {
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
+import { postSnapshotMapping } from "./social-post-snapshot.ts";
 
 const count = z.int().nonnegative();
 const organizationId = z.string().regex(/^\d{1,20}$/);
@@ -129,3 +131,6 @@ export const linkedinPageFollowers = defineWhMapping({
     ],
   },
 });
+
+/** post_snapshots: each post's lifetime counters as read on the day (ADR 0052). */
+export const linkedinPostSnapshots = postSnapshotMapping("linkedin-pages");

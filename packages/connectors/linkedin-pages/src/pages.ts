@@ -30,6 +30,8 @@ export const PAGE_SCOPES = ["r_organization_social", "rw_organization_admin", "r
 export const STREAM_SCOPES: Readonly<Record<string, readonly string[]>> = {
   page_daily: ["r_organization_social", "rw_organization_admin"],
   page_followers: ["rw_organization_admin"],
+  // Without it, post_snapshots skips rather than asking for a sign-in (snapshots.ts).
+  post_snapshots: ["r_organization_social"],
 };
 
 /** Where LinkedIn says which scopes a token holds, with the app's own ID and secret. */

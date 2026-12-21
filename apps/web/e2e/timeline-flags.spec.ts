@@ -102,8 +102,19 @@ test("edits and deletes a note from the chart, keeping where it's shown", async 
     seeded = rows;
   });
   expect(seeded.length).toBeGreaterThan(0);
+  // One of the demo's own accounts, named in the address: another spec can add an account to the
+  // brand while this runs (youtube.spec.ts's), and the tab's default would move to it (#563).
+  let source: string | undefined;
+  await inDemo(async (db) => {
+    const { rows } = await db.query<{ id: string }>(
+      "select id from connections where id = any($1::uuid[]) and name not like 'E2E%' order by name limit 1",
+      [seeded.map((s) => s.connection_id)],
+    );
+    source = rows[0]?.id;
+  });
+  if (!source) throw new Error("the demo brand has no organic account of its own");
   await useTheme(page, "light");
-  await page.goto(`${BRAND}/social`);
+  await page.goto(`${BRAND}/social?source=${source}`);
   const row = page.getByRole("group", { name: /^Flags under/ });
   await expect(row).toBeVisible();
   const list = page.getByRole("region", { name: /^Flags on/ });

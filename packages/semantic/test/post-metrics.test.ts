@@ -30,6 +30,7 @@ const brandB = randomUUID();
 const page = randomUUID();
 const insta = randomUUID();
 const tube = randomUUID();
+const linked = randomUUID();
 const pageB = randomUUID();
 const run = randomUUID();
 const TZ = "America/Los_Angeles";
@@ -109,6 +110,7 @@ describe.runIf(adminUrl)("organic post metrics", () => {
           [page, "facebook-pages"],
           [insta, "instagram"],
           [tube, "youtube"],
+          [linked, "linkedin-pages"],
         ],
       ],
       [B, "bravo", brandB, [[pageB, "facebook-pages"]]],
@@ -150,6 +152,7 @@ describe.runIf(adminUrl)("organic post metrics", () => {
         post(A, page, "p3", "2026-03-05T18:00:00Z", "image", "Soup #recipe"),
         post(A, insta, "m1", "2026-03-02T18:00:00Z", "carousel", "New colors"),
         post(A, tube, "v1", "2026-03-04T16:00:00Z", "video", "How we make it"),
+        post(A, linked, "urn:li:share:1", "2026-03-03T16:00:00Z", "document", "Field guide"),
       ]);
       await tx.insert(socialPostSnapshot).values([
         snap(A, page, "p1", "2026-03-02", 1, {
@@ -194,6 +197,15 @@ describe.runIf(adminUrl)("organic post metrics", () => {
           likes: 30,
           comments: 3,
           shares: 2,
+        }),
+        // LinkedIn's impressions aren't views; its unique impressions are the members reached.
+        snap(A, linked, "urn:li:share:1", "2026-03-03", 7, {
+          impressions: 900,
+          reach: 600,
+          clicks: 70,
+          likes: 20,
+          comments: 4,
+          shares: 1,
         }),
       ]);
       await tx.insert(socialAccountDaily).values({
@@ -269,7 +281,7 @@ describe.runIf(adminUrl)("organic post metrics", () => {
     ]);
     expect(
       (await query(A, brandA, { metrics: ["social_posts_published"] })).rows[0]?.values,
-    ).toEqual({ social_posts_published: "5" });
+    ).toEqual({ social_posts_published: "6" });
   });
 
   it("splits post metrics by the post's format, hour and weekday in the brand's zone", async () => {
@@ -302,12 +314,53 @@ describe.runIf(adminUrl)("organic post metrics", () => {
       .rows[0]?.values;
     expect(v).toEqual({ post_views_7d: "300" });
     expect(metricSources("post_views_7d")).toEqual(["facebook-pages", "instagram", "youtube"]);
-    expect(metricSources("post_reach_7d")).toEqual(["facebook-pages", "instagram"]);
+    expect(metricSources("post_reach_7d")).toEqual([
+      "facebook-pages",
+      "instagram",
+      "linkedin-pages",
+    ]);
     // TikTok's posts land in wh.social_posts too (ADR 0050), with no snapshots yet.
     expect(metricSources("social_posts_published")).toEqual([
       "facebook-pages",
       "instagram",
+      "linkedin-pages",
       "tiktok",
+      "youtube",
+    ]);
+  });
+
+  it("reads LinkedIn's posts: reactions, comments and reposts, and its members reached, no views", async () => {
+    const v = (
+      await query(A, brandA, {
+        metrics: [
+          "post_engagements_7d",
+          "post_reach_7d",
+          "posts_measured_7d",
+          "post_views_7d",
+          "post_engagement_rate_7d",
+          "social_posts_published",
+        ],
+        connectionIds: [linked],
+      })
+    ).rows[0]?.values;
+    expect(v).toEqual({
+      post_engagements_7d: "25",
+      post_reach_7d: "600",
+      posts_measured_7d: "1",
+      post_views_7d: null,
+      post_engagement_rate_7d: null,
+      social_posts_published: "1",
+    });
+    expect(metricSources("post_engagements_7d")).toEqual([
+      "facebook-pages",
+      "instagram",
+      "linkedin-pages",
+      "youtube",
+    ]);
+    // Engagements over views: LinkedIn has no post views, so it's no source of the rate.
+    expect(metricSources("post_engagement_rate_7d")).toEqual([
+      "facebook-pages",
+      "instagram",
       "youtube",
     ]);
   });

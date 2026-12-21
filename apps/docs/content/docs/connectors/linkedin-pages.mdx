@@ -1,12 +1,12 @@
 ---
 title: LinkedIn Pages
-description: A LinkedIn company page's organic impressions, clicks, reactions, comments, shares and followers by day, from LinkedIn's Community Management API, and how to set up the separate LinkedIn app it signs in through.
+description: A LinkedIn company page's organic impressions, clicks, reactions, comments, shares and followers by day, and each post's own counts at the same age, from LinkedIn's Community Management API, and how to set up the separate LinkedIn app it signs in through.
 ---
 
 The LinkedIn Pages connector reads how a brand's own LinkedIn company page performs organically,
 from LinkedIn's Community Management API (version 202610): impressions, clicks, reactions,
 comments and shares across the page's posts, follower gains and the follower count, by day, with
-the posts the page published. It only reads. Sponsored content and ads are LinkedIn Ads' and stay
+the posts the page published and each post's own counts. It only reads. Sponsored content and ads are LinkedIn Ads' and stay
 in [LinkedIn Ads](./linkedin-ads.mdx).
 
 This connector is in **beta**: it's built from LinkedIn's API reference and tested against
@@ -19,6 +19,7 @@ own analytics before you rely on them.
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page_daily`     | The page's day: impressions, clicks, reactions, comments and shares on its posts, its organic and paid follower gains, and the posts published that day (their text cut short, format). |
 | `page_followers` | The page's follower count on the day it's read, and its name and vanity name.                                                                                                           |
+| `post_snapshots` | Each post's lifetime impressions, members reached, clicks, reactions, comments and reposts as read that day, with its age, so posts compare at the same age.                            |
 
 - **Metrics.** The page's days feed the organic social metrics every organic platform shares, by
   the sourced key `<metric>@linkedin-pages`:
@@ -46,6 +47,14 @@ own analytics before you rely on them.
 - **Posts.** Each published post is kept with its first 300 characters (hashtags and mentions as
   people read them), publish time and format: image, video, document, carousel, link, poll,
   repost or text. Drafts and posts made only for ads aren't kept.
+- **Posts at the same age.** Each post's lifetime counts are read every day for its first 30 days,
+  then on days 60 and 90, so [Social posts](../how-to/social-posts.mdx) compares them 1, 7 or 30
+  days after they went out. A connection's first sync reads every post of the last 364 days once,
+  at its real age. They feed the post metrics by the sourced key `<metric>@linkedin-pages`:
+  **Post engagements** (reactions, comments and reposts), **Post reach** (LinkedIn's unique
+  impressions: the members who saw the post), **Posts measured**, and their per-post forms.
+  LinkedIn gives impressions, not views, so **Post views** and **Post engagement rate** have no
+  LinkedIn source; a post's impressions and clicks are stored, but no metric reads them yet.
 
 ## History and syncing
 
@@ -57,7 +66,8 @@ own analytics before you rely on them.
 - **Lag.** A day isn't read until it's over.
 - **Time zone.** LinkedIn counts a page's days in UTC, so each counts as
   [the brand's day of the same date](../how-to/time-zones.mdx). There's no currency.
-- **Requests.** Up to 31 days a request; a sync makes a handful.
+- **Requests.** Up to 31 days a request; a sync makes a handful. Post counts are read every 6
+  hours, 20 posts a request.
 
 ## Ways to connect
 
@@ -139,22 +149,25 @@ itself lasts a year from sign-in: sign in again once a year.
 | **Needs a login**                                                                                       | The refresh token reached the end of its year, or the member removed the app's access.                                | Sign in with LinkedIn again as the same member.                                                  |
 | **Failing**, "The login no longer has access to this account."                                          | The member is no longer a super admin of the page.                                                                    | Have a super admin give them the role again, or connect the page through someone who has it.     |
 | The login lists no pages                                                                                | The signed-in member isn't a super admin of any page.                                                                 | Give them the role under the page's **Settings**, then **Manage admins**, or type the page's ID. |
+| The Posts tab says post insights can't be read, naming `r_organization_social`                          | The grant no longer has that scope; the page's totals still sync.                                                     | Sign in with LinkedIn again through the app with the Community Management API.                   |
 
 ## Limits
 
 - **No views, video views, saves or unfollows by day.** LinkedIn's page statistics don't give
   them.
-- **No per-post stats yet.** Posts are kept with their text and format, but not their own counts,
-  and aren't [efforts](../how-to/connections.mdx): a sponsored post is already one through its
-  LinkedIn Ads campaign.
-- **No unique impressions, demographics, page visitors or comment text.**
+- **Post stats from the first sync on.** A post's day-by-day counts start the day Backcast first
+  reads it: older posts get one reading at their real age. No post views, video views or saves:
+  LinkedIn's post statistics don't give them. Posts aren't [efforts](../how-to/connections.mdx):
+  a sponsored post is already one through its LinkedIn Ads campaign.
+- **No unique impressions by day, demographics, page visitors or comment text.**
 - **364 days of history**, LinkedIn's limit for page statistics.
 - **Organic only.** Sponsored content and ads are read by [LinkedIn Ads](./linkedin-ads.mdx).
 
 ## Privacy
 
-Backcast stores the page's daily totals, its name, vanity name and follower count, and the posts
-it published with their first 300 characters, publish time and format. It reads no follower
+Backcast stores the page's daily totals, its name, vanity name and follower count, the posts
+it published with their first 300 characters, publish time and format, and each post's counts as
+read each day. It reads no follower
 lists, comments, messages or anyone's personal data. The app's client secret and each login's
 refresh token are stored encrypted with the workspace's key and only ever sent to LinkedIn. To cut
 off access at LinkedIn, the member opens **Settings & Privacy**, then **Data privacy**, selects

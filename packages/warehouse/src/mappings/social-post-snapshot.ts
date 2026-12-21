@@ -1,20 +1,35 @@
 // Post snapshots into wh.social_post_snapshot (ADR 0052): each row is one post's lifetime counters
 // as read on a day, with its publish day and age then, in the platform's zone. A counter the
-// platform doesn't report is null: no data, not 0. The post itself, as described when read, is
+// platform doesn't report is null, or left out of the row: no data, not 0. Facebook Pages,
+// Instagram and LinkedIn Pages land here through this mapping. The post itself, as described when read, is
 // upserted into wh.social_posts, so a post the day stream hasn't listed is still named. YouTube's
 // snapshots aren't read: they're running totals of its per-video days (social.ts).
 import { socialPosts, socialPostSnapshot } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
 
-const count = z.int().nonnegative().nullable();
+/** A counter: null or left out when the platform doesn't report it. */
+const count = z.int().nonnegative().nullable().optional();
 
-/** The post as described when read (facebook-pages.ts's metaPost, kept here apart from it). */
+/**
+ * The post as described when read (facebook-pages.ts's metaPost and linkedin-pages.ts's
+ * linkedinPost, kept here apart from them): every platform's formats.
+ */
 const snapshotPost = z.object({
   id: z.string().min(1).max(200),
   text: z.string().nullable(),
   publishedAt: z.iso.datetime({ offset: true }),
-  format: z.enum(["image", "video", "carousel", "reel", "link", "status"]),
+  format: z.enum([
+    "image",
+    "video",
+    "carousel",
+    "reel",
+    "link",
+    "status",
+    "document",
+    "poll",
+    "reshare",
+  ]),
 });
 const DAY = 86_400_000;
 
@@ -28,6 +43,7 @@ export const postSnapshot = z
     publishedDate: z.iso.date(),
     ageDays: z.int().nonnegative(),
     post: snapshotPost,
+    impressions: count,
     views: count,
     reach: count,
     videoViews: count,
@@ -62,17 +78,17 @@ export function postSnapshotMapping(provider: string) {
         publishedDate: row.publishedDate,
         ageDays: row.ageDays,
         sourceTz: ctx.sourceTz,
-        impressions: null,
-        views: row.views,
-        reach: row.reach,
-        videoViews: row.videoViews,
+        impressions: row.impressions ?? null,
+        views: row.views ?? null,
+        reach: row.reach ?? null,
+        videoViews: row.videoViews ?? null,
         watchMinutes: null,
-        clicks: row.clicks,
-        likes: row.likes,
-        comments: row.comments,
-        shares: row.shares,
-        saves: row.saves,
-        platformEngagements: row.platformEngagements,
+        clicks: row.clicks ?? null,
+        likes: row.likes ?? null,
+        comments: row.comments ?? null,
+        shares: row.shares ?? null,
+        saves: row.saves ?? null,
+        platformEngagements: row.platformEngagements ?? null,
         followersGained: null,
         followersLost: null,
         runId: ctx.runId,

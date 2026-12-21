@@ -208,8 +208,8 @@ All settled at acceptance on 2026-12-19:
 ## Amended at build
 
 Choices the ADR left open, made in the build (sections 1–5 for Facebook Pages, Instagram and
-YouTube, and section 6's fallback for Facebook and Instagram). LinkedIn (section 6) is a separate
-build.
+YouTube, and section 6's fallback for Facebook and Instagram). LinkedIn's post snapshots (section 6)
+were a separate build, under their own heading below.
 
 1. **`wh.social_post_snapshot`** (migration 0107) is keyed (`workspace_id`, `connection_id`,
    `post_id`, `snapshot_date`) as the ADR says, with `account_id` beside it, partitioned by month on
@@ -298,3 +298,38 @@ published_date = age_days`, and an index on (`connection_id`, `age_days`, `publi
     (a column the ADR didn't name).
 15. **By category** compares with the same number of days just before, showing the earlier value
     under each ("was …"), not a percent change.
+
+### LinkedIn post snapshots (section 6)
+
+Built after the rest, for the LinkedIn Pages connector (ADR 0022's company pages):
+
+16. **`post_snapshots` on LinkedIn Pages** follows item 2: `grain: snapshot`, UTC (LinkedIn's
+    days), every 6 hours, each read replacing the day's rows; posts published in the last 90 days
+    read when due (ages 0–30, 60, 90), and the same `seededOn` cursor. A connection's **first read
+    lists 364 days**, not two years: as far as the page statistics backfill, LinkedIn's 12-month
+    limit. Posts are listed as `page_daily` lists them (drafts and dark posts left out).
+17. **Counters** are each post's lifetime totals from `organizationalEntityShareStatistics` with
+    `shares=List(...)` or `ugcPosts=List(...)` and no time range, shares and UGC posts asked for
+    apart, **20 URNs a request** (the reference names no limit), matched to posts by each element's
+    `share` or `ugcPost`. `impressionCount` lands as `impressions`, `uniqueImpressionsCount` as
+    `reach` (the members a post reached), `clickCount` as `clicks`, `likeCount` (every reaction) as
+    `likes`, `commentCount` and `shareCount` (reposts); a count an element leaves out is 0, as on
+    `page_daily`. LinkedIn's `engagement` rate isn't kept; views, video views and saves are null.
+    A post LinkedIn doesn't return is left out. A batch refused as a bad request is read again post
+    by post, as item 3 does. Built from LinkedIn's reference (version 202610), not a real page.
+18. **The shared mapping** (`postSnapshotMapping`) now carries `impressions` and LinkedIn's formats
+    (`document`, `poll`, `reshare`); a counter a platform doesn't report may be left out of its row
+    and lands null. No schema change: every column existed.
+19. **The fallback (section 6)**: a 403 on listing posts or reading their statistics is checked
+    against the token's scopes by LinkedIn's token introspection. Without `r_organization_social`
+    the stream lands nothing and keeps `denied: ["r_organization_social"]` in its cursor, the same
+    shape item 4 reads, so the Posts tab's `postAccess` works unchanged and says to sign in with
+    LinkedIn again. With the scope in place, or when introspection won't say, the 403 is lost access
+    to the page and fails the stream, as `page_daily` does. A 401 still asks for a fresh sign-in.
+20. **Post metrics**: LinkedIn is a source of `post_engagements_Nd`, `post_reach_Nd`,
+    `posts_measured_Nd` and their per-post forms. It gives impressions, not views, so
+    `post_views_Nd` names its sources (Facebook, Instagram, YouTube) and LinkedIn has no post views,
+    post engagement rate or views per post. **No post impressions metric**: LinkedIn's post
+    impressions and clicks are stored but nothing reads them yet; a `post_impressions_Nd` would be
+    a catalog change for its own ADR amendment. `social_posts_published` now counts LinkedIn's
+    posts (its `page_daily` is a feed of `wh.social_posts`, item 6).
