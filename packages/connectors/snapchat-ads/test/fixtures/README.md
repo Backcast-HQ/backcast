@@ -23,3 +23,8 @@ ever goes in the `Authorization` header, never a URL.
 **Before release, re-record every file here from a real ad account**, strip tokens, ids and names,
 and check the connector still passes. The DAY-with-breakdown shape in particular is the one part
 the reference has no example of.
+
+The `/campaigns` and `/adsquads` exchanges without `read_deleted_entities` (ADR 0053's
+`settings_snapshot`) are made up from the Marketing API reference. A real recording must confirm
+that `daily_budget_micro` comes as whole micro-units of the account's currency, is left out of an
+ad squad with a lifetime budget, and that `bid_strategy` is filled for every ad squad.

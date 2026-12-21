@@ -10,13 +10,14 @@ aren't read.
 
 ## What it loads
 
-| Stream                     | What it holds                                                                                                  |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `campaign_report_daily`    | Each campaign's impressions, clicks and spend, with its 7-day attributed purchases and sales, name and status. |
-| `campaign_actions_daily`   | Each campaign's purchases per day, with their sales, as one conversion action.                                 |
-| `ad_group_report_daily`    | The same counts per ad group, with its name and status.                                                        |
-| `keyword_report_daily`     | The same counts per keyword, with its text, match type (broad, phrase, exact) and status.                      |
-| `search_term_report_daily` | The same counts per search term shoppers typed, with the match type of what matched it.                        |
+| Stream                     | What it holds                                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_report_daily`    | Each campaign's impressions, clicks and spend, with its 7-day attributed purchases and sales, name and status.                |
+| `campaign_actions_daily`   | Each campaign's purchases per day, with their sales, as one conversion action.                                                |
+| `ad_group_report_daily`    | The same counts per ad group, with its name and status.                                                                       |
+| `keyword_report_daily`     | The same counts per keyword, with its text, match type (broad, phrase, exact) and status.                                     |
+| `search_term_report_daily` | The same counts per search term shoppers typed, with the match type of what matched it.                                       |
+| `settings_snapshot`        | Each enabled or paused campaign's status and daily budget, and each ad group's status, as they are today, read every 6 hours. |
 
 - **Kept per source.** Backcast doesn't combine Amazon's numbers with other platforms' on its own.
   Amazon's campaigns, purchases, ad groups, keywords and search terms are stored, each as Amazon
@@ -33,6 +34,10 @@ aren't read.
 - **Keywords and search terms.** Keywords are the brand's own keywords only; product and automatic
   targets aren't keywords and aren't split out yet. Amazon's search term report holds only searches
   that got a click, so a range's search terms add up to fewer impressions than its campaigns.
+- **Campaign changes.** Amazon has no change history the connector can read, so Backcast compares
+  each day's settings with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
+  Ad groups have no bid strategy of their own, so there are no bid changes.
 - **Ratios** (CTR, CPC, ACoS, ROAS) are never stored: they're worked out from the counts.
 
 ## History and syncing

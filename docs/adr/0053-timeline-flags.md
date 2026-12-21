@@ -228,7 +228,18 @@ Choices the ADR left open, made in the build.
       under campaign budget optimization (otherwise it's a cap on its ad groups, not a budget); each
       ad group's `status`, `budget_in_micro_currency` only when `budget_type` is `DAILY`, and
       `bid_strategy_type`. Active and paused ones only, as Pinterest lists them by default.
-    - Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN are left for later builds.
+    - **Snapchat Ads**: each campaign's `status`, and each ad squad's `status`,
+      `daily_budget_micro` and `bid_strategy`, live entities only (no `read_deleted_entities`). A
+      campaign's `daily_budget_micro` is a spend cap over its ad squads, not a budget, so campaigns
+      keep none.
+    - **Reddit Ads**: each campaign's and ad group's `configured_status`, and `goal_value` as a
+      daily budget only when `goal_type` is `DAILY_SPEND` (a campaign has one only under campaign
+      budget optimization); each ad group's `bid_strategy`.
+    - **Amazon Ads** (Sponsored Products, all the connector reads): each campaign's `state` and
+      `budget.budget` when `budgetType` is `DAILY`, from `sp/campaigns/list`, and each ad group's
+      `state`, from `sp/adGroups/list`, enabled and paused ones. No bid type: an ad group has a
+      default bid amount but no strategy of its own (its campaign's `dynamicBidding`).
+    - Criteo, Choozle, AdRoll and MNTN are left for later builds.
 13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
     budget changed", "Campaign created"), with the object's current name from the names tables.
 14. **The marker row** sits under each chart's axis, its markers placed at the chart's own

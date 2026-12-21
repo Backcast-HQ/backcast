@@ -15,6 +15,7 @@ Marketing API (v1), per day. It only reads: it never changes a campaign, a budge
 | `ad_squad_report_daily`  | Each ad squad's delivery and spend per day, with its name.                                                                              |
 | `ad_report_daily`        | Each ad's delivery and spend per day, with its name.                                                                                    |
 | `ad_actions_daily`       | Each ad's conversions per day, as the campaign's are counted.                                                                           |
+| `settings_snapshot`      | Each live campaign's status, and each live ad squad's status, daily budget and bid strategy, as they are today, read every 6 hours.     |
 
 - **Clicks.** Snapchat's click is a **swipe up**: a swipe or tap through to the ad's attachment.
   Swipe ups are stored as clicks.
@@ -31,6 +32,10 @@ Marketing API (v1), per day. It only reads: it never changes a campaign, a budge
 - **Ad squads** are Snapchat's ad groups, and show as ad groups in Backcast.
 - **Efforts.** Every campaign with data becomes an [effort](../how-to/efforts.mdx) after its sync,
   ready to assign to an engagement.
+- **Campaign changes.** Snapchat has no change history the connector can read, so Backcast
+  compares each day's settings with the day before's, and a change becomes a
+  [campaign change flag](../how-to/timeline-flags.mdx) marked "on or before" the day it was seen.
+  A campaign's daily spend cap isn't a budget, so only ad squads show budget changes.
 - **Ratios** (CTR, CPC, CPM, cost per conversion, ROAS) are never stored: Backcast works them out
   from the counts, so they stay right over any range.
 

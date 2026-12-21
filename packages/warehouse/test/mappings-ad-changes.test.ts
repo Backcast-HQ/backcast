@@ -18,7 +18,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mappings, rawDestination } from "../src/index.ts";
 
 /** Each later build's platforms with no change log the connector reads (ADR 0053 item 12). */
-const SNAPSHOT_ONLY = ["microsoft-ads", "linkedin-ads", "pinterest-ads"];
+const SNAPSHOT_ONLY = [
+  "microsoft-ads",
+  "linkedin-ads",
+  "pinterest-ads",
+  "snapchat-ads",
+  "reddit-ads",
+  "amazon-ads",
+];
 
 const change = (over: Record<string, unknown> = {}) => ({
   date: "2026-03-10",

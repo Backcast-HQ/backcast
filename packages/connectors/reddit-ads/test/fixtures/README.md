@@ -30,3 +30,9 @@ header, never a URL.
 **Before release, re-record every file here from a real ad account**, strip tokens, ids and names,
 and check the connector still passes. The report row shape and the value scaling are the parts
 most likely to differ.
+
+The `configured_status`, `goal_type`, `goal_value` and `bid_strategy` fields on `/campaigns` and
+`/ad_groups` (ADR 0053's `settings_snapshot`) are made up from the Ads API v3 reference. A real
+recording must confirm that `goal_value` comes in micro-units of the account's currency, that
+`goal_type` `DAILY_SPEND` marks a daily budget (on a campaign only under campaign budget
+optimization), and that `bid_strategy` is named on every ad group.

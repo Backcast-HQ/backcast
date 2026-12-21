@@ -44,6 +44,9 @@ import {
   metaSettingsSnapshot,
   microsoftSettingsSnapshot,
   pinterestSettingsSnapshot,
+  amazonSettingsSnapshot,
+  redditSettingsSnapshot,
+  snapchatSettingsSnapshot,
   tiktokSettingsSnapshot,
 } from "./ad-changes.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
@@ -184,6 +187,9 @@ export {
   metaSettingsSnapshot,
   microsoftSettingsSnapshot,
   pinterestSettingsSnapshot,
+  amazonSettingsSnapshot,
+  redditSettingsSnapshot,
+  snapchatSettingsSnapshot,
   settingsSnapshotMapping,
   settingsSnapshotRow,
   tiktokSettingsSnapshot,
@@ -658,6 +664,9 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(microsoftSettingsSnapshot),
   entry(linkedinSettingsSnapshot),
   entry(pinterestSettingsSnapshot),
+  entry(snapchatSettingsSnapshot),
+  entry(redditSettingsSnapshot),
+  entry(amazonSettingsSnapshot),
   entry(semrushDomainMonthly),
   entry(semrushBacklinksMonthly),
   entry(semrushPositionTracking),
@@ -753,6 +762,9 @@ export const derivedFeeds: readonly { provider: string; stream: string; table: P
   { provider: "microsoft-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "linkedin-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "pinterest-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "snapchat-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "reddit-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "amazon-ads", stream: "settings_snapshot", table: adChangeEvents },
 ];
 
 /** Every stream that fills a table, by mapping or beside one: which providers a table holds. */
