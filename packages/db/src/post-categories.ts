@@ -16,7 +16,7 @@ import {
 import type { ScopedTx } from "./tenant.ts";
 
 /** The organic connectors whose posts a category can be set on (ADR 0052). */
-export const POST_SOURCES = ["facebook-pages", "instagram", "youtube"] as const;
+export const POST_SOURCES = ["facebook-pages", "instagram", "linkedin-pages", "youtube"] as const;
 export type PostSource = (typeof POST_SOURCES)[number];
 
 /** A hand-set lookup's label: the field's, within a lookup label's 100 characters. */

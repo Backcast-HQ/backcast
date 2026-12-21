@@ -333,3 +333,6 @@ Built after the rest, for the LinkedIn Pages connector (ADR 0022's company pages
     impressions and clicks are stored but nothing reads them yet; a `post_impressions_Nd` would be
     a catalog change for its own ADR amendment. `social_posts_published` now counts LinkedIn's
     posts (its `page_daily` is a feed of `wh.social_posts`, item 6).
+21. **The Posts tab** lists LinkedIn pages (a post source for hand-set categories, item 10), links
+    each post to `linkedin.com/feed/update/<urn>`, names LinkedIn's formats, and offers social
+    impressions as an account metric on the timeline where a source reports them.

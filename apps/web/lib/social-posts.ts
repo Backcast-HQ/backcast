@@ -50,6 +50,7 @@ export type Rank = keyof typeof RANKS;
 /** The account metrics the timeline can draw, where the source reports them. */
 const ACCOUNT_METRICS = [
   "social_views",
+  "social_impressions",
   "social_video_views",
   "social_engagements",
   "social_platform_engagements",
@@ -135,6 +136,9 @@ export interface PostsTab {
 export function postUrl(provider: string, id: string): string | null {
   if (provider === "facebook-pages" && /^\d+_\d+$/.test(id))
     return `https://www.facebook.com/${id}`;
+  if (provider === "linkedin-pages" && /^urn:li:(share|ugcPost):\d{1,30}$/.test(id)) {
+    return `https://www.linkedin.com/feed/update/${id}`;
+  }
   if (provider === "youtube" && /^[\w-]{6,20}$/.test(id)) {
     return `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
   }
