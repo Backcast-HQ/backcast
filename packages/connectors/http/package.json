@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-http",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "private": true,
   "description": "HTTP request connector: daily numbers from a JSON API a team configures itself",
   "license": "AGPL-3.0-only",

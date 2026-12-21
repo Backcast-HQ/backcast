@@ -1,5 +1,17 @@
 # @backcast/reporting
 
+## 0.20.0
+
+### Patch Changes
+
+- Updated dependencies [00f5887]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [168a968]
+- Updated dependencies [0e8b646]
+  - @backcast/core@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes

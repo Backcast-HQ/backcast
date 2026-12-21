@@ -1,5 +1,108 @@
 # @backcast/worker
 
+## 0.20.0
+
+### Minor Changes
+
+- 78ed410: New CallRail connector package (ADR 0049): a company's inbound calls and form submissions, counted per brand day by tracking number, source, medium and campaign (and form name), with how many were answered, went to voicemail, came from first-time callers, were marked good lead or not a lead, and the values your team set. It connects with a CallRail user's API key, checks on every run that the key still sees the connection's company, backfills CallRail's 25 months, and re-reads 60 days so later scoring is counted. No caller's number, name, recording or form field is kept, and outbound calls are left out. The worker syncs it.
+
+  Upgrade: none.
+
+- 9b183a0: New HTTP request connector, in beta (ADR 0027): daily numbers from a JSON API a team configures itself, without code. A login holds named secrets and the one origin they may go to; the connection's request (method, URL, headers, query, a JSON or form body, the date range in the API's format, days per request, pagination by page, offset, cursor or next URL, and where the records are) refers to them as `{{secret.<name>}}`, so members who see the connection never see a secret. Bearer, Basic, API key and OAuth2 client credentials logins are offered as presets. Every request goes through the egress guard, follows same-origin redirects on GET only, and is bounded in size, pages, requests and time; secrets are redacted from logs, errors, test results and the rows a sync lands.
+
+  An HTTP request connection's metric fields land in `wh.custom_daily` as `custom.` metrics named after their labels, as a sheet's or CSV file's columns do.
+
+  In the app, **Add a connection** offers **HTTP request**: a login form for the API's origin and secrets, then a wizard to build the request, test it (one request, first page, 20 tests a minute per workspace), map its fields with optional labels, see the rows and `custom.` keys they make, and connect. `BACKCAST_EGRESS_ALLOW` opens addresses on your own network to it as to CSV links.
+
+  Upgrade: none.
+
+- 1a77f76: Organic TikTok and Pinterest land in the organic social tables and the metric catalog (ADR 0050), each by its own source key, `@tiktok` and `@pinterest`, never added to TikTok Ads' or Pinterest Ads'. The worker syncs both.
+
+  - New metric **Social outbound clicks** (`social_outbound_clicks`): clicks off the platform to a link the account set, a Pin's destination or a TikTok bio link.
+  - TikTok answers social video views (labeled "organic and paid", as TikTok counts them), likes, comments, shares, engagements, outbound clicks (bio link clicks), reach, new followers, followers lost, net followers, followers and posts published.
+  - Pinterest answers social impressions, social clicks (Pin clicks), outbound clicks, saves, its own engagements and followers. It has no social engagements or engagement rate rather than an undercount: build Pinterest's own rate as a custom metric of its engagements over its impressions.
+
+  Upgrade: none.
+
+- 4f3f0ef: Connect Okendo and Judge.me, both in beta (ADR 0047): Okendo with the store's Okendo User ID and Merchant API key, Judge.me with the shop's domain and private API token, each pasted once and sealed like every credential. Each connection takes the brand's reporting time zone, so reviews count on the brand's days. The worker syncs both; Integrations gains an Okendo and a Judge.me row for their saved logins, and the docs' connector table lists them.
+
+  Upgrade: none.
+
+- ce96a1d: Semrush can be connected, in beta (ADR 0022): paste your own Semrush API key (a Business plan with API units), pick a project's domain or type one, and the worker syncs its monthly figures, backlinks and Position Tracking rankings. The account picker says what reading costs in API units before anything is saved. Each Semrush connection has **SEO settings** for its market (the Semrush database) and the brand's competitors, up to 10 domains saved on the brand and read by every SEO connection of it, with an estimate of the units it spends a week and once for history. A key without API access or units is refused when connecting, saying which; a domain with no Position Tracking campaign says so on the connection while its other figures keep syncing. The demo brand gains Semrush data, with two competitors.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- Updated dependencies [78ed410]
+- Updated dependencies [00f5887]
+- Updated dependencies [bf17c0d]
+- Updated dependencies [5f697dc]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [9b183a0]
+- Updated dependencies [b1e32bd]
+- Updated dependencies [ca3ea18]
+- Updated dependencies [01965bf]
+- Updated dependencies [da2d949]
+- Updated dependencies [1a77f76]
+- Updated dependencies [5afe453]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [c2efebf]
+- Updated dependencies [757c244]
+- Updated dependencies [168a968]
+- Updated dependencies [b65fb81]
+- Updated dependencies [1537002]
+- Updated dependencies [94696da]
+- Updated dependencies [0e8b646]
+- Updated dependencies [2134693]
+- Updated dependencies [ce96a1d]
+- Updated dependencies [24d6604]
+- Updated dependencies [8ee1e7e]
+- Updated dependencies [34d1d3c]
+- Updated dependencies [4b5b332]
+  - @backcast/connector-callrail@0.20.0
+  - @backcast/core@0.20.0
+  - @backcast/db@0.20.0
+  - @backcast/warehouse@0.20.0
+  - @backcast/connector-http@0.20.0
+  - @backcast/connector-linkedin-pages@0.20.0
+  - @backcast/connector-tiktok@0.20.0
+  - @backcast/connector-pinterest@0.20.0
+  - @backcast/connector-tiktok-ads@0.20.0
+  - @backcast/connector-pinterest-ads@0.20.0
+  - @backcast/connectors-sdk@0.20.0
+  - @backcast/connector-okendo@0.20.0
+  - @backcast/connector-judge-me@0.20.0
+  - @backcast/connector-semrush@0.20.0
+  - @backcast/demo@0.20.0
+  - @backcast/connector-criteo@0.20.0
+  - @backcast/connector-google-ads@0.20.0
+  - @backcast/connector-microsoft-ads@0.20.0
+  - @backcast/connector-linkedin-ads@0.20.0
+  - @backcast/connector-snapchat-ads@0.20.0
+  - @backcast/connector-reddit-ads@0.20.0
+  - @backcast/connector-amazon-ads@0.20.0
+  - @backcast/goals@0.20.0
+  - @backcast/plugin-api@0.20.0
+  - @backcast/connector-facebook-pages@0.20.0
+  - @backcast/connector-ga4@0.20.0
+  - @backcast/connector-gsc@0.20.0
+  - @backcast/connector-hubspot@0.20.0
+  - @backcast/connector-instagram@0.20.0
+  - @backcast/connector-klaviyo@0.20.0
+  - @backcast/connector-merchant-center@0.20.0
+  - @backcast/connector-youtube@0.20.0
+  - @backcast/connector-adroll@0.20.0
+  - @backcast/connector-choozle@0.20.0
+  - @backcast/connector-csv@0.20.0
+  - @backcast/connector-meta-ads@0.20.0
+  - @backcast/connector-mntn@0.20.0
+  - @backcast/connector-recharge@0.20.0
+  - @backcast/connector-sheets@0.20.0
+  - @backcast/connector-shopify@0.20.0
+  - @backcast/plugins@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes

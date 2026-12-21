@@ -1,5 +1,56 @@
 # @backcast/db
 
+## 0.20.0
+
+### Minor Changes
+
+- bf17c0d: The warehouse gains the call and form submission tables of ADR 0049, named for the subject so any call tracking provider can fill them: `wh.call_daily` (inbound calls per day by tracker, source, medium and campaign, with answered, voicemail, first-time, scored and valued counts and talk time), `wh.form_submission_daily` (submissions per day by form name, source, medium and campaign) and `wh.call_trackers` (each tracking number's name and kind, never the number). They hold counts, never a record per call: no caller number, name, recording or form field is stored. Brands keep which CallRail calls and form submissions count as their leads (`lead_call_rule`, `lead_forms`, both `none` until chosen).
+
+  Upgrade: none.
+
+- 5f697dc: CallRail can be connected, in beta (ADR 0049): paste a CallRail user's API key, pick the brand's company from every company the key reaches, and the worker syncs its calls and form submissions on the brand's days, with values in the brand's reporting currency. A key whose user can't use CallRail's API is refused when connecting. On the Conversions page, a brand counting leads with a CallRail connection chooses which calls (every inbound call, first-time callers, answered calls from first-time callers, or calls marked Good lead) and which form submissions (every one, a visitor's first, or those marked Good lead) count as its leads, `leads@callrail`, never added to GA4's. CallRail joins Integrations, the connector table and the docs.
+
+  Upgrade: none.
+
+- de98539: Fields can be drafted (ADR 0037). Two kinds of AI draft, `field` and `field_change`, hold a new field of the brand, or new rules, fallback or name for one of its fields, as the field editor saves them. The Fields page opens one above the fields with who drafted it, its summary and its rules in words (a change shows the rules now beside the rules as drafted); **Review and accept** opens the field editor filled in, with its live preview, and **Accept** runs New field's or Save field's own save with every check again. A change to a field someone saved or removed since the draft was made says so and can only be discarded, so it never overwrites their change. A drafted name or value with a number the check couldn't trace keeps Accept off until it's changed or ticked as checked. AI drafts now return the subject they were drafted against. The assistant and MCP tools that make these drafts follow in the next change.
+
+  Upgrade: none.
+
+- 01965bf: The Social posts page lists LinkedIn company pages (ADR 0052). Their posts link to LinkedIn, show LinkedIn's formats (document, poll, repost), can be put in a category by hand like any other post, and the activity timeline can draw impressions. When the grant lacks `r_organization_social`, the page names it and asks for a fresh LinkedIn sign-in instead of a Meta one.
+
+  Upgrade: none.
+
+- 5afe453: Organic social days gain `outbound_clicks` (ADR 0050): clicks that take a person off the platform to a link the account set, such as a Pin's destination or a TikTok profile's bio link. It's kept apart from `clicks`, which stays on-platform clicks on content, and it's empty (no data, not 0) for YouTube, LinkedIn, Facebook Pages and Instagram.
+
+  Upgrade: none.
+
+- 1537002: The warehouse gains the product review tables of ADR 0047: `wh.review_daily` (each day's published reviews by subject, product or store, and star rating, with their rating sum and each platform's verified count, 0 on a day with none), `wh.review_product_daily` (the same product reviews by Shopify product, only the days a product had one) and `wh.review_products` (each product's title and handle from its latest review). Reviews are counted, never kept: no review id, reviewer, text or order lands anywhere. Okendo and Judge.me map into them, each under its own connection, so their counts are never added together.
+
+  Upgrade: none.
+
+- 2134693: The warehouse gains the SEO rank and domain tables of ADR 0022, in the shape ADR 0036 gives them so a second SEO provider joins without rewriting them: `wh.rank_keywords` (each tracked keyword's tags and search volume), `wh.rank_keyword_daily` (each checked day's position, visibility, estimated traffic and landing URL), `wh.seo_domain_monthly` (a domain's organic and paid figures as of a month, by market) and `wh.seo_backlinks_monthly` (backlinks, referring domains and the provider's own score as of a month). Every row carries its `provider` and is never added to another provider's. Brands keep the competitor domains their SEO connections read (`brands.seo_competitors`, up to 10).
+
+  Upgrade: none.
+
+- ce96a1d: Semrush can be connected, in beta (ADR 0022): paste your own Semrush API key (a Business plan with API units), pick a project's domain or type one, and the worker syncs its monthly figures, backlinks and Position Tracking rankings. The account picker says what reading costs in API units before anything is saved. Each Semrush connection has **SEO settings** for its market (the Semrush database) and the brand's competitors, up to 10 domains saved on the brand and read by every SEO connection of it, with an estimate of the units it spends a week and once for history. A key without API access or units is refused when connecting, saying which; a domain with no Position Tracking campaign says so on the connection while its other figures keep syncing. The demo brand gains Semrush data, with two competitors.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- b1e32bd: Data retention never deletes old months of review counts (ADR 0047): a brand's total reviews and
+  lifetime rating add up every review since its first, so dropping a month would lower them in months
+  still kept. Migration 0113 makes `drop_expired_partition` refuse `wh.review_daily` and
+  `wh.review_product_daily`, and the retention job's kept-whole list names them.
+- Updated dependencies [00f5887]
+- Updated dependencies [de98539]
+- Updated dependencies [9c0909d]
+- Updated dependencies [bcb7bac]
+- Updated dependencies [168a968]
+- Updated dependencies [0e8b646]
+  - @backcast/core@0.20.0
+  - @backcast/reporting@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes
