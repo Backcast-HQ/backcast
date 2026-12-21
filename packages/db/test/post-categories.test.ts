@@ -155,6 +155,7 @@ describe.runIf(adminUrl)("post categories set by hand", () => {
   it("keeps the key within a field key's length", () => {
     expect(handSetKey("a".repeat(63), "facebook-pages")).toHaveLength(63);
     expect(handSetKey("pillar", "youtube")).toBe("pillar_youtube");
+    expect(handSetKey("pillar", "linkedin-pages")).toBe("pillar_linkedin_pages");
   });
 
   it("never reaches another workspace's brand", async () => {

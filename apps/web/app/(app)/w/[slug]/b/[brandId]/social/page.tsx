@@ -42,7 +42,10 @@ const SCOPE_WORDS: Record<string, string> = {
   read_insights: "read the Page's insights",
   instagram_basic: "read the account's posts",
   instagram_manage_insights: "read the account's insights",
+  r_organization_social: "read the page's posts and their statistics",
 };
+/** Where a source's grant is given again: LinkedIn's page app, or Meta for the rest. */
+const SIGN_IN: Record<string, string> = { "linkedin-pages": "LinkedIn" };
 
 /** A label above its control, two to a row on a phone. */
 function Control({ id, label, children }: { id: string; label: string; children: ReactNode }) {
@@ -224,8 +227,9 @@ function PostsBody({
       {tab.access.ok ? null : (
         <Alert tone="warning">
           Backcast can&apos;t read the post insights of {source.name}, so its posts have no numbers
-          yet; the account&apos;s own totals still sync. Sign in with Meta again and allow Backcast
-          to {tab.access.grant.map((g) => SCOPE_WORDS[g] ?? g).join(" and ")} (
+          yet; the account&apos;s own totals still sync. Sign in with{" "}
+          {SIGN_IN[source.provider] ?? "Meta"} again and allow Backcast to{" "}
+          {tab.access.grant.map((g) => SCOPE_WORDS[g] ?? g).join(" and ")} (
           {tab.access.grant.join(", ")}).{" "}
           <Link href={`${base}/connections`} className="underline underline-offset-2">
             Go to Connections

@@ -343,6 +343,9 @@ export const POST_FORMATS: Readonly<Record<string, string>> = {
   status: "Text",
   short: "Short",
   live: "Live",
+  document: "Document",
+  poll: "Poll",
+  reshare: "Repost",
 };
 
 /**
