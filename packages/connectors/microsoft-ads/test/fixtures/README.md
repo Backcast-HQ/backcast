@@ -22,3 +22,10 @@ read), whether the CSV starts with a byte order mark (it's stripped if so), and 
 
 **Before release, replace these with stripped recordings from a real account** (tokens, ids and
 names removed), and check the connector still passes.
+
+The `Campaigns/QueryByAccountId` and `AdGroups/QueryByCampaignId` exchanges (ADR 0053's
+`settings_snapshot`) are made up from the Campaign Management reference. A real recording must
+confirm that the REST service answers `DailyBudget` as a JSON number in the account's currency,
+`BudgetType` as `DailyBudgetStandard` or `DailyBudgetAccelerated`, `CampaignType` as one name
+(`PerformanceMax`), and an ad group's `BiddingScheme` with its `Type` (`InheritFromParent` when
+it uses the campaign's).

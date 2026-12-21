@@ -51,14 +51,20 @@
           "name": "Demo Campaign 1",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
           "objectiveType": "WEBSITE_CONVERSION",
-          "format": "TEXT_AD"
+          "format": "TEXT_AD",
+          "status": "ACTIVE",
+          "dailyBudget": { "amount": "50.00", "currencyCode": "USD" },
+          "costType": "CPC"
         },
         {
           "id": 600000002,
           "name": "Demo Campaign 2",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000001",
           "objectiveType": "LEAD_GENERATION",
-          "format": "SINGLE_VIDEO"
+          "format": "SINGLE_VIDEO",
+          "status": "PAUSED",
+          "totalBudget": { "amount": "1500", "currencyCode": "USD" },
+          "costType": "CPM"
         }
       ],
       "metadata": {
@@ -75,7 +81,10 @@
           "name": "Demo Campaign 3",
           "campaignGroup": "urn:li:sponsoredCampaignGroup:700000002",
           "objectiveType": "BRAND_AWARENESS",
-          "format": "STANDARD_UPDATE"
+          "format": "STANDARD_UPDATE",
+          "status": "COMPLETED",
+          "dailyBudget": { "amount": "25.5", "currencyCode": "USD" },
+          "costType": "CPM"
         }
       ],
       "metadata": {}

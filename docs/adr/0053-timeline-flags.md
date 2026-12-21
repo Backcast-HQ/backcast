@@ -215,8 +215,20 @@ Choices the ADR left open, made in the build.
       `status`, removed ones too. No bid type: Google's ad groups have none of their own (their
       bidding is the campaign's `bidding_strategy_type`), so its fallback sees no `bid` changes,
       which its change log does.
-    - Microsoft, LinkedIn, Pinterest, Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN
-      are left for later builds.
+    - **Microsoft Advertising**: each campaign's `Status` and `DailyBudget` (both its budget types,
+      `DailyBudgetStandard` and `DailyBudgetAccelerated`, are daily), from GetCampaignsByAccountId
+      over every campaign type, and each ad group's `Status` and `BiddingScheme.Type`, from
+      GetAdGroupsByCampaignId, one call per campaign (Microsoft lists ad groups only by campaign),
+      none for Performance Max, which has asset groups.
+    - **LinkedIn Ads**: each campaign's `status` and `dailyBudget` (in the currency it names; a
+      campaign with only a `totalBudget` has none), from the `adCampaigns` search the names already
+      read, every status. LinkedIn has no ad group level, so there are no ad group rows and no bid
+      type.
+    - **Pinterest Ads**: each campaign's `status`, and its `daily_spend_cap` as its daily budget only
+      under campaign budget optimization (otherwise it's a cap on its ad groups, not a budget); each
+      ad group's `status`, `budget_in_micro_currency` only when `budget_type` is `DAILY`, and
+      `bid_strategy_type`. Active and paused ones only, as Pinterest lists them by default.
+    - Snapchat, Reddit, Amazon, Criteo, Choozle, AdRoll and MNTN are left for later builds.
 13. **Campaign change flags** are labeled in Backcast's words from the level and kind ("Ad set
     budget changed", "Campaign created"), with the object's current name from the names tables.
 14. **The marker row** sits under each chart's axis, its markers placed at the chart's own

@@ -39,8 +39,11 @@ import {
 import {
   googleChangeLog,
   googleSettingsSnapshot,
+  linkedinSettingsSnapshot,
   metaChangeLog,
   metaSettingsSnapshot,
+  microsoftSettingsSnapshot,
+  pinterestSettingsSnapshot,
   tiktokSettingsSnapshot,
 } from "./ad-changes.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
@@ -176,8 +179,11 @@ export {
   compareSettings,
   googleChangeLog,
   googleSettingsSnapshot,
+  linkedinSettingsSnapshot,
   metaChangeLog,
   metaSettingsSnapshot,
+  microsoftSettingsSnapshot,
+  pinterestSettingsSnapshot,
   settingsSnapshotMapping,
   settingsSnapshotRow,
   tiktokSettingsSnapshot,
@@ -649,6 +655,9 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(googleSettingsSnapshot),
   entry(metaSettingsSnapshot),
   entry(tiktokSettingsSnapshot),
+  entry(microsoftSettingsSnapshot),
+  entry(linkedinSettingsSnapshot),
+  entry(pinterestSettingsSnapshot),
   entry(semrushDomainMonthly),
   entry(semrushBacklinksMonthly),
   entry(semrushPositionTracking),
@@ -741,6 +750,9 @@ export const derivedFeeds: readonly { provider: string; stream: string; table: P
   { provider: "google-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "meta-ads", stream: "settings_snapshot", table: adChangeEvents },
   { provider: "tiktok-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "microsoft-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "linkedin-ads", stream: "settings_snapshot", table: adChangeEvents },
+  { provider: "pinterest-ads", stream: "settings_snapshot", table: adChangeEvents },
 ];
 
 /** Every stream that fills a table, by mapping or beside one: which providers a table holds. */

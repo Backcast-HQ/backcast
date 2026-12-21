@@ -204,3 +204,9 @@ export const metaChangeLog = changeLogMapping("meta-ads");
 export const metaSettingsSnapshot = settingsSnapshotMapping("meta-ads", "change_events");
 /** TikTok's campaigns' and ad groups' settings: it has no change log the connector can read. */
 export const tiktokSettingsSnapshot = settingsSnapshotMapping("tiktok-ads");
+/** Microsoft Advertising's campaigns' and ad groups' settings: no change log the connector reads. */
+export const microsoftSettingsSnapshot = settingsSnapshotMapping("microsoft-ads");
+/** LinkedIn's campaigns' settings: no change log the connector reads, and no ad group level. */
+export const linkedinSettingsSnapshot = settingsSnapshotMapping("linkedin-ads");
+/** Pinterest's campaigns' and ad groups' settings: no change log the connector reads. */
+export const pinterestSettingsSnapshot = settingsSnapshotMapping("pinterest-ads");

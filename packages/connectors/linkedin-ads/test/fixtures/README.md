@@ -16,3 +16,8 @@ URL.
 
 **Before release, re-record every file here from a real development ad account**, strip tokens, ids
 and names, and check the connector still passes.
+
+The `status`, `dailyBudget`, `totalBudget` and `costType` on the `adCampaigns` search (ADR 0053's
+`settings_snapshot`) are made up from the Campaigns reference. A real recording must confirm that
+`dailyBudget` comes as a Money object (`amount` a decimal string, `currencyCode`) and is left out
+of a campaign with only a total budget.

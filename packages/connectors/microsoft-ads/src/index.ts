@@ -55,6 +55,7 @@ import {
   toSearchTerm,
 } from "./search.ts";
 import { ianaZone } from "./time-zones.ts";
+import { readSettings, settingsRow, type SettingsRow } from "./settings.ts";
 
 export {
   AUTHORIZE_URL,
@@ -86,6 +87,13 @@ export type { AdGroupRow, CampaignRow, GoalRow, KeywordRow } from "./rows.ts";
 export { capSearchTerms, chunkWindow, OTHER, toSearchTerm } from "./search.ts";
 export type { SearchTermRow } from "./search.ts";
 export { ianaZone, TIME_ZONES } from "./time-zones.ts";
+export {
+  budgetAmount,
+  CAMPAIGN_TYPES,
+  toAdGroupSettings,
+  toCampaignSettings,
+  type SettingsRow,
+} from "./settings.ts";
 
 const longIdText = (what: string) =>
   z.string().regex(/^\d{1,20}$/, `the ${what}, digits only (the account ID, not its number)`);
@@ -351,6 +359,25 @@ export const connector = defineConnector<Config, Credentials>({
           rows: rows.length,
         });
         return { rows, cursor: null };
+      },
+    }),
+    // Today's settings of each campaign and ad group (ADR 0053), compared day to day: Microsoft
+    // has no change log the connector can read.
+    defineStream<Config, Credentials, SettingsRow>({
+      name: "settings_snapshot",
+      grain: "snapshot",
+      timeZone: "account",
+      restatementWindowDays: 1,
+      reportingLagDays: 0,
+      backfillDays: 1,
+      everyHours: DETAIL_EVERY_HOURS,
+      rowSchema: settingsRow,
+      key: ["level", "objectId"],
+      async read(ctx, { window }) {
+        const currency = await accountCurrency(ctx);
+        const got = await readSettings(ctx, await reportAccount(ctx), window.to, currency);
+        ctx.log("microsoft-ads settings read", { campaigns: got.campaigns, groups: got.groups });
+        return { rows: got.rows, cursor: null };
       },
     }),
   ],
