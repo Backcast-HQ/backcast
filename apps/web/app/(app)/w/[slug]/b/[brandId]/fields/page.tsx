@@ -1,4 +1,10 @@
-import { getBrand, listBrandFields, listBrands, type ScopedTx } from "@backcast/db";
+import {
+  getBrand,
+  listBrandFields,
+  listBrands,
+  type BrandField,
+  type ScopedTx,
+} from "@backcast/db";
 import { brandDimensions, campaignTotals } from "@backcast/semantic";
 import { providerName } from "../../../../../../../lib/connections.ts";
 import type { Metadata } from "next";
@@ -19,7 +25,23 @@ import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
 import { CopyFields } from "../../../../../../../components/fields/copy-fields.tsx";
 import { FieldTemplates } from "../../../../../../../components/fields/field-templates.tsx";
-import { addField, copyFields, previewDimension } from "./actions.ts";
+import {
+  acceptFieldChange,
+  acceptFieldDraft,
+  addField,
+  copyFields,
+  previewDimension,
+} from "./actions.ts";
+import { discardDraftAction } from "./draft-actions.ts";
+import {
+  flaggedTexts,
+  loadFieldDraft,
+  type FieldDraftView,
+} from "../../../../../../../lib/field-drafts.ts";
+import {
+  FieldDraftPanel,
+  type FieldDraftProps,
+} from "../../../../../../../components/fields/field-draft.tsx";
 import { dimensionPreviews } from "../../../../../../../lib/field-previews.ts";
 import { dimensionLabel } from "../../../../../../../lib/report-view.ts";
 import { CAMPAIGN_FIELDS, COLUMN_DIMENSION_KEYS, dimensionReads } from "@backcast/core";
@@ -58,6 +80,29 @@ const draftProps = (d: MetricDraftView): MetricDraftProps => ({
   flags: d.flags,
 });
 
+/** A field as the page passes it to the browser. */
+const fieldView = (f: BrandField): FieldView => ({
+  id: f.id,
+  key: f.key,
+  label: f.label,
+  rules: f.rules,
+  fallback: f.fallback,
+  enabled: f.enabled,
+  source: f.source,
+  overridesTemplate: f.overridesTemplate,
+});
+
+/** A field draft as the panel takes it. */
+const fieldDraftProps = (d: FieldDraftView): FieldDraftProps => ({
+  id: d.id,
+  by: d.by,
+  summary: d.summary,
+  flags: d.flags,
+  values: d.draft,
+  flagged: flaggedTexts(d.draft, d.flags),
+  ...(d.kind === "field_change" ? { change: { field: fieldView(d.current), stale: d.stale } } : {}),
+});
+
 export const metadata: Metadata = { title: "Fields" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,7 +122,8 @@ export default async function FieldsPage({
 }: PageProps<"/w/[slug]/b/[brandId]/fields">) {
   const { slug, brandId } = await params;
   const query = await searchParams;
-  // An AI draft of a custom metric or a lookup to review (ADR 0037), from the assistant's card.
+  // An AI draft of a field, a custom metric or a lookup to review (ADR 0037), from the assistant's
+  // card.
   // It opens on its own kind's tab, whatever `tab` says.
   const asked = query.draft;
   const draftId = typeof asked === "string" && UUID.test(asked) ? asked.toLowerCase() : null;
@@ -96,18 +142,25 @@ export default async function FieldsPage({
       opening && lookupDraft === "gone"
         ? await loadMetricDraft(tx, ctx.user.id, brandId, opening)
         : undefined;
+    const fields = await listBrandFields(tx, brandId);
+    const fieldDraft =
+      opening && metricDraft === "gone"
+        ? await loadFieldDraft(tx, ctx.user.id, brandId, opening, fields)
+        : undefined;
+    const liveFieldDraft = fieldDraft !== undefined && fieldDraft !== "gone" ? fieldDraft : null;
     const tab: FieldsTab =
       lookupDraft !== undefined && lookupDraft !== "gone"
         ? "lookups"
         : metricDraft !== undefined && metricDraft !== "gone"
           ? "metrics"
-          : fieldsTab(query.tab);
+          : liveFieldDraft
+            ? "fields"
+            : fieldsTab(query.tab);
     // A live draft's address names its tab, so it stays there once the draft is accepted or
     // discarded and the page shows the lookup or metric it made.
     if (opening !== null && tab !== fieldsTab(query.tab)) return { redirectTo: tab };
     const to = addDays(todayIn(brand.reportingTimeZone, appNow()), -1);
     const from = addDays(to, -(PREVIEW_DAYS - 1));
-    const fields = await listBrandFields(tx, brandId);
     const time = new Intl.DateTimeFormat(locale, {
       dateStyle: "medium",
       timeStyle: "short",
@@ -120,8 +173,11 @@ export default async function FieldsPage({
       case "fields":
         return {
           ...common,
-          draftGone: opening !== null,
-          view: await loadFieldsTab(tx, brandId, fields, from, to, time.format),
+          draftGone: opening !== null && liveFieldDraft === null,
+          view: {
+            ...(await loadFieldsTab(tx, brandId, fields, from, to, time.format)),
+            ...(liveFieldDraft ? { draft: fieldDraftProps(liveFieldDraft) } : {}),
+          },
         };
       case "lookups": {
         const lookups = await loadLookups(tx, brandId, { formatTime: time.format });
@@ -182,20 +238,12 @@ export default async function FieldsPage({
   if (!found) notFound();
   if ("redirectTo" in found) {
     const to = workspacePath(ctx.workspace.slug, `/b/${brandId}/fields`);
-    redirect(`${fieldsTabHref(to, found.redirectTo)}&draft=${draftId ?? ""}`);
+    const href = fieldsTabHref(to, found.redirectTo);
+    redirect(`${href}${href.includes("?") ? "&" : "?"}draft=${draftId ?? ""}`);
   }
   const { brand, fields, from, to, draftGone, view } = found;
   const editable = canAddBrands(ctx.workspace.role);
-  const views: FieldView[] = fields.map((f) => ({
-    id: f.id,
-    key: f.key,
-    label: f.label,
-    rules: f.rules,
-    fallback: f.fallback,
-    enabled: f.enabled,
-    source: f.source,
-    overridesTemplate: f.overridesTemplate,
-  }));
+  const views: FieldView[] = fields.map(fieldView);
   const day = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
   const dayOf = (d: string) => day.format(new Date(`${d}T00:00:00Z`));
   const window = `${dayOf(from)} to ${dayOf(to)}`;
@@ -266,6 +314,19 @@ export default async function FieldsPage({
             out from campaign names, types and accounts by rules you set. Reports and the API can
             split spend, clicks and click-through rate by any field that&apos;s on.
           </p>
+          {editable && view.draft ? (
+            <FieldDraftPanel
+              draft={view.draft}
+              context={context}
+              accept={(view.draft.change ? acceptFieldChange : acceptFieldDraft).bind(
+                null,
+                ctx.workspace.slug,
+                brand.id,
+                view.draft.id,
+              )}
+              discard={discardDraftAction.bind(null, ctx.workspace.slug, brand.id, view.draft.id)}
+            />
+          ) : null}
           {views.length === 0 ? (
             <EmptyState title="No fields yet">
               {editable

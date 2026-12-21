@@ -159,6 +159,20 @@ describe.runIf(adminUrl)("AI drafts", () => {
     ).toBeNull();
   });
 
+  it("keeps a change's subject: what it changes and the updated_at it was drafted against", async () => {
+    const subject = { id: randomUUID(), seen: new Date("2026-12-10T09:30:00.123Z") };
+    const id = await as(A, ben, (tx) => createAiDraft(tx, { ...draft(A, brandA, ben), subject }));
+    expect(await as(A, ben, (tx) => getAiDraft(tx, id))).toMatchObject({
+      subjectId: subject.id,
+      subjectSeen: subject.seen,
+    });
+    const plain = await as(A, ben, (tx) => createAiDraft(tx, draft(A, brandA, ben)));
+    expect(await as(A, ben, (tx) => getAiDraft(tx, plain))).toMatchObject({
+      subjectId: null,
+      subjectSeen: null,
+    });
+  });
+
   it("accepts once, by its person, and the accepted draft is the workspace's to read", async () => {
     const id = await as(A, ben, (tx) => createAiDraft(tx, draft(A, brandA, ben)));
     const result = randomUUID();

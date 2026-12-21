@@ -422,6 +422,33 @@ the maintainer asked on December 16, 2026 for the assistant and MCP to draft cus
     (`draftUrl`). The prompt says to draft a target internal unless the person asks for it shared,
     and to base its value on what was read. `PROMPT_VERSION` is `2026-12-16.3`.
 
+14. **Field drafts, accepted in the field editor.** Step 4's two kinds, `field` and
+    `field_change`, one per tool, asked for by the maintainer on December 20, 2026. Both payloads
+    are the field editor's save: `key` (`FieldKey`) with `label`, `rules` and `fallback`
+    (`FieldDefinition`), as `NewFieldDraft` and `FieldChangeDraft` in `@backcast/core`. A change
+    holds the field's whole definition as drafted, and its row's `subject_id` and `subject_seen`
+    name the field it was drafted against and that field's `updated_at` (an inherited workspace
+    field's own id and time, so the brand making it its own since counts as a change);
+    `AiDraftRecord` now returns both. `?draft=<id>#field-draft` opens either on the Fields tab, for
+    an owner or admin whose open draft it is, in `FieldDraftPanel` above the fields: who made it,
+    the summary with flagged numbers marked, the rules in words (for a change, the field's rules now
+    beside them as drafted), **Review and accept** (the field editor, filled in, with its live
+    preview, saving with **Accept**) and **Discard draft**. A change to a field the brand no longer
+    has reads as gone. It departs from this ADR in one way: a change whose field moved since
+    (`updated_at`, or another field now answering for its key) isn't shown as the draft against the
+    current version to accept anyway; the panel says it changed and offers only **Discard draft**,
+    and accepting it is refused, so a draft never overwrites a save. **Accept**
+    (`acceptFieldDraft`, `acceptFieldChange`) runs the editor's own save with every check again: a
+    new field as **New field** saves it (`createField`, refused when the brand has the key), with
+    the key the person may change; a change as **Save field** saves it on the field the stored draft
+    names (its key never the browser's), the brand's own field updated, or a workspace field copied
+    for the brand, never changed. Either marks the draft accepted with the field's id and whether it
+    was changed, in one transaction. A flagged number in the drafted name or a drafted value (flags
+    stored by `label`, `rules.<i>` and `fallback`) left as drafted keeps **Accept** off until it
+    changes or the person ticks that they checked it, as a metric's name does; the summary's flags
+    show but don't block. An operate-as session with `write` may accept (it's the editor's save),
+    never discard. The tools that make field drafts come in the next change.
+
 ## Open questions
 
 1. **Drafts are private until accepted.** Should a person be able to hand an open draft to a

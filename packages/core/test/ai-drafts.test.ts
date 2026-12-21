@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AI_DRAFT_KINDS,
+  FieldChangeDraft,
   LookupDraft,
   MAX_DRAFT_LOOKUP_ENTRIES,
+  NewFieldDraft,
   parseAiDraftPayload,
   TargetDraft,
 } from "../src/ai-drafts.ts";
@@ -89,5 +92,56 @@ describe("TargetDraft", () => {
     expect(TargetDraft.safeParse({ ...target, value: "1e4" }).success).toBe(false);
     expect(TargetDraft.safeParse({ ...target, effort_id: id }).success).toBe(false);
     expect(TargetDraft.safeParse({ ...target, visibility: "public" }).success).toBe(false);
+  });
+});
+
+describe("field drafts", () => {
+  const field = {
+    key: "channel",
+    label: " Channel ",
+    rules: [
+      {
+        match: "any",
+        when: [{ field: "campaign_name", op: "contains", value: "brand" }],
+        then: { value: "Brand search" },
+      },
+    ],
+    fallback: { value: "Other" },
+  };
+
+  it("are their own two kinds, a new field and a change", () => {
+    expect(AI_DRAFT_KINDS).toContain("field");
+    expect(AI_DRAFT_KINDS).toContain("field_change");
+  });
+
+  it("hold a field as the editor saves it, its label trimmed", () => {
+    const parsed = parseAiDraftPayload("field", field);
+    expect(parsed.label).toBe("Channel");
+    expect(parsed.rules).toHaveLength(1);
+    expect(parseAiDraftPayload("field_change", { ...field, fallback: null }).fallback).toBeNull();
+  });
+
+  it("refuse a key the editor refuses: a campaign field's, a built-in dimension's, or malformed", () => {
+    for (const key of ["campaign_name", "platform", "Channel", "1st", "web.channel_group"]) {
+      expect(NewFieldDraft.safeParse({ ...field, key }).success).toBe(false);
+    }
+  });
+
+  it("refuse a broken pattern, an empty value and fields the editor doesn't have", () => {
+    const rule = (when: unknown, then: unknown = { value: "x" }) => ({
+      ...field,
+      rules: [{ when: [when], then }],
+    });
+    expect(
+      NewFieldDraft.safeParse(rule({ field: "campaign_name", op: "matches", pattern: "(" }))
+        .success,
+    ).toBe(false);
+    expect(
+      NewFieldDraft.safeParse(
+        rule({ field: "campaign_name", op: "contains", value: "a" }, { value: "" }),
+      ).success,
+    ).toBe(false);
+    expect(FieldChangeDraft.safeParse({ ...field, enabled: true }).success).toBe(false);
+    expect(FieldChangeDraft.safeParse({ ...field, label: "  " }).success).toBe(false);
   });
 });

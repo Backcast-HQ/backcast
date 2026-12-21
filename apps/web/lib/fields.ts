@@ -320,6 +320,16 @@ export function preview(
   return { buckets, totalSpend, unconverted };
 }
 
+/** Every value a field's rules and fallback answer, as typed. */
+export function outputValues(def: {
+  rules: readonly FieldRule[];
+  fallback: FieldOutput | null;
+}): string[] {
+  return [...def.rules.map((r) => r.then), def.fallback].flatMap((o) =>
+    o && "value" in o ? [o.value] : [],
+  );
+}
+
 /** A rule's answer, in words, for the card. */
 export function outputText(o: FieldOutput | null, labels: ReadonlyMap<string, string>): string {
   if (o === null) return "no value";
@@ -337,4 +347,32 @@ export function copiedText(result: { copied: number; skipped: number }): string 
   return result.skipped > 0
     ? `${copied} Kept ${plural(result.skipped, "field")} this brand already had.`
     : copied;
+}
+
+/** A rule's conditions in words, a group in brackets: "A, and (B, or C)". */
+export function ruleText(rule: FieldRule, labels: ReadonlyMap<string, string>): string {
+  if (rule.when.length === 0) return "Every campaign";
+  const join = (parts: string[], word: string) => parts.join(`, ${word} `);
+  return join(
+    rule.when.map((t) =>
+      isGroup(t)
+        ? `(${join(
+            t.when.map((c) => conditionText(c, labels)),
+            MATCH_WORDS[t.op].joiner,
+          )})`
+        : conditionText(t, labels),
+    ),
+    MATCH_WORDS[rule.match ?? "all"].joiner,
+  );
+}
+
+export function conditionText(c: FieldCondition, labels: ReadonlyMap<string, string>): string {
+  const field = fieldLabel(c.field, labels);
+  const op = OPERATOR_LABELS[c.op].replace(" (advanced)", "");
+  if ("value" in c) return `${field} ${op} “${c.value}”`;
+  if ("values" in c) return `${field} ${op} ${c.values.map((v) => `“${v}”`).join(", ")}`;
+  if (c.op === "has_parts")
+    return `${field} has at least ${c.parts} parts split on “${c.delimiter}”`;
+  if (c.op === "matches") return `${field} matches /${c.pattern}/`;
+  return `${field} ${op}`;
 }

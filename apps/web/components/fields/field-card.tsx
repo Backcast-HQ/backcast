@@ -1,6 +1,5 @@
 "use client";
 
-import { isGroup, type FieldCondition, type FieldRule } from "@backcast/core/fields";
 import { Alert, Badge, Button, Card, cn, useToast } from "@backcast/ui";
 import { useState, useTransition } from "react";
 import {
@@ -9,13 +8,7 @@ import {
   saveField,
   setFieldEnabled,
 } from "../../app/(app)/w/[slug]/b/[brandId]/fields/actions.ts";
-import {
-  fieldLabel,
-  MATCH_WORDS,
-  OPERATOR_LABELS,
-  outputText,
-  type FieldView,
-} from "../../lib/fields.ts";
+import { fieldLabel, outputText, ruleText, type FieldView } from "../../lib/fields.ts";
 import { FieldEditor, type EditorContext } from "./field-editor.tsx";
 import { FieldPreview } from "./field-preview.tsx";
 import { customReads, fieldReads } from "@backcast/core/fields";
@@ -210,32 +203,4 @@ export function FieldCard({
       ) : null}
     </Card>
   );
-}
-
-/** A rule's conditions in words, a group in brackets: "A, and (B, or C)". */
-function ruleText(rule: FieldRule, labels: ReadonlyMap<string, string>): string {
-  if (rule.when.length === 0) return "Every campaign";
-  const join = (parts: string[], word: string) => parts.join(`, ${word} `);
-  return join(
-    rule.when.map((t) =>
-      isGroup(t)
-        ? `(${join(
-            t.when.map((c) => conditionText(c, labels)),
-            MATCH_WORDS[t.op].joiner,
-          )})`
-        : conditionText(t, labels),
-    ),
-    MATCH_WORDS[rule.match ?? "all"].joiner,
-  );
-}
-
-function conditionText(c: FieldCondition, labels: ReadonlyMap<string, string>): string {
-  const field = fieldLabel(c.field, labels);
-  const op = OPERATOR_LABELS[c.op].replace(" (advanced)", "");
-  if ("value" in c) return `${field} ${op} “${c.value}”`;
-  if ("values" in c) return `${field} ${op} ${c.values.map((v) => `“${v}”`).join(", ")}`;
-  if (c.op === "has_parts")
-    return `${field} has at least ${c.parts} parts split on “${c.delimiter}”`;
-  if (c.op === "matches") return `${field} matches /${c.pattern}/`;
-  return `${field} ${op}`;
 }

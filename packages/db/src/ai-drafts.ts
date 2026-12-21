@@ -63,6 +63,9 @@ export interface AiDraftRecord<K extends AiDraftKind = AiDraftKind> {
   status: AiDraftStatus;
   edited: boolean;
   resultId: string | null;
+  /** For a change: what it changes, and that thing's `updated_at` when the draft was made. */
+  subjectId: string | null;
+  subjectSeen: Date | null;
   createdAt: Date;
   expiresAt: Date;
 }
@@ -156,6 +159,8 @@ const RECORD = {
   status: aiDrafts.status,
   edited: aiDrafts.edited,
   resultId: aiDrafts.resultId,
+  subjectId: aiDrafts.subjectId,
+  subjectSeen: aiDrafts.subjectSeen,
   createdAt: aiDrafts.createdAt,
   expiresAt: aiDrafts.expiresAt,
 };

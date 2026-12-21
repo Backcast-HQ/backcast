@@ -512,6 +512,17 @@ drafts per project and theme, keyed `e2eld_<project>_<theme>_…`:
 `e2eld_<project>_assistant`: `docs/screenshots/assistant-lookup-draft-card-{light,dark}-*`.
 `e2e/assistant-drafts.spec.ts` drafts with the stand-in `e2e-draft` model per project, keyed
 `e2edrafts_<project>_…`: `docs/screenshots/{assistant-draft-card,fields-metric-draft}-*`.
+A field draft (`lib/field-drafts.ts`, kinds `field` and `field_change`) opens on the Fields tab at
+`?draft=<id>#field-draft`: `FieldDraftPanel` (`components/fields/field-draft.tsx`) above the field
+cards, a `section` named by an `h2` ("New field: <name>" or "Change to <name>"),
+`border-warning-border` on `bg-surface`, who drafted it, the summary with flagged numbers marked,
+the rules in words on `bg-sunken` (a change shows "Rules now" beside "As drafted", two columns from
+`sm`), and **Discard draft** and **Review and accept**, which opens `FieldEditor` with `draft`
+(title "Review the draft", **Accept**, and a checkbox row above the footer vouching for flagged
+numbers in the name or a value while left as drafted). A change whose field was saved since shows a
+`warning` `Alert` and no **Review and accept**. `e2e/field-drafts.spec.ts` seeds its fields and
+drafts per project and theme, keyed `e2efd_<project>_<theme>_…`:
+`docs/screenshots/field-draft-{new,change}-{light,dark}-*`.
 A target draft (`lib/target-drafts.ts`) opens on its engagement's page at `?draft=<id>#targets`:
 `TargetDraftPanel` (`components/target-draft.tsx`) at the top of `TargetsCard`, a `section` named
 by the target in words in an `h3`, `border-warning-border` on `bg-surface`, who drafted it, the

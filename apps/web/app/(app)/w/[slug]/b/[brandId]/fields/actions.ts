@@ -21,6 +21,11 @@ import {
   type FieldRule,
 } from "@backcast/core";
 import { appNow } from "../../../../../../../lib/clock.ts";
+import {
+  acceptFieldChangeDraft,
+  acceptNewFieldDraft,
+  FIELD_DRAFT_GONE,
+} from "../../../../../../../lib/field-drafts.ts";
 import { dimensionPreviews, previewDays } from "../../../../../../../lib/field-previews.ts";
 import { type DimensionPreview } from "../../../../../../../lib/fields.ts";
 import { revalidatePath } from "next/cache";
@@ -48,7 +53,7 @@ export interface FieldDraft {
 async function changeFields(
   slug: string,
   brandId: string,
-  change: (tx: ScopedTx, workspaceId: string) => Promise<string | null>,
+  change: (tx: ScopedTx, workspaceId: string, userId: string) => Promise<string | null>,
 ): Promise<FieldActionResult> {
   const ctx = await requireWorkspace(slug);
   if (!UUID.test(brandId)) return { error: "This brand is gone or archived." };
@@ -56,7 +61,7 @@ async function changeFields(
     const error = await inWorkspace(ctx, async (tx, role) => {
       if (!canAddBrands(role)) return "Only the workspace's owners and admins can change fields.";
       if (!(await getBrand(tx, brandId))) return "This brand is gone or archived.";
-      return change(tx, ctx.workspace.id);
+      return change(tx, ctx.workspace.id, ctx.user.id);
     });
     if (error) return { error };
   } catch (error) {
@@ -133,6 +138,53 @@ export const addField = workspaceAction(
       await createField(tx, workspaceId, brandId, { key, ...definition });
       return null;
     });
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Accepts the person's AI draft of a new field (ADR 0037), as they send it after any changes: New
+ * field's save with every check again, and the draft marked accepted with the field it made, in one
+ * transaction. Only the person it was drafted for may accept it, while it's open.
+ */
+export const acceptFieldDraft = workspaceAction(
+  asError,
+  async function acceptFieldDraft(
+    slug: string,
+    brandId: string,
+    draftId: string,
+    draft: FieldDraft,
+  ): Promise<FieldActionResult> {
+    const parsed = parseDraft(draft);
+    if (!parsed) return { error: BAD_DRAFT };
+    if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: FIELD_DRAFT_GONE };
+    const { key, definition } = parsed;
+    return changeFields(slug, brandId, (tx, workspaceId, userId) =>
+      acceptNewFieldDraft(tx, { workspaceId, userId }, brandId, draftId, { key, ...definition }),
+    );
+  },
+  { operateAs: "write" },
+);
+
+/**
+ * Accepts the person's AI draft of a change to one of the brand's fields (ADR 0037): Save field's
+ * save on the field the stored draft names, refused when it's gone or changed since the draft was
+ * made, and the draft marked accepted, in one transaction.
+ */
+export const acceptFieldChange = workspaceAction(
+  asError,
+  async function acceptFieldChange(
+    slug: string,
+    brandId: string,
+    draftId: string,
+    draft: FieldDraft,
+  ): Promise<FieldActionResult> {
+    const parsed = parseDraft(draft);
+    if (!parsed) return { error: BAD_DRAFT };
+    if (typeof draftId !== "string" || !UUID.test(draftId)) return { error: FIELD_DRAFT_GONE };
+    return changeFields(slug, brandId, (tx, workspaceId, userId) =>
+      acceptFieldChangeDraft(tx, { workspaceId, userId }, brandId, draftId, parsed.definition),
+    );
   },
   { operateAs: "write" },
 );

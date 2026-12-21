@@ -12,6 +12,7 @@ import {
   draftProblems,
   emptyRule,
   keyFromLabel,
+  outputValues,
   type FieldView,
   type PreviewCampaign,
 } from "../../lib/fields.ts";
@@ -40,6 +41,17 @@ export interface EditorContext {
 }
 
 /**
+ * An AI draft the editor opens with (ADR 0037): a new field, or the field being edited changed as
+ * drafted, saved with **Accept**. Text the check flagged numbers in (its name, a value) keeps Accept
+ * off while it's left as drafted, until the person ticks that they checked it.
+ */
+export interface FieldDraftStart {
+  values: FieldStart;
+  /** The drafted name and values the check flagged numbers in, as drafted. */
+  flagged: readonly string[];
+}
+
+/**
  * Adds or edits a field in a modal dialog: label and key, the rules, the fallback, and beside them
  * what the field resolves to over the last 30 days, recomputed on every change from the same
  * evaluator the reports use. A problem shows under the control it's about, and Save waits until
@@ -48,6 +60,7 @@ export interface EditorContext {
 export function FieldEditor({
   field,
   start,
+  draft: drafted,
   context,
   save,
   trigger,
@@ -56,6 +69,8 @@ export function FieldEditor({
   field: FieldView | null;
   /** A new field's starting name, key and rules: a template's (ADR 0045, amended at build). */
   start?: FieldStart;
+  /** An AI draft to review and accept: a new field (`field` null) or a change to `field`. */
+  draft?: FieldDraftStart;
   context: EditorContext;
   save: (draft: FieldDraft) => Promise<FieldActionResult>;
   trigger: {
@@ -67,7 +82,7 @@ export function FieldEditor({
   };
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const initial = field ?? start ?? null;
+  const initial = drafted?.values ?? field ?? start ?? null;
   const [label, setLabel] = useState(initial?.label ?? "");
   const [key, setKey] = useState(initial?.key ?? "");
   const [keyEdited, setKeyEdited] = useState(initial !== null);
@@ -75,6 +90,7 @@ export function FieldEditor({
   const [fallback, setFallback] = useState<FieldOutput | null>(initial?.fallback ?? null);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const [vouched, setVouched] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const others = useMemo(
@@ -83,6 +99,10 @@ export function FieldEditor({
   );
   const draft = cleanDraft({ label: label.trim(), rules, fallback });
   const problems = draftProblems(key, draft, others);
+  // Flagged text from an AI draft that's still as drafted: the name, or a value a rule gives.
+  const values = new Set(outputValues(draft));
+  const stillFlagged = (drafted?.flagged ?? []).filter((t) => t === draft.label || values.has(t));
+  const unvouched = stillFlagged.length > 0 && !vouched;
   // Until Save is tried, only what's typed wrong shows, not what's still empty.
   const shown = touched
     ? problems
@@ -91,7 +111,9 @@ export function FieldEditor({
           ([path, text]) => path !== "label" && path !== "key" && text !== "can't be empty",
         ),
       );
-  const titleId = `field-editor-${field?.key ?? (start ? `template-${start.key}` : "new")}`;
+  const titleId = drafted
+    ? "field-editor-draft"
+    : `field-editor-${field?.key ?? (start ? `template-${start.key}` : "new")}`;
   // A problem with a list as a whole (too many rules, or conditions in one) has no control of
   // its own to sit under, so the footer says it.
   // A group's own list has a problem shown in the group, so only a rule's list reaches here.
@@ -110,12 +132,13 @@ export function FieldEditor({
     setFallback(initial?.fallback ?? null);
     setError(null);
     setTouched(false);
+    setVouched(false);
     dialog.current?.showModal();
   };
   const submit = () => {
     setTouched(true);
     setError(null);
-    if (problems.size > 0) return;
+    if (problems.size > 0 || unvouched) return;
     startTransition(async () => {
       const result = await save({ key, ...draft });
       if (result.error) setError(result.error);
@@ -148,7 +171,13 @@ export function FieldEditor({
         >
           <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
             <h2 id={titleId} className="font-display text-lg font-semibold">
-              {field ? `Edit ${field.label}` : start ? `New field: ${start.label}` : "New field"}
+              {drafted
+                ? "Review the draft"
+                : field
+                  ? `Edit ${field.label}`
+                  : start
+                    ? `New field: ${start.label}`
+                    : "New field"}
             </h2>
             <button
               type="button"
@@ -239,18 +268,35 @@ export function FieldEditor({
               />
             </section>
           </div>
+          {stillFlagged.length > 0 ? (
+            <label className="flex min-h-10 items-center gap-2.5 border-t border-border px-4 py-2 text-sm sm:px-6">
+              <input
+                type="checkbox"
+                checked={vouched}
+                onChange={(e) => setVouched(e.target.checked)}
+                className="size-5 shrink-0 accent-(--action)"
+              />
+              <span>
+                I checked the numbers in {stillFlagged.map((t) => `“${t}”`).join(", ")}: the check
+                couldn&apos;t trace them to the data.
+              </span>
+            </label>
+          ) : null}
           <footer className="flex flex-col-reverse gap-2 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-6">
-            {error || (touched && problems.size > 0) ? (
+            {error || (touched && (problems.size > 0 || unvouched)) ? (
               <p role="alert" className="flex items-center gap-1 text-sm text-danger sm:mr-auto">
                 <Icon name="alert" size={16} strokeWidth={2} />
-                {error ?? listText ?? "Fix the marked problems first."}
+                {error ??
+                  (problems.size > 0
+                    ? (listText ?? "Fix the marked problems first.")
+                    : "Change the flagged text, or tick that you checked the numbers in it.")}
               </p>
             ) : null}
             <Button variant="secondary" onClick={() => dialog.current?.close()}>
               Cancel
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save field"}
+              {pending ? "Saving…" : drafted ? "Accept" : "Save field"}
             </Button>
           </footer>
         </form>

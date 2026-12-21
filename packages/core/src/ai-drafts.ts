@@ -3,6 +3,7 @@
 // the person accepts, with every check again; nothing trusts a stored payload.
 import { z } from "zod";
 import { CustomMetricInput } from "./custom-metrics.ts";
+import { FieldDefinition, FieldKey } from "./fields.ts";
 import { LookupEntries, LookupInput } from "./lookups.ts";
 import { NoteInput } from "./notes.ts";
 
@@ -54,8 +55,30 @@ export const TargetDraft = z
   .strict();
 export type TargetDraft = z.infer<typeof TargetDraft>;
 
+/**
+ * A new field of the brand (ADR 0014, 0037), as the field editor saves one: its key, label, rules
+ * and fallback.
+ */
+export const NewFieldDraft = z.object({ key: FieldKey, ...FieldDefinition.shape }).strict();
+export type NewFieldDraft = z.infer<typeof NewFieldDraft>;
+
+/**
+ * A change to one of the brand's fields (ADR 0037): the field's key and its label, rules and
+ * fallback whole, as the field editor saves them. The draft's row names the field it was drafted
+ * against (`subject_id`, `subject_seen`), so a field changed or removed since says so on accept.
+ */
+export const FieldChangeDraft = NewFieldDraft;
+export type FieldChangeDraft = z.infer<typeof FieldChangeDraft>;
+
 /** The kinds of draft, each opened in its own editor. */
-export const AI_DRAFT_KINDS = ["custom_metric", "lookup", "target", "note"] as const;
+export const AI_DRAFT_KINDS = [
+  "custom_metric",
+  "lookup",
+  "target",
+  "note",
+  "field",
+  "field_change",
+] as const;
 export const AiDraftKind = z.enum(AI_DRAFT_KINDS);
 export type AiDraftKind = z.infer<typeof AiDraftKind>;
 
@@ -69,6 +92,10 @@ export const AI_DRAFT_PAYLOADS = {
   target: TargetDraft,
   /** A new note on the brand (ADR 0053), opened in the Notes list's form. Internal unless shared. */
   note: NoteInput,
+  /** A new field of the brand, opened in the Fields page's field editor. */
+  field: NewFieldDraft,
+  /** New rules, fallback or label for one of the brand's fields, opened in its field editor. */
+  field_change: FieldChangeDraft,
 } as const satisfies Record<AiDraftKind, z.ZodType>;
 
 export type AiDraftPayload<K extends AiDraftKind = AiDraftKind> = z.infer<
