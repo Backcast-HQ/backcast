@@ -46,7 +46,7 @@ describe("metric reference", () => {
   });
 
   it("names the connectors feeding a metric, and those that need the brand's setup", () => {
-    expect(entry("open_rate").sources).toEqual(["hubspot", "klaviyo", "mailchimp"]);
+    expect(entry("open_rate").sources).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
     // GA4's chosen key events, or CallRail's chosen calls and forms (ADR 0049).
     expect(entry("leads")).toMatchObject({ sources: [], afterSetup: ["callrail", "ga4"] });
     expect(entry("leads").unbound).toMatch(/no leads chosen/);

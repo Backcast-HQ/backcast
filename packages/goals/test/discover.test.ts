@@ -33,6 +33,7 @@ const meta = randomUUID();
 const klaviyo = randomUUID();
 const hubspot = randomUUID();
 const mailchimp = randomUUID();
+const omnisend = randomUUID();
 const metaB = randomUUID();
 const run = randomUUID();
 
@@ -86,6 +87,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
           [klaviyo, "klaviyo"],
           [hubspot, "hubspot"],
           [mailchimp, "mailchimp"],
+          [omnisend, "omnisend"],
         ],
       },
       { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
@@ -246,6 +248,42 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         runId: run,
       });
     });
+    await inA(async (tx) => {
+      // Omnisend's campaigns and automations, each counting its attributed orders.
+      const omnisendSends = {
+        workspaceId: A,
+        connectionId: omnisend,
+        currency: "USD",
+        ...zone,
+        ...sends,
+        conversionMetricId: "omnisend_attributed_order",
+        conversions: 1,
+        conversionValue: "40.00",
+        runId: run,
+      };
+      await tx.insert(emailCampaigns).values({
+        workspaceId: A,
+        connectionId: omnisend,
+        campaignId: "os-c1",
+        name: "Example text offer",
+      });
+      await tx.insert(emailCampaignDaily).values({
+        ...omnisendSends,
+        date: "2026-03-06",
+        campaignId: "os-c1",
+        sendChannel: "sms",
+      });
+      await tx.insert(emailFlows).values({
+        workspaceId: A,
+        connectionId: omnisend,
+        flowId: "os-a1",
+        name: "Example browse reminder",
+      });
+      await tx.insert(emailFlowDaily).values([
+        { ...omnisendSends, date: "2026-03-02", flowId: "os-a1", sendChannel: "mobile_push" },
+        { ...omnisendSends, date: "2026-03-09", flowId: "os-a1", sendChannel: "mobile_push" },
+      ]);
+    });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx
         .insert(adCampaigns)
@@ -341,6 +379,27 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       name: "Demo December newsletter",
       channel: "email",
       startsOn: "2026-03-06",
+    });
+  });
+
+  it("makes an effort for each Omnisend campaign and automation, on its own channel", async () => {
+    const result = await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: omnisend, provider: "omnisend" },
+        { through },
+      ),
+    );
+    expect(result.created).toBe(2);
+    expect(await effortFor("os-c1")).toMatchObject({
+      name: "Example text offer",
+      channel: "sms",
+      startsOn: "2026-03-06",
+    });
+    expect(await effortFor("os-a1")).toMatchObject({
+      name: "Example browse reminder",
+      channel: "push",
+      startsOn: "2026-03-02",
     });
   });
 

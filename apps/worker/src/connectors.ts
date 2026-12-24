@@ -23,6 +23,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as okendo } from "@backcast/connector-okendo";
+import { connector as omnisend } from "@backcast/connector-omnisend";
 import { connector as pinterest } from "@backcast/connector-pinterest";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import { connector as recharge } from "@backcast/connector-recharge";
@@ -80,6 +81,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(yotpo),
     register(klaviyo),
     register(mailchimp),
+    register(omnisend),
     register(merchantCenter),
     register(youtube),
     register(sheets),

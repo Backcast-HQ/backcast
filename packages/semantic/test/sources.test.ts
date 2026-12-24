@@ -53,15 +53,16 @@ describe("sourced metric keys", () => {
     expect(metricSources("leads")).toEqual(["callrail", "ga4"]);
     expect(metricSources("calls")).toEqual(["callrail"]);
     expect(metricSources("call_answer_rate")).toEqual(["callrail"]);
-    expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo", "mailchimp"]);
+    expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
     // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's, and
     // Mailchimp's through a connected store, each its own.
-    expect(metricSources("email_conversions")).toEqual(["klaviyo", "mailchimp"]);
-    expect(metricSources("email_conversion_value")).toEqual(["klaviyo", "mailchimp"]);
+    expect(metricSources("email_conversions")).toEqual(["klaviyo", "mailchimp", "omnisend"]);
+    expect(metricSources("email_conversion_value")).toEqual(["klaviyo", "mailchimp", "omnisend"]);
     expect(sourcedKeyProblem("email_conversions@hubspot")).toMatch(
-      /has no source hubspot: it has klaviyo, mailchimp/,
+      /has no source hubspot: it has klaviyo, mailchimp, omnisend/,
     );
     expect(sourcedKeyProblem("email_conversions@mailchimp")).toBeNull();
+    expect(sourcedKeyProblem("email_conversions@omnisend")).toBeNull();
     expect(metricSources("ad_leads")).toEqual([
       "google-ads",
       "linkedin-ads",
@@ -79,7 +80,7 @@ describe("sourced metric keys", () => {
     expect(metricSources("roas")).toEqual(WITH_ACTIONS);
     expect(metricSources("cost_per_order")).toEqual(WITH_ACTIONS);
     expect(metricSources("units_per_order")).toEqual(["shopify"]);
-    expect(metricSources("open_rate")).toEqual(["hubspot", "klaviyo", "mailchimp"]);
+    expect(metricSources("open_rate")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
     // Ad spend over GA4's leads or Shopify's new customers: only a team's custom metric.
     expect(metricSources("cost_per_lead")).toEqual([]);
     expect(metricSources("cost_per_new_customer")).toEqual([]);
