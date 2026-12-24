@@ -415,6 +415,9 @@ importers:
       '@backcast/connector-shopify':
         specifier: workspace:*
         version: link:../../packages/connectors/shopify
+      '@backcast/connector-skio':
+        specifier: workspace:*
+        version: link:../../packages/connectors/skio
       '@backcast/connector-snapchat-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/snapchat-ads

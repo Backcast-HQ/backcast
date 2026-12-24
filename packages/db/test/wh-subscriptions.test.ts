@@ -232,13 +232,29 @@ describe.runIf(adminUrl)("wh subscriptions", () => {
       tx.select().from(subscriptions).where(eq(subscriptions.subscriptionId, "9010")),
     );
     expect(active).toMatchObject({ status: "active", canceledReportDate: null, productId: "" });
+    // Skio's paused subscriptions (ADR 0057, migration 0115): neither active nor canceled.
+    await asA((tx) =>
+      tx.insert(subscriptions).values(
+        subscription(A, connA, {
+          subscriptionId: "9011",
+          canceledAt: null,
+          canceledReportDate: null,
+          status: "paused",
+          cancellationReason: null,
+        }),
+      ),
+    );
+    const [paused] = await conn.tenant.withWorkspace(A, (tx) =>
+      tx.select().from(subscriptions).where(eq(subscriptions.subscriptionId, "9011")),
+    );
+    expect(paused).toMatchObject({ status: "paused", canceledAt: null });
   });
 
   it("rejects a cancellation with no day, and values outside each table's checks", async () => {
     for (const over of [
       { canceledReportDate: null },
       { canceledAt: null },
-      { status: "paused" },
+      { status: "skipped" },
       { cancellationReason: "" },
       { cancellationReason: "x".repeat(201) },
       { intervalUnit: "year" },

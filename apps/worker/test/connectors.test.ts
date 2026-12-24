@@ -47,6 +47,7 @@ describe("the connector registry", () => {
         "semrush",
         "sheets",
         "shopify",
+        "skio",
         "snapchat-ads",
         "tiktok",
         "tiktok-ads",

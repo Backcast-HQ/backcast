@@ -11,7 +11,7 @@ Key `subscriptions_new` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Recharge](../connectors/recharge.mdx).
+**Sources:** [Recharge](../connectors/recharge.mdx) and [Skio](../connectors/skio.mdx).
 
 **Split by:** `platform`, `subscription.product`, `subscription.variant`, `subscription.interval`, `subscription.is_prepaid`.
 
@@ -21,7 +21,7 @@ Key `subscriptions_canceled` · Count · By default lower is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Recharge](../connectors/recharge.mdx).
+**Sources:** [Recharge](../connectors/recharge.mdx) and [Skio](../connectors/skio.mdx).
 
 **Split by:** `platform`, `subscription.product`, `subscription.variant`, `subscription.interval`, `subscription.is_prepaid`, `subscription.cancellation_reason`.
 
@@ -31,7 +31,7 @@ Key `subscriptions_active` · Count · By default higher is better
 
 **How it's calculated:** The latest day's value in the period, for each account, added across accounts.
 
-**Sources:** [Recharge](../connectors/recharge.mdx).
+**Sources:** [Recharge](../connectors/recharge.mdx) and [Skio](../connectors/skio.mdx).
 
 **Split by:** `platform`, `subscription.product`, `subscription.interval`.
 
@@ -45,7 +45,7 @@ Key `subscriptions_active_before` · Count · By default higher is better
 
 **How it's calculated:** The value on the day before the period starts, for each account, added across accounts.
 
-**Sources:** [Recharge](../connectors/recharge.mdx).
+**Sources:** [Recharge](../connectors/recharge.mdx) and [Skio](../connectors/skio.mdx).
 
 **Split by:** `platform`, `subscription.product`, `subscription.interval`.
 
@@ -94,6 +94,6 @@ Key `subscription_churn_rate` · Percent · By default lower is better
 
 **How it's calculated:** [Canceled subscriptions](#subscriptions_canceled) ÷ [Active subscriptions the day before](#subscriptions_active_before) × 100, each summed over the period first: a ratio of sums, never an average of daily rates.
 
-**Sources:** [Recharge](../connectors/recharge.mdx).
+**Sources:** [Recharge](../connectors/recharge.mdx) and [Skio](../connectors/skio.mdx).
 
 **Split by:** `platform`, `subscription.product`, `subscription.interval`.

@@ -1221,8 +1221,10 @@ const dealsClosed = { ...dealsCreated, date: crmDeals.closedReportDate };
 const WON = sql`${crmDeals.isWon}`;
 const WITH_AMOUNT = sql`${crmDeals.amount} is not null`;
 
-// Recharge's subscriptions (ADR 0048), its own source: never store revenue or orders, which stay
-// Shopify's. Subscriptions count on the brand's day they were created or canceled, charges on the
+// Recharge's subscriptions (ADR 0048), and Skio's lines as subscriptions (ADR 0057), each its own
+// source: never store revenue or orders, which stay Shopify's. Skio writes no charges, so the
+// charge metrics have only Recharge's. A paused subscription is neither canceled nor in the
+// active snapshot. Subscriptions count on the brand's day they were created or canceled, charges on the
 // day processed, each in its own currency, converted on its day. Active subscriptions are only the
 // daily snapshot: never derived from the records, which lose undone cancellations and expiries.
 const subscriptionsCreated = {

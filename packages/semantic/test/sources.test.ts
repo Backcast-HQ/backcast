@@ -52,6 +52,9 @@ describe("sourced metric keys", () => {
     // Each lead source its own (ADR 0049): never one total of both.
     expect(metricSources("leads")).toEqual(["callrail", "ga4"]);
     expect(metricSources("calls")).toEqual(["callrail"]);
+    // Each subscription app its own (ADR 0057); Skio has no charges, so no subscription revenue.
+    expect(metricSources("subscriptions_active")).toEqual(["recharge", "skio"]);
+    expect(metricSources("subscription_revenue")).toEqual(["recharge"]);
     expect(metricSources("call_answer_rate")).toEqual(["callrail"]);
     expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
     // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's, and

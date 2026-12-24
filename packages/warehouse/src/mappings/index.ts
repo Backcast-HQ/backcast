@@ -90,6 +90,7 @@ import {
 import { adrollCampaignActions, adrollCampaignReport } from "./adroll.ts";
 import { mntnCampaignPerformance } from "./mntn.ts";
 import { rechargeCharges, rechargeSnapshot, rechargeSubscriptions } from "./recharge.ts";
+import { skioSnapshot, skioSubscriptions } from "./skio.ts";
 import {
   facebookPageDaily,
   facebookPageFollowers,
@@ -493,6 +494,7 @@ export {
   subscriptionRecord,
   subscriptionSnapshotRow,
 } from "./recharge.ts";
+export { skioSnapshot, skioSubscriptionRecord, skioSubscriptions } from "./skio.ts";
 export { postSnapshot, postSnapshotMapping, type PostSnapshot } from "./social-post-snapshot.ts";
 export {
   semrushBacklinksMonth,
@@ -673,6 +675,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(hubspotEmails),
   entry(mailchimpCampaigns),
   entry(rechargeSnapshot),
+  entry(skioSnapshot),
   entry(sheetsTableDaily),
   entry(csvTableDaily),
   entry(httpTableDaily),
@@ -730,13 +733,14 @@ function groupEntry<Payload, Table extends WhGroupTable>(
   };
 }
 
-/** The group mappings: streams restated by group (Shopify's orders, Recharge's records). */
+/** The group mappings: streams restated by group (Shopify's orders, Recharge's and Skio's records). */
 export const groupMappings: readonly GroupEntry[] = [
   groupEntry(shopifySaleLines),
   groupEntry(shopifyOrderRows),
   groupEntry(hubspotDeals),
   groupEntry(rechargeSubscriptions),
   groupEntry(rechargeCharges),
+  groupEntry(skioSubscriptions),
   groupEntry(googleChangeLog),
   groupEntry(metaChangeLog),
 ];
