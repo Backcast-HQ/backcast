@@ -1,0 +1,196 @@
+{
+  "account": {
+    "account_id": "0a0a0a0a0a0a0a0a0a0a0a0a0",
+    "login_id": "000000001",
+    "account_name": "Example Outfitters",
+    "email": "owner@example.com",
+    "first_name": "Demo",
+    "last_name": "Owner",
+    "username": "demo-owner",
+    "avatar_url": "https://example.com/avatar.png",
+    "role": "owner",
+    "member_since": "2021-03-04T15:00:00+00:00",
+    "pricing_plan_type": "monthly",
+    "account_timezone": "America/Los_Angeles",
+    "account_industry": "Retail",
+    "contact": {
+      "company": "Example Outfitters",
+      "addr1": "100 Example Street",
+      "city": "Denver",
+      "state": "CO",
+      "zip": "80202",
+      "country": "US"
+    },
+    "pro_enabled": false,
+    "last_login": "2026-12-06T18:00:00+00:00",
+    "total_subscribers": 25000
+  },
+  "stores": [
+    {
+      "id": "example-store-1",
+      "list_id": "1a1a1a1a1a",
+      "name": "Example Outfitters Shop",
+      "platform": "Shopify",
+      "domain": "example.myshopify.com",
+      "currency_code": "USD",
+      "money_format": "$",
+      "primary_locale": "en",
+      "timezone": "America/Denver"
+    }
+  ],
+  "reports": [
+    {
+      "id": "c000000001",
+      "campaign_title": "Demo December newsletter",
+      "type": "regular",
+      "list_id": "1a1a1a1a1a",
+      "list_is_active": true,
+      "list_name": "Demo audience",
+      "subject_line": "Demo subject",
+      "preview_text": "Demo preview",
+      "emails_sent": 1000,
+      "abuse_reports": 1,
+      "unsubscribed": 3,
+      "send_time": "2026-12-01T15:00:00+00:00",
+      "bounces": { "hard_bounces": 6, "soft_bounces": 4, "syntax_errors": 0 },
+      "forwards": { "forwards_count": 0, "forwards_opens": 0 },
+      "opens": {
+        "opens_total": 420,
+        "proxy_excluded_opens": 250,
+        "unique_opens": 300,
+        "proxy_excluded_unique_opens": 180,
+        "open_rate": 0.303030303,
+        "proxy_excluded_open_rate": 0.181818181,
+        "last_open": "2026-12-05T10:00:00+00:00"
+      },
+      "clicks": {
+        "clicks_total": 55,
+        "unique_clicks": 40,
+        "unique_subscriber_clicks": 35,
+        "click_rate": 0.035353535,
+        "last_click": "2026-12-04T09:00:00+00:00"
+      },
+      "ecommerce": {
+        "total_orders": 7,
+        "total_spent": 512.4,
+        "total_revenue": 430.15,
+        "currency_code": "USD"
+      },
+      "delivery_status": { "enabled": false },
+      "timeseries": [
+        {
+          "timestamp": "2026-12-01T15:00:00+00:00",
+          "emails_sent": 1000,
+          "unique_opens": 120,
+          "proxy_excluded_unique_opens": 60,
+          "recipients_clicks": 10
+        },
+        {
+          "timestamp": "2026-12-01T16:00:00+00:00",
+          "emails_sent": 0,
+          "unique_opens": 40,
+          "proxy_excluded_unique_opens": 25,
+          "recipients_clicks": 6
+        }
+      ]
+    },
+    {
+      "id": "c000000002",
+      "campaign_title": "Demo A/B test",
+      "type": "absplit",
+      "list_id": "1a1a1a1a1a",
+      "emails_sent": 500,
+      "abuse_reports": 0,
+      "unsubscribed": 1,
+      "send_time": "2026-12-03T03:30:00+00:00",
+      "bounces": { "hard_bounces": 1, "soft_bounces": 1, "syntax_errors": 1 },
+      "opens": { "opens_total": 210, "unique_opens": 150, "open_rate": 0.301810865 },
+      "clicks": { "clicks_total": 20, "unique_clicks": 15, "unique_subscriber_clicks": 14 },
+      "ecommerce": {
+        "total_orders": 2,
+        "total_spent": 89.991,
+        "total_revenue": 75,
+        "currency_code": "USD"
+      }
+    },
+    {
+      "id": "c000000003",
+      "campaign_title": "Demo blog digest",
+      "type": "rss",
+      "emails_sent": 800,
+      "unsubscribed": 2,
+      "send_time": "2026-12-04T14:00:00+00:00",
+      "rss_last_send": "2026-12-04T14:00:00+00:00",
+      "bounces": { "hard_bounces": 0, "soft_bounces": 2, "syntax_errors": 0 },
+      "opens": { "opens_total": 300 },
+      "clicks": { "clicks_total": 30 },
+      "ecommerce": {
+        "total_orders": 0,
+        "total_spent": 0,
+        "total_revenue": 0,
+        "currency_code": "USD"
+      }
+    },
+    {
+      "id": "c000000004",
+      "campaign_title": "Demo welcome email",
+      "type": "automation",
+      "emails_sent": 4000,
+      "unsubscribed": 12,
+      "send_time": "2026-11-20T12:00:00+00:00",
+      "bounces": { "hard_bounces": 10, "soft_bounces": 5, "syntax_errors": 0 },
+      "opens": { "opens_total": 2500 },
+      "clicks": { "clicks_total": 400 },
+      "ecommerce": {
+        "total_orders": 30,
+        "total_spent": 2400,
+        "total_revenue": 2000,
+        "currency_code": "USD"
+      }
+    },
+    {
+      "id": "c000000005",
+      "campaign_title": "Demo canceled send",
+      "type": "plaintext",
+      "emails_sent": 0,
+      "unsubscribed": 0,
+      "send_time": "2026-12-05T12:00:00+00:00",
+      "bounces": { "hard_bounces": 0, "soft_bounces": 0, "syntax_errors": 0 },
+      "opens": { "opens_total": 0 },
+      "clicks": { "clicks_total": 0 },
+      "ecommerce": {
+        "total_orders": 0,
+        "total_spent": 0,
+        "total_revenue": 0,
+        "currency_code": "USD"
+      }
+    },
+    {
+      "id": "c000000006",
+      "campaign_title": "Demo fall sale",
+      "type": "variate",
+      "emails_sent": 1200,
+      "unsubscribed": 4,
+      "send_time": "2026-09-15T16:00:00+00:00",
+      "bounces": { "hard_bounces": 3, "soft_bounces": 2, "syntax_errors": 0 },
+      "opens": { "opens_total": 600 },
+      "clicks": { "clicks_total": 90 },
+      "ecommerce": {
+        "total_orders": 11,
+        "total_spent": 990.5,
+        "total_revenue": 850,
+        "currency_code": "USD"
+      }
+    },
+    {
+      "id": "c000000007",
+      "campaign_title": "Demo last-minute reminder",
+      "type": "regular",
+      "emails_sent": 250,
+      "unsubscribed": 0,
+      "send_time": "2026-12-06T23:00:00+00:00",
+      "opens": { "opens_total": 12 },
+      "clicks": { "clicks_total": 1 }
+    }
+  ]
+}

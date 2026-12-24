@@ -1,0 +1,131 @@
+---
+title: Mailchimp
+description: Email campaigns from Mailchimp, with their sends, deliveries, opens, clicks, unsubscribes, and orders from a connected store.
+---
+
+The Mailchimp connector reads a brand's email campaign reports from Mailchimp's
+[Marketing API](https://mailchimp.com/developer/marketing/api/) (3.0). It only reads. It connects
+with an API key made in the brand's own Mailchimp account, pasted, in every edition.
+
+## What it loads
+
+| Stream      | What it holds                                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaigns` | Each email campaign that has sent, on the day it was sent, with its name and its counts so far: sent, delivered, bounced, opens, clicks and unsubscribes, plus the orders Mailchimp attributes to it and their total, when a store is connected. |
+
+- **Email metrics.** Each campaign feeds the email metrics as Mailchimp's own source,
+  `delivered@mailchimp`, `opens@mailchimp`, `open_rate@mailchimp` and so on, and never adds into
+  Klaviyo's or HubSpot's: Backcast never adds two platforms together. To see every email in one
+  number, build a custom metric in **Fields**.
+
+  | Metric                                | From Mailchimp                                                                            |
+  | ------------------------------------- | ----------------------------------------------------------------------------------------- |
+  | **Email recipients**                  | The campaign's emails sent                                                                |
+  | **Email bounces**                     | Its hard bounces, soft bounces and syntax errors                                          |
+  | **Delivered**                         | Emails sent less bounces: Mailchimp's "successful deliveries"                             |
+  | **Opens**, **Email clicks**           | Mailchimp's total opens and clicks, every one, not unique people                          |
+  | **Unsubscribes**                      | Its unsubscribes                                                                          |
+  | **Open rate**, **Click rate**         | Opens and clicks over Mailchimp's deliveries                                              |
+  | **Unsubscribe rate**, **Bounce rate** | As for Klaviyo, over Mailchimp's own counts                                               |
+  | **Email conversions**                 | The orders Mailchimp attributes to the campaign through a connected store                 |
+  | **Email conversion value**            | Those orders' totals, with nothing taken off for shipping or tax, in the store's currency |
+
+  Each campaign also becomes an effort, live and unassigned until a team assigns it, as Klaviyo's
+  campaigns do.
+
+- **Orders need a connected store.** Mailchimp attributes orders to a campaign only when the
+  account has a store connected (such as Shopify, through Mailchimp's own integration). With none,
+  **Email conversions** and **Email conversion value** have no Mailchimp figure: unknown, never 0.
+  These are Mailchimp's attributed orders, never store revenue: Shopify stays the ground truth for
+  sales.
+- **What Mailchimp's opens count.** Its total opens include opens by Apple Mail Privacy Protection
+  and other proxies, which open emails on their own. Mailchimp's own report can leave those out;
+  Backcast reads the total, so its open rate can be higher than the one Mailchimp shows with them
+  left out.
+- **Currency.** Order values are in the store's currency. Rows with no orders carry the brand's
+  reporting currency, as set when the connection was made.
+
+## History and syncing
+
+- **History.** A new connection loads a year of campaigns.
+- **How often.** About once an hour.
+- **What each sync reads again.** Every campaign sent in the last 60 days, as opens, clicks and
+  orders keep coming in for days after a send. A campaign older than 60 days keeps the counts it
+  had then.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made, whatever zone the Mailchimp account is set to, and each campaign counts on the day it
+  was sent in that zone.
+- **Rate limits.** Mailchimp allows ten requests at once per user, shared with the user's other
+  apps. Backcast sends one at a time, and waits and tries again if Mailchimp says it's busy.
+
+## Ways to connect
+
+Mailchimp connects one way:
+
+1. **An API key per account**: Make an API key in each brand's Mailchimp account and paste it. A key reaches one account, and Mailchimp has no read-only key: Backcast only ever reads with it.
+
+## Before you start
+
+- **A Mailchimp user in the brand's account** who can make API keys (an admin or the owner), on
+  any plan.
+- **No workspace app.** Mailchimp connects by pasting a key, so there's nothing to add under
+  **Integrations**. Signing in through a Mailchimp app comes later.
+
+## Make an API key in Mailchimp
+
+Mailchimp's guide is
+[About API keys](https://mailchimp.com/help/about-api-keys/). Its menus move; this is the path at
+the time of writing.
+
+1. In the brand's Mailchimp account, select your profile icon, then **Profile**.
+2. Open **Extras**, then **API keys**, and select **Create A Key**.
+3. Name it so the account's admins know what it's for, such as "Backcast reporting", and copy the
+   key. It ends in a dash and the account's data center, such as `-us21`. Mailchimp shows it only
+   once.
+
+A key gives full access to the account: Mailchimp has no read-only key. Backcast only reads, never
+sends or changes anything, and keeps the key encrypted.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Mailchimp**.
+2. Paste the key under **API key** and select **Check and continue**. Backcast lists the account the
+   key reaches.
+3. On **Pick Mailchimp accounts**, tick the account (a key reaches one account) and select
+   **Connect 1 account**. Backcast checks the key can read the account's campaign reports before it
+   saves the connection, and the first sync starts within a few minutes.
+
+The key is saved as a login, encrypted, and never shown again. It appears under **Use a saved
+login** for the workspace's other brands, but it only ever reaches its own account.
+
+## Troubleshooting
+
+| What you see                                                                            | Usual cause on Mailchimp                                                                                         | What to do                                                                                                  |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| "Mailchimp refused these credentials" when connecting, or **Needs a login** on the card | The key was deleted or disabled, or the user who made it was removed from the account, so Mailchimp answers 401. | Make a new key and add a connection with it: the connection picks up the new login and resumes.             |
+| "The platform didn't answer after several tries"                                        | Mailchimp's limit of ten requests at once per user, shared with the user's other apps.                           | Nothing: Backcast waits and tries again.                                                                    |
+| "The platform refused the request." on a connection that worked                         | The key now reaches a different account than the one connected, so Backcast won't read it.                       | Paste a key made in the connected account. Backcast never mixes two accounts' emails.                       |
+| No email conversions from Mailchimp                                                     | The account has no connected store, so Mailchimp attributes no orders.                                           | Connect the store to Mailchimp in Mailchimp's own integrations, if the brand wants Mailchimp's attribution. |
+
+## Limits
+
+- **Campaigns only.** Automations (classic automations and customer journeys) aren't read:
+  Mailchimp's API reports each automated email only as lifetime totals over every send since it
+  started, with no day to put them on, and has no report for journeys at all. Nor are RSS
+  campaigns, whose report covers a run of sends. SMS isn't read: Mailchimp's API has no SMS report.
+- **A campaign counts on the day it was sent.** Its counts are lifetime totals, all on that day,
+  not spread over the days people opened it. Mailchimp reports a campaign by the hour only for its
+  first 24 hours.
+- **One account per key.** A key reaches only the account it was made in.
+- **No sign-in yet.** Mailchimp connects by pasting a key; signing in through a Mailchimp app isn't
+  offered.
+
+## Privacy
+
+- **Counts only.** A campaign lands as counts with its name, never who received it: Backcast reads
+  no audience, recipient, email address or activity record. It doesn't keep the account owner's
+  name or email either.
+- **Read only.** Backcast never sends, changes or deletes anything in Mailchimp.
+- **Revoke access** at any time by deleting the API key in Mailchimp, under **Profile**, **Extras**,
+  **API keys**. Syncing stops at once, and the connection shows **Needs a login**. Remove the
+  connection in Backcast to delete its data too: see [Manage connections](../how-to/connections.mdx).
