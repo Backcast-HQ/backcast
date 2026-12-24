@@ -396,3 +396,33 @@ The build settled what the decision left open this way:
     reporting zone when it's made (`brandZone`), so `source_tz` is the brand's. The connect forms
     say where the credentials are, that Okendo may have to turn on Merchant API access, and that
     no reviewer's details or words are kept. The demo brand gets no review data.
+13. **Yotpo** (issue [#344](https://github.com/Backcast-HQ/backcast/issues/344)) is a third source,
+    `yotpo`, in the same tables and metrics, with no new column, table or catalog metric. Read from
+    Yotpo's Reviews API reference on December 23, 2026
+    ([retrieve all reviews](https://docs.yotpo.com/from/ugc/reference/retrieve-all-reviews),
+    [authentication](https://docs.yotpo.com/from/ugc/reference/yotpo-authentication)), it differs
+    from the first two this way:
+    - **Access.** The store ID (Yotpo's app key) and API secret, which only account admins see.
+      The secret buys an access token (`POST /core/v3/stores/{store_id}/access_tokens`) sent as
+      `X-Yotpo-Token`; Yotpo documents no expiry, so a run asks once and asks again once on a 401.
+      The connection's account is the store ID, named "Yotpo store" and its first eight characters,
+      as Okendo's is: the Reviews API has no store name.
+    - **Which reviews.** Yotpo lists only published reviews unless asked for more; the connector
+      also drops any with `deleted` (pending, rejected or escalated) or `archived`, lists with
+      `source=native` and drops `source: syndicated`, so a copy from another store isn't counted.
+      The sku `yotpo_site_reviews` is a store review (`subject` `store`, as Judge.me's). Verified is
+      `reviewer_type: verified_buyer`; `verified_reviewer` (a Yotpo account) isn't a buyer.
+    - **Products.** A product review's `sku` is the store's own product id; digits are read as the
+      Shopify product id, and anything else counts in the totals but not by product, as Okendo's
+      non-Shopify ids do. Reviews carry no product name or handle, so `wh.review_products` gets the
+      id with a null title and `review.product` shows the id. Reading names from Yotpo's products
+      endpoint is left for later.
+    - **Windows.** As Okendo: a full pass every 24 hours and a 14-day quick window, which lists with
+      `since_date` (the creation day, from the day before the window). Pages by `page` and
+      `count=100` until a short page (the answer has no next-page marker), fails on a page that
+      repeats the one before, and stops past 3,000 pages (300,000 reviews, question 7). Yotpo
+      allows 5,000 calls a minute; the client sends five a second and declares 300 a minute.
+    - **Beta**, from hand-made, doc-shaped fixtures: the package's `test/fixtures/README.md` lists
+      what a real recording must confirm, chiefly that a Shopify store's `sku` is the product id
+      and that imported reviews keep their dates (question 4). Reconciliation waits, as item 6
+      says; the API's bottom-line endpoint is the likely count to compare.
