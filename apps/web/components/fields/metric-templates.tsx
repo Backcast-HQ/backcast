@@ -14,6 +14,7 @@ const GROUPS = [
   { group: "paid", title: "Paid" },
   { group: "store", title: "Store" },
   { group: "email", title: "Email" },
+  { group: "sms", title: "SMS" },
 ] as const;
 
 const KEY = /^[a-z][a-z0-9_]{0,62}$/;

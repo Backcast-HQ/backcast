@@ -24,7 +24,7 @@ import { checkSourcedTree } from "./custom-metrics.ts";
 import { metricSources, parseSourcedKey } from "./sources.ts";
 
 /** The Fields page's groups of templates, in order. */
-export const METRIC_TEMPLATE_GROUPS = ["paid", "store", "email"] as const;
+export const METRIC_TEMPLATE_GROUPS = ["paid", "store", "email", "sms"] as const;
 export type MetricTemplateGroup = (typeof METRIC_TEMPLATE_GROUPS)[number];
 
 /**
@@ -339,6 +339,33 @@ export const METRIC_TEMPLATES: readonly MetricTemplate[] = [
     denominator: keys("delivered@klaviyo"),
     times: 100,
   },
+  // SMS (ADR 0058): each platform's texts over its own texts delivered, never added to email.
+  ...(["klaviyo", "omnisend"] as const).flatMap((source): MetricTemplate[] => {
+    const name = source === "klaviyo" ? "Klaviyo" : "Omnisend";
+    return [
+      {
+        id: `revenue_per_sms_${source}`,
+        group: "sms",
+        label: `Revenue per SMS delivered (${name})`,
+        description: `${name} SMS conversion value ÷ SMS delivered`,
+        unit: "currency",
+        direction: "up",
+        numerator: keys(`sms_conversion_value@${source}`),
+        denominator: keys(`sms_delivered@${source}`),
+      },
+      {
+        id: `sms_placed_order_rate_${source}`,
+        group: "sms",
+        label: `SMS placed order rate (${name})`,
+        description: `${name} SMS conversions ÷ SMS delivered × 100`,
+        unit: "percent",
+        direction: "up",
+        numerator: keys(`sms_conversions@${source}`),
+        denominator: keys(`sms_delivered@${source}`),
+        times: 100,
+      },
+    ];
+  }),
 ];
 
 export function metricTemplate(id: string): MetricTemplate | undefined {
