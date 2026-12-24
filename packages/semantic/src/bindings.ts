@@ -1106,7 +1106,8 @@ const postsPublished: Binding = {
  * campaigns as campaigns (ADR 0026), and Omnisend's campaigns and automations as campaigns and
  * flows, each by its name and its id. A campaign's
  * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
- * so the groups still add up to the whole.
+ * so the groups still add up to the whole. They split the SMS inputs too, from the same rows, and
+ * keep their names (ADR 0058).
  */
 const NONE = sql`null::text`;
 const EMAIL_COLUMNS = {
@@ -1129,17 +1130,21 @@ const EMAIL_COLUMNS = {
 // (through a connected store) and Omnisend attribute conversions to an email: HubSpot's are null,
 // so conversions have no HubSpot source.
 const CONVERSIONS_BY = ["klaviyo", "mailchimp", "omnisend"] as const;
-const email = (
-  column:
-    | "delivered"
-    | "opens"
-    | "clicks"
-    | "unsubscribes"
-    | "recipients"
-    | "bounced"
-    | "conversions"
-    | "conversionValue",
-): Binding[] =>
+// SMS (ADR 0058) reads the same tables' `sms` rows, from the platforms whose connectors write them,
+// and never adds into email. Both report failed texts, so delivered is real on each, and both
+// attribute orders to a text.
+const SMS_BY = ["klaviyo", "omnisend"] as const;
+type MessageColumn =
+  | "delivered"
+  | "opens"
+  | "clicks"
+  | "unsubscribes"
+  | "recipients"
+  | "bounced"
+  | "conversions"
+  | "conversionValue";
+const isConversion = (c: MessageColumn) => c === "conversions" || c === "conversionValue";
+const email = (column: MessageColumn, channel: "email" | "sms" = "email"): Binding[] =>
   [
     {
       t: emailCampaignDaily,
@@ -1152,11 +1157,13 @@ const email = (
     date: t.date,
     effortObject: object as { type: EffortObjectType; id: PgColumn },
     ...(column === "conversionValue" ? { currency: t.currency } : {}),
-    ...(column === "conversions" || column === "conversionValue"
-      ? { sources: CONVERSIONS_BY }
-      : {}),
+    ...(channel === "sms"
+      ? { sources: SMS_BY.filter((p) => !isConversion(column) || CONVERSIONS_BY.includes(p)) }
+      : isConversion(column)
+        ? { sources: CONVERSIONS_BY }
+        : {}),
     measure: sql`${t[column]}`,
-    filter: sql`${t.sendChannel} = 'email'`,
+    filter: channel === "sms" ? sql`${t.sendChannel} = 'sms'` : sql`${t.sendChannel} = 'email'`,
     columns: t === emailCampaignDaily ? EMAIL_COLUMNS.campaign : EMAIL_COLUMNS.flow,
   }));
 
@@ -1843,6 +1850,13 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
   email_bounces: email("bounced"),
   email_conversions: email("conversions"),
   email_conversion_value: email("conversionValue"),
+  sms_sent: email("recipients", "sms"),
+  sms_delivered: email("delivered", "sms"),
+  sms_failed: email("bounced", "sms"),
+  sms_clicks: email("clicks", "sms"),
+  sms_unsubscribes: email("unsubscribes", "sms"),
+  sms_conversions: email("conversions", "sms"),
+  sms_conversion_value: email("conversionValue", "sms"),
   social_impressions: [social("impressions")],
   social_video_views: [socialReach("videoViews")],
   social_watch_minutes: [socialReach("watchMinutes")],

@@ -31,8 +31,13 @@ account.
   | **Open rate**, **Click rate** and the rest  | Worked out from those, over Omnisend's own counts                     |
 
   Conversion value never adds into **Revenue**: Omnisend credits itself, and Shopify is the ground
-  truth for sales. Campaigns and automations add up, since they never share a send. SMS and push
-  are stored, ready for when reports can show them.
+  truth for sales. Campaigns and automations add up, since they never share a send.
+
+- **SMS.** Texts feed the SMS metrics as Omnisend's own source, `sms_delivered@omnisend`,
+  `sms_click_rate@omnisend`, `sms_conversions@omnisend` and so on: SMS sent is Omnisend's sent
+  count, SMS failed its failed count, and SMS delivered sent less failed. A text has no open, so
+  there's no SMS open rate, and SMS never adds into the email metrics. Push is stored, ready for
+  when reports can show it.
 
 - **Efforts.** Every campaign and automation with data becomes an
   [effort](../how-to/efforts.mdx) after its sync, live and unassigned until a team assigns it.
@@ -99,8 +104,8 @@ The first sync starts within a few minutes.
 
 - **Beta.** Built from Omnisend's API reference and tested against responses in its documented
   shape; not yet checked against a real account's own reports.
-- **Email only in reports for now.** SMS and push are loaded and stored, but the email metrics count
-  only email.
+- **No push in reports yet.** Push is loaded and stored, but no metric reads it. Email and SMS each
+  have their own metrics, and neither counts the other.
 - **Delivered is worked out.** Omnisend reports what failed, not what was delivered, so delivered
   is sent less failed.
 - **Totals, not people.** Opens and clicks count every open and click, not unique recipients.

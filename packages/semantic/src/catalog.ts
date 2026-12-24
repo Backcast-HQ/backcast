@@ -214,6 +214,14 @@ export const METRICS: readonly MetricDefinition[] = [
   input("email_bounces", "Email bounces", { direction: "down" }),
   input("email_conversions", "Email conversions"),
   input("email_conversion_value", "Email conversion value", { unit: "currency" }),
+  // SMS (ADR 0058): the email tables' `sms` rows, never added into email. A text has no open.
+  input("sms_sent", "SMS sent"),
+  input("sms_delivered", "SMS delivered"),
+  input("sms_failed", "SMS failed", { direction: "down" }),
+  input("sms_clicks", "SMS clicks"),
+  input("sms_unsubscribes", "SMS unsubscribes", { direction: "down" }),
+  input("sms_conversions", "SMS conversions"),
+  input("sms_conversion_value", "SMS conversion value", { unit: "currency" }),
   input("sessions", "Sessions"),
   input("page_views", "Page views"),
   // GA4's own totals (ADR 0032). Key events are every key event, of every name: GA4's headline
@@ -508,6 +516,11 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("email_bounce_rate", "Email bounce rate", "email_bounces", "email_recipients", {
     direction: "down",
   }),
+  rate("sms_click_rate", "SMS click rate", "sms_clicks", "sms_delivered"),
+  rate("sms_unsubscribe_rate", "SMS unsubscribe rate", "sms_unsubscribes", "sms_delivered", {
+    direction: "down",
+  }),
+  rate("sms_delivery_rate", "SMS delivery rate", "sms_delivered", "sms_sent"),
   // GA4's engagement rate, apart from the social `engagement_rate` (engagements over reach).
   rate("web_engagement_rate", "Site engagement rate", "engaged_sessions", "sessions"),
   // GA4's own bounce rate: the sessions that weren't engaged, over sessions.

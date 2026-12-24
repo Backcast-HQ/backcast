@@ -26,7 +26,7 @@ import { ROUNDED, SELF_CREDITED } from "./query.ts";
 export const AREAS = [
   { slug: "sales", title: "Sales", prefix: "shopify_" },
   { slug: "ads", title: "Ads", prefix: "ad_" },
-  { slug: "email", title: "Email", prefix: "email_" },
+  { slug: "email", title: "Email and SMS", prefix: "email_" },
   { slug: "web-analytics", title: "Web analytics", prefix: "web_" },
   { slug: "search", title: "Search", prefix: "search_" },
   { slug: "free-listings", title: "Free listings", prefix: "merchant_" },
