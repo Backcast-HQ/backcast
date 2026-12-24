@@ -1,0 +1,147 @@
+---
+title: Skio
+description: New, canceled, paused and active subscriptions, churn and cancellation reasons from Skio.
+---
+
+The Skio connector reads a subscription brand's subscriptions from Skio's API, so new, canceled
+and active subscriptions sit beside the brand's marketing. It only reads: it sends Skio queries
+and never a change. It connects with an API token made in the store's Skio dashboard.
+
+Skio is its own source. Its numbers never add into Shopify's or Recharge's: a brand on both Skio
+and Recharge sees each as its own, side by side.
+
+## What it loads
+
+| Stream                  | What it holds                                                                                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subscriptions`         | Each product on each subscription, whole: when the subscription was created and canceled, its status, the reason the customer picked for canceling, the product and variant, interval, price and quantity. |
+| `subscription_snapshot` | How many product subscriptions are active each day, by product, interval and currency, counted on every sync.                                                                                              |
+
+- **A subscription per product.** A Skio subscription can hold several products. Backcast counts
+  each product on it as one subscription, the way Recharge counts them, so a customer subscribed
+  to coffee and filters counts as two, and every count splits by product. A product removed from a
+  subscription counts as canceled on the day it was removed.
+- **Metrics.** Each is asked for as Skio's own, such as `subscriptions_new@skio`.
+
+  | Metric                      | What it is                                                                                   |
+  | --------------------------- | -------------------------------------------------------------------------------------------- |
+  | **New subscriptions**       | Subscriptions created on the day                                                             |
+  | **Canceled subscriptions**  | Subscriptions canceled on the day                                                            |
+  | **Active subscriptions**    | Subscriptions active on the day, from the daily count                                        |
+  | **Subscription churn rate** | Subscriptions canceled in the period over those active on the day before it, as a percentage |
+
+- **Status.** Skio's active subscriptions count as active, and so do those whose payment failed
+  and Skio is retrying, and those under review: they're still live. **Paused** subscriptions
+  aren't active and aren't canceled, so a pause never counts as churn.
+- **Breakdowns.** Subscriptions split by **Subscription product**, **Subscription variant**,
+  **Subscription interval** (such as "1 month" or "2 weeks"; a yearly plan shows as "12 months")
+  and **Prepaid**, and canceled ones by **Cancellation reason**. Active subscriptions split by
+  product and interval. A metric asked for by a breakdown it doesn't have shows no value.
+- **Days.** A subscription counts as new on the day it was created and as canceled on the day it
+  was canceled.
+
+## No subscription revenue from Skio
+
+Skio's API gives orders but no refunds and no payment status, so Backcast can't tell which
+orders took money or what was refunded. **Subscription charges**, **Subscription revenue** and
+**Subscription refunds** have no Skio source. Skio's orders are Shopify orders, so their money is
+already in Shopify's **Revenue**: split it by **Sales channel** to see what Skio's orders brought
+in.
+
+## Active subscriptions start the day you connect
+
+Skio holds where each subscription stands now, not where it stood on a past day. So **Active
+subscriptions** and **Subscription churn rate** start the day a brand connects Skio, from
+Backcast's own daily count, and show no data before. Churn for a period needs the count on the day
+before it starts, so the first period with a churn rate is the one that starts the day after
+connecting.
+
+## History and syncing
+
+- **History.** A new connection loads every subscription the store has had, so new and canceled
+  counts reach back as far as the store goes.
+- **How often.** About once an hour.
+- **What each sync reads again.** Every subscription changed since two days before the last sync
+  started, and every subscription changed in the last two months, however old: a cancellation
+  months later replaces the record. And every active subscription, to count the day.
+- **Deleted subscriptions stay.** Skio can't tell Backcast that a subscription was deleted, and
+  can't list every subscription it still has, so a subscription deleted in Skio stays in Backcast
+  as it was last seen. Unlike Recharge, Skio takes no part in the weekly check that removes
+  deleted subscriptions.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made, whatever zone the Skio store is set to.
+
+## Ways to connect
+
+Skio connects one way:
+
+1. **An API token per store**: Make an API token in each brand's Skio dashboard and paste it. A token reaches one store. Skio can't limit a token to reading, so it can change subscriptions: Backcast only ever reads with it.
+
+## Before you start
+
+- **Someone with access to the store's Skio dashboard** who can make API tokens.
+- **No workspace app.** Skio connects by pasting a token, so there's nothing to add under
+  **Integrations**.
+
+## Make a token in Skio
+
+Skio's guide is [Using the Skio API](https://help.skio.com/docs/using-the-skio-api). Skio's menus
+move; this is the path at the time of writing.
+
+1. In the store's Skio dashboard, open **API & Integrations**, then **API**.
+2. Name the token so the store's admins know what it's for, such as "Backcast reporting", and
+   select **Generate API key**.
+3. Copy the token. Skio shows it only once.
+
+**The token can change subscriptions.** Skio has no read-only tokens: anyone holding this token
+could cancel, pause or reschedule the store's subscriptions through Skio's API. Backcast stores it
+encrypted, never shows it again, and only ever sends Skio queries that read: a check in Backcast's
+own tests fails if the Skio connector ever holds a request that changes anything. Keep the token as
+you would a password, and delete it in Skio if you stop using Backcast.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Skio**.
+2. Paste the token under **API token** and select **Check and continue**. Backcast lists the store
+   the token reaches.
+3. Tick the store and select **Connect 1 account**. The first sync starts within a few minutes.
+
+The token is saved as a login, encrypted, and never shown again. It appears under **Use a saved
+login** for the workspace's other brands, but only ever reaches its own store.
+
+## Troubleshooting
+
+| What you see                                                           | Usual cause on Skio                                                        | What to do                                                                                          |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Needs a login** on the card                                          | The token was deleted in Skio, so Skio refuses it.                         | Make a new token and add a connection with it: the connection picks up the new login and resumes.   |
+| A sync fails saying the token is for another store                     | The token was made in another Skio store.                                  | Paste a token from the connected store. Backcast never mixes two stores' subscriptions.             |
+| Connecting fails saying the store has no subscriptions or products yet | Skio names the store only through its subscriptions or products.           | Add the store's products to Skio, then connect again.                                               |
+| A sync fails saying Skio sent a line without a numeric Shopify id      | Skio's subscription line ids aren't what Backcast expects.                 | Nothing to change in Skio: report it on the Backcast issue tracker.                                 |
+| A sync fails saying Skio sent a time "without a time zone offset"      | Skio sent a time Backcast can't place on a day.                            | Nothing to change in Skio: report it on the Backcast issue tracker, as it means Skio's API changed. |
+| Active subscriptions and churn show no data for days before connecting | Skio doesn't keep past days' counts.                                       | Nothing: they start the day the store was connected.                                                |
+| Canceled subscriptions have no cancellation reason                     | The customer canceled outside Skio's cancel flow, or skipped its question. | Nothing: those cancellations count, with no reason.                                                 |
+
+## Limits
+
+- **Subscriptions, not subscribers.** Backcast counts product subscriptions, not people.
+  Subscriber counts and lifetime value need customer data Backcast doesn't read.
+- **No subscription revenue,** as above.
+- **Skio's own daily metrics aren't read.** Skio's dashboard figures are its own calculations, and
+  its latest day can be incomplete.
+- **Data retention keeps every subscription.** A self-hoster's
+  [retention setting](../get-started/self-hosting.mdx#keep-data-for-a-limited-time) removes old
+  months of daily counts, but never subscriptions: one created years ago and canceled today
+  counts today.
+- **One store per token.**
+
+## Privacy
+
+- **Nothing about a customer.** Backcast never asks Skio for a customer, address, payment method,
+  order or note, so none reaches Backcast, not even its raw copy of what Skio sent. The customer's
+  own words about canceling are never read; only the reason they picked in Skio's cancel flow is
+  kept, trimmed to 200 characters. Since nothing personal is kept, Shopify's privacy requests need
+  nothing from Skio.
+- **Read only, though the token could write.** Backcast never changes anything in Skio.
+- **Revoke access** at any time by deleting the token in Skio. Syncing stops, and the connection
+  shows **Needs a login**. Remove the connection in Backcast to delete its data too: see
+  [Manage connections](../how-to/connections.mdx).

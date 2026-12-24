@@ -1,0 +1,303 @@
+{
+  "token": "demo-skio-token",
+  "site": {
+    "id": "5a1e0000-0000-4000-8000-000000000001",
+    "currencyCode": "USD",
+    "ianaTimezone": "America/Chicago",
+    "appProxyPathPrefix": "demo-portal"
+  },
+  "products": [
+    {
+      "id": "c0000000-0000-4000-8000-000000002001",
+      "platformId": "gid://shopify/Product/2001",
+      "title": "Morning Blend Coffee",
+      "siteId": "5a1e0000-0000-4000-8000-000000000001"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "50000000-0000-4000-8000-000000000101",
+      "platformId": "gid://shopify/SubscriptionContract/9100001",
+      "status": "ACTIVE",
+      "statusContext": null,
+      "createdAt": "2026-03-02T15:04:05.000000+00:00",
+      "updatedAt": "2026-12-10T12:00:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "USD",
+      "nextBillingDate": "2027-01-02T15:00:00.000000+00:00",
+      "note": "Leave at the side door",
+      "siteId": "5a1e0000-0000-4000-8000-000000000001",
+      "storefrontUserId": "e0000000-0000-4000-8000-000000000901",
+      "StorefrontUser": {
+        "email": "pat.example@example.com",
+        "firstName": "Pat",
+        "lastName": "Example",
+        "phoneNumber": "+15555550101"
+      },
+      "ShippingAddress": { "address1": "1 Example Street", "city": "Denver", "zip": "80202" },
+      "BillingPolicy": { "interval": "MONTH", "intervalCount": 1 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310001",
+          "platformId": "gid://shopify/SubscriptionLine/310001",
+          "createdAt": "2026-03-02T15:04:05.000000+00:00",
+          "updatedAt": "2026-03-02T15:04:05.000000+00:00",
+          "removedAt": null,
+          "quantity": 2,
+          "priceWithoutDiscount": 29.99,
+          "isPrepaid": false,
+          "customAttributes": [{ "key": "gift_message", "value": "Happy birthday, Pat!" }],
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4001",
+            "title": "12 oz",
+            "Product": {
+              "platformId": "gid://shopify/Product/2001",
+              "title": "Morning Blend Coffee"
+            }
+          }
+        },
+        {
+          "id": "d0000000-0000-4000-8000-000000310002",
+          "platformId": "gid://shopify/SubscriptionLine/310002",
+          "createdAt": "2026-03-02T15:04:05.000000+00:00",
+          "updatedAt": "2026-11-20T09:30:00.000000+00:00",
+          "removedAt": "2026-11-20T09:30:00.000000+00:00",
+          "quantity": 1,
+          "priceWithoutDiscount": 15,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4002",
+            "title": "Loose leaf",
+            "Product": { "platformId": "gid://shopify/Product/2002", "title": "Evening Tea" }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000102",
+      "platformId": "gid://shopify/SubscriptionContract/9100002",
+      "status": "CANCELLED",
+      "createdAt": "2025-08-15T10:00:00.000000+00:00",
+      "updatedAt": "2026-12-05T19:31:00.000000+00:00",
+      "cancelledAt": "2026-12-05T14:30:00-05:00",
+      "currencyCode": "USD",
+      "StorefrontUser": { "email": "sam.example@example.com", "firstName": "Sam" },
+      "BillingPolicy": { "interval": "WEEK", "intervalCount": 2 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310003",
+          "platformId": "gid://shopify/SubscriptionLine/310003",
+          "createdAt": "2025-08-15T10:00:00.000000+00:00",
+          "updatedAt": "2025-08-15T10:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 1,
+          "priceWithoutDiscount": 24.5,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4001",
+            "title": "12 oz",
+            "Product": {
+              "platformId": "gid://shopify/Product/2001",
+              "title": "Morning Blend Coffee"
+            }
+          }
+        }
+      ],
+      "CancelFlowSessions": [
+        {
+          "createdAt": "2026-06-01T08:00:00.000000+00:00",
+          "status": "COMPLETED",
+          "CancelFlowReason": {
+            "reason": "Too expensive",
+            "otherReasonBody": null,
+            "rebuttal": "DISCOUNT"
+          }
+        },
+        {
+          "createdAt": "2026-12-05T19:29:00.000000+00:00",
+          "status": "COMPLETED",
+          "CancelFlowReason": {
+            "reason": "  I have too much\n product  ",
+            "otherReasonBody": "Sam here, call me at 555-0102 about my order",
+            "rebuttal": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000103",
+      "platformId": "gid://shopify/SubscriptionContract/9100003",
+      "status": "PAUSED",
+      "createdAt": "2026-01-10T12:00:00.000000+00:00",
+      "updatedAt": "2026-11-01T16:00:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "USD",
+      "BillingPolicy": { "interval": "YEAR", "intervalCount": 1 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310004",
+          "platformId": "gid://shopify/SubscriptionLine/310004",
+          "createdAt": "2026-01-10T12:00:00.000000+00:00",
+          "updatedAt": "2026-01-10T12:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 1,
+          "priceWithoutDiscount": 300,
+          "isPrepaid": true,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4004",
+            "title": "Annual box",
+            "Product": { "platformId": "gid://shopify/Product/2004", "title": "Coffee Club" }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000104",
+      "platformId": "gid://shopify/SubscriptionContract/9100004",
+      "status": "FAILED",
+      "createdAt": "2026-05-20T13:00:00.000000+00:00",
+      "updatedAt": "2026-12-18T03:15:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "CAD",
+      "BillingPolicy": { "interval": "DAY", "intervalCount": 30 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310005",
+          "platformId": "gid://shopify/SubscriptionLine/310005",
+          "createdAt": "2026-05-20T13:00:00.000000+00:00",
+          "updatedAt": "2026-05-20T13:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 3,
+          "priceWithoutDiscount": 12.333333,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4005",
+            "title": "Default Title",
+            "Product": { "platformId": "gid://shopify/Product/2005", "title": "Filters" }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000105",
+      "platformId": "gid://shopify/SubscriptionContract/9100005",
+      "status": "UNDER_REVIEW",
+      "createdAt": "2026-12-19T21:00:00.000000+00:00",
+      "updatedAt": "2026-12-19T21:00:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "USD",
+      "BillingPolicy": { "interval": "MONTH", "intervalCount": 1 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310006",
+          "platformId": "gid://shopify/SubscriptionLine/310006",
+          "createdAt": "2026-12-19T21:00:00.000000+00:00",
+          "updatedAt": "2026-12-19T21:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 1,
+          "priceWithoutDiscount": 32,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4003",
+            "title": "2 lb",
+            "Product": {
+              "platformId": "gid://shopify/Product/2001",
+              "title": "Morning Blend Coffee"
+            }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000106",
+      "platformId": "gid://shopify/SubscriptionContract/9100006",
+      "status": "ACTIVE",
+      "createdAt": "2019-05-01T12:00:00.000000+00:00",
+      "updatedAt": "2020-01-10T12:00:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "USD",
+      "BillingPolicy": { "interval": "MONTH", "intervalCount": 1 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310007",
+          "platformId": "gid://shopify/SubscriptionLine/310007",
+          "createdAt": "2019-05-01T12:00:00.000000+00:00",
+          "updatedAt": "2019-05-01T12:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 1,
+          "priceWithoutDiscount": 29.99,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4001",
+            "title": "12 oz",
+            "Product": {
+              "platformId": "gid://shopify/Product/2001",
+              "title": "Morning Blend Coffee"
+            }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000107",
+      "platformId": "gid://shopify/SubscriptionContract/9100007",
+      "status": "CANCELLED",
+      "createdAt": "2023-06-01T12:00:00.000000+00:00",
+      "updatedAt": "2024-02-02T12:00:00.000000+00:00",
+      "cancelledAt": "2024-02-01T23:30:00.000000+00:00",
+      "currencyCode": "USD",
+      "BillingPolicy": { "interval": "MONTH", "intervalCount": 2 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310008",
+          "platformId": "gid://shopify/SubscriptionLine/310008",
+          "createdAt": "2023-06-01T12:00:00.000000+00:00",
+          "updatedAt": "2023-06-01T12:00:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 1,
+          "priceWithoutDiscount": 15,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4002",
+            "title": "Loose leaf",
+            "Product": { "platformId": "gid://shopify/Product/2002", "title": "Evening Tea" }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    },
+    {
+      "id": "50000000-0000-4000-8000-000000000108",
+      "platformId": "gid://shopify/SubscriptionContract/9100008",
+      "status": "ACTIVE",
+      "createdAt": "2025-12-01T12:00:00.000000+00:00",
+      "updatedAt": "2026-01-05T12:00:00.000000+00:00",
+      "cancelledAt": null,
+      "currencyCode": "USD",
+      "BillingPolicy": { "interval": "WEEK", "intervalCount": 4 },
+      "SubscriptionLines": [
+        {
+          "id": "d0000000-0000-4000-8000-000000310009",
+          "platformId": "gid://shopify/SubscriptionLine/310009",
+          "createdAt": "2025-12-01T12:00:00.000000+00:00",
+          "updatedAt": "2026-12-12T17:45:00.000000+00:00",
+          "removedAt": null,
+          "quantity": 4,
+          "priceWithoutDiscount": 9.75,
+          "isPrepaid": false,
+          "ProductVariant": {
+            "platformId": "gid://shopify/ProductVariant/4005",
+            "title": "Default Title",
+            "Product": { "platformId": "gid://shopify/Product/2005", "title": "Filters" }
+          }
+        }
+      ],
+      "CancelFlowSessions": []
+    }
+  ]
+}
