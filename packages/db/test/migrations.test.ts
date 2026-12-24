@@ -2095,6 +2095,86 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0117 adds post permalinks, null on the posts already there, checked as https and short, and its down drops them", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0117");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const column = async () =>
+      (
+        await c.query<{ name: string; type: string; nullable: string }>(
+          `select column_name as name, data_type as type, is_nullable as nullable
+           from information_schema.columns
+           where table_schema = 'wh' and table_name = 'social_posts' and column_name = 'permalink'`,
+        )
+      ).rows;
+    expect(await column()).toEqual([]);
+    const ws = "00000000-0000-4000-8000-000000000117";
+    const brand = "00000000-0000-4000-8000-000000000217";
+    const conn = "00000000-0000-4000-8000-000000000317";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0117')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'instagram', '17841400000000001', 'c')`,
+      [ws, conn, brand],
+    );
+    // A post already here keeps its name, and has no permalink until a sync reads it again.
+    await c.query(
+      `insert into wh.social_posts (workspace_id, connection_id, post_id, account_id, title, format)
+       values ($1, $2, '17890000000000001', '17841400000000001', 'Old post', 'image')`,
+      [ws, conn],
+    );
+
+    expect(await migrateUp(c)).toContain("0117_social_post_permalinks");
+    expect(await column()).toEqual([{ name: "permalink", type: "text", nullable: "YES" }]);
+    const posts = () =>
+      c.query(
+        "select post_id, title, permalink from wh.social_posts where workspace_id = $1 order by post_id",
+        [ws],
+      );
+    expect((await posts()).rows).toEqual([
+      { post_id: "17890000000000001", title: "Old post", permalink: null },
+    ]);
+    const insert = (id: string, permalink: string) =>
+      c.query(
+        `insert into wh.social_posts (workspace_id, connection_id, post_id, account_id, permalink)
+         values ($1, $2, $3, '17841400000000001', $4)`,
+        [ws, conn, id, permalink],
+      );
+    await insert("17890000000000002", "https://www.instagram.com/p/DemoShortcode1/");
+    expect((await posts()).rows.map((r) => r.permalink)).toEqual([
+      null,
+      "https://www.instagram.com/p/DemoShortcode1/",
+    ]);
+    // Only an https address, and at most 2,048 characters.
+    await expect(insert("17890000000000003", "http://www.instagram.com/p/x/")).rejects.toThrow(
+      /permalink_check/,
+    );
+    await expect(insert("17890000000000004", "javascript:alert(1)")).rejects.toThrow(
+      /permalink_check/,
+    );
+    await expect(
+      insert("17890000000000005", `https://www.instagram.com/p/${"x".repeat(2048)}`),
+    ).rejects.toThrow(/permalink_check/);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(await column()).toEqual([]);
+    // The posts stay; only the column goes.
+    const kept = await c.query(
+      "select post_id from wh.social_posts where workspace_id = $1 order by post_id",
+      [ws],
+    );
+    expect(kept.rows.map((r) => r.post_id)).toEqual(["17890000000000001", "17890000000000002"]);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0112 adds the call and form submission tables with row level security and brands' CallRail lead choices, and its down drops them", async () => {
     const tables = ["wh.call_daily", "wh.call_trackers", "wh.form_submission_daily"];
     const leadColumns = async () =>

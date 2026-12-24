@@ -14,6 +14,8 @@ export interface SocialPost {
   caption: string | null;
   format: string | null;
   publishedAt: Date;
+  /** The address the platform gives for the post (ADR 0054), its host unchecked: data, never markup. */
+  permalink: string | null;
   /** The day it was published, in the zone asked for. */
   day: string;
 }
@@ -30,6 +32,7 @@ export async function listSocialPosts(
       caption: socialPosts.title,
       format: socialPosts.format,
       publishedAt: socialPosts.publishedAt,
+      permalink: socialPosts.permalink,
       day,
     })
     .from(socialPosts)
