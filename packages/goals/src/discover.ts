@@ -80,6 +80,9 @@ const byKey = (a: PlatformObject, b: PlatformObject) =>
       ? -1
       : 1;
 
+/** The email platforms whose sends land in the email tables. */
+const EMAIL_PROVIDERS: ReadonlySet<string> = new Set(["klaviyo", "hubspot", "mailchimp"]);
+
 /**
  * The connection's campaigns and flows with at least one day of data, from `since` on when it's
  * given, in a stable order (so concurrent runs take row locks in the same order).
@@ -127,8 +130,9 @@ export async function platformObjects(
       )
       .sort(byKey);
   }
-  // Klaviyo's campaigns and flows, and HubSpot's marketing emails as campaigns (ADR 0026).
-  if (connection.provider !== "klaviyo" && connection.provider !== "hubspot") return [];
+  // Klaviyo's campaigns and flows, and HubSpot's marketing emails and Mailchimp's campaigns as
+  // campaigns (ADR 0026).
+  if (!EMAIL_PROVIDERS.has(connection.provider)) return [];
   // One row per object and send channel, with how many it sent there.
   const campaigns = await tx
     .select({

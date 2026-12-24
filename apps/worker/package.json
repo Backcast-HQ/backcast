@@ -38,6 +38,7 @@
     "@backcast/connector-klaviyo": "workspace:*",
     "@backcast/connector-linkedin-ads": "workspace:*",
     "@backcast/connector-linkedin-pages": "workspace:*",
+    "@backcast/connector-mailchimp": "workspace:*",
     "@backcast/connector-merchant-center": "workspace:*",
     "@backcast/connector-meta-ads": "workspace:*",
     "@backcast/connector-microsoft-ads": "workspace:*",

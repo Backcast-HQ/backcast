@@ -32,6 +32,7 @@ const brandB = randomUUID();
 const meta = randomUUID();
 const klaviyo = randomUUID();
 const hubspot = randomUUID();
+const mailchimp = randomUUID();
 const metaB = randomUUID();
 const run = randomUUID();
 
@@ -84,6 +85,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
           [meta, "meta-ads"],
           [klaviyo, "klaviyo"],
           [hubspot, "hubspot"],
+          [mailchimp, "mailchimp"],
         ],
       },
       { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
@@ -222,6 +224,28 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         runId: run,
       });
     });
+    await inA(async (tx) => {
+      await tx.insert(emailCampaigns).values({
+        workspaceId: A,
+        connectionId: mailchimp,
+        campaignId: "c000000001",
+        name: "Demo December newsletter",
+      });
+      await tx.insert(emailCampaignDaily).values({
+        workspaceId: A,
+        connectionId: mailchimp,
+        date: "2026-03-06",
+        campaignId: "c000000001",
+        sendChannel: "email",
+        currency: "USD",
+        ...zone,
+        ...sends,
+        conversionMetricId: "mailchimp_ecommerce_orders",
+        conversions: 2,
+        conversionValue: "80",
+        runId: run,
+      });
+    });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx
         .insert(adCampaigns)
@@ -301,6 +325,22 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       name: "Demo newsletter",
       channel: "email",
       startsOn: "2026-03-05",
+    });
+  });
+
+  it("makes an email campaign effort for each Mailchimp campaign", async () => {
+    const result = await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: mailchimp, provider: "mailchimp" },
+        { through },
+      ),
+    );
+    expect(result.created).toBe(1);
+    expect(await effortFor("c000000001")).toMatchObject({
+      name: "Demo December newsletter",
+      channel: "email",
+      startsOn: "2026-03-06",
     });
   });
 
