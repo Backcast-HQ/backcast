@@ -12,6 +12,7 @@ import {
   MemoryDestination,
   testContext,
 } from "@backcast/connectors-sdk/testing";
+import { mappings } from "@backcast/warehouse";
 import { describe, expect, it } from "vitest";
 import {
   amountOf,
@@ -115,6 +116,9 @@ describe("mailchimp campaigns", () => {
         }),
       ]),
     );
+    for (const row of rows) {
+      expect(mappings.mailchimpCampaignDaily.safeParse(row).success).toBe(true);
+    }
     // No RSS or automation report, no canceled send, nothing before the 60-day window.
     expect(rows.map((r) => r.campaignId).sort()).toEqual([
       "c000000001",
@@ -138,6 +142,7 @@ describe("mailchimp campaigns", () => {
     expect(rows).toHaveLength(3);
     for (const row of rows) {
       expect(row).toMatchObject({ conversions: null, conversionValue: null, currency: "CAD" });
+      expect(mappings.mailchimpCampaignDaily.safeParse(row).success).toBe(true);
     }
   });
 

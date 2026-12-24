@@ -53,6 +53,7 @@ import {
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
+import { mailchimpCampaigns } from "./mailchimp.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 import { merchantPerformance, merchantProductsDaily } from "./merchant-center.ts";
 import {
@@ -244,6 +245,7 @@ export {
   hubspotEmails,
   marketingEmailsDaily,
 } from "./hubspot.ts";
+export { MAILCHIMP_ORDERS, mailchimpCampaignDaily, mailchimpCampaigns } from "./mailchimp.ts";
 export {
   adDailyRow,
   adGroupDailyRow,
@@ -660,6 +662,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(pinterestProfileFollowers),
   entry(hubspotContacts),
   entry(hubspotEmails),
+  entry(mailchimpCampaigns),
   entry(rechargeSnapshot),
   entry(sheetsTableDaily),
   entry(csvTableDaily),

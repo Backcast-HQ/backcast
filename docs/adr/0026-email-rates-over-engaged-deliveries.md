@@ -135,6 +135,36 @@ Nothing new beyond ADR 0042's sourced keys. No new warning: there's no mixed fig
    assumed in the connector's `test/fixtures/README.md`. The open question below still stands.
 6. **No new blend offers.** Decision 5's ready-made email blends for a brand with both sources
    aren't built here; a team builds the blend in Fields.
+7. **Mailchimp is a third email source, the same way.** The Mailchimp connector
+   ([#340](https://github.com/Backcast-HQ/backcast/issues/340)) loads each email campaign into
+   `wh.email_campaigns` and `wh.email_campaign_daily` as `send_channel` `email`, under its own
+   source (`delivered@mailchimp`, `open_rate@mailchimp` and so on), never added to Klaviyo's or
+   HubSpot's. No table, column or catalog metric changes.
+   - **Days.** Mailchimp's API reports a campaign only as lifetime totals (`GET /reports`; its
+     `timeseries` is the first 24 hours by the hour), so, as decision 1 does for HubSpot, a
+     campaign is one row on the brand day of its `send_time`, carrying its lifetime counts,
+     restated for 60 days. No per-day split is made up. The connection takes the brand's zone, as
+     HubSpot's does.
+   - **Counts.** `recipients` is `emails_sent`; `bounced` is hard plus soft bounces plus syntax
+     errors; `delivered` is `emails_sent` less `bounced`, Mailchimp's "successful deliveries", which
+     its own rates divide by; `opens` and `clicks` are `opens_total` and `clicks_total` (totals,
+     proxy opens included); `unsubscribes` is `unsubscribed`.
+   - **Conversions.** With a store connected to the Mailchimp account, `conversions` is the report's
+     `ecommerce.total_orders` and `conversion_value` its `total_spent` (order totals, nothing taken
+     off) in its `currency_code`, with `conversion_metric_id` `mailchimp_ecommerce_orders`. With no
+     store, the three are null: Mailchimp can't attribute an order. The conversion bindings now
+     name Klaviyo and Mailchimp as their sources; HubSpot still has none.
+   - **Left out.** RSS campaigns and automation emails (`type` `rss`, `automation`, `auto`): their
+     reports are lifetime totals over many sends with no one day. Classic automations
+     (`/automations/{id}/emails`) give only lifetime `report_summary` counts with no deliveries,
+     bounces or unsubscribes, and customer journeys have no report in the API at all, so
+     `wh.email_flow_daily` gets no Mailchimp rows. Mailchimp's SMS campaigns have no report either.
+     The per-recipient `email-activity` report could date opens and clicks by day, but it is
+     recipient-level data (email addresses) at one request per campaign page, and sends and
+     bounces would still sit on the send day, so it isn't used.
+   - **The fixture is assumed.** As item 5, no Mailchimp account was available: the contract tests
+     run on responses built from Mailchimp's documented shapes, and
+     `packages/connectors/mailchimp/test/fixtures/README.md` lists what a recording must confirm.
 
 ## Open questions
 

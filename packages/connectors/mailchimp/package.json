@@ -14,5 +14,8 @@
   "dependencies": {
     "@backcast/connectors-sdk": "workspace:*",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@backcast/warehouse": "workspace:*"
   }
 }

@@ -33,6 +33,7 @@ describe("the connector registry", () => {
         "klaviyo",
         "linkedin-ads",
         "linkedin-pages",
+        "mailchimp",
         "merchant-center",
         "meta-ads",
         "microsoft-ads",
