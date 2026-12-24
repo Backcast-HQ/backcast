@@ -660,6 +660,13 @@ export const NO_API_YET: readonly PlatformWithoutApi[] = [
     issue: 352,
   },
   {
+    id: "tatari",
+    name: "Tatari",
+    reads: "TV and streaming (CTV) spend, impressions and airings",
+    why: "Tatari mentions a Reporting API, an S3 data feed and an MCP connector, but its developer portal publishes no endpoints, sign-in or file formats, and access to its platform needs Tatari's approval, so there's no public reference to build a connector against.",
+    issue: 354,
+  },
+  {
     id: "the-trade-desk",
     name: "The Trade Desk",
     reads: "programmatic campaigns and ad groups",

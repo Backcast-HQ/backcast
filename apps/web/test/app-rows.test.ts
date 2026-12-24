@@ -43,6 +43,7 @@ describe("Integrations rows", () => {
       "Shopify",
       "Snapchat",
       "StackAdapt",
+      "Tatari",
       "The Trade Desk",
       "TikTok",
       "Yotpo",
