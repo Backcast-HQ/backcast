@@ -416,6 +416,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "impact",
+    name: "Impact.com",
+    models: [
+      {
+        kind: "key",
+        title: "An API token per account",
+        guidance:
+          "Make a read-only API access token in Impact, and paste its account SID and auth token. They reach one account.",
+      },
+    ],
+  },
+  {
     provider: "hubspot",
     name: "HubSpot",
     models: [
@@ -658,11 +670,25 @@ export const NO_API_YET: readonly PlatformWithoutApi[] = [
     issue: 330,
   },
   {
+    id: "awin",
+    name: "Awin",
+    reads: "affiliate transactions, commission and clicks by publisher",
+    why: "Awin's public API docs don't show what its transactions return, so the publisher, sale amount, commission and currency can't be confirmed until a real account's response is recorded.",
+    issue: 337,
+  },
+  {
     id: "postscript",
     name: "Postscript",
     reads: "SMS campaigns and automations",
     why: "Postscript's API manages subscribers and takes custom events in, but has no endpoint that returns a campaign's or automation's sends, clicks, orders or revenue.",
     issue: 331,
+  },
+  {
+    id: "shopify-collabs",
+    name: "Shopify Collabs",
+    reads: "creator affiliate links, referred orders and commissions",
+    why: "No Shopify API reads Collabs' creators, links, clicks, referred orders or commissions, and nothing documents that Collabs fills in an order's discount codes or attribution.",
+    issue: 338,
   },
   {
     id: "stackadapt",
@@ -703,6 +729,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   gsc: "connectors/search-console",
   http: "connectors/http",
   hubspot: "connectors/hubspot",
+  impact: "connectors/impact",
   mailchimp: "connectors/mailchimp",
   callrail: "connectors/callrail",
   recharge: "connectors/recharge",

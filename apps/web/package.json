@@ -30,6 +30,7 @@
     "@backcast/connector-gsc": "workspace:*",
     "@backcast/connector-http": "workspace:*",
     "@backcast/connector-hubspot": "workspace:*",
+    "@backcast/connector-impact": "workspace:*",
     "@backcast/connector-instagram": "workspace:*",
     "@backcast/connector-judge-me": "workspace:*",
     "@backcast/connector-klaviyo": "workspace:*",
