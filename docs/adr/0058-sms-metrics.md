@@ -1,6 +1,6 @@
 # 0058. SMS metrics
 
-- Status: Proposed
+- Status: Accepted (2026-12-24)
 - Amends: [0009](0009-semantic-layer-and-query-api.md) (new catalog metrics for SMS, read from the
   email tables' `sms` rows), [0026](0026-email-rates-over-engaged-deliveries.md) (which left "whether
   SMS rates follow the email-rate rule" until an SMS source had data). Follows
@@ -79,6 +79,9 @@ The rows already hold what SMS reports need, with two differences from email:
   stored now.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 24, 2026.
+The build PRs make the checks these answers call for.
 
 1. **Name the inputs `sms_*`?** Recommended: yes, as `email_*` names the email-only inputs.
    `delivered`, `opens` and `unsubscribes` are older unprefixed email names, and renaming them is

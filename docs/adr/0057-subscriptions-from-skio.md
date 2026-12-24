@@ -1,6 +1,6 @@
 # 0057. Subscriptions from Skio
 
-- Status: Proposed
+- Status: Accepted (2026-12-24)
 - Amends: [0048](0048-subscriptions-from-recharge.md) (Skio binds the subscription metrics as its
   own source, as open question 5 recommended; `wh.subscriptions.status` gains `paused`). Follows
   [0042](0042-never-blend-sources.md) (Skio is its own source, never added to Recharge's or
@@ -95,6 +95,9 @@ Everything below is from Skio's API docs, read on December 23, 2026: the GraphQL
 - A stored Skio token can change subscriptions, which the setup page states plainly.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 24, 2026.
+The build PRs make the checks these answers call for.
 
 1. **Build Skio without charges?** Recommended: yes. Subscriptions, churn and reasons are the most
    asked-for parts, and revenue is already in Shopify.
