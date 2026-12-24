@@ -23,6 +23,7 @@ import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
 import { connector as mntn } from "@backcast/connector-mntn";
 import { connector as okendo } from "@backcast/connector-okendo";
+import { connector as omnisend } from "@backcast/connector-omnisend";
 import { connector as pinterest } from "@backcast/connector-pinterest";
 import { connector as pinterestAds } from "@backcast/connector-pinterest-ads";
 import {
@@ -695,6 +696,19 @@ const SETUPS: readonly ProviderSetup[] = [
     keepConfig: ["conversionMetricId"],
     emptyHelp:
       "A Klaviyo key belongs to one account. If none is listed, the key may have been deleted in Klaviyo: paste a new one.",
+  },
+  {
+    id: "omnisend",
+    name: "Omnisend",
+    connector: as(omnisend),
+    pasteHelp:
+      "In the brand's Omnisend account, open Store settings, then API keys, and create a key with read access to campaigns, automations, reports and the brand, and nothing else. Paste it here.",
+    fields: [{ name: "apiKey", label: "API key", secret: true }],
+    configFor: (a) => ({ brandId: a.id }),
+    // Omnisend's reports count days in any zone they're asked in: the brand's.
+    brandZone: true,
+    emptyHelp:
+      "An Omnisend API key belongs to one brand. If none is listed, the key may have been deleted in Omnisend: make a new one and paste it.",
   },
   {
     id: "hubspot",

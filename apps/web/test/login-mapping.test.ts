@@ -74,6 +74,7 @@ describe("mapping a login's accounts to brands", () => {
       "mailchimp",
       "mntn",
       "okendo",
+      "omnisend",
       "recharge",
       "semrush",
       "yotpo",

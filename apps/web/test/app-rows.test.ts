@@ -34,6 +34,7 @@ describe("Integrations rows", () => {
       "Microsoft",
       "MNTN",
       "Okendo",
+      "Omnisend",
       "Pinterest",
       "Postscript",
       "Recharge",

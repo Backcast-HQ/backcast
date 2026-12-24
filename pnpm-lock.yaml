@@ -171,6 +171,9 @@ importers:
       '@backcast/connector-okendo':
         specifier: workspace:*
         version: link:../../packages/connectors/okendo
+      '@backcast/connector-omnisend':
+        specifier: workspace:*
+        version: link:../../packages/connectors/omnisend
       '@backcast/connector-pinterest':
         specifier: workspace:*
         version: link:../../packages/connectors/pinterest
