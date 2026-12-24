@@ -469,6 +469,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "yotpo",
+    name: "Yotpo",
+    models: [
+      {
+        kind: "key",
+        title: "A store ID and API secret per store",
+        guidance:
+          "Copy the store ID (app key) and API secret from Yotpo's store settings, and paste them. They reach one store.",
+      },
+    ],
+  },
+  {
     provider: "semrush",
     name: "Semrush",
     models: [
@@ -653,6 +665,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   semrush: "connectors/semrush",
   okendo: "connectors/okendo",
   "judge-me": "connectors/judge-me",
+  yotpo: "connectors/yotpo",
   klaviyo: "connectors/klaviyo",
   "linkedin-ads": "connectors/linkedin-ads",
   "linkedin-pages": "connectors/linkedin-pages",

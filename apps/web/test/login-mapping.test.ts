@@ -75,6 +75,7 @@ describe("mapping a login's accounts to brands", () => {
       "okendo",
       "recharge",
       "semrush",
+      "yotpo",
     ]);
   });
 });

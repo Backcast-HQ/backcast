@@ -43,6 +43,7 @@ describe("Integrations rows", () => {
       "StackAdapt",
       "The Trade Desk",
       "TikTok",
+      "Yotpo",
     ]);
     expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
     for (const kind of KIND_ORDER) expect(rows.find((r) => r.app === kind)?.id).toBe(kind);

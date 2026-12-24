@@ -36,6 +36,7 @@ import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktok } from "@backcast/connector-tiktok";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as yotpo } from "@backcast/connector-yotpo";
 import { connector as youtube } from "@backcast/connector-youtube";
 import type { ConnectorDefinition } from "@backcast/connectors-sdk";
 import type { CredentialField, ProviderSetup } from "./connect.ts";
@@ -800,6 +801,22 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A Judge.me private token reaches one shop. If none is listed, check the shop domain is the myshopify.com one and copy the token again.",
+  },
+  {
+    id: "yotpo",
+    name: "Yotpo",
+    connector: as(yotpo),
+    pasteHelp:
+      "In Yotpo, select the profile icon, then Store settings, and copy the app key (the store ID) and the API secret. Only a Yotpo account admin can see the secret. Backcast only reads reviews, and counts them without keeping any reviewer's details or words.",
+    fields: [
+      { name: "storeId", label: "Store ID", secret: false, normalize: (v) => v.trim() },
+      { name: "secret", label: "API secret", secret: true },
+    ],
+    configFor: (a) => ({ storeId: a.id }),
+    // Reviews are counted on the brand's reporting days (ADR 0047).
+    brandZone: true,
+    emptyHelp:
+      "A Yotpo store ID and secret reach one store. If none is listed, copy both again from Yotpo's store settings.",
   },
 ];
 

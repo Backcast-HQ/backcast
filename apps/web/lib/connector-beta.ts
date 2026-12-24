@@ -31,6 +31,7 @@ export const BETA_CONNECTORS: ReadonlySet<string> = new Set([
   "snapchat-ads",
   "tiktok",
   "tiktok-ads",
+  "yotpo",
 ]);
 
 export function isBeta(provider: string): boolean {

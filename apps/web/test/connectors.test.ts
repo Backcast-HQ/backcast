@@ -58,6 +58,7 @@ describe("provider setups", () => {
       "snapchat-ads",
       "tiktok",
       "tiktok-ads",
+      "yotpo",
       "youtube",
     ]);
   });
@@ -212,6 +213,7 @@ describe("provider setups", () => {
       "Snapchat Ads",
       "TikTok",
       "TikTok Ads",
+      "Yotpo",
       "YouTube",
     ]);
   });

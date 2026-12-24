@@ -60,6 +60,7 @@ const PROVIDERS: Record<string, string> = {
   semrush: "Semrush",
   okendo: "Okendo",
   "judge-me": "Judge.me",
+  yotpo: "Yotpo",
   sheets: "Google Sheets",
   csv: "CSV",
   youtube: "YouTube",

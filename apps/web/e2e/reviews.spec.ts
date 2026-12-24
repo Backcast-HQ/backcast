@@ -3,8 +3,8 @@ import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, openPaste, screenshot, useTheme } from "./support.ts";
 
 // The review apps' connect forms (ADR 0047): Okendo asks for its User ID and Merchant API key,
-// Judge.me for the shop's domain and private token, each labeled Beta, with no sign-in to send
-// anyone to. Nothing is saved here: connecting is e2e/reviews.create.spec.ts.
+// Judge.me for the shop's domain and private token, Yotpo for the store ID and API secret, each
+// labeled Beta, with no sign-in to send anyone to. Nothing is saved here: connecting is e2e/reviews.create.spec.ts.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 
 test.beforeAll(async ({ request }) => {
@@ -40,5 +40,20 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: /Sign in with/ })).toHaveCount(0);
     await expectAccessible(page);
     await screenshot(page, info, `connect-judge-me-${theme}`);
+  });
+
+  test(`the Yotpo form asks for the store ID and API secret, in ${theme} mode`, async ({
+    page,
+  }, info) => {
+    await useTheme(page, theme);
+    await page.goto(`${CONNECTIONS}/new?provider=yotpo`);
+    await openPaste(page);
+    await expect(page.getByText(/Only a Yotpo account admin can see the secret/)).toBeVisible();
+    await expect(page.getByLabel("Store ID")).toHaveAttribute("type", "text");
+    await expect(page.getByLabel("API secret")).toHaveAttribute("type", "password");
+    await expect(page.getByText(/Yotpo is in beta/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Sign in with/ })).toHaveCount(0);
+    await expectAccessible(page);
+    await screenshot(page, info, `connect-yotpo-${theme}`);
   });
 }
