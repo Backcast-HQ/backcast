@@ -24,14 +24,19 @@ import {
 test.beforeAll(async ({ request }, info) => {
   await makeDemoAdmin(request);
   await deleteFixtureApps("apps", info.project.name);
-  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
+  await showFixtureConnectors([hiddenFixture(info.project.name).provider]);
 });
 
 // eslint-disable-next-line no-empty-pattern
 test.afterAll(async ({}, info) => {
   await deleteFixtureApps("apps", info.project.name);
-  await showFixtureConnectors(Object.values(HIDDEN_FIXTURES).map((f) => f.provider));
+  await showFixtureConnectors([hiddenFixture(info.project.name).provider]);
 });
+
+// Each project hides its own connector, and shows only its own again: the phone and desktop runs go
+// at once, so showing both would bring back the other run's connector while its test has it hidden.
+const hiddenFixture = (project: string) =>
+  HIDDEN_FIXTURES[project === "phone" ? "phone" : "desktop"];
 
 const label = (project: string, what: string) => `${fixtureAppPrefix("apps", project)} ${what}`;
 
@@ -357,7 +362,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
   test(`hides a connector from Add a connection and shows it again, in ${theme} mode`, async ({
     page,
   }, info) => {
-    const fixture = HIDDEN_FIXTURES[info.project.name === "phone" ? "phone" : "desktop"];
+    const fixture = hiddenFixture(info.project.name);
     const picker = `/w/demo/b/${DEMO_BRAND_ID}/connections/new`;
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
