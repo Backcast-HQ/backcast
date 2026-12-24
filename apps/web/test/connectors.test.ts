@@ -43,6 +43,7 @@ describe("provider setups", () => {
       "klaviyo",
       "linkedin-ads",
       "linkedin-pages",
+      "mailchimp",
       "merchant-center",
       "meta-ads",
       "microsoft-ads",
@@ -156,6 +157,26 @@ describe("provider setups", () => {
     });
   });
 
+  it("read a Mailchimp account in the brand's zone, with the brand's currency for rows without orders", () => {
+    const setup = providerSetup("mailchimp");
+    if (!setup) throw new Error("no mailchimp setup");
+    // Campaigns count on the brand's days; an account with no store has no currency (ADR 0026).
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBe(true);
+    expect(setup.fields.map((f) => [f.name, f.secret])).toEqual([["apiKey", true]]);
+    // The account is the one the key reaches, never typed.
+    expect(() => typedAccountId(setup, "0a0a0a0a0a")).toThrow("can't be typed in");
+    const account = {
+      id: "0a0a0a0a0a",
+      name: "Example Outfitters",
+      timeZone: null,
+      currency: null,
+    };
+    expect(
+      setup.connector.configSchema.parse({ ...setup.configFor(account), currency: "USD" }),
+    ).toEqual({ accountId: "0a0a0a0a0a", currency: "USD" });
+  });
+
   it("name a Choozle login by its API profile's email, and list its accounts with no typed ID", () => {
     const setup = providerSetup("choozle");
     if (!setup) throw new Error("no choozle setup");
@@ -200,6 +221,7 @@ describe("provider setups", () => {
       "Klaviyo",
       "LinkedIn Ads",
       "LinkedIn Pages",
+      "Mailchimp",
       "Meta Ads",
       "Microsoft Advertising",
       "MNTN",

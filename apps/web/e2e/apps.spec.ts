@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     await useTheme(page, theme);
     await page.goto(APPS_PAGE);
     const rows = page.getByRole("list", { name: "Platforms" }).locator("> li");
-    await expect(rows).toHaveCount(28);
+    await expect(rows).toHaveCount(29);
     const names = [
       "AdRoll",
       "Amazon",
@@ -79,6 +79,7 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
       "Judge.me",
       "Klaviyo",
       "LinkedIn",
+      "Mailchimp",
     ];
     for (const [i, name] of names.entries()) {
       await expect(rows.nth(i).getByRole("button")).toHaveAccessibleName(name);

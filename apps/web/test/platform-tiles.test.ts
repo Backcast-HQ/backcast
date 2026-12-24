@@ -10,6 +10,7 @@ describe("platformTile", () => {
     expect(platformTile("gsc", "Google Search Console")).toBe("GSC");
     expect(platformTile("sheets", "Google Sheets")).toBe("Sh");
     expect(platformTile("shopify", "Shopify")).toBe("Shop");
+    expect(platformTile("mailchimp", "Mailchimp")).toBe("Mail");
   });
 
   it("keeps the initials of every other platform", () => {

@@ -421,6 +421,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "mailchimp",
+    name: "Mailchimp",
+    models: [
+      {
+        kind: "key",
+        title: "An API key per account",
+        guidance:
+          "Make an API key in each brand's Mailchimp account and paste it. A key reaches one account, and Mailchimp has no read-only key: Backcast only ever reads with it.",
+      },
+    ],
+  },
+  {
     provider: "callrail",
     name: "CallRail",
     models: [
@@ -660,6 +672,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   gsc: "connectors/search-console",
   http: "connectors/http",
   hubspot: "connectors/hubspot",
+  mailchimp: "connectors/mailchimp",
   callrail: "connectors/callrail",
   recharge: "connectors/recharge",
   semrush: "connectors/semrush",

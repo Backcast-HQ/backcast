@@ -55,6 +55,7 @@ const PROVIDERS: Record<string, string> = {
   gsc: "Google Search Console",
   klaviyo: "Klaviyo",
   hubspot: "HubSpot",
+  mailchimp: "Mailchimp",
   callrail: "CallRail",
   recharge: "Recharge",
   semrush: "Semrush",

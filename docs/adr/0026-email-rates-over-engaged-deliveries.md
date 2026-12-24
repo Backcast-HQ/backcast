@@ -165,6 +165,10 @@ Nothing new beyond ADR 0042's sourced keys. No new warning: there's no mixed fig
    - **The fixture is assumed.** As item 5, no Mailchimp account was available: the contract tests
      run on responses built from Mailchimp's documented shapes, and
      `packages/connectors/mailchimp/test/fixtures/README.md` lists what a recording must confirm.
+   - **Connecting.** Mailchimp connects by pasting an API key (it names its data center, such as
+     `-us21`), labeled Beta. Mailchimp's OAuth 2 sign-in isn't offered: a Mailchimp workspace app
+     needs a new platform app kind, which the `platform_apps` kind constraint would have to allow
+     through a migration.
 
 ## Open questions
 

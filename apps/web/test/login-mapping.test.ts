@@ -71,6 +71,7 @@ describe("mapping a login's accounts to brands", () => {
       "choozle",
       "hubspot",
       "judge-me",
+      "mailchimp",
       "mntn",
       "okendo",
       "recharge",
