@@ -107,3 +107,54 @@ The build PRs make the checks these answers call for.
    choice, one row per Skio subscription with no product, loses the product split.
 4. **Store a token that can write?** Recommended: yes, with the setup page's warning and the
    no-mutation test. It's the only way Skio offers.
+
+## Amended at build
+
+Built as decided, as migration `0115_subscriptions_paused`, the `@backcast/connector-skio`
+connector (Beta), its warehouse mappings into the subscription tables, and its connect flow. No
+catalog metric, binding or table was added: Skio fills Recharge's tables as its own source, so
+`subscriptions_new`, `subscriptions_canceled`, `subscriptions_active` and
+`subscription_churn_rate` answer `@skio` through ADR 0048's bindings, and the charge metrics have
+no Skio source (`subscription_revenue@skio` is refused as a key with no such source, rather than
+answering no data). Its fixtures are built by hand from Skio's API reference, read December 24,
+2026, so every point below that depends on a real store waits on a recording, listed in
+`packages/connectors/skio/test/fixtures/README.md`. The build settled what the decision left open
+this way:
+
+1. **Line ids.** A row's `subscription_id` is the digits of the line's `platformId`
+   (`gid://shopify/SubscriptionLine/<digits>`, as Skio's reference shows). A line whose
+   `platformId` is missing or not numeric fails the run with a message to report it, as item 2
+   says; the column wasn't loosened. Shopify's own subscription line ids may not be numeric, which
+   only a real store can show: if so, this comes back here.
+2. **Dates.** A row takes its subscription's `createdAt`, so a line added to an existing
+   subscription counts as new on the subscription's day, as item 2 says. Its cancellation is the
+   earlier of the subscription's `cancelledAt` (when its status is canceled) and the line's <!-- us-english-ignore: Skio's own field -->
+   `removedAt`. A reactivated subscription's old `cancelledAt` is ignored. A row is dated, and <!-- us-english-ignore: Skio's own field -->
+   restated, by the later of the subscription's and the line's `updatedAt`.
+3. **Reading.** Each read asks for subscriptions whose own `updatedAt`, or any of whose lines'
+   `updatedAt`, falls in its range, since a line's change may not move the subscription's. An
+   incremental read's range starts at the earlier of the last clean read's start less two days and
+   the restatement window's first day (60 days), so the trailing two months are read every sync.
+   Backfill is as Recharge's: ten years by change time, the oldest window reading everything
+   before its end. Lists page by id (`id > last`, sorted by id) rather than by `updatedAt` and
+   offset, so a subscription changing mid-read is never skipped; a page is 100.
+4. **Snapshot.** Read every sync, like Recharge's, so at least daily; the day's last read stands.
+   It counts the live lines (no `removedAt`) of `ACTIVE`, `FAILED` and `UNDER_REVIEW`
+   subscriptions.
+5. **The store.** Skio has no query for its store without the store's id, so the connector reads
+   `Site { id currencyCode ianaTimezone }` through the first subscription or product; a store with
+   neither can't connect yet. The connection's config is the site id, checked on every read. A
+   store with no zone set keeps the brand's as `source_tz`. The account is named "Skio store"
+   and the id's first eight characters, as Skio gives the store no name.
+6. **Cancellation reasons** are read only for canceled subscriptions, from the latest
+   `CancelFlowSessions` entry with a `reason`; a line removed from a live subscription has none.
+   Skio's newer cancel flows (`CancelFlowV2Sessions`, `CancelFlowV3Sessions`) aren't read, so a
+   store using them may show no reasons until a later change reads them.
+7. **The token.** `skioQuery` refuses any document that doesn't open with `query`, and
+   `test/no-mutation.test.ts` fails if any file in the package holds a GraphQL mutation. The query
+   asks for nothing about a customer and never `otherReasonBody`. The setup page and the docs say
+   the token can change subscriptions. Skio's errors come with HTTP 200: `access-denied` asks for a
+   new token, a 429 or a rate-limit message waits a minute (Skio documents no wait), an internal
+   error is transient.
+8. **No ADR 0041 check**, as item 6 says, and the docs page says a deleted subscription stays as
+   last seen.

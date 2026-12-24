@@ -31,6 +31,7 @@ import {
   connector as recharge,
   type Credentials as RechargeCredentials,
 } from "@backcast/connector-recharge";
+import { connector as skio } from "@backcast/connector-skio";
 import { connector as redditAds } from "@backcast/connector-reddit-ads";
 import { connector as semrush, normalizeDomain } from "@backcast/connector-semrush";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
@@ -771,6 +772,19 @@ const SETUPS: readonly ProviderSetup[] = [
     tokenExpiry: async (ctx) =>
       (await checkedToken({ ...ctx, credentials: ctx.credentials as RechargeCredentials }))
         .expiresAt,
+  },
+  {
+    id: "skio",
+    name: "Skio",
+    connector: as(skio),
+    pasteHelp:
+      "In the store's Skio dashboard, open API & Integrations, then API, name a token and select Generate API key, then copy it: Skio shows it only once. Skio can't make a read-only token, so this one can change subscriptions. Backcast only ever reads with it, and stores it encrypted. Paste it here.",
+    fields: [{ name: "apiToken", label: "API token", secret: true }],
+    configFor: (a) => ({ siteId: a.id }),
+    // Subscriptions are counted on the brand's reporting days (ADR 0057).
+    brandZone: true,
+    emptyHelp:
+      "A Skio API token belongs to one store, which Skio names through its subscriptions or products. If none is listed, the token may have been deleted, or the store has no products in Skio yet.",
   },
   {
     id: "semrush",

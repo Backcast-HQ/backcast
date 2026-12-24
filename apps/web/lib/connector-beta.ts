@@ -27,6 +27,7 @@ export const BETA_CONNECTORS: ReadonlySet<string> = new Set([
   "pinterest",
   "pinterest-ads",
   "recharge",
+  "skio",
   "reddit-ads",
   "semrush",
   "sheets",

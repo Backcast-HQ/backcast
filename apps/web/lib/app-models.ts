@@ -469,6 +469,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "skio",
+    name: "Skio",
+    models: [
+      {
+        kind: "token",
+        title: "An API token per store",
+        guidance:
+          "Make an API token in each brand's Skio dashboard and paste it. A token reaches one store. Skio can't limit a token to reading, so it can change subscriptions: Backcast only ever reads with it.",
+      },
+    ],
+  },
+  {
     provider: "okendo",
     name: "Okendo",
     models: [
@@ -694,6 +706,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   mailchimp: "connectors/mailchimp",
   callrail: "connectors/callrail",
   recharge: "connectors/recharge",
+  skio: "connectors/skio",
   semrush: "connectors/semrush",
   okendo: "connectors/okendo",
   omnisend: "connectors/omnisend",

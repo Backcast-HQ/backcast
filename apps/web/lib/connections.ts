@@ -58,6 +58,7 @@ const PROVIDERS: Record<string, string> = {
   mailchimp: "Mailchimp",
   callrail: "CallRail",
   recharge: "Recharge",
+  skio: "Skio",
   semrush: "Semrush",
   okendo: "Okendo",
   omnisend: "Omnisend",
