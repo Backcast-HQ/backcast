@@ -57,6 +57,7 @@ describe("provider setups", () => {
       "semrush",
       "sheets",
       "shopify",
+      "skio",
       "snapchat-ads",
       "tiktok",
       "tiktok-ads",
@@ -151,6 +152,22 @@ describe("provider setups", () => {
     expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({
       brandId: "000000000000000000000b01",
     });
+  });
+
+  it("read a Skio store in the brand's reporting zone, from its one pasted token", () => {
+    const setup = providerSetup("skio");
+    if (!setup) throw new Error("no skio setup");
+    // Subscriptions are counted on the brand's days; amounts keep their own currency.
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBeUndefined();
+    expect(setup.tokenExpiry).toBeUndefined();
+    expect(setup.fields).toEqual([{ name: "apiToken", label: "API token", secret: true }]);
+    // The setup says plainly the token can change subscriptions (ADR 0057).
+    expect(setup.pasteHelp).toMatch(/can change subscriptions/);
+    const id = "5a1e0000-0000-4000-8000-000000000001";
+    expect(() => typedAccountId(setup, id)).toThrow("can't be typed in");
+    const account = { id, name: "Skio store 5a1e0000", timeZone: null, currency: "USD" };
+    expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({ siteId: id });
   });
 
   it("read a CallRail company in the brand's zone, its values in the brand's currency", () => {
@@ -254,6 +271,7 @@ describe("provider setups", () => {
       "Reddit Ads",
       "Semrush",
       "Shopify",
+      "Skio",
       "Snapchat Ads",
       "TikTok",
       "TikTok Ads",

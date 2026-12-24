@@ -243,7 +243,7 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "email.flow": "Email flow",
   "email.flow_id": "Email flow ID",
   "product.id": "Product ID",
-  // Recharge's subscriptions (ADR 0048).
+  // Recharge's and Skio's subscriptions (ADR 0048, 0057).
   "subscription.product": "Subscription product",
   "subscription.variant": "Subscription variant",
   "subscription.interval": "Subscription interval",

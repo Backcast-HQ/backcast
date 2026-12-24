@@ -77,6 +77,7 @@ describe("mapping a login's accounts to brands", () => {
       "omnisend",
       "recharge",
       "semrush",
+      "skio",
       "yotpo",
     ]);
   });
