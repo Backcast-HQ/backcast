@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { catalogInputs, periods, resolveInput, UNBOUND } from "../src/index.ts";
 
@@ -63,6 +65,27 @@ describe("bindings", () => {
   it("reads email from campaigns and flows, which add up", () => {
     const resolved = resolveInput("delivered", "whole_store");
     expect("bindings" in resolved && resolved.bindings).toHaveLength(2);
+  });
+
+  it("reads SMS from the same tables' sms rows, and email from only its own (ADR 0058)", () => {
+    const filters = (input: string) => {
+      const resolved = resolveInput(input, "whole_store");
+      if (!("bindings" in resolved)) throw new Error(`${input} is unbound`);
+      return resolved.bindings.map((b) => {
+        const text = new PgDialect().sqlToQuery(b.filter ?? sql``).sql;
+        return text.slice(text.lastIndexOf("=") + 1).trim();
+      });
+    };
+    expect(filters("sms_clicks")).toEqual(["'sms'", "'sms'"]);
+    expect(filters("sms_conversion_value")).toEqual(["'sms'", "'sms'"]);
+    expect(filters("email_clicks")).toEqual(["'email'", "'email'"]);
+    expect(filters("delivered")).toEqual(["'email'", "'email'"]);
+    // A campaign or flow is one effort whatever its channels, so its SMS reads on it too.
+    const sms = resolveInput("sms_delivered", "whole_store");
+    expect("bindings" in sms && sms.bindings.map((b) => b.effortObject?.type)).toEqual([
+      "email_campaign",
+      "email_flow",
+    ]);
   });
 });
 

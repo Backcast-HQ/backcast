@@ -26,8 +26,13 @@ The Klaviyo connector reads a Klaviyo account's campaigns and flows from Klaviyo
   value**, and the **Open rate**, **Click rate**, **Unsubscribe rate** and **Email bounce rate**
   (bounces over recipients) worked out from them. Conversion value never adds into **Revenue**:
   Klaviyo credits itself, and Shopify is the ground truth for sales. Campaigns and
-  flows add up, since they never share a send. SMS and push are stored, ready for when reports can
-  show them.
+  flows add up, since they never share a send.
+- **SMS.** Texts feed **SMS sent**, **SMS delivered**, **SMS failed**, **SMS clicks**, **SMS
+  unsubscribes**, **SMS conversions** and **SMS conversion value**, and the **SMS click rate**,
+  **SMS unsubscribe rate** and **SMS delivery rate** worked out from them. A text has no open, so
+  there's no SMS open rate. SMS never adds into the email metrics: to count clicks across both,
+  build a custom metric in **Fields** from `email_clicks@klaviyo` and `sms_clicks@klaviyo`. Push is
+  stored, ready for when reports can show it.
 - **Counts.** Opens and clicks are Klaviyo's totals, not unique people: a person who opens twice
   counts twice.
 - **Conversions.** Klaviyo's attributed conversions, with their value, counted on one metric: the
@@ -168,8 +173,8 @@ the connection's history again, so past days count the new one.
 
 ## Limits
 
-- **Email only in reports for now.** SMS and push are loaded and stored, but the email metrics count
-  only email.
+- **No push in reports yet.** Push is loaded and stored, but no metric reads it. Email and SMS each
+  have their own metrics, and neither counts the other.
 - **Totals, not people.** Opens and clicks count every open and click, not unique recipients.
 - **Klaviyo's own attribution.** Conversions are what Klaviyo credits to a message, on one metric.
   They never add into the brand's sales.

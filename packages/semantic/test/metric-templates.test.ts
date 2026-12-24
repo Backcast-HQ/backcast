@@ -99,10 +99,12 @@ describe("METRIC_TEMPLATES", () => {
   it("validates every variant the demo brand can use, with its ad platforms ticked", () => {
     const fits = fitTemplates(DEMO_PROVIDERS);
     const usable = fits.filter((f) => f.missing.length === 0 && f.missingPlatforms === 0);
-    // Everything but HubSpot's and Recharge's: the demo has neither.
+    // Everything but HubSpot's, Recharge's and Omnisend's: the demo has none of them.
     expect(fits.filter((f) => !usable.includes(f)).map((f) => f.template.id)).toEqual([
       "cost_per_lead_hubspot",
       "revenue_per_charge_recharge",
+      "revenue_per_sms_omnisend",
+      "sms_placed_order_rate_omnisend",
     ]);
     for (const { template, platforms } of usable) {
       const built = templateMetric(template, platforms);
@@ -198,6 +200,7 @@ describe("fitTemplates", () => {
     expect(fits.get("conversion_rate_shopify")).toMatchObject({ missing: ["ga4"] });
     expect(fits.get("total_ad_spend")).toMatchObject({ missing: [], missingPlatforms: 1 });
     expect(fits.get("click_rate_klaviyo")).toMatchObject({ missing: ["klaviyo"], platforms: [] });
+    expect(fits.get("revenue_per_sms_omnisend")).toMatchObject({ missing: ["omnisend"] });
   });
 
   it("needs an ad platform for a template that reads spend", () => {

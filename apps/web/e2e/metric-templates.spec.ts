@@ -44,6 +44,21 @@ test("a template saves as the team's own custom metric, with the ad platforms th
   await expectAccessible(page);
   await screenshot(page, info, "metric-templates-list-dark", { fullPage: false });
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  // SMS has its own group after Email (ADR 0058): the demo's Klaviyo can use its variants, and
+  // Omnisend's are grayed.
+  await expect(dialog.getByRole("heading", { name: "SMS", exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Use Revenue per SMS delivered (Klaviyo)" }),
+  ).toBeVisible();
+  const omnisend = dialog.getByText("Connect Omnisend to use").last();
+  await omnisend.scrollIntoViewIfNeeded();
+  await expect(omnisend).toBeVisible();
+  await expectAccessible(page);
+  await screenshot(page, info, "metric-templates-sms-light", { fullPage: false });
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expectAccessible(page);
+  await screenshot(page, info, "metric-templates-sms-dark", { fullPage: false });
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
 
   await dialog.getByRole("button", { name: "Use ROAS (Shopify sales)" }).click();
   const form = page.getByRole("dialog", { name: "ROAS (Shopify sales)" });

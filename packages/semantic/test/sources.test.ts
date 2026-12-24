@@ -63,6 +63,27 @@ describe("sourced metric keys", () => {
     );
     expect(sourcedKeyProblem("email_conversions@mailchimp")).toBeNull();
     expect(sourcedKeyProblem("email_conversions@omnisend")).toBeNull();
+    // SMS (ADR 0058): only the platforms whose connectors write `sms` rows, never HubSpot's or
+    // Mailchimp's email-only rows, and no open.
+    for (const key of [
+      "sms_sent",
+      "sms_delivered",
+      "sms_failed",
+      "sms_clicks",
+      "sms_unsubscribes",
+      "sms_conversions",
+      "sms_conversion_value",
+      "sms_click_rate",
+      "sms_unsubscribe_rate",
+      "sms_delivery_rate",
+    ]) {
+      expect(metricSources(key), key).toEqual(["klaviyo", "omnisend"]);
+    }
+    expect(sourcedKeyProblem("sms_clicks@mailchimp")).toMatch(
+      /has no source mailchimp: it has klaviyo, omnisend/,
+    );
+    expect(getMetric("sms_open_rate")).toBeUndefined();
+    expect(getMetric("sms_opens")).toBeUndefined();
     expect(metricSources("ad_leads")).toEqual([
       "google-ads",
       "linkedin-ads",

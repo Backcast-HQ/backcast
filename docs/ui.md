@@ -471,14 +471,14 @@ words, with only the name, unit and direction editable. `e2e/custom-metrics.spec
 filtered metric and one over two sources per project, keyed `e2emetrics_<project>_…`:
 `docs/screenshots/custom-metrics-{builder,card,across-sources}-*`. **Metric templates**, a secondary
 button before **New metric**, opens `MetricTemplates` (`components/fields/metric-templates.tsx`,
-ADR 0045 amended at build): a `Modal` listing `MetricsData.templates` under Paid, Store and Email,
+ADR 0045 amended at build): a `Modal` listing `MetricsData.templates` under Paid, Store, Email and SMS,
 each a row with its name and formula, and **Use** (named "Use <template>" for screen readers) or, in
 `text-muted`, what to connect ("Connect GA4 to use"). **Use** moves the same dialog on to the
 template's form, its title the template's name (focus moves to it): **Name** and **Key** (the
 template's id, numbered past a key the brand has), a fieldset **Add up these ad platforms** of 44 px
 checkbox rows, all ticked, and **Back** and **Save metric**, which calls `addTemplateMetric`.
 `e2e/metric-templates.spec.ts` saves ROAS (Shopify sales) per project, keyed
-`e2etemplates_<project>_…`: `docs/screenshots/metric-templates-{list,form}-*`. In reports, the picker lists them under
+`e2etemplates_<project>_…`: `docs/screenshots/metric-templates-{list,sms,form}-*`. In reports, the picker lists them under
 **Custom metrics** (`CUSTOM_METRICS_GROUP` in `lib/report-metrics.ts`), and `metricNames` names
 each from `meta.metrics`, "Brand spend · Google Ads", as a sourced key is named;
 `e2e/custom-metric-reports.spec.ts` reads one in key numbers, a table and its file:
