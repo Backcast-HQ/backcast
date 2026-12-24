@@ -34,7 +34,8 @@ export interface ReviewDayRow {
 
 /**
  * review_products_daily: a product's published reviews of one rating on one day. Yotpo's reviews
- * don't carry the product's name or handle, so both are null.
+ * don't carry the product's name: the title is read from Yotpo's products list, null where Yotpo
+ * has none. The handle is always null.
  */
 export interface ReviewProductDayRow {
   date: DateString;
@@ -43,7 +44,7 @@ export interface ReviewProductDayRow {
   reviews: number;
   ratingSum: number;
   verifiedReviews: number;
-  productTitle: null;
+  productTitle: string | null;
   productHandle: null;
   [key: string]: unknown;
 }
@@ -110,15 +111,20 @@ export function countReview(raw: unknown, zone: string): Counted | null {
 
 type Tally = { reviews: number; verified: number };
 
-/** One listing's counts: by day, subject and rating, by day, product and rating, and the earliest day. */
+/**
+ * One listing's counts: by day, subject and rating, by day, product and rating, and the earliest
+ * day; with the product names read for it so far (null where Yotpo gave none), kept with the
+ * listing so every window of a run asks for each product once.
+ */
 export interface Listing {
   earliest: DateString | null;
   days: Map<DateString, Map<string, Map<number, Tally>>>;
   products: Map<DateString, Map<string, Map<number, Tally>>>;
+  titles: Map<string, string | null>;
 }
 
 export function emptyListing(): Listing {
-  return { earliest: null, days: new Map(), products: new Map() };
+  return { earliest: null, days: new Map(), products: new Map(), titles: new Map() };
 }
 
 function add<K>(map: Map<K, Map<number, Tally>>, key: K, rating: number, verified: boolean): void {
@@ -170,7 +176,17 @@ export function dayRows(listing: Listing, window: DateWindow, earliest: DateStri
   return rows;
 }
 
-/** The window's product rows: only product-days with a review. */
+/** The product ids with a review in the window. */
+export function productIdsIn(listing: Listing, window: DateWindow): string[] {
+  const ids = new Set<string>();
+  for (const [day, products] of listing.products) {
+    if (day < window.from || day > window.to) continue;
+    for (const productId of products.keys()) ids.add(productId);
+  }
+  return [...ids].sort();
+}
+
+/** The window's product rows: only product-days with a review, each with its name if read. */
 export function productRows(listing: Listing, window: DateWindow): ReviewProductDayRow[] {
   const rows: ReviewProductDayRow[] = [];
   for (const [day, products] of listing.products) {
@@ -184,7 +200,7 @@ export function productRows(listing: Listing, window: DateWindow): ReviewProduct
           reviews: t.reviews,
           ratingSum: t.reviews * rating,
           verifiedReviews: t.verified,
-          productTitle: null,
+          productTitle: listing.titles.get(productId) ?? null,
           productHandle: null,
         });
       }

@@ -5,8 +5,8 @@ description: Product and site review volume, star rating and verified reviews fr
 
 The Yotpo connector reads a store's published reviews from Yotpo's Reviews API (v1) and counts
 them: how many came in each day, for products and for the store itself (Yotpo's site reviews),
-their star ratings, how many were from verified buyers, and which products they were for. It only
-reads. It connects with the store's ID and API secret.
+their star ratings, how many were from verified buyers, and which products they were for, named
+from Yotpo's product catalog. It only reads. It connects with the store's ID and API secret.
 
 Yotpo is its own source. Its counts never add into another review app's: a brand that moved from
 Yotpo to Okendo has two series, and a team that wants one number across them builds a custom
@@ -17,7 +17,7 @@ metric in **Fields**.
 | Stream                  | What it holds                                                                                                                                                              |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `reviews_daily`         | For each day since the store's first published review, how many published product and site reviews came in with each star rating, and how many were verified, 0s included. |
-| `review_products_daily` | The same product reviews by Shopify product, only on days a product had one.                                                                                               |
+| `review_products_daily` | The same product reviews by Shopify product, only on days a product had one, with each product's name from Yotpo's product catalog.                                        |
 
 - **Metrics.** Each is asked for as Yotpo's own, such as `new_reviews@yotpo`.
 
@@ -57,8 +57,9 @@ a past period's count can still change.
 - **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
   it's made.
 - **Fresh to the hour.** Yotpo's API serves reviews about an hour after they come in.
-- **Rate limits.** Yotpo allows 5,000 calls a minute. Backcast reads 100 reviews a call, five calls
-  a second: a store with 50,000 reviews takes under two minutes a day.
+- **Rate limits.** Yotpo allows 5,000 review calls a minute and five catalog calls a second.
+  Backcast sends five calls a second in all, reading 100 reviews or naming 100 products a call: a
+  store with 50,000 reviews takes under two minutes a day.
 
 ## Ways to connect
 
@@ -96,22 +97,24 @@ The secret is saved as a login, encrypted, and never shown again.
 
 ## Troubleshooting
 
-| What you see                                  | Usual cause on Yotpo                                        | What to do                                                             |
-| --------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Needs a login**, or a 401 when connecting   | The store ID or secret is wrong, or the secret was rotated. | Copy both again from Yotpo's store settings.                           |
-| "may not include API access" when connecting  | The account has no API access, or it isn't an admin's.      | Have an account admin copy the secret, or ask Yotpo about API access.  |
-| The product breakdown shows numbers, no names | Yotpo's reviews don't carry product names.                  | Match the ids to Shopify's products with a lookup in **Fields**.       |
-| Last month's review count changed             | Reviews were published, rejected or removed since.          | Nothing: counts follow what shoppers see, restated every day.          |
-| A sync fails saying a review has no time zone | Yotpo sent a time Backcast can't place on a day.            | Report it on the Backcast issue tracker: it means Yotpo's API changed. |
+| What you see                                  | Usual cause on Yotpo                                                                | What to do                                                                                                   |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Needs a login**, or a 401 when connecting   | The store ID or secret is wrong, or the secret was rotated.                         | Copy both again from Yotpo's store settings.                                                                 |
+| "may not include API access" when connecting  | The account has no API access, or it isn't an admin's.                              | Have an account admin copy the secret, or ask Yotpo about API access.                                        |
+| The product breakdown shows numbers, no names | Yotpo's catalog has no product with that id, or the account can't read the catalog. | Check the product is in Yotpo's catalog, or match the ids to Shopify's products with a lookup in **Fields**. |
+| Last month's review count changed             | Reviews were published, rejected or removed since.                                  | Nothing: counts follow what shoppers see, restated every day.                                                |
+| A sync fails saying a review has no time zone | Yotpo sent a time Backcast can't place on a day.                                    | Report it on the Backcast issue tracker: it means Yotpo's API changed.                                       |
 
 ## Limits
 
 - **20 years of history.** Reviews created more than 20 years before connecting aren't loaded.
 - **About 300,000 reviews.** A store with more stops syncing with a message saying so.
 - **No review text.** Titles, review text, media and replies aren't read.
-- **Products by id.** The product breakdown shows each product's Shopify id, since Yotpo's reviews
-  don't name it. A store whose Yotpo products aren't keyed by Shopify id counts those reviews in
-  the totals but not by product.
+- **Product names from Yotpo's catalog.** Yotpo's reviews don't name their product, so Backcast
+  looks each product's name up in Yotpo's catalog by its Shopify id. A product Yotpo's catalog
+  doesn't have, or an account that can't read the catalog, shows the id instead. Two products with
+  one name group together. A store whose Yotpo products aren't keyed by Shopify id counts those
+  reviews in the totals but not by product.
 
 ## Privacy
 

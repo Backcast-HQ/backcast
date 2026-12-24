@@ -8,7 +8,8 @@
 // goes unpublished drops out of the list rather than show as changed, so every day is re-read: a
 // full pass lists every published review once a day and restates every day it reaches, and a quick
 // window between passes reads the last two weeks by creation date. One listing serves every window
-// and both streams of a run.
+// and both streams of a run. Reviews name no product, so the product re-cut reads its products'
+// names from Yotpo's products list, a hundred ids a call, once per listing.
 
 import {
   AccessDeniedError,
@@ -29,6 +30,7 @@ import { z } from "zod";
 import {
   credentialsSchema,
   listReviews,
+  productNames,
   storeIdSchema,
   yotpoGet,
   type CallContext,
@@ -38,6 +40,7 @@ import {
   countReview,
   dayRows,
   emptyListing,
+  productIdsIn,
   productRows,
   tally,
   type Listing,
@@ -75,11 +78,12 @@ export const QUICK_WINDOW_DAYS = 14;
 
 // One listing per connection serves every window and both streams of a run, kept 15 minutes.
 // `from` is the first creation day the listing reached, or null for every review. Keyed by
-// connection, never by the secret.
+// connection, never by the secret. The access token the listing used is held with it, so naming
+// the listing's products asks for no second one; it's never logged or kept anywhere else.
 const LISTING_TTL_MS = 15 * 60_000;
 const listings = new Map<
   string,
-  { at: number; from: DateString | null; zone: string; listing: Listing }
+  { at: number; from: DateString | null; zone: string; listing: Listing; token: string | null }
 >();
 
 /** Forgets the listings kept between windows: for tests. */
@@ -95,7 +99,7 @@ export function resetListingCache(): void {
 async function listingFor(
   ctx: Ctx,
   window: DateWindow,
-): Promise<{ listing: Listing; from: DateString | null }> {
+): Promise<{ listing: Listing; from: DateString | null; calls: CallContext }> {
   const quick = daysBetween(window.from, window.to) < QUICK_WINDOW_DAYS;
   const from = quick ? addDays(window.from, -1) : null;
   const held = listings.get(ctx.connectionId);
@@ -105,20 +109,27 @@ async function listingFor(
     held.zone === ctx.accountTimeZone &&
     (held.from === null || (from !== null && held.from <= from))
   ) {
-    return { listing: held.listing, from: held.from };
+    return { listing: held.listing, from: held.from, calls: { ...call(ctx), token: held.token } };
   }
   const filters: Record<string, string> = { source: "native" };
   if (from !== null) filters.since_date = from;
   const listing = emptyListing();
   let listed = 0;
-  for await (const raw of listReviews(call(ctx), filters)) {
+  const calls = call(ctx);
+  for await (const raw of listReviews(calls, filters)) {
     listed += 1;
     const counted = countReview(raw, ctx.accountTimeZone);
     if (counted) tally(listing, counted);
   }
   ctx.log("yotpo reviews listed", { listed, full: from === null });
-  listings.set(ctx.connectionId, { at: Date.now(), from, zone: ctx.accountTimeZone, listing });
-  return { listing, from };
+  listings.set(ctx.connectionId, {
+    at: Date.now(),
+    from,
+    zone: ctx.accountTimeZone,
+    listing,
+    token: calls.token ?? null,
+  });
+  return { listing, from, calls };
 }
 
 /**
@@ -144,8 +155,34 @@ async function readDays(ctx: Ctx, req: ReadRequest) {
   return { rows: dayRows(listing, req.window, earliest), cursor: earliest };
 }
 
+/**
+ * Reads the names of the window's products the listing has none for yet, from Yotpo's products
+ * list. A store whose plan or key can't read products (403), or an answer Backcast can't read,
+ * leaves those titles null and says so in the log; the counts still land, and a null title never
+ * replaces a name `wh.review_products` already holds. Any other failure fails the run, so the
+ * runner tries again.
+ */
+async function nameProducts(
+  ctx: Ctx,
+  calls: CallContext,
+  listing: Listing,
+  ids: readonly string[],
+): Promise<void> {
+  const missing = ids.filter((id) => !listing.titles.has(id));
+  if (missing.length === 0) return;
+  let names = new Map<string, string>();
+  try {
+    names = await productNames(calls, missing);
+  } catch (error) {
+    if (!(error instanceof AccessDeniedError || error instanceof PermanentError)) throw error;
+    ctx.log("yotpo product names unavailable", { reason: error.message, products: missing.length });
+  }
+  for (const id of missing) listing.titles.set(id, names.get(id) ?? null);
+}
+
 async function readProducts(ctx: Ctx, req: ReadRequest) {
-  const { listing, from } = await listingFor(ctx, req.window);
+  const { listing, from, calls } = await listingFor(ctx, req.window);
+  await nameProducts(ctx, calls, listing, productIdsIn(listing, req.window));
   return { rows: productRows(listing, req.window), cursor: earliestOf(listing, from, req) };
 }
 
@@ -196,7 +233,7 @@ export const connector = defineConnector<Config, Credentials>({
   },
   configSchema,
   credentialsSchema,
-  // Yotpo allows 5,000 a minute per app key; the client paces itself to five a second.
+  // The Core API allows five a second per store; the client paces every call to that.
   rateLimit: { concurrency: 1, requestsPerMinute: 300 },
   streams: [
     defineStream<Config, Credentials, ReviewDayRow>({
@@ -232,7 +269,7 @@ export const connector = defineConnector<Config, Credentials>({
         date: z.iso.date(),
         productId: z.string().regex(/^[0-9]{1,30}$/),
         ...counts,
-        productTitle: z.null(),
+        productTitle: z.string().max(500).nullable(),
         productHandle: z.null(),
       }),
       key: ["productId", "rating"],

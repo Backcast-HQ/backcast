@@ -1,6 +1,6 @@
 // The Yotpo connector (ADR 0047) against doc-shaped fixtures: which reviews count (published,
 // native), product and site reviews apart, the day each counts on in the brand's zone, the zeros,
-// the product re-cut, the access token, one listing for every window and both streams, the quick
+// the product re-cut and its product names, the access token, one listing for every window and both streams, the quick
 // window, and what never leaves memory.
 import { runSync, type StreamState } from "@backcast/connectors-sdk";
 import { MemoryDestination, testContext } from "@backcast/connectors-sdk/testing";
@@ -15,6 +15,7 @@ const now = () => "2026-12-14T18:00:00.000Z";
 const noSleep = async () => {};
 const REVIEWS = `/v1/apps/${data.credentials.storeId}/reviews`;
 const TOKEN = `/core/v3/stores/${data.credentials.storeId}/access_tokens`;
+const PRODUCTS = `/core/v3/stores/${data.credentials.storeId}/products`;
 
 beforeAll(() => {
   PACING.intervalMs = 0;
@@ -148,6 +149,9 @@ describe("yotpo reviews_daily", () => {
       "Made-up review text",
       "Made-up title",
       "500001",
+      "Made-up product description",
+      "demo-trail-mug",
+      "DEMO-MUG-1",
       data.credentials.secret,
       data.accessToken,
     ]) {
@@ -216,7 +220,7 @@ describe("yotpo review_products_daily", () => {
       reviews: 1,
       ratingSum: 3,
       verifiedReviews: 1,
-      productTitle: null,
+      productTitle: "Demo Camp Blanket",
       productHandle: null,
     });
     expect(rows.map((r) => r.date)).toEqual([
@@ -228,6 +232,61 @@ describe("yotpo review_products_daily", () => {
       "2026-12-03",
       "2026-12-12",
     ]);
+  });
+
+  it("names each product from Yotpo's products list, asking once per listing by external id", async () => {
+    const seen: Seen[] = [];
+    const c = ctx(seen);
+    const first = await sync("review_products_daily", c);
+    await sync("review_products_daily", c, { mode: "backfill", state: first.result.state });
+    expect(Object.fromEntries(first.rows.map((r) => [r.productId, r.productTitle]))).toEqual({
+      "7000000001": "Demo Trail Mug",
+      "7000000002": "Demo Camp Blanket",
+    });
+    expect(seen.filter((s) => s.path === PRODUCTS)).toEqual([
+      { method: "GET", path: PRODUCTS, params: { external_ids: "7000000001,7000000002" } },
+    ]);
+    expect(seen.filter((s) => s.path === TOKEN)).toHaveLength(1);
+  });
+
+  it("asks for at most 100 products a call, and leaves a product Yotpo doesn't have unnamed", async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({
+      ...data.reviews[0],
+      id: 600000 + i,
+      sku: String(7100000000 + i),
+    }));
+    const seen: Seen[] = [];
+    const { result, rows } = await sync(
+      "review_products_daily",
+      ctx([], replayYotpo({ ...data, reviews: many }, seen)),
+    );
+    expect(result.error).toBeUndefined();
+    const calls = seen.filter((s) => s.path === PRODUCTS);
+    expect(calls.map((s) => s.params.external_ids?.split(",").length)).toEqual([100, 100, 50]);
+    expect(rows).toHaveLength(250);
+    expect(rows.every((r) => r.productTitle === null)).toBe(true);
+  });
+
+  it("keeps the counts with no names when the store can't read products", async () => {
+    const replay = replayYotpo(data);
+    const http = async (req: Request) =>
+      new URL(req.url).pathname === PRODUCTS
+        ? Response.json({ errors: [{ message: "Forbidden" }] }, { status: 403 })
+        : replay(req);
+    const c = ctx([], http);
+    const { result, rows } = await sync("review_products_daily", c);
+    expect(result.error).toBeUndefined();
+    expect(rows).toHaveLength(7);
+    expect(rows.every((r) => r.productTitle === null)).toBe(true);
+    expect(JSON.stringify(c.logs)).toContain("yotpo product names unavailable");
+  });
+
+  it("fails the run, to be tried again, when Yotpo's products list is down", async () => {
+    const replay = replayYotpo(data);
+    const http = async (req: Request) =>
+      new URL(req.url).pathname === PRODUCTS ? new Response("", { status: 503 }) : replay(req);
+    const { result } = await sync("review_products_daily", ctx([], http));
+    expect(String(result.error)).toContain("Yotpo 503");
   });
 
   it("reads a sku as a Shopify product id only when it's digits", () => {

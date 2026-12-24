@@ -1,7 +1,8 @@
 // Calls to Yotpo's Reviews API: https://docs.yotpo.com/from/ugc/reference/retrieve-all-reviews. A
 // login is a store's ID (its app key) and API secret. The secret buys an access token from
 // `POST /core/v3/stores/{store_id}/access_tokens`, sent in the `X-Yotpo-Token` header on every
-// other call. Neither the secret, the token nor a URL is ever logged.
+// other call. Product names come from the Core API's products list with the same token. Neither
+// the secret, the token nor a URL is ever logged.
 
 import {
   AccessDeniedError,
@@ -45,9 +46,9 @@ export interface CallContext {
 }
 
 /**
- * Yotpo allows 5,000 requests a minute per app key. The connector stays far under that, five a
- * second per store, so one store's daily pass never crowds out the brand's other Yotpo tools.
- * Tests set the interval to 0.
+ * Yotpo's Reviews API allows 5,000 requests a minute per app key, and its Core API (the token and
+ * the products list) five a second per store. One pace for both, five a second per store, keeps
+ * every call within the stricter limit, and a 429 is waited out. Tests set the interval to 0.
  */
 export const PACING = {
   intervalMs: 200,
@@ -189,18 +190,10 @@ async function accessToken(ctx: CallContext): Promise<string> {
 }
 
 /**
- * One GET under `/v1/apps/{store_id}`, authorized with the run's token. On a 401 the token is
- * fetched again and the call sent once more, as Yotpo's guide asks; a second 401 needs new
- * credentials.
+ * One authorized GET, with the run's token. On a 401 the token is fetched again and the call sent
+ * once more, as Yotpo's guide asks; a second 401 needs new credentials.
  */
-export async function yotpoGet(
-  ctx: CallContext,
-  path: string,
-  params: Readonly<Record<string, string>>,
-  what: string,
-): Promise<unknown> {
-  const url = new URL(`${API_BASE}/v1/apps/${encodeURIComponent(ctx.credentials.storeId)}${path}`);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+async function authorizedGet(ctx: CallContext, url: URL, what: string): Promise<unknown> {
   for (let renewed = false; ; renewed = true) {
     const held = ctx.token ?? null;
     const token = await accessToken(ctx);
@@ -221,6 +214,65 @@ export async function yotpoGet(
     }
     throw result.error;
   }
+}
+
+/** One GET under `/v1/apps/{store_id}` (the Reviews API), authorized with the run's token. */
+export async function yotpoGet(
+  ctx: CallContext,
+  path: string,
+  params: Readonly<Record<string, string>>,
+  what: string,
+): Promise<unknown> {
+  const url = new URL(`${API_BASE}/v1/apps/${encodeURIComponent(ctx.credentials.storeId)}${path}`);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return authorizedGet(ctx, url, what);
+}
+
+/** The most product ids `GET /core/v3/stores/{store_id}/products` takes in `external_ids`. */
+export const PRODUCT_IDS_PER_CALL = 100;
+
+const productsBody = z
+  .object({
+    products: z.array(
+      z
+        .object({
+          external_id: z.union([z.string(), z.number()]).nullish(),
+          name: z.string().nullish(),
+        })
+        .loose(),
+    ),
+  })
+  .loose();
+
+/**
+ * The names of these products, by the store's own product id (Yotpo's `external_id`, what a
+ * review's `sku` holds), from the Core API's products list
+ * (https://docs.yotpo.com/from/core/reference/retrieve-products) filtered by `external_ids`, up to
+ * 100 a call, each answered whole with no next page. Only `external_id` and `name` are read. A
+ * product Yotpo doesn't have, or has without a name, is left out.
+ */
+export async function productNames(
+  ctx: CallContext,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const wanted = new Set(ids);
+  const base = `${API_BASE}/core/v3/stores/${encodeURIComponent(ctx.credentials.storeId)}/products`;
+  for (let i = 0; i < ids.length; i += PRODUCT_IDS_PER_CALL) {
+    const url = new URL(base);
+    url.searchParams.set("external_ids", ids.slice(i, i + PRODUCT_IDS_PER_CALL).join(","));
+    const parsed = productsBody.safeParse(await authorizedGet(ctx, url, "the product names"));
+    if (!parsed.success) {
+      throw new PermanentError("Yotpo answered the products in an unknown shape");
+    }
+    for (const product of parsed.data.products) {
+      if (product.external_id === null || product.external_id === undefined) continue;
+      const id = String(product.external_id).trim();
+      const name = product.name?.trim().slice(0, 500);
+      if (wanted.has(id) && name) names.set(id, name);
+    }
+  }
+  return names;
 }
 
 const page = z.object({ reviews: z.array(z.unknown()) }).loose();

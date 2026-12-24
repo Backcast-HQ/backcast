@@ -414,9 +414,8 @@ The build settled what the decision left open this way:
       `reviewer_type: verified_buyer`; `verified_reviewer` (a Yotpo account) isn't a buyer.
     - **Products.** A product review's `sku` is the store's own product id; digits are read as the
       Shopify product id, and anything else counts in the totals but not by product, as Okendo's
-      non-Shopify ids do. Reviews carry no product name or handle, so `wh.review_products` gets the
-      id with a null title and `review.product` shows the id. Reading names from Yotpo's products
-      endpoint is left for later.
+      non-Shopify ids do. Reviews carry no product name or handle; item 15 reads the names from
+      Yotpo's products list.
     - **Windows.** As Okendo: a full pass every 24 hours and a 14-day quick window, which lists with
       `since_date` (the creation day, from the day before the window). Pages by `page` and
       `count=100` until a short page (the answer has no next-page marker), fails on a page that
@@ -431,3 +430,20 @@ The build settled what the decision left open this way:
     for the **Store ID** and **API secret** and says only an account admin sees the secret. Its
     picker tile reads "Yot", since "Yo" would be YouTube's too. The e2e stand-in answers secrets
     starting `e2eyotpo` (and `e2enoaccess`, a 403); nothing reaches Yotpo.
+15. **Yotpo product names.** Read from the Core API's
+    [retrieve products](https://docs.yotpo.com/from/core/reference/retrieve-products) and
+    [guidelines](https://docs.yotpo.com/from/core/reference/guidelines-and-conventions) on December
+    23, 2026: `GET /core/v3/stores/{store_id}/products` takes the same `X-Yotpo-Token`, and its
+    `external_id` is the store's own product id, the id a review's `sku` holds. The product re-cut
+    asks it for the window's product ids with `external_ids`, 100 a call (the most it takes; each
+    is answered whole, with no next page), once per listing, with the listing's token, and reads
+    only `external_id` and `name` (trimmed, at most 500 characters) into `productTitle`; every row
+    of a product carries the same name, so `wh.review_products` gets it as the decision's
+    `review.product` asks, with no schema, SDK or catalog change. The handle stays null. A product
+    the catalog doesn't have keeps a null title and `review.product` shows its id. A 403 (an
+    account that can't read the catalog) or an answer Backcast can't read leaves the titles null
+    and logs that names were unavailable, keeping the counts, since a null title never replaces a
+    name the table holds; any other failure fails the run for the runner to retry. The Core API
+    allows five calls a second per store, so the client's one pace of five a second covers both
+    APIs. Doc-shaped fixtures, as item 13; a real recording must confirm that `external_id`
+    matches `sku`.
