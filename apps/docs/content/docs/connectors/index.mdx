@@ -73,6 +73,14 @@ their numbers in from an export with the [CSV file](./csv.mdx) or [Google Sheets
 connector. Follow [StackAdapt (#352)](https://github.com/Backcast-HQ/backcast/issues/352) and
 [The Trade Desk (#351)](https://github.com/Backcast-HQ/backcast/issues/351).
 
+Tatari can't be connected yet either. Its public pages mention a Reporting API, an S3
+data feed and an MCP connector, but its developer portal publishes no endpoints, sign-in or file
+formats, and access to its platform needs Tatari's approval, so there's no public reference to
+build against. Integrations lists it as **No API yet**. Until that changes, bring its TV and
+streaming numbers in from an export with the [CSV file](./csv.mdx) or
+[Google Sheets](./google-sheets.mdx) connector. Follow
+[Tatari (#354)](https://github.com/Backcast-HQ/backcast/issues/354).
+
 For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source
 yourself, see [Write a connector](./write-a-connector.mdx).
 
@@ -96,7 +104,7 @@ Four things fit together. Knowing them makes every connector's page shorter.
 So connecting an account for a brand goes like this:
 
 1. **Once per workspace,** add the platform's app under **Integrations**, if you want people to sign in
-   rather than paste credentials. Choozle, MNTN, Omnisend, HubSpot, Mailchimp, CallRail, Recharge, Semrush, Okendo, Judge.me, Yotpo and CSV files have no app: you always paste.
+   rather than paste credentials. Choozle, MNTN, Omnisend, HubSpot, Mailchimp, CallRail, Recharge, Semrush, Okendo, Judge.me, Yotpo, HTTP requests and CSV files have no app: you always paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.
 3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or
