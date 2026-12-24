@@ -32,6 +32,7 @@ import { connector as semrush } from "@backcast/connector-semrush";
 import { connector as snapchatAds } from "@backcast/connector-snapchat-ads";
 import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
+import { connector as skio } from "@backcast/connector-skio";
 import { connector as tiktok } from "@backcast/connector-tiktok";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
 import { connector as yotpo } from "@backcast/connector-yotpo";
@@ -75,6 +76,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(hubspot),
     register(callrail),
     register(recharge),
+    register(skio),
     register(semrush),
     register(okendo),
     register(judgeMe),

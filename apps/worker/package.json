@@ -53,6 +53,7 @@
     "@backcast/connector-snapchat-ads": "workspace:*",
     "@backcast/connector-sheets": "workspace:*",
     "@backcast/connector-shopify": "workspace:*",
+    "@backcast/connector-skio": "workspace:*",
     "@backcast/connector-tiktok": "workspace:*",
     "@backcast/connector-tiktok-ads": "workspace:*",
     "@backcast/connector-yotpo": "workspace:*",

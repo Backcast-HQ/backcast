@@ -950,7 +950,7 @@ export const subscriptions = whSchema.table(
     reportDate: date("created_report_date").notNull(),
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
     canceledReportDate: date("canceled_report_date"),
-    /** Recharge's own status value. */
+    /** Recharge's own status value, or `paused` (Skio's, ADR 0057). */
     status: text("status").notNull(),
     cancellationReason: text("cancellation_reason"),
     /** The store platform's ids, '' where Recharge has none. */

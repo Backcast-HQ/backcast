@@ -401,7 +401,8 @@ describe.runIf(adminUrl)("Recharge subscription metrics", () => {
 
   it("keeps Recharge its own source: never store revenue or orders", () => {
     expect(metricSources("subscription_revenue")).toEqual(["recharge"]);
-    expect(metricSources("subscription_churn_rate")).toEqual(["recharge"]);
+    // Skio binds the subscription metrics as its own source too (ADR 0057), never its charges.
+    expect(metricSources("subscription_churn_rate")).toEqual(["recharge", "skio"]);
     for (const key of ["revenue", "orders", "gross_sales", "discounts", "returns"]) {
       expect(metricSources(key), key).not.toContain("recharge");
     }

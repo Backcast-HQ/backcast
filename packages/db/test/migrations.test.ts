@@ -2013,6 +2013,79 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0115 lets a subscription be paused, on every partition, and its down drops the paused ones", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0115");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    const ws = "00000000-0000-4000-8000-000000000115";
+    const brand = "00000000-0000-4000-8000-000000000215";
+    const conn = "00000000-0000-4000-8000-000000000315";
+    const run = "00000000-0000-4000-8000-000000000515";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0115')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query(
+      `insert into connections (workspace_id, id, brand_id, provider, external_account_id, name)
+       values ($1, $2, $3, 'skio', '5a1e0000-0000-4000-8000-000000000001', 'c')`,
+      [ws, conn, brand],
+    );
+    await c.query(
+      "select ensure_month_partitions('wh.subscriptions'::regclass, '2026-10-01', '2026-11-30')",
+    );
+    const insert = (id: string, day: string, status: string) =>
+      c.query(
+        `insert into wh.subscriptions (workspace_id, connection_id, subscription_id, created_at,
+           created_report_date, status, product_id, variant_id, interval_unit, interval_frequency,
+           is_prepaid, price, quantity, currency, source_tz, report_tz, run_id)
+         values ($1, $2, $3, $4::date, $4::date, $5, '2001', '4001', 'month', 1, false, 29.99, 1,
+           'USD', 'UTC', 'UTC', $6)`,
+        [ws, conn, id, day, status, run],
+      );
+    // Before 0115, paused is outside the check.
+    await expect(insert("310001", "2026-10-02", "paused")).rejects.toThrow(
+      /subscriptions_status_check/,
+    );
+    await insert("310002", "2026-10-03", "active");
+
+    expect(await migrateUp(c)).toContain("0115_subscriptions_paused");
+    // On every partition, the one already there and one made after.
+    await insert("310001", "2026-10-02", "paused");
+    await c.query(
+      "select ensure_month_partitions('wh.subscriptions'::regclass, '2026-12-01', '2026-12-31')",
+    );
+    await insert("310003", "2026-12-04", "paused");
+    await expect(insert("310004", "2026-12-05", "skipped")).rejects.toThrow(
+      /subscriptions_status_check/,
+    );
+    const statuses = async () =>
+      (
+        await c.query<{ id: string; status: string }>(
+          `select subscription_id as id, status from wh.subscriptions
+           where workspace_id = $1 order by subscription_id`,
+          [ws],
+        )
+      ).rows;
+    expect(await statuses()).toEqual([
+      { id: "310001", status: "paused" },
+      { id: "310002", status: "active" },
+      { id: "310003", status: "paused" },
+    ]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    // The paused go; every other subscription stays, and paused is refused again.
+    expect(await statuses()).toEqual([{ id: "310002", status: "active" }]);
+    await expect(insert("310005", "2026-12-06", "paused")).rejects.toThrow(
+      /subscriptions_status_check/,
+    );
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await migrateUp(c);
+  });
+
   it("0114 adds outbound clicks to the social days, null on the days already there, and its down drops it", async () => {
     const before = loadMigrations()
       .map((m) => m.id)
