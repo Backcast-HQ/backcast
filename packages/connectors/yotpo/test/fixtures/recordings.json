@@ -1,5 +1,5 @@
 {
-  "_note": "Doc-shaped: built by hand from Yotpo public API reference (https://docs.yotpo.com/from/ugc/reference/retrieve-all-reviews), not recorded from a live store; every id, name and value is made up. See README.md.",
+  "_note": "Doc-shaped: built by hand from Yotpo public API reference (https://docs.yotpo.com/from/ugc/reference/retrieve-all-reviews and https://docs.yotpo.com/from/core/reference/retrieve-products), not recorded from a live store; every id, name and value is made up. See README.md.",
   "credentials": {
     "storeId": "DemoYotpoStoreKey0000000000000000000000000",
     "secret": "demo-yotpo-secret"
@@ -365,6 +365,95 @@
       "user_reference": null,
       "is_incentivized": false,
       "incentive_type": null
+    }
+  ],
+  "products": [
+    {
+      "yotpo_id": 900001,
+      "external_id": "7000000001",
+      "name": "Demo Trail Mug",
+      "description": "Made-up product description.",
+      "status": "active",
+      "url": "https://demo-store.example.com/products/demo-trail-mug",
+      "is_valid_url_format": true,
+      "image_url": "https://demo-store.example.com/images/demo-trail-mug.png",
+      "price": 24.0,
+      "compare_at_price": null,
+      "currency": "USD",
+      "inventory_quantity": 12,
+      "is_discontinued": false,
+      "brand": "Demo Brand",
+      "sku": "DEMO-MUG-1",
+      "mpn": null,
+      "gtins": [],
+      "custom_properties": {
+        "is_blocklisted": false,
+        "review_form_tag": null
+      },
+      "group_name": null,
+      "group_id": null,
+      "handle": "demo-trail-mug",
+      "store_id": "DemoYotpoStoreKey0000000000000000000000000",
+      "created_at": "2025-01-10T12:00:00Z",
+      "updated_at": "2025-06-01T12:00:00Z"
+    },
+    {
+      "yotpo_id": 900002,
+      "external_id": "7000000002",
+      "name": "  Demo Camp Blanket  ",
+      "description": "Made-up product description.",
+      "status": "active",
+      "url": "https://demo-store.example.com/products/demo-camp-blanket",
+      "is_valid_url_format": true,
+      "image_url": "https://demo-store.example.com/images/demo-camp-blanket.png",
+      "price": 24.0,
+      "compare_at_price": null,
+      "currency": "USD",
+      "inventory_quantity": 12,
+      "is_discontinued": false,
+      "brand": "Demo Brand",
+      "sku": "DEMO-BLANKET-1",
+      "mpn": null,
+      "gtins": [],
+      "custom_properties": {
+        "is_blocklisted": false,
+        "review_form_tag": null
+      },
+      "group_name": null,
+      "group_id": null,
+      "handle": "demo-camp-blanket",
+      "store_id": "DemoYotpoStoreKey0000000000000000000000000",
+      "created_at": "2025-01-10T12:00:00Z",
+      "updated_at": "2025-06-01T12:00:00Z"
+    },
+    {
+      "yotpo_id": 900003,
+      "external_id": "7000000099",
+      "name": "Demo Product Without Reviews",
+      "description": "Made-up product description.",
+      "status": "active",
+      "url": "https://demo-store.example.com/products/demo-unreviewed",
+      "is_valid_url_format": true,
+      "image_url": "https://demo-store.example.com/images/demo-unreviewed.png",
+      "price": 24.0,
+      "compare_at_price": null,
+      "currency": "USD",
+      "inventory_quantity": 12,
+      "is_discontinued": false,
+      "brand": "Demo Brand",
+      "sku": "DEMO-OTHER-1",
+      "mpn": null,
+      "gtins": [],
+      "custom_properties": {
+        "is_blocklisted": false,
+        "review_form_tag": null
+      },
+      "group_name": null,
+      "group_id": null,
+      "handle": "demo-unreviewed",
+      "store_id": "DemoYotpoStoreKey0000000000000000000000000",
+      "created_at": "2025-01-10T12:00:00Z",
+      "updated_at": "2025-06-01T12:00:00Z"
     }
   ]
 }

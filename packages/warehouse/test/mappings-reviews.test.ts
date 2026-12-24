@@ -81,11 +81,18 @@ describe("review mappings", () => {
     ]);
   });
 
-  it("lands a Yotpo product's day with no title, since Yotpo's reviews name none", () => {
-    const parsed = mappings.reviewProductDay.parse(productDay({ productTitle: null }));
+  it("lands a Yotpo product's day with its title from Yotpo's catalog and no handle", () => {
+    const parsed = mappings.reviewProductDay.parse(productDay());
     expect(mappings.yotpoReviewProductsDaily.map(parsed, ctx)).toEqual([
       expect.objectContaining({ productId: "7000000001", rating: 5, reviews: 2 }),
     ]);
+    expect(mappings.yotpoReviewProductsDaily.dimension?.map(parsed, ctx)).toEqual([
+      expect.objectContaining({ productId: "7000000001", title: "Wool socks", handle: null }),
+    ]);
+  });
+
+  it("lands a Yotpo product its catalog doesn't name with a null title", () => {
+    const parsed = mappings.reviewProductDay.parse(productDay({ productTitle: null }));
     expect(mappings.yotpoReviewProductsDaily.dimension?.map(parsed, ctx)).toEqual([
       expect.objectContaining({ productId: "7000000001", title: null, handle: null }),
     ]);
