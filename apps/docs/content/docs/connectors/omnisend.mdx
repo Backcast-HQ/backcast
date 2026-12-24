@@ -1,0 +1,117 @@
+---
+title: Omnisend
+description: Email, SMS and push campaigns and automations from Omnisend's Reports API, connected with an API key per brand.
+---
+
+The Omnisend connector reads a brand's campaigns and automations from Omnisend's Reports API
+(version 2026-03-15). It only reads. It connects with an API key made in the brand's own Omnisend
+account.
+
+## What it loads
+
+| Stream             | What it holds                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `campaign_daily`   | Each campaign, by channel and by the day its messages were sent: sent, delivered, failed, opens, clicks, unsubscribes, and the orders and revenue Omnisend attributes to it. |
+| `automation_daily` | Each automation (workflow), by channel and send day: the same counts.                                                                                                        |
+
+- **Channels.** Email, SMS and push, each kept apart.
+- **Its own source.** Omnisend's numbers feed the email metrics as Omnisend's own source,
+  `delivered@omnisend`, `open_rate@omnisend`, `email_conversions@omnisend` and so on, and never add
+  into Klaviyo's or HubSpot's: Backcast never adds two platforms together. To see every email in
+  one number, build a blend in **Fields**.
+
+  | Metric                                      | From Omnisend                                                         |
+  | ------------------------------------------- | --------------------------------------------------------------------- |
+  | **Recipients**                              | Omnisend's sent count                                                 |
+  | **Email bounces**                           | Its failed count: bounces and other failed deliveries                 |
+  | **Delivered**                               | Sent less failed: Omnisend reports no delivered count of its own      |
+  | **Opens**, **Email clicks**                 | Omnisend's total opens and clicks, not unique people                  |
+  | **Unsubscribes**                            | Its unsubscribes, the only count it gives: each person once a message |
+  | **Email conversions**, **conversion value** | The orders Omnisend attributes to a message, and their revenue        |
+  | **Open rate**, **Click rate** and the rest  | Worked out from those, over Omnisend's own counts                     |
+
+  Conversion value never adds into **Revenue**: Omnisend credits itself, and Shopify is the ground
+  truth for sales. Campaigns and automations add up, since they never share a send. SMS and push
+  are stored, ready for when reports can show them.
+
+- **Efforts.** Every campaign and automation with data becomes an
+  [effort](../how-to/efforts.mdx) after its sync, live and unassigned until a team assigns it.
+
+## History and syncing
+
+- **History.** A new connection loads the last year, newest first, a few months per sync.
+- **Send days.** Omnisend's reports put every open, click and order on the day the message was
+  sent, as its own Reports pages do. A campaign's day keeps growing while people open it and order.
+- **What each sync reads again.** The last 60 days, so late opens and orders are counted. After 60
+  days a day keeps what it had.
+- **How often.** About every 6 hours. Omnisend allows 55 report requests a day for each brand,
+  shared by every tool that reads it; Backcast spends about 8 of them a day, and about 26 more once
+  for a new connection's year of history. When the day's allowance runs out, the connection shows
+  **Waiting for quota** and resumes after Omnisend's reset.
+- **Days are the brand's reporting days.** Omnisend counts days in whatever time zone it's asked,
+  so a connection asks in the brand's reporting zone, whatever zone the Omnisend account is set to,
+  and its days match every other source's, including on the days the clocks change.
+- **Currency.** Revenue is in the Omnisend account's currency, and is converted to the brand's
+  currency when Backcast reports.
+
+## Ways to connect
+
+Omnisend connects one way:
+
+1. **An API key per brand**: Make an API key in each brand's Omnisend account with read access to campaigns, automations, reports and the brand, and paste it. A key reaches one brand.
+
+## Before you start
+
+- **Owner or admin access** to the brand's Omnisend account, to make an API key.
+- **No workspace app.** Omnisend connects by pasting a key, so there's nothing to add under
+  **Integrations**.
+
+## Make an API key
+
+Omnisend's menus move; this is the path at the time of writing.
+
+1. In the brand's Omnisend account, open **Store settings**, then **API keys**, and create a key.
+   Name it so you'll recognize it later, such as "Backcast".
+2. Give it the least access that works: read access to **Campaigns**, **Automations**,
+   **Reports** (analytics) and **Brand**, and nothing else. A key with full access works too, but
+   gives more than Backcast needs.
+3. Copy the key. Omnisend may show it only once.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Omnisend**.
+2. Paste the key into **API key** and select **Check and continue**.
+3. **Pick accounts.** A key belongs to one Omnisend brand, so Backcast lists just that one. It's
+   ticked for you: select **Connect 1 account**.
+
+The first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                                   | Usual cause on Omnisend                                                                                 | What to do                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Needs a login**                                              | The key was deleted in Omnisend, or mistyped.                                                           | Make a new key as above and paste it under **Add a connection**, picking the same brand.   |
+| **Failing**, "The login no longer has access to this account." | The key lacks read access to campaigns, automations, reports or the brand, or belongs to another brand. | Make a key with the access above, in the connected brand's Omnisend account, and paste it. |
+| **Waiting for quota**                                          | Omnisend's 55 report requests a day for the brand ran out, shared with other tools.                     | Nothing: Backcast resumes after Omnisend's reset.                                          |
+| A campaign shows no name                                       | It was deleted in Omnisend after it went out.                                                           | Nothing: its sends stay, under its ID.                                                     |
+
+## Limits
+
+- **Beta.** Built from Omnisend's API reference and tested against responses in its documented
+  shape; not yet checked against a real account's own reports.
+- **Email only in reports for now.** SMS and push are loaded and stored, but the email metrics count
+  only email.
+- **Delivered is worked out.** Omnisend reports what failed, not what was delivered, so delivered
+  is sent less failed.
+- **Totals, not people.** Opens and clicks count every open and click, not unique recipients.
+  Omnisend doesn't document how it filters automated (bot) opens and clicks.
+- **Omnisend's own attribution.** Conversions are what Omnisend credits to a message. They never
+  add into the brand's sales.
+- **One brand per key.** Each brand's Omnisend account connects on its own.
+
+## Privacy
+
+Backcast stores, per campaign or automation, channel and day, its ID, name and counts. It reads no
+contacts, segments, email addresses or phone numbers, and no message content. The key is stored
+encrypted with the workspace's key and only ever sent to Omnisend. To cut off access, delete the key
+in Omnisend's API keys settings.
