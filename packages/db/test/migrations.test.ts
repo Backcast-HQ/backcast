@@ -2248,6 +2248,49 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0116 adds the affiliate tables with row level security, the daily facts partitioned, and its down drops them", async () => {
+    const tables = [
+      "wh.affiliate_action_daily",
+      "wh.affiliate_click_daily",
+      "wh.affiliate_partners",
+    ];
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0116");
+    await migrateUp(c);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+
+    expect(await migrateUp(c)).toContain("0116_wh_affiliate");
+    expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
+    for (const table of tables) {
+      const { rows } = await c.query<{ policy: string }>(
+        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        [table.slice("wh.".length)],
+      );
+      expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
+      const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
+        "select relrowsecurity as on, relforcerowsecurity as forced from pg_class where oid = $1::regclass",
+        [table],
+      );
+      expect(rls).toEqual([{ on: true, forced: true }]);
+    }
+    // The daily facts are partitioned by month; the partner dimension isn't.
+    const { rows: kinds } = await c.query<{ t: string; kind: string }>(
+      "select relname as t, relkind as kind from pg_class where oid = any($1::regclass[]) order by 1",
+      [tables],
+    );
+    expect(kinds).toEqual([
+      { t: "affiliate_action_daily", kind: "p" },
+      { t: "affiliate_click_daily", kind: "p" },
+      { t: "affiliate_partners", kind: "r" },
+    ]);
+
+    await migrateDown(c, before.at(-1) ?? null);
+    expect((await publicTables(c)).filter((t) => tables.includes(t))).toEqual([]);
+    await migrateUp(c);
+  });
+
   it("0112 adds the call and form submission tables with row level security and brands' CallRail lead choices, and its down drops them", async () => {
     const tables = ["wh.call_daily", "wh.call_trackers", "wh.form_submission_daily"];
     const leadColumns = async () =>

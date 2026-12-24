@@ -109,6 +109,9 @@ import {
   callDaily,
   formSubmissionDaily,
   callTrackers,
+  affiliateActionDaily,
+  affiliateClickDaily,
+  affiliatePartners,
 } from "./wh.ts";
 import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
 
@@ -209,6 +212,9 @@ export const allTables = {
   callDaily,
   formSubmissionDaily,
   callTrackers,
+  affiliateActionDaily,
+  affiliateClickDaily,
+  affiliatePartners,
   shopifySales,
   shopifyOrders,
   webKeyEventDaily,

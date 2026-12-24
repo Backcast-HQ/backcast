@@ -39,6 +39,9 @@ import {
   reviewProducts,
   callDaily,
   callTrackers,
+  affiliateActionDaily,
+  affiliateClickDaily,
+  affiliatePartners,
   formSubmissionDaily,
   adGroups,
   adKeywordDaily,
@@ -157,6 +160,8 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     byDay(reviewProductDaily, reviewProductDaily.date),
     byDay(callDaily, callDaily.date),
     byDay(formSubmissionDaily, formSubmissionDaily.date),
+    byDay(affiliateActionDaily, affiliateActionDaily.date),
+    byDay(affiliateClickDaily, affiliateClickDaily.date),
     // A listing's staged ids go with it (ADR 0041).
     whole(rawLiveIdListings),
     whole(adCampaigns),
@@ -174,6 +179,7 @@ export const PURGE_TABLES: ReadonlyMap<string, PurgeTable> = new Map(
     whole(rankKeywords),
     whole(reviewProducts),
     whole(callTrackers),
+    whole(affiliatePartners),
     whole(pickedRecordFields),
   ].map((t) => {
     const config = getTableConfig(t.table);
