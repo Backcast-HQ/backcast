@@ -60,5 +60,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0053](0053-timeline-flags.md)                          | Timeline flags: notes, campaign changes and creative launches on charts | Accepted |
 | [0054](0054-post-permalinks.md)                         | Post permalinks                                                         | Proposed |
 | [0055](0055-sms-from-attentive-and-postscript.md)       | SMS from Attentive's data feeds, and why Postscript waits               | Proposed |
+| [0056](0056-affiliate-results-from-impact-and-awin.md)  | Affiliate results from Impact.com and Awin                              | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.

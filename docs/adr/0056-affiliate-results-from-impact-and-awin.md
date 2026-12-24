@@ -1,0 +1,130 @@
+# 0056. Affiliate results from Impact.com and Awin
+
+- Status: Proposed
+- Amends: [0002](0002-warehouse.md) (new `wh` tables `affiliate_partners`,
+  `affiliate_action_daily` and `affiliate_click_daily`), [0009](0009-semantic-layer-and-query-api.md)
+  (new catalog metrics for affiliate actions, sales, commission and clicks). Follows
+  [0042](0042-never-blend-sources.md) (each network is its own source, and nothing adds affiliate
+  sales to Shopify's revenue or commission to ad spend) and
+  [0028](0028-a-platforms-day-is-the-brands-day.md) (actions carry timestamps, so they're counted
+  on the brand's days).
+- Date: 2026-12-23
+- Issues: [#336](https://github.com/Backcast-HQ/backcast/issues/336) (Impact.com),
+  [#337](https://github.com/Backcast-HQ/backcast/issues/337) (Awin),
+  [#338](https://github.com/Backcast-HQ/backcast/issues/338) (Shopify Collabs)
+
+## Context
+
+Many Shopify brands pay affiliates, creators and publishers a commission on the sales they refer,
+through a network such as Impact.com or Awin, or through Shopify Collabs. A team reports what the
+program drove: sales and orders by partner, the commission paid, and the clicks behind them.
+
+None of this fits a table Backcast has. Affiliate results aren't ad spend: commission is owed per
+sale, and a sale's status changes after the fact as the brand approves or reverses it. They aren't
+Shopify orders either, since the network decides which orders it credits.
+
+Everything below is from the networks' public developer docs, read on December 23, 2026.
+
+### Impact.com (Brand API)
+
+- **Auth.** HTTP Basic with the account's SID and an auth token the brand makes under Settings >
+  Technical > API. OAuth is "coming soon".
+- **Actions** (`GET /Advertisers/{AccountSID}/Actions`, one campaign per call): each conversion,
+  with `MediaPartnerId` and `MediaPartnerName`, `Amount` (the sale), `Payout` (the commission),
+  `Currency`, `EventDate`, `ReferringDate` (the winning click), `LockingDate`, `State` (`PENDING`,
+  `APPROVED` or `REVERSED`), `Oid` (the brand's order id) and `PromoCode`. A pending action becomes
+  approved once its locking date passes, unless the brand reverses it first.
+- **Limits.** A date range is at most 45 days and reaches back at most 3 years. Filtering by
+  last-updated date doesn't catch state changes, so changed actions are found by event date or
+  locking date. 1,000 requests an hour.
+- **Clicks.** Click Export gives one day per call, only for dates after April 9, 2024, and allows
+  10 calls a day. Report Export runs a report (CSV or JSON) over a date range, 100 a day, and its
+  catalog names a click report by partner. Which report gives clicks by partner and day isn't
+  documented in a form that can be checked without an account.
+
+### Awin (Advertiser API)
+
+- **Auth.** A bearer token that a user makes under User settings > API credentials, covering every
+  account the user sees. Advertiser APIs are open only to brands on Awin's Accelerate and Advanced
+  plans.
+- **Transactions** (`GET /advertisers/{advertiserId}/transactions/`): a date range with
+  `dateType` (`transaction`, `validation` or `amendment`), filtered by `status` (`pending`,
+  `approved`, `declined` or `deleted`) and publisher. The public page doesn't render the response
+  schema, so the publisher name, sale amount, commission and currency fields can't be confirmed
+  from the docs.
+- **Reports.** A campaign performance report aggregates clicks and transactions by publisher.
+  Whether it gives them by day isn't confirmed.
+
+### Shopify Collabs
+
+No API reads Collabs' creators, links, clicks, referred orders or commissions. Shopify's Admin API
+orders carry discount codes and an attribution field, but nothing documents that Collabs fills
+them in.
+
+## Decision
+
+1. **Two sources, Impact.com first.** `impact` and `awin` are each their own provider, with a
+   connector package built through the connector SDK and a pasted credential (Impact's SID and
+   token, or Awin's token), stored with envelope encryption and never logged or returned to the
+   browser. A connection is one Impact account (all of its campaigns, or the ones the team picks)
+   or one Awin advertiser. Impact is built first, since its API is fully documented. Awin is built
+   on the same tables once its transaction response is recorded from a real account. If that
+   response lacks the publisher, sale amount, commission or currency, Awin waits, and its
+   Integrations row says why.
+2. **Tables.** All in `wh`, through one migration with up and down tests. Each table has
+   `workspace_id`, `connection_id`, `run_id` and RLS, like every warehouse table:
+   - `affiliate_partners`: the network's partner id and name, so a rename applies to all history.
+   - `affiliate_action_daily`: per day, partner and state, the count of `actions`, `sale_amount`
+     and `commission` (`numeric(20, 6)`), and `currency` and `source_tz`. State is `pending`,
+     `approved` or `reversed`. Awin's `declined` and `deleted` both count as `reversed`.
+   - `affiliate_click_daily`: per day and partner, `clicks`. A network or day with no click
+     numbers has no row.
+3. **Days.** An action is counted on the brand's day of its event (the sale), from its timestamp,
+   not on the day it was approved. Clicks are counted on the network's report day.
+4. **State changes are restated.** A row holds each action's state as of the latest sync. Every
+   sync re-reads actions by event date over the trailing restatement window and replaces those
+   days, so an approval or reversal moves the action from one state to another on its original
+   day. The window is the longer of the two months every connector uses and 30 days past the
+   account's longest locking period, so a sale isn't left showing as pending once it's locked.
+5. **Metrics.** New catalog metrics, each bound to both sources and asked for by sourced key
+   (`affiliate_sales@impact`):
+   - `affiliate_actions`, `affiliate_sales` (sale amount) and `affiliate_commission`, which count
+     pending and approved actions and leave reversed ones out. A report can filter or split them by
+     `affiliate.state`.
+   - `affiliate_clicks`.
+   - Derived, as ratios of sums: `affiliate_commission_rate` (commission over sales),
+     `affiliate_conversion_rate` (actions over clicks) and `affiliate_return_on_commission` (sales
+     over commission).
+   - Dimensions: `affiliate.partner` and `affiliate.state`.
+6. **Not blended.** Affiliate sales are never added to Shopify revenue, and commission is never
+   added to ad spend or used in ROAS. A team that wants a total cost of marketing builds a custom
+   metric (ADR 0045), which carries the usual cross-source warning.
+7. **Partners aren't efforts yet.** An effort is a platform campaign, send or flow, and a
+   partner is neither. Teams split results by partner instead.
+8. **Shopify Collabs waits.** With no API, its Integrations row shows **No API yet**, linking
+   #338. Reading Collabs orders from Shopify's own order data would be a Shopify dimension, a
+   separate decision once a real Collabs order shows what Shopify records.
+
+## Consequences
+
+- Brands on Impact.com, and on Awin once checked, see affiliate sales, orders, commission and clicks
+  by partner, next to their other channels and never added to them.
+- Recent days' numbers move as the brand approves and reverses sales, and each
+  network's docs page says so.
+- Impact's 45-day range and hourly limit make a three-year backfill dozens of requests per
+  campaign, which fits the limit. Click backfill depends on which click report the build finds.
+  With only Click Export, it would reach back 10 days per day of syncing.
+- Two connector packages, one migration, the new metrics, and docs pages. Each network ships in
+  beta until a real account checks it.
+
+## Open questions
+
+1. **Count pending sales by default?** Recommended: yes, pending and approved, with reversed left
+   out, so recent days aren't empty while sales wait to lock. The other choice, approved only,
+   matches what's paid but hides the last month.
+2. **Restatement window.** Recommended: as item 4, the longer of two months and the longest
+   locking period plus 30 days. If no locking period can be read from the account, 90 days.
+3. **Awin before a real account?** Recommended: no. Build Awin only once a real transaction
+   response confirms its fields, since its public docs don't show them.
+4. **Partners as efforts later?** Recommended: not now. Revisit if teams ask to put a partner on
+   an engagement with targets.
