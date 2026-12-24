@@ -14,6 +14,7 @@ import { pickLocale } from "../../../../../../../lib/locale.ts";
 import {
   loadPostsTab,
   POST_AGES,
+  POST_PLATFORMS,
   POST_RANGES,
   RANKS,
   sourceLabel,
@@ -316,7 +317,7 @@ function PostsBody({
                           Open
                           <span className="sr-only">
                             {" "}
-                            this post on {source.provider === "youtube" ? "YouTube" : "Facebook"}
+                            this post on {POST_PLATFORMS[source.provider] ?? sourceLabel(source)}
                           </span>
                         </a>
                       </>

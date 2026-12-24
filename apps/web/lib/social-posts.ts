@@ -132,8 +132,32 @@ export interface PostsTab {
   categories: CategoryView[];
 }
 
-/** Where a post is on its platform, where its id says: never Instagram's, which needs a shortcode. */
-export function postUrl(provider: string, id: string): string | null {
+/** The hosts a platform's own post addresses are on (ADR 0054): a stored permalink links only there. */
+const PERMALINK_HOSTS: Readonly<Record<string, readonly string[]>> = {
+  instagram: ["www.instagram.com", "instagram.com"],
+  tiktok: ["www.tiktok.com", "tiktok.com"],
+};
+
+/** The platform a post is on, as a link to it names it. */
+export const POST_PLATFORMS: Readonly<Record<string, string>> = {
+  "facebook-pages": "Facebook",
+  instagram: "Instagram",
+  "linkedin-pages": "LinkedIn",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+};
+
+/**
+ * Where a post is on its platform: built from its id where the id says (Facebook, LinkedIn,
+ * YouTube), else the permalink the platform gave (ADR 0054), but only an https address on that
+ * platform's own host. The permalink is data from the platform, never trusted as a place to send
+ * someone; any other address gives no link.
+ */
+export function postUrl(
+  provider: string,
+  id: string,
+  permalink: string | null = null,
+): string | null {
   if (provider === "facebook-pages" && /^\d+_\d+$/.test(id))
     return `https://www.facebook.com/${id}`;
   if (provider === "linkedin-pages" && /^urn:li:(share|ugcPost):\d{1,30}$/.test(id)) {
@@ -142,7 +166,21 @@ export function postUrl(provider: string, id: string): string | null {
   if (provider === "youtube" && /^[\w-]{6,20}$/.test(id)) {
     return `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
   }
-  return null;
+  const hosts = PERMALINK_HOSTS[provider];
+  if (!hosts || permalink === null || permalink.length > 2048) return null;
+  let url: URL;
+  try {
+    url = new URL(permalink);
+  } catch {
+    return null;
+  }
+  const own =
+    url.protocol === "https:" &&
+    url.username === "" &&
+    url.password === "" &&
+    url.port === "" &&
+    hosts.includes(url.hostname);
+  return own ? url.href : null;
 }
 
 const firstLine = (text: string | null) => {
@@ -402,7 +440,7 @@ export async function loadPostsTab(
     formatLabel: POST_FORMATS[p.format ?? ""] ?? p.format ?? "Post",
     day: p.day,
     time: time.format(p.publishedAt),
-    url: postUrl(source.provider, p.postId),
+    url: postUrl(source.provider, p.postId, p.permalink),
     views: v.get(p.postId) ?? null,
     reach: r.get(p.postId) ?? null,
     engagements: e.get(p.postId) ?? null,

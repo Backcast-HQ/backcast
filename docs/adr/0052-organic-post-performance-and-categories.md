@@ -295,7 +295,8 @@ published_date = age_days`, and an index on (`connection_id`, `age_days`, `publi
     labeled with its source.
 14. **Links to posts**: Facebook (`facebook.com/<page_post id>`) and YouTube (`watch?v=`). Instagram
     has none: a link needs the media's permalink or shortcode, which `wh.social_posts` doesn't hold
-    (a column the ADR didn't name).
+    (a column the ADR didn't name). [ADR 0054](0054-post-permalinks.md) added the column: Instagram posts now
+    link to the permalink Meta gives, where it's on Instagram's own host.
 15. **By category** compares with the same number of days just before, showing the earlier value
     under each ("was …"), not a percent change.
 

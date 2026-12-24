@@ -70,3 +70,33 @@ The build PRs make the checks these answers call for.
    beta and asking for `share_url` is one more field on a list it already reads. Organic TikTok
    hasn't been checked against a real account yet, so if the field turns out missing or needing
    another permission, TikTok writes null and the build notes say so.
+
+## Amended at build
+
+1. **The column** is migration 0117 (`0117_social_post_permalinks`): `permalink text`, checked
+   `permalink like 'https://%' and length(permalink) <= 2048`. Posts already stored get null. Its
+   down drops the column and what it holds. The Posts tab's post listing (`listSocialPosts`)
+   returns it.
+2. **Instagram** asks `/media` for `permalink` beside the fields it read. That listing feeds both
+   `account_daily` and `post_snapshots`, but only `account_daily`'s mapping lands it: the shared
+   snapshot mapping (ADR 0052) is left as it was. Meta leaves the field out of media flagged for
+   copyright, which lands null.
+3. **TikTok** asks `/business/video/list/` for `share_url`. TikTok re-lists every post once a week
+   (ADR 0050), so posts listed before the build get theirs at the next whole listing, not over a
+   restatement window. Like the rest of organic TikTok, this is built from TikTok's reference with
+   hand-built fixtures, not checked against a real account.
+4. **Who checks what.** Each connector keeps the platform's value as given. The warehouse mappings
+   store it only when it starts with `https://` and is at most 2,048 characters, else null, so an
+   odd value never fails a load. A row that carries none, such as one landed before the build or
+   a snapshot read, keeps the stored address, as every `wh` dimension column does (`coalesce` on
+   upsert). So a permalink once stored isn't cleared if the platform later stops giving one.
+5. **Links.** `postUrl(provider, id, permalink)` builds from the id first, as before. Otherwise it
+   parses the permalink and links only an `https:` address with no user, password or port whose
+   host is on decision 3's allowlist, returning the parsed address. The link's screen reader text
+   now names the post's platform (Instagram, LinkedIn); it had said Facebook for anything but
+   YouTube.
+6. **TikTok on the Posts tab: not yet.** The Posts tab lists only post sources with post metrics
+   (`POST_SOURCES`: Facebook Pages, Instagram, LinkedIn Pages, YouTube), and organic TikTok has
+   none (ADR 0050). TikTok's permalinks are stored and `postUrl` links them, but no page shows a
+   TikTok post until TikTok becomes a post source.
+7. **Not a dimension** (decision 4): no semantic layer, API or MCP change.

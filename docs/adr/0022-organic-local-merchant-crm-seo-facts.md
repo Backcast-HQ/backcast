@@ -681,3 +681,6 @@ soon as this ADR is accepted, because both reviews take weeks.
 22. **API version.** Semrush lists the Standard and Projects API v3 as deprecated in favor of v4,
     which needs a key of its own, with no end date. The connector reads v3 and moves when a date is
     set.
+23. **Post permalinks** ([ADR 0054](0054-post-permalinks.md), migration 0117). `wh.social_posts`
+    gains `permalink`, nullable `text` checked to be `https://` and at most 2,048 characters:
+    the address Instagram and organic TikTok give for a post. YouTube and LinkedIn leave it null.
