@@ -18,6 +18,8 @@ import {
   ads,
   adSearchShareDaily,
   adSearchTermDaily,
+  affiliateActionDaily,
+  affiliatePartners,
   callDaily,
   callTrackers,
   customDaily,
@@ -276,6 +278,8 @@ export const COLUMN_DIMENSIONS: ReadonlySet<string> = new Set<ColumnDimension>([
   "call.tracker",
   "call.tracker_type",
   "form.name",
+  "affiliate.partner",
+  "affiliate.state",
 ]);
 
 /**
@@ -1205,6 +1209,27 @@ const formDays = {
 const callCount = (measure: SQL): Binding => ({ ...callDays, measure, syncedDays: true });
 const formCount = (measure: SQL): Binding => ({ ...formDays, measure, syncedDays: true });
 
+// Affiliate results (ADR 0056), each network the connection's own source, counted per brand day by
+// the connector. Pending and approved actions count; reversed ones never do, so a split by
+// `affiliate.state` shows pending apart from approved. A day the stream synced with no actions has
+// no row and reads 0 (`syncedDays`). Amounts are in each row's currency, converted to the brand's.
+/** A partner's latest name, or its id where the network gave none. */
+const affiliatePartnerName = sql`coalesce((select nullif(${affiliatePartners.name}, '') from ${affiliatePartners} where ${affiliatePartners.connectionId} = ${affiliateActionDaily.connectionId} and ${affiliatePartners.partnerId} = ${affiliateActionDaily.partnerId}), ${affiliateActionDaily.partnerId})`;
+const affiliateActions = (measure: SQL, money: boolean): Binding => ({
+  table: affiliateActionDaily,
+  connectionId: affiliateActionDaily.connectionId,
+  date: affiliateActionDaily.date,
+  measure,
+  ...(money ? { currency: affiliateActionDaily.currency } : {}),
+  // Reversed rows aren't read at all, so a split by state has no reversed group.
+  rows: sql`${affiliateActionDaily.state} in ('pending', 'approved')`,
+  columns: {
+    "affiliate.partner": affiliatePartnerName,
+    "affiliate.state": affiliateActionDaily.state,
+  },
+  syncedDays: true,
+});
+
 // HubSpot's CRM (ADR 0022), on the brand's reporting days: contacts per day as counted, deals on
 // the day they were created or closed, in the zone they were bucketed in.
 const contacts = {
@@ -1993,6 +2018,9 @@ const BINDINGS: Readonly<Record<string, readonly Binding[]>> = {
       rows: sql`${formSubmissionDaily.submissionValue} is not null`,
     },
   ],
+  affiliate_actions: [affiliateActions(sql`${affiliateActionDaily.actions}`, false)],
+  affiliate_sales: [affiliateActions(sql`${affiliateActionDaily.saleAmount}`, true)],
+  affiliate_commission: [affiliateActions(sql`${affiliateActionDaily.commission}`, true)],
   keywords_tracked: [rankLevel(sql`true`)],
   keywords_ranked: [rankLevel(RANKED)],
   keywords_top_3: [rankLevel(sql`${rankKeywordDaily.position} <= 3`)],
@@ -2130,6 +2158,9 @@ export const UNBOUND: Readonly<Record<string, string>> = {
   reach_impressions: "stored per week or month, never by day",
   social_reach: "stored at the platform's own periods, never added up",
   engagements: "no warehouse table yet",
+  // Impact documents no clicks-by-partner-by-day report a build can check (ADR 0056, Amended 5).
+  affiliate_clicks:
+    "no affiliate network gives clicks by partner and day yet: Impact's click report waits for a real account to confirm it (ADR 0056)",
 };
 // Google's per-action conversions include secondary actions, so a rule by category alone would
 // double (ADR 0009). Until the brand picks its purchase actions, attributed values have no source.

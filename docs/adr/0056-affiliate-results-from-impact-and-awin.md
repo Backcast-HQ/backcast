@@ -180,3 +180,15 @@ this way:
    as a new account. `check` refuses credentials whose SID isn't the connection's. `rateLimit`
    declares 16 requests a minute, shared by the account (1,000 an hour); a 429 fails the run with
    Impact's `Retry-After`. A 90-day pass is one request to list programs and three a program.
+7. **Metrics (answer 1).** As decided, each bound to `impact` only, since Awin isn't built.
+   `affiliate_actions`, `affiliate_sales` and `affiliate_commission` read only pending and
+   approved rows; reversed rows aren't read at all, so a split by `affiliate.state` shows
+   `pending` and `approved`, never a `reversed` group, and a filter on `reversed` finds nothing.
+   A day the stream synced with no counted actions reads 0, as CallRail's calls do (ADR 0049's
+   `syncedDays`); a day outside what it synced is no data. Amounts convert from each row's
+   currency. `affiliate.partner` shows a partner's latest name, or its id where the network gave
+   none. Commission is direction-neutral and the commission rate down-is-good.
+   `affiliate_clicks` is listed as having no source (a sourced key `affiliate_clicks@impact` is
+   refused with "has no source yet"), and so is `affiliate_conversion_rate`, which divides by it;
+   both move to Impact once item 5's report is confirmed. Nothing binds affiliate sales to
+   `revenue` or commission to `spend` or `roas`, and a test checks their sources leave Impact out.

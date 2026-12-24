@@ -39,6 +39,8 @@ export const AREAS = [
   { slug: "reviews", title: "Reviews", prefix: "review_" },
   // Calls and form submissions (ADR 0049): call_ and form_submission_ tables.
   { slug: "calls", title: "Calls and forms", prefix: "call_", also: "form_submission_" },
+  // Affiliate results (ADR 0056): affiliate_ tables.
+  { slug: "affiliate", title: "Affiliate", prefix: "affiliate_" },
   { slug: "no-source-yet", title: "Metrics with no source yet", prefix: null },
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -55,6 +57,7 @@ const AREA_PRIORITY = [
   "seo",
   "reviews",
   "calls",
+  "affiliate",
 ];
 
 /** Brand choices that bind every input that waits on one, to see which sources it can read. */
