@@ -303,7 +303,7 @@ export const METRICS: readonly MetricDefinition[] = [
     internal: true,
   }),
   // Each platform's own verified definition (ADR 0047): Okendo's verified reviewer, Judge.me's
-  // verified buyer.
+  // and Yotpo's verified buyer.
   input("new_verified_reviews", "New verified reviews"),
   input("reach", "Reach", { additive: false }),
   // The impressions of the same stored week or month as reach (ADR 0035), so frequency divides

@@ -125,6 +125,8 @@ import {
   judgeMeReviewsDaily,
   okendoReviewProductsDaily,
   okendoReviewsDaily,
+  yotpoReviewProductsDaily,
+  yotpoReviewsDaily,
 } from "./reviews.ts";
 import {
   semrushBacklinksMonthly,
@@ -503,6 +505,8 @@ export {
   reviewProductDay,
   type ReviewDay,
   type ReviewProductDay,
+  yotpoReviewProductsDaily,
+  yotpoReviewsDaily,
 } from "./reviews.ts";
 export {
   callDay,
@@ -677,6 +681,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(okendoReviewProductsDaily),
   entry(judgeMeReviewsDaily),
   entry(judgeMeReviewProductsDaily),
+  entry(yotpoReviewsDaily),
+  entry(yotpoReviewProductsDaily),
   entry(callrailCalls),
   entry(callrailForms),
 ];

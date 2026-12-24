@@ -1,5 +1,5 @@
-// Review apps stream into the review tables (ADR 0047): Okendo and Judge.me, each its own source.
-// Both connectors land day rows, never review records: the published reviews created each day in
+// Review apps stream into the review tables (ADR 0047): Okendo, Judge.me and Yotpo, each its own
+// source. Each lands day rows, never review records: the published reviews created each day in
 // the brand's zone, by subject and star rating (`reviews_daily`, zeros written), and the same
 // product reviews by product (`review_products_daily`, a re-cut, only product-days with one), with
 // each product's title from its latest review. Nothing about a reviewer is in the rows. A rating
@@ -51,7 +51,7 @@ export const reviewProductDay = z
   .refine(verifiedFits, "more verified reviews than reviews");
 export type ReviewProductDay = z.infer<typeof reviewProductDay>;
 
-function dailyMapping<P extends "okendo" | "judge-me">(provider: P) {
+function dailyMapping<P extends "okendo" | "judge-me" | "yotpo">(provider: P) {
   return defineWhMapping({
     provider,
     stream: "reviews_daily",
@@ -74,7 +74,7 @@ function dailyMapping<P extends "okendo" | "judge-me">(provider: P) {
   });
 }
 
-function productMapping<P extends "okendo" | "judge-me">(provider: P) {
+function productMapping<P extends "okendo" | "judge-me" | "yotpo">(provider: P) {
   return defineWhMapping({
     provider,
     stream: "review_products_daily",
@@ -114,3 +114,5 @@ export const okendoReviewsDaily = dailyMapping("okendo");
 export const okendoReviewProductsDaily = productMapping("okendo");
 export const judgeMeReviewsDaily = dailyMapping("judge-me");
 export const judgeMeReviewProductsDaily = productMapping("judge-me");
+export const yotpoReviewsDaily = dailyMapping("yotpo");
+export const yotpoReviewProductsDaily = productMapping("yotpo");
