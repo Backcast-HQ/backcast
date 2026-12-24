@@ -62,5 +62,6 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0055](0055-sms-from-attentive-and-postscript.md)       | SMS from Attentive's data feeds, and why Postscript waits               | Proposed |
 | [0056](0056-affiliate-results-from-impact-and-awin.md)  | Affiliate results from Impact.com and Awin                              | Proposed |
 | [0057](0057-subscriptions-from-skio.md)                 | Subscriptions from Skio                                                 | Proposed |
+| [0058](0058-sms-metrics.md)                             | SMS metrics                                                             | Proposed |
 
 Copy [template.md](template.md) for a new ADR and take the next number.
