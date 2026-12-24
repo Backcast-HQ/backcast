@@ -123,6 +123,7 @@ import {
 import { pinterestProfileDaily, pinterestProfileFollowers } from "./pinterest.ts";
 import { tiktokAccountDaily, tiktokAccountFollowers, tiktokReachDay } from "./tiktok.ts";
 import { callrailCalls, callrailForms } from "./callrail.ts";
+import { impactActions } from "./affiliate.ts";
 import {
   judgeMeReviewProductsDaily,
   judgeMeReviewsDaily,
@@ -527,6 +528,7 @@ export {
   type CallDay,
   type FormSubmissionDay,
 } from "./callrail.ts";
+export { affiliateActionDay, impactActions, type AffiliateActionDay } from "./affiliate.ts";
 
 /** Loads one window of a stream through its mapping; the mapping's own types stay inside. */
 export type WindowLoader = (
@@ -700,6 +702,7 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(yotpoReviewProductsDaily),
   entry(callrailCalls),
   entry(callrailForms),
+  entry(impactActions),
 ];
 
 /** The loader for a provider's stream, if it has a window mapping. */

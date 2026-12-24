@@ -1886,3 +1886,66 @@ export const callTrackers = whSchema.table(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.trackerId] }), factKeys(t)],
 );
+
+// Affiliate results (ADR 0056; migration 0116), named for the subject so Awin can fill them beside
+// Impact.com. Each network is its own source, never added to Shopify's revenue or ad spend.
+
+/** An action's state as of the latest sync. Awin's declined and deleted land as `reversed`. */
+export const AFFILIATE_STATES = ["pending", "approved", "reversed"] as const;
+export type AffiliateState = (typeof AFFILIATE_STATES)[number];
+
+/** Actions per brand day, partner, state and currency: the count, sale amount and commission. */
+export const affiliateActionDaily = whSchema.table(
+  "affiliate_action_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    partnerId: text("partner_id").notNull(),
+    state: text("state").$type<AffiliateState>().notNull(),
+    currency: char("currency", { length: 3 }).notNull(),
+    sourceTz: text("source_tz").notNull(),
+    actions: count("actions").notNull(),
+    saleAmount: money("sale_amount").notNull(),
+    commission: money("commission").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.connectionId, t.date, t.partnerId, t.state, t.currency],
+    }),
+    factKeys(t),
+  ],
+);
+
+/** Clicks per day and partner, on the network's report day; no row where it gives none. */
+export const affiliateClickDaily = whSchema.table(
+  "affiliate_click_daily",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    date: date("date").notNull(),
+    partnerId: text("partner_id").notNull(),
+    sourceTz: text("source_tz").notNull(),
+    clicks: count("clicks").notNull(),
+    runId: uuid("run_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.connectionId, t.date, t.partnerId] }),
+    factKeys(t),
+  ],
+);
+
+/** Each partner's name as the network last gave it, so a rename shows on all history. */
+export const affiliatePartners = whSchema.table(
+  "affiliate_partners",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    partnerId: text("partner_id").notNull(),
+    name: text("name").notNull(),
+    runId: uuid("run_id").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.partnerId] }), factKeys(t)],
+);

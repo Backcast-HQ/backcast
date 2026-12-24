@@ -131,3 +131,20 @@ The build PRs make the checks these answers call for.
    response confirms its fields, since its public docs don't show them.
 4. **Partners as efforts later?** Recommended: not now. Revisit if teams ask to put a partner on
    an engagement with targets.
+
+## Amended at build
+
+Impact.com is built as a stack: migration `0116_wh_affiliate` (0115 is another change's), the
+`@backcast/connector-impact` connector, the catalog metrics and bindings, and the connect flow in
+the app, labeled Beta. Awin isn't built (answer 3). The build settled what the decision left open
+this way:
+
+1. **Tables.** As decided, with `wh.affiliate_action_daily` keyed by day, partner, state and
+   `currency`: a partner's actions on two campaigns can come in two currencies, and the key keeps
+   them apart rather than adding them raw (the semantic layer converts each). `partner_id` is 1 to
+   100 characters and never empty; a partner's name is capped at 500. `actions` is positive (a day
+   with none has no row); sale amounts and commissions carry no sign check, since a network can
+   adjust either below zero. `wh.affiliate_partners` carries `run_id` and `updated_at`, as other
+   dimensions do, and is filled the way every names table is: each action row carries its
+   partner's name, and the load upserts it, so a rename shows on all history. Facts are restated
+   by delete and insert only.
