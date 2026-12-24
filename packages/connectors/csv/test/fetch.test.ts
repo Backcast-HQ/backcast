@@ -2,7 +2,7 @@ import { AccessDeniedError, PermanentError, ReauthRequiredError } from "@backcas
 import { egressPolicy, guardedDispatcher, guardedHttp } from "@backcast/connectors-sdk/egress";
 import { testContext } from "@backcast/connectors-sdk/testing";
 import { describe, expect, it } from "vitest";
-import { guardedGet, readText } from "../src/fetch.ts";
+import { decodeWindows1252, guardedGet, readText } from "../src/fetch.ts";
 import {
   connector,
   guessFormat,
@@ -183,6 +183,20 @@ describe("readText", () => {
     const bytes = new Uint8Array([0x47, 0x65, 0x62, 0xfc, 0x68, 0x72, 0x65, 0x6e, 0x3b, 0x80]);
     expect(await readText(new Response(bytes), 1000)).toBe("Gebühren;€");
     expect(await readText(new Response("Gebühren;€"), 1000)).toBe("Gebühren;€");
+  });
+
+  it("decodes every Windows-1252 byte the WHATWG way, whatever the runtime's TextDecoder does", () => {
+    // Some Node 22 releases decode windows-1252 as Latin-1, so check against the standard's table.
+    const high = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+    const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const text = decodeWindows1252(all);
+    expect(text.length).toBe(256);
+    expect(text.slice(0x80, 0xa0)).toBe(high);
+    for (let i = 0; i < 256; i++) {
+      if (i < 0x80 || i > 0x9f) expect(text.charCodeAt(i)).toBe(i);
+    }
+    // Longer than one chunk.
+    expect(decodeWindows1252(new Uint8Array(20_000).fill(0x80))).toBe("€".repeat(20_000));
   });
 });
 
