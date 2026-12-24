@@ -48,7 +48,7 @@ describe.runIf(adminUrl)("social post listing", () => {
           externalAccountId: slug,
           name: slug,
         });
-        const post = (postId: string, publishedAt: string | null) => ({
+        const post = (postId: string, publishedAt: string | null, permalink?: string) => ({
           workspaceId: ws,
           connectionId: conn[ws] ?? "",
           postId,
@@ -56,12 +56,13 @@ describe.runIf(adminUrl)("social post listing", () => {
           title: `${slug} ${postId}`,
           format: "image",
           publishedAt,
+          permalink: permalink ?? null,
         });
         await tx
           .insert(socialPosts)
           .values([
             post("m1", "2026-03-02T03:00:00Z"),
-            post("m2", "2026-03-05T18:00:00Z"),
+            post("m2", "2026-03-05T18:00:00Z", `https://www.instagram.com/p/${slug}/`),
             post("m3", null),
           ]);
         await tx.insert(syncState).values({
@@ -89,9 +90,9 @@ describe.runIf(adminUrl)("social post listing", () => {
       }),
     );
     // m1 is March 1 in Chicago; a post with no publish time is never listed.
-    expect(posts.map((p) => [p.postId, p.day, p.caption])).toEqual([
-      ["m2", "2026-03-05", "alpha m2"],
-      ["m1", "2026-03-01", "alpha m1"],
+    expect(posts.map((p) => [p.postId, p.day, p.caption, p.permalink])).toEqual([
+      ["m2", "2026-03-05", "alpha m2", "https://www.instagram.com/p/alpha/"],
+      ["m1", "2026-03-01", "alpha m1", null],
     ]);
   });
 

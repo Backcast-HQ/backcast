@@ -1360,6 +1360,11 @@ export const socialPosts = whSchema.table(
     /** `video`, `short` or `live` for YouTube. */
     format: text("format"),
     durationSeconds: integer("duration_seconds"),
+    /**
+     * The post's address as its platform gives it (ADR 0054): Instagram's and TikTok's, else null.
+     * Data: never a place to send someone without checking its host.
+     */
+    permalink: text("permalink"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.connectionId, t.postId] }), factKeys(t)],
