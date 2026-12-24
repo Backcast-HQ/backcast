@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readCredentials, typedAccountId } from "../lib/connect.ts";
-import { fileOrigin, PROVIDERS, providerSetup, shopDomain } from "../lib/connectors.ts";
+import {
+  fileOrigin,
+  privateKeyText,
+  PROVIDERS,
+  providerSetup,
+  shopDomain,
+} from "../lib/connectors.ts";
 
 describe("provider setups", () => {
   it("take a shop domain the way people copy it", () => {
@@ -28,6 +34,7 @@ describe("provider setups", () => {
     expect(ids.sort()).toEqual([
       "adroll",
       "amazon-ads",
+      "attentive",
       "callrail",
       "choozle",
       "criteo",
@@ -202,6 +209,48 @@ describe("provider setups", () => {
     });
   });
 
+  it("read an Attentive account from its SFTP login, in the brand's zone and currency", () => {
+    const setup = providerSetup("attentive");
+    if (!setup) throw new Error("no attentive setup");
+    // The feed's events carry instants and its order values no currency (ADR 0055).
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBe(true);
+    expect(setup.fields.map((f) => [f.name, f.secret, f.optional ?? false])).toEqual([
+      ["host", false, false],
+      ["username", false, false],
+      ["password", true, true],
+      ["privateKey", true, true],
+      ["hostKey", false, true],
+    ]);
+    // A login is one account, listed for the person to pick; never typed.
+    expect(() => typedAccountId(setup, "examplestore@sftp.example.com")).toThrow(
+      "can't be typed in",
+    );
+    const account = {
+      id: "examplestore@sftp.example.com",
+      name: "Attentive (examplestore)",
+      timeZone: null,
+      currency: null,
+    };
+    expect(
+      setup.connector.configSchema.parse({ ...setup.configFor(account), currency: "USD" }),
+    ).toEqual({ account: "examplestore@sftp.example.com", currency: "USD" });
+    const host = setup.fields.find((f) => f.name === "host");
+    expect(host?.normalize?.("sftp://sftp.example.com:2222/")).toBe("sftp.example.com:2222");
+  });
+
+  it("put a pasted private key back on its lines", () => {
+    const body = "A".repeat(100);
+    expect(
+      privateKeyText(
+        `-----BEGIN OPENSSH PRIVATE KEY----- ${body} -----END OPENSSH PRIVATE KEY-----`,
+      ),
+    ).toBe(
+      `-----BEGIN OPENSSH PRIVATE KEY-----\n${"A".repeat(64)}\n${"A".repeat(36)}\n-----END OPENSSH PRIVATE KEY-----\n`,
+    );
+    expect(privateKeyText("not a key")).toBe("not a key");
+  });
+
   it("read a CallRail company in the brand's zone, its values in the brand's currency", () => {
     const setup = providerSetup("callrail");
     if (!setup) throw new Error("no callrail setup");
@@ -274,6 +323,7 @@ describe("provider setups", () => {
     expect(PROVIDERS.map((p) => p.name)).toEqual([
       "AdRoll",
       "Amazon Ads",
+      "Attentive",
       "CallRail",
       "Choozle",
       "Criteo",

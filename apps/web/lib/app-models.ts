@@ -428,6 +428,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "attentive",
+    name: "Attentive",
+    models: [
+      {
+        kind: "key",
+        title: "The brand's SFTP login",
+        guidance:
+          "Ask Attentive to set up its SFTP data feeds for the brand, then paste the SFTP host, username, and password or private key it gives you. A login reaches one brand.",
+      },
+    ],
+  },
+  {
     provider: "hubspot",
     name: "HubSpot",
     models: [
@@ -663,13 +675,6 @@ export interface PlatformWithoutApi {
 /** The platforms with no API Backcast can read results from yet. */
 export const NO_API_YET: readonly PlatformWithoutApi[] = [
   {
-    id: "attentive",
-    name: "Attentive",
-    reads: "SMS and email campaigns and journeys",
-    why: "Attentive's API takes subscribers, events and catalogs in, but has no endpoint that returns a campaign's or journey's sends, clicks, orders or revenue.",
-    issue: 330,
-  },
-  {
     id: "awin",
     name: "Awin",
     reads: "affiliate transactions, commission and clicks by publisher",
@@ -737,6 +742,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   semrush: "connectors/semrush",
   okendo: "connectors/okendo",
   omnisend: "connectors/omnisend",
+  attentive: "connectors/attentive",
   "judge-me": "connectors/judge-me",
   yotpo: "connectors/yotpo",
   klaviyo: "connectors/klaviyo",

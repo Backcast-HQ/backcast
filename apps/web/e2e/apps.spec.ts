@@ -164,9 +164,10 @@ for (const theme of ["light", "dark"] satisfies Theme[]) {
     // Nothing to sign in to, paste or show: no logins and no switch.
     await expect(panel.getByRole("heading", { name: "Logins" })).toHaveCount(0);
     await expect(panel.getByRole("switch")).toHaveCount(0);
+    // Attentive is read from its SFTP data feeds now (ADR 0055): a connector, pasted once.
     await expect(
       page.getByRole("button", { name: "Attentive", exact: true }),
-    ).toHaveAccessibleDescription(/No API yet$/);
+    ).toHaveAccessibleDescription(/^For Attentive \(beta\) (No login yet|\d+ logins?)/);
     await expectAccessible(page);
     await screenshot(page, info, `apps-no-api-${theme}`);
   });

@@ -2,6 +2,7 @@
 // each connector's credentialsSchema; the connector's own schema still checks what's pasted.
 import { connector as adroll } from "@backcast/connector-adroll";
 import { connector as amazonAds } from "@backcast/connector-amazon-ads";
+import { connector as attentive } from "@backcast/connector-attentive";
 import { connector as callrail } from "@backcast/connector-callrail";
 import { connector as choozle } from "@backcast/connector-choozle";
 import { connector as criteo } from "@backcast/connector-criteo";
@@ -65,6 +66,19 @@ export function fileOrigin(value: string): string {
   } catch {
     return value; // the connector's schema says what's wrong with it
   }
+}
+
+/**
+ * A private key as a one-line field leaves it: its line breaks turned to spaces. The body goes
+ * back on lines of 64 characters between its BEGIN and END lines, as key parsers read it. Anything
+ * else is left for the connector's schema.
+ */
+export function privateKeyText(value: string): string {
+  const pem = /^(-----BEGIN [A-Z0-9 ]+-----)([\s\S]*?)(-----END [A-Z0-9 ]+-----)$/.exec(value);
+  if (!pem) return value;
+  const [, begin = "", body = "", end = ""] = pem;
+  const lines = body.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
+  return [begin, ...lines, end, ""].join("\n");
 }
 
 /** A shop domain as people copy it: any case, with a scheme or a trailing slash. */
@@ -711,6 +725,54 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "An Omnisend API key belongs to one brand. If none is listed, the key may have been deleted in Omnisend: make a new one and paste it.",
+  },
+  {
+    id: "attentive",
+    name: "Attentive",
+    connector: as(attentive),
+    pasteHelp:
+      "Ask the brand's Attentive Customer Success Manager to set up the General Events and Conversions data feeds on an SFTP account, then paste the SFTP host, username, and password or private key Attentive gives you.",
+    fields: [
+      {
+        name: "host",
+        label: "SFTP host",
+        secret: false,
+        help: "As Attentive gives it, with :port after it if the port isn't 22.",
+        normalize: (v) => v.replace(/^sftp:\/\//i, "").replace(/\/+$/, ""),
+      },
+      { name: "username", label: "Username", secret: false },
+      {
+        name: "password",
+        label: "Password",
+        secret: true,
+        optional: true,
+        help: "Leave blank if the account signs in with a key instead.",
+      },
+      {
+        name: "privateKey",
+        label: "Private key",
+        secret: true,
+        optional: true,
+        help: "For an account set up with your public key: paste the whole private key, BEGIN and END lines included.",
+        normalize: privateKeyText,
+      },
+      {
+        name: "hostKey",
+        label: "Host key fingerprint",
+        secret: false,
+        optional: true,
+        help: "Optional: the server's key as ssh-keygen -l prints it, starting SHA256:. Backcast then refuses any other server.",
+      },
+    ],
+    configFor: (a) => ({ account: a.id }),
+    // Each event carries its instant, counted on the brand's days; order values take the brand's
+    // currency, as the feed names none (ADR 0055).
+    brandZone: true,
+    brandCurrency: true,
+    pickHelp:
+      "An SFTP login is one brand's Attentive account. Attentive keeps each night's files for 30 days, so history starts there and grows from today. Order values are counted in the brand's reporting currency.",
+    emptyHelp:
+      "An Attentive SFTP login belongs to one brand. If none is listed, check the host and login with Attentive and paste them again.",
   },
   {
     id: "hubspot",

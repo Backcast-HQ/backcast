@@ -143,12 +143,12 @@ describe("Integrations rows", () => {
   });
 
   it("list a platform with no API to read yet, with no connector, login or switch", () => {
-    for (const id of ["attentive", "postscript"]) {
+    for (const id of ["postscript"]) {
       const r = appsRows().find((row) => row.id === id);
       if (!r?.noApi) throw new Error(id);
       expect(r.app).toBeUndefined();
       expect(r.connectors).toEqual([]);
-      expect(r.noApi.issue).toBe(id === "attentive" ? 330 : 331);
+      expect(r.noApi.issue).toBe(331);
       expect(linkOnly(r)).toBe(false);
       // Whatever the workspace has, it says only that there's no API yet.
       for (const n of [0, 2]) {
@@ -165,6 +165,10 @@ describe("Integrations rows", () => {
       "For SMS campaigns and automations, once there's an API",
     );
     expect(issueUrl(331)).toBe("https://github.com/Backcast-HQ/backcast/issues/331");
+    // Attentive is read from its SFTP data feeds now (ADR 0055): a connector, pasted once.
+    const attentive = appsRows().find((r) => r.id === "attentive");
+    expect(attentive?.noApi).toBeUndefined();
+    expect(pasteLoginProviders()).toContain("attentive");
     // A connector Backcast has is never also listed as having no API.
     const providers = new Set(APP_MODELS.map((c) => c.provider));
     for (const p of NO_API_YET) expect(providers.has(p.id)).toBe(false);

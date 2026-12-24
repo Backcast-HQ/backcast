@@ -1,7 +1,7 @@
 // The rows of the Integrations page's table: one per platform, its connectors under it, and a word
 // on where it stands. A platform with an app kind (Google, Meta…) is one row for all the connectors
 // that sign in through it; a connector with no app (HubSpot, Choozle, CSV) is a row of its own, and so
-// is a platform with no API to read yet (Attentive, Postscript). No database here, so the browser
+// is a platform with no API to read yet (Postscript, Awin). No database here, so the browser
 // can share it.
 import type { PlatformAppKind } from "@backcast/db";
 import {
@@ -106,7 +106,7 @@ export function pasteLoginProviders(): string[] {
  * this server's own Google client stands in for none. One with a pasted key or token and no app
  * (Choozle, HubSpot): the workspace's logins for it, and how many need reconnecting. One that reads
  * a file's link (CSV): that it's added per brand, by its link. One with no API to read yet
- * (Attentive, Postscript): just that.
+ * (Postscript, Awin): just that.
  */
 export function appsRowStatus(
   row: AppsRow,

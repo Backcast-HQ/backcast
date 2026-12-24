@@ -9,7 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.mjs",
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.mjs --external:pg-native --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/index.mjs --external:pg-native --external:cpu-features --define:__dirname=import.meta.dirname --banner:js=\"import{createRequire as __backcastRequire}from'module';const require=__backcastRequire(import.meta.url);\""
   },
   "devDependencies": {
     "@backcast/semantic": "workspace:*",
@@ -23,6 +23,7 @@
     "@sentry/node": "^11.23.0",
     "@backcast/connector-adroll": "workspace:*",
     "@backcast/connector-amazon-ads": "workspace:*",
+    "@backcast/connector-attentive": "workspace:*",
     "@backcast/connector-callrail": "workspace:*",
     "@backcast/connector-choozle": "workspace:*",
     "@backcast/connector-criteo": "workspace:*",
