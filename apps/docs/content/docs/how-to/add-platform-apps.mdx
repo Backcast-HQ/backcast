@@ -27,7 +27,7 @@ brand.
 | Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app                | Klaviyo's Manage apps        | **Client ID**, **Client secret**                                    |
 | Microsoft Advertising                                                                   | A **Microsoft app**, with your developer token | Microsoft Entra admin center | **Application (client) ID**, **Client secret**, **Developer token** |
 
-[HubSpot](../connectors/hubspot.mdx), [CallRail](../connectors/callrail.mdx), [Choozle](../connectors/choozle.mdx), [MNTN](../connectors/mntn.mdx), [Recharge](../connectors/recharge.mdx), [Semrush](../connectors/semrush.mdx), [Okendo](../connectors/okendo.mdx), [Judge.me](../connectors/judge-me.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
+[HubSpot](../connectors/hubspot.mdx), [CallRail](../connectors/callrail.mdx), [Choozle](../connectors/choozle.mdx), [MNTN](../connectors/mntn.mdx), [Recharge](../connectors/recharge.mdx), [Semrush](../connectors/semrush.mdx), [Okendo](../connectors/okendo.mdx), [Judge.me](../connectors/judge-me.mdx), [Yotpo](../connectors/yotpo.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
 always paste a key or a link. One Google client serves
 all six Google connectors, as long as its Cloud project has each API turned on.
 
@@ -66,6 +66,7 @@ sections. In short:
 | Recharge              | An API token per store                                                             |                                                                                                                                                         |
 | Okendo                | A User ID and API key per store                                                    |                                                                                                                                                         |
 | Judge.me              | A private API token per shop                                                       |                                                                                                                                                         |
+| Yotpo                 | A store ID and API secret per store                                                |                                                                                                                                                         |
 | CSV file              | The file's link                                                                    |                                                                                                                                                         |
 
 An app for every brand is made once and reaches each brand through whoever signs in, so it's the
@@ -76,14 +77,14 @@ apps serve.
 
 Open your workspace, then **Settings** in the workspace's menu and its **Integrations** tab (`/w/<workspace>/settings/integrations`; links to the old `/settings/apps` address still open it). It's
 a table with a row for each platform, by name: **AdRoll**, **Amazon**, **Attentive**, **Choozle**, **Criteo**, **CSV file**, **Google**, **HubSpot**,
-**Judge.me**, **Klaviyo**, **LinkedIn**, **Meta**, **Microsoft**, **MNTN**, **Okendo**, **Pinterest**, **Postscript**, **Recharge**, **Reddit**, **Shopify**, **Snapchat**, **StackAdapt**, **The Trade Desk** and **TikTok**. Each row says which connectors it
+**Judge.me**, **Klaviyo**, **LinkedIn**, **Meta**, **Microsoft**, **MNTN**, **Okendo**, **Pinterest**, **Postscript**, **Recharge**, **Reddit**, **Shopify**, **Snapchat**, **StackAdapt**, **The Trade Desk**, **TikTok** and **Yotpo**. Each row says which connectors it
 covers and where it stands:
 
 - **N apps set up**: the workspace has that many apps for the platform.
 - **Server's client** (Google only): the workspace has no Google client of its own, but the
   server's own one is offered (see [The server's own Google client](#the-servers-own-google-client)).
 - **No app yet**: people can paste credentials, but can't sign in until an app is added.
-- **No login yet**, **N logins** or **N need reconnecting** (Choozle, HubSpot, Judge.me, MNTN, Okendo and Recharge, which have no
+- **No login yet**, **N logins** or **N need reconnecting** (Choozle, HubSpot, Judge.me, MNTN, Okendo, Recharge and Yotpo, which have no
   app): the workspace's saved logins for the platform, each a key or token pasted in a brand's
   **Connections**, and how many the platform has refused since, which need pasting again.
 - **File link per brand** (CSV file): there's nothing to set up for the workspace. Add a file's
@@ -157,9 +158,10 @@ reconnecting** when the platform has refused it since. A login belongs to the wh
   the brand each belongs to and select **Map accounts**: each becomes that brand's connection, or
   the login is added to the brand's existing connection to it. Nothing is connected until you do,
   and you can come back after adding a brand. Only owners and admins see it.
-- **Choozle**, **HubSpot**, **Judge.me**, **MNTN**, **Okendo** and **Recharge**, which have no
-  app, have **Add a Choozle login**, **Add a HubSpot login**, **Add a Judge.me login**, **Add a
-  MNTN login**, **Add an Okendo login** and **Add a Recharge login**: paste the key
+- **Choozle**, **HubSpot**, **Judge.me**, **MNTN**, **Okendo**, **Recharge** and **Yotpo**, which
+  have no app, have **Add a Choozle login**, **Add a HubSpot login**, **Add a Judge.me login**,
+  **Add a MNTN login**, **Add an Okendo login**, **Add a Recharge login** and **Add a Yotpo
+  login**: paste the key
   or token once here, then map its accounts. An agency's Choozle API profile reaches
   every account it was added to, so one login connects them all. See
   [Choozle](../connectors/choozle.mdx#connect-once-for-every-brand).

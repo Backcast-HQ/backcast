@@ -426,3 +426,8 @@ The build settled what the decision left open this way:
       what a real recording must confirm, chiefly that a Shopify store's `sku` is the product id
       and that imported reviews keep their dates (question 4). Reconciliation waits, as item 6
       says; the API's bottom-line endpoint is the likely count to compare.
+14. **Connecting Yotpo.** As item 12: a pasted login with no workspace app, an Integrations row
+    and "Add a Yotpo login", labeled Beta, taking the brand's zone (`brandZone`). The form asks
+    for the **Store ID** and **API secret** and says only an account admin sees the secret. Its
+    picker tile reads "Yot", since "Yo" would be YouTube's too. The e2e stand-in answers secrets
+    starting `e2eyotpo` (and `e2enoaccess`, a 403); nothing reaches Yotpo.

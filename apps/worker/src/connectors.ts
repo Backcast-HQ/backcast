@@ -32,6 +32,7 @@ import { connector as sheets } from "@backcast/connector-sheets";
 import { connector as shopify } from "@backcast/connector-shopify";
 import { connector as tiktok } from "@backcast/connector-tiktok";
 import { connector as tiktokAds } from "@backcast/connector-tiktok-ads";
+import { connector as yotpo } from "@backcast/connector-yotpo";
 import { connector as youtube } from "@backcast/connector-youtube";
 
 /**
@@ -75,6 +76,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(semrush),
     register(okendo),
     register(judgeMe),
+    register(yotpo),
     register(klaviyo),
     register(merchantCenter),
     register(youtube),

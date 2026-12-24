@@ -4,7 +4,7 @@ import { DEMO_BRAND_ID, makeDemoAdmin } from "./fixtures.ts";
 import { expectAccessible, openPaste, screenshot } from "./support.ts";
 
 // Connecting the review apps (ADR 0047) on the demo brand, against the stand-ins in
-// lib/e2e-google.ts: nothing reaches Okendo or Judge.me. Each run's credentials name their own
+// lib/e2e-google.ts: nothing reaches Okendo, Judge.me or Yotpo. Each run's credentials name their own
 // store or shop, removed when done. A store without Merchant API access is refused, saving nothing.
 const CONNECTIONS = `/w/demo/b/${DEMO_BRAND_ID}/connections`;
 const suffix = () => randomBytes(6).toString("hex");
@@ -100,6 +100,30 @@ test("a Judge.me token lists its shop by name, from a domain typed any way", asy
     await expectAccessible(page);
     await screenshot(page, info, "connect-judge-me-pick");
     await account.check();
+    await page.getByRole("button", { name: "Connect 1 account" }).click();
+    await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
+    await expect(
+      page.getByRole("list", { name: "Connections" }).locator("> li").filter({ hasText: name }),
+    ).toBeVisible();
+  } finally {
+    await remove(page, name);
+  }
+});
+
+test("a Yotpo store ID and secret list their one store, and connect it", async ({ page }, info) => {
+  const storeId = `${suffix()}E2eYotpoStore`;
+  const name = `Yotpo store ${storeId.slice(0, 8)}`;
+  try {
+    await page.goto(`${CONNECTIONS}/new?provider=yotpo`);
+    await openPaste(page);
+    await page.getByLabel("Store ID").fill(` ${storeId} `);
+    await page.getByLabel("API secret").fill(`e2eyotpo${suffix()}`);
+    await pick(page, "Pick Yotpo accounts");
+    const store = page.getByRole("checkbox", { name: new RegExp(name) });
+    await expect(store).toBeVisible();
+    await expectAccessible(page);
+    await screenshot(page, info, "connect-yotpo-pick");
+    await store.check();
     await page.getByRole("button", { name: "Connect 1 account" }).click();
     await expect(page).toHaveURL(new RegExp(`${CONNECTIONS}$`));
     await expect(

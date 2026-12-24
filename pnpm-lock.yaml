@@ -198,6 +198,9 @@ importers:
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
+      '@backcast/connector-yotpo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/yotpo
       '@backcast/connector-youtube':
         specifier: workspace:*
         version: link:../../packages/connectors/youtube
@@ -409,6 +412,9 @@ importers:
       '@backcast/connector-tiktok-ads':
         specifier: workspace:*
         version: link:../../packages/connectors/tiktok-ads
+      '@backcast/connector-yotpo':
+        specifier: workspace:*
+        version: link:../../packages/connectors/yotpo
       '@backcast/connector-youtube':
         specifier: workspace:*
         version: link:../../packages/connectors/youtube

@@ -131,9 +131,29 @@ function fakeSemrush(url: URL): Response | null {
 
 /**
  * Okendo, for API keys starting "e2eokendo" (the store lists no reviews) or "e2enoaccess" (no
- * Merchant API access, 403); and Judge.me, for tokens starting "e2ejudgeme", whose shop is named
- * after its domain and lists no reviews. Anything else goes to the network.
+ * Merchant API access, 403); Judge.me, for tokens starting "e2ejudgeme", whose shop is named
+ * after its domain and lists no reviews; and Yotpo, for secrets starting "e2eyotpo" (the store
+ * lists no reviews) or "e2enoaccess" (no API access, 403). Anything else goes to the network.
  */
+async function fakeYotpo(request: Request, url: URL): Promise<Response | null> {
+  if (url.origin !== "https://api.yotpo.com") return null;
+  if (request.method === "POST" && url.pathname.endsWith("/access_tokens")) {
+    const body: unknown = await request
+      .clone()
+      .json()
+      .catch(() => null);
+    const secret =
+      typeof body === "object" && body !== null && "secret" in body ? String(body.secret) : "";
+    if (secret.startsWith("e2enoaccess")) return json({ message: "Forbidden" }, 403);
+    if (!secret.startsWith("e2eyotpo")) return null;
+    return json({ access_token: "e2eyotpo-token" });
+  }
+  if (request.headers.get("x-yotpo-token") !== "e2eyotpo-token") return null;
+  if (/^\/v1\/apps\/[^/]+\/reviews$/.test(url.pathname)) return json({ reviews: [] });
+  return json({ message: "Not found" }, 404);
+}
+
+/** Okendo and Judge.me, as above; Yotpo trades a secret for a token first, so it awaits. */
 function fakeReviewApps(request: Request, url: URL): Response | null {
   if (url.origin === "https://api.okendo.io") {
     const auth = request.headers.get("authorization") ?? "";
@@ -584,7 +604,8 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
     fakeApi(request, url) ??
     fakeSemrush(url) ??
     fakeReviewApps(request, url) ??
-    fakeCallRail(request, url);
+    fakeCallRail(request, url) ??
+    (await fakeYotpo(request, url));
   if (klaviyo) return klaviyo;
   const organic = (await fakeTikTokAccount(request, url)) ?? (await fakePinterest(request, url));
   if (organic) return organic;
