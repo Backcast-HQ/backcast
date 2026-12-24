@@ -148,9 +148,18 @@ jobs:
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      # A slow Ubuntu mirror once took 16 minutes over 22 MB and ran a shard out of time. Give each
+      # try four minutes and try three times: apt resumes the files a cut-off try left half done.
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; DPkg::Lock::Timeout "60";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          for try in 1 2 3; do
+            timeout 240 pnpm --filter @backcast/web exec playwright install-deps chromium && exit 0
+            echo "try $try didn't finish"
+            sudo pkill -f apt-get || true
+          done
+          exit 1
       - name: Migrate
         run: pnpm --filter @backcast/db migrate up
       - name: Load the demo workspace
@@ -248,9 +257,18 @@ jobs:
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm --filter @backcast/web exec playwright install --with-deps chromium
+      # A slow Ubuntu mirror once took 16 minutes over 22 MB and ran a shard out of time. Give each
+      # try four minutes and try three times: apt resumes the files a cut-off try left half done.
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @backcast/web exec playwright install-deps chromium
+        run: |
+          echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; DPkg::Lock::Timeout "60";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          for try in 1 2 3; do
+            timeout 240 pnpm --filter @backcast/web exec playwright install-deps chromium && exit 0
+            echo "try $try didn't finish"
+            sudo pkill -f apt-get || true
+          done
+          exit 1
       - name: Migrate
         run: pnpm --filter @backcast/db migrate up
       - name: Browser checks
