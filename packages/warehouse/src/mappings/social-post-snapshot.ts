@@ -33,6 +33,19 @@ const snapshotPost = z.object({
 });
 const DAY = 86_400_000;
 
+/** The longest post address `wh.social_posts` keeps (ADR 0054). */
+const PERMALINK_MAX = 2048;
+
+/**
+ * A post's address as its platform gave it, for `wh.social_posts.permalink` (ADR 0054): kept as
+ * given when it's an https address of at most 2,048 characters, else null, so an odd value from a
+ * platform never fails a load. Which hosts the Posts tab links to is the tab's to check.
+ */
+export function permalink(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  return value.startsWith("https://") && value.length <= PERMALINK_MAX ? value : null;
+}
+
 /** post_snapshots rows, keyed [accountId, postId]. */
 export const postSnapshot = z
   .object({

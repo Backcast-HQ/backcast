@@ -66,7 +66,7 @@ describe("Instagram reads", () => {
     expect(await read("account_daily", { from: "2026-12-10", to: "2026-12-11" })).toEqual([]);
   });
 
-  it("files media under its Pacific publish day, and never keeps a story", async () => {
+  it("files media under its Pacific publish day with Meta's permalink, and never keeps a story", async () => {
     const rows = await read("account_daily", { from: "2026-11-20", to: "2026-11-23" });
     const media = Object.fromEntries(rows.map((r) => [r.date, r.media]));
     // 03:15 UTC on the 21st is the evening of the 20th in Los Angeles.
@@ -76,16 +76,21 @@ describe("Instagram reads", () => {
         text: "New colors, same fit.",
         publishedAt: "2026-11-20T18:00:00.000Z",
         format: "carousel",
+        permalink: "https://www.instagram.com/p/DemoCarousel1/",
       },
       {
         id: "18000000000000012",
         text: "How we dye it",
         publishedAt: "2026-11-21T03:15:00.000Z",
         format: "reel",
+        permalink: "https://www.instagram.com/reel/DemoReel0001/",
       },
     ]);
     expect(media["2026-11-22"]).toEqual([]);
-    expect(media["2026-11-23"]).toEqual([expect.objectContaining({ format: "image" })]);
+    // Meta leaves the permalink out of media flagged for copyright: none is stored, never built.
+    expect(media["2026-11-23"]).toEqual([
+      expect.objectContaining({ format: "image", permalink: null }),
+    ]);
     expect(mediaFormat({ media_type: "VIDEO", media_product_type: "FEED" })).toBe("video");
     expect(mediaFormat({ media_product_type: "STORY" })).toBeNull();
   });

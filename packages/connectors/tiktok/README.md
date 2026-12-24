@@ -41,4 +41,6 @@ was on) are no rows.
 Posts: 20 a request, newest first. The first run, and a run a week after the last whole listing,
 list every post; others stop at the newest post already listed. The stream's cursor keeps both
 (`PostCursor`). Each post rides on its publish day's row, or the newest row if older, for the
-names table; with no row to carry them, the cursor isn't advanced.
+names table; with no row to carry them, the cursor isn't advanced. Each post's `share_url` is kept
+as given (ADR 0054), null where TikTok gives none; posts listed before then get one at the next
+whole listing.

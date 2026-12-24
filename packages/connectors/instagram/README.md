@@ -33,7 +33,9 @@ requests. `since` and `until` are the unix seconds of Pacific midnights. A day M
 for has no row. Follows are `FOLLOWER` and unfollows `NON_FOLLOWER`; with no breakdown (an account
 under 100 followers) both are null. Media are filed under the Pacific day they were published:
 `REELS` is a reel, `CAROUSEL_ALBUM` a carousel, `VIDEO` a video, anything else an image, and stories
-are left out. Captions keep their first 300 characters.
+are left out. Captions keep their first 300 characters. Each media item's `permalink` is kept as
+given (ADR 0054), null when Meta leaves it out (media flagged for copyright), so the Posts tab can
+link the post.
 
 `post_snapshots` (ADR 0052) reads like Facebook Pages' (`snapshotRead` from that package): every 6
 hours, the media of the last 90 days due today (a post's first 30 days, then days 60 and 90), and

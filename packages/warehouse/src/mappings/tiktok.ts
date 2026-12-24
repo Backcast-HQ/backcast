@@ -14,6 +14,7 @@ import {
 } from "@backcast/db";
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
+import { permalink } from "./social-post-snapshot.ts";
 import { socialReachMapping } from "./social-reach.ts";
 
 const count = z.int().nonnegative();
@@ -32,6 +33,8 @@ export const tiktokPost = z.object({
     .regex(/^[a-z][a-z_]{0,30}$/)
     .nullable(),
   durationSeconds: count.nullable(),
+  /** Its `share_url` (ADR 0054): null when TikTok gives none, left out on rows landed before. */
+  permalink: z.string().nullable().optional(),
 });
 
 /**
@@ -114,6 +117,7 @@ export const tiktokAccountDaily = defineWhMapping({
         publishedAt: p.publishedAt,
         format: p.format,
         durationSeconds: p.durationSeconds,
+        permalink: permalink(p.permalink),
       })),
   },
 });

@@ -49,6 +49,7 @@ const tiktokPost = (over: Record<string, unknown> = {}) => ({
   publishedAt: "2026-11-20T17:00:00.000Z",
   format: "video",
   durationSeconds: 15,
+  permalink: "https://www.tiktok.com/@demo.roasters/video/7400000000000000100",
   ...over,
 });
 const pinterestDay = (over: Record<string, unknown> = {}) => ({
@@ -116,6 +117,30 @@ describe("organic TikTok and Pinterest mappings", () => {
       views: null,
       watchMinutes: null,
     });
+  });
+
+  it("names TikTok's posts with the share_url it gives, kept only as an https address", () => {
+    const names = (posts: Record<string, unknown>[]) =>
+      mappings.tiktokAccountDaily.dimension
+        ?.map(mappings.tiktokAccountDay.parse(tiktokDay({ posts })), ctx)
+        .map((p) => (p as typeof socialPosts.$inferInsert).permalink);
+    const { permalink: _, ...landedBefore } = tiktokPost();
+    expect(
+      names([
+        tiktokPost(),
+        tiktokPost({ permalink: null }),
+        // A row landed before the connector read share_url: nothing, so the stored one is kept.
+        landedBefore,
+        tiktokPost({ permalink: "http://www.tiktok.com/@demo.roasters/video/1" }),
+        tiktokPost({ permalink: `https://www.tiktok.com/${"x".repeat(2048)}` }),
+      ]),
+    ).toEqual([
+      "https://www.tiktok.com/@demo.roasters/video/7400000000000000100",
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("refuses rows that don't fit", () => {
@@ -227,7 +252,14 @@ describe.runIf(adminUrl)("organic TikTok and Pinterest mappings, loaded", () => 
             followersLost: null,
             followersNetChange: -2,
             outboundClicks: null,
-            posts: [tiktokPost({ id: "7400000000000000101", format: "photo", text: null })],
+            posts: [
+              tiktokPost({
+                id: "7400000000000000101",
+                format: "photo",
+                text: null,
+                permalink: null,
+              }),
+            ],
           }),
         ],
         window,
@@ -256,13 +288,20 @@ describe.runIf(adminUrl)("organic TikTok and Pinterest mappings, loaded", () => 
           title: socialPosts.title,
           format: socialPosts.format,
           duration: socialPosts.durationSeconds,
+          permalink: socialPosts.permalink,
         })
         .from(socialPosts)
         .orderBy(asc(socialPosts.postId)),
     );
     expect(posts).toEqual([
-      { id: "7400000000000000100", title: "Demo post 100 #demo", format: "video", duration: 15 },
-      { id: "7400000000000000101", title: null, format: "photo", duration: 15 },
+      {
+        id: "7400000000000000100",
+        title: "Demo post 100 #demo",
+        format: "video",
+        duration: 15,
+        permalink: "https://www.tiktok.com/@demo.roasters/video/7400000000000000100",
+      },
+      { id: "7400000000000000101", title: null, format: "photo", duration: 15, permalink: null },
     ]);
   });
 
