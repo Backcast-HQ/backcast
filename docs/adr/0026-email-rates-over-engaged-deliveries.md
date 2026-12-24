@@ -169,6 +169,31 @@ Nothing new beyond ADR 0042's sourced keys. No new warning: there's no mixed fig
      `-us21`), labeled Beta. Mailchimp's OAuth 2 sign-in isn't offered: a Mailchimp workspace app
      needs a new platform app kind, which the `platform_apps` kind constraint would have to allow
      through a migration.
+8. **Omnisend is a fourth email source, the same way** ([#339](https://github.com/Backcast-HQ/backcast/issues/339)).
+   Its campaigns land in `wh.email_campaigns` and `wh.email_campaign_daily`, its automations in
+   `wh.email_flows` and `wh.email_flow_daily`, by `send_channel` `email`, `sms` or `mobile_push`,
+   and every email input and rate has an `omnisend` source beside Klaviyo's, HubSpot's and Mailchimp's, never
+   added to them. No migration, column or catalog metric was added.
+   - **Days.** Omnisend's Reports API (`POST /api/analytics/reports`, version 2026-03-15) returns
+     daily totals per campaign or automation and channel, grouped by the day each message was sent,
+     as Omnisend's own reports are. So every day is Omnisend's own daily figure, never a lifetime
+     total spread over days. It buckets days by the offset a query's range is written in, so the
+     connection takes the brand's zone (as HubSpot's does), and each range is written in the brand
+     zone's offset, split where that offset changes. The day the offset changes ends its range at
+     the day's real end written in the range's offset (23:00 on a 23-hour day, 01:00 the next day on
+     a 25-hour one, an extra bucket folded back into the day), so every brand day is exact. Late
+     opens and orders land on the send day, re-read for 60 days.
+   - **Delivered is derived.** Omnisend has no delivered metric: `recipients` is its `sent`,
+     `bounced` its `failed` (bounces and other failed deliveries), and `delivered` is sent less
+     failed. Opens and clicks are its totals; unsubscribes are `unsubscribedUnique`, the only
+     unsubscribe count it gives.
+   - **Conversions are known.** Omnisend attributes orders to messages, so its rows set all three
+     conversion columns: `attributedOrders`, `attributedRevenue` in the Omnisend brand's currency,
+     and the fixed `conversion_metric_id` `omnisend_attributed_order`. The conversion bindings'
+     `sources` now name `klaviyo` and `omnisend`; `email_conversions@hubspot` is still refused.
+   - **Assumed fixture.** No Omnisend account was available, so the connector's contract tests use
+     fixtures built from Omnisend's public reference, listed as assumed in its
+     `test/fixtures/README.md`, and Omnisend is in beta until a real account confirms them.
 
 ## Open questions
 

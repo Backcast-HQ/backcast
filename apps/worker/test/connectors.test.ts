@@ -39,6 +39,7 @@ describe("the connector registry", () => {
         "microsoft-ads",
         "mntn",
         "okendo",
+        "omnisend",
         "pinterest",
         "pinterest-ads",
         "recharge",

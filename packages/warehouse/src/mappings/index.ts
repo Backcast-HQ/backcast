@@ -52,6 +52,7 @@ import {
 } from "./ad-changes.ts";
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+import { omnisendAutomations, omnisendCampaigns } from "./omnisend.ts";
 import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
 import { mailchimpCampaigns } from "./mailchimp.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
@@ -237,6 +238,12 @@ export {
 export { GSC_TZ, gscDevices, gscQueries, searchByDeviceDaily, searchByQueryDaily } from "./gsc.ts";
 export { orderRow, saleLine, shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
 export { campaignSendsDaily, flowSendsDaily, klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
+export {
+  omnisendAutomationDay,
+  omnisendAutomations,
+  omnisendCampaignDay,
+  omnisendCampaigns,
+} from "./omnisend.ts";
 export {
   contactsDaily,
   dealRecord,
@@ -634,6 +641,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(gscQueries),
   entry(klaviyoCampaigns),
   entry(klaviyoFlows),
+  entry(omnisendCampaigns),
+  entry(omnisendAutomations),
   entry(merchantPerformance),
   entry(merchantProductsDaily),
   entry(youtubeChannelDaily),

@@ -1102,8 +1102,9 @@ const postsPublished: Binding = {
 };
 
 /**
- * Klaviyo's sends by campaign and by flow (ADR 0043), and HubSpot's marketing emails and
- * Mailchimp's campaigns as campaigns (ADR 0026), each by its name and its id. A campaign's
+ * Klaviyo's sends by campaign and by flow (ADR 0043), HubSpot's marketing emails and Mailchimp's
+ * campaigns as campaigns (ADR 0026), and Omnisend's campaigns and automations as campaigns and
+ * flows, each by its name and its id. A campaign's
  * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
  * so the groups still add up to the whole.
  */
@@ -1123,11 +1124,11 @@ const EMAIL_COLUMNS = {
   },
 };
 
-// Campaigns and flows are disjoint, so an email input is the sum of both tables. Klaviyo, HubSpot
-// and Mailchimp all land here, each its own source (ADR 0026, 0042). Klaviyo and Mailchimp (through
-// a connected store) attribute conversions to an email: HubSpot's are null, so conversions have no
-// HubSpot source.
-const CONVERSIONS_BY = ["klaviyo", "mailchimp"] as const;
+// Campaigns and flows are disjoint, so an email input is the sum of both tables. Klaviyo, HubSpot,
+// Mailchimp and Omnisend all land here, each its own source (ADR 0026, 0042). Klaviyo, Mailchimp
+// (through a connected store) and Omnisend attribute conversions to an email: HubSpot's are null,
+// so conversions have no HubSpot source.
+const CONVERSIONS_BY = ["klaviyo", "mailchimp", "omnisend"] as const;
 const email = (
   column:
     | "delivered"
