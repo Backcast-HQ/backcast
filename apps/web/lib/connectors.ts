@@ -17,6 +17,7 @@ import { connector as judgeMe, normalizeShopDomain } from "@backcast/connector-j
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
 import { connector as linkedinAds } from "@backcast/connector-linkedin-ads";
 import { connector as linkedinPages } from "@backcast/connector-linkedin-pages";
+import { connector as mailchimp } from "@backcast/connector-mailchimp";
 import { connector as merchantCenter } from "@backcast/connector-merchant-center";
 import { connector as metaAds } from "@backcast/connector-meta-ads";
 import { connector as microsoftAds } from "@backcast/connector-microsoft-ads";
@@ -707,6 +708,21 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A service key or private app token belongs to one HubSpot portal. If none is listed, it may have been deleted or rotated: make a new one and paste it.",
+  },
+  {
+    id: "mailchimp",
+    name: "Mailchimp",
+    connector: as(mailchimp),
+    pasteHelp:
+      "In the brand's Mailchimp account, open your profile, then Extras, then API keys, and create a key. It ends in a dash and the account's data center, such as -us21. Mailchimp has no read-only key, so a key can do anything in the account: Backcast only ever reads campaign reports with it.",
+    fields: [{ name: "apiKey", label: "API key", secret: true }],
+    configFor: (a) => ({ accountId: a.id }),
+    // Campaigns count on the brand's reporting days, and rows with no orders carry the brand's
+    // currency: an account with no connected store has none (ADR 0026, amended at build).
+    brandZone: true,
+    brandCurrency: true,
+    emptyHelp:
+      "A Mailchimp API key belongs to one account. If none is listed, the key may have been deleted in Mailchimp: make a new one and paste it.",
   },
   {
     id: "callrail",

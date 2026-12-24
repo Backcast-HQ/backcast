@@ -17,6 +17,8 @@ const LABELS: Readonly<Record<string, string>> = {
   gsc: "GSC",
   // "MA" would be Meta Ads too.
   "microsoft-ads": "MS",
+  // "MA" would be Meta Ads too, and "MC" Merchant Center by its id.
+  mailchimp: "Mail",
   sheets: "Sh",
   shopify: "Shop",
   // "Yo" would be YouTube too.

@@ -180,6 +180,35 @@ function fakeReviewApps(request: Request, url: URL): Response | null {
 }
 
 /**
+ * Mailchimp, for keys on the `us21` data center whose 32 hex characters start "e2e0": one account
+ * per key, `Example Outfitters <the key's hex characters 25 to 32>`, with no campaigns and no
+ * store. Keys starting "e2e0dead" are refused as a deleted key is. Any other key goes to the
+ * network.
+ */
+function fakeMailchimp(request: Request, url: URL): Response | null {
+  if (url.origin !== "https://us21.api.mailchimp.com") return null;
+  const key = (request.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  if (!/^e2e0[0-9a-f]{28}-us21$/.test(key)) return null;
+  if (key.startsWith("e2e0dead")) {
+    return json(
+      { title: "API Key Invalid", status: 401, detail: "Your API key may be invalid." },
+      401,
+    );
+  }
+  const tail = key.slice(24, 32);
+  if (url.pathname === "/3.0/") {
+    return json({
+      account_id: `e2e${tail}`,
+      account_name: `Example Outfitters ${tail}`,
+      account_timezone: "America/Denver",
+    });
+  }
+  if (url.pathname === "/3.0/reports") return json({ reports: [], total_items: 0 });
+  if (url.pathname === "/3.0/ecommerce/stores") return json({ stores: [], total_items: 0 });
+  return json({ title: "Resource Not Found", status: 404 }, 404);
+}
+
+/**
  * CallRail, for keys starting "e2ecallrail" (ADR 0049): one agency account whose companies are
  * `Example HVAC <the key's last 8 characters>` and a disabled one, so each spec's key is its own
  * company. Any other key goes to the network; a key starting "e2ecallrailnoapi" is refused as a
@@ -605,6 +634,7 @@ async function fakeGoogle(request: Request): Promise<Response | null> {
     fakeSemrush(url) ??
     fakeReviewApps(request, url) ??
     fakeCallRail(request, url) ??
+    fakeMailchimp(request, url) ??
     (await fakeYotpo(request, url));
   if (klaviyo) return klaviyo;
   const organic = (await fakeTikTokAccount(request, url)) ?? (await fakePinterest(request, url));

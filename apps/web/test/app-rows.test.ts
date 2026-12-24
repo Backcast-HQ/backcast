@@ -29,6 +29,7 @@ describe("Integrations rows", () => {
       "Judge.me",
       "Klaviyo",
       "LinkedIn",
+      "Mailchimp",
       "Meta",
       "Microsoft",
       "MNTN",

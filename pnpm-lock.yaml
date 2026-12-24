@@ -153,6 +153,9 @@ importers:
       '@backcast/connector-linkedin-pages':
         specifier: workspace:*
         version: link:../../packages/connectors/linkedin-pages
+      '@backcast/connector-mailchimp':
+        specifier: workspace:*
+        version: link:../../packages/connectors/mailchimp
       '@backcast/connector-merchant-center':
         specifier: workspace:*
         version: link:../../packages/connectors/merchant-center
