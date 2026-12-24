@@ -20,6 +20,7 @@ import {
   isRate,
   pairsOf,
   REVENUE_SCOPES,
+  type MetricDefinition,
   type RevenueScope,
 } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
@@ -113,6 +114,10 @@ function inputSources(input: string): Set<string> {
   return out;
 }
 
+/** The sources a rate never reads (`notFrom`, ADR 0058): none for an input. */
+const notFromOf = (metric: MetricDefinition): readonly string[] =>
+  isRate(metric) ? (metric.notFrom ?? []) : [];
+
 /**
  * The sources a catalog metric can be asked for with, sorted: for an input, the providers it's
  * bound on; for a rate, those where both its parts (and the input it pairs on) are. Empty for an
@@ -128,7 +133,10 @@ export function metricSources(key: string): string[] | undefined {
     ? [...new Set([...inputsOf(metric).map(baseInput), ...pairsOf(metric)])]
     : [metric.key];
   const [first = new Set<string>(), ...rest] = parts.map(inputSources);
-  return [...first].filter((p) => !generic.includes(p) && rest.every((s) => s.has(p))).sort();
+  const not = notFromOf(metric);
+  return [...first]
+    .filter((p) => !generic.includes(p) && !not.includes(p) && rest.every((s) => s.has(p)))
+    .sort();
 }
 
 /**
@@ -153,7 +161,8 @@ export function bareKeyReads(
     [...scopedSources(part, scope)].filter((p) => providers.has(p) && !generic.includes(p)),
   );
   if (each.some((read) => read.length === 0)) return [];
-  return [...new Set(each.flat())].sort();
+  const not = notFromOf(metric);
+  return [...new Set(each.flat())].filter((p) => !not.includes(p)).sort();
 }
 
 /**

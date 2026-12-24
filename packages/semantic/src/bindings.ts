@@ -73,6 +73,7 @@ import {
 import { and, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { isPickedDimensionKey, type ColumnDimension } from "@backcast/core";
+import { mappings } from "@backcast/warehouse";
 import {
   baseInput,
   CUSTOM_METRIC_PREFIX,
@@ -82,6 +83,7 @@ import {
   isPickedMetricKey,
   METRICS,
   isRate,
+  NOT_FROM,
   PAIRED,
   POST_AGES,
   type RevenueBasis,
@@ -1107,8 +1109,9 @@ const postsPublished: Binding = {
 
 /**
  * Klaviyo's sends by campaign and by flow (ADR 0043), HubSpot's marketing emails and Mailchimp's
- * campaigns as campaigns (ADR 0026), and Omnisend's campaigns and automations as campaigns and
- * flows, each by its name and its id. A campaign's
+ * campaigns as campaigns (ADR 0026), Omnisend's campaigns and automations as campaigns and flows,
+ * and Attentive's one-time and automated messages as campaigns and flows (ADR 0055), each by its
+ * name and its id. A campaign's
  * row has no flow and a flow's no campaign: by `email.campaign`, every flow send is "(not set)",
  * so the groups still add up to the whole. They split the SMS inputs too, from the same rows, and
  * keep their names (ADR 0058).
@@ -1130,14 +1133,15 @@ const EMAIL_COLUMNS = {
 };
 
 // Campaigns and flows are disjoint, so an email input is the sum of both tables. Klaviyo, HubSpot,
-// Mailchimp and Omnisend all land here, each its own source (ADR 0026, 0042). Klaviyo, Mailchimp
-// (through a connected store) and Omnisend attribute conversions to an email: HubSpot's are null,
-// so conversions have no HubSpot source.
-const CONVERSIONS_BY = ["klaviyo", "mailchimp", "omnisend"] as const;
+// Mailchimp, Omnisend and Attentive all land here, each its own source (ADR 0026, 0042, 0055).
+// Klaviyo, Mailchimp (through a connected store), Omnisend and Attentive (its Conversions feed)
+// attribute conversions to an email: HubSpot's are null, so conversions have no HubSpot source.
+const CONVERSIONS_BY = ["klaviyo", "mailchimp", "omnisend", "attentive"] as const;
 // SMS (ADR 0058) reads the same tables' `sms` rows, from the platforms whose connectors write them,
-// and never adds into email. Both report failed texts, so delivered is real on each, and both
-// attribute orders to a text.
-const SMS_BY = ["klaviyo", "omnisend"] as const;
+// and never adds into email. Klaviyo and Omnisend report failed texts, so delivered is real on each;
+// Attentive's feed has none, so its delivered is its sends and the SMS delivery rate leaves it out
+// (`notFrom`, ADR 0055). All three attribute orders to a text.
+const SMS_BY = ["klaviyo", "omnisend", "attentive"] as const;
 type MessageColumn =
   | "delivered"
   | "opens"
@@ -2391,6 +2395,7 @@ export function resolveInput(
   basis: RevenueBasis = "net",
   brand: BrandChoices = {},
 ): Resolved {
+  if (input.includes(NOT_FROM)) return resolveNotFrom(input, scope, basis, brand);
   if (input.includes(PAIRED)) return resolvePaired(input, scope, basis, brand);
   if (isCustomMetricKey(input)) return { bindings: [customBinding(input)] };
   if (isPickedMetricKey(input)) {
@@ -2571,6 +2576,34 @@ function pairWith(
   if (bindings.length === 0) return { unbound: `${input} has no rows that report ${on}` };
   return { bindings };
 }
+
+/**
+ * A rate's part read without some sources (`notFrom`, ADR 0058): the part's bindings, each
+ * narrowed to the providers that land in its table but those, so a query leaves their connections
+ * out of both parts. A Klaviyo and Attentive brand's SMS delivery rate is Klaviyo's alone.
+ */
+function resolveNotFrom(
+  key: string,
+  scope: RevenueScope,
+  basis: RevenueBasis,
+  brand: BrandChoices,
+): Resolved {
+  const [part = "", list = ""] = key.split(NOT_FROM);
+  const not = list.split(",");
+  const resolved = resolveInput(part, scope, basis, brand);
+  if ("unbound" in resolved) return resolved;
+  const without = (b: Binding): Binding => ({
+    ...b,
+    providers: (b.providers ?? landingProviders(b.table)).filter((p) => !not.includes(p)),
+    ...(b.recuts ? { recuts: b.recuts.map(without) } : {}),
+  });
+  return { bindings: resolved.bindings.map(without) };
+}
+
+/** The providers whose streams land in a table, from the warehouse mappings. */
+const landingProviders = (table: PgTable): string[] => [
+  ...new Set(mappings.tableFeeds.filter((m) => m.table === table).map((m) => m.provider)),
+];
 
 /** Every input any catalog metric is built from. */
 export function catalogInputs(): string[] {

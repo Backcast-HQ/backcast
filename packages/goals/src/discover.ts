@@ -86,6 +86,7 @@ const EMAIL_PROVIDERS: ReadonlySet<string> = new Set([
   "hubspot",
   "mailchimp",
   "omnisend",
+  "attentive",
 ]);
 
 /**
@@ -136,7 +137,8 @@ export async function platformObjects(
       .sort(byKey);
   }
   // Klaviyo's campaigns and flows, HubSpot's marketing emails and Mailchimp's campaigns as
-  // campaigns (ADR 0026), and Omnisend's campaigns and automations as campaigns and flows.
+  // campaigns (ADR 0026), Omnisend's campaigns and automations as campaigns and flows, and
+  // Attentive's one-time and automated messages as campaigns and flows (ADR 0055).
   if (!EMAIL_PROVIDERS.has(connection.provider)) return [];
   // One row per object and send channel, with how many it sent there.
   const campaigns = await tx
