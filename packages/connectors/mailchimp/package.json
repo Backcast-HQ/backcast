@@ -1,0 +1,18 @@
+{
+  "name": "@backcast/connector-mailchimp",
+  "version": "0.20.0",
+  "private": true,
+  "description": "Mailchimp connector: email campaign reports",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@backcast/connectors-sdk": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
