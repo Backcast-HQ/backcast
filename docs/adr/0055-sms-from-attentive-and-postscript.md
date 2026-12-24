@@ -1,6 +1,6 @@
 # 0055. SMS from Attentive's data feeds, and why Postscript waits
 
-- Status: Proposed
+- Status: Accepted (2026-12-24)
 - Amends: [0002](0002-warehouse.md) (the email tables take a second SMS source, Attentive, with
   `send_channel` `sms` or `email`). Follows [0026](0026-email-rates-over-engaged-deliveries.md)
   (another platform's sends land in the email tables as their own source, with conversions that
@@ -116,6 +116,9 @@ Everything below is from the platforms' public developer docs, read on December 
   resend) into one campaign or a journey's messages into one journey, since the feed names neither.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 24, 2026.
+The build PRs make the checks these answers call for.
 
 1. **Build Attentive from the feed at all?** Recommended: yes. It's the only route to Attentive's
    results, and the setup cost (asking Attentive for SFTP) falls on brands that want it.

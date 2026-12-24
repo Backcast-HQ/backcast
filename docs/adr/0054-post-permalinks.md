@@ -1,6 +1,6 @@
 # 0054. Post permalinks
 
-- Status: Proposed
+- Status: Accepted (2026-12-24)
 - Amends: [0022](0022-organic-local-merchant-crm-seo-facts.md) (a new `wh.social_posts` column,
   `permalink`), [0052](0052-organic-post-performance-and-categories.md) (Amended at build, item 14:
   links to posts).
@@ -60,6 +60,9 @@ asking for `item_id`, `create_time`, `caption`, `media_type` and `video_duration
   item 3 learns the new host.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 24, 2026.
+The build PRs make the checks these answers call for.
 
 1. **Host allowlist or no link check?** Recommended: the allowlist in item 3, so a stored address
    can only ever send someone to the platform the post is from.

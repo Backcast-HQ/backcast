@@ -1,6 +1,6 @@
 # 0056. Affiliate results from Impact.com and Awin
 
-- Status: Proposed
+- Status: Accepted (2026-12-24)
 - Amends: [0002](0002-warehouse.md) (new `wh` tables `affiliate_partners`,
   `affiliate_action_daily` and `affiliate_click_daily`), [0009](0009-semantic-layer-and-query-api.md)
   (new catalog metrics for affiliate actions, sales, commission and clicks). Follows
@@ -118,6 +118,9 @@ them in.
   beta until a real account checks it.
 
 ## Open questions
+
+Settled when accepted: the maintainer took every recommended answer below on December 24, 2026.
+The build PRs make the checks these answers call for.
 
 1. **Count pending sales by default?** Recommended: yes, pending and approved, with reversed left
    out, so recent days aren't empty while sales wait to lock. The other choice, approved only,
