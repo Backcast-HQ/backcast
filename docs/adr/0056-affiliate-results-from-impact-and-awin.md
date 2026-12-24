@@ -148,3 +148,35 @@ this way:
    dimensions do, and is filled the way every names table is: each action row carries its
    partner's name, and the load upserts it, so a rename shows on all history. Facts are restated
    by delete and insert only.
+2. **Connector, unrecorded.** No Impact account was available, so the fixtures are built by hand
+   from the Brand API reference's Action and Program schemas, with made-up ids and figures, and
+   every point the reference leaves open is listed in
+   `packages/connectors/impact/test/fixtures/README.md` for a recording from a real account to
+   confirm. Until then the connector is labeled Beta.
+3. **Reading actions.** Each run lists the account's programs (`/Campaigns`) and reads each one's
+   actions by event date (`ActionDateStart` and `ActionDateEnd`, date-times carrying the brand
+   zone's offsets) in ranges of at most 44 brand days, which stay under Impact's 45 days across a
+   change of offset, following `@nextpageuri`. Every program is read, in any state, so a closed
+   program's history stays. An action counts once by `Id`, since a list sorted newest first can
+   shift while it's paged. `Amount` is the sale amount and `Payout` the commission, read as numbers
+   or decimal strings and summed exactly; an unset amount (a lead) is 0. A partner takes the name
+   on its latest action in the run. An action without an offset on its event date, a partner, a
+   currency or a known state fails the run rather than being guessed at.
+4. **Restatement window (answer 2).** The Brand API documents no locking period on a program
+   (it's set on contract terms the API doesn't return), so no locking period can be read, and
+   every connection re-reads 90 days, the answer's fallback. A per-account window (the longest
+   locking period plus 30 days, where longer than 90) would need both a documented locking period
+   and the connector SDK to take a window per connection rather than per stream, a shared-contract
+   change this build doesn't make. Backfill is 1,090 days, just inside Impact's three years.
+5. **No clicks.** Impact's public docs show no report giving clicks by partner and by day in a form
+   that can be checked without an account: Click Export is per click, one day a call and 10 calls
+   a day, and Report Export's handles (`adv_performance_by_ad_media_date` and the like) document no
+   columns. So the connector has no click stream, `wh.affiliate_click_daily` gets no rows, and
+   `affiliate_clicks` has no source (item 7). A real account can confirm a report and add the
+   stream.
+6. **Accounts and limits.** A login is one account; its SID is the connection's external account
+   id, and the account is named by its programs, since the API gives the account itself no name.
+   Impact's guide says a SID identifies the token, so a new token for the same account connects
+   as a new account. `check` refuses credentials whose SID isn't the connection's. `rateLimit`
+   declares 16 requests a minute, shared by the account (1,000 an hour); a 429 fails the run with
+   Impact's `Retry-After`. A 90-day pass is one request to list programs and three a program.

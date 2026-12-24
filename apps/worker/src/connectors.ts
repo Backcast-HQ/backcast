@@ -12,6 +12,7 @@ import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
+import { connector as impact } from "@backcast/connector-impact";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as judgeMe } from "@backcast/connector-judge-me";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
@@ -75,6 +76,7 @@ export const connectors: ReadonlyMap<string, ConnectorDefinition<unknown, unknow
     register(gsc),
     register(hubspot),
     register(callrail),
+    register(impact),
     register(recharge),
     register(skio),
     register(semrush),

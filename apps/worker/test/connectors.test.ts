@@ -28,6 +28,7 @@ describe("the connector registry", () => {
         "gsc",
         "http",
         "hubspot",
+        "impact",
         "instagram",
         "judge-me",
         "klaviyo",

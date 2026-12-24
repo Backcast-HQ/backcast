@@ -1,0 +1,131 @@
+---
+title: Impact.com
+description: Affiliate actions, sales and commission from Impact.com, by day, partner and state.
+---
+
+The Impact.com connector reads a brand's affiliate actions from Impact's Brand API and counts
+them: how many actions each partner was credited with each day, the sales behind them, the
+commission they earn, and whether each is pending, approved or reversed. It only reads. It connects
+with an Impact API token's account SID and auth token.
+
+Impact is its own source. Its sales are never added to Shopify's revenue, and its commission is
+never added to ad spend or used in ROAS: Impact decides which orders it credits, and they're
+already in Shopify's own numbers. A team that wants a total cost of marketing builds a custom
+metric in **Fields**, which says it adds two sources together.
+
+## What it loads
+
+| Stream                   | What it holds                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `affiliate_action_daily` | For each day, partner, state and currency: how many actions, their sale amounts and their commission, from every program. |
+
+- **Metrics.** Each is asked for as Impact's own, such as `affiliate_sales@impact`.
+
+  | Metric                             | What it is                                           |
+  | ---------------------------------- | ---------------------------------------------------- |
+  | **Affiliate actions**              | Actions (usually orders) partners were credited with |
+  | **Affiliate sales**                | The sale amounts of those actions                    |
+  | **Affiliate commission**           | The commission they earn partners                    |
+  | **Affiliate commission rate**      | Commission over sales                                |
+  | **Affiliate return on commission** | Sales over commission                                |
+
+  Each counts pending and approved actions and leaves reversed ones out. **Affiliate clicks** and
+  **Affiliate conversion rate** have no source yet: see [Limits](#limits).
+
+- **Breakdowns.** Split by **Affiliate partner** to see each partner's results, or by **Affiliate
+  state** to see pending apart from approved.
+- **Days.** An action counts on the day of the sale (its event date), in the brand's reporting time
+  zone, not on the day it was approved.
+
+## Recent days move
+
+**Recent days' numbers move as the brand approves or reverses sales.** A new action starts out
+pending. It becomes approved once its locking date passes, unless the brand reverses it first, for
+a return or a canceled order. Every sync reads the last 90 days of actions again and replaces
+them, so an approval or a reversal shows on the sale's own day:
+
+- a reversed sale leaves the sales, actions and commission of the day it happened;
+- an approved one moves from pending to approved on that day, and the totals stay the same.
+
+So last month's affiliate sales can drop after you've reported them. Splitting by **Affiliate
+state** shows how much of a period is still pending.
+
+## History and syncing
+
+- **History.** A new connection loads just under three years of actions, as far back as Impact
+  allows.
+- **How often.** Every hour, Backcast reads the last 90 days of actions again. 90 days covers a
+  locking period of up to 60 days, plus a month. Impact's API doesn't say how long a program's
+  locking period is, so every connection uses 90.
+- **Days are the brand's reporting days.** A connection takes the brand's reporting time zone when
+  it's made.
+- **Every program.** Actions from every program in the account are read, in each action's own
+  currency, converted to the brand's.
+- **Rate limits.** Impact allows 1,000 requests an hour. An hourly sync takes three requests a
+  program, plus one.
+
+## Ways to connect
+
+Impact.com connects one way:
+
+1. **An API token per account**: Make a read-only API access token in Impact, and paste its account SID and auth token. They reach one account.
+
+## Before you start
+
+- **Access to Impact's API settings.** You need to be able to create an API access token in the
+  brand's Impact account.
+- **No workspace app.** Impact connects by pasting, so there's nothing to add under
+  **Integrations**.
+
+## Make an API token in Impact
+
+Impact's guide is [Create an API Key](https://integrations.impact.com/rest-apis/api-quick-start/create-an-api-key).
+Impact's menus move; this is the path at the time of writing.
+
+1. In Impact, select your profile at the top, then **Settings**.
+2. In the left column, under **Technical**, select **API**, then **Create Access Token**.
+3. Name it (for example, "Backcast"), keep the latest API version, and select **Next** twice.
+4. Turn on read access to **Actions** and **Programs** (Impact may call them **Campaigns**) and
+   nothing else, then select **Create**.
+5. Open the token, select **API Credentials**, and copy the **Account SID** and **Auth Token**.
+   Keep the auth token as you would a password.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**, then **Impact.com**.
+2. Paste the **Account SID** and the **Auth token**, and select **Check and continue**.
+3. Tick the account and select **Connect 1 account**. The first sync starts within a few minutes.
+
+The auth token is saved as a login, encrypted, and never shown again.
+
+## Troubleshooting
+
+| What you see                                 | Usual cause on Impact                                       | What to do                                                               |
+| -------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Needs a login**, or a 401 when connecting  | The SID or auth token is wrong, or the token was removed.   | Copy both again from the token's API credentials in Impact.              |
+| "can't read actions" when connecting         | The token lacks read access to actions or programs.         | Edit the token's scopes in Impact, or make a new one.                    |
+| Last month's affiliate sales dropped         | The brand reversed sales since.                             | Nothing: numbers follow each action's latest state for the last 90 days. |
+| A sync fails saying an action has no partner | Impact sent an action Backcast can't place under a partner. | Report it on the Backcast issue tracker: it means Impact's API changed.  |
+| Syncs pause for an hour                      | The account's 1,000 requests an hour are used up.           | Nothing: the next sync tries again. Other tools on the account share it. |
+
+## Limits
+
+- **No clicks yet.** Impact's API can export clicks, but its docs don't show a report of clicks by
+  partner and day that can be checked without an account, so **Affiliate clicks** and **Affiliate
+  conversion rate** have no data. They'll come once a real account confirms the report.
+- **Sales older than 90 days stay as they were.** A sale reversed more than 90 days after it
+  happened keeps its old state.
+- **Partners aren't efforts.** A partner can't be put on an engagement with targets; split results
+  by partner instead.
+- **A new token is a new account.** Impact names an account by its token's SID, so a new token
+  connects as a new account: remove the old connection when you replace the token.
+- **Beta.** No real Impact account has checked this connector yet.
+
+## Privacy
+
+- **Nothing about a customer.** No order ids, customer ids, locations, IP addresses, promo codes or
+  notes reach Backcast, not even its raw copy of what Impact sent: actions are counted as they're
+  read and never kept.
+- **Read only.** Backcast never changes anything in Impact.
+- **Revoke access** by deleting the token in Impact. Remove the connection in Backcast to delete
+  its data too: see [Manage connections](../how-to/connections.mdx).
