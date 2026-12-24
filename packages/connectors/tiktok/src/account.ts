@@ -145,6 +145,8 @@ export const postRow = z.object({
     .regex(/^[a-z][a-z_]{0,30}$/)
     .nullable(),
   durationSeconds: count.nullable(),
+  /** The post's address as TikTok gives it, its `share_url` (ADR 0054); null when it gives none. */
+  permalink: z.string().nullable(),
 });
 export type PostRow = z.infer<typeof postRow>;
 
@@ -299,6 +301,7 @@ const listedPost = z
     caption: z.string().nullable().optional(),
     media_type: z.string().nullable().optional(),
     video_duration: z.number().nonnegative().nullable().optional(),
+    share_url: z.string().nullable().optional(),
   })
   .loose();
 
@@ -308,8 +311,15 @@ const postPage = z.object({
   has_more: z.boolean().default(false),
 });
 
-/** The fields the post list reads: no per-post stats (ADR 0050). */
-export const POST_FIELDS = ["item_id", "create_time", "caption", "media_type", "video_duration"];
+/** The fields the post list reads: no per-post stats (ADR 0050), and each post's address (0054). */
+export const POST_FIELDS = [
+  "item_id",
+  "create_time",
+  "caption",
+  "media_type",
+  "video_duration",
+  "share_url",
+];
 
 /** A caption, trimmed and cut short; null when empty. */
 export function postText(value: string | null | undefined): string | null {
@@ -389,6 +399,7 @@ export async function listPosts(
             v.video_duration === null || v.video_duration === undefined
               ? null
               : Math.round(v.video_duration),
+          permalink: v.share_url ?? null,
         }),
       );
     }

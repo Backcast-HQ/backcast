@@ -16,7 +16,7 @@ import {
   type Connection,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkWhMappings, mappings, rawDestination } from "../src/index.ts";
 
@@ -124,6 +124,26 @@ describe("Facebook Page and Instagram mappings", () => {
       ctx,
     );
     expect(small).toMatchObject({ followersGained: null, followersLost: null });
+  });
+
+  it("names Instagram's media with Meta's permalink, kept only as an https address", () => {
+    const names = (media: Record<string, unknown>[]) =>
+      mappings.instagramAccountDaily.dimension
+        ?.map(mappings.instagramDay.parse(igDay({ media })), ctx)
+        .map((p) => (p as typeof socialPosts.$inferInsert).permalink);
+    const media = (permalink?: string | null) =>
+      post({ id: "18000000000000001", ...(permalink === undefined ? {} : { permalink }) });
+    expect(
+      names([
+        media("https://www.instagram.com/p/DemoShortcode1/"),
+        // Meta leaves it out of media flagged for copyright.
+        media(null),
+        // A row landed before the connector asked for it: nothing, so the stored one is kept.
+        media(),
+        media("javascript:alert(1)"),
+        media(`https://www.instagram.com/p/${"x".repeat(2048)}/`),
+      ]),
+    ).toEqual(["https://www.instagram.com/p/DemoShortcode1/", null, null, null, null]);
   });
 
   it("refuses rows that don't fit", () => {
@@ -326,5 +346,33 @@ describe.runIf(adminUrl)("Facebook Page and Instagram mappings, loaded", () => {
         .orderBy(asc(socialAccounts.accountId)),
     );
     expect(accounts).toContainEqual({ id: IG, handle: "@demoshop" });
+  });
+
+  it("stores an Instagram post's permalink, and keeps it when a later row has none", async () => {
+    const id = "18000000000000002";
+    const permalinks = () =>
+      select((tx) =>
+        tx
+          .select({ permalink: socialPosts.permalink })
+          .from(socialPosts)
+          .where(eq(socialPosts.postId, id)),
+      );
+    await landAndLoad("instagram", "account_daily", [
+      igDay({
+        media: [
+          post({ id, format: "reel", permalink: "https://www.instagram.com/reel/DemoReel1/" }),
+        ],
+      }),
+    ]);
+    expect(await permalinks()).toEqual([
+      { permalink: "https://www.instagram.com/reel/DemoReel1/" },
+    ]);
+    // A row without one (landed before the connector asked) leaves the stored address alone.
+    await landAndLoad("instagram", "account_daily", [
+      igDay({ media: [post({ id, format: "reel" })] }),
+    ]);
+    expect(await permalinks()).toEqual([
+      { permalink: "https://www.instagram.com/reel/DemoReel1/" },
+    ]);
   });
 });

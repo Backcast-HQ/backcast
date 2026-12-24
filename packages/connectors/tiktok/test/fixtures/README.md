@@ -41,8 +41,9 @@ them.
   with the profile fields (for listing and describing the account).
 - **Post list.** That `/business/video/list/` takes `max_count` up to 20 and `cursor`, lists
   newest first, and returns `videos`, `cursor` and `has_more`, with `create_time` in unix seconds,
-  `media_type` and `video_duration` in seconds. Whether photo posts count in `video_views` is
-  unknown.
+  `media_type` and `video_duration` in seconds, and `share_url` when asked for (ADR 0054; the
+  text post has none here, to cover a post without one). Whether photo posts count in
+  `video_views` is unknown.
 - **Look-back.** Whether day 60 itself is accepted: the connector asks 59 days back at most.
 
 **Before the Beta label comes off, re-record every file here from a real account** (signed in by

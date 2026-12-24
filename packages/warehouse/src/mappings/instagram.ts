@@ -14,11 +14,17 @@ import {
 import { z } from "zod";
 import { defineWhMapping } from "../wh.ts";
 import { metaPost } from "./facebook-pages.ts";
-import { postSnapshotMapping } from "./social-post-snapshot.ts";
+import { permalink, postSnapshotMapping } from "./social-post-snapshot.ts";
 import { socialReachMapping } from "./social-reach.ts";
 
 const count = z.int().nonnegative();
 const accountId = z.string().regex(/^\d{1,100}$/);
+
+/**
+ * A media item, as Meta describes it now, with its `permalink` (ADR 0054): null when Meta gives
+ * none, left out on rows landed before the connector read it.
+ */
+export const instagramMedia = metaPost.extend({ permalink: z.string().nullable().optional() });
 
 /** account_daily: the account's day, keyed [accountId], with the media published on it. */
 export const instagramDay = z.object({
@@ -32,7 +38,7 @@ export const instagramDay = z.object({
   totalInteractions: count.nullable(),
   followersGained: count.nullable(),
   followersLost: count.nullable(),
-  media: z.array(metaPost),
+  media: z.array(instagramMedia),
 });
 
 /** account_snapshot: the follower and media counts on the day read, with the account's names. */
@@ -87,6 +93,7 @@ export const instagramAccountDaily = defineWhMapping({
         publishedAt: m.publishedAt,
         format: m.format,
         durationSeconds: null,
+        permalink: permalink(m.permalink),
       })),
   },
 });

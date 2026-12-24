@@ -28,6 +28,13 @@ export const REACH_SPAN_DAYS = 30;
 
 const count = z.int().nonnegative();
 
+/**
+ * A post as the warehouse stores it, with the address Meta gives for it (ADR 0054): the media's
+ * `permalink`, or null when Meta leaves it out (as it does for media flagged for copyright).
+ */
+export const mediaRow = postRow.extend({ permalink: z.string().nullable() });
+export type MediaRow = z.infer<typeof mediaRow>;
+
 /** account_daily rows, as the mapping reads them. */
 export const dayRow = z.object({
   date: z.iso.date(),
@@ -40,7 +47,7 @@ export const dayRow = z.object({
   totalInteractions: count.nullable(),
   followersGained: count.nullable(),
   followersLost: count.nullable(),
-  media: z.array(postRow),
+  media: z.array(mediaRow),
 });
 export type DayRow = z.infer<typeof dayRow>;
 
@@ -118,7 +125,7 @@ export async function accountDay(
   guard: UsageGuard,
   accountId: string,
   day: string,
-  media: readonly PostRow[],
+  media: readonly MediaRow[],
 ): Promise<DayRow | null> {
   const counts = await totals(
     ctx,
@@ -235,6 +242,7 @@ const mediaItem = z.object({
   timestamp: z.string(),
   media_type: z.string().optional(),
   media_product_type: z.string().optional(),
+  permalink: z.string().optional(),
 });
 
 /** A media item's format; null for a story, which isn't kept (ADR 0046). */
@@ -257,13 +265,13 @@ export async function mediaByDay(
   guard: UsageGuard,
   accountId: string,
   window: { from: string; to: string },
-): Promise<Map<string, PostRow[]>> {
+): Promise<Map<string, MediaRow[]>> {
   const items = await organicPages(ctx, guard, `${accountId}/media`, {
-    fields: "id,caption,timestamp,media_type,media_product_type",
+    fields: "id,caption,timestamp,media_type,media_product_type,permalink",
     ...range(window.from, window.to),
     limit: "100",
   });
-  const out = new Map<string, PostRow[]>();
+  const out = new Map<string, MediaRow[]>();
   for (const item of items) {
     const m = mediaItem.parse(item);
     const format = mediaFormat(m);
@@ -273,7 +281,7 @@ export async function mediaByDay(
     if (day < window.from || day > window.to) continue;
     out.set(day, [
       ...(out.get(day) ?? []),
-      { id: m.id, text: postText(m.caption), publishedAt, format },
+      { id: m.id, text: postText(m.caption), publishedAt, format, permalink: m.permalink ?? null },
     ]);
   }
   return out;

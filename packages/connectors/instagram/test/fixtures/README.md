@@ -16,7 +16,8 @@ compute them.
   account under 100 followers. Days outside the range answer `{"data": []}`: no data.
 - `reach` as a daily series, and as `total_value` over each Monday-to-Sunday week and calendar
   month in the range.
-- `/media` with a carousel, a reel, a story and an image.
+- `/media` with a carousel, a reel, a story and an image, each but the image with its `permalink`
+  (made-up shortcodes); the image has none, as Meta leaves it out of media flagged for copyright.
 - A batched read (`/?ids=...&fields=insights.metric(views,reach,likes,comments,shares,saved,total_interactions)`)
   with the lifetime counters of the carousel, the reel and the image, keyed by media id.
 

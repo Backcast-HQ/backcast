@@ -492,7 +492,7 @@
   {
     "path": "17841400000000001/media",
     "params": {
-      "fields": "id,caption,timestamp,media_type,media_product_type",
+      "fields": "id,caption,timestamp,media_type,media_product_type,permalink",
       "limit": "100"
     },
     "body": {
@@ -502,20 +502,23 @@
           "caption": "New colors, same fit.",
           "timestamp": "2026-11-20T18:00:00+0000",
           "media_type": "CAROUSEL_ALBUM",
-          "media_product_type": "FEED"
+          "media_product_type": "FEED",
+          "permalink": "https://www.instagram.com/p/DemoCarousel1/"
         },
         {
           "id": "18000000000000012",
           "caption": "How we dye it",
           "timestamp": "2026-11-21T03:15:00+0000",
           "media_type": "VIDEO",
-          "media_product_type": "REELS"
+          "media_product_type": "REELS",
+          "permalink": "https://www.instagram.com/reel/DemoReel0001/"
         },
         {
           "id": "18000000000000013",
           "timestamp": "2026-11-22T17:00:00+0000",
           "media_type": "IMAGE",
-          "media_product_type": "STORY"
+          "media_product_type": "STORY",
+          "permalink": "https://www.instagram.com/stories/demoshop/18000000000000013/"
         },
         {
           "id": "18000000000000014",

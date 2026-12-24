@@ -213,6 +213,7 @@ describe("account_daily", () => {
       "caption",
       "media_type",
       "video_duration",
+      "share_url",
     ]);
     const posts = rows.flatMap((r) => r.posts);
     expect(posts).toHaveLength(25);
@@ -223,6 +224,7 @@ describe("account_daily", () => {
       publishedAt: "2026-12-06T17:00:00.000Z",
       format: "video",
       durationSeconds: 15,
+      permalink: "https://www.tiktok.com/@demo.roasters/video/7400000000000000100",
     });
     // Posts from before the window ride on its newest day, for the names table.
     expect(newest.length).toBeGreaterThan(1);
@@ -230,9 +232,11 @@ describe("account_daily", () => {
     expect(second?.text).toHaveLength(300);
     expect(second?.text?.endsWith("…")).toBe(true);
     expect(posts.find((p) => p.id === "7400000000000000098")?.format).toBe("photo");
+    // A post TikTok gives no share_url for has no permalink: never one built from its id.
     expect(posts.find((p) => p.id === "7400000000000000096")).toMatchObject({
       format: "text",
       text: null,
+      permalink: null,
     });
     expect(JSON.parse(cursor ?? "{}")).toEqual({ newest: 1796576400, fullOn: "2026-12-06" });
   });
