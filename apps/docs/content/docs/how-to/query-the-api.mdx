@@ -276,19 +276,19 @@ with no figure is `null`, never 0. They read the brand's own domain. Rank tracki
 
 ### Reviews
 
-Review metrics come from each review app as its own source: ask for `new_reviews@okendo` or
-`new_reviews@judge-me`, never one added to the other. `new_reviews` counts published reviews
+Review metrics come from each review app as its own source: ask for `new_reviews@okendo`,
+`new_reviews@judge-me` or `new_reviews@yotpo`, never one added to another. `new_reviews` counts published reviews
 created in a row's period, and `new_review_rating` is their stars over their count. `reviews_total`
 is a running total: every published review created on or before the row's last day, so a month's
 value is never the sum of its days'. `review_rating` is the stars of all those over their count.
 Both ratings are ratios of sums, never averages of daily averages. `new_verified_reviews` counts
 the reviews each platform marks as verified, by its own definition.
 
-| Dimension        | What it is                                                   | Metrics              |
-| ---------------- | ------------------------------------------------------------ | -------------------- |
-| `review.rating`  | The star rating, `1` to `5`                                  | Every review metric  |
-| `review.subject` | `product` or `store` (Judge.me's reviews of the shop itself) | Every review metric  |
-| `review.product` | The product, by the name its latest review gave it           | Product reviews only |
+| Dimension        | What it is                                                                           | Metrics              |
+| ---------------- | ------------------------------------------------------------------------------------ | -------------------- |
+| `review.rating`  | The star rating, `1` to `5`                                                          | Every review metric  |
+| `review.subject` | `product` or `store` (Judge.me's and Yotpo's reviews of the shop itself)             | Every review metric  |
+| `review.product` | The product, by the name its latest review gave it, or its id where none did (Yotpo) | Product reviews only |
 
 ### Calls and form submissions
 

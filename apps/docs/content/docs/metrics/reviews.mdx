@@ -11,7 +11,7 @@ Key `new_reviews` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -21,7 +21,7 @@ Key `new_review_rating_sum` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -35,7 +35,7 @@ Key `new_rated_reviews` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -49,7 +49,7 @@ Key `reviews_total` · Count · By default higher is better
 
 **How it's calculated:** Summed over every day up to the period's last, not only the period's: a running total since the source's first day.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -63,7 +63,7 @@ Key `rating_sum_total` · Count · By default higher is better
 
 **How it's calculated:** Summed over every day up to the period's last, not only the period's: a running total since the source's first day.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -78,7 +78,7 @@ Key `rated_reviews_total` · Count · By default higher is better
 
 **How it's calculated:** Summed over every day up to the period's last, not only the period's: a running total since the source's first day.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -93,7 +93,7 @@ Key `new_verified_reviews` · Count · By default higher is better
 
 **How it's calculated:** Summed over the days in the period.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -103,7 +103,7 @@ Key `new_review_rating` · Ratio · By default higher is better
 
 **How it's calculated:** [New review stars](#new_review_rating_sum) ÷ [New rated reviews](#new_rated_reviews), each summed over the period first: a ratio of sums, never an average of daily rates.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.
 
@@ -113,6 +113,6 @@ Key `review_rating` · Ratio · By default higher is better
 
 **How it's calculated:** [Review stars to date](#rating_sum_total) ÷ [Rated reviews to date](#rated_reviews_total), each summed over the period first: a ratio of sums, never an average of daily rates.
 
-**Sources:** [Judge.me](../connectors/judge-me.mdx) and [Okendo](../connectors/okendo.mdx).
+**Sources:** [Judge.me](../connectors/judge-me.mdx), [Okendo](../connectors/okendo.mdx) and [Yotpo](../connectors/yotpo.mdx).
 
 **Split by:** `platform`, `review.rating`, `review.subject`, `review.product`.

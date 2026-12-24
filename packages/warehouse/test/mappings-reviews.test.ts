@@ -1,4 +1,4 @@
-// The review app mappings (ADR 0047): Okendo and Judge.me land the same day rows into the same
+// The review app mappings (ADR 0047): Okendo, Judge.me and Yotpo land the same day rows into the same
 // tables, each under its own connection; a day row keeps its zeros, the product re-cut only days
 // with a review and each product's title in wh.review_products; a rating sum that isn't reviews
 // times rating is refused; a restated window replaces what it held. Ids and titles are made up.
@@ -46,8 +46,12 @@ describe("review mappings", () => {
     expect(() => checkWhMappings(mappings.allMappings)).not.toThrow();
   });
 
-  it("lands Okendo's and Judge.me's day rows alike, in the connection's zone", () => {
-    for (const mapping of [mappings.okendoReviewsDaily, mappings.judgeMeReviewsDaily]) {
+  it("lands Okendo's, Judge.me's and Yotpo's day rows alike, in the connection's zone", () => {
+    for (const mapping of [
+      mappings.okendoReviewsDaily,
+      mappings.judgeMeReviewsDaily,
+      mappings.yotpoReviewsDaily,
+    ]) {
       const [row] = mapping.map(mappings.reviewDay.parse(day()), ctx);
       expect(row).toEqual({
         workspaceId: "ws",
@@ -74,6 +78,16 @@ describe("review mappings", () => {
         title: "Wool socks",
         handle: "wool-socks",
       }),
+    ]);
+  });
+
+  it("lands a Yotpo product's day with no title, since Yotpo's reviews name none", () => {
+    const parsed = mappings.reviewProductDay.parse(productDay({ productTitle: null }));
+    expect(mappings.yotpoReviewProductsDaily.map(parsed, ctx)).toEqual([
+      expect.objectContaining({ productId: "7000000001", rating: 5, reviews: 2 }),
+    ]);
+    expect(mappings.yotpoReviewProductsDaily.dimension?.map(parsed, ctx)).toEqual([
+      expect.objectContaining({ productId: "7000000001", title: null, handle: null }),
     ]);
   });
 

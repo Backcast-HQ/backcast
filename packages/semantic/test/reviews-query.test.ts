@@ -1,5 +1,5 @@
 // Product review metrics (ADR 0047, binding ADR 0022's review metrics) through the semantic layer:
-// Okendo and Judge.me are two sources, never added together; new reviews and their rating are the
+// Okendo, Judge.me and Yotpo are three sources, never added together; new reviews and their rating are the
 // period's; the running totals (`cumulative`) count every day up to a period's last, so they never
 // add up across periods, and before the first review they're no data; ratings are ratios of sums;
 // review.rating, review.subject and review.product split them, the last from the product re-cut,
@@ -27,6 +27,7 @@ const brandA = randomUUID();
 const brandB = randomUUID();
 const okendo = randomUUID();
 const judgeMe = randomUUID();
+const yotpo = randomUUID();
 const connB = randomUUID();
 const run = randomUUID();
 
@@ -130,6 +131,14 @@ describe.runIf(adminUrl)("review metrics", () => {
           externalAccountId: "alpha.myshopify.com",
           name: "Alpha",
         },
+        {
+          workspaceId: A,
+          id: yotpo,
+          brandId: brandA,
+          provider: "yotpo",
+          externalAccountId: "DemoYotpoStoreKey",
+          name: "Yotpo store DemoYotp",
+        },
       ]);
       await tx.insert(reviewDaily).values([
         // Okendo: the first reviews on September 15, then two in October, a quiet day between.
@@ -141,6 +150,9 @@ describe.runIf(adminUrl)("review metrics", () => {
         // Judge.me, the same brand: a product review and two store reviews.
         day(A, judgeMe, "2026-10-05", 5, 1, { verifiedReviews: 1 }),
         day(A, judgeMe, "2026-10-05", 4, 2, { subject: "store" }),
+        // Yotpo, the same brand again: two product reviews and a site review.
+        day(A, yotpo, "2026-10-12", 5, 2, { verifiedReviews: 2 }),
+        day(A, yotpo, "2026-10-12", 3, 1, { subject: "store" }),
       ]);
       await tx
         .insert(reviewProductDaily)
@@ -150,6 +162,18 @@ describe.runIf(adminUrl)("review metrics", () => {
           product("2026-10-05", "7000000001", 4, 1),
           product("2026-10-20", "7000000002", 1, 1),
         ]);
+      // Yotpo's reviews name no product, so its product rows land with no title.
+      await tx.insert(reviewProductDaily).values({
+        ...product("2026-10-12", "7000000009", 5, 2),
+        connectionId: yotpo,
+        verifiedReviews: 2,
+      });
+      await tx.insert(reviewProducts).values({
+        workspaceId: A,
+        connectionId: yotpo,
+        productId: "7000000009",
+        title: null,
+      });
       // One product named by its latest review; the other never was.
       await tx.insert(reviewProducts).values({
         workspaceId: A,
@@ -269,6 +293,51 @@ describe.runIf(adminUrl)("review metrics", () => {
       product: { "new_reviews@judge-me": "1", "new_review_rating@judge-me": "5" },
       store: { "new_reviews@judge-me": "2", "new_review_rating@judge-me": "4" },
     });
+  });
+
+  it("keeps Yotpo its own source, with its site reviews as store reviews and products by id", async () => {
+    expect(
+      await values({
+        metrics: ["new_reviews@okendo", "new_reviews@judge-me", "new_reviews@yotpo"],
+      }),
+    ).toEqual([
+      {
+        from: "2026-10-01",
+        to: "2026-10-31",
+        "new_reviews@okendo": "2",
+        "new_reviews@judge-me": "3",
+        "new_reviews@yotpo": "3",
+      },
+    ]);
+    const bySubject = await query(A, brandA, {
+      metrics: ["new_reviews@yotpo", "new_verified_reviews@yotpo"],
+      groupBy: "review.subject",
+    });
+    expect(
+      Object.fromEntries(bySubject.rows.map((r) => [r.dimensions?.["review.subject"], r.values])),
+    ).toEqual({
+      product: { "new_reviews@yotpo": "2", "new_verified_reviews@yotpo": "2" },
+      store: { "new_reviews@yotpo": "1", "new_verified_reviews@yotpo": "0" },
+    });
+    const byProduct = await query(A, brandA, {
+      metrics: ["new_reviews@yotpo"],
+      groupBy: "review.product",
+    });
+    expect(
+      Object.fromEntries(
+        byProduct.rows.map((r) => [
+          r.dimensions?.["review.product"],
+          r.values["new_reviews@yotpo"],
+        ]),
+      ),
+    ).toEqual({ "7000000009": "2" });
+    expect(byProduct.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "not_by_dimension",
+        metric: "new_reviews@yotpo",
+        left_out: { dimension: "review.subject", value: "store" },
+      }),
+    );
   });
 
   it("splits by star rating for the star mix", async () => {
