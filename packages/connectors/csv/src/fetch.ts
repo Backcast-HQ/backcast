@@ -106,8 +106,33 @@ export async function readText(res: Response, max: number): Promise<string> {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
+    return decodeWindows1252(bytes);
   }
+}
+
+// Windows-1252's bytes 0x80 to 0x9F, from the WHATWG Encoding index; the five it leaves undefined
+// pass through as their own code points, as TextDecoder does. Every other byte is its own code
+// point. Decoded here rather than by TextDecoder("windows-1252"), which some Node 22 releases
+// (22.22.0 among them) decode as Latin-1, turning a euro sign into U+0080.
+const CP1252_HIGH = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152,
+  0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122,
+  0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+];
+
+/** Windows-1252 bytes as text. Every code point is in the BMP, so one code unit per byte. */
+export function decodeWindows1252(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  const units = new Uint16Array(Math.min(bytes.length, 8192));
+  for (let start = 0; start < bytes.length; start += units.length) {
+    const end = Math.min(start + units.length, bytes.length);
+    for (let i = start; i < end; i++) {
+      const b = bytes[i] ?? 0;
+      units[i - start] = b >= 0x80 && b <= 0x9f ? (CP1252_HIGH[b - 0x80] ?? b) : b;
+    }
+    parts.push(String.fromCharCode(...units.subarray(0, end - start)));
+  }
+  return parts.join("");
 }
 
 function tooLarge(max: number) {
