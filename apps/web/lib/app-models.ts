@@ -404,6 +404,18 @@ const MODELS: readonly ConnectorAppModels[] = [
     ],
   },
   {
+    provider: "omnisend",
+    name: "Omnisend",
+    models: [
+      {
+        kind: "key",
+        title: "An API key per brand",
+        guidance:
+          "Make an API key in each brand's Omnisend account with read access to campaigns, automations, reports and the brand, and paste it. A key reaches one brand.",
+      },
+    ],
+  },
+  {
     provider: "hubspot",
     name: "HubSpot",
     models: [
@@ -677,6 +689,7 @@ export const DOCS_PAGES: Readonly<Record<string, string>> = {
   recharge: "connectors/recharge",
   semrush: "connectors/semrush",
   okendo: "connectors/okendo",
+  omnisend: "connectors/omnisend",
   "judge-me": "connectors/judge-me",
   yotpo: "connectors/yotpo",
   klaviyo: "connectors/klaviyo",

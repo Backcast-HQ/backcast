@@ -60,6 +60,7 @@ const PROVIDERS: Record<string, string> = {
   recharge: "Recharge",
   semrush: "Semrush",
   okendo: "Okendo",
+  omnisend: "Omnisend",
   "judge-me": "Judge.me",
   yotpo: "Yotpo",
   sheets: "Google Sheets",

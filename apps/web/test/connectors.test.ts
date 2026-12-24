@@ -49,6 +49,7 @@ describe("provider setups", () => {
       "microsoft-ads",
       "mntn",
       "okendo",
+      "omnisend",
       "pinterest",
       "pinterest-ads",
       "recharge",
@@ -129,6 +130,26 @@ describe("provider setups", () => {
     const id = typedAccountId(setup, " 12345 ");
     expect(setup.configFor({ id, name: id, timeZone: null, currency: null })).toEqual({
       advertiserId: "12345",
+    });
+  });
+
+  it("read an Omnisend brand in the brand's reporting zone, from its one pasted key", () => {
+    const setup = providerSetup("omnisend");
+    if (!setup) throw new Error("no omnisend setup");
+    // Omnisend's reports count days in any zone they're asked in; its revenue keeps its currency.
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBeUndefined();
+    expect(setup.fields).toEqual([{ name: "apiKey", label: "API key", secret: true }]);
+    // A key reaches one brand, listed for the person to pick; never typed.
+    expect(() => typedAccountId(setup, "000000000000000000000b01")).toThrow("can't be typed in");
+    const account = {
+      id: "000000000000000000000b01",
+      name: "Example Store",
+      timeZone: null,
+      currency: "USD",
+    };
+    expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({
+      brandId: "000000000000000000000b01",
     });
   });
 
@@ -226,6 +247,7 @@ describe("provider setups", () => {
       "Microsoft Advertising",
       "MNTN",
       "Okendo",
+      "Omnisend",
       "Pinterest",
       "Pinterest Ads",
       "Recharge",
