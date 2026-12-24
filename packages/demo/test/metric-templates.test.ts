@@ -37,7 +37,7 @@ describe.runIf(adminUrl)("metric templates on the demo brand", () => {
       brandMetricTemplates(tx, DEMO_BRAND_ID),
     );
     const usable = fits.filter((f) => f.missing.length === 0 && f.missingPlatforms === 0);
-    // The demo has Google Ads and Meta Ads, and no HubSpot or Recharge.
+    // The demo has Google Ads and Meta Ads, and no HubSpot, Recharge or Omnisend.
     expect(fits.find((f) => f.template.id === "roas_shopify")?.platforms).toEqual([
       "google-ads",
       "meta-ads",
@@ -45,6 +45,8 @@ describe.runIf(adminUrl)("metric templates on the demo brand", () => {
     expect(fits.filter((f) => !usable.includes(f)).map((f) => f.template.id)).toEqual([
       "cost_per_lead_hubspot",
       "revenue_per_charge_recharge",
+      "revenue_per_sms_omnisend",
+      "sms_placed_order_rate_omnisend",
     ]);
 
     await c.tenant.withWorkspace(DEMO_WORKSPACE.id, async (tx) => {

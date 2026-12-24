@@ -88,3 +88,31 @@ The build PRs make the checks these answers call for.
    out of scope here.
 2. **Keep the `email.*` dimension names for SMS?** Recommended: yes, rather than adding
    `message.*` aliases. The docs page says they cover SMS.
+
+## Amended at build
+
+Built as decided, with both recommended answers: the inputs are named `sms_*`, and the `email.*`
+dimensions keep their names and split SMS. No migration and no resync: the inputs read rows already
+stored. The build settled what the decision left open this way:
+
+1. **Bindings.** Each SMS input reads both email tables as the email inputs do, filtered to
+   `send_channel = 'sms'`, with its sources narrowed to `klaviyo` and `omnisend` (`SMS_BY` in
+   `packages/semantic/src/bindings.ts`). Omnisend's connector writes `sms` rows from its
+   `messageChannel`, so it's bound. Conversions bind only sources in `CONVERSIONS_BY`, as email's
+   do; both SMS sources attribute orders, so all seven inputs have both sources today. HubSpot and
+   Mailchimp write only `email` rows, so asking for `sms_clicks@mailchimp` is refused as a source
+   the metric doesn't have.
+2. **Columns.** `sms_failed` reads `bounced`: Klaviyo's failed deliveries and Omnisend's `failed`
+   count, which its connector stores there.
+3. **Directions.** `sms_failed`, `sms_unsubscribes` and `sms_unsubscribe_rate` are down-is-good.
+   The email `unsubscribes` input stays up-is-good, as it was; email metrics don't change.
+4. **Delivery rate.** `sms_delivery_rate` reads `sms_delivered` over `sms_sent`, so its sources are
+   the ones both parts share. A source that stores delivered equal to sent (Attentive, under
+   ADR 0055) would need leaving out of this rate alone, since its click and unsubscribe rates still
+   read delivered: the Attentive build adds that, as a rate-level source rule the catalog doesn't
+   have yet.
+5. **Where they show.** The metric reference's Email area is titled Email and SMS (its slug stays
+   `email`). The OpenAPI document and the MCP server's tools read the catalog when they run, so
+   neither changed. The Fields page's metric templates have an SMS group after Email: revenue per
+   SMS delivered and SMS placed order rate, each for Klaviyo and for Omnisend. The report starters
+   and the Fields preview's ranking of `email.*` values (by email recipients) are unchanged.
