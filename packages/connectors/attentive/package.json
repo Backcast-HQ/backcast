@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-attentive",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "description": "Attentive connector: SMS and email campaigns and journeys from its SFTP data feeds",
   "license": "AGPL-3.0-only",

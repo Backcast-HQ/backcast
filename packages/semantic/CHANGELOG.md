@@ -1,5 +1,57 @@
 # @backcast/semantic
 
+## 0.21.0
+
+### Minor Changes
+
+- e4dd7c0: Affiliate metrics (ADR 0056), each Impact.com's own (`affiliate_sales@impact`): `affiliate_actions`, `affiliate_sales` and `affiliate_commission`, which count pending and approved actions and never reversed ones, and the ratios of sums `affiliate_commission_rate` and `affiliate_return_on_commission`. Split them by `affiliate.partner` (a partner's latest name) or `affiliate.state` (`pending` or `approved`). A day the connection synced with no actions reads 0. `affiliate_clicks` and `affiliate_conversion_rate` are in the catalog with no source yet. Affiliate sales are never added to revenue, and commission never to spend or ROAS. The generated metric reference gains an Affiliate page, and the API docs, OpenAPI, and the assistant's and MCP server's tool descriptions name the new breakdowns.
+
+  Upgrade: none.
+
+- be3df4b: Attentive as its own SMS and email source (ADR 0055). Its one-time messages load into the email tables as campaigns and its automated messages as flows, by channel, with the orders its Conversions feed attributes to them as `attentive_attributed_order`. Its texts feed the SMS metrics (`sms_clicks@attentive`, `sms_conversions@attentive` and so on) and its emails the email metrics (`open_rate@attentive`), never added into another platform's. Attentive's feed has no text delivery event, so a text's delivered is its sends: the catalog gains a rate-level source rule (`notFrom`, ADR 0058 item 2), and `sms_delivery_rate` has no Attentive source, so asking for `sms_delivery_rate@attentive` is refused, and a bare `sms_delivery_rate` leaves Attentive's rows out of both its parts, while its click and unsubscribe rates still read it. Effort discovery covers Attentive's messages. The metric reference lists Attentive where it feeds a metric. No migration.
+
+  Upgrade: none.
+
+- 97ddd63: Mailchimp becomes a third email source (ADR 0026, amended at build). Its campaigns load into the email campaign tables as `send_channel` `email`, one row per campaign on the brand day it was sent, so every email input and rate has a Mailchimp source, `delivered@mailchimp`, `open_rate@mailchimp` and so on, never added to Klaviyo's or HubSpot's. **Email conversions** and **Email conversion value** gain Mailchimp as a source too, from the orders a connected store attributes to a campaign; an account with no store leaves them unknown. Each Mailchimp campaign becomes an email campaign effort. The worker syncs Mailchimp, and the generated email metric docs list it.
+
+  Upgrade: none.
+
+- 96a4338: Omnisend becomes an email source (issue #339, ADR 0026 amended at build). The worker syncs Omnisend connections, and their campaigns and automations land in the email tables as campaigns and flows, by email, SMS and push. Every email metric and rate has an Omnisend source (`delivered@omnisend`, `open_rate@omnisend` and so on), never added into Klaviyo's or HubSpot's, and Omnisend's attributed orders and revenue are its `email_conversions@omnisend` and `email_conversion_value@omnisend`. Each campaign and automation with data becomes an effort.
+
+  Upgrade: none.
+
+- 35709e3: The Fields page's metric templates gain an SMS group, next to Email (ADR 0058): revenue per SMS delivered and SMS placed order rate, each for Klaviyo and for Omnisend, over that platform's own texts delivered.
+
+  Upgrade: none.
+
+- 35709e3: SMS metrics (ADR 0058). Klaviyo's and Omnisend's texts, stored in the email tables since their first sync, become reportable with no resync: `sms_sent`, `sms_delivered`, `sms_failed`, `sms_clicks`, `sms_unsubscribes`, `sms_conversions` and `sms_conversion_value`, and the rates `sms_click_rate`, `sms_unsubscribe_rate` and `sms_delivery_rate`, each a ratio of sums. Each is asked for by source (`sms_clicks@klaviyo`). There's no SMS open rate, and SMS never adds into the email metrics, which don't change. The `email.*` dimensions split the SMS metrics too. The metric reference's Email page becomes Email and SMS, and the Klaviyo, Omnisend and query API pages say what the SMS metrics read.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- 0adc04f: Yotpo's review counts land in the product review tables as their own source (ADR 0047, #344), so `new_reviews@yotpo`, `review_rating@yotpo` and the other review metrics read them, never added to Okendo's or Judge.me's. Yotpo's site reviews are `store` reviews under `review.subject`, and a breakdown by `review.product` names Yotpo's products by id, since its reviews carry no product name.
+
+  Upgrade: none.
+
+- 30b88a9: Skio as its own subscriptions source (ADR 0057, issue #350). The worker syncs Skio, and its subscription lines land in `wh.subscriptions`, `wh.subscription_products` and `wh.subscription_snapshot` beside Recharge's, never added to them: new, canceled and active subscriptions, churn and their breakdowns now answer `@skio`. Skio writes no charges, so subscription charges, revenue and refunds stay Recharge's alone. Migration 0115 adds `paused` to `wh.subscriptions.status`: a paused subscription is neither active nor canceled, so a pause is never churn.
+
+  Upgrade: migration 0115 runs on its own. Its down deletes paused subscriptions, which a Skio backfill reads back.
+
+- 3ab85e6: Count a fall in email unsubscribes as good, as the unsubscribe rate and SMS unsubscribes already do, so a rise no longer shows green.
+- Updated dependencies [e4dd7c0]
+- Updated dependencies [3edd1c7]
+- Updated dependencies [be3df4b]
+- Updated dependencies [97ddd63]
+- Updated dependencies [96a4338]
+- Updated dependencies [4dbf516]
+- Updated dependencies [6266fb6]
+- Updated dependencies [0adc04f]
+- Updated dependencies [30b88a9]
+  - @backcast/core@0.21.0
+  - @backcast/db@0.21.0
+  - @backcast/warehouse@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

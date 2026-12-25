@@ -1,5 +1,100 @@
 # @backcast/worker
 
+## 0.21.0
+
+### Minor Changes
+
+- 955330a: Connect Attentive, in beta (issue #330, ADR 0055). Paste the brand's SFTP host, username, and password or private key (and, optionally, the server's host key fingerprint) under **Add a connection**; the login's one account is listed to pick, and the connection counts the brand's reporting days and takes its reporting currency. The worker syncs it about every 6 hours. Integrations lists Attentive as a connector, no longer **No API yet**; Postscript stays **No API yet**, linking #331. The docs' connector table marks Attentive Beta, and ADR 0055 records what was built.
+
+  Upgrade: none.
+
+- bd5c8f5: New Impact.com connector package (ADR 0056, issue #336): a brand's affiliate actions, counted per brand day by partner, state (pending, approved or reversed) and currency, with the sale amounts and commissions summed exactly. It connects with an API token's account SID and auth token, reads every program's actions by event date in ranges Impact accepts, backfills just under three years, and re-reads 90 days so approvals and reversals move each sale to its new state on its own day. No order id, customer, IP address or promo code is kept. No clicks yet: Impact documents no clicks-by-partner-by-day report that can be checked without an account. The worker syncs it.
+
+  Upgrade: none.
+
+- 97ddd63: Mailchimp becomes a third email source (ADR 0026, amended at build). Its campaigns load into the email campaign tables as `send_channel` `email`, one row per campaign on the brand day it was sent, so every email input and rate has a Mailchimp source, `delivered@mailchimp`, `open_rate@mailchimp` and so on, never added to Klaviyo's or HubSpot's. **Email conversions** and **Email conversion value** gain Mailchimp as a source too, from the orders a connected store attributes to a campaign; an account with no store leaves them unknown. Each Mailchimp campaign becomes an email campaign effort. The worker syncs Mailchimp, and the generated email metric docs list it.
+
+  Upgrade: none.
+
+- 96a4338: Omnisend becomes an email source (issue #339, ADR 0026 amended at build). The worker syncs Omnisend connections, and their campaigns and automations land in the email tables as campaigns and flows, by email, SMS and push. Every email metric and rate has an Omnisend source (`delivered@omnisend`, `open_rate@omnisend` and so on), never added into Klaviyo's or HubSpot's, and Omnisend's attributed orders and revenue are its `email_conversions@omnisend` and `email_conversion_value@omnisend`. Each campaign and automation with data becomes an effort.
+
+  Upgrade: none.
+
+- c110064: Connect Yotpo, in beta (ADR 0047, #344): with the store's ID (app key) and API secret, pasted once and sealed like every credential. The connection takes the brand's reporting time zone, so reviews count on the brand's days. The worker syncs it; Integrations gains a Yotpo row for its saved logins, and the docs' connector table lists it.
+
+  Upgrade: none.
+
+- 30b88a9: Skio as its own subscriptions source (ADR 0057, issue #350). The worker syncs Skio, and its subscription lines land in `wh.subscriptions`, `wh.subscription_products` and `wh.subscription_snapshot` beside Recharge's, never added to them: new, canceled and active subscriptions, churn and their breakdowns now answer `@skio`. Skio writes no charges, so subscription charges, revenue and refunds stay Recharge's alone. Migration 0115 adds `paused` to `wh.subscriptions.status`: a paused subscription is neither active nor canceled, so a pause is never churn.
+
+  Upgrade: migration 0115 runs on its own. Its down deletes paused subscriptions, which a Skio backfill reads back.
+
+### Patch Changes
+
+- Updated dependencies [e4dd7c0]
+- Updated dependencies [3edd1c7]
+- Updated dependencies [146c5a4]
+- Updated dependencies [be3df4b]
+- Updated dependencies [a06c053]
+- Updated dependencies [bd5c8f5]
+- Updated dependencies [429c7ac]
+- Updated dependencies [97ddd63]
+- Updated dependencies [ee71238]
+- Updated dependencies [96a4338]
+- Updated dependencies [4dbf516]
+- Updated dependencies [6266fb6]
+- Updated dependencies [4ca62f7]
+- Updated dependencies [da5770a]
+- Updated dependencies [0adc04f]
+- Updated dependencies [dd09ca9]
+- Updated dependencies [30b88a9]
+  - @backcast/core@0.21.0
+  - @backcast/db@0.21.0
+  - @backcast/warehouse@0.21.0
+  - @backcast/connector-attentive@0.21.0
+  - @backcast/goals@0.21.0
+  - @backcast/connector-csv@0.21.0
+  - @backcast/connector-impact@0.21.0
+  - @backcast/connector-mailchimp@0.21.0
+  - @backcast/connector-omnisend@0.21.0
+  - @backcast/connector-instagram@0.21.0
+  - @backcast/connector-tiktok@0.21.0
+  - @backcast/connector-yotpo@0.21.0
+  - @backcast/connector-skio@0.21.0
+  - @backcast/demo@0.21.0
+  - @backcast/plugin-api@0.21.0
+  - @backcast/connector-facebook-pages@0.21.0
+  - @backcast/connector-ga4@0.21.0
+  - @backcast/connector-gsc@0.21.0
+  - @backcast/connector-hubspot@0.21.0
+  - @backcast/connector-klaviyo@0.21.0
+  - @backcast/connector-linkedin-pages@0.21.0
+  - @backcast/connector-merchant-center@0.21.0
+  - @backcast/connector-pinterest@0.21.0
+  - @backcast/connector-youtube@0.21.0
+  - @backcast/connector-http@0.21.0
+  - @backcast/connector-sheets@0.21.0
+  - @backcast/plugins@0.21.0
+  - @backcast/connectors-sdk@0.21.0
+  - @backcast/connector-adroll@0.21.0
+  - @backcast/connector-amazon-ads@0.21.0
+  - @backcast/connector-callrail@0.21.0
+  - @backcast/connector-choozle@0.21.0
+  - @backcast/connector-criteo@0.21.0
+  - @backcast/connector-google-ads@0.21.0
+  - @backcast/connector-judge-me@0.21.0
+  - @backcast/connector-linkedin-ads@0.21.0
+  - @backcast/connector-meta-ads@0.21.0
+  - @backcast/connector-microsoft-ads@0.21.0
+  - @backcast/connector-mntn@0.21.0
+  - @backcast/connector-okendo@0.21.0
+  - @backcast/connector-pinterest-ads@0.21.0
+  - @backcast/connector-recharge@0.21.0
+  - @backcast/connector-reddit-ads@0.21.0
+  - @backcast/connector-semrush@0.21.0
+  - @backcast/connector-shopify@0.21.0
+  - @backcast/connector-snapchat-ads@0.21.0
+  - @backcast/connector-tiktok-ads@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

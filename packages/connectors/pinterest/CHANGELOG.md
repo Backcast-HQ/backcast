@@ -1,5 +1,12 @@
 # @backcast/connector-pinterest
 
+## 0.21.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.21.0
+  - @backcast/connector-pinterest-ads@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

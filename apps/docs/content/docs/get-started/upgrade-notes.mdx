@@ -13,6 +13,13 @@ later version, as soon as you can. Its GitHub release says so at the top too.
 A new setting that's off unless you set it needs no action. To use one in Compose, update your
 checkout to the release, so `docker/compose.yml` passes it on, and add it to `docker/.env`.
 
+## 0.21.0
+
+**Action needed:**
+
+- migration 0115 runs on its own. Its down deletes paused subscriptions, which a Skio backfill reads back.
+- run migrations. Posts already stored have no permalink until their next sync lists them.
+
 ## 0.20.0
 
 **No action needed.**
