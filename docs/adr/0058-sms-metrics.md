@@ -116,3 +116,11 @@ stored. The build settled what the decision left open this way:
    neither changed. The Fields page's metric templates have an SMS group after Email: revenue per
    SMS delivered and SMS placed order rate, each for Klaviyo and for Omnisend. The report starters
    and the Fields preview's ranking of `email.*` values (by email recipients) are unchanged.
+6. **Attentive (ADR 0055).** Its build added `attentive` to `SMS_BY` and the rate-level source rule
+   item 4 called for: a rate's `notFrom` list in the catalog, honored by `metricSources`,
+   `bareKeyReads` and the metric reference. `sms_delivery_rate` has `notFrom: ["attentive"]`, so
+   asking for `sms_delivery_rate@attentive` is refused as a source the metric doesn't have, while
+   Attentive's other SMS inputs and rates answer. The metric templates' SMS group still offers
+   Klaviyo and Omnisend only. The rate's parts are read under keys of their own
+   (`sms_delivered!attentive`, `sms_sent!attentive`), so a bare `sms_delivery_rate` leaves
+   Attentive's connections out of both parts too.

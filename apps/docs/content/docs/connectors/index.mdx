@@ -37,6 +37,7 @@ platform side step by step, and what to do when it stops syncing.
 | [MNTN](./mntn.mdx)                              | Streaming TV (CTV), by campaign                                         | Beta      | An advertiser's API key (paste). No app.                           |
 | [Klaviyo](./klaviyo.mdx)                        | Email, SMS and push campaigns and flows                                 | Available | A Klaviyo app (sign-in), or a private API key (paste)              |
 | [Omnisend](./omnisend.mdx)                      | Email, SMS and push campaigns and automations                           | Beta      | A brand's API key (paste). No app.                                 |
+| [Attentive](./attentive.mdx)                    | SMS and email campaigns and journeys, from its nightly data feeds       | Beta      | The brand's SFTP login from Attentive (paste). No app.             |
 | [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                  | Beta      | A service key or private app token (paste). No app.                |
 | [Mailchimp](./mailchimp.mdx)                    | Email campaigns, with orders from a connected store                     | Beta      | An account's API key (paste). No app.                              |
 | [CallRail](./callrail.mdx)                      | Phone calls and form submissions by source and campaign, as leads       | Beta      | A CallRail user's API key (paste). No app.                         |
@@ -61,12 +62,13 @@ A **Google client** is one OAuth client from a Google Cloud project. One client 
 connector, and every brand, once the project has each API turned on: see
 [Set up a Google client](./google-client.mdx).
 
-Attentive and Postscript, the two leading SMS platforms for Shopify, can't be connected yet:
-neither's public API returns a campaign's or flow's sends, clicks, orders or revenue. Integrations
-lists both as **No API yet**. Follow [Attentive (#330)](https://github.com/Backcast-HQ/backcast/issues/330)
-and [Postscript (#331)](https://github.com/Backcast-HQ/backcast/issues/331) to hear when that
-changes. SMS sent through Klaviyo or Omnisend is read by the [Klaviyo](./klaviyo.mdx) or
-[Omnisend](./omnisend.mdx) connector.
+Postscript, one of the two leading SMS platforms for Shopify, can't be connected yet: its public
+API returns no campaign's or automation's sends, clicks, orders or revenue, and it has no export.
+Integrations lists it as **No API yet**. Follow
+[Postscript (#331)](https://github.com/Backcast-HQ/backcast/issues/331) to hear when that changes.
+Attentive, the other, has no such API either, so the [Attentive](./attentive.mdx) connector reads
+its nightly SFTP data feeds instead. SMS sent through Klaviyo or Omnisend is read by the
+[Klaviyo](./klaviyo.mdx) or [Omnisend](./omnisend.mdx) connector.
 
 StackAdapt and The Trade Desk can't be connected yet either: each opens its reporting API only to
 accounts its account team grants it to, with the docs behind a login, so there's no public
@@ -114,7 +116,7 @@ Four things fit together. Knowing them makes every connector's page shorter.
 So connecting an account for a brand goes like this:
 
 1. **Once per workspace,** add the platform's app under **Integrations**, if you want people to sign in
-   rather than paste credentials. Choozle, MNTN, Omnisend, HubSpot, Mailchimp, CallRail, Impact.com, Recharge, Skio, Semrush, Okendo, Judge.me, Yotpo, HTTP requests and CSV files have no app: you always paste.
+   rather than paste credentials. Choozle, MNTN, Omnisend, Attentive, HubSpot, Mailchimp, CallRail, Impact.com, Recharge, Skio, Semrush, Okendo, Judge.me, Yotpo, HTTP requests and CSV files have no app: you always paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.
 3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or

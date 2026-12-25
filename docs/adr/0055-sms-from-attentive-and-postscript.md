@@ -131,3 +131,75 @@ The build PRs make the checks these answers call for.
 4. **Postscript subscriber growth from webhooks?** Recommended: no. Opt-ins and opt-outs could
    count list growth, but only from the day a webhook is set up, and only on installs with a public
    address.
+
+## Amended at build
+
+Built with every recommended answer: Attentive is read from its feeds, a text's `delivered` is its
+sends, campaigns are by message, and Postscript gets no webhooks. The connector is
+`packages/connectors/attentive`, in beta. Postscript stays **No API yet** on Integrations, linking
+#331. No migration. The build settled what the decision left open, and departs from it, this way:
+
+1. **Counted in the connector, so `raw` keeps counts.** Item 2 has `raw` keep each file's rows.
+   An event row is one subscriber and one message, so a brand's files run to millions of rows a
+   month, and each carries its link target. The connector instead counts each file's rows as it
+   parses them, per message, brand day and channel, and lands those counts (`campaign_daily` and
+   `journey_daily`, day grain, in the connection's zone). `raw` still keeps every day read after
+   Attentive deletes its file, so a day replays from `raw` as item 2 wants, and nothing at the
+   subscriber's grain is stored at all.
+2. **Restatement by window, not by file.** Item 4's "read the files it hasn't read yet" is a 4-day
+   window re-read every run (about every 6 hours) and a 30-day backfill. A brand day reaches into
+   the UTC days either side, so a window reads the files dated a day before it to two after it,
+   which also covers either reading of a file's date (its events' day, or the night it was
+   written: the docs don't say). Files never change, so re-reading finds only new ones, and the
+   window never reaches a day whose file is gone. A day that may reach back before the oldest
+   General Events file on the server is left out, so no day is reported from part of its events.
+3. **Columns, from the docs' full column list and Attentive's sample files.** Columns are found by
+   header name, in any order (the sample files order them differently from the docs). Only `type`,
+   `timestamp`, `message_id`, `message_name`, `message_type`, `message_channel`,
+   `subscription_channel` and `amount` or `total` are ever read; `phone`, `email`, `client_id`
+   and every other column are skipped as each row is parsed.
+   - **An email's `recipients` is `EMAIL_PROCESSED`, not `MESSAGE_RECEIPT`.** The docs define
+     `MESSAGE_RECEIPT` as a text received by an SMS subscriber, so it counts texts only; a receipt
+     whose channel column says email is skipped rather than counted twice.
+   - **`bounced`** counts `EMAIL_BOUNCE` (the sample file's name), `EMAIL_HARD_BOUNCE` and
+     `EMAIL_SOFT_BOUNCE`. **`unsubscribes`** counts `SUBSCRIPTION_OPTED_OUT` (and its old name,
+     `OPT_OUT`) rows that name a message.
+   - **Channel.** Email events are email and receipts are texts. A click, opt-out or order takes
+     the channel its `message_channel` or `subscription_channel` names (`TEXT` or `SMS`, `EMAIL`);
+     else the message's own, from its sends and email events in the files read; else `sms`.
+   - **Message types.** Only `ONE_TIME` (campaigns) and `AUTOMATED` (flows) are read. HELP
+     replies, opt-out confirmations, `AUTOMATED_TRANSACTIONAL` and the other service types are
+     left out.
+   - **Order value** is `amount` (the docs' Conversions columns and its sample file) or `total`,
+     whichever the file has. Timestamps are UTC, with or without an offset; the sample
+     Conversions file's `7/27/22 0:06` is read too.
+   - **Campaign names.** The docs' column list has `campaign_name` and `parent_message_name`, but
+     the sample file gives every message the same `campaign_name`, so answer 3 stands: a message
+     is the finest grain, and a real account's files decide whether to group by them.
+4. **Currency from the brand.** Item 3 has the connection ask for the Attentive account's
+   currency. It takes the brand's reporting currency when connecting instead, as CallRail's does
+   (`brandCurrency`), and the docs page says to connect Attentive only where the two match. Asking
+   would need a currency field the connect form doesn't have.
+5. **Metrics, under ADR 0058, not item 5.** Item 5 predates ADR 0058. Attentive's email rows feed
+   the email metrics as its own source, as item 5 says, but its texts feed the SMS metrics:
+   `attentive` is in `SMS_BY`, and in `CONVERSIONS_BY` for both channels, since its Conversions
+   feed attributes orders. Because a text's delivered is its sends, `sms_delivery_rate` has no
+   Attentive source while `sms_delivered`, `sms_click_rate` and `sms_unsubscribe_rate` keep it:
+   the catalog gains a rate's `notFrom` list (ADR 0058, item 2), which `metricSources`,
+   `bareKeyReads` and the metric reference honor, so `sms_delivery_rate@attentive` is refused as
+   a source the metric doesn't have, and no effort is offered it. A bare `sms_delivery_rate`,
+   read the legacy way over every source, reads its parts under keys of their own
+   (`sms_delivered!attentive`) whose bindings leave Attentive's connections out, so it never
+   counts Attentive's rows either.
+6. **Credentials and the connection.** A login is the SFTP `host` (with `:port`), `username`, and
+   a `password` or `privateKey`, plus an optional `hostKey` fingerprint (`SHA256:...`) that pins
+   the server's key, which the decision didn't name. They're envelope-encrypted like every
+   credential and go only to the SFTP client, `ssh2` 1.17, the first SFTP dependency in the repo.
+   SFTP isn't `ctx.http`, so the connector holds its connections to the same egress policy
+   (ADR 0040): an address written as the host must pass it, and a name is resolved once, inside
+   the socket's own lookup. The connector reads the account's `downloads` folder, or its home
+   folder where it has none. The account is `username@host`, and is named on the pick list by the
+   Attentive domain in its files' names. The connection takes the brand's zone.
+7. **Beta until a real account's files are seen.** The fixtures are built from the documented
+   layout and Attentive's two sample files, with obviously fake subscribers that a test shows never
+   reach a row or a log; their README lists what a real account must confirm.

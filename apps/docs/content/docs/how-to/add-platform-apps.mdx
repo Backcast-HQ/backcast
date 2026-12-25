@@ -27,8 +27,8 @@ brand.
 | Klaviyo                                                                                 | A **Klaviyo app**: an OAuth app                | Klaviyo's Manage apps        | **Client ID**, **Client secret**                                    |
 | Microsoft Advertising                                                                   | A **Microsoft app**, with your developer token | Microsoft Entra admin center | **Application (client) ID**, **Client secret**, **Developer token** |
 
-[Omnisend](../connectors/omnisend.mdx), [HubSpot](../connectors/hubspot.mdx), [Mailchimp](../connectors/mailchimp.mdx), [CallRail](../connectors/callrail.mdx), [Impact.com](../connectors/impact.mdx), [Choozle](../connectors/choozle.mdx), [MNTN](../connectors/mntn.mdx), [Recharge](../connectors/recharge.mdx), [Skio](../connectors/skio.mdx), [Semrush](../connectors/semrush.mdx), [Okendo](../connectors/okendo.mdx), [Judge.me](../connectors/judge-me.mdx), [Yotpo](../connectors/yotpo.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
-always paste a key or a link. One Google client serves
+[Omnisend](../connectors/omnisend.mdx), [Attentive](../connectors/attentive.mdx), [HubSpot](../connectors/hubspot.mdx), [Mailchimp](../connectors/mailchimp.mdx), [CallRail](../connectors/callrail.mdx), [Impact.com](../connectors/impact.mdx), [Choozle](../connectors/choozle.mdx), [MNTN](../connectors/mntn.mdx), [Recharge](../connectors/recharge.mdx), [Skio](../connectors/skio.mdx), [Semrush](../connectors/semrush.mdx), [Okendo](../connectors/okendo.mdx), [Judge.me](../connectors/judge-me.mdx), [Yotpo](../connectors/yotpo.mdx) and [CSV files](../connectors/csv.mdx) have no app: people
+always paste a key, a login or a link. One Google client serves
 all six Google connectors, as long as its Cloud project has each API turned on.
 
 Each connector's page has the platform side step by step: what to create, every field, the
@@ -84,15 +84,15 @@ covers and where it stands:
 - **Server's client** (Google only): the workspace has no Google client of its own, but the
   server's own one is offered (see [The server's own Google client](#the-servers-own-google-client)).
 - **No app yet**: people can paste credentials, but can't sign in until an app is added.
-- **No login yet**, **N logins** or **N need reconnecting** (CallRail, Choozle, HubSpot,
-  Impact.com, Judge.me, Mailchimp, MNTN, Okendo, Omnisend, Recharge, Semrush and Yotpo, which have no app): the
-  workspace's saved logins for the platform, each a key or token pasted in a brand's
+- **No login yet**, **N logins** or **N need reconnecting** (Attentive, CallRail, Choozle,
+  HubSpot, Impact.com, Judge.me, Mailchimp, MNTN, Okendo, Omnisend, Recharge, Semrush and Yotpo, which have no app): the
+  workspace's saved logins for the platform, each a key, token or login pasted in a brand's
   **Connections**, and how many the platform has refused since, which need pasting again.
 - **File link per brand** (CSV file): there's nothing to set up for the workspace. Add a file's
   link in a brand's **Connections**.
 - **Request per brand** (HTTP request): there's nothing to set up for the workspace. Set up the
   request, with its API's address and secrets, in a brand's **Connections**.
-- **No API yet** (Attentive, Awin, Postscript, Shopify Collabs, StackAdapt, Tatari and The Trade
+- **No API yet** (Awin, Postscript, Shopify Collabs, StackAdapt, Tatari and The Trade
   Desk): the platform's public API has no endpoint that returns campaign results, or its reporting
   API is open only to accounts the platform grants it to, with no public docs to build against, or
   its docs don't show what it returns, so Backcast can't connect it yet. Its row links to the GitHub issue to follow.

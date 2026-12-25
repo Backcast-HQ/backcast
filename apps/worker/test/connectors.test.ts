@@ -18,6 +18,7 @@ describe("the connector registry", () => {
       [
         "adroll",
         "amazon-ads",
+        "attentive",
         "callrail",
         "choozle",
         "criteo",
