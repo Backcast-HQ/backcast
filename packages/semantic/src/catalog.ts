@@ -217,7 +217,7 @@ export const METRICS: readonly MetricDefinition[] = [
   input("delivered", "Delivered"),
   input("opens", "Opens"),
   input("email_clicks", "Email clicks"),
-  input("unsubscribes", "Unsubscribes"),
+  input("unsubscribes", "Unsubscribes", { direction: "down" }),
   // Klaviyo (ADR 0032). Each account counts conversions of the one metric it names, usually Placed
   // Order; their value never adds into `revenue`, since Klaviyo credits itself.
   input("email_recipients", "Email recipients"),

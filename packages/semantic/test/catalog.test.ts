@@ -107,6 +107,7 @@ describe("catalog integrity", () => {
         "subscription_refunds",
         "subscriptions_canceled",
         "unsubscribe_rate",
+        "unsubscribes",
       ].sort(),
     );
     expect(METRICS.filter((m) => m.direction === "neutral").map((m) => m.key)).toEqual([
