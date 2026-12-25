@@ -1,5 +1,12 @@
 # @backcast/reporting
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [e4dd7c0]
+  - @backcast/core@0.21.0
+
 ## 0.20.0
 
 ### Patch Changes

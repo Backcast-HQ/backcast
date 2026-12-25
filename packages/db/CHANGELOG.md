@@ -1,5 +1,29 @@
 # @backcast/db
 
+## 0.21.0
+
+### Minor Changes
+
+- 3edd1c7: The warehouse gains the affiliate tables of ADR 0056, named for the subject so any affiliate network can fill them: `wh.affiliate_action_daily` (actions per day by partner, state and currency, with the count, sale amount and commission), `wh.affiliate_click_daily` (clicks per day by partner, where a network gives them) and `wh.affiliate_partners` (each partner's latest name). States are `pending`, `approved` and `reversed`, as of the latest sync. Impact.com's `affiliate_action_daily` stream has its warehouse mapping. Nothing about an order or a customer is stored.
+
+  Upgrade: none.
+
+- 6266fb6: `wh.social_posts` gains `permalink` (ADR 0054, migration 0117): the address a platform itself gives
+  for a post, nullable, checked to be `https://` and at most 2,048 characters. The Posts tab's post
+  listing returns it.
+
+  Upgrade: run migrations. Posts already stored have no permalink until their next sync lists them.
+
+- 30b88a9: Skio as its own subscriptions source (ADR 0057, issue #350). The worker syncs Skio, and its subscription lines land in `wh.subscriptions`, `wh.subscription_products` and `wh.subscription_snapshot` beside Recharge's, never added to them: new, canceled and active subscriptions, churn and their breakdowns now answer `@skio`. Skio writes no charges, so subscription charges, revenue and refunds stay Recharge's alone. Migration 0115 adds `paused` to `wh.subscriptions.status`: a paused subscription is neither active nor canceled, so a pause is never churn.
+
+  Upgrade: migration 0115 runs on its own. Its down deletes paused subscriptions, which a Skio backfill reads back.
+
+### Patch Changes
+
+- Updated dependencies [e4dd7c0]
+  - @backcast/core@0.21.0
+  - @backcast/reporting@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

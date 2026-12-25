@@ -1,5 +1,13 @@
 # @backcast/connector-sheets
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [a06c053]
+  - @backcast/connector-csv@0.21.0
+  - @backcast/connectors-sdk@0.21.0
+
 ## 0.20.0
 
 ### Patch Changes

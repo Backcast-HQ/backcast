@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-instagram",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "description": "Instagram connector",
   "license": "AGPL-3.0-only",

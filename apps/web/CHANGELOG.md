@@ -1,5 +1,133 @@
 # @backcast/web
 
+## 0.21.0
+
+### Minor Changes
+
+- 955330a: Connect Attentive, in beta (issue #330, ADR 0055). Paste the brand's SFTP host, username, and password or private key (and, optionally, the server's host key fingerprint) under **Add a connection**; the login's one account is listed to pick, and the connection counts the brand's reporting days and takes its reporting currency. The worker syncs it about every 6 hours. Integrations lists Attentive as a connector, no longer **No API yet**; Postscript stays **No API yet**, linking #331. The docs' connector table marks Attentive Beta, and ADR 0055 records what was built.
+
+  Upgrade: none.
+
+- 0539858: Connect Impact.com, in beta (ADR 0056, issue #336). Paste an Impact API token's account SID and auth token under **Add a connection**; the token's one account is listed to pick, and the connection counts the brand's reporting days. Integrations has an Impact.com row, and lists Awin (#337) and Shopify Collabs (#338) as **No API yet**: Awin's public docs don't show what its transactions return, and no Shopify API reads Collabs' referrals or commissions. The connector table marks Impact.com Beta and explains both.
+
+  Upgrade: none.
+
+- ba13598: Connect Mailchimp, in beta: on a brand's **Connections**, add a connection, pick **Mailchimp**, and paste an API key made in the brand's Mailchimp account. Backcast lists the one account the key reaches, checks it can read the account's campaign reports, and connects it on the brand's reporting days and currency. Integrations gains a Mailchimp row (a key pasted once, no app), and the connector table, the connections how-to and the platform apps how-to list it.
+
+  Upgrade: none.
+
+- e18858f: Connect Omnisend, in beta (issue #339). Paste a brand's Omnisend API key under **Add a connection**; the key's one brand is listed to pick, and the connection counts the brand's reporting days. Integrations has an Omnisend row, and the docs have an Omnisend page and a row in the connector table.
+
+  Upgrade: none.
+
+- 6821dcf: Social posts links Instagram posts (ADR 0054): each one opens the address Meta gave for it, read
+  from the account's next sync, as Facebook, LinkedIn and YouTube posts already link from their ids.
+  A stored address opens only when it's on the post's own platform (`instagram.com`, and
+  `tiktok.com` for TikTok's, once TikTok posts are listed); any other shows no link. The link's
+  screen reader text now names the post's platform instead of saying Facebook.
+
+  Upgrade: none. Instagram posts published before the connector's 60-day re-read stay without a link.
+
+- c110064: Connect Yotpo, in beta (ADR 0047, #344): with the store's ID (app key) and API secret, pasted once and sealed like every credential. The connection takes the brand's reporting time zone, so reviews count on the brand's days. The worker syncs it; Integrations gains a Yotpo row for its saved logins, and the docs' connector table lists it.
+
+  Upgrade: none.
+
+- e80ed96: Connect Skio, in beta (ADR 0057, issue #350). Paste a store's Skio API token under **Add a connection**; the token's one store is listed to pick, and the connection counts the brand's reporting days. The setup says plainly that a Skio token can change subscriptions, since Skio has no read-only tokens, and that Backcast only reads with it. Integrations has a Skio row, and the docs have a row in the connector table and on the platform apps page.
+
+  Upgrade: none.
+
+- 35709e3: The Fields page's metric templates gain an SMS group, next to Email (ADR 0058): revenue per SMS delivered and SMS placed order rate, each for Klaviyo and for Omnisend, over that platform's own texts delivered.
+
+  Upgrade: none.
+
+- c9e443d: Integrations lists Tatari as **No API yet**: its public pages mention a Reporting API, an S3 data
+  feed and an MCP connector, but its developer portal publishes no endpoints, sign-in or file
+  formats, and access to its platform needs Tatari's approval, so there's no public reference to
+  build a connector against. The row says why and links to its issue (#354). Until then, a Tatari
+  export can come in through the CSV file or Google Sheets connector.
+
+  Upgrade: none.
+
+### Patch Changes
+
+- e4dd7c0: Affiliate metrics (ADR 0056), each Impact.com's own (`affiliate_sales@impact`): `affiliate_actions`, `affiliate_sales` and `affiliate_commission`, which count pending and approved actions and never reversed ones, and the ratios of sums `affiliate_commission_rate` and `affiliate_return_on_commission`. Split them by `affiliate.partner` (a partner's latest name) or `affiliate.state` (`pending` or `approved`). A day the connection synced with no actions reads 0. `affiliate_clicks` and `affiliate_conversion_rate` are in the catalog with no source yet. Affiliate sales are never added to revenue, and commission never to spend or ROAS. The generated metric reference gains an Affiliate page, and the API docs, OpenAPI, and the assistant's and MCP server's tool descriptions name the new breakdowns.
+
+  Upgrade: none.
+
+- Updated dependencies [e4dd7c0]
+- Updated dependencies [3edd1c7]
+- Updated dependencies [146c5a4]
+- Updated dependencies [be3df4b]
+- Updated dependencies [a06c053]
+- Updated dependencies [bd5c8f5]
+- Updated dependencies [429c7ac]
+- Updated dependencies [97ddd63]
+- Updated dependencies [ee71238]
+- Updated dependencies [96a4338]
+- Updated dependencies [4dbf516]
+- Updated dependencies [6266fb6]
+- Updated dependencies [4ca62f7]
+- Updated dependencies [da5770a]
+- Updated dependencies [0adc04f]
+- Updated dependencies [dd09ca9]
+- Updated dependencies [30b88a9]
+- Updated dependencies [35709e3]
+- Updated dependencies [35709e3]
+- Updated dependencies [3ab85e6]
+  - @backcast/core@0.21.0
+  - @backcast/semantic@0.21.0
+  - @backcast/db@0.21.0
+  - @backcast/warehouse@0.21.0
+  - @backcast/connector-attentive@0.21.0
+  - @backcast/goals@0.21.0
+  - @backcast/connector-csv@0.21.0
+  - @backcast/connector-impact@0.21.0
+  - @backcast/connector-mailchimp@0.21.0
+  - @backcast/connector-omnisend@0.21.0
+  - @backcast/connector-instagram@0.21.0
+  - @backcast/connector-tiktok@0.21.0
+  - @backcast/connector-yotpo@0.21.0
+  - @backcast/connector-skio@0.21.0
+  - @backcast/ai@0.21.0
+  - @backcast/auth@0.21.0
+  - @backcast/demo@0.21.0
+  - @backcast/reporting@0.21.0
+  - @backcast/plugin-api@0.21.0
+  - @backcast/connector-facebook-pages@0.21.0
+  - @backcast/connector-ga4@0.21.0
+  - @backcast/connector-gsc@0.21.0
+  - @backcast/connector-hubspot@0.21.0
+  - @backcast/connector-klaviyo@0.21.0
+  - @backcast/connector-linkedin-pages@0.21.0
+  - @backcast/connector-merchant-center@0.21.0
+  - @backcast/connector-pinterest@0.21.0
+  - @backcast/connector-youtube@0.21.0
+  - @backcast/connector-http@0.21.0
+  - @backcast/connector-sheets@0.21.0
+  - @backcast/plugins@0.21.0
+  - @backcast/branding@0.21.0
+  - @backcast/connectors-sdk@0.21.0
+  - @backcast/connector-adroll@0.21.0
+  - @backcast/connector-amazon-ads@0.21.0
+  - @backcast/connector-callrail@0.21.0
+  - @backcast/connector-choozle@0.21.0
+  - @backcast/connector-criteo@0.21.0
+  - @backcast/connector-google-ads@0.21.0
+  - @backcast/connector-judge-me@0.21.0
+  - @backcast/connector-linkedin-ads@0.21.0
+  - @backcast/connector-meta-ads@0.21.0
+  - @backcast/connector-microsoft-ads@0.21.0
+  - @backcast/connector-mntn@0.21.0
+  - @backcast/connector-okendo@0.21.0
+  - @backcast/connector-pinterest-ads@0.21.0
+  - @backcast/connector-recharge@0.21.0
+  - @backcast/connector-reddit-ads@0.21.0
+  - @backcast/connector-semrush@0.21.0
+  - @backcast/connector-shopify@0.21.0
+  - @backcast/connector-snapchat-ads@0.21.0
+  - @backcast/connector-tiktok-ads@0.21.0
+  - @backcast/ui@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

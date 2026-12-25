@@ -1,5 +1,12 @@
 # @backcast/connector-facebook-pages
 
+## 0.21.0
+
+### Patch Changes
+
+- @backcast/connectors-sdk@0.21.0
+  - @backcast/connector-meta-ads@0.21.0
+
 ## 0.20.0
 
 ### Patch Changes
