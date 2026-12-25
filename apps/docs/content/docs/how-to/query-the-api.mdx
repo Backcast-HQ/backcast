@@ -309,6 +309,23 @@ adding the two carries an `attribution_overlap` warning.
 | `call.tracker_type` | `source` (a number per channel) or `session` (a pool per visitor)  | Calls only                                  |
 | `form.name`         | The form's name in CallRail                                        | Form submissions only                       |
 
+### Affiliate results
+
+Affiliate metrics come from each affiliate network as its own source: ask for
+`affiliate_sales@impact`, never added to Shopify's revenue, and `affiliate_commission@impact`,
+never added to spend or used in ROAS. `affiliate_actions`, `affiliate_sales` and
+`affiliate_commission` count the actions partners were credited with that are pending or approved,
+on the day of the sale; reversed ones never count. Each sync re-reads the last 90 days, so recent
+days move as the brand approves or reverses sales. A day the connection has synced with no actions
+is 0. `affiliate_commission_rate` is commission over sales and `affiliate_return_on_commission`
+sales over commission, both ratios of sums. `affiliate_clicks` and `affiliate_conversion_rate`
+have no source yet, so a query asking for them is refused, saying so.
+
+| Dimension           | What it is                                        | Metrics                                 |
+| ------------------- | ------------------------------------------------- | --------------------------------------- |
+| `affiliate.partner` | The partner credited, by its latest name          | Affiliate actions, sales and commission |
+| `affiliate.state`   | `pending` (not yet locked) or `approved` (locked) | Affiliate actions, sales and commission |
+
 ### Organic posts
 
 Organic posts (Facebook Pages, Instagram and YouTube) are measured at the same age: each post's

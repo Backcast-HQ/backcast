@@ -420,6 +420,15 @@ export const METRICS: readonly MetricDefinition[] = [
   input("first_time_form_submissions", "First-time form submissions"),
   input("qualified_form_submissions", "Qualified form submissions"),
   input("form_submission_value", "Form submission value", { unit: "currency" }),
+  // Affiliate results (ADR 0056), each network its own source: pending and approved actions, never
+  // reversed ones. Affiliate sales are never revenue, and commission is never spend (ADR 0042).
+  input("affiliate_actions", "Affiliate actions"),
+  input("affiliate_sales", "Affiliate sales", { unit: "currency" }),
+  input("affiliate_commission", "Affiliate commission", {
+    unit: "currency",
+    direction: "neutral",
+  }),
+  input("affiliate_clicks", "Affiliate clicks"),
   // Engagement on ads (ADR 0023), apart from organic `social_engagements` (ADR 0022) so the two never sum.
   input("paid_engagements", "Paid engagements"),
   // The platforms' own conversions, with no setup (ADR 0032): Google Ads' primary actions plus
@@ -673,6 +682,27 @@ export const METRICS: readonly MetricDefinition[] = [
     "call_duration_seconds",
     "answered_calls",
     { unit: "seconds" },
+  ),
+  // Affiliate results (ADR 0056): ratios of the period's sums, never stored.
+  rate(
+    "affiliate_commission_rate",
+    "Affiliate commission rate",
+    "affiliate_commission",
+    "affiliate_sales",
+    { direction: "down" },
+  ),
+  rate(
+    "affiliate_conversion_rate",
+    "Affiliate conversion rate",
+    "affiliate_actions",
+    "affiliate_clicks",
+  ),
+  rate(
+    "affiliate_return_on_commission",
+    "Affiliate return on commission",
+    "affiliate_sales",
+    "affiliate_commission",
+    { unit: "ratio" },
   ),
   // Cancellations in the period over the active count the day before it starts (ADR 0048).
   rate(

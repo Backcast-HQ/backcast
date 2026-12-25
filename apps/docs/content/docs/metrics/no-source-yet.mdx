@@ -55,6 +55,18 @@ Key `engagements` · Count · By default higher is better
 
 - Until it has a source, a query answers no data for it, never zero.
 
+## Affiliate clicks [#affiliate_clicks]
+
+Key `affiliate_clicks` · Count · By default higher is better
+
+**How it's calculated:** Summed over the days in the period.
+
+**Sources:** none yet (`no affiliate network gives clicks by partner and day yet: Impact's click report waits for a real account to confirm it (ADR 0056)`).
+
+**Notes:**
+
+- Until it has a source, a query answers no data for it, never zero.
+
 ## Organic conversion rate [#organic_conversion_rate]
 
 Key `organic_conversion_rate` · Percent · By default higher is better
@@ -77,4 +89,17 @@ Key `engagement_rate` · Percent · By default higher is better
 
 **Notes:**
 
+- Until it has a source, a query answers no data for it, never zero.
+
+## Affiliate conversion rate [#affiliate_conversion_rate]
+
+Key `affiliate_conversion_rate` · Percent · By default higher is better
+
+**How it's calculated:** [Affiliate actions](./affiliate.mdx#affiliate_actions) ÷ [Affiliate clicks](#affiliate_clicks) × 100, each summed over the period first: a ratio of sums, never an average of daily rates.
+
+**Sources:** none yet (`no affiliate network gives clicks by partner and day yet: Impact's click report waits for a real account to confirm it (ADR 0056)`).
+
+**Notes:**
+
+- Impact.com writes no row for a day with nothing to count: a day its connection has synced reads 0, and a day before its history or after its last sync is no data.
 - Until it has a source, a query answers no data for it, never zero.

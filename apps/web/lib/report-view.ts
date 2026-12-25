@@ -260,6 +260,9 @@ const BUILT_IN_LABELS: Readonly<Record<BuiltInDimension, string>> = {
   "call.tracker": "Call tracker",
   "call.tracker_type": "Call tracker type",
   "form.name": "Form name",
+  // Affiliate results (ADR 0056): the partner credited, and pending or approved.
+  "affiliate.partner": "Affiliate partner",
+  "affiliate.state": "Affiliate state",
   "rank.keyword": "Rank keyword",
   // Reviews (ADR 0047): star rating, product or store, and the product reviewed.
   "review.rating": "Review rating",

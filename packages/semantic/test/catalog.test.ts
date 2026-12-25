@@ -77,6 +77,7 @@ describe("catalog integrity", () => {
     const down = METRICS.filter((m) => m.direction === "down").map((m) => m.key);
     expect(down.sort()).toEqual(
       [
+        "affiliate_commission_rate",
         "cost_per_ad_conversion",
         "cost_per_ad_lead",
         "cost_per_click",
@@ -131,6 +132,7 @@ describe("catalog integrity", () => {
       "deals_closed",
       "voicemail_calls",
       "call_duration_seconds",
+      "affiliate_commission",
       "search_share_impressions",
       "search_eligible_impressions",
       "search_lost_budget_impressions",
@@ -243,6 +245,10 @@ const twoDays = [
     answered_calls: "8",
     qualified_calls: "2",
     call_duration_seconds: "800",
+    affiliate_actions: "2",
+    affiliate_sales: "200",
+    affiliate_commission: "10",
+    affiliate_clicks: "100",
     won_revenue: "1000",
     won_deals_with_amount: "1",
     // A paired rate's parts: spend and impressions only on rows that report the count.
@@ -344,6 +350,10 @@ const twoDays = [
     answered_calls: "22",
     qualified_calls: "4",
     call_duration_seconds: "2200",
+    affiliate_actions: "3",
+    affiliate_sales: "300",
+    affiliate_commission: "40",
+    affiliate_clicks: "150",
     deals_closed: "4",
     won_revenue: "500",
     won_deals_with_amount: "2",
@@ -443,6 +453,10 @@ describe("derived rates are a ratio of sums", () => {
     ["call_answer_rate", "75"], // 30 / 40 * 100, not the days' mean of 76.67
     ["call_qualified_rate", "15"], // 6 / 40 * 100
     ["average_call_duration", "100"], // 3000 seconds / 30 answered
+    // Affiliate results (ADR 0056): ratios of the days' sums.
+    ["affiliate_commission_rate", "10"], // 50 / 500 * 100, not the days' mean of 9.17
+    ["affiliate_conversion_rate", "2"], // 5 / 250 * 100
+    ["affiliate_return_on_commission", "10"], // 500 / 50
     ["average_deal_size", "500"], // 1500 / 3
     // Paired: spend and impressions of the rows reporting the count, not all of them.
     ["cost_per_video_view", "0.2"], // 160 / 800

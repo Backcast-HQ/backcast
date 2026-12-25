@@ -23,7 +23,8 @@
  * or `store`, and the product, by the name its latest review gave it (`review.`). Calls and form
  * submissions (ADR 0049): the source, medium and campaign the call tracking provider credits a call
  * or a submission to, as it reports them, the tracker a call came in on, by name, and its kind
- * (`call.`), and a form's name (`form.name`).
+ * (`call.`), and a form's name (`form.name`). Affiliate results (ADR 0056): the partner an action
+ * is credited to, by its latest name, and the action's state, `pending` or `approved` (`affiliate.`).
  */
 export const BUILT_IN_DIMENSIONS = [
   "platform",
@@ -102,6 +103,8 @@ export const BUILT_IN_DIMENSIONS = [
   "call.tracker",
   "call.tracker_type",
   "form.name",
+  "affiliate.partner",
+  "affiliate.state",
 ] as const;
 export type BuiltInDimension = (typeof BUILT_IN_DIMENSIONS)[number];
 /** The built-in dimensions read from a fact table's own column, not from the campaign (ADR 0032). */
