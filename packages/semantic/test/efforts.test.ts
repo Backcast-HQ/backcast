@@ -6,6 +6,8 @@ import { effortObjectOf, resolveInput } from "../src/bindings.ts";
 import { scopeBinding } from "../src/effort-scope.ts";
 import { effortTotal, effortSources, QueryError } from "../src/index.ts";
 
+const EMAIL = ["attentive", "hubspot", "klaviyo", "mailchimp", "omnisend"];
+
 describe("effortSources", () => {
   it("offers what splits by campaign, send or flow", () => {
     expect(effortSources("spend")).toEqual([
@@ -23,9 +25,17 @@ describe("effortSources", () => {
       "snapchat-ads",
       "tiktok-ads",
     ]);
-    expect(effortSources("delivered")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
-    expect(effortSources("open_rate")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
-    expect(effortSources("email_conversions")).toEqual(["klaviyo", "mailchimp", "omnisend"]);
+    expect(effortSources("delivered")).toEqual(EMAIL);
+    expect(effortSources("open_rate")).toEqual(EMAIL);
+    expect(effortSources("email_conversions")).toEqual([
+      "attentive",
+      "klaviyo",
+      "mailchimp",
+      "omnisend",
+    ]);
+    // A text's delivered is Attentive's sends: no delivery rate there, on an effort either.
+    expect(effortSources("sms_click_rate")).toEqual(["attentive", "klaviyo", "omnisend"]);
+    expect(effortSources("sms_delivery_rate")).toEqual(["klaviyo", "omnisend"]);
     expect(effortSources("ad_leads")).toEqual([
       "google-ads",
       "linkedin-ads",

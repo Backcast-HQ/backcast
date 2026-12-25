@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregate,
+  baseInput,
   getMetric,
   inputsOf,
   isRate,
@@ -183,6 +184,16 @@ describe("catalog integrity", () => {
     expect(cpv && inputsOf(cpv)).toEqual(["spend~video_views", "video_views"]);
     const rate = getMetric("paid_engagement_rate");
     expect(rate && inputsOf(rate)).toEqual(["paid_engagements", "impressions~paid_engagements"]);
+    // A rate that never reads a source reads both parts without it (ADR 0058), under keys of
+    // their own, so SMS delivered elsewhere still reads every source.
+    const delivery = getMetric("sms_delivery_rate");
+    expect(delivery && inputsOf(delivery)).toEqual([
+      "sms_delivered!attentive",
+      "sms_sent!attentive",
+    ]);
+    expect(baseInput("sms_delivered!attentive")).toBe("sms_delivered");
+    const clicks = getMetric("sms_click_rate");
+    expect(clicks && inputsOf(clicks)).toEqual(["sms_clicks", "sms_delivered"]);
   });
 });
 
@@ -285,6 +296,8 @@ const twoDays = [
     email_bounces: "10",
     sms_sent: "500",
     sms_delivered: "490",
+    "sms_sent!attentive": "500",
+    "sms_delivered!attentive": "490",
     sms_clicks: "49",
     sms_unsubscribes: "1",
     units_sold: "5",
@@ -385,6 +398,8 @@ const twoDays = [
     email_bounces: "90",
     sms_sent: "1500",
     sms_delivered: "1110",
+    "sms_sent!attentive": "1500",
+    "sms_delivered!attentive": "1110",
     sms_clicks: "51",
     sms_unsubscribes: "9",
     units_sold: "7",

@@ -185,8 +185,10 @@ function sourcesOf(parts: readonly string[], choices: BrandChoices, attributed =
 export function metricEntries(): MetricEntry[] {
   return METRICS.map((metric) => {
     const parts = inputsOf(metric);
-    const sources = sourcesOf(parts, {});
-    const chosen = sourcesOf(parts, CHOSEN);
+    // A rate's `notFrom` sources feed its parts but never it (ADR 0058).
+    const not: readonly string[] = isRate(metric) ? (metric.notFrom ?? []) : [];
+    const sources = sourcesOf(parts, {}).filter((p) => !not.includes(p));
+    const chosen = sourcesOf(parts, CHOSEN).filter((p) => !not.includes(p));
     const unbound = parts
       .map((p) => (isPeriodInput(baseInput(p)) ? null : bindingsOf(p, {})))
       .find((b): b is string => typeof b === "string");

@@ -95,6 +95,14 @@ export interface RateMetric extends BaseMetric {
    * is approximate: people see it marked so, and the AI never states it as exact.
    */
   approximate?: true;
+  /**
+   * Sources this rate never reads, though both its parts do (ADR 0058, item 2): a platform that
+   * stores the denominator as a copy of the numerator, so the rate would always be 100%. Attentive
+   * stores a text's delivered as its sends (ADR 0055), so it's no source of the SMS delivery rate,
+   * while its click and unsubscribe rates still read delivered. Asking for the rate there is
+   * refused as a source the metric doesn't have.
+   */
+  notFrom?: readonly string[];
 }
 
 export type MetricDefinition = InputMetric | RateMetric;
@@ -140,6 +148,7 @@ const rate = (
     pairedOn?: string | readonly string[];
     pairedRows?: true;
     approximate?: true;
+    notFrom?: readonly string[];
   } = {},
 ): RateMetric => {
   const unit = opts.unit ?? "percent";
@@ -155,6 +164,7 @@ const rate = (
     ...(opts.pairedOn ? { pairedOn: opts.pairedOn } : {}),
     ...(opts.pairedRows ? { pairedRows: true as const } : {}),
     ...(opts.approximate ? { approximate: true as const } : {}),
+    ...(opts.notFrom ? { notFrom: opts.notFrom } : {}),
   };
 };
 
@@ -529,7 +539,10 @@ export const METRICS: readonly MetricDefinition[] = [
   rate("sms_unsubscribe_rate", "SMS unsubscribe rate", "sms_unsubscribes", "sms_delivered", {
     direction: "down",
   }),
-  rate("sms_delivery_rate", "SMS delivery rate", "sms_delivered", "sms_sent"),
+  // Attentive's feed has no text delivery event, so its delivered is its sends (ADR 0055).
+  rate("sms_delivery_rate", "SMS delivery rate", "sms_delivered", "sms_sent", {
+    notFrom: ["attentive"],
+  }),
   // GA4's engagement rate, apart from the social `engagement_rate` (engagements over reach).
   rate("web_engagement_rate", "Site engagement rate", "engaged_sessions", "sessions"),
   // GA4's own bounce rate: the sessions that weren't engaged, over sessions.
@@ -869,6 +882,13 @@ export const PAIRED = "~";
  * only on the rows that report the pairing input.
  */
 export function partKey(metric: RateMetric, part: "numerator" | "denominator"): string {
+  const key = pairedKey(metric, part);
+  // A rate that never reads some sources reads both parts without them (ADR 0058), under a key
+  // of its own, so another metric reading the same input still reads every source.
+  return metric.notFrom?.length ? `${key}${NOT_FROM}${metric.notFrom.join(",")}` : key;
+}
+
+function pairedKey(metric: RateMetric, part: "numerator" | "denominator"): string {
   const input = metric[part];
   if (metric.pairedRows) {
     return `${input}${PAIRED}${metric[part === "numerator" ? "denominator" : "numerator"]}`;
@@ -876,6 +896,12 @@ export function partKey(metric: RateMetric, part: "numerator" | "denominator"): 
   const on = pairsOf(metric).filter((p) => p !== input);
   return on.length > 0 ? [input, ...on].join(PAIRED) : input;
 }
+
+/**
+ * Joins a rate's part key to the sources it's never read from (`notFrom`, ADR 0058):
+ * `sms_delivered!attentive` is SMS delivered from every source but Attentive.
+ */
+export const NOT_FROM = "!";
 
 /** The inputs a rate's parts are read on (ADR 0023, 0051): none unless it's paired on some. */
 export function pairsOf(metric: RateMetric): readonly string[] {
@@ -885,7 +911,8 @@ export function pairsOf(metric: RateMetric): readonly string[] {
 
 /** The catalog input a part key reads: `spend~video_views` reads `spend`, as does `spend~a~b`. */
 export function baseInput(key: string): string {
-  return key.split(PAIRED)[0] ?? key;
+  const part = key.split(NOT_FROM)[0] ?? key;
+  return part.split(PAIRED)[0] ?? part;
 }
 
 /** The inputs a metric is built from: itself for an input, numerator and denominator for a rate. */

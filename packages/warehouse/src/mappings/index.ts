@@ -53,6 +53,7 @@ import {
 import { gscDevices, gscQueries } from "./gsc.ts";
 import { klaviyoCampaigns, klaviyoFlows } from "./klaviyo.ts";
 import { omnisendAutomations, omnisendCampaigns } from "./omnisend.ts";
+import { attentiveCampaigns, attentiveJourneys } from "./attentive.ts";
 import { hubspotContacts, hubspotDeals, hubspotEmails } from "./hubspot.ts";
 import { mailchimpCampaigns } from "./mailchimp.ts";
 import { shopifyOrderRows, shopifySaleLines } from "./shopify.ts";
@@ -246,6 +247,7 @@ export {
   omnisendCampaignDay,
   omnisendCampaigns,
 } from "./omnisend.ts";
+export { attentiveCampaigns, attentiveJourneys, attentiveMessageDay } from "./attentive.ts";
 export {
   contactsDaily,
   dealRecord,
@@ -647,6 +649,8 @@ export const windowMappings: readonly WindowEntry[] = [
   entry(klaviyoFlows),
   entry(omnisendCampaigns),
   entry(omnisendAutomations),
+  entry(attentiveCampaigns),
+  entry(attentiveJourneys),
   entry(merchantPerformance),
   entry(merchantProductsDaily),
   entry(youtubeChannelDaily),

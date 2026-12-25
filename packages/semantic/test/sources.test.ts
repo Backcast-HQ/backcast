@@ -7,6 +7,7 @@ import {
   catalogInputs,
   genericProviders,
   getMetric,
+  isRate,
   METRICS,
   metricSources,
   parseSourcedKey,
@@ -56,18 +57,27 @@ describe("sourced metric keys", () => {
     expect(metricSources("subscriptions_active")).toEqual(["recharge", "skio"]);
     expect(metricSources("subscription_revenue")).toEqual(["recharge"]);
     expect(metricSources("call_answer_rate")).toEqual(["callrail"]);
-    expect(metricSources("delivered")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
-    // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's, and
-    // Mailchimp's through a connected store, each its own.
-    expect(metricSources("email_conversions")).toEqual(["klaviyo", "mailchimp", "omnisend"]);
-    expect(metricSources("email_conversion_value")).toEqual(["klaviyo", "mailchimp", "omnisend"]);
+    expect(metricSources("delivered")).toEqual([
+      "attentive",
+      "hubspot",
+      "klaviyo",
+      "mailchimp",
+      "omnisend",
+    ]);
+    // HubSpot attributes no orders to an email (ADR 0026): conversions are Klaviyo's,
+    // Mailchimp's through a connected store, Omnisend's and Attentive's, each its own.
+    const converting = ["attentive", "klaviyo", "mailchimp", "omnisend"];
+    expect(metricSources("email_conversions")).toEqual(converting);
+    expect(metricSources("email_conversion_value")).toEqual(converting);
     expect(sourcedKeyProblem("email_conversions@hubspot")).toMatch(
-      /has no source hubspot: it has klaviyo, mailchimp, omnisend/,
+      /has no source hubspot: it has attentive, klaviyo, mailchimp, omnisend/,
     );
+    expect(sourcedKeyProblem("email_conversions@attentive")).toBeNull();
     expect(sourcedKeyProblem("email_conversions@mailchimp")).toBeNull();
     expect(sourcedKeyProblem("email_conversions@omnisend")).toBeNull();
     // SMS (ADR 0058): only the platforms whose connectors write `sms` rows, never HubSpot's or
-    // Mailchimp's email-only rows, and no open.
+    // Mailchimp's email-only rows, and no open. Attentive's delivered is its sends (ADR 0055), so
+    // the delivery rate leaves it out while its click and unsubscribe rates read it.
     for (const key of [
       "sms_sent",
       "sms_delivered",
@@ -78,12 +88,17 @@ describe("sourced metric keys", () => {
       "sms_conversion_value",
       "sms_click_rate",
       "sms_unsubscribe_rate",
-      "sms_delivery_rate",
     ]) {
-      expect(metricSources(key), key).toEqual(["klaviyo", "omnisend"]);
+      expect(metricSources(key), key).toEqual(["attentive", "klaviyo", "omnisend"]);
     }
+    expect(metricSources("sms_delivery_rate")).toEqual(["klaviyo", "omnisend"]);
+    expect(sourcedKeyProblem("sms_delivery_rate@attentive")).toMatch(
+      /sms_delivery_rate has no source attentive: it has klaviyo, omnisend/,
+    );
+    expect(sourcedKeyProblem("sms_delivered@attentive")).toBeNull();
+    expect(sourcedKeyProblem("sms_click_rate@attentive")).toBeNull();
     expect(sourcedKeyProblem("sms_clicks@mailchimp")).toMatch(
-      /has no source mailchimp: it has klaviyo, omnisend/,
+      /has no source mailchimp: it has attentive, klaviyo, omnisend/,
     );
     expect(getMetric("sms_open_rate")).toBeUndefined();
     expect(getMetric("sms_opens")).toBeUndefined();
@@ -100,11 +115,35 @@ describe("sourced metric keys", () => {
     expect(metricSources("nothing")).toBeUndefined();
   });
 
+  it("leaves a rate's notFrom sources out, where both its parts read them (ADR 0058)", () => {
+    const rates = METRICS.filter(isRate).filter((m) => m.notFrom !== undefined);
+    expect(rates.map((m) => m.key)).toEqual(["sms_delivery_rate"]);
+    for (const rate of rates) {
+      for (const source of rate.notFrom ?? []) {
+        // Each part has the source, so leaving it out is the rule's doing, never a typo's.
+        expect(metricSources(rate.numerator), rate.key).toContain(source);
+        expect(metricSources(rate.denominator), rate.key).toContain(source);
+        expect(metricSources(rate.key), rate.key).not.toContain(source);
+        expect(bareKeyReads(rate.key, new Set([source]))).toEqual([]);
+      }
+    }
+    // A brand with Klaviyo and Attentive: a bare delivery rate reads Klaviyo only.
+    expect(bareKeyReads("sms_delivery_rate", new Set(["attentive", "klaviyo"]))).toEqual([
+      "klaviyo",
+    ]);
+  });
+
   it("gives a rate only the sources both its parts share", () => {
     expect(metricSources("roas")).toEqual(WITH_ACTIONS);
     expect(metricSources("cost_per_order")).toEqual(WITH_ACTIONS);
     expect(metricSources("units_per_order")).toEqual(["shopify"]);
-    expect(metricSources("open_rate")).toEqual(["hubspot", "klaviyo", "mailchimp", "omnisend"]);
+    expect(metricSources("open_rate")).toEqual([
+      "attentive",
+      "hubspot",
+      "klaviyo",
+      "mailchimp",
+      "omnisend",
+    ]);
     // Ad spend over GA4's leads or Shopify's new customers: only a team's custom metric.
     expect(metricSources("cost_per_lead")).toEqual([]);
     expect(metricSources("cost_per_new_customer")).toEqual([]);

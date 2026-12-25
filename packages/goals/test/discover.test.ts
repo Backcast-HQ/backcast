@@ -34,6 +34,7 @@ const klaviyo = randomUUID();
 const hubspot = randomUUID();
 const mailchimp = randomUUID();
 const omnisend = randomUUID();
+const attentive = randomUUID();
 const metaB = randomUUID();
 const run = randomUUID();
 
@@ -88,6 +89,7 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
           [hubspot, "hubspot"],
           [mailchimp, "mailchimp"],
           [omnisend, "omnisend"],
+          [attentive, "attentive"],
         ],
       },
       { ws: B, brand: brandB, conns: [[metaB, "meta-ads"]] },
@@ -284,6 +286,44 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
         { ...omnisendSends, date: "2026-03-09", flowId: "os-a1", sendChannel: "mobile_push" },
       ]);
     });
+    await inA(async (tx) => {
+      // Attentive's messages: a one-time text as a campaign, an automated email as a flow.
+      const attentiveSends = {
+        workspaceId: A,
+        connectionId: attentive,
+        currency: "USD",
+        ...zone,
+        ...sends,
+        conversionMetricId: "attentive_attributed_order",
+        conversions: 1,
+        conversionValue: "55.99",
+        runId: run,
+      };
+      await tx.insert(emailCampaigns).values({
+        workspaceId: A,
+        connectionId: attentive,
+        campaignId: "9001",
+        name: "Example weekend sale",
+      });
+      await tx.insert(emailCampaignDaily).values({
+        ...attentiveSends,
+        date: "2026-03-07",
+        campaignId: "9001",
+        sendChannel: "sms",
+      });
+      await tx.insert(emailFlows).values({
+        workspaceId: A,
+        connectionId: attentive,
+        flowId: "9200",
+        name: "Example cart reminder",
+      });
+      await tx.insert(emailFlowDaily).values({
+        ...attentiveSends,
+        date: "2026-03-03",
+        flowId: "9200",
+        sendChannel: "email",
+      });
+    });
     await c.tenant.withWorkspace(B, async (tx) => {
       await tx
         .insert(adCampaigns)
@@ -400,6 +440,27 @@ describe.runIf(adminUrl)("discoverEfforts", () => {
       name: "Example browse reminder",
       channel: "push",
       startsOn: "2026-03-02",
+    });
+  });
+
+  it("makes an effort for each Attentive message, on its own channel", async () => {
+    const result = await inA((tx) =>
+      discoverEfforts(
+        tx,
+        { workspaceId: A, brandId: brandA, id: attentive, provider: "attentive" },
+        { through },
+      ),
+    );
+    expect(result.created).toBe(2);
+    expect(await effortFor("9001")).toMatchObject({
+      name: "Example weekend sale",
+      channel: "sms",
+      startsOn: "2026-03-07",
+    });
+    expect(await effortFor("9200")).toMatchObject({
+      name: "Example cart reminder",
+      channel: "email",
+      startsOn: "2026-03-03",
     });
   });
 
