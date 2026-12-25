@@ -1,0 +1,2 @@
+phone,email,external_id,client_id,amount,uuid,timestamp,message_id,message_name,message_text,message_type,message_subtype,message_channel,order_id,product_skus,coupon,quantity
+15550000032,subscriber0032@example.com,,client-0032,40.00,00000000-0000-0000-0000-000000000032,2026-12-14T16:30:00,9200,Example cart reminder,,AUTOMATED,OTHER,EMAIL,order-2026-12-14-1,,,1
