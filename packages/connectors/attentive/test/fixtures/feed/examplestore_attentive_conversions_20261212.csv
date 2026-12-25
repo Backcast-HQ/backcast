@@ -1,0 +1,5 @@
+phone,email,external_id,client_id,amount,uuid,timestamp,message_id,message_name,message_text,message_type,message_subtype,message_channel,order_id,product_skus,coupon,quantity
+15550000004,subscriber0004@example.com,,client-0004,40.00,00000000-0000-0000-0000-000000000004,2026-12-12T16:30:00,9200,Example cart reminder,,AUTOMATED,OTHER,EMAIL,order-2026-12-12-1,,,1
+15550000005,subscriber0005@example.com,,client-0005,62.99,00000000-0000-0000-0000-000000000005,2026-12-12T21:00:00,9100,Example welcome text,Welcome to Example Store,AUTOMATED,WELCOME,,order-2026-12-12-2,,,1
+15550000013,subscriber0013@example.com,,client-0013,55.99,00000000-0000-0000-0000-000000000013,2026-12-12T19:05:00,9001,Example weekend sale,"Example Store: 20% off this weekend, today only. Reply STOP to stop",ONE_TIME,,,order-2026-12-12-3,,,1
+15550000014,subscriber0014@example.com,,client-0014,35,00000000-0000-0000-0000-000000000014,2026-12-12T19:31:00,9001,Example weekend sale,"Example Store: 20% off this weekend, today only. Reply STOP to stop",ONE_TIME,,,order-2026-12-12-4,,,1

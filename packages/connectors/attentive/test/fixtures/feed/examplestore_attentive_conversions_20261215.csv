@@ -1,0 +1,2 @@
+phone,email,external_id,client_id,amount,uuid,timestamp,message_id,message_name,message_text,message_type,message_subtype,message_channel,order_id,product_skus,coupon,quantity
+15550000000,subscriber0000@example.com,,client-0000,62.99,00000000-0000-0000-0000-000000000000,2026-12-15T21:00:00,9100,Example welcome text,Welcome to Example Store,AUTOMATED,WELCOME,,order-2026-12-15-1,,,1

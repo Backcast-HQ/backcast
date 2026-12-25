@@ -1,0 +1,4 @@
+phone,email,external_id,client_id,amount,uuid,timestamp,message_id,message_name,message_text,message_type,message_subtype,message_channel,order_id,product_skus,coupon,quantity
+15550000029,subscriber0029@example.com,,client-0029,40.00,00000000-0000-0000-0000-000000000029,2026-12-18T16:30:00,9200,Example cart reminder,,AUTOMATED,OTHER,EMAIL,order-2026-12-18-1,,,1
+15550000030,subscriber0030@example.com,,client-0030,62.99,00000000-0000-0000-0000-000000000030,2026-12-18T21:00:00,9100,Example welcome text,Welcome to Example Store,AUTOMATED,WELCOME,,order-2026-12-18-2,,,1
+15550000001,subscriber0001@example.com,,client-0001,129.99,00000000-0000-0000-0000-000000000001,2026-12-18T18:00:00,9002,Example gift guide,,ONE_TIME,,EMAIL,order-2026-12-18-3,,,1

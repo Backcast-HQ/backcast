@@ -1,0 +1,123 @@
+---
+title: Attentive
+description: SMS and email campaigns and journeys from Attentive's nightly SFTP data feeds, connected with the brand's SFTP login.
+---
+
+The Attentive connector reads a brand's SMS and email results from the two CSV files Attentive
+writes to the brand's SFTP account each night: **General Events** and **Conversions**. Attentive's
+API takes data in but returns no campaign results, so its data feeds are the only way to read them.
+The connector only reads, and only those two feeds' files.
+
+## What it loads
+
+| Stream           | What it holds                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `campaign_daily` | Each one-time message (a campaign send), by channel and brand day: sends, deliveries, bounces, opens, clicks, opt-outs, and the orders Attentive attributes to it. |
+| `journey_daily`  | Each automated message (a journey's step), by channel and brand day: the same counts.                                                                              |
+
+- **By message.** Attentive's feeds name each message, not the campaign or journey it belongs to,
+  so each message is its own campaign or flow in Backcast. An A/B test's variants, or a journey's
+  steps, show as separate rows.
+- **Its own source.** Attentive's texts feed the SMS metrics, and its emails the email metrics, as
+  Attentive's own source: `sms_clicks@attentive`, `sms_conversions@attentive`,
+  `delivered@attentive`, `open_rate@attentive` and so on. They never add into Klaviyo's or anyone
+  else's: Backcast never adds two platforms together. To see several in one number, build a blend
+  in **Fields**.
+
+  | Metric                                                        | From Attentive's feeds                                                                   |
+  | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+  | **SMS sent**                                                  | `MESSAGE_RECEIPT` events: a text sent to a subscriber                                    |
+  | **SMS delivered**                                             | The same as SMS sent: the feed has no text delivery event                                |
+  | **SMS clicks**, **SMS unsubscribes**                          | `MESSAGE_LINK_CLICK` events, and opt-outs that name the message                          |
+  | **SMS conversions**, **SMS conversion value**                 | The Conversions feed's orders for the message, and their value                           |
+  | **Recipients**, **Delivered**, **Email bounces**, **Opens**   | `EMAIL_PROCESSED`, `EMAIL_DELIVERED`, the email bounce events and `EMAIL_MESSAGE_OPENED` |
+  | **Email clicks**, **Email conversions**, **conversion value** | The same click, order and value columns, for email messages                              |
+  | **SMS click rate**, **Open rate** and the other rates         | Worked out from those, over Attentive's own counts                                       |
+
+- **No SMS delivery rate.** Since a text's delivered count is its sends, its delivery rate would
+  always be 100%, so `sms_delivery_rate@attentive` has no value. The click and unsubscribe rates
+  are over texts sent.
+- **Conversions are Attentive's.** They're the orders Attentive credits to a message, on the
+  order's day. They never add into **Revenue**: Shopify is the ground truth for sales.
+- **Efforts.** Every message with data becomes an [effort](../how-to/efforts.mdx) after its sync,
+  live and unassigned until a team assigns it.
+
+## History and syncing
+
+- **History.** Attentive keeps each file for 30 days, and the feed starts the day the SFTP account
+  is made. So a new connection starts with at most 30 days of history, and never anything from
+  before the account was set up. A day is left out when it may reach back before the oldest file
+  still on the server, so no day is shown from part of its events.
+- **After that, Backcast keeps it.** Every day read stays in Backcast after Attentive deletes the
+  file, so history grows from the first sync on.
+- **When new data shows.** Attentive writes the files by 10:00 UTC each night, and Backcast reads
+  the account about every 6 hours, so yesterday's results show by the afternoon, US time.
+- **What each sync reads again.** The last 4 days. A file never changes once written, so this only
+  picks up each night's new file.
+- **Days are the brand's reporting days.** Each event carries the instant it happened, and is
+  counted on its day in the brand's reporting zone.
+- **Currency.** Order values are in the Attentive account's currency, which the feed doesn't name.
+  The connection takes the brand's reporting currency when it's made, so connect Attentive only
+  where its account uses the same currency as the brand.
+
+## Ways to connect
+
+Attentive connects one way:
+
+1. **The brand's SFTP login**: Ask Attentive to set up its SFTP data feeds for the brand, then
+   paste the SFTP host, username, and password or private key it gives you. A login reaches one
+   brand.
+
+## Before you start
+
+- **Attentive's SFTP data feeds, turned on.** They aren't self-serve: ask the brand's Attentive
+  Customer Success Manager or White Glove contact for the **General Events** and **Conversions**
+  data feeds on an SFTP account. Attentive sends the host, the username, and a password or asks for
+  your public key.
+- **No workspace app.** Attentive connects by pasting a login, so there's nothing to add under
+  **Integrations**.
+
+## Connect a brand
+
+1. Open the brand, then **Connections**, and select **Add a connection**. Pick **Attentive**.
+2. Fill in **SFTP host** (with `:port` if it isn't 22), **Username**, and either **Password** or
+   **Private key**. Paste a private key whole, from its `-----BEGIN` line to its `-----END` line.
+3. Optionally, fill in **Host key fingerprint** as `ssh-keygen -l` prints it (`SHA256:` and 43
+   characters). Backcast then refuses any server that answers with another key.
+4. Select **Check and continue**. Backcast signs in and lists the account's files.
+5. **Pick accounts.** A login is one brand's account, so Backcast lists just that one, named by
+   the brand's Attentive domain once the first files are there. Select **Connect 1 account**.
+
+The first sync starts within a few minutes.
+
+## Troubleshooting
+
+| What you see                                               | Usual cause on Attentive                                                                  | What to do                                                                                         |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                          | The SFTP password was changed, or the key removed.                                        | Paste the new login under **Add a connection**, picking the same account.                          |
+| **Failing**, "the SFTP host leads to an address..."        | The host is on a private network. Self-hosted installs can allow it.                      | List its address in `BACKCAST_EGRESS_ALLOW` (see [self-hosting](../get-started/self-hosting.mdx)). |
+| **Failing**, "the SFTP server's host key isn't the one..." | The fingerprint typed doesn't match the server's key.                                     | Check the fingerprint with Attentive, and connect again.                                           |
+| No data after the first sync                               | Attentive hasn't written a file yet: the feed starts the night after the account is made. | Wait a night. The next sync picks the files up.                                                    |
+
+## Limits
+
+- **Beta.** Built from Attentive's documented feed layout and its sample files, and tested
+  against files in that shape; not yet checked against a real account's files. Attentive's docs
+  leave some details open (whether a text's link click always names its channel, and which column
+  holds an order's value), and a real account's files will settle them.
+- **Messages, not campaigns.** The feed names no campaign or journey, only messages.
+- **No text deliveries.** SMS delivered equals SMS sent, and there's no SMS delivery rate.
+- **Message types.** Only one-time and automated messages are read: replies to HELP, opt-out
+  confirmations and other service messages are left out.
+- **Attentive's own attribution.** Conversions are what Attentive credits to a message, in its
+  own attribution window, which its docs don't state.
+- **30 days to start.** See History above.
+
+## Privacy
+
+The feeds carry each subscriber's phone number, email address and other ids. Backcast never keeps
+them: it reads only the columns its counts need (the event type, its time, and the message's id,
+name, type and channel, plus an order's value), and skips every other column as each row is read,
+before anything is stored. It stores, per message, channel and day, the message's ID, name and
+counts. The login is stored encrypted with the workspace's key and only ever sent to the SFTP
+server. To cut off access, ask Attentive to change the password or remove the key.
