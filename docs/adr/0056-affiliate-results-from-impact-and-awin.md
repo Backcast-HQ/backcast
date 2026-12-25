@@ -192,3 +192,8 @@ this way:
    refused with "has no source yet"), and so is `affiliate_conversion_rate`, which divides by it;
    both move to Impact once item 5's report is confirmed. Nothing binds affiliate sales to
    `revenue` or commission to `spend` or `roas`, and a test checks their sources leave Impact out.
+8. **In the app.** Impact.com connects from a brand's **Add a connection** with a pasted account
+   SID (not secret) and auth token (secret, stored with envelope encryption as a login, never
+   logged or sent back to the browser), labeled Beta, taking the brand's reporting zone.
+   Integrations gains an Impact.com row, and Awin (#337) and Shopify Collabs (#338) rows marked
+   **No API yet** with item 1's and item 8's reasons. Partners aren't efforts (answer 4).

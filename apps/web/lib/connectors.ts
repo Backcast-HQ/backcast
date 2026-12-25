@@ -12,6 +12,7 @@ import { connector as googleAds } from "@backcast/connector-google-ads";
 import { connector as gsc } from "@backcast/connector-gsc";
 import { connector as http } from "@backcast/connector-http";
 import { connector as hubspot } from "@backcast/connector-hubspot";
+import { connector as impact } from "@backcast/connector-impact";
 import { connector as instagram } from "@backcast/connector-instagram";
 import { connector as judgeMe, normalizeShopDomain } from "@backcast/connector-judge-me";
 import { connector as klaviyo } from "@backcast/connector-klaviyo";
@@ -845,6 +846,22 @@ const SETUPS: readonly ProviderSetup[] = [
     brandZone: true,
     emptyHelp:
       "A Judge.me private token reaches one shop. If none is listed, check the shop domain is the myshopify.com one and copy the token again.",
+  },
+  {
+    id: "impact",
+    name: "Impact.com",
+    connector: as(impact),
+    pasteHelp:
+      "In Impact, open Settings, then API under Technical, and create an access token with read access to actions and programs, and nothing else. Open the token's API credentials and copy the account SID and auth token. Backcast only reads actions, and counts them without keeping any order or customer details.",
+    fields: [
+      { name: "accountSid", label: "Account SID", secret: false, normalize: (v) => v.trim() },
+      { name: "authToken", label: "Auth token", secret: true },
+    ],
+    configFor: (a) => ({ accountSid: a.id }),
+    // Actions are counted on the brand's reporting days (ADR 0056, 0028).
+    brandZone: true,
+    emptyHelp:
+      "An Impact account SID and auth token reach one account. If none is listed, copy both again from the token's API credentials in Impact.",
   },
   {
     id: "yotpo",

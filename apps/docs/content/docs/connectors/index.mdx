@@ -40,6 +40,7 @@ platform side step by step, and what to do when it stops syncing.
 | [HubSpot](./hubspot.mdx)                        | CRM contacts and deals                                                  | Beta      | A service key or private app token (paste). No app.                |
 | [Mailchimp](./mailchimp.mdx)                    | Email campaigns, with orders from a connected store                     | Beta      | An account's API key (paste). No app.                              |
 | [CallRail](./callrail.mdx)                      | Phone calls and form submissions by source and campaign, as leads       | Beta      | A CallRail user's API key (paste). No app.                         |
+| [Impact.com](./impact.mdx)                      | Affiliate actions, sales and commission, by partner                     | Beta      | An API token's account SID and auth token (paste). No app.         |
 | [Recharge](./recharge.mdx)                      | Subscriptions: new, canceled and active, churn and revenue              | Beta      | A store's API token (paste). No app.                               |
 | [Skio](./skio.mdx)                              | Subscriptions: new, canceled, paused and active, churn                  | Beta      | A store's API token (paste). No app.                               |
 | [Semrush](./semrush.mdx)                        | SEO: organic keywords, traffic and backlinks by month, and rankings     | Beta      | Your Semrush API key with API units (paste). No app.               |
@@ -82,6 +83,14 @@ streaming numbers in from an export with the [CSV file](./csv.mdx) or
 [Google Sheets](./google-sheets.mdx) connector. Follow
 [Tatari (#354)](https://github.com/Backcast-HQ/backcast/issues/354).
 
+Awin and Shopify Collabs, two more ways Shopify brands pay affiliates, can't be connected yet.
+Awin's public API docs don't show what its transactions return, so the publisher, sale amount,
+commission and currency can't be confirmed until a real account's response is recorded. No Shopify
+API reads Collabs' creators, links, referred orders or commissions. Integrations lists both as
+**No API yet**. Follow [Awin (#337)](https://github.com/Backcast-HQ/backcast/issues/337) and
+[Shopify Collabs (#338)](https://github.com/Backcast-HQ/backcast/issues/338). Impact.com is read by
+the [Impact.com](./impact.mdx) connector.
+
 For the sources that may come next, see the [roadmap](../roadmap.mdx). To add a source
 yourself, see [Write a connector](./write-a-connector.mdx).
 
@@ -105,7 +114,7 @@ Four things fit together. Knowing them makes every connector's page shorter.
 So connecting an account for a brand goes like this:
 
 1. **Once per workspace,** add the platform's app under **Integrations**, if you want people to sign in
-   rather than paste credentials. Choozle, MNTN, Omnisend, HubSpot, Mailchimp, CallRail, Recharge, Skio, Semrush, Okendo, Judge.me, Yotpo, HTTP requests and CSV files have no app: you always paste.
+   rather than paste credentials. Choozle, MNTN, Omnisend, HubSpot, Mailchimp, CallRail, Impact.com, Recharge, Skio, Semrush, Okendo, Judge.me, Yotpo, HTTP requests and CSV files have no app: you always paste.
 2. **For each brand,** open the brand, then **Connections**, and select **Add a connection**. Pick
    the platform.
 3. **Sign in, paste, or reuse.** Sign in with the platform through one of the workspace's apps, or

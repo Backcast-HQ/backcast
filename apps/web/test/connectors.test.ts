@@ -38,6 +38,7 @@ describe("provider setups", () => {
       "gsc",
       "http",
       "hubspot",
+      "impact",
       "instagram",
       "judge-me",
       "klaviyo",
@@ -170,6 +171,37 @@ describe("provider setups", () => {
     expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({ siteId: id });
   });
 
+  it("read an Impact account in the brand's reporting zone, from its pasted SID and token", () => {
+    const setup = providerSetup("impact");
+    if (!setup) throw new Error("no impact setup");
+    // Actions are counted on the brand's days; each carries its own currency.
+    expect(setup.brandZone).toBe(true);
+    expect(setup.brandCurrency).toBeUndefined();
+    expect(setup.fields.map((f) => [f.name, f.secret])).toEqual([
+      ["accountSid", false],
+      ["authToken", true],
+    ]);
+    expect(
+      readCredentials(setup, {
+        accountSid: " IR0000000000000000000000000000001 ",
+        authToken: "not_a_real_token",
+      }),
+    ).toEqual({ accountSid: "IR0000000000000000000000000000001", authToken: "not_a_real_token" });
+    // A SID and token reach one account, listed for the person to pick; never typed.
+    expect(() => typedAccountId(setup, "IR0000000000000000000000000000001")).toThrow(
+      "can't be typed in",
+    );
+    const account = {
+      id: "IR0000000000000000000000000000001",
+      name: "Example Store US",
+      timeZone: null,
+      currency: null,
+    };
+    expect(setup.connector.configSchema.parse(setup.configFor(account))).toEqual({
+      accountSid: "IR0000000000000000000000000000001",
+    });
+  });
+
   it("read a CallRail company in the brand's zone, its values in the brand's currency", () => {
     const setup = providerSetup("callrail");
     if (!setup) throw new Error("no callrail setup");
@@ -254,6 +286,7 @@ describe("provider setups", () => {
       "Google Sheets",
       "HTTP request",
       "HubSpot",
+      "Impact.com",
       "Instagram",
       "Judge.me",
       "Klaviyo",

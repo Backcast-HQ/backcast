@@ -70,6 +70,7 @@ describe("mapping a login's accounts to brands", () => {
       "callrail",
       "choozle",
       "hubspot",
+      "impact",
       "judge-me",
       "mailchimp",
       "mntn",
