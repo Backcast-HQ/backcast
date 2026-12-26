@@ -29,35 +29,66 @@ Nothing here yet.
 
 Planned once what's being built ships.
 
-Nothing here yet.
+### Connectors
+
+- [Connect Postscript](https://github.com/Backcast-HQ/backcast/issues/331) · 👍 0\
+  Read Postscript SMS campaigns and automations with sends, clicks, attributed orders and revenue.
 
 ## Later
 
 Wanted, not yet scheduled.
 
-Nothing here yet.
+### Connectors
+
+- [Connect Awin](https://github.com/Backcast-HQ/backcast/issues/337) · 👍 0\
+  Read affiliate results from Awin \(which includes ShareASale\): clicks, transactions, revenue and commissions by publisher.
+- [Connect Shopify Collabs](https://github.com/Backcast-HQ/backcast/issues/338) · 👍 0\
+  Read creator and affiliate results from Shopify Collabs: orders, revenue and commissions by creator.
+- [Connect The Trade Desk](https://github.com/Backcast-HQ/backcast/issues/351) · 👍 0\
+  Read The Trade Desk campaigns and ad groups with spend, impressions, video completions, reach and conversions, across display, streaming TV, audio and digital out-of-home.
+- [Connect StackAdapt](https://github.com/Backcast-HQ/backcast/issues/352) · 👍 0\
+  Read StackAdapt campaigns with spend, impressions, clicks, video completions and conversions across native, display, video and streaming TV.
+- [Connect Tatari](https://github.com/Backcast-HQ/backcast/issues/354) · 👍 0\
+  Read Tatari streaming and linear TV campaigns with spend, impressions and attributed visits and conversions.
 
 ## Recently shipped
 
-### [v0.9.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0)
+### [v0.20.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.20.0)
 
-- Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one.
-- Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role.
-- An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only.
+- New call and form metrics from CallRail \(ADR 0049\), each asked for as CallRail's own \(`@callrail`\): Calls, Answered calls, Missed calls, Voicemails, First-time calls, Qualified calls \(what your team marked a good lead\), Call answer rate, Call qualified rate, Average call…
+- CallRail can be connected, in beta \(ADR 0049\): paste a CallRail user's API key, pick the brand's company from every company the key reaches, and the worker syncs its calls and form submissions on the brand's days, with values in the brand's reporting currency.
+- A note can be edited or deleted from a chart \(ADR 0053\): open its marker, then Edit or Delete beside it, as on the Notes page.
+- Fields can be drafted \(ADR 0037\).
+- The assistant and MCP keys that can draft can draft fields \(ADR 0037\).
 
-### [v0.8.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0)
+### [v0.19.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.19.0)
 
-- Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.
-- Optional email verification for password sign-up.
-- A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins.
-- With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address.
-- An optional mode serves each workspace on its own subdomain.
+- Connectors not yet checked against a real account are labeled Beta: on Integrations, in Add a connection, on their connect page and in the docs' connector table.
+- New Facebook Pages and Instagram connectors, in beta \(ADR 0046\), signed in through the same Meta app as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows, unfollows, follower count and reach by day, and an Instagram professional account's…
+- Integrations signs in to Google once for every Google product switched on, in place of a button per product.
+- New LinkedIn Pages connector, in beta \(ADR 0022\): a company page's organic impressions, clicks, reactions, comments, shares, net and paid follower gains and follower count by day, with the posts it published, from LinkedIn's Community Management API.
+- New MNTN connector, in beta: streaming TV \(CTV\) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key.
 
-### [v0.7.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.7.0)
+### [v0.18.0](https://github.com/Backcast-HQ/backcast/releases/tag/v0.18.0)
 
-- Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.
-- A connected sheet's number columns load into the warehouse as custom metrics \(`custom.<header>`\), which the query API reads \(ADR 0015, migration 0032\).
-- Adding a connection offers the workspace's saved logins for that platform first, under Use a saved login, so connecting another brand's account doesn't mean signing in or pasting credentials again.
+- Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.
+- Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed purchases and sales per advertiser profile, by campaign, ad group, keyword and search term.
+- Sign in with Amazon to connect Amazon Ads: migration 0098 adds the `amazon` platform app kind, so a workspace adds its Login with Amazon client under Integrations once and people sign in through it, picking the region \(North America, Europe or Far East\) the advertising accounts…
+- The assistant can draft custom metrics for owners and admins \(ADR 0037\), from a metric template or its own steps.
+- Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and currency.
+
+### Roadmap items done
+
+- [Connect Attentive](https://github.com/Backcast-HQ/backcast/issues/330)
+- [Connect Impact.com](https://github.com/Backcast-HQ/backcast/issues/336)
+- [Connect Skio](https://github.com/Backcast-HQ/backcast/issues/350)
+- [Connect Omnisend](https://github.com/Backcast-HQ/backcast/issues/339)
+- [Connect Mailchimp](https://github.com/Backcast-HQ/backcast/issues/340)
+- [Connect Yotpo](https://github.com/Backcast-HQ/backcast/issues/344)
+- [Connect CallRail](https://github.com/Backcast-HQ/backcast/issues/348)
+- [Connect Judge.me](https://github.com/Backcast-HQ/backcast/issues/345)
+- [Connect Okendo](https://github.com/Backcast-HQ/backcast/issues/343)
+- [Connect organic Pinterest](https://github.com/Backcast-HQ/backcast/issues/342)
 
 Every change is in the [release notes](https://github.com/Backcast-HQ/backcast/releases). The website reads
 this page's items from [roadmap.json](/roadmap.json), described in

@@ -50,42 +50,158 @@
       "title": "Other"
     }
   ],
-  "items": [],
+  "items": [
+    {
+      "number": 331,
+      "title": "Connect Postscript",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/331",
+      "summary": "Read Postscript SMS campaigns and automations with sends, clicks, attributed orders and revenue.",
+      "stage": "next",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    },
+    {
+      "number": 337,
+      "title": "Connect Awin",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/337",
+      "summary": "Read affiliate results from Awin (which includes ShareASale): clicks, transactions, revenue and commissions by publisher.",
+      "stage": "later",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    },
+    {
+      "number": 338,
+      "title": "Connect Shopify Collabs",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/338",
+      "summary": "Read creator and affiliate results from Shopify Collabs: orders, revenue and commissions by creator.",
+      "stage": "later",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    },
+    {
+      "number": 351,
+      "title": "Connect The Trade Desk",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/351",
+      "summary": "Read The Trade Desk campaigns and ad groups with spend, impressions, video completions, reach and conversions, across display, streaming TV, audio and digital out-of-home.",
+      "stage": "later",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    },
+    {
+      "number": 352,
+      "title": "Connect StackAdapt",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/352",
+      "summary": "Read StackAdapt campaigns with spend, impressions, clicks, video completions and conversions across native, display, video and streaming TV.",
+      "stage": "later",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    },
+    {
+      "number": 354,
+      "title": "Connect Tatari",
+      "url": "https://github.com/Backcast-HQ/backcast/issues/354",
+      "summary": "Read Tatari streaming and linear TV campaigns with spend, impressions and attributed visits and conversions.",
+      "stage": "later",
+      "area": "connectors",
+      "edition": "core",
+      "votes": 0
+    }
+  ],
   "shipped": {
     "releases": [
       {
-        "tag": "v0.9.0",
-        "name": "v0.9.0",
-        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.9.0",
+        "tag": "v0.20.0",
+        "name": "v0.20.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.20.0",
         "highlights": [
-          "Show which sheets and CSV files feed each custom metric, and warn when one is summed across more than one.",
-          "Two optional host services: `brandAllowance`, asked under a lock on the workspace before a brand is added, whose refusal shows its reason and link on the form; and `workspaceLinks`, which adds a host's links to the workspace's menu by role.",
-          "An optional `workspaceAccess` host service lets a hosted deployment make a workspace read only."
+          "New call and form metrics from CallRail (ADR 0049), each asked for as CallRail's own (`@callrail`): Calls, Answered calls, Missed calls, Voicemails, First-time calls, Qualified calls (what your team marked a good lead), Call answer rate, Call qualified rate, Average call…",
+          "CallRail can be connected, in beta (ADR 0049): paste a CallRail user's API key, pick the brand's company from every company the key reaches, and the worker syncs its calls and form submissions on the brand's days, with values in the brand's reporting currency.",
+          "A note can be edited or deleted from a chart (ADR 0053): open its marker, then Edit or Delete beside it, as on the Notes page.",
+          "Fields can be drafted (ADR 0037).",
+          "The assistant and MCP keys that can draft can draft fields (ADR 0037)."
         ]
       },
       {
-        "tag": "v0.8.0",
-        "name": "v0.8.0",
-        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.8.0",
+        "tag": "v0.19.0",
+        "name": "v0.19.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.19.0",
         "highlights": [
-          "Connect a CSV file by its link, public or behind an Authorization header, through the same wizard as Google Sheets: read its columns, map them, and its number columns load into the warehouse as custom metrics.",
-          "Optional email verification for password sign-up.",
-          "A host deployment that builds the core inside its own workspace can set `BACKCAST_TRACING_ROOT` at build time, so the web app's standalone server traces its files from the host's root and includes the host's installed packages and plugins.",
-          "With workspace subdomains on, invitation and connection-alert emails link to the workspace's own host, and a workspace can't take the shared host's label as its address.",
-          "An optional mode serves each workspace on its own subdomain."
+          "Connectors not yet checked against a real account are labeled Beta: on Integrations, in Add a connection, on their connect page and in the docs' connector table.",
+          "New Facebook Pages and Instagram connectors, in beta (ADR 0046), signed in through the same Meta app as Meta Ads: a Page's organic views, video views, reactions, Meta's post engagements, follows, unfollows, follower count and reach by day, and an Instagram professional account's…",
+          "Integrations signs in to Google once for every Google product switched on, in place of a button per product.",
+          "New LinkedIn Pages connector, in beta (ADR 0022): a company page's organic impressions, clicks, reactions, comments, shares, net and paid follower gains and follower count by day, with the posts it published, from LinkedIn's Community Management API.",
+          "New MNTN connector, in beta: streaming TV (CTV) spend, impressions, First Touch conversions and their value, view-through conversions and video plays to 25%, 50%, 75% and 100%, per campaign and day, from an advertiser's pasted Reporting API key."
         ]
       },
       {
-        "tag": "v0.7.0",
-        "name": "v0.7.0",
-        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.7.0",
+        "tag": "v0.18.0",
+        "name": "v0.18.0",
+        "url": "https://github.com/Backcast-HQ/backcast/releases/tag/v0.18.0",
         "highlights": [
-          "Backfill a range of days: owners and admins pick up to twelve months, through yesterday, on a connection or from Health, and the worker reads it again a month at a time on the connection's sync queue.",
-          "A connected sheet's number columns load into the warehouse as custom metrics (`custom.<header>`), which the query API reads (ADR 0015, migration 0032).",
-          "Adding a connection offers the workspace's saved logins for that platform first, under Use a saved login, so connecting another brand's account doesn't mean signing in or pasting credentials again."
+          "Add the AdRoll connector: daily campaign spend, impressions, clicks and conversions per advertisable, from AdRoll's GraphQL reporting API, in UTC days and the advertisable's own currency.",
+          "Add the Amazon Ads connector: Sponsored Products spend, impressions, clicks and 7-day attributed purchases and sales per advertiser profile, by campaign, ad group, keyword and search term.",
+          "Sign in with Amazon to connect Amazon Ads: migration 0098 adds the `amazon` platform app kind, so a workspace adds its Login with Amazon client under Integrations once and people sign in through it, picking the region (North America, Europe or Far East) the advertising accounts…",
+          "The assistant can draft custom metrics for owners and admins (ADR 0037), from a metric template or its own steps.",
+          "Add the Criteo connector: daily campaign and ad set spend, displays, clicks and sales per advertiser, from Criteo's Marketing Solutions statistics, in the brand's reporting time zone and currency."
         ]
       }
     ],
-    "issues": []
+    "issues": [
+      {
+        "number": 330,
+        "title": "Connect Attentive",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/330"
+      },
+      {
+        "number": 336,
+        "title": "Connect Impact.com",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/336"
+      },
+      {
+        "number": 350,
+        "title": "Connect Skio",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/350"
+      },
+      {
+        "number": 339,
+        "title": "Connect Omnisend",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/339"
+      },
+      {
+        "number": 340,
+        "title": "Connect Mailchimp",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/340"
+      },
+      {
+        "number": 344,
+        "title": "Connect Yotpo",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/344"
+      },
+      {
+        "number": 348,
+        "title": "Connect CallRail",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/348"
+      },
+      {
+        "number": 345,
+        "title": "Connect Judge.me",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/345"
+      },
+      {
+        "number": 343,
+        "title": "Connect Okendo",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/343"
+      },
+      {
+        "number": 342,
+        "title": "Connect organic Pinterest",
+        "url": "https://github.com/Backcast-HQ/backcast/issues/342"
+      }
+    ]
   }
 }
