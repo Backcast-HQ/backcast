@@ -9,6 +9,8 @@ const THEM = "33333333-3333-4333-8333-333333333333";
 const TX = { tx: true };
 const roles = new Map<string, "owner" | "admin" | "member">();
 const removed: [unknown, string][] = [];
+const LOCKED = new Error("deadlock detected");
+let locked = false;
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
@@ -22,9 +24,12 @@ vi.mock("@backcast/db", () => ({
     return roles.get(userId) ?? null;
   },
   removeMember: async (tx: unknown, userId: string) => {
+    if (locked) throw LOCKED;
     removed.push([tx, userId]);
     return { apiKeys: 2, shareLinks: 3, invitations: 0 };
   },
+  retryDeadlock: (run: () => Promise<unknown>) => run(),
+  isLockFailure: (error: unknown) => error === LOCKED,
   LastOwnerError: class extends Error {},
   AlreadyMemberError: class extends Error {},
   MEMBERSHIP_ROLES: ["owner", "admin", "member"],
@@ -52,6 +57,7 @@ beforeEach(() => {
   vi.resetModules();
   roles.clear();
   removed.length = 0;
+  locked = false;
 });
 
 const action = async () =>
@@ -70,6 +76,16 @@ describe("removing a member", () => {
     const remove = await action();
     await expect(remove("acme", ME, {}, new FormData())).rejects.toThrow(/redirect:/);
     expect(removed).toEqual([[TX, ME]]);
+  });
+
+  it("says nothing was changed when a lock couldn't be had, removing or leaving", async () => {
+    roles.set(ME, "owner").set(THEM, "admin");
+    locked = true;
+    const remove = await action();
+    const nothing = { error: expect.stringMatching(/^Nothing was changed.*Try again\.$/) };
+    expect(await remove("acme", THEM, {}, new FormData())).toEqual(nothing);
+    // Never sent on as if they'd left.
+    expect(await remove("acme", ME, {}, new FormData())).toEqual(nothing);
   });
 
   it("revokes nothing when the actor may not remove them", async () => {

@@ -90,6 +90,7 @@ export {
   TenantDatabase,
   type Connection,
   type Database,
+  type Membership,
   type ScopedTx,
 } from "./tenant.ts";
 export * from "./secrets/index.ts";
@@ -113,6 +114,7 @@ export {
   type BrandChanges,
   type BrandSummary,
   type CallRailLeads,
+  type WithMemberOptions,
   type MemberWorkspace,
   type NewBrand,
   type NewWorkspace,
@@ -398,10 +400,14 @@ export {
 } from "./system.ts";
 export {
   AlreadyMemberError,
+  canBeScoped,
   createInvitation,
+  getMembership,
   hashInvitationToken,
   INVITATION_DAYS,
+  isLockFailure,
   LastOwnerError,
+  retryDeadlock,
   listInvitations,
   listMembers,
   memberAccess,
@@ -409,7 +415,10 @@ export {
   removeMember,
   revokeInvitation,
   type MemberAccess,
+  ScopeError,
+  setMemberAccess,
   setMemberRole,
+  type ScopeBrand,
   type Member,
   type OpenInvitation,
   invitationsSince,

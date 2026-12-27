@@ -11,6 +11,7 @@ import {
   envMasterKeyring,
   getReport,
   listShareLinks,
+  memberAccess,
   pluginShareLinkServices,
   publishedReports,
   publishReport,
@@ -18,6 +19,7 @@ import {
   revokeReportLinks,
   revokeShareLink,
   saveReport,
+  setMemberAccess,
   shareLinkToken,
   systemDatabase,
   Vault,
@@ -259,6 +261,14 @@ describe.runIf(adminUrl)("published reports and share links for plugins", () => 
       [A, leaver],
     );
     const two = await make();
+    // Nor is it counted as anyone's, or ended by holding them to no brands (ADR 0060).
+    await c.tenant.withWorkspace(A, async (tx) => {
+      expect((await memberAccess(tx, NOW)).size).toBe(0);
+      expect(await setMemberAccess(tx, leaver, { role: "member", brandIds: [] })).toMatchObject({
+        shareLinks: 0,
+      });
+    });
+    expect(await open(two)).toBe(true);
     await c.tenant.withWorkspace(A, (tx) => removeMember(tx, leaver));
     expect(await open(two)).toBe(true);
     await c.tenant.withWorkspace(A, (tx) => revokeReportLinks(tx, A, published));

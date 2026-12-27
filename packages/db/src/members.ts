@@ -94,37 +94,51 @@ export async function workspacesForUser(
   return found.sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
 }
 
+export interface WithMemberOptions {
+  /** The member's own request, which counts as them being active. */
+  active?: boolean;
+  /**
+   * Keeps their role and brands as read until the transaction ends. For making something that
+   * outlives the request (an API key, a share link, an invitation): a change to their access then
+   * waits, and revokes what was made if it's now more than they have (team.ts, setMemberAccess).
+   */
+  hold?: boolean;
+  /** Logs the changes `fn` makes, as withWorkspace's does (ADR 0061). */
+  audit?: AuditContext | null | undefined;
+}
+
 /**
- * Runs `fn` inside the workspace, as `withWorkspace` does, after checking in the same transaction
- * that the user is a member. Throws NotAMemberError otherwise, before `fn` runs.
+ * Runs `fn` inside the workspace as the member: after checking in the same transaction that they
+ * are one, and held to the brands their membership gives (ADR 0060), which RLS enforces on every
+ * table a brand owns. Throws NotAMemberError otherwise, before `fn` runs. Everything the app reads
+ * or changes for a signed-in person goes through here, never `withWorkspace`, which reads the whole
+ * workspace.
  *
  * With `active`, notes the member as active (activity.ts): pass it only for a request the member
  * makes themselves, signed in through their own session. Anyone acting as them (support staff in an
  * operate-as session) leaves it off, so their visits never count as the member's.
- *
- * `audit` logs the changes `fn` makes, as withWorkspace's does.
  */
 export async function withMember<T>(
   tenant: TenantDatabase,
   userId: string,
   workspaceId: string,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
-  options: { active?: boolean; audit?: AuditContext | null | undefined } = {},
+  options: WithMemberOptions = {},
 ): Promise<T> {
-  const run = async (tx: ScopedTx) => {
-    const [membership] = await tx
-      .select({ role: memberships.role })
-      .from(memberships)
-      .where(and(eq(memberships.workspaceId, workspaceId), eq(memberships.userId, userId)));
-    if (!membership) throw new NotAMemberError();
-    // Every signed-in page load, action and API call passes here: their last active time, written
-    // at most hourly in the background, never holding up or failing this request.
-    if (options.active) noteActive(tenant, workspaceId, userId);
-    // app.user_id stays unset: with it, own_memberships would also show the user's rows in their
-    // other workspaces, and fn must see this workspace only.
-    return fn(tx, membership.role);
-  };
-  return tenant.withWorkspace(workspaceId, run, { audit: options.audit });
+  return tenant.withMembership(
+    workspaceId,
+    userId,
+    async (tx, member) => {
+      if (!member) throw new NotAMemberError();
+      // Every signed-in page load, action and API call passes here: their last active time,
+      // written at most hourly in the background, never holding up or failing this request.
+      if (options.active) noteActive(tenant, workspaceId, userId);
+      // app.user_id stays unset: with it, own_memberships would also show the user's rows in their
+      // other workspaces, and fn must see this workspace only.
+      return fn(tx, member.role);
+    },
+    { hold: options.hold === true, audit: options.audit },
+  );
 }
 
 /** The workspace's brands that aren't archived, by name. Run inside withMember. */
@@ -157,7 +171,7 @@ export async function workspaceExists(
 }
 
 /**
- * Adds a user to a workspace, or leaves their role alone if they're already in it. Run inside
+ * Adds a user to a workspace with every brand, or leaves them as they are if they're already in it. Run inside
  * withWorkspace for that workspace. The caller decides who may join: RLS only scopes the row.
  */
 export async function addMember(

@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   customType,
+  foreignKey,
   integer,
   index,
   jsonb,
@@ -14,7 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { SignupSource } from "@backcast/core/signup-source";
 
-// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion, 0082's MCP switch). The drift test fails if the
+// Mirrors migrations/0001_tenancy/up.sql (and 0018's business type, 0019's lead events, 0030's connection alerts, 0055's walkthrough, 0057's brand theme, 0060's last active, 0073's sign-up source, 0075's deletion, 0082's MCP switch, 0122's brand scopes). The drift test fails if the
 // two disagree.
 
 /** What kind of business a brand is. */
@@ -92,6 +93,11 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: text("role", { enum: MEMBERSHIP_ROLES }).notNull(),
+    /**
+     * Whether they have every brand (migration 0122, ADR 0060). False: only those in
+     * membershipBrands, and none when it lists none. Always true for owners and admins.
+     */
+    allBrands: boolean("all_brands").notNull().default(true),
     /** Whether an owner or admin gets connection alert emails (migration 0030). Their own choice. */
     connectionAlerts: boolean("connection_alerts").notNull().default(true),
     /** When they last used the workspace, to the hour (migration 0060). Null: not yet. */
@@ -132,6 +138,31 @@ export const brands = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.id] })],
+);
+
+/** The brands of a member who doesn't have every one (migration 0122, ADR 0060). */
+export const membershipBrands = pgTable(
+  "membership_brands",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.userId, t.brandId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.userId],
+      foreignColumns: [memberships.workspaceId, memberships.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
+    }).onDelete("cascade"),
+    index("membership_brands_brand").on(t.workspaceId, t.brandId),
+  ],
 );
 
 /** Postgres bytea, as a Node Buffer. */

@@ -40,6 +40,10 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     c = new pg.Client({ connectionString: db.url });
     await c.connect();
     await ensureRoles(c);
+    // A table's policies but for the brand and client ones, which 0122 and 0123 add to every table
+    // that needs them and system-policies.test.ts checks: each test here is about its own migration.
+    await c.query(`create temp view own_policies as select * from pg_policies
+      where policyname !~ '^(brand|client)_scope'`);
   });
 
   afterAll(async () => {
@@ -222,7 +226,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await publicTables(c)).not.toContain("public.share_links");
     expect(await migrateUp(c)).toContain("0036_share_links");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'share_links' order by 1",
+      "select policyname as policy from own_policies where tablename = 'share_links' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -250,7 +254,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     for (const t of tables) {
       expect(await publicTables(c)).toContain(t);
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        "select policyname as policy from own_policies where tablename = $1 order by 1",
         [t.slice("wh.".length)],
       );
       expect(
@@ -294,7 +298,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
       expect(await publicTables(c)).toContain(t);
       const name = t.slice("wh.".length);
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where tablename = $1 order by 1",
+        "select policyname as policy from own_policies where tablename = $1 order by 1",
         [name],
       );
       expect(
@@ -345,7 +349,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
       "shopify_sales.region_code",
     ]);
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'web_geo_daily' order by 1",
+      "select policyname as policy from own_policies where tablename = 'web_geo_daily' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -365,7 +369,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await publicTables(c)).not.toContain("public.brand_lead_actions");
     expect(await migrateUp(c)).toContain("0062_lead_actions");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'brand_lead_actions' order by 1",
+      "select policyname as policy from own_policies where tablename = 'brand_lead_actions' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -409,7 +413,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await publicTables(c)).not.toContain("public.ai_drafts");
     expect(await migrateUp(c)).toContain("0094_ai_drafts");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'ai_drafts' order by 1",
+      "select policyname as policy from own_policies where tablename = 'ai_drafts' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["person_or_accepted", "system_all"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -553,7 +557,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     ]);
     for (const t of detail) {
       const { rows: policies } = await c.query<{ policy: string }>(
-        `select policyname as policy from pg_policies
+        `select policyname as policy from own_policies
          where schemaname = 'wh' and tablename = $1 order by 1`,
         [t.slice(3)],
       );
@@ -751,7 +755,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
       [ws],
     );
     const { rows: policies } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'workspace_deletions'",
+      "select policyname as policy from own_policies where tablename = 'workspace_deletions'",
     );
     expect(policies.map((r) => r.policy)).toEqual(["system_all"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -781,7 +785,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await migrateUp(c)).toContain("0072_wh_social_traffic");
     expect(await publicTables(c)).toContain("wh.social_traffic_daily");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'social_traffic_daily' order by 1",
+      "select policyname as policy from own_policies where schemaname = 'wh' and tablename = 'social_traffic_daily' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -811,7 +815,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     for (const table of tables) {
       const name = table.slice("wh.".length);
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [name],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -835,7 +839,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await migrateUp(c)).toContain("0068_ad_reach");
     expect(await publicTables(c)).toContain("wh.ad_reach");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'ad_reach' order by 1",
+      "select policyname as policy from own_policies where schemaname = 'wh' and tablename = 'ad_reach' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -855,7 +859,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await publicTables(c)).not.toContain("public.operate_as_sessions");
     expect(await migrateUp(c)).toContain("0059_operate_as");
     const { rows } = await c.query<{ policy: string }>(
-      "select policyname as policy from pg_policies where tablename = 'operate_as_sessions' order by 1",
+      "select policyname as policy from own_policies where tablename = 'operate_as_sessions' order by 1",
     );
     expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
     const { rows: rls } = await c.query<{ on: boolean; forced: boolean }>(
@@ -1007,7 +1011,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await expect(insert("[]")).rejects.toThrow(/reports_definition_check/);
     await expect(insert("{}", " padded ")).rejects.toThrow(/reports_name_check/);
     const { rows: policies } = await c.query<{ name: string }>(
-      "select polname as name from pg_policy where polrelid = 'reports'::regclass order by 1",
+      "select policyname as name from own_policies where tablename = 'reports' order by 1",
     );
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
@@ -1088,7 +1092,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
       { published_version: 1, version: 1, name: "Monthly", definition: { version: 1 } },
     ]);
     const { rows: policies } = await c.query<{ name: string }>(
-      "select polname as name from pg_policy where polrelid = 'report_versions'::regclass order by 1",
+      "select policyname as name from own_policies where tablename = 'report_versions' order by 1",
     );
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
@@ -1135,7 +1139,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await expect(add("page", "Not a kind")).rejects.toThrow(/check/);
     await expect(add("tab", " Untrimmed")).rejects.toThrow(/check/);
     const { rows: policies } = await c.query<{ name: string }>(
-      "select polname as name from pg_policy where polrelid = 'report_templates'::regclass order by 1",
+      "select policyname as name from own_policies where tablename = 'report_templates' order by 1",
     );
     expect(policies.map((p) => p.name)).toEqual(["system_all", "workspace_isolation"]);
 
@@ -1298,6 +1302,70 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await c.query(migration.up);
     await add(1, hash);
     await c.query("delete from setup_code");
+  });
+
+  it("0122 holds members to brands, and its down removes them rather than widening them", async () => {
+    const migration = loadMigrations().find((m) => m.id === "0122_brand_scopes");
+    if (!migration) throw new Error("0122_brand_scopes is missing");
+    const [ws, brand, owner, scoped, admin] = Array.from({ length: 5 }, () => randomUUID());
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0122')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    const join = async (user: string | undefined, role: string, all: boolean) => {
+      await c.query("insert into users (id, email) values ($1, $2) on conflict do nothing", [
+        user,
+        `${user}@example.com`,
+      ]);
+      await c.query(
+        "insert into memberships (workspace_id, user_id, role, all_brands) values ($1, $2, $3, $4)",
+        [ws, user, role, all],
+      );
+    };
+    await join(owner, "owner", true);
+    await join(scoped, "member", false);
+    // Owners and admins always have every brand, by membership and by invitation.
+    await expect(join(admin, "admin", false)).rejects.toThrow(/memberships_scope_check/);
+    await expect(
+      c.query("update memberships set role = 'admin' where user_id = $1", [scoped]),
+    ).rejects.toThrow(/memberships_scope_check/);
+    const invite = (role: string, all: boolean) =>
+      c.query(
+        `insert into invitations (workspace_id, id, email, role, token_hash, expires_at, all_brands)
+         values ($1, gen_random_uuid(), $2, $3, $4, now() + interval '1 day', $5)`,
+        [ws, `${role}@example.com`, role, role === "admin" ? "a".repeat(64) : "b".repeat(64), all],
+      );
+    await expect(invite("admin", false)).rejects.toThrow(/invitations_scope_check/);
+    await invite("admin", true);
+    await invite("member", false);
+    await c.query(
+      "insert into membership_brands (workspace_id, user_id, brand_id) values ($1, $2, $3)",
+      [ws, scoped, brand],
+    );
+    // The last brand gone leaves an empty list, still not every brand.
+    await c.query("delete from brands where id = $1", [brand]);
+    const members = async () =>
+      (
+        await c.query<{ user_id: string }>(
+          "select user_id from memberships where workspace_id = $1",
+          [ws],
+        )
+      ).rows.map((r) => r.user_id);
+    expect((await c.query("select 1 from membership_brands")).rows).toEqual([]);
+    expect(await members()).toHaveLength(2);
+
+    await c.query(migration.down);
+    expect(await members()).toEqual([owner]);
+    expect((await c.query("select role from invitations")).rows).toEqual([{ role: "admin" }]);
+    const left = await c.query(
+      "select 1 from pg_policies where policyname like 'brand_scope%' limit 1",
+    );
+    expect(left.rows).toEqual([]);
+    await c.query(migration.up);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = any($1)", [[owner, scoped, admin]]);
   });
 
   // Before 0037's test, whose down and up put back 0037's own list of kinds.
@@ -1904,7 +1972,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
     for (const table of tables) {
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [table.slice("wh.".length)],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -1953,7 +2021,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(
       (
         await c.query(
-          "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = 'social_post_snapshot' order by 1",
+          "select policyname as policy from own_policies where schemaname = 'wh' and tablename = 'social_post_snapshot' order by 1",
         )
       ).rows,
     ).toEqual([{ policy: "system_all" }, { policy: "workspace_isolation" }]);
@@ -2016,7 +2084,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
     for (const table of tables) {
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [table.slice("wh.".length)],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -2371,7 +2439,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect((await publicTables(c)).filter((t) => tables.includes(t)).sort()).toEqual(tables);
     for (const table of tables) {
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [table.slice("wh.".length)],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -2418,7 +2486,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await leadColumns()).toEqual(["lead_call_rule", "lead_forms"]);
     for (const table of tables) {
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [table.slice("wh.".length)],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -2503,7 +2571,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(await competitors()).toBe(1);
     for (const table of tables) {
       const { rows } = await c.query<{ policy: string }>(
-        "select policyname as policy from pg_policies where schemaname = 'wh' and tablename = $1 order by 1",
+        "select policyname as policy from own_policies where schemaname = 'wh' and tablename = $1 order by 1",
         [table.slice("wh.".length)],
       );
       expect(rows.map((r) => r.policy)).toEqual(["system_all", "workspace_isolation"]);
@@ -2582,7 +2650,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     expect(
       (
         await c.query(
-          "select tablename as t, policyname as policy from pg_policies where tablename in ('brand_notes', 'brand_note_changes') order by 1, 2",
+          "select tablename as t, policyname as policy from own_policies where tablename in ('brand_notes', 'brand_note_changes') order by 1, 2",
         )
       ).rows,
     ).toEqual([
@@ -3764,7 +3832,7 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
       [ws, connection],
     );
     const { rows: policies } = await c.query(
-      `select schemaname || '.' || tablename as t, policyname as policy from pg_policies
+      `select schemaname || '.' || tablename as t, policyname as policy from own_policies
         where tablename in ('connection_field_picks', 'picked_daily', 'picked_record_fields')
         order by 1, 2`,
     );

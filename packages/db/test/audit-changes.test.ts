@@ -44,6 +44,7 @@ import {
   setConnectorHidden,
   setLeadActions,
   setLeadEvents,
+  setMemberAccess,
   setMemberRole,
   setPurchaseActions,
   setSeoCompetitors,
@@ -205,6 +206,61 @@ const CASES: Case<never>[] = [
     name: "saving the role someone already has",
     change: (tx, w) => setMemberRole(tx, w.bo, "member"),
     events: [],
+  }),
+  define({
+    name: "holding someone to some brands, with what they made that opens more",
+    given: async (tx, w) => {
+      await setMemberRole(tx, w.bo, "admin");
+      await createApiKey(tx, w.ws, { name: "Looker", brandId: null, createdBy: w.bo });
+      await createApiKey(tx, w.ws, { name: "Theirs still", brandId: w.brand, createdBy: w.bo });
+      await invite(tx, w, w.bo);
+    },
+    change: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),
+    events: [
+      ["member.role_changed", "Bo", /a member/],
+      ["member.scope_changed", "Bo", /^Changed which brands/],
+      ["api_key.revoked", "Looker", /now sees less/],
+      ["member.invitation_revoked", "new@example.com", /may no longer invite/],
+    ],
+  }),
+  define({
+    name: "taking away someone's last brand, and a link to it",
+    given: async (tx, w) => {
+      await shareLink(tx, w, await publishedReport(tx, w), w.bo);
+      await setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] });
+    },
+    change: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [] }),
+    events: [
+      ["member.scope_changed", "Bo", /^Changed which brands/],
+      ["share_link.revoked", "For the client", /now sees less/],
+    ],
+  }),
+  define({
+    name: "making someone held to some brands an admin",
+    given: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),
+    change: (tx, w) => setMemberRole(tx, w.bo, "admin"),
+    events: [
+      ["member.role_changed", "Bo", /an admin/],
+      ["member.scope_changed", "Bo", /^Changed which brands/],
+    ],
+  }),
+  define({
+    name: "saving the brands someone already has",
+    given: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),
+    change: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),
+    events: [],
+  }),
+  define({
+    name: "inviting someone to some brands",
+    change: (tx, w) =>
+      createInvitation(tx, {
+        workspaceId: w.ws,
+        email: "some@example.com",
+        role: "member",
+        brandIds: [w.brand],
+        invitedBy: w.ada,
+      }),
+    events: [["member.invited", "some@example.com", /only some brands/]],
   }),
   define({
     name: "removing someone, with what they made",
