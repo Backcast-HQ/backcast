@@ -1,5 +1,24 @@
 # @backcast/db
 
+## 0.22.0
+
+### Minor Changes
+
+- 8e8d5b8: A new install's first account now needs a one-time setup code. Until now whoever reached the sign-up page first became the owner, and a public domain shows up in certificate logs minutes after it gets a certificate, so a scanner could claim an install before its operator. While there are no accounts, the web app prints a fresh code to its log each time it starts (`docker compose logs web`, or the quick start's own output), keeps only a hash of it, and the sign-up page asks for it. It works once, and stops working when the first account exists; restart the web app to print a new one. Invitations work as before, and a plugin's own sign-up rule replaces the code along with the rest of the core's rule.
+
+### Patch Changes
+
+- 032f73d: Refuse a master key that is malformed, a repeated byte or encoded text, and check it when the web app starts rather than on first use.
+- b6deed7: Retire an old master key after a rotation: `backcast rewrap-keys` (`docker compose run --rm worker rewrap-keys`) re-wraps every workspace data key with the current `BACKCAST_MASTER_KEY`, after which the old key can come off `BACKCAST_MASTER_KEY_PREVIOUS`. The worker warns at startup while any data key is still wrapped by an earlier key.
+- 1233dfb: Only owners and admins publish reports, delete a report someone else made or one that's been published, save templates, and make or revoke share links. Members still make and edit report drafts and delete their own unpublished ones; the role is checked in the same transaction as each change, and the builder and report page hide what a member can't do and say who can. The Member role's description now says what members can do.
+- c02e2d0: Removing a member, or leaving a workspace, now revokes everything that person made there that works without their sign-in: their API keys (the MCP key too), their share links, and the invitations they sent that haven't been accepted. Before, those kept working after the person was gone. The revocation happens in the same transaction as the removal and keeps the rows as **Revoked**; the remove and leave confirmations say what will stop working, for example "2 API keys and 3 share links they made will stop working." The Members, API keys, MCP and share links docs say so, and ADRs 0020, 0021 and 0037 record it.
+
+  Upgrade: keys and links made by people who left before this release are not revoked by it; review **Settings > API keys** and each report's **Share links** for ones you no longer want.
+
+- Updated dependencies [bae0c6b]
+  - @backcast/core@0.22.0
+  - @backcast/reporting@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes

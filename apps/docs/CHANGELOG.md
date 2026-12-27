@@ -1,5 +1,19 @@
 # @backcast/docs
 
+## 0.22.0
+
+### Patch Changes
+
+- b6deed7: Retire an old master key after a rotation: `backcast rewrap-keys` (`docker compose run --rm worker rewrap-keys`) re-wraps every workspace data key with the current `BACKCAST_MASTER_KEY`, after which the old key can come off `BACKCAST_MASTER_KEY_PREVIOUS`. The worker warns at startup while any data key is still wrapped by an earlier key.
+- 1233dfb: Only owners and admins publish reports, delete a report someone else made or one that's been published, save templates, and make or revoke share links. Members still make and edit report drafts and delete their own unpublished ones; the role is checked in the same transaction as each change, and the builder and report page hide what a member can't do and say who can. The Member role's description now says what members can do.
+- c02e2d0: Removing a member, or leaving a workspace, now revokes everything that person made there that works without their sign-in: their API keys (the MCP key too), their share links, and the invitations they sent that haven't been accepted. Before, those kept working after the person was gone. The revocation happens in the same transaction as the removal and keeps the rows as **Revoked**; the remove and leave confirmations say what will stop working, for example "2 API keys and 3 share links they made will stop working." The Members, API keys, MCP and share links docs say so, and ADRs 0020, 0021 and 0037 record it.
+
+  Upgrade: keys and links made by people who left before this release are not revoked by it; review **Settings > API keys** and each report's **Share links** for ones you no longer want.
+
+- d6cbdb6: Security headers on every response. Pages send a Content-Security-Policy with a fresh nonce per request (scripts run only with it, no other site may frame the app, forms may only lead to this app and the platforms' consent pages), plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (share links and operate-as links keep their stricter ones) and a `Permissions-Policy` that turns off device features. Next no longer sends `X-Powered-By`. The bundled Caddy sends `Strict-Transport-Security` and drops its `Server` header; the self-hosting docs say what another reverse proxy should send.
+
+  Upgrade: none with the bundled Caddy. Behind another reverse proxy, send `Strict-Transport-Security` from it.
+
 ## 0.21.0
 
 ### Minor Changes

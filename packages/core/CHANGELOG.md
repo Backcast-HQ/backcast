@@ -1,5 +1,11 @@
 # @backcast/core
 
+## 0.22.0
+
+### Patch Changes
+
+- bae0c6b: Scrub invitation tokens from logs, and scrub sync errors before they are stored and shown on the Health page.
+
 ## 0.21.0
 
 ### Minor Changes

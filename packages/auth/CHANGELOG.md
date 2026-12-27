@@ -1,5 +1,23 @@
 # @backcast/auth
 
+## 0.22.0
+
+### Minor Changes
+
+- 8e8d5b8: A new install's first account now needs a one-time setup code. Until now whoever reached the sign-up page first became the owner, and a public domain shows up in certificate logs minutes after it gets a certificate, so a scanner could claim an install before its operator. While there are no accounts, the web app prints a fresh code to its log each time it starts (`docker compose logs web`, or the quick start's own output), keeps only a hash of it, and the sign-up page asks for it. It works once, and stops working when the first account exists; restart the web app to print a new one. Invitations work as before, and a plugin's own sign-up rule replaces the code along with the rest of the core's rule.
+
+### Patch Changes
+
+- 2a4fbf3: The sign-up form no longer tells anyone which email addresses have accounts. Signing up without an invitation's link used to answer "There's already an account with that email" for an address with one and "Sign-up is by invitation only" for any other (or, with `BACKCAST_EMAIL_VERIFICATION` on, "check your email" against the refusal). Now the sign-up rule is asked before the address is looked up, and everyone it refuses sees "Sign-up needs an invitation link. If you already have an account, sign in instead." `@backcast/auth`'s `createAuth` adds `signUpWithPassword`, which the web app's form uses.
+- Updated dependencies [032f73d]
+- Updated dependencies [b6deed7]
+- Updated dependencies [1233dfb]
+- Updated dependencies [bae0c6b]
+- Updated dependencies [c02e2d0]
+- Updated dependencies [8e8d5b8]
+  - @backcast/db@0.22.0
+  - @backcast/core@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes

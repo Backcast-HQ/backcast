@@ -1,5 +1,14 @@
 # @backcast/connector-amazon-ads
 
+## 0.22.0
+
+### Patch Changes
+
+- 4b5f8ef: Refuse an Amazon Ads report that inflates past 512 MB instead of inflating it in full.
+- Updated dependencies [cd005b4]
+- Updated dependencies [3987cfc]
+  - @backcast/connectors-sdk@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes

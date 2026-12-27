@@ -1,5 +1,14 @@
 # @backcast/connector-pinterest
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies [cd005b4]
+- Updated dependencies [3987cfc]
+  - @backcast/connectors-sdk@0.22.0
+  - @backcast/connector-pinterest-ads@0.22.0
+
 ## 0.21.0
 
 ### Patch Changes
