@@ -152,7 +152,6 @@ export {
   BrandReader,
   BRANDS_AT_ONCE,
   BRANDS_CALL_TIMEOUT_MS,
-  brandServices,
   MAX_BRANDS_PER_CALL,
   type BrandAnswer,
   type BrandDays,
@@ -167,3 +166,15 @@ export {
   type BrandTarget,
   type MetricSource,
 } from "./across-brands.ts";
+export {
+  brandServices,
+  PortfolioError,
+  portfolioRows,
+  type PortfolioBrand,
+  type PortfolioFailure,
+  type PortfolioProblem,
+  type PortfolioQuery,
+  type PortfolioTarget,
+  type PortfolioTile,
+  type PortfolioUnit,
+} from "./portfolio.ts";
