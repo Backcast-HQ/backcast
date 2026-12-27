@@ -542,6 +542,22 @@ Share link pages are still limited per replica, so with two replicas a visitor m
 many a minute. Set `BACKCAST_TRUSTED_PROXY_HOPS` to count your load balancer, so the limits see each
 visitor's address rather than the balancer's.
 
+## Security headers
+
+The web app sends its own security headers on every response: a Content-Security-Policy with a
+fresh nonce for each page (scripts run only with it, and no other site may frame the app),
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` that turns off the
+camera, microphone, location and other device features. Leave them as they are when a proxy or CDN
+passes responses through; one that rewrites the policy can stop pages from loading.
+
+HTTPS-only (HSTS) is the proxy's job, since only it knows the site is served over TLS. The bundled
+Caddy sends `Strict-Transport-Security: max-age=31536000; includeSubDomains` and drops its `Server`
+header. If you use another reverse proxy, or replace `docker/Caddyfile` (for
+[workspace subdomains](../how-to/workspace-subdomains.mdx), say), send the same header from it, on
+the workspaces' hosts too. `includeSubDomains` covers every name under `BACKCAST_DOMAIN`: if that is
+a domain whose other subdomains aren't all on HTTPS, drop it.
+
 ## Backups
 
 The `backup` service runs `pg_dump` every 24 hours into the `backups` volume and keeps the newest

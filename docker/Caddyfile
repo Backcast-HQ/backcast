@@ -1,4 +1,10 @@
 {$BACKCAST_DOMAIN} {
 	encode zstd gzip
+	header {
+		# HTTPS only, for a year. Caddy serves this host, and any workspace subdomain under it,
+		# over TLS, so includeSubDomains costs nothing.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
 	reverse_proxy web:3000
 }

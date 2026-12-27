@@ -190,6 +190,8 @@ export function toast(page: Page): Locator {
 
 /** Fails on any WCAG 2.1 A or AA violation axe finds on the page as it stands. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // Every spec that checks a page's accessibility checks its Content-Security-Policy too.
+  await expectNoPolicyViolations(page);
   // Next streams the title in after the content, so right after a server action re-renders the
   // page it can be missing for a moment, even while axe runs. Retry the whole check briefly: a
   // violation that stays, a missing title included, still fails.
@@ -210,6 +212,18 @@ export async function expectAccessible(page: Page): Promise<void> {
     if (Date.now() >= deadline) throw new Error(`Not accessible. Last check:\n${last}`);
     await page.waitForTimeout(250);
   }
+}
+
+/**
+ * Fails when the browser refused anything on this page under the app's Content-Security-Policy
+ * (lib/security-headers.ts): a blocked script, style, image, fetch or form redirect. Chrome reports
+ * each one on the console.
+ */
+export async function expectNoPolicyViolations(page: Page): Promise<void> {
+  const refused = (await page.consoleMessages())
+    .map((m) => m.text())
+    .filter((text) => /Content Security Policy/i.test(text));
+  expect(refused, "Content-Security-Policy violations").toEqual([]);
 }
 
 /** Saves a full-page screenshot under SCREENSHOT_DIR, when it's set. */

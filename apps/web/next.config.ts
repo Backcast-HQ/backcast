@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS } from "./lib/security-headers.ts";
 
 const appDir = fileURLToPath(new URL(".", import.meta.url));
 // Kept exactly as it was before BACKCAST_TRACING_ROOT existed, trailing slash included: Next writes
@@ -36,6 +37,18 @@ const nextConfig: NextConfig = {
   // Only `next dev` reads this, and only with the setting.
   ...(workspaceDomain ? { allowedDevOrigins: [workspaceDomain, `*.${workspaceDomain}`] } : {}),
   experimental: { agentUpgrade: false },
+  // No X-Powered-By: nothing gains from knowing the framework.
+  poweredByHeader: false,
+  // The fixed security headers on every response, Next's own files included. The
+  // Content-Security-Policy carries a nonce per request, so proxy.ts sets it.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: Object.entries(SECURITY_HEADERS).map(([key, value]) => ({ key, value })),
+      },
+    ];
+  },
 };
 
 export default nextConfig;
