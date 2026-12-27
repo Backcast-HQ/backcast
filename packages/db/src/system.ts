@@ -2,7 +2,7 @@
 // policy lets see every row (ADR 0001). Each is a method here, never a general query, so what
 // crosses the tenant boundary is easy to review.
 import type { TargetVisibility } from "./schema/goals.ts";
-import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, max, min, ne, or, sql } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { AI_DRAFT_KEEP_DAYS, type Logger } from "@backcast/core";
@@ -27,6 +27,7 @@ import { parseShareToken, type ShareView } from "./share-links.ts";
 import { brands, memberships, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
+import { workspaceKeys } from "./schema/keys.ts";
 import {
   dropExpiredPartition,
   expiredPartitions,
@@ -199,6 +200,11 @@ export interface SystemDatabase {
    * workspace.
    */
   pendingConnectionAlerts(limit: number): Promise<{ workspaceId: string; connectionId: string }[]>;
+  /**
+   * How many workspace data keys each master key other than `currentId` still wraps, so a start
+   * can say `backcast rewrap-keys` hasn't run since a rotation (ADR 0006). Ids only, no key material.
+   */
+  dataKeysOffMasterKey(currentId: string): Promise<{ masterKeyId: string; count: number }[]>;
   /** Monthly warehouse partitions entirely before their schema's cutoff (ADR 0025). */
   expiredPartitions(cutoffs: RetentionCutoffs): Promise<ExpiredPartition[]>;
   /**
@@ -693,6 +699,15 @@ export function systemDatabase(
         total += done.rowCount ?? 0;
         if ((done.rowCount ?? 0) < SWEEP_BATCH) return total;
       }
+    },
+    async dataKeysOffMasterKey(currentId) {
+      const rows = await db
+        .select({ masterKeyId: workspaceKeys.masterKeyId, count: sql<number>`count(*)::int` })
+        .from(workspaceKeys)
+        .where(ne(workspaceKeys.masterKeyId, currentId))
+        .groupBy(workspaceKeys.masterKeyId)
+        .orderBy(workspaceKeys.masterKeyId);
+      return rows;
     },
     expiredPartitions: (cutoffs) => expiredPartitions(pool, cutoffs),
     dropExpiredPartition: (partition, cutoff) => dropExpiredPartition(pool, partition, cutoff),

@@ -1,12 +1,13 @@
 ---
 title: Rotate the master key
-description: Replace the key that encrypts saved credentials without reconnecting anything.
+description: Replace the key that encrypts saved credentials, then retire the old one, without reconnecting anything.
 ---
 
 Each workspace's secrets (connection credentials, platform apps' secrets, AI provider keys, and
-the copy of each share link kept so the team can copy it again) are encrypted with the workspace's own data key, and the data keys are encrypted with
-`BACKCAST_MASTER_KEY`. Rotating the master key needs no data migration: new data keys use the new
-key, and old ones still decrypt with the previous key.
+the copy of each share link kept so the team can copy it again) are encrypted with the workspace's
+own data key, and the data keys are encrypted ("wrapped") with `BACKCAST_MASTER_KEY`. Rotating the
+master key wraps every data key again with the new key. The data keys themselves stay the same, so
+no saved secret is re-encrypted and nothing needs connecting again.
 
 <Steps>
 <Step>
@@ -44,15 +45,70 @@ docker compose -f docker/compose.yml up -d
 ```
 
 Compose gives the web app and the worker the same keys. If you run them some other way, set both
-variables on both.
+variables on both. From now on, new data keys are wrapped with the new key, and existing ones still
+open with the previous key.
+
+</Step>
+<Step>
+
+### Re-wrap the existing data keys
+
+```sh
+docker compose -f docker/compose.yml run --rm worker rewrap-keys
+```
+
+This opens each data key with whichever configured key wrapped it and wraps it again with
+`BACKCAST_MASTER_KEY`. It runs as the database's system role, in small transactions, and prints
+counts only:
+
+```
+current master key: env:3f9c0d21a7b4e815
+re-wrapped: 42
+on the current master key: 42
+done: every data key is on the current master key
+```
+
+It's safe to stop and run again: data keys already on the current key are left alone, and a data
+key is only replaced once its new wrapping is checked to open to the same key. If a data key was
+wrapped by a key that isn't set, it's left as it is, and the command names that key's id and exits
+with status 1:
+
+```
+error: 3 data key(s) are wrapped by master key env:8a1e…, which is not configured. Add that key to BACKCAST_MASTER_KEY_PREVIOUS and run again.
+```
+
+Running from a checkout instead of the image: set `DATABASE_SYSTEM_URL`, `BACKCAST_MASTER_KEY`
+and `BACKCAST_MASTER_KEY_PREVIOUS`, then run `pnpm --filter @backcast/db rewrap-keys`.
+
+</Step>
+<Step>
+
+### Remove the old key
+
+Once the command ends with "done", take the old key out of `BACKCAST_MASTER_KEY_PREVIOUS` (leave it
+empty if it was the only one) and restart again. Until then, the worker logs a warning at startup
+that some data keys are still wrapped by an earlier master key, with that key's id.
+
+Keep a copy of the old key with your database backups for as long as you keep backups taken before
+the re-wrap: a backup from before it still needs the old key to read its credentials (see
+[Back up and restore](./back-up-and-restore.mdx)).
 
 </Step>
 </Steps>
 
-<Callout type="warn" title="Keep the previous key">
-  Data keys created before a rotation are still wrapped by the key that was current then. Never
-  remove a key from `BACKCAST_MASTER_KEY_PREVIOUS`, or the secrets it wraps can't be read: the error
-  says the data key "was wrapped by master key env:…, which is not configured", and those
-  connections, apps and AI keys must be added again. Put the key back to recover them. Keys can come
-  off the list once a re-wrap job moves data keys onto the current key. That job isn't built yet.
+<Callout type="warn" title="Don't remove a key before the re-wrap finishes">
+  A data key still wrapped by a key you remove can't be read: the error says the data key "was
+  wrapped by master key env:…, which is not configured", and the connections, apps and AI keys it
+  protects stop working. Put the key back in `BACKCAST_MASTER_KEY_PREVIOUS` to recover them, then
+  run `rewrap-keys`.
 </Callout>
+
+## What rotation doesn't change
+
+Rotating the master key doesn't change any workspace's data key. If a data key itself may be
+exposed, rotating the master key doesn't help: data key rotation, which re-encrypts each saved
+secret, is a separate step that isn't offered as a command. Fingerprints and pseudonyms derived from
+data keys stay the same through a master key rotation.
+
+A host that supplies its own keyring through the `masterKeyring` plugin service (a KMS, say) rotates
+keys its own way; `rewrap-keys` uses the keys in the environment.

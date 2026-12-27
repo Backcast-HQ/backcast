@@ -22,7 +22,8 @@ const PSEUDONYM_INFO = "backcast:pseudonym:v1";
  */
 export class Vault {
   readonly #keyring: Promise<MasterKeyring>;
-  // Data keys never change once written (the app role can't update them), so caching is safe.
+  // Data keys never change once written (the app role can't update them, and re-wrapping onto a
+  // new master key keeps the same key), so caching is safe.
   readonly #cache = new Map<string, Buffer>();
 
   /**
@@ -187,7 +188,8 @@ async function currentWorkspace(tx: ScopedTx): Promise<string> {
   return id;
 }
 
-function keyAad(workspaceId: string, version: number): string {
+/** The additional data a wrapped data key is bound to: its workspace and version. */
+export function keyAad(workspaceId: string, version: number): string {
   return `backcast:data-key:v1:${workspaceId}:${version}`;
 }
 
