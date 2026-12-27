@@ -325,6 +325,37 @@ describe.runIf(adminUrl)("share links for the team", () => {
     expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), old.linkId, NOW))).toBe(true);
   });
 
+  it("shows a plugin's link to owners and admins, who revoke it as any other", async () => {
+    const { linkId } = await inW((tx) =>
+      createShareLink(
+        tx,
+        vault,
+        W,
+        {
+          brandId: brand,
+          view: { kind: "saved_report", id: ids.published, controls: {} },
+          label: "By a plugin",
+          plugin: "@example/host",
+        },
+        NOW,
+      ),
+    );
+    const seen = (userId: string, role: MembershipRole) =>
+      inW((tx) => loadShareLinks(tx, as(userId, role), brand, NOW, ids.published)).then((rows) =>
+        rows.find((r) => r.linkId === linkId),
+      );
+    expect(await seen(member, "member")).toBeUndefined();
+    expect(await seen(admin, "admin")).toMatchObject({
+      plugin: "@example/host",
+      madeBy: null,
+      revocable: true,
+      state: "live",
+    });
+    expect(await inW((tx) => copyLink(tx, vault, as(member, "member"), linkId, NOW))).toBeNull();
+    expect(await inW((tx) => revokeLink(tx, as(admin, "admin"), linkId, NOW))).toBe(true);
+    expect(await seen(owner, "owner")).toMatchObject({ state: "revoked" });
+  });
+
   it("keeps each workspace's links to itself", async () => {
     const made = await inW((tx) => makeShareLink(tx, vault, as(owner, "owner"), report(), NOW));
     if (!made.ok) throw new Error("not made");

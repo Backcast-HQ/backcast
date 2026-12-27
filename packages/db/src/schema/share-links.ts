@@ -11,7 +11,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { brands, memberships, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0036_share_links/up.sql and 0045_share_saved_reports (ADR 0020). The drift test fails if the two disagree.
+// Mirrors migrations/0036_share_links/up.sql and 0045_share_saved_reports (ADR 0020), and
+// 0120_plugin_share_links (ADR 0059). The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -37,6 +38,8 @@ export const shareLinks = pgTable(
     tokenSealed: text("token_sealed").notNull(),
     /** A member of this workspace; set null (only this column) when they leave, once revoked. */
     createdBy: uuid("created_by"),
+    /** The plugin that made it (ADR 0059), by name; then it has no member. */
+    plugin: text("plugin"),
     createdAt: instant("created_at").notNull().defaultNow(),
     expiresAt: instant("expires_at"),
     revokedAt: instant("revoked_at"),

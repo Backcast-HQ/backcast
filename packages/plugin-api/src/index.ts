@@ -17,7 +17,10 @@ import type {
   PluginEmailReceipt,
   PluginEmailRecord,
   PluginEmailTo,
+  PluginShareLink,
+  PluginShareLinkRequest,
   ProposalOutcome,
+  PublishedReportSummary,
   RateLimiter,
   RateLimitSpec,
   TemplateReport,
@@ -52,6 +55,42 @@ export type {
   PluginEmailRecord,
   PluginEmailTo,
 };
+export type { PluginShareLink, PluginShareLinkRequest, PublishedReportSummary };
+
+/**
+ * The workspace's published reports (ADR 0059), for a plugin that sends them to people: read as
+ * someone outside the team reads them, whoever made the report.
+ */
+export interface PublishedReportServices {
+  /**
+   * The saved reports with a published version, on brands that aren't archived, by brand then name;
+   * one brand's with `brandId`. Offered in the web app and the worker. Rejects for a workspaceId
+   * that isn't an id; an unknown workspace or brand has none.
+   */
+  published(workspaceId: string, brandId?: string): Promise<readonly PublishedReportSummary[]>;
+}
+
+/**
+ * Share links (ADR 0020, 0059) a plugin makes: the same links owners and admins make, listed on the
+ * report's page with the plugin's name, where an owner or admin can copy or revoke one. Offered in
+ * the web app and the worker; needs DATABASE_SYSTEM_URL, BACKCAST_BASE_URL and the master key.
+ */
+export interface ShareLinkServices {
+  /**
+   * Makes a link to a report's latest published version, for anyone who has it. It doesn't end
+   * when a member leaves, so give it an `expiresAt` or revoke it when it's no longer needed.
+   * Rejects for a report with no published version, on an archived brand or in another workspace,
+   * in a workspace that's read only or scheduled for deletion, and in an operate-as session.
+   * Making and revoking one are in the workspace's audit log, where it keeps one (ADR 0061).
+   */
+  create(link: PluginShareLinkRequest): Promise<PluginShareLink>;
+  /**
+   * Revokes a link this plugin made, at once. True when it stopped one; false when it had already
+   * been revoked or isn't this plugin's. Works in a read-only workspace; rejects in an operate-as
+   * session.
+   */
+  revoke(linkId: string): Promise<boolean>;
+}
 
 export type {
   BrandAnswer,
@@ -474,7 +513,9 @@ export type HostServiceName = keyof HostServices;
 
 /**
  * What the core offers a plugin when it starts (ADR 0019, "Amendment: host templates", seam 3).
- * Everything in it is bound to that plugin: it reaches only what the plugin made.
+ * Everything in it is bound to that plugin: what it changes or revokes is only what the plugin
+ * made. Reading published reports (ADR 0059) is the one part that reaches what people made, and
+ * then only what a share link would show.
  */
 export interface CoreServices {
   /**
@@ -484,8 +525,16 @@ export interface CoreServices {
    * "skipped" for a version no newer than the report's (so a run can be retried), "proposed" or
    * "published". `publish: true` is for a locked report only, and never makes a first publish.
    * A definition that fails the report builder's checks is refused with an error.
+   *
+   * `published` lists the workspace's published reports, whoever made them (ADR 0059). Absent from
+   * a core older than this release, so check for it before use.
    */
-  reports: TemplateReportServices;
+  reports: TemplateReportServices & Partial<PublishedReportServices>;
+  /**
+   * Share links to published reports (ADR 0059), in the web app and the worker. Absent from a core
+   * older than this release, so check for it before use.
+   */
+  shareLinks?: ShareLinkServices;
   /**
    * Sessions as a member, which only a plugin can start (ADR 0030). Absent from a core older than
    * this release, so check for it before use.

@@ -30,6 +30,13 @@ vi.mock("@backcast/db", () => ({
     list: async () => ({ events: [], cursor: null }),
     prune: async () => 0,
   }),
+  publishedReports: async (_tenant: unknown, workspaceId: string, brandId?: string) => [
+    { workspaceId, brandId },
+  ],
+  pluginShareLinkServices: (_deps: unknown, plugin: string) => ({
+    create: async () => ({ linkId: `made by ${plugin}`, url: "", path: "" }),
+    revoke: async () => false,
+  }),
   pluginMailServices: (_deps: unknown, plugin: string) => ({
     send: async () => ({ outcome: "off", emailId: `sent by ${plugin}`, sent: 0, failed: 0 }),
     sent: async () => [],
@@ -149,6 +156,8 @@ describe("with a plugin", () => {
               (await core.mail?.send({} as never))?.emailId,
               await core.query?.run({} as never),
               await core.goals?.progress({} as never),
+              (await core.shareLinks?.create({} as never))?.linkId,
+              await core.reports.published?.("w", "b"),
             ]),
         }),
       );
@@ -160,6 +169,8 @@ describe("with a plugin", () => {
       "sent by @example/library",
       ["a brand"],
       ["its targets"],
+      "made by @example/library",
+      [{ workspaceId: "w", brandId: "b" }],
     ]);
   });
 

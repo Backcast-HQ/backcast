@@ -36,9 +36,10 @@ export function ShareLinkCard({
     const d = new Intl.DateTimeFormat("en-CA", { timeZone }).format(at);
     return formatDays(d, d, locale);
   };
+  const maker = link.plugin ? `the plugin ${link.plugin}` : link.madeBy;
   const facts: [string, string][] = [
     ["Shows", describeView(link.view, locale, reportName)],
-    ["Made", `${day(link.createdAt)}${link.madeBy ? ` by ${link.madeBy}` : ""}`],
+    ["Made", `${day(link.createdAt)}${maker ? ` by ${maker}` : ""}`],
     [
       "Works through",
       link.expiresAt

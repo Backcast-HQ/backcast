@@ -120,6 +120,8 @@ export interface SystemDatabase {
    * Never says which.
    */
   shareLinkByToken(token: string, now?: Date): Promise<SharedLinkScope | null>;
+  /** The workspace of a share link this plugin made (ADR 0059), or null for any other link. */
+  pluginShareLinkWorkspace(plugin: string, linkId: string): Promise<string | null>;
   /**
    * Connections due a sync, fairest first: each workspace's most overdue connection, then each
    * one's second, and so on. Never due: disabled connections, ones waiting for a person to
@@ -351,6 +353,13 @@ export function systemDatabase(
         brandId: row.brandId,
         view: { kind: row.viewKind, id: row.viewId, controls: row.controls },
       };
+    },
+    async pluginShareLinkWorkspace(plugin, linkId) {
+      const [row] = await db
+        .select({ workspaceId: shareLinks.workspaceId })
+        .from(shareLinks)
+        .where(and(eq(shareLinks.linkId, linkId), eq(shareLinks.plugin, plugin)));
+      return row?.workspaceId ?? null;
     },
     async invitationsSince(since, userId) {
       const [row] = await db

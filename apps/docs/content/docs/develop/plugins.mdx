@@ -785,6 +785,46 @@ A request that's wrong for every brand (an unknown metric, bad days) rejects. So
 more than 200 brands. Your plugin's calls read three brands at a time in each process, so many
 calls at once wait their turn.
 
+## Published reports and share links
+
+A plugin that sends people a report can find the published ones and make a link to each. Both work
+in the web app and the worker, and are absent from a core older than this feature, so check first.
+
+```ts
+const report = (await core.reports.published?.(workspaceId, brandId))?.[0];
+const link = report
+  ? await core.shareLinks?.create({
+      workspaceId,
+      reportId: report.reportId,
+      label: "December report",
+      expiresAt: new Date("2027-03-31T00:00:00Z"),
+    })
+  : undefined;
+```
+
+`reports.published(workspaceId, brandId?)` lists the saved reports with a published version, on
+brands that aren't archived: `{ reportId, brandId, brandName, name, tabs, version, publishedAt }`,
+as published, whatever the draft says now.
+
+`shareLinks.create({ workspaceId, reportId, label, expiresAt? })` makes the same
+[share link](../how-to/share-links.mdx) an owner or admin makes, and returns
+`{ linkId, url, path }`. Anyone with the `url` can open the report, so treat it as a password and
+never log it. The link:
+
+- always shows the latest published version, with shared targets only;
+- is listed on the report's page as made by your plugin, by name, where an owner or admin can copy
+  or revoke it;
+- has no member behind it, so it doesn't end when someone leaves. Set `expiresAt`, or revoke it when
+  you're done.
+
+It rejects for a report that isn't published, is on an archived brand or is in another workspace,
+and in a workspace that's [read only](#workspaceaccess) or scheduled for deletion.
+`shareLinks.revoke(linkId)` stops a link your plugin made, at once, and answers whether it stopped
+one: false for any other link. It works in a read-only workspace too. In a
+[session as a member](#operate-as), both reject.
+
+Where the workspace keeps an audit log, making and revoking a link are both in it, by the system.
+
 ## Reading data as a host
 
 A host can read some of what the core records straight from the database, connected as

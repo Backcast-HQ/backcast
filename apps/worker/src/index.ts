@@ -28,6 +28,8 @@ import {
   templateReportServices,
   Vault,
   pluginMailServices,
+  pluginShareLinkServices,
+  publishedReports,
   workspaceDeletionServices,
   type MasterKeyring,
   type SystemDatabase,
@@ -42,6 +44,7 @@ import {
   startHostKeyring,
   startPlugins,
   type HostServices,
+  type HostWorkspace,
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
@@ -172,13 +175,40 @@ const audit = auditGate({
 });
 // After a master key rotation, say if `backcast rewrap-keys` hasn't moved every data key yet.
 if (system) await warnDataKeysOffMasterKey({ system, currentId: keyring.currentId, log });
+/** The host's answer on a workspace's access, for a plugin's changes: a failure is full access. */
+const readOnly = async (workspace: HostWorkspace): Promise<boolean> => {
+  try {
+    return (await workspaceAccess?.(workspace))?.mode === "read_only";
+  } catch (error) {
+    log.warn("workspaceAccess failed; allowing a plugin's change", {
+      workspace: workspace.id,
+      error: error instanceof Error ? error.name : "unknown",
+    });
+    return false;
+  }
+};
 const SUPPORT_WEB_ONLY =
   "support actions are offered in the web app's process only, not the worker's";
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
 startPlugins(
   plugins,
   (plugin) => ({
-    reports: templateReportServices(db.tenant, plugin.name, audit.system),
+    reports: {
+      ...templateReportServices(db.tenant, plugin.name, audit.system),
+      // Published reports (ADR 0059), under RLS.
+      published: (workspaceId, brandId) => publishedReports(db.tenant, workspaceId, brandId),
+    },
+    // Links to published reports, recorded as this plugin's (ADR 0059).
+    shareLinks: pluginShareLinkServices(
+      {
+        tenant: db.tenant,
+        vault: () => vault,
+        system: () => system,
+        audit: audit.system,
+        readOnly,
+      },
+      plugin.name,
+    ),
     // Sessions as a member (ADR 0030), started and ended here as in the web app.
     sessions: workerOperateAs(plugin.name, {
       system,

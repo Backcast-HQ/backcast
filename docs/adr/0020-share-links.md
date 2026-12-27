@@ -1,6 +1,8 @@
 # 0020. Share links
 
 - Status: Accepted
+- Extended by: [0059](0059-published-reports-for-plugins.md): a plugin can make a link, and a page
+  can be laid out for a renderer to print.
 - Extends: [0011](0011-engagements-and-efforts.md), [0012](0012-brand-not-client.md): a share
   link is a reader outside the team, so it only ever gets shared targets.
   [0017](0017-plugin-host-services.md): in a read-only workspace a shared page still counts its
@@ -206,3 +208,8 @@ or expires; they are listed under Older brand links on the brand's Reports page.
    - Links a member made before this keep working. The member still sees and copies them (copying
      changes nothing), but can't revoke them; their cards say an owner or admin can. Owners and admins
      see, copy and revoke every link, as before.
+
+3. **Links a plugin makes** (ADR 0059, migration 0120). A link has a member who made it or a plugin
+   (`plugin`, its name), never both. Point 1 has nothing to act on for a plugin's link, so it
+   outlives every member; owners and admins see, copy and revoke it as any other, and the plugin
+   can revoke only its own.
