@@ -167,3 +167,7 @@ in packages both import, and the worker reads the same model settings and egress
    shared host, so only the policy's upgrade stood in a renderer's way.
 2. **A chart that can't load says so** on every page, not just the printed one: the same code tells
    `data-ready` it's finished.
+3. **One row per address, not per email.** `outside_recipients` holds one row for each address and
+   kind, whose link's secret is made from the vault's key, so every email of a kind carries the same
+   link and the table doesn't grow with each send. Migration 0121 holds it and the `outside` columns
+   of `plugin_emails`.

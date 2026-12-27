@@ -197,6 +197,33 @@ describe("without workspace subdomains", () => {
   });
 });
 
+describe("an unsubscribe link (ADR 0059)", () => {
+  const token = `aaaaaaaaaaaaaaaa_${"s".repeat(43)}`;
+
+  it("opens signed out, private, on the shared host only", () => {
+    vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+    vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+    for (const path of [`/unsubscribe/${token}`, `/api/unsubscribe/${token}`]) {
+      const res = proxy(request(`https://app.example.com${path}`));
+      expect(passed(res), path).toBe(true);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(location(proxy(request(`https://acme.example.com${path}`)))).toBe(
+        `https://app.example.com${path}`,
+      );
+    }
+  });
+
+  it("is held to its own allowance per link, apart from share links", () => {
+    const open = (path: string) => proxy(request(`http://localhost:3000${path}`)).status;
+    const id = "cccccccccccccccc";
+    for (let i = 0; i < 60; i++) open(`/api/unsubscribe/${id}_x`);
+    expect(open(`/api/unsubscribe/${id}_x`)).toBe(429);
+    expect(open(`/unsubscribe/dddddddddddddddd_x`)).not.toBe(429);
+    expect(open(`/r/${id}_x`)).not.toBe(429);
+  });
+});
+
 describe("a share page printed from inside the host's network (ADR 0059)", () => {
   const upgrades = (url: string, headers: Record<string, string> = {}) => {
     const r = request(url);

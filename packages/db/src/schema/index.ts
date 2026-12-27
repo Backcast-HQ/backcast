@@ -35,7 +35,7 @@ import { workspaceKeys } from "./keys.ts";
 import { queryLogs } from "./query-logs.ts";
 import { syncRuns } from "./sync-runs.ts";
 import { auditEvents } from "./audit-events.ts";
-import { pluginEmails } from "./plugin-emails.ts";
+import { outsideRecipients, pluginEmails } from "./plugin-emails.ts";
 import { rateLimits } from "./rate-limits.ts";
 import { releaseCheck } from "./release-check.ts";
 import { setupCode } from "./setup-code.ts";
@@ -259,6 +259,7 @@ export const allTables = {
   queryLogs,
   syncRuns,
   auditEvents,
+  outsideRecipients,
   pluginEmails,
   rateLimits,
   releaseCheck,

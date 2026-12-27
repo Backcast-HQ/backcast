@@ -2197,6 +2197,42 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0121 adds outside recipients and sends, and its down drops both and keeps members' sends", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0121");
+    await migrateUp(c);
+    const ws = "00000000-0000-4000-8000-000000000121";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0121')", [ws]);
+    const send = (audience: string) =>
+      c.query(
+        `insert into plugin_emails (workspace_id, plugin, kind, audience, result)
+         values ($1, 'p', 'report', $2, 'sent')`,
+        [ws, audience],
+      );
+    await send("owners");
+    await send("outside");
+    await expect(send("everyone")).rejects.toThrow(/audience_check/);
+    // Only a keyed hash fits where an address might be put by mistake.
+    await expect(
+      c.query(
+        `insert into outside_recipients (workspace_id, id, plugin, kind, address_hash, secret_hash)
+         values ($1, 'm0121aaaaaaaaaaa', 'p', 'report', 'client@example.com', $2)`,
+        [ws, "0".repeat(64)],
+      ),
+    ).rejects.toThrow(/address_hash/);
+    await migrateDown(c, before.at(-1) ?? null);
+    expect(
+      (await c.query("select audience from plugin_emails where workspace_id = $1", [ws])).rows,
+    ).toEqual([{ audience: "owners" }]);
+    expect(
+      (await c.query("select to_regclass('public.outside_recipients') as t")).rows[0]?.t,
+    ).toBeNull();
+    await expect(send("outside")).rejects.toThrow(/audience_check/);
+    await c.query("delete from workspaces where id = $1", [ws]);
+    expect(await migrateUp(c)).toContain("0121_outside_email");
+  });
+
   it("0120 names the plugin that made a share link, never beside a member, and its down keeps the link", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

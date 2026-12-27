@@ -1037,3 +1037,47 @@ export async function removeLiveIdFixture(project: "phone" | "desktop"): Promise
     ]);
   });
 }
+
+/** A connection as the role that reaches plugin email, which the app's own role can't. */
+async function asSystem(fn: (client: pg.Client) => Promise<unknown>): Promise<void> {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_SYSTEM_URL });
+  await client.connect();
+  try {
+    await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Someone outside the demo workspace a plugin has emailed (ADR 0059). Returns their unsubscribe
+ * link's token. No address is involved: the hash is random.
+ */
+export async function seedOutsideRecipient(kind: string): Promise<string> {
+  const id = randomBytes(8).toString("hex");
+  const secret = randomBytes(32).toString("base64url");
+  await asSystem((c) =>
+    c.query(
+      `insert into outside_recipients (workspace_id, id, plugin, kind, address_hash, secret_hash)
+       values ($1, $2, '@backcast/e2e-host', $3, $4, $5)`,
+      [
+        DEMO_WORKSPACE_ID,
+        id,
+        kind,
+        `fp1.${randomBytes(32).toString("base64url")}`,
+        createHash("sha256").update(secret).digest("hex"),
+      ],
+    ),
+  );
+  return `${id}_${secret}`;
+}
+
+/** Marks what `seedOutsideRecipient` made as stopped: the rows are never deleted on their own. */
+export async function removeOutsideRecipients(kind: string): Promise<void> {
+  await asSystem((c) =>
+    c.query(
+      "update outside_recipients set unsubscribed_at = now() where kind = $1 and unsubscribed_at is null",
+      [kind],
+    ),
+  );
+}
