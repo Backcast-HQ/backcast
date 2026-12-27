@@ -3,6 +3,8 @@
 - Status: Accepted (2026-12-13)
 - Amends: [0017](0017-plugin-host-services.md): a host can delete a workspace through
   `deleteWorkspace`, a stable function like `lastActive`.
+- Amended by: [0061](0061-audit-log.md): a host can turn on an audit log per workspace, which goes
+  with the workspace; deleting an account blanks its name and address in every log.
 - Date: 2026-12-13
 
 ## Context
