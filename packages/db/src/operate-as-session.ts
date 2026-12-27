@@ -9,6 +9,7 @@ import {
   type OperateAsRecord,
   type OperateAsRequest,
 } from "./operate-as.ts";
+import type { AuditContext } from "./audit.ts";
 import type { TenantDatabase } from "./tenant.ts";
 
 /** A started session the host refused to hear of: ended, and reported to the plugin. */
@@ -62,6 +63,11 @@ export interface BeginOperateAsDeps {
    * absent with no hook. Never asked for a read-only session.
    */
   allowWrite?: (check: OperateAsWriteCheck) => Promise<boolean>;
+  /**
+   * What the session is logged as in the workspace's audit log (AuditGate.system): null when it
+   * keeps none. Asked before the session's transaction.
+   */
+  audit?: (workspaceId: string) => Promise<AuditContext | null>;
   /** Tells the host of the start, failing past its timeout; absent with no hook. */
   tell?: (event: OperateAsRecord) => Promise<void>;
   env?: Readonly<Record<string, string | undefined>>;
@@ -84,8 +90,11 @@ export async function beginOperateAs(
   const req = checkOperateAsRequest(request);
   // The slug only names the host, so any will do here.
   operateAsOrigin("check", env);
-  const started = await deps.tenant.withWorkspace(req.workspaceId, (tx) =>
-    deps.start(tx, pluginName, req),
+  const audit = await deps.audit?.(req.workspaceId);
+  const started = await deps.tenant.withWorkspace(
+    req.workspaceId,
+    (tx) => deps.start(tx, pluginName, req),
+    { audit },
   );
   if (started.write && deps.allowWrite) {
     // Asked only once the session is recorded: if the host withdraws its permission after this

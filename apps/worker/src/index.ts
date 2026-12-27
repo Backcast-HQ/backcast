@@ -183,6 +183,7 @@ startPlugins(
       system,
       tenant: db.tenant,
       hook: onOperateAs,
+      audit: audit.system,
       ...(allowOperateAsWrite ? { allowWrite: allowOperateAsWrite } : {}),
       log,
     }),

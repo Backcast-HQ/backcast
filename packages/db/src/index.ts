@@ -25,6 +25,7 @@ export {
   recordAudit,
   type AuditAction,
   type AuditActor,
+  type AuditClient,
   type AuditContext,
   type AuditEvent,
   type AuditFilter,
@@ -34,6 +35,12 @@ export {
   type AuditTarget,
   type AuditVariant,
 } from "./audit.ts";
+export {
+  FAILED_SIGN_INS_AN_HOUR,
+  recordSignIn,
+  type SignInAction,
+  type SignInAuditDeps,
+} from "./audit-sign-ins.ts";
 export { AUDIT_ANSWER_MS, auditGate, type AuditGate, type AuditGateDeps } from "./audit-gate.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
 export {

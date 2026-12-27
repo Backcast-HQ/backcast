@@ -25,7 +25,7 @@ import { rawLiveIdListings, rawLiveIds } from "./schema/raw.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
-import { brands, memberships, workspaces } from "./schema/tenancy.ts";
+import { brands, memberships, users, workspaces } from "./schema/tenancy.ts";
 import { hashInvitationToken } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
 import { workspaceKeys } from "./schema/keys.ts";
@@ -140,6 +140,8 @@ export interface SystemDatabase {
    * what the invitation page shows: whose workspace, for which address, and whether it still works.
    */
   invitationByToken(token: string, now?: Date): Promise<InvitationView | null>;
+  /** The account with this address, for the audit log, or null. Never tell anyone which. */
+  userIdByEmail(email: string): Promise<string | null>;
   /**
    * How many invitations were emailed since `since` in every workspace: by everyone, and by
    * `userId`.
@@ -359,6 +361,13 @@ export function systemDatabase(
         .from(invitations)
         .where(gte(invitations.emailedAt, since));
       return { all: row?.all ?? 0, byUser: row?.byUser ?? 0 };
+    },
+    async userIdByEmail(email) {
+      const [row] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.email, email.trim().toLowerCase()));
+      return row?.id ?? null;
     },
     async invitationByToken(token, now = new Date()) {
       const [row] = await db

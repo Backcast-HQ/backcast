@@ -1,6 +1,7 @@
 import { createAuth, type Auth } from "@backcast/auth";
 import { createLogger } from "@backcast/core";
 import { nextCookies } from "better-auth/next-js";
+import { noteSignIn } from "./audit-sign-ins.ts";
 import { verificationEmail } from "./email-settings.ts";
 import {
   emailVerificationOn,
@@ -34,6 +35,12 @@ function created(): ReturnType<typeof createAuth> {
     ...sharedSession(),
     socialProviders: socialProviders(),
     plugins: [nextCookies()],
+    // Only where a host keeps audit logs (ADR 0061).
+    ...(hostServices().auditLog
+      ? {
+          onSession: ({ type, userId, headers }) => noteSignIn(`auth.${type}`, { userId }, headers),
+        }
+      : {}),
     ...(emailVerificationRequired()
       ? {
           emailVerification: {

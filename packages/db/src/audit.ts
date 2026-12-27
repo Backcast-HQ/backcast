@@ -9,6 +9,7 @@
 // function that makes the change.
 import { and, desc, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { isIP } from "node:net";
 import { auditEvents } from "./schema/audit-events.ts";
 import type { InvitationRole } from "./schema/invitations.ts";
 import type { MembershipRole } from "./schema/tenancy.ts";
@@ -117,7 +118,7 @@ const EVENTS = {
   },
   "operate_as.opened": "Opened a session as a member.",
   "operate_as.ended": {
-    ended: "Ended a session as a member.",
+    ended: "A session as a member ended.",
     expired: "A session as a member ran out of time.",
     link_unused: "A session as a member ended, because its link wasn't opened.",
     hook_failed: "A session as a member was stopped before it could be opened.",
@@ -199,6 +200,12 @@ export function auditing(tx: object): boolean {
   return contexts.has(tx);
 }
 
+/** From here on, changes in this transaction go under `actor`: a session as a member starting. */
+export function auditAs(tx: object, actor: AuditActor): void {
+  const context = contexts.get(tx);
+  if (context) contexts.set(tx, { ...context, actor });
+}
+
 /** Whether the person acting is this user themselves (not staff viewing as them). */
 export function auditActorIs(tx: object, userId: string): boolean {
   const actor = contexts.get(tx)?.actor;
@@ -245,7 +252,7 @@ export function auditSummary<A extends AuditAction>(
  * its variant, so nothing typed or read can end up in it: a name goes in the target's `label`.
  */
 export async function recordAudit<A extends AuditAction>(
-  tx: Pick<ScopedTx, "execute">,
+  tx: Runner,
   action: A,
   target: AuditTarget | readonly AuditTarget[] | null,
   ...variant: VariantArg<A>
@@ -255,20 +262,82 @@ export async function recordAudit<A extends AuditAction>(
   const targets: readonly (AuditTarget | null)[] = Array.isArray(target)
     ? (target as readonly AuditTarget[])
     : [target as AuditTarget | null];
-  const summary = auditSummary(action, ...variant);
+  await writeAudit(tx, context, action, auditSummary(action, ...variant), targets);
+}
+
+type Runner = Pick<ScopedTx, "execute">;
+
+/** Where a sign-in, or the opening of a session as a member, came from. */
+export interface AuditClient {
+  ip: string | null;
+  /** The browser's own words: data, however long or odd. */
+  userAgent: string | null;
+}
+
+/** As stored: only a real address, and a browser cut to 512 printable characters. */
+function clientValues(client: AuditClient | undefined): AuditClient {
+  const ip = client?.ip && isIP(client.ip) !== 0 ? clip(client.ip, 64) : null;
+  const agent = client?.userAgent?.replace(/\p{Cc}/gu, "").trim() || null;
+  return { ip, userAgent: clip(agent, 512) };
+}
+
+/**
+ * Writes one event for each target, as `context`'s actor. For recordAudit and the sign-ins, which
+ * alone have a `client`; everything else goes through recordAudit.
+ */
+export async function writeAudit(
+  tx: Runner,
+  context: AuditContext,
+  action: AuditAction,
+  summary: string,
+  targets: readonly (AuditTarget | null)[],
+  client?: AuditClient,
+): Promise<void> {
   const actor = actorValues(context.actor);
+  const from = clientValues(client);
   // Only the columns the app may set: Drizzle's insert would name every one, id and time too.
   const rows = targets.map(
     (t) => sql`(${context.workspaceId}::uuid, ${actor}, ${action}, ${t?.type ?? null},
-      ${clip(t?.id ?? null, NAME_MAX)}, ${clip(t?.label ?? null, NAME_MAX)}, ${summary})`,
+      ${clip(t?.id ?? null, NAME_MAX)}, ${clip(t?.label ?? null, NAME_MAX)}, ${summary},
+      ${from.ip}, ${from.userAgent})`,
   );
   // Far under Postgres's limit on bind parameters, however many a removal revokes.
   for (let i = 0; i < rows.length; i += 500) {
     await tx.execute(sql`
       insert into audit_events (workspace_id, ${ACTOR_COLUMNS}, action, target_type, target_id,
-        target_label, summary)
+        target_label, summary, ip, user_agent)
       values ${sql.join(rows.slice(i, i + 500), sql`, `)}`);
   }
+}
+
+/** The type of target an operate-as session's events name (ADR 0030). */
+export const OPERATE_AS_TARGET = "operate_as_session";
+
+/**
+ * Records what became of sessions as a member (their opening, their end) in the transaction that
+ * changes them, by copying who and what from each one's start. A session whose start isn't in a
+ * log gets nothing, so there's no host to ask, whichever process or role gets here.
+ */
+export async function recordSessionAudit<A extends "operate_as.opened" | "operate_as.ended">(
+  tx: Runner,
+  sessionIds: readonly string[],
+  action: A,
+  client: AuditClient | undefined,
+  ...variant: VariantArg<A>
+): Promise<void> {
+  if (sessionIds.length === 0) return;
+  const from = clientValues(client);
+  await tx.execute(sql`
+    insert into audit_events (workspace_id, ${ACTOR_COLUMNS}, action, target_type, target_id,
+      target_label, summary, ip, user_agent)
+    select workspace_id, ${ACTOR_COLUMNS}, ${action}, target_type, target_id, target_label,
+      ${auditSummary(action, ...variant)}, ${from.ip}, ${from.userAgent}
+    from audit_events
+    where target_type = ${OPERATE_AS_TARGET} and action = 'operate_as.started'
+      and target_id in (${sql.join(
+        sessionIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})`);
 }
 
 /** What listAuditEvents reads. */

@@ -119,6 +119,16 @@ describe("with a plugin", () => {
     expect(authConfigs[0]?.allowSocialSignUp).toBe(allowSocialSignUp);
   });
 
+  it("listens for sign-ins only when a plugin keeps audit logs", async () => {
+    const { getAuth } = await import("../lib/auth.ts");
+    getAuth();
+    expect(authConfigs[0]).not.toHaveProperty("onSession");
+    vi.resetModules();
+    registered.push(definePlugin({ name: "audit", services: { auditLog: () => true } }));
+    (await import("../lib/auth.ts")).getAuth();
+    expect(authConfigs[1]?.onSession).toBeTypeOf("function");
+  });
+
   it("starts a plugin with core services bound to its own name", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     vi.stubEnv("DATABASE_URL", "postgres://app@localhost/test");

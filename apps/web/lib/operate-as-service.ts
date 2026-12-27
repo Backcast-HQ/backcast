@@ -17,6 +17,7 @@ import {
 } from "@backcast/plugin-api";
 import { cookies, headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
+import { auditLog } from "./audit.ts";
 import { getDb, getSystemDb } from "./db.ts";
 import { operateAsCookieName } from "./operate-as-cookie.ts";
 import { hostServices } from "./plugins.ts";
@@ -70,6 +71,7 @@ export function operateAsServices(pluginName: string): OperateAsServices {
         {
           tenant: getDb().tenant,
           start: startOperateAs,
+          audit: (workspaceId) => auditLog().system(workspaceId),
           end: (sessionId) => getSystemDb().operateAs.end(sessionId, "hook_failed"),
           ...(allow ? { allowWrite: (c) => askOperateAsWrite(allow, c) } : {}),
           ...(hook ? { tell: (e) => tellOperateAs(hook, e) } : {}),

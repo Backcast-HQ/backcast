@@ -61,6 +61,14 @@ const LOGGED: Record<string, AuditAction[]> = {
   removeAi: ["ai_settings.removed"],
   scheduleDeletionAction: ["workspace.deletion_scheduled"],
   cancelDeletionAction: ["workspace.deletion_canceled"],
+  // Sign-ins, in every workspace the account is in, and sessions as a member. Google's and
+  // Microsoft's callback, where signInWith leads, logs the same through Better Auth.
+  signIn: ["auth.signed_in", "auth.sign_in_failed"],
+  signUp: ["auth.signed_in"],
+  signInWith: ["auth.signed_in"],
+  signOut: ["auth.signed_out", "operate_as.ended"],
+  signInAgainAction: ["auth.signed_out"],
+  endOperateAsAction: ["operate_as.ended"],
   // Brands.
   addBrandAction: ["brand.added"],
   saveBrandSettings: ["brand.changed"],
@@ -159,14 +167,6 @@ const NOT_LOGGED: Record<string, string[]> = {
     "walkthroughDone",
   ],
   "makes the workspace: there's none to ask a host about yet": ["createWorkspaceAction"],
-  "signing in and out, and sessions as a member, which aren't a change made in a workspace": [
-    "signIn",
-    "signUp",
-    "signOut",
-    "signInWith",
-    "signInAgainAction",
-    "endOperateAsAction",
-  ],
 };
 
 /** Where a transaction is opened with withWorkspace or withMember, not inWorkspace, and why. */

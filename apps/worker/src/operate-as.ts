@@ -7,6 +7,7 @@ import {
   operateAsEvent,
   startOperateAs,
   workJob,
+  type AuditGate,
   type OperateAsRecord,
   type SystemDatabase,
   type TenantDatabase,
@@ -30,6 +31,8 @@ export interface WorkerSessionsDeps extends WorkerOperateAsDeps {
   tenant: Pick<TenantDatabase, "withWorkspace">;
   /** The host's check on a session that can make changes, if it set one. */
   allowWrite?: HostServices["allowOperateAsWrite"];
+  /** What a session is logged as, where a host keeps an audit log (AuditGate.system). */
+  audit?: AuditGate["system"];
   env?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -61,6 +64,7 @@ export function workerOperateAs(pluginName: string, deps: WorkerSessionsDeps): O
         {
           tenant: deps.tenant,
           start: startOperateAs,
+          ...(deps.audit ? { audit: deps.audit } : {}),
           end: (sessionId) =>
             system ? system.operateAs.end(sessionId, "hook_failed") : Promise.resolve(),
           ...(allow ? { allowWrite: (c) => askOperateAsWrite(allow, c) } : {}),
