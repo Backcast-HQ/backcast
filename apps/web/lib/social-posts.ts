@@ -216,7 +216,14 @@ async function postFields(
   brandId: string,
 ): Promise<{ key: string; label: string }[]> {
   const fields = (await listBrandFields(tx, brandId)).filter((f) => f.enabled);
-  const lookups = (await listBrandLookups(tx, brandId)).filter((l) => l.archivedAt === null);
+  // A workspace lookup only on a source the brand has in reports, as the report pickers offer them
+  // (pickerLookups): one on another names another brand's.
+  const has = new Set(
+    (await listBrandConnections(tx, brandId)).filter((c) => c.inReports).map((c) => c.provider),
+  );
+  const lookups = (await listBrandLookups(tx, brandId)).filter(
+    (l) => l.archivedAt === null && (!l.template || has.has(l.source)),
+  );
   const handSet = new Set(fields.flatMap((f) => POST_SOURCES.map((s) => handSetKey(f.key, s))));
   const postLookups = lookups.filter((l) => l.dimension === "post.id" && !handSet.has(l.key));
   const byKey = new Map<string, RulesOf>([

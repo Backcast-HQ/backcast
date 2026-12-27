@@ -58,8 +58,11 @@ export const turnOnMcpAction = workspaceAction(
     }
     const { slug, ...input } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const result = await inWorkspace(ctx, (tx, role) =>
-      turnOnMcpFor(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
+    const result = await inWorkspace(
+      ctx,
+      (tx, role) =>
+        turnOnMcpFor(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
+      { hold: true },
     );
     return answer(slug, result, picked);
   },
@@ -73,8 +76,11 @@ export const regenerateMcpKeyAction = workspaceAction(
     if (!parsed.success) notFound();
     const { slug } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const result = await inWorkspace(ctx, (tx, role) =>
-      regenerateMcpKeyFor(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }),
+    const result = await inWorkspace(
+      ctx,
+      (tx, role) =>
+        regenerateMcpKeyFor(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }),
+      { hold: true },
     );
     return answer(slug, result);
   },

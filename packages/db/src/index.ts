@@ -104,6 +104,7 @@ export {
   listBrands,
   lockActiveBrandCount,
   NotAMemberError,
+  seesEveryBrand,
   setCallRailLeads,
   setLeadEvents,
   updateBrand,

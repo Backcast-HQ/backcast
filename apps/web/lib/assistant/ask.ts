@@ -217,9 +217,14 @@ export async function ask(deps: AskDeps, input: AskInput): Promise<AskOutcome> {
   const model = deps.model
     ? deps.model(settings, key)
     : languageModel(settings, key, deps.fetch ?? aiFetch());
-  // In the core every member reads internal and shared targets; a brand-scoped role (PRO) would
-  // narrow this through the same rule the brand's pages use (ADR 0011).
-  const reader = { workspaceId, brandId: brand.id, targets: "internal" as const };
+  // The tools read as the person: their brands (ADR 0060), checked again at each call, so access
+  // taken away mid-answer stops there. A member of the team reads internal and shared targets.
+  const reader = {
+    workspaceId,
+    memberId: userId,
+    brandId: brand.id,
+    targets: "internal" as const,
+  };
   // Drafts only for someone who could accept one: an owner or admin, in a workspace not read only.
   const canDraft = canAddBrands(role) && input.readOnly !== true;
   const drafts: MadeDraft[] = [];

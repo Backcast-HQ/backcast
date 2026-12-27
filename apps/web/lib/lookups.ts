@@ -78,6 +78,11 @@ export interface LookupView {
   dimensionLabel: string;
   fallback: LookupFallback;
   entries: LookupEntry[];
+  /**
+   * Entries of a workspace lookup left out, for someone who can't see every brand (ADR 0060): they
+   * name values this brand's data doesn't have, so another's. Only how many.
+   */
+  hiddenEntries: number;
   archived: boolean;
   madeBy: string | null;
   madeAt: string;

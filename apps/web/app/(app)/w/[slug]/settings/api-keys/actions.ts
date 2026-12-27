@@ -54,8 +54,11 @@ export const createKey = workspaceAction(
     }
     const { slug, ...input } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const result = await inWorkspace(ctx, (tx, role) =>
-      makeApiKey(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
+    const result = await inWorkspace(
+      ctx,
+      (tx, role) =>
+        makeApiKey(tx, { workspaceId: ctx.workspace.id, userId: ctx.user.id, role }, input),
+      { hold: true },
     );
     if (!result.ok) {
       return {

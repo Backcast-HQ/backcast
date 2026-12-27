@@ -269,8 +269,11 @@ export function LookupCard({
           <code className="text-xs break-all text-muted">{lookup.key}</code>
           <p className="text-sm text-text-2">
             {lookup.dimensionLabel} values from {lookup.sourceName} ·{" "}
-            {entryCount(lookup.entries.length)} · Values with no name:{" "}
-            {fallbackText(lookup.fallback)}
+            {entryCount(lookup.entries.length)}
+            {lookup.hiddenEntries > 0
+              ? `, and ${lookup.hiddenEntries} for values this brand doesn't have`
+              : ""}{" "}
+            · Values with no name: {fallbackText(lookup.fallback)}
           </p>
         </div>
         <div className={cn("flex flex-wrap items-center gap-2", isNew && "hidden")}>

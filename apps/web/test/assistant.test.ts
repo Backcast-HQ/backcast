@@ -10,12 +10,14 @@ import {
   brands,
   connect,
   connections,
+  createConversation,
   createReport,
   ensureDashboard,
   envMasterKeyring,
   getConversation,
   memberships,
   saveAiSettings,
+  setMemberAccess,
   users,
   Vault,
   workspaces,
@@ -23,9 +25,16 @@ import {
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ask, RATE_LIMIT, STOPPED, type AskDeps } from "../lib/assistant/ask.ts";
 import { loadConversations } from "../lib/assistant/panel.ts";
+import {
+  listBrandsTool,
+  listMetricsTool,
+  syncStatusTool,
+  type ToolReader,
+} from "../lib/mcp/tools.ts";
+import { queryAs } from "../lib/query-api.ts";
 
 vi.mock("server-only", () => ({}));
 
@@ -427,5 +436,75 @@ describe.runIf(adminUrl)("ask", () => {
       }),
     );
     expect(await ask(deps([]), question())).toMatchObject({ ok: false, reason: "over_limit" });
+  });
+
+  describe("someone held to one brand (ADR 0060)", () => {
+    const reader = (memberId: string | null): ToolReader => ({
+      workspaceId: A,
+      memberId,
+      brandId: null,
+      targets: "internal",
+    });
+    const hold = (brandIds: string[] | null) =>
+      conn.tenant.withWorkspace(A, (tx) => setMemberAccess(tx, ben, { role: "member", brandIds }));
+    const query = {
+      brand_id: brand,
+      metrics: ["spend@google-ads"],
+      from: "2026-03-01",
+      to: "2026-03-19",
+      granularity: "total" as const,
+    };
+    afterEach(async () => {
+      await hold(null);
+    });
+
+    it("reads their brands through every tool, and finds no other", async () => {
+      await hold([other]);
+      const mine = await listBrandsTool({ db: conn }, reader(ben));
+      expect(mine).toMatchObject({ ok: true, result: { brands: [{ id: other }] } });
+      const missing = { ok: false, error: { error: { code: "not_found" } } };
+      expect(await listMetricsTool({ db: conn }, reader(ben), { brand_id: brand })).toMatchObject(
+        missing,
+      );
+      expect(await syncStatusTool({ db: conn }, reader(ben), { brand_id: brand })).toMatchObject(
+        missing,
+      );
+      expect((await queryAs({ db: conn }, reader(ben), query)).outcome).toMatchObject(missing);
+      // An API key is the workspace's, and reads what it was made for.
+      expect((await queryAs({ db: conn }, reader(null), query)).outcome).toMatchObject({
+        ok: true,
+      });
+      expect(await listBrandsTool({ db: conn }, reader(null))).toMatchObject({
+        result: { brands: [{}, {}] },
+      });
+    });
+
+    it("can't ask about a brand they don't have, or open what they asked before", async () => {
+      const d = deps([{ text: "Hello." }]);
+      const asked = await conn.tenant.withWorkspaceUser(A, ben, (tx) =>
+        createConversation(tx, A, ben, brand, "Acme's spend"),
+      );
+      await hold([other]);
+      expect(await ask(d, question())).toMatchObject({ ok: false, reason: "not_found" });
+      expect(await ask(d, question({ conversationId: asked }))).toMatchObject({
+        ok: false,
+        reason: "not_found",
+      });
+      expect(await loadConversations(conn, A, ben, brand, asked)).toBeNull();
+      expect(await loadConversations(conn, A, ben, other, asked)).toEqual({
+        conversations: [],
+        open: null,
+      });
+    });
+
+    it("reads nothing more once they've left, mid-answer", async () => {
+      const gone = reader(randomUUID());
+      expect((await queryAs({ db: conn }, gone, query)).outcome).toMatchObject({
+        error: { error: { code: "not_found" } },
+      });
+      expect(await listMetricsTool({ db: conn }, gone, { brand_id: brand })).toMatchObject({
+        error: { error: { code: "not_found" } },
+      });
+    });
   });
 });

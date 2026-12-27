@@ -626,6 +626,52 @@ describe.runIf(adminUrl)("brand scopes", () => {
     );
   });
 
+  it("follows a connection to another brand", async () => {
+    const connectionId = connectionOf.get(acorn) ?? "";
+    const seen = (user: string) =>
+      as(user, async (tx) => (await tx.select({ id: connections.id }).from(connections)).length);
+    expect([await seen(scoped), await seen(other)]).toEqual([1, 1]);
+    const move = (to: string) =>
+      inA((tx) =>
+        tx.update(connections).set({ brandId: to }).where(eq(connections.id, connectionId)),
+      );
+    await move(birch);
+    try {
+      expect([await seen(scoped), await seen(other)]).toEqual([0, 2]);
+    } finally {
+      await move(acorn);
+    }
+  });
+
+  it("leaves nothing that opens more when a brand is deleted", async () => {
+    // A key for one brand whose brand became null would read every brand.
+    const wider = await inA((tx) =>
+      tx.execute<{ name: string }>(sql`
+        select c.conrelid::regclass::text as name from pg_constraint c
+        where c.contype = 'f' and c.confrelid = 'brands'::regclass and c.confdeltype in ('n', 'd')
+        order by 1`),
+    );
+    expect(wider.rows.map((r) => r.name)).toEqual([]);
+    const doomed = randomUUID();
+    const key = await inA(async (tx) => {
+      await tx.insert(brands).values({
+        workspaceId: A,
+        id: doomed,
+        name: "Doomed",
+        reportingTimeZone: "UTC",
+        reportingCurrency: "USD",
+      });
+      await setMemberAccess(tx, scoped, { role: "member", brandIds: [doomed] });
+      return createApiKey(tx, A, { name: "one", brandId: doomed, createdBy: owner });
+    });
+    await conn.tenant.withWorkspaceUser(A, scoped, (tx) =>
+      createConversation(tx, A, scoped, doomed, "Doomed"),
+    );
+    await inA((tx) => tx.delete(brands).where(eq(brands.id, doomed)));
+    expect(await system.authenticateApiKey(key.token)).toBeNull();
+    expect(await brandNames(scoped)).toEqual([]);
+  });
+
   it("filters warehouse rows once per query, keeping the index and the partitions", async () => {
     const run = randomUUID();
     await inA(async (tx) => {

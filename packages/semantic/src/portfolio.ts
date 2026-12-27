@@ -336,10 +336,11 @@ const checkQuery = (query: PortfolioQuery) =>
   });
 
 /**
- * A row per brand the user can see, by name, in the caller's transaction: open it with
- * `withMember` for that user, so whatever narrows what they see applies. Brands are read one after
- * another, each under a savepoint, with the transaction's own timeouts. A user who isn't a member
- * of the transaction's workspace gets none.
+ * A row per brand the user can see, by name, in the caller's transaction. It must be one opened with
+ * `withMember` for that user, which holds it to their brands (ADR 0060): any other, `withWorkspace`'s
+ * above all, reads every brand of the workspace, so it's refused with an error rather than
+ * answered. Brands are read one after another, each under a savepoint, with the transaction's own
+ * timeouts.
  */
 export async function portfolioRows(
   tx: ScopedTx,
@@ -348,6 +349,12 @@ export async function portfolioRows(
   checkQuery(query);
   const asked = query.brandIds && new Set(brandIdsOf(query.brandIds));
   if (!UUID.test(query.userId)) return [];
+  const { rows: opened } = await tx.execute<{ member: string | null }>(
+    sql`select app_member_id()::text as member`,
+  );
+  if (opened[0]?.member !== query.userId.toLowerCase()) {
+    throw new Error("portfolioRows needs a transaction opened with withMember for that user");
+  }
   const [member] = await tx
     .select({ role: memberships.role })
     .from(memberships)

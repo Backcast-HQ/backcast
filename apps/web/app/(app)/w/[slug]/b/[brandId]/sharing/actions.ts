@@ -72,14 +72,17 @@ export const createShareLinkAction = workspaceAction(
     }
     const { slug, ...input } = parsed.data;
     const ctx = await requireWorkspace(slug);
-    const result = await inWorkspace(ctx, (tx, role) =>
-      makeShareLink(
-        tx,
-        getVault(),
-        { workspaceId: ctx.workspace.id, userId: ctx.user.id, role },
-        input,
-        appNow(),
-      ),
+    const result = await inWorkspace(
+      ctx,
+      (tx, role) =>
+        makeShareLink(
+          tx,
+          getVault(),
+          { workspaceId: ctx.workspace.id, userId: ctx.user.id, role },
+          input,
+          appNow(),
+        ),
+      { hold: true },
     );
     if (!result.ok) {
       return {
