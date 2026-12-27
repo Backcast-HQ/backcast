@@ -14,6 +14,7 @@
     "build:maps": "tsx scripts/build-maps.ts"
   },
   "dependencies": {
+    "@backcast/core": "workspace:*",
     "@radix-ui/react-slot": "^1.5.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

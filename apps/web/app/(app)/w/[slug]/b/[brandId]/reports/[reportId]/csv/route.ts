@@ -1,9 +1,9 @@
+import { autoTitle } from "@backcast/report-run";
 import { getBrand } from "@backcast/db";
 import { brandDimensionNames } from "../../../../../../../../../lib/lookups-data.ts";
 import { isDataModule, readControlValues, readDefinition } from "@backcast/reporting";
 import { notFound } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { autoTitle } from "../../../../../../../../../components/reports/report-modules.tsx";
 import { pageReader } from "../../../../../../../../../lib/clients.ts";
 import { appNow } from "../../../../../../../../../lib/clock.ts";
 import { todayIn } from "../../../../../../../../../lib/overview.ts";
@@ -72,9 +72,6 @@ export async function GET(
       const title =
         shown.title ??
         autoTitle(shown, {
-          currency: brand.reportingCurrency,
-          timeZone: brand.reportingTimeZone,
-          internal: false,
           dimensions: names,
           metrics: metricNames(answered),
         });

@@ -36,7 +36,7 @@ Agency-specific integrations (time tracking, accounting, CRM, billing) live outs
 
 ```
 apps/web, apps/worker, apps/docs
-packages/auth, branding, connectors-sdk, core, db, demo, ecommerce, goals, license, plugin-api, reporting, semantic, ui, warehouse
+packages/auth, branding, connectors-sdk, core, db, demo, ecommerce, goals, license, plugin-api, report-run, reporting, semantic, ui, warehouse
 packages/connectors/{csv, ga4, google-ads, gsc, klaviyo, meta-ads, sheets, shopify}
 docker/compose.yml
 ```
