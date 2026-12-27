@@ -1,5 +1,104 @@
 # @backcast/web
 
+## 0.22.0
+
+### Minor Changes
+
+- cd005b4: AI base URLs reach public addresses only, unless the operator lists addresses on the server's own
+  network in `BACKCAST_AI_EGRESS_ALLOW`: comma-separated `host:port` entries, and IP addresses or CIDR
+  ranges with an optional port, such as `host.docker.internal:11434`. `BACKCAST_AI_PRIVATE_URLS` is
+  removed. A base URL the server may not reach gets one message on the settings form, saying the
+  operator must add it there. The quick start image allows Ollama's and LM Studio's default local
+  ports; Compose allows nothing by default. The connector SDK exports `parseAddressRange`, the parser
+  `BACKCAST_EGRESS_ALLOW` uses.
+
+  Upgrade: if a workspace uses a model on your own network (Ollama, LM Studio, a server on your LAN),
+  set `BACKCAST_AI_EGRESS_ALLOW` on the web app to its host and port, such as
+  `host.docker.internal:11434` or `ollama:11434`, before you start the new version, or its assistant
+  stops answering. Remove `BACKCAST_AI_PRIVATE_URLS` from your `.env`; it's ignored.
+
+  Security: AI base URLs no longer reach private and loopback addresses by default.
+
+- 8e8d5b8: A new install's first account now needs a one-time setup code. Until now whoever reached the sign-up page first became the owner, and a public domain shows up in certificate logs minutes after it gets a certificate, so a scanner could claim an install before its operator. While there are no accounts, the web app prints a fresh code to its log each time it starts (`docker compose logs web`, or the quick start's own output), keeps only a hash of it, and the sign-up page asks for it. It works once, and stops working when the first account exists; restart the web app to print a new one. Invitations work as before, and a plugin's own sign-up rule replaces the code along with the rest of the core's rule.
+
+### Patch Changes
+
+- 032f73d: Refuse a master key that is malformed, a repeated byte or encoded text, and check it when the web app starts rather than on first use.
+- 1233dfb: Only owners and admins publish reports, delete a report someone else made or one that's been published, save templates, and make or revoke share links. Members still make and edit report drafts and delete their own unpublished ones; the role is checked in the same transaction as each change, and the builder and report page hide what a member can't do and say who can. The Member role's description now says what members can do.
+- c02e2d0: Removing a member, or leaving a workspace, now revokes everything that person made there that works without their sign-in: their API keys (the MCP key too), their share links, and the invitations they sent that haven't been accepted. Before, those kept working after the person was gone. The revocation happens in the same transaction as the removal and keeps the rows as **Revoked**; the remove and leave confirmations say what will stop working, for example "2 API keys and 3 share links they made will stop working." The Members, API keys, MCP and share links docs say so, and ADRs 0020, 0021 and 0037 record it.
+
+  Upgrade: keys and links made by people who left before this release are not revoked by it; review **Settings > API keys** and each report's **Share links** for ones you no longer want.
+
+- d6cbdb6: Security headers on every response. Pages send a Content-Security-Policy with a fresh nonce per request (scripts run only with it, no other site may frame the app, forms may only lead to this app and the platforms' consent pages), plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (share links and operate-as links keep their stricter ones) and a `Permissions-Policy` that turns off device features. Next no longer sends `X-Powered-By`. The bundled Caddy sends `Strict-Transport-Security` and drops its `Server` header; the self-hosting docs say what another reverse proxy should send.
+
+  Upgrade: none with the bundled Caddy. Behind another reverse proxy, send `Strict-Transport-Security` from it.
+
+- 8784dab: Someone guessing passwords can no longer lock an account's owner out when the app can't see client addresses (`BACKCAST_TRUSTED_PROXY_HOPS` unset or `0`, as in the quick start or the image run without Compose). There, failed sign-ins counted against the email alone, so ten wrong passwords locked everyone out of that account for 15 minutes. Now a browser where the account has signed in before gets a device cookie (an HMAC with `BACKCAST_AUTH_SECRET`, bound to that email), and its failed sign-ins count on their own. Browsers that never signed in as the account still share its count. Next gives server actions no socket address, and X-Forwarded-For is still ignored without a trusted proxy.
+- 2a4fbf3: The sign-up form no longer tells anyone which email addresses have accounts. Signing up without an invitation's link used to answer "There's already an account with that email" for an address with one and "Sign-up is by invitation only" for any other (or, with `BACKCAST_EMAIL_VERIFICATION` on, "check your email" against the refusal). Now the sign-up rule is asked before the address is looked up, and everyone it refuses sees "Sign-up needs an invitation link. If you already have an account, sign in instead." `@backcast/auth`'s `createAuth` adds `signUpWithPassword`, which the web app's form uses.
+- Updated dependencies [cd005b4]
+- Updated dependencies [4b5f8ef]
+- Updated dependencies [3987cfc]
+- Updated dependencies [032f73d]
+- Updated dependencies [b6deed7]
+- Updated dependencies [1233dfb]
+- Updated dependencies [bae0c6b]
+- Updated dependencies [c02e2d0]
+- Updated dependencies [8e8d5b8]
+- Updated dependencies [2a4fbf3]
+  - @backcast/ai@0.22.0
+  - @backcast/connectors-sdk@0.22.0
+  - @backcast/connector-amazon-ads@0.22.0
+  - @backcast/db@0.22.0
+  - @backcast/core@0.22.0
+  - @backcast/auth@0.22.0
+  - @backcast/connector-adroll@0.22.0
+  - @backcast/connector-attentive@0.22.0
+  - @backcast/connector-callrail@0.22.0
+  - @backcast/connector-choozle@0.22.0
+  - @backcast/connector-criteo@0.22.0
+  - @backcast/connector-csv@0.22.0
+  - @backcast/connector-facebook-pages@0.22.0
+  - @backcast/connector-ga4@0.22.0
+  - @backcast/connector-google-ads@0.22.0
+  - @backcast/connector-gsc@0.22.0
+  - @backcast/connector-http@0.22.0
+  - @backcast/connector-hubspot@0.22.0
+  - @backcast/connector-impact@0.22.0
+  - @backcast/connector-instagram@0.22.0
+  - @backcast/connector-judge-me@0.22.0
+  - @backcast/connector-klaviyo@0.22.0
+  - @backcast/connector-linkedin-ads@0.22.0
+  - @backcast/connector-linkedin-pages@0.22.0
+  - @backcast/connector-mailchimp@0.22.0
+  - @backcast/connector-merchant-center@0.22.0
+  - @backcast/connector-meta-ads@0.22.0
+  - @backcast/connector-microsoft-ads@0.22.0
+  - @backcast/connector-mntn@0.22.0
+  - @backcast/connector-okendo@0.22.0
+  - @backcast/connector-omnisend@0.22.0
+  - @backcast/connector-pinterest@0.22.0
+  - @backcast/connector-pinterest-ads@0.22.0
+  - @backcast/connector-recharge@0.22.0
+  - @backcast/connector-reddit-ads@0.22.0
+  - @backcast/connector-semrush@0.22.0
+  - @backcast/connector-sheets@0.22.0
+  - @backcast/connector-shopify@0.22.0
+  - @backcast/connector-skio@0.22.0
+  - @backcast/connector-snapchat-ads@0.22.0
+  - @backcast/connector-tiktok@0.22.0
+  - @backcast/connector-tiktok-ads@0.22.0
+  - @backcast/connector-yotpo@0.22.0
+  - @backcast/connector-youtube@0.22.0
+  - @backcast/demo@0.22.0
+  - @backcast/warehouse@0.22.0
+  - @backcast/goals@0.22.0
+  - @backcast/plugin-api@0.22.0
+  - @backcast/semantic@0.22.0
+  - @backcast/reporting@0.22.0
+  - @backcast/plugins@0.22.0
+  - @backcast/branding@0.22.0
+  - @backcast/ui@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes
