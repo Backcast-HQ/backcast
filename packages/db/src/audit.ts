@@ -36,6 +36,7 @@ const EVENTS = {
   "member.invitation_revoked": {
     revoked: "Revoked an invitation.",
     member_removed: "Revoked an invitation, because the person who sent it left the workspace.",
+    role_changed: "Revoked an invitation, because the person who sent it may no longer invite.",
   },
   "member.joined": "Joined the workspace.",
   "member.role_changed": ROLE_CHANGED,

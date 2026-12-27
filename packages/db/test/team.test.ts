@@ -95,6 +95,25 @@ describe.runIf(adminUrl)("team", () => {
     expect(await inA((tx) => setMemberRole(tx, outsider, "admin"))).toBe(false);
   });
 
+  it("revokes the invitations of someone who may no longer invite", async () => {
+    const invite = (email: string, invitedBy: string) =>
+      inA((tx) => createInvitation(tx, { workspaceId: A, email, role: "admin", invitedBy }));
+    // An admin asks in a second address of their own, and is then made a member.
+    const own = await invite("ada.again@example.com", admin);
+    const owners = await invite("someone@example.com", owner);
+    expect(await inA((tx) => setMemberRole(tx, admin, "owner"))).toBe(true);
+    const open = () => inA(async (tx) => (await listInvitations(tx)).map((i) => i.email).sort());
+    expect(await open()).toEqual(["ada.again@example.com", "someone@example.com"]);
+    expect(await inA((tx) => setMemberRole(tx, admin, "member"))).toBe(true);
+    expect(await open()).toEqual(["someone@example.com"]);
+    expect(
+      await system.acceptInvitation(own.token, { id: outsider, email: "ada.again@example.com" }),
+    ).toEqual({ ok: false, reason: "revoked" });
+    // Back as it was.
+    await inA((tx) => setMemberRole(tx, admin, "admin"));
+    await inA((tx) => revokeInvitation(tx, owners.id));
+  });
+
   it("invites by address, once per address, and never someone already in", async () => {
     await expect(
       inA((tx) =>

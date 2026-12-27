@@ -190,6 +190,18 @@ const CASES: Case<never>[] = [
     events: [["member.role_changed", "Bo", /an admin/]],
   }),
   define({
+    name: "making an admin a member, with an invitation they sent",
+    given: async (tx, w) => {
+      await setMemberRole(tx, w.bo, "admin");
+      await invite(tx, w, w.bo);
+    },
+    change: (tx, w) => setMemberRole(tx, w.bo, "member"),
+    events: [
+      ["member.role_changed", "Bo", /a member/],
+      ["member.invitation_revoked", "new@example.com", /may no longer invite/],
+    ],
+  }),
+  define({
     name: "saving the role someone already has",
     change: (tx, w) => setMemberRole(tx, w.bo, "member"),
     events: [],
