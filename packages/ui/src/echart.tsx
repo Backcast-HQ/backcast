@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
+import { CHART_TIMEOUT_MS, chartDrawn, chartLoading, loadChart } from "./chart-state.ts";
 
 /**
  * The theme's colors as a chart takes them, read from CSS variables on the chart's own element, so
@@ -104,7 +105,7 @@ const outlines = new Map<string, Promise<unknown>>();
 export function loadOutline(map: MapOutline): Promise<unknown> {
   let loading = outlines.get(map.url);
   if (!loading) {
-    loading = fetch(map.url).then((r) => {
+    loading = fetch(map.url, { signal: AbortSignal.timeout(CHART_TIMEOUT_MS) }).then((r) => {
       if (!r.ok) throw new Error(`The map outline ${map.name} couldn't be loaded (${r.status}).`);
       return r.json() as Promise<unknown>;
     });
@@ -158,15 +159,19 @@ export function EChart({
     let disposed = false;
     let cleanup = () => {};
     void (async () => {
-      const [core, charts, components, renderers, geo] = await Promise.all([
-        import("echarts/core"),
-        import("echarts/charts"),
-        import("echarts/components"),
-        import("echarts/renderers"),
-        // A map that can't load its outline draws nothing; its table still has the numbers.
-        map ? loadOutline(map).catch(() => null) : null,
-      ]);
-      if (disposed || (map && !geo)) return;
+      const loaded = await loadChart(
+        el,
+        Promise.all([
+          import("echarts/core"),
+          import("echarts/charts"),
+          import("echarts/components"),
+          import("echarts/renderers"),
+          // A map that can't load its outline says so; its table still has the numbers.
+          map ? loadOutline(map) : null,
+        ]),
+      );
+      if (disposed || !loaded) return;
+      const [core, charts, components, renderers, geo] = loaded;
       core.use([
         charts.LineChart,
         charts.BarChart,
@@ -197,6 +202,7 @@ export function EChart({
           { notMerge: true },
         );
         laidOut.current?.(categoryPositions(chart));
+        chartDrawn(el);
       };
       draw();
       const resize = new ResizeObserver(() => {
@@ -210,6 +216,7 @@ export function EChart({
         resize.disconnect();
         theme.disconnect();
         chart.dispose();
+        chartLoading(el);
       };
     })();
     return () => {
@@ -217,5 +224,14 @@ export function EChart({
       cleanup();
     };
   }, [option, label, map]);
-  return <div ref={ref} role="img" aria-label={label} className={className} style={style} />;
+  return (
+    <div
+      ref={ref}
+      role="img"
+      aria-label={label}
+      data-chart="loading"
+      className={className}
+      style={style}
+    />
+  );
 }

@@ -197,6 +197,44 @@ describe("without workspace subdomains", () => {
   });
 });
 
+describe("a share page printed from inside the host's network (ADR 0059)", () => {
+  const upgrades = (url: string, headers: Record<string, string> = {}) => {
+    const r = request(url);
+    for (const [k, v] of Object.entries(headers)) r.headers.set(k, v);
+    const res = proxy(r);
+    return res.headers.get("content-security-policy")?.includes("upgrade-insecure-requests");
+  };
+
+  for (const mode of ["one host", "workspace subdomains"]) {
+    it(`loads over plain http there, and nowhere else, with ${mode}`, () => {
+      vi.stubEnv("BACKCAST_BASE_URL", "https://app.example.com");
+      if (mode !== "one host") vi.stubEnv("BACKCAST_WORKSPACE_DOMAIN", "example.com");
+      const inside = "http://web:3000";
+      const page = proxy(request(`${inside}/r/abc_def?print=1`));
+      expect(passed(page)).toBe(true);
+      expect(page.headers.get("cache-control")).toBe("private, no-store");
+      expect(upgrades(`${inside}/r/abc_def?print=1`)).toBe(false);
+      // The rest of the policy stands.
+      expect(page.headers.get("content-security-policy")).toContain("'strict-dynamic'");
+      expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+
+      // Not without print=1, not for any other page there, and not at the public address,
+      // whatever a forwarded header says.
+      expect(upgrades(`${inside}/r/abc_def`)).toBe(true);
+      expect(upgrades(`${inside}/r/abc_def?print=2`)).toBe(true);
+      expect(upgrades(`${inside}/sign-in?print=1`)).toBe(true);
+      expect(upgrades("https://app.example.com/r/abc_def?print=1")).toBe(true);
+      expect(
+        upgrades("https://app.example.com/r/abc_def?print=1", { "x-forwarded-host": "web:3000" }),
+      ).toBe(true);
+      // The rest of the app there still asks for a sign-in, at the public address.
+      expect(location(proxy(request(`${inside}/workspaces`)))).toMatch(
+        /^https:\/\/app\.example\.com\/sign-in/,
+      );
+    });
+  }
+});
+
 describe("with workspace subdomains", () => {
   const SHARED = "http://app.backcast.test:3461";
   const ACME = "http://acme.backcast.test:3461";

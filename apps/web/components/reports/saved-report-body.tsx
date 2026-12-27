@@ -30,6 +30,7 @@ export function SavedReportBody({
   unnamedHref,
   overviewTab,
   notes,
+  paper = false,
 }: {
   brand: { reportingCurrency: string; reportingTimeZone: string };
   definition: ReadDefinition;
@@ -56,6 +57,8 @@ export function SavedReportBody({
   overviewTab?: string | undefined;
   /** Where a note added from a chart is saved; none on a share link or a read-only workspace. */
   notes?: ChartNotes | undefined;
+  /** Laid out for a renderer to print (ADR 0059): nothing to click, so no controls or page links. */
+  paper?: boolean;
 }) {
   const run = pages[0];
   const resolved = run.resolved;
@@ -158,15 +161,17 @@ export function SavedReportBody({
 
   return (
     <>
-      {/* Keyed by the picks in the URL, so back, forward or a pasted link starts it afresh. */}
-      <ReportControlsBar
-        key={picks ?? ""}
-        controls={definition.controls}
-        current={current}
-        options={options}
-        dimensionNames={dimensionNames}
-        lockedText={lockedText}
-      />
+      {paper ? null : (
+        // Keyed by the picks in the URL, so back, forward or a pasted link starts it afresh.
+        <ReportControlsBar
+          key={picks ?? ""}
+          controls={definition.controls}
+          current={current}
+          options={options}
+          dimensionNames={dimensionNames}
+          lockedText={lockedText}
+        />
+      )}
       <p className="text-sm text-text-2">
         {formatDays(resolved.range.days.from, resolved.range.days.to, locale)}
         {compared ? ` compared with ${formatDays(compared.from, compared.to, locale)}` : null}
@@ -184,7 +189,7 @@ export function SavedReportBody({
           </Link>
         ) : null}
       </p>
-      {definition.tabs.length > 1 ? (
+      {definition.tabs.length > 1 && !paper ? (
         <nav
           aria-label="Report pages"
           className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 print:hidden"

@@ -825,6 +825,27 @@ one: false for any other link. It works in a read-only workspace too. In a
 
 Where the workspace keeps an audit log, making and revoking a link are both in it, by the system.
 
+### Printing a report
+
+A browser you run (headless Chromium, say) can turn a share link into a PDF. Open its `path` with
+`?print=1` at any address the web app answers on, such as `http://web:3000` inside your own network:
+
+```ts
+const response = await page.goto(`http://web:3000${link.path}?print=1`);
+if (response?.status() !== 200) throw new Error("the link doesn't open");
+await page.waitForSelector('body[data-ready="true"]', { state: "attached", timeout: 60_000 });
+const pdf = await page.pdf({ format: "A4", printBackground: true });
+```
+
+- Every page of the report comes in order, each on a new sheet, in light colors, with the brand's
+  logo and no controls. It's laid out for A4 or Letter, upright, with its own margins, so leave the
+  PDF's margins at none.
+- `data-ready="true"` is set on `<body>` once every chart has drawn or said it couldn't, and the
+  fonts and logo are in. A chart gives up after 20 seconds, so allow a minute. A link that doesn't
+  open answers 404 and never sets it, so check the status first.
+- Numbers and dates follow the browser's language (`Accept-Language`).
+- Each time you open it counts as a view of the link. A link opens at most 60 times a minute.
+
 ## Reading data as a host
 
 A host can read some of what the core records straight from the database, connected as

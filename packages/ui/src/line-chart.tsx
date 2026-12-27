@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { chartDrawn, chartLoading, loadChart } from "./chart-state.ts";
 import { categoryPositions, type CategoryLayout } from "./echart.tsx";
 import { formatValue, type ValueUnit } from "./format.ts";
 
@@ -77,13 +78,17 @@ export function LineChart(props: LineChartProps) {
     let disposed = false;
     let cleanup = () => {};
     void (async () => {
-      const [core, charts, components, renderers] = await Promise.all([
-        import("echarts/core"),
-        import("echarts/charts"),
-        import("echarts/components"),
-        import("echarts/renderers"),
-      ]);
-      if (disposed) return;
+      const loaded = await loadChart(
+        el,
+        Promise.all([
+          import("echarts/core"),
+          import("echarts/charts"),
+          import("echarts/components"),
+          import("echarts/renderers"),
+        ]),
+      );
+      if (disposed || !loaded) return;
+      const [core, charts, components, renderers] = loaded;
       core.use([
         charts.LineChart,
         charts.BarChart,
@@ -201,6 +206,7 @@ export function LineChart(props: LineChartProps) {
           { notMerge: true },
         );
         laidOut.current?.(categoryPositions(chart));
+        chartDrawn(el);
       };
       draw();
       const resize = new ResizeObserver(() => {
@@ -214,6 +220,7 @@ export function LineChart(props: LineChartProps) {
         resize.disconnect();
         theme.disconnect();
         chart.dispose();
+        chartLoading(el);
       };
     })();
     return () => {
@@ -236,7 +243,15 @@ export function LineChart(props: LineChartProps) {
     kind,
   ]);
 
-  return <div ref={ref} role="img" aria-label={props.label} className={props.className} />;
+  return (
+    <div
+      ref={ref}
+      role="img"
+      aria-label={props.label}
+      data-chart="loading"
+      className={props.className}
+    />
+  );
 }
 
 /**

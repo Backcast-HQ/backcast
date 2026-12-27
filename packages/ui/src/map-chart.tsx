@@ -197,7 +197,7 @@ export function MapChart({
       {names ? (
         <EChart option={option} label={label} className={className} map={map} />
       ) : (
-        <div role="img" aria-label={label} className={className} />
+        <div role="img" aria-label={label} data-chart="loading" className={className} />
       )}
       <div className="flex items-center gap-2 font-mono text-[11px] text-muted" aria-hidden="true">
         <span className="tabular">{fmt(low)}</span>
