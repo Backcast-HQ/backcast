@@ -111,7 +111,9 @@ docker compose -f docker/compose.yml logs --no-log-prefix web | grep -A2 'one-ti
 
 Open `https://<BACKCAST_DOMAIN>` and select **Create the first account**. Enter the setup code,
 your name, email and a password of at least 12 characters, then **Create account**. Everyone after
-joins by invitation (see [Invite your team](../how-to/members.mdx)).
+joins by invitation (see [Invite your team](../how-to/members.mdx)). Signing up without an
+invitation's link says only that sign-up needs one, the same whether or not the address already has
+an account, so the form can't be used to find out who has one.
 
 The code works once, and stops working when the first account exists. If you've lost it, or it's
 been refused, restart the web app to print a new one, which retires the old one, and run the
@@ -273,9 +275,10 @@ With it on:
   right password, sends a new link. One address gets at most 5 links an hour, and the install 200
   (set `BACKCAST_VERIFICATION_EMAILS_PER_HOUR` to change that).
 - Signing up with an address that already has an account, confirmed or not, looks the same as a
-  new sign-up and sends nothing. Where anyone may sign up, the form can't be used to find out who
-  has an account. With sign-up by invitation only, an address without an invitation is still told
-  so.
+  new sign-up and sends nothing, so where anyone may sign up the form can't be used to find out who
+  has an account. With sign-up by invitation only, anyone without an invitation's link is told
+  that sign-up needs one, with or without this setting and whether or not the address has an
+  account.
 - The email says to ignore it if you didn't sign up: someone may have used your address.
 - Google and Microsoft sign-in never join an account whose address hasn't been confirmed, with or
   without this setting. Once its owner has confirmed it, signing in with Google or Microsoft for

@@ -9,6 +9,8 @@ const MESSAGES: Record<string, string> = {
   INVALID_EMAIL: "Enter a valid email address.",
   PASSWORD_TOO_SHORT: "Use a password of at least 12 characters.",
   PASSWORD_TOO_LONG: "Use a password of at most 128 characters.",
+  // Only after the sign-up rule let the address in (an invitation's link for it): a refused
+  // address never reaches the account lookup.
   USER_ALREADY_EXISTS: "There's already an account with that email. Sign in instead.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
     "There's already an account with that email. Sign in instead.",
@@ -18,8 +20,12 @@ const MESSAGES: Record<string, string> = {
     "Confirm your email address first: follow the link we emailed you, then sign in. If you can't find it, signing in again sends another, up to 5 an hour.",
 };
 
-const INVITE_ONLY =
-  "Sign-up is by invitation only. Ask the person who runs this Backcast to invite you.";
+/**
+ * Said to everyone the sign-up rule refuses, whether or not the address already has an account,
+ * so the form can't tell anyone which addresses do. The same with email verification on or off.
+ */
+export const SIGN_UP_NEEDS_INVITATION =
+  "Sign-up needs an invitation link. If you already have an account, sign in instead.";
 
 /** Said when the setup code field, shown only before the first account exists, is left empty. */
 export const SETUP_CODE_MISSING =
@@ -48,7 +54,7 @@ export function authErrorMessage(error: unknown, form: AuthForm): string {
   if (code && MESSAGES[code]) return MESSAGES[code];
   // The sign-up rule refused the address: everyone after the first person without an invitation's
   // link, and the first without the setup code (firstOrInvited).
-  if (form === "sign-up" && signUpRefused(error)) return INVITE_ONLY;
+  if (form === "sign-up" && signUpRefused(error)) return SIGN_UP_NEEDS_INVITATION;
   if (status === "TOO_MANY_REQUESTS") return "Too many attempts. Wait a minute and try again.";
   return form === "sign-in"
     ? "We couldn't sign you in. Try again in a moment."

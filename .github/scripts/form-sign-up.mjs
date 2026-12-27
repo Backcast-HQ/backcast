@@ -77,7 +77,7 @@ if (response.status === 303 || response.status === 307) {
   }
 } else if (response.status === 200) {
   const text = await response.text();
-  if (text.includes("by invitation only")) console.log("refused");
+  if (text.includes("needs an invitation link")) console.log("refused");
   else if (text.includes("setup code didn")) console.log("wrong code");
   else throw new Error("POST /sign-up answered 200 without a refusal");
 } else {

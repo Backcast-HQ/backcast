@@ -25,7 +25,10 @@ export interface AuthConfig {
   /**
    * Whether this email may create an account. The default, firstOrInvited, lets in the first
    * person, who sets up the install, only with its one-time setup code (issueSetupCode), and after
-   * them only someone holding an open invitation's link for that address.
+   * them only someone holding an open invitation's link for that address. Asked before Better
+   * Auth looks the address up (signUpWithPassword), so an address it refuses is told the same
+   * whether it has an account or not. An address it lets in that already has an account is told so,
+   * unless emailVerification is set: a rule that lets anyone in should set it too.
    */
   allowSignUp?: (email: string, db: pg.Pool, ctx: SignUpContext) => Promise<boolean>;
   /**
@@ -91,10 +94,11 @@ export const VERIFICATION_LINK_SECONDS = 60 * 60 * 24;
 
 /**
  * The error code sign-up refuses with when the address may not make an account (allowSignUp).
- * With email verification on, Better Auth answers a 403 from sign-up as if the address already had
- * an account (so sign-up can't reveal who has one), which would hide the refusal: so with
- * verification on the refusal is a 422 with this code instead. Without it, it stays the 403 it
- * always was, with no code.
+ * signUpWithPassword refuses with a 403 carrying this code, whether verification is on or not,
+ * before Better Auth looks the address up. The user-create hook, which asks again under the
+ * sign-up lock, refuses with a 422 and this code when verification is on (Better Auth would answer
+ * a 403 from there as if the address already had an account, hiding the refusal), and with a plain
+ * 403 when it's off.
  */
 export const SIGN_UP_NOT_ALLOWED = "SIGN_UP_NOT_ALLOWED";
 
@@ -269,7 +273,8 @@ export function createAuth(config: AuthConfig) {
       minPasswordLength: 12,
       maxPasswordLength: 128,
       // Also skips the session at sign-up, and answers a sign-up for an address that already has
-      // an account as if it were new, so the form can't be used to find out who has one.
+      // an account as if it were new. That alone doesn't hide who has an account: a refusal from
+      // the sign-up rule would still differ, so signUpWithPassword asks the rule first.
       requireEmailVerification: verification !== undefined,
     },
     ...(verification
@@ -381,6 +386,8 @@ export function createAuth(config: AuthConfig) {
             }
             scope.lock ??= await signUpLock.acquire();
             const email = user.email.toLowerCase();
+            // signUpWithPassword asked already; asked again here, under the lock, so a setup code
+            // spent or an invitation accepted in between still refuses.
             if (!(await allowSignUp(email, pool, scope.ctx))) {
               // Without verification, exactly the refusal sign-up has always given.
               if (!verification) {
@@ -482,9 +489,36 @@ export function createAuth(config: AuthConfig) {
     return defaultPolicy ? issueSetupCode(pool) : null;
   }
 
+  /**
+   * Makes a password account: signed in, unless verification is on (then a link is mailed). The
+   * sign-up rule is asked first, before Better Auth looks the address up. Better Auth checks for
+   * an existing account before the user-create hook runs, so asking only there would refuse a new
+   * address with one answer and turn a taken one away with another ("already exists" without
+   * verification, a made-up success with it), telling anyone who has an account. Asked here,
+   * everyone the rule refuses gets the same error, account or not, and only someone it lets in (the
+   * first person with the setup code, or an invitation link's holder) reaches Better Auth, which
+   * may then say the address has an account: they hold a secret for that address. A refusal costs a
+   * query or two and never hashes the password, the same whether the address has an account or
+   * not; only a sign-up the rule allows hashes it. The hook asks again under the sign-up lock.
+   */
+  async function signUpWithPassword(
+    body: { name: string; email: string; password: string; callbackURL?: string },
+    headers: Headers,
+    ctx: SignUpContext = {},
+  ) {
+    if (!(await allowSignUp(body.email.trim().toLowerCase(), pool, ctx))) {
+      throw new APIError("FORBIDDEN", {
+        code: SIGN_UP_NOT_ALLOWED,
+        message: "Sign-up is by invitation only",
+      });
+    }
+    return serializeSignUp(() => auth.api.signUpEmail({ body, headers }), ctx);
+  }
+
   return {
     auth,
     serializeSignUp,
+    signUpWithPassword,
     verificationLink,
     setupCodeRequired,
     newSetupCode,

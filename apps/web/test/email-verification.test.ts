@@ -94,7 +94,7 @@ describe("messages", () => {
       code: "SIGN_UP_NOT_ALLOWED",
       message: "Sign-up is by invitation only",
     });
-    expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up is by invitation only\./);
+    expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up needs an invitation link\./);
   });
 
   it("explains a confirmation link that didn't work", () => {

@@ -15,7 +15,7 @@ describe("authErrorMessage", () => {
 
   it("explains invitation-only sign-up", () => {
     const error = new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
-    expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up is by invitation only\./);
+    expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up needs an invitation link\./);
   });
 
   it("tells the sign-up rule's refusals from every other failure", () => {

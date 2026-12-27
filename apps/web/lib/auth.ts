@@ -164,12 +164,17 @@ export function getAuth(): Auth {
   return created().auth;
 }
 
-/** Runs a sign-up under the lock that keeps two sign-ups from both becoming the first account. */
-export function serializeSignUp<T>(
-  fn: () => Promise<T>,
+/**
+ * Makes a password account, asking the sign-up rule before anything looks the address up, so a
+ * refusal reads the same whether the address has an account or not. Runs under the lock that keeps
+ * two sign-ups from both becoming the first account.
+ */
+export async function signUpWithPassword(
+  body: { name: string; email: string; password: string; callbackURL?: string },
+  headers: Headers,
   ctx: { invitationToken?: string; setupCode?: string } = {},
-): Promise<T> {
-  return created().serializeSignUp(fn, ctx);
+): Promise<void> {
+  await created().signUpWithPassword(body, headers, ctx);
 }
 
 /**

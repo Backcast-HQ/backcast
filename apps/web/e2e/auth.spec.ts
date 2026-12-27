@@ -46,7 +46,7 @@ test("sign-up after the first account is by invitation", async ({ page }, info) 
   await page.getByLabel("Email").fill(`second-${Date.now()}@example.com`);
   await page.getByLabel("Password").fill("a-long-enough-password");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.locator("#form-error")).toContainText("Sign-up is by invitation only.");
+  await expect(page.locator("#form-error")).toContainText("Sign-up needs an invitation link.");
 });
 
 test("signing out ends the session", async ({ page }, info) => {
