@@ -99,48 +99,52 @@ export const inviteMember = workspaceAction(
     const emails = canSendEmail();
     const hourAgo = new Date(Date.now() - 3_600_000);
     const typed = { email: text(form, "email"), role: text(form, "role") };
-    const result = await inWorkspace(ctx, async (tx, role) => {
-      const parsed = parseInvite(typed, role);
-      if (!parsed.ok) return parsed;
-      try {
-        // Counted before this one, so the cap is how many emails an hour, not one fewer.
-        let limited = false;
-        if (emails) {
-          // Takes the install's invitation lock, so the counts below can't be raced past.
-          const workspace = await invitationsSince(tx, hourAgo);
-          const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
-          limited =
-            workspace >= INVITATION_EMAIL_CAP.workspace ||
-            install.byUser >= INVITATION_EMAIL_CAP.person ||
-            install.all >= INVITATION_EMAIL_CAP.install;
-        }
-        const made = await createInvitation(tx, {
-          workspaceId: ctx.workspace.id,
-          invitedBy: ctx.user.id,
-          ...parsed.data,
-        });
-        // Takes its slot under the lock; given back below if the send fails.
-        if (emails && !limited)
-          await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
-        return {
-          ok: true as const,
-          id: made.id,
-          token: made.token,
-          email: parsed.data.email,
-          role: parsed.data.role,
-          limited,
-        };
-      } catch (error) {
-        if (error instanceof AlreadyMemberError) {
+    const result = await inWorkspace(
+      ctx,
+      async (tx, role) => {
+        const parsed = parseInvite(typed, role);
+        if (!parsed.ok) return parsed;
+        try {
+          // Counted before this one, so the cap is how many emails an hour, not one fewer.
+          let limited = false;
+          if (emails) {
+            // Takes the install's invitation lock, so the counts below can't be raced past.
+            const workspace = await invitationsSince(tx, hourAgo);
+            const install = await getSystemDb().invitationsSince(hourAgo, ctx.user.id);
+            limited =
+              workspace >= INVITATION_EMAIL_CAP.workspace ||
+              install.byUser >= INVITATION_EMAIL_CAP.person ||
+              install.all >= INVITATION_EMAIL_CAP.install;
+          }
+          const made = await createInvitation(tx, {
+            workspaceId: ctx.workspace.id,
+            invitedBy: ctx.user.id,
+            ...parsed.data,
+          });
+          // Takes its slot under the lock; given back below if the send fails.
+          if (emails && !limited)
+            await setInvitationEmailed(tx, made.id, { at: new Date(), by: ctx.user.id });
           return {
-            ok: false as const,
-            field: "email" as const,
-            error: `${parsed.data.email} is already in this workspace.`,
+            ok: true as const,
+            id: made.id,
+            token: made.token,
+            email: parsed.data.email,
+            role: parsed.data.role,
+            limited,
           };
+        } catch (error) {
+          if (error instanceof AlreadyMemberError) {
+            return {
+              ok: false as const,
+              field: "email" as const,
+              error: `${parsed.data.email} is already in this workspace.`,
+            };
+          }
+          throw error;
         }
-        throw error;
-      }
-    });
+      },
+      { hold: true },
+    );
     if (!result.ok) return { error: result.error, field: result.field, ...typed };
     revalidatePath(`/w/${slug}/settings/members`);
     // With workspace subdomains the link names the workspace's own host, which hands /invite to the

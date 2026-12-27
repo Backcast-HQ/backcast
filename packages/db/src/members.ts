@@ -141,6 +141,16 @@ export async function withMember<T>(
   );
 }
 
+/**
+ * Whether the transaction reads every brand (ADR 0060): a member with all of them, or a process
+ * acting for the workspace. For what the app must leave out itself, since row level security lets it
+ * through: a shared lookup's entries name other brands' campaigns.
+ */
+export async function seesEveryBrand(tx: ScopedTx): Promise<boolean> {
+  const { rows } = await tx.execute<{ all: boolean }>(sql`select app_all_brands() as all`);
+  return rows[0]?.all === true;
+}
+
 /** The workspace's brands that aren't archived, by name. Run inside withMember. */
 export async function listBrands(tx: ScopedTx): Promise<BrandSummary[]> {
   return tx

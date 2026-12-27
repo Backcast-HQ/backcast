@@ -230,21 +230,17 @@ export interface UnnamedValues {
 }
 
 /**
- * A lookup's values without a name (ADR 0043, Decision 7): its source's values of its dimension
- * over `from`..`to`, ranked by the dimension's ranking input on that source, with the matched
- * keys dropped (ignoring case and surrounding spaces, as matching does), and the days each was
- * seen. Read through the query on the source's own connections, so RLS, complete periods and FX
- * hold and nothing is added across sources. Null when the source has no ranking input for the
- * dimension or no connection in reports.
+ * The query for a lookup's values on a brand: its dimension on the source's own connections, by the
+ * dimension's ranking input there. Null when the source has none, or no connection in reports.
  */
-export async function unnamedValues(
+async function lookupQuery(
   tx: ScopedTx,
   brandId: string,
-  lookup: { source: string; dimension: string; entries: readonly LookupEntry[] },
+  lookup: { source: string; dimension: string },
   from: string,
   to: string,
   now?: Date,
-): Promise<UnnamedValues | null> {
+) {
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider })
     .from(connections)
@@ -263,7 +259,7 @@ export async function unnamedValues(
     provider,
   );
   if (!metric || !getMetric(metric)) return null;
-  const base = {
+  const query = {
     brandId,
     metrics: [metric],
     from,
@@ -272,7 +268,55 @@ export async function unnamedValues(
     connectionIds: own.map((a) => a.id),
     ...(now ? { now } : {}),
   };
-  const totals = await queryMetrics(tx, { ...base, granularity: "total" });
+  return { metric, query };
+}
+
+/**
+ * Whether a brand's own data has each of a lookup's values, over `from`..`to`: a test for a key,
+ * matched as the lookup matches. What someone who can't see every brand may be shown of a lookup the
+ * whole workspace shares (ADR 0060), whose other entries name other brands' campaigns. None when
+ * the brand has nothing to read them from.
+ */
+export async function brandHasValue(
+  tx: ScopedTx,
+  brandId: string,
+  lookup: { source: string; dimension: string },
+  from: string,
+  to: string,
+  now?: Date,
+): Promise<(key: string) => boolean> {
+  const base = await lookupQuery(tx, brandId, lookup, from, to, now);
+  if (!base) return () => false;
+  const { rows } = await queryMetrics(tx, { ...base.query, granularity: "total" });
+  const seen = new Set(
+    rows.flatMap((r) => {
+      const value = r.dimensions?.[lookup.dimension];
+      return value ? [matchKey(value)] : [];
+    }),
+  );
+  return (key) => seen.has(matchKey(key));
+}
+
+/**
+ * A lookup's values without a name (ADR 0043, Decision 7): its source's values of its dimension
+ * over `from`..`to`, ranked by the dimension's ranking input on that source, with the matched
+ * keys dropped (ignoring case and surrounding spaces, as matching does), and the days each was
+ * seen. Read through the query on the source's own connections, so RLS, complete periods and FX
+ * hold and nothing is added across sources. Null when the source has no ranking input for the
+ * dimension or no connection in reports.
+ */
+export async function unnamedValues(
+  tx: ScopedTx,
+  brandId: string,
+  lookup: { source: string; dimension: string; entries: readonly LookupEntry[] },
+  from: string,
+  to: string,
+  now?: Date,
+): Promise<UnnamedValues | null> {
+  const base = await lookupQuery(tx, brandId, lookup, from, to, now);
+  if (!base) return null;
+  const { metric, query } = base;
+  const totals = await queryMetrics(tx, { ...query, granularity: "total" });
   const named = new Set(lookup.entries.map((e) => matchKey(e.key)));
   let total = new Decimal(0);
   let unnamedTotal = new Decimal(0);
@@ -291,7 +335,7 @@ export async function unnamedValues(
   const days = new Map<string, number>();
   if (listed.length > 0) {
     const byDay = await queryMetrics(tx, {
-      ...base,
+      ...query,
       granularity: "day",
       filter: [{ dimension: lookup.dimension, values: listed.map((v) => v.value) }],
     });

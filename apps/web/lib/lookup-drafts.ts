@@ -137,6 +137,7 @@ export function lookupDraftProps(
     readers: [],
     changes: [],
     template: false,
+    hiddenEntries: 0,
     overridesTemplate: false,
   };
   return {

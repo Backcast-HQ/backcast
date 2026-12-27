@@ -2,6 +2,7 @@
 // ApiError with a stable code. A key scoped to one brand can only name that brand.
 import { QueryRequest, type ApiError, type QueryResponse } from "@backcast/core";
 import {
+  NotAMemberError,
   recordQuery,
   type ApiKeyIdentity,
   type Connection,
@@ -10,7 +11,7 @@ import {
 } from "@backcast/db";
 import { QueryError, runQuery } from "@backcast/semantic";
 import { providerSetup } from "./connectors.ts";
-import type { ToolReader } from "./mcp/tools.ts";
+import { asReader, type ToolReader } from "./mcp/tools.ts";
 
 export interface QueryApiDeps {
   db: Connection;
@@ -161,7 +162,12 @@ export function readerOf(key: ApiKeyIdentity): "internal" | "shared" {
 
 /** What a key reads, as the read tools take it (ADR 0021). */
 export function keyReader(key: ApiKeyIdentity): ToolReader {
-  return { workspaceId: key.workspaceId, brandId: key.brandId, targets: readerOf(key) };
+  return {
+    workspaceId: key.workspaceId,
+    memberId: null,
+    brandId: key.brandId,
+    targets: readerOf(key),
+  };
 }
 
 export type QueryOutcome = { ok: true; result: QueryResponse } | { ok: false; error: ApiError };
@@ -217,7 +223,7 @@ export async function queryAs(
 
   try {
     const now = deps.now?.();
-    const result: QueryResponse = await deps.db.tenant.withWorkspace(reader.workspaceId, (tx) =>
+    const result: QueryResponse = await asReader(deps.db, reader, (tx) =>
       // The reader decides which targets the answer may carry: for a key, never more than it was
       // made for, and never internal ones for a key scoped to one brand, whatever its row says.
       runQuery(tx, q, {
@@ -229,6 +235,9 @@ export async function queryAs(
     );
     return { outcome: { ok: true, result }, logged: { ...logged, rowCount: result.rows.length } };
   } catch (error) {
+    // A person who left while the assistant was answering them: as for a brand they can't open.
+    if (error instanceof NotAMemberError)
+      return failure("not_found", "No such brand for this key.");
     if (error instanceof QueryError) {
       if (error.reason === "not_found") return failure("not_found", "No such brand for this key.");
       // A bare key (ADR 0042): refused, with the sourced keys the brand has for it.

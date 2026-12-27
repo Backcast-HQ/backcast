@@ -9,10 +9,12 @@ import {
   connections,
   createCustomMetric,
   memberships,
+  setMemberAccess,
   users,
   webSessionsDaily,
   workspaces,
   type Connection,
+  type MembershipRole,
 } from "@backcast/db";
 import { adminUrl, migratedDatabase } from "@backcast/db/testing";
 import { createEngagement, createTarget } from "@backcast/goals";
@@ -532,5 +534,23 @@ describe.runIf(adminUrl)("core.query and core.goals", () => {
     expect(Object.fromEntries(cad?.metrics.map((m) => [m.metric, m.value]) ?? [])).toEqual(
       own.rows[0]?.values,
     );
+  });
+
+  describe("for someone held to some brands (ADR 0060)", () => {
+    const hold = (role: MembershipRole, brandIds: string[] | null) =>
+      c.tenant.withWorkspace(A, (tx) => setMemberAccess(tx, user, { role, brandIds }));
+    afterAll(() => hold("member", null));
+
+    it("answers for those brands, and says nothing of the others", async () => {
+      await hold("member", [brand.cad]);
+      expect((await ask()).map((a) => a.brandId)).toEqual([brand.cad]);
+      expect(await ask({ brandIds: [brand.usd] })).toEqual([]);
+      const [mine, ...rest] = await goals({ reader: "internal" });
+      expect(rest).toEqual([]);
+      if (!mine?.ok) throw new Error("not answered");
+      expect(mine.brandId).toBe(brand.cad);
+      // The team's own targets are a member's to see, in their brands.
+      expect(mine.targets.map((t) => t.visibility)).toContain("internal");
+    });
   });
 });

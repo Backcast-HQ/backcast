@@ -66,16 +66,18 @@ async function auditFor({ user, workspace }: WorkspaceContext): Promise<AuditCon
 
 /**
  * Reads the workspace's data as the user, checking membership again inside the transaction (it
- * may have been removed since the page started). Not a member: a 404. Every signed-in page load
- * and action passes here, so it's where the member is noted as active, when it's their own session.
+ * may have been removed since the page started). RLS holds them to their brands (ADR 0060): one
+ * they don't have isn't found. Not a member: a 404. Every signed-in page load and action passes
+ * here, so it's where the member is noted as active, when it's their own session.
  * A workspace scheduled for deletion (ADR 0039) is a 404 too, so no page's data is read from it
  * even where the layout's notice isn't drawn again (a tab open from before), unless `whileLocked`:
- * the layout, which draws the notice, and canceling or leaving.
+ * the layout, which draws the notice, and canceling or leaving. `hold` is for making a key, link or
+ * invitation: a change to the person's access waits for it, and then revokes it if it must.
  */
 export async function inWorkspace<T>(
   ctx: WorkspaceContext,
   fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
-  { whileLocked = false }: { whileLocked?: boolean } = {},
+  { whileLocked = false, hold = false }: { whileLocked?: boolean; hold?: boolean } = {},
 ): Promise<T> {
   if (ctx.workspace.deleteAfter && !whileLocked) notFound();
   // Asked before the transaction, so a slow host never holds its locks.
@@ -84,6 +86,7 @@ export async function inWorkspace<T>(
     return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn, {
       active: ctx.user.own,
       audit,
+      hold,
     });
   } catch (error) {
     if (error instanceof NotAMemberError) notFound();

@@ -293,7 +293,7 @@ describe.runIf(adminUrl)("assistant drafts", () => {
   it("drafts from a template the brand can use, and flags every number for MCP", async () => {
     const listed = await listMetricTemplatesTool(
       { db: conn },
-      { workspaceId: A, brandId: brand, targets: "internal" },
+      { workspaceId: A, memberId: null, brandId: brand, targets: "internal" },
       { brand_id: brand },
     );
     if (!listed.ok) throw new Error("unreachable");

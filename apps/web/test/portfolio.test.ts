@@ -8,6 +8,7 @@ import {
   connect,
   listBrands,
   memberships,
+  setMemberAccess,
   users,
   withMember,
   workspaces,
@@ -393,8 +394,6 @@ describe.runIf(adminUrl)("portfolioRows", () => {
   });
 
   it("shows nobody a brand or a workspace they can't see", async () => {
-    // Another workspace's user, even in a transaction opened for this one.
-    expect(await rows({ userId: outsider })).toEqual([]);
     expect(await rows({ userId: "nobody" })).toEqual([]);
     expect(await query.portfolio({ workspaceId: WS, userId: outsider, ...days })).toEqual([]);
     expect(await rows({ brandIds: [randomUUID()] })).toEqual([]);
@@ -404,6 +403,29 @@ describe.runIf(adminUrl)("portfolioRows", () => {
       outsider,
     );
     expect(theirs.map((b) => b.name)).toEqual(["another workspace's"]);
+    // A transaction that isn't that user's own holds nobody to their brands: never answered.
+    const refused = /opened with withMember for that user/;
+    await expect(
+      c.tenant.withWorkspace(WS, (tx) => portfolioRows(tx, { userId: user, ...days, now })),
+    ).rejects.toThrow(refused);
+    await expect(rows({ userId: outsider })).rejects.toThrow(refused);
+    // Someone held to some brands (ADR 0060) gets those, by either way in, asked for or not.
+    const hold = (brandIds: string[] | null) =>
+      c.tenant.withWorkspace(WS, (tx) => setMemberAccess(tx, user, { role: "member", brandIds }));
+    await hold([quiet]);
+    try {
+      for (const brandIds of [undefined, [demo, quiet]]) {
+        const q = brandIds ? { brandIds } : {};
+        expect((await rows(q)).map((b) => b.brandId)).toEqual([quiet]);
+        const through = await query.portfolio({ workspaceId: WS, userId: user, ...days, ...q });
+        expect(through.map((b) => b.brandId)).toEqual([quiet]);
+      }
+      await hold([]);
+      expect(await rows()).toEqual([]);
+      expect(await query.portfolio({ workspaceId: WS, userId: user, ...days })).toEqual([]);
+    } finally {
+      await hold(null);
+    }
     await admin.query(
       `create policy narrowed on brands as restrictive for select to backcast_app using (id <> '${demo}')`,
     );

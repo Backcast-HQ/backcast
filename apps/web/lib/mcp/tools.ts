@@ -36,6 +36,8 @@ import {
   listBrandLookups,
   listEntriesOf,
   listBrands,
+  NotAMemberError,
+  withMember,
   type BrandSummary,
   type Connection,
   type ScopedTx,
@@ -85,6 +87,11 @@ import { sourceRequiredText } from "../targets.ts";
  */
 export interface ToolReader {
   workspaceId: string;
+  /**
+   * The member asking, whose brands bound what's read (ADR 0060); null for an API key, which is
+   * the workspace's and reads what it was made for.
+   */
+  memberId: string | null;
   brandId: string | null;
   /** Which targets it may see (ADR 0011). */
   targets: "internal" | "shared";
@@ -168,6 +175,21 @@ const refuse = <T>(code: ApiError["error"]["code"], message: string): ToolOutcom
   error: { error: { code, message } },
 });
 
+/**
+ * Runs a reader's query in its workspace: a person's as the member they are now, held to their
+ * brands by RLS, and an API key's as the workspace. Throws NotAMemberError for someone who has
+ * left meanwhile.
+ */
+export function asReader<T>(
+  db: Connection,
+  reader: ToolReader,
+  read: (tx: ScopedTx) => Promise<T>,
+): Promise<T> {
+  return reader.memberId === null
+    ? db.tenant.withWorkspace(reader.workspaceId, read)
+    : withMember(db.tenant, reader.memberId, reader.workspaceId, (tx) => read(tx));
+}
+
 /** The default number of efforts list_efforts gives. */
 export const DEFAULT_EFFORTS = 100;
 
@@ -186,18 +208,23 @@ async function forBrand<T>(
   if (reader.brandId !== null && reader.brandId.toLowerCase() !== brandId.toLowerCase()) {
     return refuse("forbidden", "This key can only read its own brand.");
   }
-  return deps.db.tenant.withWorkspace(reader.workspaceId, async (tx) => {
-    const brand = await getBrand(tx, brandId.toLowerCase());
-    if (!brand) return refuse<T>("not_found", "No such brand for this key.");
-    return ok(await read(tx, brand));
-  });
+  const missing = () => refuse<T>("not_found", "No such brand for this key.");
+  try {
+    return await asReader(deps.db, reader, async (tx) => {
+      const brand = await getBrand(tx, brandId.toLowerCase());
+      return brand ? ok(await read(tx, brand)) : missing();
+    });
+  } catch (error) {
+    if (error instanceof NotAMemberError) return missing();
+    throw error;
+  }
 }
 
 export async function listBrandsTool(
   deps: ToolDeps,
   reader: ToolReader,
 ): Promise<ToolOutcome<ListBrandsOutput>> {
-  const brands = await deps.db.tenant.withWorkspace(reader.workspaceId, async (tx) => {
+  const brands = await asReader(deps.db, reader, async (tx) => {
     if (reader.brandId === null) return listBrands(tx);
     const brand = await getBrand(tx, reader.brandId);
     return brand ? [brand] : [];

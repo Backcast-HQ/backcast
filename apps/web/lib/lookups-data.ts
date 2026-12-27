@@ -1,8 +1,9 @@
 // The Fields page's lookups, read for one brand (ADR 0043, Decision 7): its own lookups with their
 // entries, change logs and the fields that read them, and the sources and dimensions a new lookup
 // can name values of (the brand's sources in reports, and the dimensions their bindings carry).
-import { customReads } from "@backcast/core";
+import { customReads, type LookupEntry } from "@backcast/core";
 import {
+  getBrand,
   listBrandConnections,
   listBrandFields,
   listBrandLookups,
@@ -11,12 +12,39 @@ import {
   listLookups,
   listMembers,
   reportsReadingKey,
+  seesEveryBrand,
   type ScopedTx,
 } from "@backcast/db";
-import { AD_PROVIDERS, brandDimensions } from "@backcast/semantic";
+import { AD_PROVIDERS, brandDimensions, brandHasValue } from "@backcast/semantic";
+import { appNow } from "./clock.ts";
+import { addDays, todayIn } from "./overview.ts";
 import { providerName } from "./connections.ts";
 import { changeLines, stateBefore, type LookupSourceOption, type LookupView } from "./lookups.ts";
 import { dimensionLabel } from "./report-view.ts";
+
+/** How far back a brand's own data is looked through for a shared lookup's values. */
+const OWN_VALUE_DAYS = 365;
+
+/**
+ * The entries of `lookup` to give this person on this brand: all of the brand's own, and all of a
+ * workspace lookup's to someone who sees every brand. To anyone else, only a workspace lookup's
+ * entries that name a value in the brand's own data, since the rest name other brands' campaigns.
+ */
+async function entriesShown(
+  tx: ScopedTx,
+  brandId: string,
+  lookup: { source: string; dimension: string; template: boolean },
+  entries: LookupEntry[],
+  everyBrand: boolean,
+): Promise<LookupEntry[]> {
+  if (everyBrand || !lookup.template || entries.length === 0) return entries;
+  const brand = await getBrand(tx, brandId);
+  if (!brand) return [];
+  const now = appNow();
+  const to = addDays(todayIn(brand.reportingTimeZone, now), -1);
+  const has = await brandHasValue(tx, brandId, lookup, addDays(to, 1 - OWN_VALUE_DAYS), to, now);
+  return entries.filter((e) => has(e.key));
+}
 
 export interface LookupsData {
   lookups: LookupView[];
@@ -48,9 +76,13 @@ export async function loadLookups(
   const names = new Map((await listMembers(tx)).map((m) => [m.userId, m.name ?? m.email]));
   const person = (id: string | null) => (id ? (names.get(id) ?? null) : null);
   const lookups: LookupView[] = [];
+  const everyBrand = await seesEveryBrand(tx);
   for (const r of records) {
-    const changes = await listLookupChanges(tx, r.id);
-    const now = { label: r.label, fallback: r.fallback, entries: entries.get(r.id) ?? [] };
+    const all = entries.get(r.id) ?? [];
+    const shown = await entriesShown(tx, brandId, r, all, everyBrand);
+    // A workspace lookup's log names every brand's values too: it goes with the entries.
+    const changes = r.template && !everyBrand ? [] : await listLookupChanges(tx, r.id);
+    const now = { label: r.label, fallback: r.fallback, entries: shown };
     lookups.push({
       id: r.id,
       key: r.key,
@@ -60,7 +92,8 @@ export async function loadLookups(
       dimension: r.dimension,
       dimensionLabel: dimensionLabel(r.dimension, picked),
       fallback: r.fallback,
-      entries: entries.get(r.id) ?? [],
+      entries: shown,
+      hiddenEntries: all.length - shown.length,
       archived: r.archivedAt !== null,
       madeBy: person(r.createdBy),
       madeAt: r.createdAt.toISOString(),

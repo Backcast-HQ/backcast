@@ -35,6 +35,7 @@ export {
   rankedValues,
   rankingInput,
   unnamedValues,
+  brandHasValue,
   type RankedValues,
   type UnnamedValues,
 } from "./ranking.ts";

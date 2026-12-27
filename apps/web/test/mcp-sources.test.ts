@@ -76,6 +76,7 @@ describe.runIf(adminUrl)("MCP tools by source", () => {
   const inWs = <T>(ws: string, fn: (tx: ScopedTx) => Promise<T>) => c.tenant.withWorkspace(ws, fn);
   const reader = (ws: string, targets: "internal" | "shared" = "internal"): ToolReader => ({
     workspaceId: ws,
+    memberId: null,
     brandId: null,
     targets,
   });
