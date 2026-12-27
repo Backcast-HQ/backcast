@@ -15,18 +15,18 @@
     "eval": "tsx evals/run.ts"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.119",
-    "@ai-sdk/google": "^4.0.137",
-    "@ai-sdk/openai": "^4.0.133",
-    "@ai-sdk/openai-compatible": "^3.0.103",
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai-compatible": "^3.0.109",
     "@backcast/connectors-sdk": "workspace:*",
     "@backcast/core": "workspace:*",
-    "ai": "^7.1.4",
+    "ai": "^7.1.15",
     "decimal.js": "^10.6.0",
     "undici": "^7.30.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
