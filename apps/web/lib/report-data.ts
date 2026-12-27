@@ -2,20 +2,19 @@
 // in the caller's transaction (one workspace, under RLS).
 import type { QueryResponse } from "@backcast/core";
 import { getBrand, type BrandSummary, type ScopedTx } from "@backcast/db";
+import type { EngagementSummary, TargetSummary } from "@backcast/goals";
 import {
-  listEngagements,
-  listTargets,
-  listTargetVersions,
-  type EngagementSummary,
-  type TargetSummary,
-  type TargetVersion,
-} from "@backcast/goals";
-import { runQuery } from "@backcast/semantic";
+  loadRunningTargets,
+  runQuery,
+  type MetricNames,
+  type ProgressView,
+  type RunningTargets,
+} from "@backcast/semantic";
 import { todayIn } from "./overview.ts";
 import { monthLastYear, monthSpan, previousMonth, type ReportView } from "./report.ts";
-import type { MetricNames } from "./report-view.ts";
 import { brandTiles } from "./starter-sources.ts";
-import { loadTargetNames, loadTargetProgress, type ProgressView } from "./target-progress.ts";
+
+export { loadRunningTargets, type RunningTargets };
 
 export interface ReportData {
   brand: BrandSummary;
@@ -43,17 +42,6 @@ export interface ReportData {
   /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
   names: MetricNames;
 }
-
-export interface RunningTargets {
-  /** The engagements that ran during the days, each with its targets, in the engagements' order. */
-  engagements: { engagement: EngagementSummary; targets: TargetSummary[] }[];
-  progress: Map<string, ProgressView>;
-  /** Names of the custom metrics and sheets' columns the targets read (ADR 0042). */
-  names: MetricNames;
-}
-
-const overlaps = (e: EngagementSummary, span: { from: string; to: string }) =>
-  (e.startsOn === null || e.startsOn <= span.to) && (e.endsOn === null || e.endsOn >= span.from);
 
 /**
  * A brand's report for one complete month. Targets come as the chosen reader sees them: shared
@@ -116,49 +104,4 @@ export async function loadReport(
     progress,
     names,
   };
-}
-
-/**
- * The targets of the engagements that ran during some days, as the reader may see them, with their
- * progress as of the last day: the monthly report's Targets card and a report's targets module.
- * Engagements archived since still count: a past period doesn't change.
- */
-export async function loadRunningTargets(
-  tx: ScopedTx,
-  brandId: string,
-  span: { from: string; to: string },
-  opts: { reader: "internal" | "shared"; today: string; now: Date; engagementId?: string },
-): Promise<RunningTargets> {
-  const { reader, today, now } = opts;
-  const running = (await listEngagements(tx, brandId)).filter(
-    (e) => overlaps(e, span) && (opts.engagementId === undefined || e.id === opts.engagementId),
-  );
-  const byId = new Map(running.map((e) => [e.id, e]));
-  // Only targets that had a value by the last day: one set later never applied to it.
-  const targets = (await listTargets(tx, brandId, { reader, day: span.to })).filter(
-    (t) => t.engagementId !== null && byId.has(t.engagementId) && t.value !== null,
-  );
-  const history = new Map<string, TargetVersion[]>();
-  for (const t of targets)
-    history.set(t.id, await listTargetVersions(tx, brandId, t.id, { reader }));
-  const progress = await loadTargetProgress(
-    tx,
-    brandId,
-    targets,
-    (t) => (t.engagementId ? byId.get(t.engagementId) : undefined),
-    history,
-    { today, now, asOf: span.to },
-  );
-  const engagements = running
-    .map((engagement) => ({
-      engagement,
-      targets: targets.filter((t) => t.engagementId === engagement.id),
-    }))
-    .filter((e) => e.targets.length > 0);
-  const names = await loadTargetNames(
-    tx,
-    brandId,
-    targets.map((t) => t.metricKey),
-  );
-  return { engagements, progress, names };
 }

@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./fields": "./src/fields.ts",
-    "./lookups": "./src/lookups.ts"
+    "./lookups": "./src/lookups.ts",
+    "./provider-names": "./src/provider-names.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -17,6 +18,8 @@
   "dependencies": {
     "@backcast/core": "workspace:*",
     "@backcast/db": "workspace:*",
+    "@backcast/goals": "workspace:*",
+    "@backcast/reporting": "workspace:*",
     "@backcast/warehouse": "workspace:*",
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4"
