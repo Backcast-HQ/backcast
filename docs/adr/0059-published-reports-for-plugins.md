@@ -160,3 +160,10 @@ in packages both import, and the worker reads the same model settings and egress
 - The check on a summary runs the report twice.
 - The print page is a contract: a renderer waits on `data-ready`, so a module that draws in the
   browser must say when it's done.
+
+## Amended at build
+
+1. **Subdomain mode needed no change.** The app has always served a host outside its domain as the
+   shared host, so only the policy's upgrade stood in a renderer's way.
+2. **A chart that can't load says so** on every page, not just the printed one: the same code tells
+   `data-ready` it's finished.

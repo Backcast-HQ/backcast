@@ -122,7 +122,7 @@ export function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy({
     nonce,
     dev: process.env.NODE_ENV === "development",
-    https: servedOverHttps(request),
+    https: servedOverHttps(request) && !printedInside(request),
     sharedOrigin: workspaceDomain()?.shared.origin,
   });
   const forwarded = new Headers(request.headers);
@@ -139,6 +139,21 @@ export function proxy(request: NextRequest) {
 /** Whether the app's public address is https, as the session cookie's Secure flag decides. */
 function servedOverHttps(request: NextRequest): boolean {
   return (process.env.BACKCAST_BASE_URL ?? request.url).startsWith("https://");
+}
+
+/**
+ * A share page a renderer prints from inside the host's own network (`/r/<token>?print=1` on, say,
+ * http://web:3000; ADR 0059). There the page's scripts and styles are on plain http, and asking the
+ * browser to upgrade them to https would leave it blank. Only for that page, and only on a host
+ * other than the public one, where https still holds. The Host header is the requester's to set,
+ * but it changes only their own answer, and the page loads nothing from another origin.
+ */
+function printedInside(request: NextRequest): boolean {
+  if (!SHARED_PAGE.test(request.nextUrl.pathname)) return false;
+  if (request.nextUrl.searchParams.get("print") !== "1") return false;
+  const publicHost = URL.parse(process.env.BACKCAST_BASE_URL ?? "")?.host;
+  const host = request.headers.get("host")?.toLowerCase();
+  return publicHost !== undefined && host !== undefined && host !== publicHost;
 }
 
 /** Where a request goes. `forwarded` is the request's headers with the policy and its nonce. */

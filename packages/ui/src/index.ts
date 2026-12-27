@@ -24,6 +24,7 @@ export {
   type ChartOption,
   type MapOutline,
 } from "./echart.tsx";
+export { CHART_LOADING_SELECTOR, CHART_TIMEOUT_MS } from "./chart-state.ts";
 export { MapChart, US_STATES, WORLD, type MapArea } from "./map-chart.tsx";
 export {
   ComboChart,

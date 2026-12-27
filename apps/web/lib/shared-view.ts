@@ -56,6 +56,9 @@ export type SharedData =
 /** The shared page's URL parameters, as Next gives them. Only interactive controls are read. */
 export type ReaderParams = Readonly<Record<string, string | string[] | undefined>>;
 
+/** Whether the page is asked for laid out for a renderer to print, `print=1` (ADR 0059). */
+export const asksForPaper = (params: ReaderParams): boolean => params.print === "1";
+
 export interface SharedDeps {
   db: Pick<Connection, "tenant">;
   system: Pick<SystemDatabase, "shareLinkByToken">;
