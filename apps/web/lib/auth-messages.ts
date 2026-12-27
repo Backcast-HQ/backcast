@@ -21,14 +21,34 @@ const MESSAGES: Record<string, string> = {
 const INVITE_ONLY =
   "Sign-up is by invitation only. Ask the person who runs this Backcast to invite you.";
 
+/** Said when the setup code field, shown only before the first account exists, is left empty. */
+export const SETUP_CODE_MISSING =
+  "Enter the setup code. It's in the web app's log, printed when it started.";
+
+/**
+ * Said when the sign-up rule refuses a sign-up that brought a setup code. It says nothing about
+ * why: a wrong code, a replaced one, or an account made in the meantime all read the same.
+ */
+export const SETUP_CODE_WRONG =
+  "That setup code didn't work. Use the newest one in the web app's log: each restart prints a new one.";
+
+/**
+ * Whether the sign-up rule refused the sign-up (allowSignUp): a 403, or a 422 with this code when
+ * verification is on.
+ */
+export function signUpRefused(error: unknown): boolean {
+  const { status, code } = describe(error);
+  if (code && MESSAGES[code]) return false;
+  return code === "SIGN_UP_NOT_ALLOWED" || status === "FORBIDDEN";
+}
+
 /** The message for a Better Auth error, or a fallback for anything unexpected. */
 export function authErrorMessage(error: unknown, form: AuthForm): string {
   const { status, code } = describe(error);
   if (code && MESSAGES[code]) return MESSAGES[code];
-  // The sign-up rule refused the address: a 403, or a 422 with this code when verification is on.
-  if (form === "sign-up" && code === "SIGN_UP_NOT_ALLOWED") return INVITE_ONLY;
-  // Sign-up's database hook refuses everyone after the first person (onlyFirstUser).
-  if (form === "sign-up" && status === "FORBIDDEN") return INVITE_ONLY;
+  // The sign-up rule refused the address: everyone after the first person without an invitation's
+  // link, and the first without the setup code (firstOrInvited).
+  if (form === "sign-up" && signUpRefused(error)) return INVITE_ONLY;
   if (status === "TOO_MANY_REQUESTS") return "Too many attempts. Wait a minute and try again.";
   return form === "sign-in"
     ? "We couldn't sign you in. Try again in a moment."

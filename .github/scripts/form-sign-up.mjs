@@ -1,13 +1,27 @@
 // Signs up through the app's sign-up form the way a browser without JavaScript does: read the
 // form's hidden server-action fields from /sign-up, then post them with the person's details.
 // Prints "created" when the form redirects (the account exists and is signed in), "refused" when
-// the page comes back saying sign-up is by invitation, and fails on anything else. With --demo, it
-// then opens home as the new person, who has no workspace yet, and prints "created demo" when home
-// offers the demo workspace (the web app sees BACKCAST_DEMO=on) or "created no-demo" when it doesn't.
-// Usage: node form-sign-up.mjs <base url> <email> [--demo]
-const [base, email, flag] = process.argv.slice(2);
-if (!base || !email || (flag !== undefined && flag !== "--demo")) {
-  console.error("usage: node form-sign-up.mjs <base url> <email> [--demo]");
+// the page comes back saying sign-up is by invitation, "wrong code" when it says the setup code
+// didn't work, and fails on anything else. With --code, it fills in the first account's setup code,
+// which the page must then ask for. With --demo, it then opens home as the new person, who has no
+// workspace yet, and prints "created demo" when home offers the demo workspace (the web app sees
+// BACKCAST_DEMO=on) or "created no-demo" when it doesn't.
+// Usage: node form-sign-up.mjs <base url> <email> [--demo] [--code <setup code>]
+const USAGE = "usage: node form-sign-up.mjs <base url> <email> [--demo] [--code <setup code>]";
+const [base, email, ...rest] = process.argv.slice(2);
+let flag;
+let code;
+while (rest.length > 0) {
+  const arg = rest.shift();
+  if (arg === "--demo") flag = arg;
+  else if (arg === "--code" && rest.length > 0) code = rest.shift();
+  else {
+    console.error(USAGE);
+    process.exit(2);
+  }
+}
+if (!base || !email) {
+  console.error(USAGE);
   process.exit(2);
 }
 
@@ -31,6 +45,11 @@ for (const [input] of html.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) {
 }
 if (![...form.keys()].some((k) => k.startsWith("$ACTION"))) {
   throw new Error("the sign-up page has no server-action form");
+}
+if (code !== undefined) {
+  if (!html.includes('name="setupCode"'))
+    throw new Error("the sign-up page asks for no setup code");
+  form.append("setupCode", code);
 }
 form.append("name", "Owner");
 form.append("email", email);
@@ -56,8 +75,11 @@ if (response.status === 303 || response.status === 307) {
   } else {
     console.log("created");
   }
-} else if (response.status === 200 && (await response.text()).includes("by invitation only")) {
-  console.log("refused");
+} else if (response.status === 200) {
+  const text = await response.text();
+  if (text.includes("by invitation only")) console.log("refused");
+  else if (text.includes("setup code didn")) console.log("wrong code");
+  else throw new Error("POST /sign-up answered 200 without a refusal");
 } else {
   throw new Error(`POST /sign-up answered ${response.status}`);
 }

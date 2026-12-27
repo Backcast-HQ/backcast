@@ -1,5 +1,5 @@
 // The first-account race: sign-ups that arrive together, through two app processes, against a
-// real database. Exactly one becomes the first account.
+// real database. Exactly one becomes the first account, though every one brings the setup code.
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -31,13 +31,17 @@ describe.runIf(adminUrl)("first sign-up", () => {
   });
 
   it("lets exactly one of several simultaneous first sign-ups through", async () => {
+    const setupCode = await processes[0]?.newSetupCode();
+    if (!setupCode) throw new Error("no setup code while the install has no users");
     const attempts = Array.from({ length: 6 }, (_, i) => {
       const p = processes[i % 2];
       if (!p) throw new Error("no auth server");
-      return p.serializeSignUp(() =>
-        p.auth.api.signUpEmail({
-          body: { email: `owner${i}@example.com`, password: PASSWORD, name: `Owner ${i}` },
-        }),
+      return p.serializeSignUp(
+        () =>
+          p.auth.api.signUpEmail({
+            body: { email: `owner${i}@example.com`, password: PASSWORD, name: `Owner ${i}` },
+          }),
+        { setupCode },
       );
     });
     const results = await Promise.allSettled(attempts);
@@ -47,12 +51,16 @@ describe.runIf(adminUrl)("first sign-up", () => {
     }
     const { rows } = await admin.query("select 1 from users");
     expect(rows).toHaveLength(1);
+    // The winner spent the code.
+    const { rows: codes } = await admin.query("select 1 from setup_code");
+    expect(codes).toHaveLength(0);
   });
 
   it("refuses a sign-up that doesn't hold the lock", async () => {
     await admin.query("delete from users");
     const p = processes[0];
     if (!p) throw new Error("no auth server");
+    await p.newSetupCode();
     await expect(
       p.auth.api.signUpEmail({
         body: { email: "unlocked@example.com", password: PASSWORD, name: "Unlocked" },
@@ -60,5 +68,31 @@ describe.runIf(adminUrl)("first sign-up", () => {
     ).rejects.toThrow();
     const { rows } = await admin.query("select 1 from users");
     expect(rows).toHaveLength(0);
+  });
+
+  it("asks for no setup code when the install sets its own sign-up rule", async () => {
+    await admin.query("delete from users");
+    await admin.query("delete from setup_code");
+    const custom = createAuth({
+      systemDatabaseUrl: db.systemUrl,
+      secret: randomBytes(32).toString("hex"),
+      baseURL: "http://localhost:3000",
+      allowSignUp: async () => true,
+    });
+    try {
+      expect(await custom.setupCodeRequired()).toBe(false);
+      expect(await custom.newSetupCode()).toBeNull();
+      const { rows: codes } = await admin.query("select 1 from setup_code");
+      expect(codes).toHaveLength(0);
+      await custom.serializeSignUp(() =>
+        custom.auth.api.signUpEmail({
+          body: { email: "hosted@example.com", password: PASSWORD, name: "Hosted" },
+        }),
+      );
+      const { rows } = await admin.query("select 1 from users");
+      expect(rows).toHaveLength(1);
+    } finally {
+      await custom.close();
+    }
   });
 });

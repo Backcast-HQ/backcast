@@ -167,9 +167,56 @@ export function getAuth(): Auth {
 /** Runs a sign-up under the lock that keeps two sign-ups from both becoming the first account. */
 export function serializeSignUp<T>(
   fn: () => Promise<T>,
-  ctx: { invitationToken?: string } = {},
+  ctx: { invitationToken?: string; setupCode?: string } = {},
 ): Promise<T> {
   return created().serializeSignUp(fn, ctx);
+}
+
+/**
+ * Whether the sign-up form asks for the setup code: the install has no users yet, and no plugin
+ * sets its own sign-up rule.
+ */
+export function setupCodeRequired(): Promise<boolean> {
+  return created().setupCodeRequired();
+}
+
+/**
+ * At startup, while the install has no users: makes a fresh setup code for the first account and
+ * prints it to the log, the one place it's shown, so whoever runs the install can create the first
+ * account and nobody who merely found its address can. Each start prints a new one and the last
+ * printed is the one that works, so restarting the web app is how to get a lost code. Written
+ * straight to stdout, not through console or the logger, so error reporting never picks it up.
+ * A failure is logged without the code and doesn't stop the app.
+ */
+export async function announceSetupCode(
+  write: (text: string) => void = (text) => process.stdout.write(text),
+): Promise<void> {
+  try {
+    const code = await created().newSetupCode();
+    if (!code) return;
+    write(setupCodeBanner(code));
+  } catch (error) {
+    console.warn(
+      "No setup code for the first account: the database couldn't be reached. Restart the web app to try again.",
+      error instanceof Error ? error.name : "unknown",
+    );
+  }
+}
+
+/** What the log says about the setup code. */
+export function setupCodeBanner(code: string): string {
+  return [
+    "",
+    "backcast: this install has no accounts yet. To create the first one, which owns it, open the",
+    "backcast: sign-up page and enter this one-time setup code:",
+    "backcast:",
+    `backcast:     ${code}`,
+    "backcast:",
+    "backcast: It works once, and only until the first account exists. Restarting the web app",
+    "backcast: prints a new one and retires this one.",
+    "",
+    "",
+  ].join("\n");
 }
 
 const pair = (id: string, secret: string) => {

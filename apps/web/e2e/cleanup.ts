@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { issueSetupCode } from "@backcast/db";
 import pg from "pg";
 import { DEMO_WORKSPACE_ID } from "./fixtures.ts";
 import { E2E_USER } from "./support.ts";
@@ -413,4 +414,17 @@ export async function storedSignupSource(email: string): Promise<unknown> {
     source = rows.length > 0 ? rows[0]?.source : undefined;
   });
   return source;
+}
+
+/**
+ * A fresh setup code for the first account, replacing the one the web app printed at startup, the
+ * way a restart would: the e2e run can't read the log, and only a hash is stored. Null once the
+ * database has an account, or when there's no system URL to write with.
+ */
+export async function freshSetupCode(): Promise<string | null> {
+  let code: string | null = null;
+  await asSystem(async (client) => {
+    code = await issueSetupCode(client);
+  });
+  return code;
 }

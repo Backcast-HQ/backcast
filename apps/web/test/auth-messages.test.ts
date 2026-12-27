@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import { describe, expect, it } from "vitest";
-import { authErrorMessage, safeNext, signInUrl } from "../lib/auth-messages.ts";
+import { authErrorMessage, safeNext, signInUrl, signUpRefused } from "../lib/auth-messages.ts";
 
 describe("authErrorMessage", () => {
   it("names a wrong email or password without saying which", () => {
@@ -16,6 +16,21 @@ describe("authErrorMessage", () => {
   it("explains invitation-only sign-up", () => {
     const error = new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" });
     expect(authErrorMessage(error, "sign-up")).toMatch(/^Sign-up is by invitation only\./);
+  });
+
+  it("tells the sign-up rule's refusals from every other failure", () => {
+    expect(signUpRefused(new APIError("FORBIDDEN", { message: "x" }))).toBe(true);
+    expect(
+      signUpRefused(
+        new APIError("UNPROCESSABLE_ENTITY", { code: "SIGN_UP_NOT_ALLOWED", message: "x" }),
+      ),
+    ).toBe(true);
+    expect(
+      signUpRefused(
+        new APIError("UNPROCESSABLE_ENTITY", { code: "USER_ALREADY_EXISTS", message: "x" }),
+      ),
+    ).toBe(false);
+    expect(signUpRefused(new Error("connection refused"))).toBe(false);
   });
 
   it("points an existing account at sign-in", () => {

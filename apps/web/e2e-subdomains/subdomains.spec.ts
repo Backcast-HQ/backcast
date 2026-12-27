@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { issueSetupCode } from "@backcast/db";
 import pg from "pg";
 import { expectAccessible, lastMailTo, openMenu, screenshot } from "../e2e/support.ts";
 
@@ -40,7 +41,11 @@ async function asSystem<T>(fn: (client: pg.Client) => Promise<T>): Promise<T> {
 
 /** Signs the owner up, the first account on this database, or in when an earlier run did. */
 async function signUpOrIn(page: Page): Promise<void> {
+  // The first account needs the setup code, which is only in the web app's log: a fresh one
+  // replaces it, as a restart would. Null when an earlier run made the account.
+  const setupCode = await asSystem((client) => issueSetupCode(client));
   await page.goto("/sign-up");
+  if (setupCode) await page.getByLabel("Setup code").fill(setupCode);
   await page.getByLabel("Your name").fill(OWNER.name);
   await page.getByLabel("Email").fill(OWNER.email);
   await page.getByLabel("Password").fill(OWNER.password);
