@@ -13,6 +13,7 @@ import {
 } from "./schema/connections.ts";
 import { brands } from "./schema/tenancy.ts";
 import { effortLinks, efforts } from "./schema/goals.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 export interface StreamHealth {
@@ -228,7 +229,15 @@ export async function setConnectionSwitches(
         isNull(connections.removedAt),
       ),
     )
-    .returning({ id: connections.id });
+    .returning({ id: connections.id, label: connections.name });
+  const targets = rows.map((r) => ({ type: "connection", ...r }));
+  const { enabled, inReports } = switches;
+  if (enabled !== undefined) {
+    await recordAudit(tx, "connection.changed", targets, enabled ? "loading_on" : "loading_off");
+  }
+  if (inReports !== undefined) {
+    await recordAudit(tx, "connection.changed", targets, inReports ? "reports_on" : "reports_off");
+  }
   return rows.length > 0;
 }
 
@@ -329,7 +338,7 @@ export async function setConnectionConfig(
   opts: { resetStreams?: ResetStreams } = {},
 ): Promise<boolean> {
   const [before] = await tx
-    .select({ config: connections.config })
+    .select({ config: connections.config, name: connections.name })
     .from(connections)
     .where(
       and(
@@ -347,6 +356,8 @@ export async function setConnectionConfig(
     .set({ config, updatedAt: new Date() })
     .where(eq(connections.id, connectionId));
   await resetSyncState(tx, connectionId, opts.resetStreams?.(before.config, config) ?? null);
+  const target = { type: "connection", id: connectionId, label: before.name };
+  await recordAudit(tx, "connection.changed", target, "settings");
   return true;
 }
 
@@ -449,8 +460,12 @@ export async function saveConnection(
       // A removed connection is never brought back: its purge would go on deleting its data.
       setWhere: isNull(connections.removedAt),
     })
-    .returning({ id: connections.id });
+    // xmax is 0 only on a row this statement inserted.
+    .returning({ id: connections.id, isNew: sql<boolean>`xmax = 0` });
   if (!row) throw new ConnectionRemovingError();
+  const target = { type: "connection", id: row.id, label: c.name };
+  if (row.isNew) await recordAudit(tx, "connection.added", target);
+  else await recordAudit(tx, "connection.reconnected", target, "account");
   if (before) {
     // What the connection now holds: the new config over the keys it kept.
     const kept = Object.fromEntries(
@@ -578,7 +593,7 @@ export async function removeConnection(
   // until this commits, or this waits for it; either way nothing it adds is missed below. Any link
   // that still turns up later is settled when the purge deletes the connection.
   const found = await tx
-    .select({ id: connections.id })
+    .select({ id: connections.id, label: connections.name })
     .from(connections)
     .where(
       and(
@@ -598,6 +613,8 @@ export async function removeConnection(
     .update(connections)
     .set({ removedAt: new Date(), enabled: false, inReports: false, updatedAt: new Date() })
     .where(and(eq(connections.brandId, brandId), eq(connections.id, connectionId)));
+  const removed = found.map((c) => ({ type: "connection", ...c }));
+  await recordAudit(tx, "connection.removed", removed, "removed");
   // No login serves it any more, so none counts as used by it below, and it's never due a sync.
   await tx.delete(connectionLogins).where(eq(connectionLogins.connectionId, connectionId));
   let removedLogins = 0;
@@ -623,8 +640,10 @@ export async function removeConnection(
           ),
         ),
       )
-      .returning({ id: logins.id });
+      .returning({ id: logins.id, label: logins.label });
     removedLogins = gone.length;
+    const targets = gone.map((l) => ({ type: "login", ...l }));
+    await recordAudit(tx, "login.removed", targets, "with_connection");
   }
   return { efforts: locked, logins: removedLogins };
 }

@@ -3,6 +3,7 @@
 // sweep sends the job again for any request still not done, so a crash or a lost send only delays
 // it. Running a request again is safe: each step only erases what's still there.
 import {
+  type AuditGate,
   createShopRedactQueue,
   credentialStore,
   eraseShopifyLogins,
@@ -48,6 +49,8 @@ export interface ShopRedactDeps {
   /** Calls to Shopify; fetch unless a test replays them. */
   http?: (request: Request) => Promise<Response>;
   now?: () => Date;
+  /** What the erasure is logged as, where a host keeps an audit log (AuditGate.system). */
+  audit?: AuditGate["system"];
 }
 
 /**
@@ -167,8 +170,11 @@ export async function carryOutShopRedaction(
   // Outside any transaction: this asks Shopify about each candidate login. The erase step runs even
   // with none, to count connections to the store that have no login.
   const judged = await judgeShopifyLogins(found, { clientId, uninstalledBy, grant });
-  const done = await db.tenant.withWorkspace(ids.workspaceId, (tx) =>
-    eraseShopifyLogins(tx, shop, judged.ours),
+  const audit = await deps.audit?.(ids.workspaceId);
+  const done = await db.tenant.withWorkspace(
+    ids.workspaceId,
+    (tx) => eraseShopifyLogins(tx, shop, judged.ours),
+    { audit },
   );
   const totals = { ...done, unreadable: judged.unreadable, unclear: judged.unclear };
   // Shopify couldn't say whether a token is revoked (an outage, a timeout): within the first day,

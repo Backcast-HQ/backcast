@@ -5,6 +5,7 @@ import type { Secret } from "@backcast/core";
 import { eq } from "drizzle-orm";
 import { aiSettings, type AiProvider } from "./schema/ai.ts";
 import type { Vault } from "./secrets/vault.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /**
@@ -125,6 +126,11 @@ export async function saveAiSettings(
     .insert(aiSettings)
     .values({ workspaceId, ...values })
     .onConflictDoUpdate({ target: aiSettings.workspaceId, set: values });
+  await recordAudit(tx, "ai_settings.changed", {
+    type: "ai_provider",
+    id: input.provider,
+    label: input.model,
+  });
   return { ok: true };
 }
 
@@ -133,7 +139,9 @@ export async function removeAiSettings(tx: ScopedTx, workspaceId: string): Promi
   const gone = await tx
     .delete(aiSettings)
     .where(eq(aiSettings.workspaceId, workspaceId))
-    .returning({ workspaceId: aiSettings.workspaceId });
+    .returning({ provider: aiSettings.provider, model: aiSettings.model });
+  const targets = gone.map((g) => ({ type: "ai_provider", id: g.provider, label: g.model }));
+  await recordAudit(tx, "ai_settings.removed", targets);
   return gone.length > 0;
 }
 

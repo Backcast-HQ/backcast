@@ -19,6 +19,7 @@ import { operateAsSessions } from "./schema/operate-as.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
 import { workspaceDeletions } from "./schema/workspace-deletions.ts";
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
+import { recordAudit } from "./audit.ts";
 import type { Database, ScopedTx } from "./tenant.ts";
 
 /** How long a scheduled deletion waits, so any owner can cancel it. */
@@ -84,7 +85,7 @@ export async function workspaceDeletion(
  * it.
  */
 export async function scheduleWorkspaceDeletion(
-  tx: Pick<ScopedTx, "select" | "update">,
+  tx: Pick<ScopedTx, "select" | "update" | "execute">,
   workspaceId: string,
   userId: string,
 ): Promise<ScheduledDeletion> {
@@ -100,6 +101,10 @@ export async function scheduleWorkspaceDeletion(
     })
     .where(and(eq(workspaces.id, workspaceId), isNull(workspaces.deletionRequestedAt)))
     .returning(scheduledColumns);
+  if (row) {
+    const target = { type: "workspace", id: workspaceId, label: null };
+    await recordAudit(tx, "workspace.deletion_scheduled", target);
+  }
   const scheduled = asScheduled(row) ?? (await workspaceDeletion(tx, workspaceId));
   if (!scheduled) throw new Error("scheduleWorkspaceDeletion: the workspace isn't there");
   return scheduled;
@@ -111,7 +116,7 @@ export async function scheduleWorkspaceDeletion(
  * start it refuses, and the purge locks the row before it starts, so the two never both win.
  */
 export async function cancelWorkspaceDeletion(
-  tx: Pick<ScopedTx, "update">,
+  tx: Pick<ScopedTx, "update" | "execute">,
   workspaceId: string,
 ): Promise<boolean> {
   assertUuid(workspaceId);
@@ -136,6 +141,8 @@ export async function cancelWorkspaceDeletion(
       ),
     )
     .returning({ id: workspaces.id });
+  const targets = done.map((w) => ({ type: "workspace", id: w.id, label: null }));
+  await recordAudit(tx, "workspace.deletion_canceled", targets);
   return done.length > 0;
 }
 

@@ -2,6 +2,7 @@
 
 import { addMember, markWalkthroughSeen } from "@backcast/db";
 import { redirect } from "next/navigation";
+import { auditLog } from "../../lib/audit.ts";
 import { getDb } from "../../lib/db.ts";
 import { isOperateAs } from "../../lib/operate-as.ts";
 import { DEMO_WORKSPACE, demoAvailable } from "../../lib/demo.ts";
@@ -19,8 +20,12 @@ export async function openDemo(): Promise<void> {
   // A session as a member (ADR 0030) never joins them to anything.
   if (await isOperateAs()) redirect("/");
   if (!(await demoAvailable())) redirect("/");
-  await getDb().tenant.withWorkspace(DEMO_WORKSPACE.id, (tx) =>
-    addMember(tx, DEMO_WORKSPACE.id, user.id, "member"),
+  const person = { kind: "user" as const, userId: user.id, name: user.name, email: user.email };
+  const audit = await auditLog().context(DEMO_WORKSPACE, person);
+  await getDb().tenant.withWorkspace(
+    DEMO_WORKSPACE.id,
+    (tx) => addMember(tx, DEMO_WORKSPACE.id, user.id, "member"),
+    { audit },
   );
   redirect(workspaceUrl(DEMO_WORKSPACE.slug));
 }

@@ -4,6 +4,7 @@
 import { and, asc, count, eq, isNull } from "drizzle-orm";
 import { connections } from "./schema/connections.ts";
 import { hiddenConnectors } from "./schema/hidden-connectors.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 /** The providers the workspace has hidden, by id. None: every connector shows. */
@@ -26,18 +27,23 @@ export async function setConnectorHidden(
   hidden: boolean,
   by: string,
 ): Promise<void> {
-  if (hidden) {
-    await tx
-      .insert(hiddenConnectors)
-      .values({ workspaceId, provider, hiddenBy: by })
-      .onConflictDoNothing({ target: [hiddenConnectors.workspaceId, hiddenConnectors.provider] });
-  } else {
-    await tx
-      .delete(hiddenConnectors)
-      .where(
-        and(eq(hiddenConnectors.workspaceId, workspaceId), eq(hiddenConnectors.provider, provider)),
-      );
-  }
+  const mine = and(
+    eq(hiddenConnectors.workspaceId, workspaceId),
+    eq(hiddenConnectors.provider, provider),
+  );
+  const changed = hidden
+    ? await tx
+        .insert(hiddenConnectors)
+        .values({ workspaceId, provider, hiddenBy: by })
+        .onConflictDoNothing({ target: [hiddenConnectors.workspaceId, hiddenConnectors.provider] })
+        .returning({ provider: hiddenConnectors.provider })
+    : await tx
+        .delete(hiddenConnectors)
+        .where(mine)
+        .returning({ provider: hiddenConnectors.provider });
+  const targets = changed.map((c) => ({ type: "platform", id: c.provider, label: null }));
+  const what = hidden ? "connector_hidden" : "connector_shown";
+  await recordAudit(tx, "settings.changed", targets, what);
 }
 
 /**

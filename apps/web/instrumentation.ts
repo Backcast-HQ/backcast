@@ -66,11 +66,12 @@ export async function register(): Promise<void> {
     await import("@backcast/db");
   const { canSendEmail, sendEmail } = await import("@backcast/core/email");
   const { getDb, getSystemDb } = await import("./lib/db.ts");
+  const { auditLog } = await import("./lib/audit.ts");
   const { operateAsServices } = await import("./lib/operate-as-service.ts");
   startPlugins(
     plugins,
     (plugin) => ({
-      reports: templateReportServices(getDb().tenant, plugin.name),
+      reports: templateReportServices(getDb().tenant, plugin.name, (id) => auditLog().system(id)),
       // Sessions as a member (ADR 0030): only a plugin can start one.
       sessions: operateAsServices(plugin.name),
       // Support actions for a host's staff, loaded on first use: they need the auth server.

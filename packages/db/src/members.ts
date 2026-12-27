@@ -13,7 +13,7 @@ import {
   type MembershipRole,
 } from "./schema/tenancy.ts";
 import { noteActive } from "./activity.ts";
-import type { AuditContext } from "./audit.ts";
+import { auditing, recordAudit, type AuditContext, type AuditVariant } from "./audit.ts";
 import { postgresError, type ScopedTx, type TenantDatabase } from "./tenant.ts";
 
 export interface MemberWorkspace {
@@ -166,7 +166,14 @@ export async function addMember(
   userId: string,
   role: MembershipRole,
 ): Promise<void> {
-  await tx.insert(memberships).values({ workspaceId, userId, role }).onConflictDoNothing();
+  const added = await tx
+    .insert(memberships)
+    .values({ workspaceId, userId, role })
+    .onConflictDoNothing()
+    .returning({ id: memberships.userId });
+  // They're the one acting (joining the demo), so the event's actor names them.
+  const targets = added.map((m) => ({ type: "member", id: m.id, label: null }));
+  await recordAudit(tx, "member.joined", targets);
 }
 
 /** Thrown by createWorkspace when another workspace already has the slug. */
@@ -233,6 +240,7 @@ export async function createBrand(
     .values({ workspaceId, id: randomUUID(), ...input })
     .returning(BRAND_SUMMARY);
   if (!row) throw new Error("the brand was not saved");
+  await recordAudit(tx, "brand.added", { type: "brand", id: row.id, label: row.name });
   return row;
 }
 
@@ -274,12 +282,36 @@ export async function updateBrand(
   changes: BrandChanges,
 ): Promise<BrandSummary | null> {
   if (Object.values(changes).every((v) => v === undefined)) return getBrand(tx, brandId);
+  // What changed, for the audit log: a form saved as it was changes nothing.
+  const [before] = auditing(tx)
+    ? await tx.select(BRAND_SUMMARY).from(brands).where(eq(brands.id, brandId)).for("update")
+    : [];
   const [row] = await tx
     .update(brands)
     .set(changes)
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
     .returning(BRAND_SUMMARY);
+  if (row && before) {
+    for (const [field, what] of BRAND_CHANGES) {
+      if (row[field] === before[field]) continue;
+      await recordAudit(tx, "brand.changed", { type: "brand", id: row.id, label: row.name }, what);
+    }
+  }
   return row ?? null;
+}
+
+/** What the audit log calls each change updateBrand makes. */
+const BRAND_CHANGES: [keyof BrandChanges, AuditVariant<"brand.changed">][] = [
+  ["name", "name"],
+  ["businessType", "business_type"],
+  ["accentColor", "theme"],
+  ["logoBackground", "logo"],
+];
+
+/** Logs that what counts as a brand's leads was set, for the setters that return it. */
+async function recordLeads(tx: ScopedTx, rows: { id: string; label: string }[]): Promise<void> {
+  const targets = rows.map((r) => ({ type: "brand", ...r }));
+  await recordAudit(tx, "brand.changed", targets, "leads");
 }
 
 /** The GA4 key event names that count as a brand's leads, or null if it's gone or archived. */
@@ -305,7 +337,8 @@ export async function setLeadEvents(
     .update(brands)
     .set({ leadEvents })
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
-    .returning({ id: brands.id });
+    .returning({ id: brands.id, label: brands.name });
+  await recordLeads(tx, rows);
   return rows.length > 0;
 }
 
@@ -341,6 +374,7 @@ export async function setCallRailLeads(
     .update(brands)
     .set({ leadCallRule: choice.calls, leadForms: choice.forms })
     .where(and(eq(brands.id, brandId), isNull(brands.archivedAt)))
-    .returning({ id: brands.id });
+    .returning({ id: brands.id, label: brands.name });
+  await recordLeads(tx, rows);
   return rows.length > 0;
 }

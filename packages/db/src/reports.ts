@@ -15,6 +15,7 @@ import { and, desc, eq, gt, isNull, lt, max, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { reports, reportVersions } from "./schema/reports.ts";
 import { users } from "./schema/tenancy.ts";
+import { recordAudit, type AuditContext } from "./audit.ts";
 import type { ScopedTx, TenantDatabase } from "./tenant.ts";
 
 export const MAX_REPORT_NAME = 120;
@@ -526,6 +527,8 @@ export async function publishReport(
     userId: change.userId,
     version: claimed.publishedVersion ?? 1,
   });
+  const target = { type: "report", id: change.id, label: claimed.name };
+  await recordAudit(tx, "report.published", target);
   return getReport(tx, change.brandId, change.id);
 }
 
@@ -739,7 +742,9 @@ export async function deleteReport(
     .where(
       and(eq(reports.brandId, brandId), eq(reports.id, id), eq(reports.dashboard, false), only),
     )
-    .returning({ id: reports.id });
+    .returning({ id: reports.id, label: reports.name });
+  const targets = gone.map((r) => ({ type: "report", ...r }));
+  await recordAudit(tx, "report.deleted", targets);
   return gone.length > 0;
 }
 
@@ -951,6 +956,8 @@ export async function proposeReportDraft(
     templateVersion: input.version,
     version: updated.publishedVersion,
   });
+  const target = { type: "report", id: input.reportId, label: row.name };
+  await recordAudit(tx, "report.published", target);
   return "published";
 }
 
@@ -1082,28 +1089,33 @@ export interface TemplateReportServices {
  * The reports service a plugin's `start` gets (ADR 0019, "Amendment: host templates", seam 3).
  * `source` is the plugin's name, bound in here, so a plugin only reaches the reports made from its
  * own templates. Each call is one transaction as the app role with the workspace set and no
- * member: RLS keeps it to that workspace, as it does every other read and write.
+ * member: RLS keeps it to that workspace, as it does every other read and write. `audit` says
+ * what a proposal it publishes is logged as (AuditGate.system).
  */
 export function templateReportServices(
   tenant: TenantDatabase,
   source: string,
+  audit: (workspaceId: string) => Promise<AuditContext | null> = () => Promise.resolve(null),
 ): TemplateReportServices {
   return {
     listFromTemplate: (workspaceId, templateId) =>
       tenant.withWorkspace(workspaceId, (tx) =>
         listReportsFromTemplate(tx, { source, templateId: String(templateId) }),
       ),
-    proposeDraft: (workspaceId, proposal) =>
-      tenant.withWorkspace(workspaceId, (tx) =>
-        proposeReportDraft(tx, {
-          // Only the fields the core reads, and never a source the plugin passes.
-          reportId: String(proposal.reportId),
-          templateId: String(proposal.templateId),
-          version: proposal.version,
-          definition: proposal.definition,
-          ...(proposal.publish === true ? { publish: true } : {}),
-          source,
-        }),
+    proposeDraft: async (workspaceId, proposal) =>
+      tenant.withWorkspace(
+        workspaceId,
+        (tx) =>
+          proposeReportDraft(tx, {
+            // Only the fields the core reads, and never a source the plugin passes.
+            reportId: String(proposal.reportId),
+            templateId: String(proposal.templateId),
+            version: proposal.version,
+            definition: proposal.definition,
+            ...(proposal.publish === true ? { publish: true } : {}),
+            source,
+          }),
+        { audit: await audit(workspaceId) },
       ),
   };
 }

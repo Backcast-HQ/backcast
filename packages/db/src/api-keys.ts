@@ -7,6 +7,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { apiKeys, type ApiKeyPurpose } from "./schema/api-keys.ts";
 import { workspaces } from "./schema/tenancy.ts";
+import { recordAudit } from "./audit.ts";
 import type { ScopedTx } from "./tenant.ts";
 
 const PREFIX = "bck";
@@ -97,6 +98,7 @@ export async function createApiKey(
     purpose: key.purpose ?? "api",
     canDraft: key.canDraft ?? false,
   });
+  await recordAudit(tx, "api_key.created", { type: "api_key", id, label: name });
   return { keyId: id, token: `${PREFIX}_${id}_${secret}` };
 }
 
@@ -131,7 +133,8 @@ export async function revokeApiKey(
     .where(
       and(eq(apiKeys.workspaceId, workspaceId), eq(apiKeys.keyId, id), isNull(apiKeys.revokedAt)),
     )
-    .returning({ keyId: apiKeys.keyId });
+    .returning({ id: apiKeys.keyId, label: apiKeys.name });
+  await recordRevoked(tx, rows);
   return rows.length > 0;
 }
 
@@ -156,8 +159,25 @@ export async function mcpState(tx: ScopedTx, workspaceId: string): Promise<McpSt
   };
 }
 
+async function recordRevoked(tx: ScopedTx, keys: { id: string; label: string }[]): Promise<void> {
+  const targets = keys.map((k) => ({ type: "api_key", ...k }));
+  await recordAudit(tx, "api_key.revoked", targets, "revoked");
+}
+
+/** Turns /mcp on or off for the workspace. Already so, it changes nothing. */
+async function setMcpEnabled(tx: ScopedTx, workspaceId: string, on: boolean): Promise<void> {
+  const changed = await tx
+    .update(workspaces)
+    .set({ mcpEnabled: on })
+    .where(and(eq(workspaces.id, workspaceId), eq(workspaces.mcpEnabled, !on)))
+    .returning({ id: workspaces.id });
+  if (changed.length > 0) {
+    await recordAudit(tx, "settings.changed", null, on ? "mcp_on" : "mcp_off");
+  }
+}
+
 async function revokeMcpKey(tx: ScopedTx, workspaceId: string): Promise<void> {
-  await tx
+  const rows = await tx
     .update(apiKeys)
     .set({ revokedAt: new Date() })
     .where(
@@ -166,7 +186,9 @@ async function revokeMcpKey(tx: ScopedTx, workspaceId: string): Promise<void> {
         eq(apiKeys.purpose, "mcp"),
         isNull(apiKeys.revokedAt),
       ),
-    );
+    )
+    .returning({ id: apiKeys.keyId, label: apiKeys.name });
+  await recordRevoked(tx, rows);
 }
 
 /**
@@ -179,7 +201,7 @@ export async function turnOnMcp(
   key: Omit<NewApiKey, "name" | "purpose">,
 ): Promise<{ keyId: string; token: string }> {
   await revokeMcpKey(tx, workspaceId);
-  await tx.update(workspaces).set({ mcpEnabled: true }).where(eq(workspaces.id, workspaceId));
+  await setMcpEnabled(tx, workspaceId, true);
   return createApiKey(tx, workspaceId, { ...key, name: MCP_KEY_NAME, purpose: "mcp" });
 }
 
@@ -189,5 +211,5 @@ export async function turnOnMcp(
  */
 export async function turnOffMcp(tx: ScopedTx, workspaceId: string): Promise<void> {
   await revokeMcpKey(tx, workspaceId);
-  await tx.update(workspaces).set({ mcpEnabled: false }).where(eq(workspaces.id, workspaceId));
+  await setMcpEnabled(tx, workspaceId, false);
 }

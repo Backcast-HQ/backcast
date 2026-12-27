@@ -191,6 +191,7 @@ describe.runIf(adminUrl)("team", () => {
       }),
     );
     expect(await system.invitationByToken(token)).toEqual({
+      workspaceId: A,
       workspaceName: "Alpha",
       workspaceSlug: "team-alpha",
       email: "new@example.com",
