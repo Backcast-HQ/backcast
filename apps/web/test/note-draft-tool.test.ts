@@ -30,6 +30,7 @@ const A = randomUUID();
 const brand = randomUUID();
 const other = randomUUID();
 const ana = randomUUID(); // owner
+const ben = randomUUID(); // member
 const now = () => new Date("2026-03-20T12:00:00Z");
 
 const usage = {
@@ -70,9 +71,9 @@ describe.runIf(adminUrl)("draft_note", () => {
   let db: Awaited<ReturnType<typeof migratedDatabase>>;
   let conn: Connection;
   let vault: Vault;
-  const writer = (brandId: string | null = brand): DraftWriter => ({
+  const writer = (brandId: string | null = brand, userId = ana): DraftWriter => ({
     workspaceId: A,
-    userId: ana,
+    userId,
     brandId,
     origin: { source: "mcp", apiKeyId: "bk_test", clientName: null },
   });
@@ -85,12 +86,18 @@ describe.runIf(adminUrl)("draft_note", () => {
         BACKCAST_MASTER_KEY: randomBytes(32).toString("base64"),
       } as unknown as NodeJS.ProcessEnv),
     );
-    await conn.tenant.withUser(ana, (tx) =>
-      tx.insert(users).values({ id: ana, email: "ana@example.com" }),
-    );
+    for (const [id, email] of [
+      [ana, "ana@example.com"],
+      [ben, "ben@example.com"],
+    ] as const) {
+      await conn.tenant.withUser(id, (tx) => tx.insert(users).values({ id, email }));
+    }
     await conn.tenant.withWorkspace(A, async (tx) => {
       await tx.insert(workspaces).values({ id: A, name: "w", slug: `nd${A.slice(0, 8)}` });
-      await tx.insert(memberships).values([{ workspaceId: A, userId: ana, role: "owner" }]);
+      await tx.insert(memberships).values([
+        { workspaceId: A, userId: ana, role: "owner" },
+        { workspaceId: A, userId: ben, role: "member" },
+      ]);
       for (const id of [brand, other]) {
         await tx.insert(brands).values({
           workspaceId: A,
@@ -174,5 +181,17 @@ describe.runIf(adminUrl)("draft_note", () => {
     expect(bad).toMatchObject({ ok: false, error: { error: { code: "invalid_request" } } });
     const elsewhere = await draftNote({ db: conn, now }, writer(other), { ...base, text: "Sale" });
     expect(elsewhere).toMatchObject({ ok: false, error: { error: { code: "forbidden" } } });
+  });
+
+  it("refuses a shared draft for a member, who can't share a note, and takes an internal one", async () => {
+    const input = { brand_id: brand, summary: "s", date: "2026-03-12", text: "Sale" };
+    const asMember = writer(brand, ben);
+    expect(await draftNote({ db: conn, now }, asMember, { ...input, shared: true })).toMatchObject({
+      ok: false,
+      error: { error: { code: "invalid_request" } },
+    });
+    expect(await draftNote({ db: conn, now }, asMember, { ...input, shared: false })).toMatchObject(
+      { ok: true, result: { shared: false } },
+    );
   });
 });

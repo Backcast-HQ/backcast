@@ -38,6 +38,13 @@ const GROUP_COLOR: Record<FlagGroup, string> = {
   efforts: "var(--viz-6)",
 };
 
+/** Where a chart's notes are saved, and whether the viewer may share them (owners and admins). */
+export interface ChartNotes {
+  slug: string;
+  brandId: string;
+  canShare: boolean;
+}
+
 export interface FlagRowProps {
   periods: readonly { from: string; to: string }[];
   /** The x axis's labels, one per period, as the chart shows them. */
@@ -49,7 +56,7 @@ export interface FlagRowProps {
   /** Each source's name, by its key. */
   sourceNames: Readonly<Record<string, string>>;
   /** Where a note added here is saved; none when the viewer can't add one (a share link). */
-  notes?: { slug: string; brandId: string } | undefined;
+  notes?: ChartNotes | undefined;
   /** What the chart is, for the row's name to a screen reader. */
   chart: string;
 }
@@ -153,7 +160,7 @@ export function FlagRow(props: FlagRowProps) {
                     <p className="text-xs text-muted">
                       {[KIND_WORDS[GROUP_OF[f.kind]], d.source, d.note].filter(Boolean).join(" · ")}
                     </p>
-                    {notes && f.note ? (
+                    {notes && f.note && (notes.canShare || !f.note.shared) ? (
                       <NoteActions
                         flag={f}
                         notes={notes}
@@ -227,6 +234,7 @@ export function FlagRow(props: FlagRowProps) {
         <div className="rounded-md border border-border bg-surface p-3">
           <NoteForm
             initial={{ date: adding }}
+            canShare={notes.canShare}
             save={(input) => addNote(notes.slug, notes.brandId, input)}
             onDone={(message) => {
               setAdding(null);
@@ -248,6 +256,7 @@ export function FlagRow(props: FlagRowProps) {
               connection_id: editing.connection_id,
             }}
             submitLabel="Save note"
+            canShare={notes.canShare}
             save={(input) => editNote(notes.slug, notes.brandId, editing.note?.id ?? "", input)}
             onDone={(message) => {
               setEditing(null);
@@ -270,7 +279,7 @@ function NoteActions({
   onDone,
 }: {
   flag: QueryFlag;
-  notes: { slug: string; brandId: string };
+  notes: ChartNotes;
   onEdit: () => void;
   onDone: (message: string) => void;
 }) {

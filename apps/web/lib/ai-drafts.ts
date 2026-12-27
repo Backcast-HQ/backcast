@@ -66,6 +66,7 @@ import {
   templateMetric,
 } from "@backcast/semantic";
 import { canManageGoals, sentence } from "./goals.ts";
+import { canShareNotes } from "./notes.ts";
 import { loadTargetNames } from "./target-progress.ts";
 import { saveNewTarget } from "./target-save.ts";
 import { describeTarget, newTargetForm } from "./targets.ts";
@@ -548,8 +549,8 @@ export const NOTE_DRAFT_NOTE =
 
 /**
  * draft_note (ADR 0053): checks a note as the Notes list would save it, by running its save in a
- * savepoint that's always rolled back, and stores it. Any member may write notes. Internal unless
- * the input says shared. The note's text is the assistant's words: its numbers are checked.
+ * savepoint that's always rolled back, and stores it. Any member may write notes; only
+ * owners and admins share one. Internal unless the input says shared. The note's text is the assistant's words: its numbers are checked.
  */
 export async function draftNote(
   deps: { db: Connection; now?: () => Date },
@@ -563,7 +564,7 @@ export async function draftNote(
   if (writer.brandId !== null && writer.brandId.toLowerCase() !== brandId) {
     return refuse("forbidden", "Drafts can only be made on this brand.");
   }
-  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx) => {
+  return withMember(deps.db.tenant, writer.userId, writer.workspaceId, async (tx, role) => {
     if (!(await getBrand(tx, brandId))) return refuse<Out>("not_found", "No such brand.");
     const payload: NoteValues = {
       date: input.date,
@@ -572,7 +573,14 @@ export async function draftNote(
       shared: input.shared,
     };
     try {
-      await trial(tx, (t) => createBrandNote(t, { brandId, input: payload, by: writer.userId }));
+      await trial(tx, (t) =>
+        createBrandNote(t, {
+          brandId,
+          input: payload,
+          by: writer.userId,
+          mayShare: canShareNotes(role),
+        }),
+      );
     } catch (error) {
       if (error instanceof NoteError) return refuse<Out>("invalid_request", error.message);
       throw error;

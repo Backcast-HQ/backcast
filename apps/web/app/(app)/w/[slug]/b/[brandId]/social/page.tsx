@@ -26,6 +26,7 @@ import { providerName } from "../../../../../../../lib/connections.ts";
 import { readOnly } from "../../../../../../../lib/workspace-access.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import { canShareNotes } from "../../../../../../../lib/notes.ts";
 
 export const metadata: Metadata = { title: "Social posts" };
 
@@ -99,6 +100,7 @@ export default async function SocialPostsPage({
           base={base}
           canSet={canSet}
           writable={writable}
+          canShare={canShareNotes(ctx.workspace.role)}
         />
       ) : (
         <Card className="flex flex-col items-start gap-3">
@@ -123,6 +125,7 @@ function PostsBody({
   base,
   canSet,
   writable,
+  canShare,
 }: {
   tab: PostsTab;
   locale: string | undefined;
@@ -131,6 +134,8 @@ function PostsBody({
   canSet: boolean;
   /** Whether the workspace takes changes: a note can be added from the timeline. */
   writable: boolean;
+  /** Owners and admins share notes, and change or delete shared ones. */
+  canShare: boolean;
 }) {
   const source = tab.source;
   if (!source) return null;
@@ -270,7 +275,7 @@ function PostsBody({
               (s) => [s, providerName(s)],
             ),
           )}
-          notes={writable ? { slug, brandId: tab.brand.id } : undefined}
+          notes={writable ? { slug, brandId: tab.brand.id, canShare } : undefined}
         />
       </Card>
 

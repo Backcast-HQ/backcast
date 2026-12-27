@@ -264,12 +264,14 @@ Choices the ADR left open, made in the build.
     ad views (charts whose metrics are all ad platforms'), the Posts tab, and other reports.
     Efforts' starts and ends, which the ADR's defaults don't name, follow creative: shown in ad and
     Posts views, hidden on the Overview and other reports.
-16. **Who writes notes**: every member, from the Notes page or under a chart, where a note in a
-    marker's list can be edited or deleted too (a chart's form has no scope choice, so an edit
-    keeps the note's connection); never an operate-as
-    session (ADR 0030), since a shared note reaches those the brand reports to, as sharing a target
-    does. A report shows internal notes only with its "include internal" switch, now "Include
-    internal targets and notes", as it does internal targets.
+16. **Who writes notes**: every member writes internal ones. Since 2026-12-27 only owners and admins
+    share a note, or change or delete a shared one, as with shared targets and share links (ADR
+    0020): it reaches those the brand reports to. The role is checked in the transaction that makes
+    the change, and notes members shared before stay shared. Notes are written from the Notes page
+    or under a chart, where a note in a marker's list can be edited or deleted too (a chart's form
+    has no scope choice, so an edit keeps the note's connection); never by an operate-as session
+    (ADR 0030), for the same reason. A report shows internal notes only with its "include internal"
+    switch, now "Include internal targets and notes", as it does internal targets.
 17. **Note drafts** (`draft_note`, a new draft kind `note` whose payload is the Notes form's input)
     are offered to the assistant and to MCP keys that may draft, as the other draft tools are: so
     for owners and admins only, though any member may write a note themselves. A draft opens on

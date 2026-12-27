@@ -124,7 +124,7 @@ describe.runIf(adminUrl)("timeline flags", () => {
     }
     await c.tenant.withWorkspace(A, async (tx) => {
       const note = (input: Parameters<typeof createBrandNote>[1]["input"]) =>
-        createBrandNote(tx, { brandId: brandA, input, by: null });
+        createBrandNote(tx, { brandId: brandA, input, by: null, mayShare: true });
       await note({ date: "2026-03-12", text: "Site migration" });
       await note({ date: "2026-03-01", through: "2026-03-07", text: "Spring sale", shared: true });
       await note({ date: "2026-03-20", text: "Meta budget up", connection_id: meta });
@@ -269,6 +269,7 @@ describe.runIf(adminUrl)("timeline flags", () => {
         brandId: brandB,
         input: { date: "2026-03-12", text: "B's" },
         by: null,
+        mayShare: true,
       }),
     );
   }, 120_000);

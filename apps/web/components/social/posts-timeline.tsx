@@ -15,7 +15,7 @@ import {
 import type { QueryFlag } from "@backcast/core";
 import { useCallback, useState } from "react";
 import type { PostView } from "../../lib/social-posts.ts";
-import { FlagRow } from "../flags/flag-row.tsx";
+import { FlagRow, type ChartNotes } from "../flags/flag-row.tsx";
 import { PostNumbers } from "./post-numbers.tsx";
 
 export interface TimelineProps {
@@ -33,7 +33,7 @@ export interface TimelineProps {
   /** The account's flags (ADR 0053), with each source's name, and where a note is saved. */
   flags: readonly QueryFlag[];
   sourceNames: Readonly<Record<string, string>>;
-  notes?: { slug: string; brandId: string } | undefined;
+  notes?: ChartNotes | undefined;
 }
 
 export function PostsTimeline(props: TimelineProps) {

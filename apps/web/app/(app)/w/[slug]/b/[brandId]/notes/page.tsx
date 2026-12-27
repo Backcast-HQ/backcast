@@ -16,6 +16,7 @@ import {
   type NoteRow,
 } from "../../../../../../../components/flags/notes-manager.tsx";
 import { appNow } from "../../../../../../../lib/clock.ts";
+import { canShareNotes } from "../../../../../../../lib/notes.ts";
 import { providerName } from "../../../../../../../lib/connections.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
 import { draftBy } from "../../../../../../../lib/metric-drafts.ts";
@@ -31,7 +32,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
  * A brand's notes (ADR 0053): text pinned to a day or a run of days, shown as a flag on its charts.
- * Every member writes them; each is internal unless marked shared. An assistant's note draft opens
+ * Every member writes them; each is internal unless an owner or admin marks it shared. An assistant's note draft opens
  * here (`?draft=`), to accept or discard.
  */
 export default async function NotesPage({
@@ -108,9 +109,9 @@ export default async function NotesPage({
       />
       <p className="max-w-prose text-sm text-text-2">
         A note marks a day, or a run of days, on the brand&apos;s charts, like an annotation in
-        Google Analytics: a sale, a site change, a launch. Notes are internal unless you mark one
-        shared, which shows it to anyone the brand reports to. Campaign changes, creative launches
-        and posts are flagged on the charts by themselves.
+        Google Analytics: a sale, a site change, a launch. Notes are internal unless an owner or
+        admin marks one shared, which shows it to anyone the brand reports to. Campaign changes,
+        creative launches and posts are flagged on the charts by themselves.
       </p>
       <NotesManager
         slug={ctx.workspace.slug}
@@ -120,6 +121,7 @@ export default async function NotesPage({
         today={todayIn(brand.reportingTimeZone, appNow())}
         draft={draft}
         canWrite={writable}
+        canShare={canShareNotes(ctx.workspace.role)}
       />
     </div>
   );

@@ -1,3 +1,4 @@
+import type { ChartNotes } from "../flags/flag-row.tsx";
 import type { QueryResponse, QueryRow, QueryTarget } from "@backcast/core";
 import {
   MAX_PIVOT_DAYS,
@@ -98,7 +99,7 @@ export interface ViewContext {
   /** This tab is the Overview's own: creative and post flags start hidden (ADR 0053). */
   flagOverview?: boolean | undefined;
   /** Where a note added from a chart is saved; none where the viewer can't add one. */
-  notes?: { slug: string; brandId: string } | undefined;
+  notes?: ChartNotes | undefined;
 }
 
 /** A chart's flags (ADR 0053) as its marker row takes them, from the answer that drew it. */
