@@ -23,8 +23,8 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../lib/auth.ts", () => ({
   emailVerificationRequired: () => false,
-  getAuth: () => ({ api: { signInEmail, signUpEmail } }),
-  serializeSignUp: (fn: () => Promise<unknown>) => fn(),
+  getAuth: () => ({ api: { signInEmail } }),
+  signUpWithPassword: (body: unknown, headers: Headers) => signUpEmail({ body, headers }),
   signInProviders: () => [],
 }));
 vi.mock("../lib/rate-limits.ts", () => ({

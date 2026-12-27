@@ -6,8 +6,8 @@ import { z } from "zod";
 import {
   emailVerificationRequired,
   getAuth,
-  serializeSignUp,
   signInProviders,
+  signUpWithPassword,
 } from "../../lib/auth.ts";
 import {
   authErrorMessage,
@@ -33,8 +33,9 @@ export interface AuthFormState {
   name?: string;
   /**
    * Sign-up made the account and mailed a confirmation link to this address
-   * (BACKCAST_EMAIL_VERIFICATION). Also said when the address already has an account, so the
-   * form can't be used to find out who has one.
+   * (BACKCAST_EMAIL_VERIFICATION). Also said when someone the sign-up rule let in (with an
+   * invitation's link) signs up with an address that already has an account. Anyone the rule
+   * refuses is told so, the same whether the address has an account or not.
    */
   checkEmail?: string;
 }
@@ -159,16 +160,16 @@ export async function signUp(_prev: AuthFormState, form: FormData): Promise<Auth
   const next = safeNext(form.get("next"));
   const verify = emailVerificationRequired();
   try {
-    const requestHeaders = await headers();
-    // Signs the new account in, too, unless the address must be confirmed first. One sign-up at a
-    // time, so two can't both be the first. After the first, only an invitation's link lets
-    // someone in: its token rides along in `next`.
+    // Signs the new account in, too, unless the address must be confirmed first. After the first
+    // account, only an invitation's link lets someone in: its token rides along in `next`.
     const invitationToken = INVITE_PATH.exec(next)?.[1];
     // The emailed link lands on sign-in, which says the address is confirmed, goes on to `next`
     // once they sign in, and says why when the link has expired.
     const body = verify ? { ...parsed.data, callbackURL: confirmedUrl(next) } : parsed.data;
-    // The first account brings the setup code the web app printed to its log.
-    await serializeSignUp(() => getAuth().api.signUpEmail({ body, headers: requestHeaders }), {
+    // The sign-up rule is asked before the address is looked up, so a refusal (the same answer
+    // with verification on or off) says nothing about whether the address has an account. The
+    // first account brings the setup code the web app printed to its log.
+    await signUpWithPassword(body, await headers(), {
       ...(invitationToken ? { invitationToken } : {}),
       ...(setupCode ? { setupCode } : {}),
     });

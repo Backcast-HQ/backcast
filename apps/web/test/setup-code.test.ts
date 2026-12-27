@@ -23,10 +23,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../lib/auth.ts", () => ({
   emailVerificationRequired: () => false,
-  getAuth: () => ({ api: { signUpEmail } }),
-  serializeSignUp: (fn: () => Promise<unknown>, ctx: unknown) => {
+  getAuth: () => ({ api: {} }),
+  signUpWithPassword: (body: unknown, headers: Headers, ctx: unknown) => {
     contexts.push(ctx);
-    return fn();
+    return signUpEmail({ body, headers });
   },
   signInProviders: () => [],
 }));
@@ -109,7 +109,7 @@ describe("sign-up with a setup code", () => {
       new APIError("FORBIDDEN", { message: "Sign-up is by invitation only" }),
     );
     const result = await signUp({}, form(PERSON));
-    expect(result.error).toMatch(/^Sign-up is by invitation only\./);
+    expect(result.error).toMatch(/^Sign-up needs an invitation link\./);
     expect(contexts).toEqual([{}]);
   });
 });
