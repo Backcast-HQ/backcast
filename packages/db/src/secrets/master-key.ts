@@ -59,7 +59,8 @@ function keyId(key: Buffer): string {
 /**
  * The master key from `BACKCAST_MASTER_KEY`. To rotate, move the old key to
  * `BACKCAST_MASTER_KEY_PREVIOUS` (comma-separated for several) and set a new one: existing data keys
- * still unwrap, and new ones are wrapped with the new key.
+ * still unwrap, and new ones are wrapped with the new key. `backcast rewrap-keys` then moves the
+ * existing data keys onto the new key, after which the old one can come off the list.
  */
 export function envMasterKeyring(env: NodeJS.ProcessEnv = process.env): MasterKeyring {
   const current = env.BACKCAST_MASTER_KEY;

@@ -38,11 +38,30 @@ Envelope encryption with a data key per workspace.
   credential; the self-host docs say to back it up apart from the database.
 - Rotating the master key needs no data migration: new data keys use the new key and old ones still
   unwrap. Re-wrapping old data keys onto the new master key, so the old one can be retired, is a
-  later system job.
+  later system job (built as `backcast rewrap-keys`, see below).
 - Rotating a workspace's data key (`Vault.rotateDataKey`) leaves old ciphertexts readable;
   re-encrypting them is the caller's job.
 - Unwrapped data keys are cached in process memory, which is fine because they never change. With
   KMS this saves a call per decrypt.
+
+## Amended at build: re-wrapping data keys after a master key rotation
+
+`backcast rewrap-keys` (in the image, and `pnpm --filter @backcast/db rewrap-keys` from a checkout)
+moves every `workspace_keys` row not wrapped by the current master key onto it: it unwraps the data
+key with whichever configured key wrapped it and wraps it again under the same additional data
+(workspace and version), checks the new wrapping opens to the same key, then updates `wrapped_key`
+and `master_key_id`. It runs as backcast_system, which already had `update` on `workspace_keys` and
+sees every workspace through its `system_all` policy, so no grant or migration was needed; the app
+role still can't change a data key. It works in transactions of 100 rows with keyset paging and row
+locks, so it's safe to interrupt, to run twice at once, and to run again. A row whose master key
+isn't configured, or won't open, is left as it is and counted under its key id, and the command
+exits non-zero. It prints counts and key ids only.
+
+Data keys don't change, so ciphertexts, fingerprints and pseudonyms are untouched, and the vault's
+in-process cache of unwrapped keys stays valid. Data key rotation (re-encrypting values) is still
+the caller's job and has no command. The worker counts data keys by master key at startup, as
+backcast_system, and logs a warning naming any earlier key still in use. The command uses the
+environment keyring; a host keyring from the `masterKeyring` plugin service rotates its own way.
 
 ## Open questions
 

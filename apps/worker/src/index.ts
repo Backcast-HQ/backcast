@@ -27,6 +27,7 @@ import {
   Vault,
   pluginMailServices,
   workspaceDeletionServices,
+  type MasterKeyring,
   type SystemDatabase,
 } from "@backcast/db";
 import { egressWarnings } from "@backcast/connectors-sdk/egress";
@@ -41,6 +42,7 @@ import {
 } from "@backcast/plugin-api";
 import { plugins } from "@backcast/plugins";
 import { connectors } from "./connectors.ts";
+import { warnDataKeysOffMasterKey } from "./master-key-check.ts";
 import { startConnectionPurges } from "./connection-purge.ts";
 import { startWorkspacePurges } from "./workspace-purge.ts";
 import { startConnectionAlerts } from "./connection-alerts.ts";
@@ -75,6 +77,7 @@ let demo = false;
 let fx = false;
 let updateCheck = false;
 let retention: RetentionSettings = { rawMonths: null, whMonths: null };
+let keyring: MasterKeyring;
 let vault: Vault;
 let workspaceAccess: HostServices["workspaceAccess"];
 let onOperateAs: HostServices["onOperateAs"];
@@ -87,9 +90,10 @@ try {
   allowOperateAsWrite = services.allowOperateAsWrite;
   // Fail at boot, not at the first sync, if the master key is missing or malformed. A plugin may
   // supply the keyring instead (the masterKeyring host service).
-  vault = new Vault(
-    services.masterKeyring ? await startHostKeyring(services.masterKeyring) : envMasterKeyring(),
-  );
+  keyring = services.masterKeyring
+    ? await startHostKeyring(services.masterKeyring)
+    : envMasterKeyring();
+  vault = new Vault(keyring);
   demo = demoEnabled(process.env.BACKCAST_DEMO);
   fx = fxEnabled(process.env.BACKCAST_FX);
   updateCheck = updateCheckEnabled(process.env.BACKCAST_UPDATE_CHECK);
@@ -150,6 +154,8 @@ const db = connect(url, { max: 10, log });
 const system: SystemDatabase | undefined = systemUrl
   ? systemDatabase(systemUrl, { log })
   : undefined;
+// After a master key rotation, say if `backcast rewrap-keys` hasn't moved every data key yet.
+if (system) await warnDataKeysOffMasterKey({ system, currentId: keyring.currentId, log });
 const SUPPORT_WEB_ONLY =
   "support actions are offered in the web app's process only, not the worker's";
 // Each plugin's start, with services bound to it (ADR 0019): the app role, one workspace at a time.
