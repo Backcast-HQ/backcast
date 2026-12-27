@@ -75,8 +75,11 @@ export interface Attribution {
   utmTerm: string | null;
 }
 
-/** Something shaped like an email address: never kept, wherever it turns up. */
-const EMAIL = /[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#]+/;
+/**
+ * Something shaped like an email address: never kept, wherever it turns up. A match can only start
+ * where a run of its characters does, so a long landing page address can't make it slow.
+ */
+const EMAIL = /(?<![^\s@/?#])[^\s@/?#]+@[^\s@/?#]+\.[^\s@/?#]+/;
 
 /** Trimmed and capped; empty, or anything holding an email address, is null. */
 function clean(value: string | null | undefined, max = 200): string | null {

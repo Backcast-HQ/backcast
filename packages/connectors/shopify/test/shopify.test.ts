@@ -1010,6 +1010,13 @@ describe("attribution", () => {
     expect(landingPathOf(null)).toBeNull();
   });
 
+  it("reads a very long landing page without slowing down", () => {
+    // Backtracking over this took minutes: any visitor to a store can choose the address.
+    const long = "!".repeat(300_000);
+    expect(landingPathOf(`https://shop.example/${long}`)).toBe(`/${long}`.slice(0, 500));
+    expect(landingPathOf(`https://shop.example/${long}jane@example.com`)).toBeNull();
+  }, 5_000);
+
   it("keeps a referrer's host only, and only for web addresses", () => {
     expect(referringHostOf("https://L.Facebook.com/l.php?u=x")).toBe("l.facebook.com");
     expect(referringHostOf("android-app://com.google.android.gm")).toBeNull();

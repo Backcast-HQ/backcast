@@ -136,7 +136,7 @@ export function classifyGoogleError(
   }
   if (status === 404) return new AccessDeniedError(summary);
   if (status === 429) {
-    const quota = /Exhausted .*per (?:project per )?(day|hour)/i.exec(message);
+    const quota = /Exhausted .*per (?:project per )?(day|hour)/i.exec(message.slice(0, 1000));
     if (quota) {
       const resetsAt = quota[1]?.toLowerCase() === "day" ? nextPacificMidnight(now) : nextHour(now);
       return new QuotaExhaustedError(summary, resetsAt, "account");

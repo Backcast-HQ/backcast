@@ -283,7 +283,7 @@ export function toDecimal(value: string): string {
   const padded = point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
   const at = Math.max(point, 1);
   const int = padded.slice(0, at).replace(/^0+(?=\d)/, "");
-  const frac = padded.slice(at).replace(/0+$/, "");
+  const frac = padded.slice(at).replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return sign && /[1-9]/.test(out) ? `-${out}` : out;
 }
@@ -295,7 +295,7 @@ export function addDecimal(a: string, b: string): string {
   const negative = sum < 0n;
   const text = (negative ? -sum : sum).toString().padStart(scale + 1, "0");
   const int = text.slice(0, text.length - scale);
-  const frac = text.slice(text.length - scale).replace(/0+$/, "");
+  const frac = text.slice(text.length - scale).replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return negative ? `-${out}` : out;
 }

@@ -86,7 +86,7 @@ export function shopDomain(value: string): string {
   return value
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .replace(/\/+$/, "");
+    .replace(/(?<!\/)\/+$/, "");
 }
 
 const SETUPS: readonly ProviderSetup[] = [
@@ -738,7 +738,7 @@ const SETUPS: readonly ProviderSetup[] = [
         label: "SFTP host",
         secret: false,
         help: "As Attentive gives it, with :port after it if the port isn't 22.",
-        normalize: (v) => v.replace(/^sftp:\/\//i, "").replace(/\/+$/, ""),
+        normalize: (v) => v.replace(/^sftp:\/\//i, "").replace(/(?<!\/)\/+$/, ""),
       },
       { name: "username", label: "Username", secret: false },
       {

@@ -23,7 +23,7 @@ const DOMAIN =
 export function workspaceDomain(env: Env = process.env): WorkspaceDomain | null {
   const raw = env.BACKCAST_WORKSPACE_DOMAIN?.trim()
     .toLowerCase()
-    .replace(/^\.+|\.+$/g, "");
+    .replace(/^\.+|(?<!\.)\.+$/g, "");
   if (!raw) return null;
   if (!DOMAIN.test(raw)) {
     throw new Error(`BACKCAST_WORKSPACE_DOMAIN must be a domain name, such as example.com`);

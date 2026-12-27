@@ -138,5 +138,5 @@ export async function queryTargets(
 
 /** numeric(24,6) comes back as "5000.000000": drop the trailing zeros, keep it exact. */
 export function trimDecimal(value: string): string {
-  return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+  return value.includes(".") ? value.replace(/(?<!0)0+$/, "").replace(/\.$/, "") : value;
 }

@@ -194,7 +194,7 @@ export function parseNumber(cell: unknown, decimal: "." | ","): string | null | 
   let [int, frac] = digits;
   if (percent) [int, frac] = [int.slice(0, -2) || "0", int.slice(-2).padStart(2, "0") + frac];
   int = int.replace(/^0+(?=\d)/, "") || "0";
-  frac = frac.replace(/0+$/, "");
+  frac = frac.replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return negative && /[1-9]/.test(out) ? `-${out}` : out;
 }
@@ -233,7 +233,7 @@ export function numberText(value: number): string {
   const padded = point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
   const at = Math.max(point, 1);
   const int = padded.slice(0, at).replace(/^0+(?=\d)/, "");
-  const frac = padded.slice(at).replace(/0+$/, "");
+  const frac = padded.slice(at).replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return sign && /[1-9]/.test(out) ? `-${out}` : out;
 }
@@ -249,7 +249,7 @@ export function addDecimal(a: string, b: string): string {
   const sum = scaled(a) + scaled(b);
   const text = (sum < 0n ? -sum : sum).toString().padStart(scale + 1, "0");
   const intPart = text.slice(0, text.length - scale);
-  const frac = text.slice(text.length - scale).replace(/0+$/, "");
+  const frac = text.slice(text.length - scale).replace(/(?<!0)0+$/, "");
   const out = frac ? `${intPart}.${frac}` : intPart;
   return sum < 0n ? `-${out}` : out;
 }

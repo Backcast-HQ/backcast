@@ -16,7 +16,7 @@ export function numberToDecimal(value: number): string {
   const padded = point <= 0 ? "0".repeat(1 - point) + digits : digits.padEnd(point, "0");
   const at = Math.max(point, 1);
   const int = padded.slice(0, at).replace(/^0+(?=\d)/, "");
-  const frac = padded.slice(at).replace(/0+$/, "");
+  const frac = padded.slice(at).replace(/(?<!0)0+$/, "");
   const out = frac ? `${int}.${frac}` : int;
   return sign && /[1-9]/.test(out) ? `-${out}` : out;
 }
@@ -46,7 +46,7 @@ export function weightedPosition(rows: readonly { position: string; impressions:
   const q = (2n * numerator + denominator) / (2n * denominator); // half up; all positive
   const text = q.toString().padStart(digits + 1, "0");
   const int = text.slice(0, -digits);
-  const frac = text.slice(-digits).replace(/0+$/, "");
+  const frac = text.slice(-digits).replace(/(?<!0)0+$/, "");
   return frac ? `${int}.${frac}` : int;
 }
 
