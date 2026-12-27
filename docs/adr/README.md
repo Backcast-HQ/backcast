@@ -64,6 +64,7 @@ or rejects each one. An accepted ADR changes only through a new ADR that superse
 | [0057](0057-subscriptions-from-skio.md)                 | Subscriptions from Skio                                                 | Accepted |
 | [0058](0058-sms-metrics.md)                             | SMS metrics                                                             | Accepted |
 | [0059](0059-published-reports-for-plugins.md)           | Published reports, outside email and written summaries for plugins      | Accepted |
+| [0060](0060-brand-scopes-and-clients.md)                | Brand-scoped members and a client role                                  | Accepted |
 | [0061](0061-audit-log.md)                               | An audit log a host turns on                                            | Accepted |
 | [0062](0062-queries-across-brands.md)                   | Queries across brands for plugins                                       | Accepted |
 

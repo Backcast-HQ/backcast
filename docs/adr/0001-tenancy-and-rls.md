@@ -5,6 +5,8 @@
   beyond the team is `shared`.
 - Amended by: [0018](0018-system-role-policies.md): `backcast_system` sees every workspace
   through a `system_all` policy on each table, not `BYPASSRLS`.
+- Amended by: [0060](0060-brand-scopes-and-clients.md): the database also enforces which brands a
+  member reads, with `app.brand_ids` and a second policy.
 - Date: 2026-12-07
 
 ## Context
