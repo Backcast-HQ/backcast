@@ -1,20 +1,49 @@
 // Email from plugins through the core's own email setup (cloud request CR-22; ADR 0039, "Amended
 // at build: email from plugins"). A plugin names a workspace's owners, its members or one member,
-// never an address; the core looks them up, sends each one their own copy in its usual layout,
+// or addresses outside it (CR-25, ADR 0059: outside-mail.ts). For members it gives no address; the core looks them up, sends each one their own copy in its usual layout,
 // counts them toward hourly limits per plugin and kind, and records every send in plugin_emails.
 // The web app and the worker both offer it, through the same function, as backcast_system.
-import { clipName, noticeEmail, workspaceBaseUrl, type EmailMessage } from "@backcast/core/email";
+import {
+  appBaseUrl,
+  clipName,
+  noticeEmail,
+  workspaceBaseUrl,
+  type EmailMessage,
+} from "@backcast/core/email";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import {
+  checkOutside,
+  emailBrand,
+  outsideMailStore,
+  outsideRecipientsFor,
+  pdfAttachment,
+  unsubscribeUrls,
+  type OutsideMailStore,
+  type OutsideRequest,
+  type PluginEmailAttachment,
+} from "./outside-mail.ts";
+import {
+  openWorkspace,
+  refuseInSession,
+  refuseReadOnly,
+  type PluginChangeDeps,
+} from "./plugin-refusals.ts";
 import {
   pluginEmails,
   type PluginEmailAudience,
   type PluginEmailResult,
 } from "./schema/plugin-emails.ts";
 import { memberships, users, workspaces } from "./schema/tenancy.ts";
+import type { Vault } from "./secrets/vault.ts";
+import type { TenantDatabase } from "./tenant.ts";
 
-/** Who a plugin's email goes to: the workspace's owners, all its members, or one member. */
-export type PluginEmailTo = "owners" | "members" | { userId: string };
+/**
+ * Who a plugin's email goes to: the workspace's owners, all its members, one member, or 1 to 20
+ * addresses outside it (ADR 0059).
+ */
+export type PluginEmailTo =
+  "owners" | "members" | { userId: string } | { emails: readonly string[] };
 
 /** An email a plugin asks the core to send. */
 export interface PluginEmail {
@@ -34,12 +63,24 @@ export interface PluginEmail {
    * on the workspace's own address.
    */
   button?: { label: string; href: string };
+  /** With `to.emails` only: the brand whose name, logo and accent the email wears. */
+  brandId?: string;
+  /**
+   * With `to.emails` only: the name beside the sending address ("Acme Agency"), a plain name of up
+   * to 60 characters. The address is always the install's own.
+   */
+  fromName?: string;
+  /** With `to.emails` only: where replies go, the confirmed address of a member of the workspace. */
+  replyTo?: string;
+  /** With `to.emails` only: one PDF of up to 10 MB. */
+  attachment?: PluginEmailAttachment;
 }
 
 /**
  * What a plugin's send did. "sent": it went to at least one recipient. "failed": it went to none
  * of them. "limited": an hourly limit was reached, so nothing was sent. "off": email isn't set up.
- * "not_needed": nobody to send to (no owners, or that user isn't a member).
+ * "not_needed": nobody to send to (no owners, that user isn't a member, or everyone outside has
+ * unsubscribed).
  */
 export type PluginEmailOutcome = PluginEmailResult;
 
@@ -47,10 +88,12 @@ export interface PluginEmailReceipt {
   outcome: PluginEmailOutcome;
   /** The record's id in plugin_emails. */
   emailId: string;
-  /** How many members it went to. */
+  /** How many people it went to. */
   sent: number;
   /** How many it couldn't be sent to. */
   failed: number;
+  /** With `to.emails`: how many were left out because they've unsubscribed from this kind. */
+  unsubscribed?: number;
 }
 
 /** A plugin's send as the core recorded it. */
@@ -64,6 +107,9 @@ export interface PluginEmailRecord {
   recipients: string[];
   /** Those it couldn't be sent to. */
   failed: string[];
+  /** With `to.emails`: how many it was addressed to, and how many it failed for. No addresses. */
+  outside: number;
+  outsideFailed: number;
   outcome: PluginEmailOutcome;
   createdAt: Date;
 }
@@ -100,6 +146,8 @@ interface CheckedEmail {
   subject: string;
   paragraphs: string[];
   button: { label: string; href: string } | null;
+  /** Set when it goes to addresses outside the workspace. */
+  outside: OutsideRequest | null;
 }
 
 function fail(message: string): never {
@@ -114,8 +162,12 @@ export function checkPluginEmail(email: PluginEmail): CheckedEmail {
   }
   let audience: PluginEmailAudience;
   let userId: string | null = null;
+  let outside: OutsideRequest | null = null;
   if (email.to === "owners" || email.to === "members") {
     audience = email.to;
+  } else if (typeof email.to === "object" && email.to !== null && "emails" in email.to) {
+    audience = "outside";
+    outside = checkOutside({ ...email, to: email.to }, fail);
   } else if (typeof email.to === "object" && email.to !== null) {
     if (typeof email.to.userId !== "string" || !UUID.test(email.to.userId)) {
       fail("to.userId must be a user's id");
@@ -123,7 +175,12 @@ export function checkPluginEmail(email: PluginEmail): CheckedEmail {
     audience = "user";
     userId = email.to.userId;
   } else {
-    fail('to must be "owners", "members" or { userId }');
+    fail('to must be "owners", "members", { userId } or { emails }');
+  }
+  if (!outside) {
+    for (const only of ["brandId", "fromName", "replyTo", "attachment"] as const) {
+      if (email[only] !== undefined) fail(`${only} is only for email to addresses (to.emails)`);
+    }
   }
   if (typeof email.kind !== "string" || !KIND.test(email.kind)) {
     fail("kind must be 1 to 64 of a-z, 0-9, - and _, starting with a letter or digit");
@@ -160,6 +217,7 @@ export function checkPluginEmail(email: PluginEmail): CheckedEmail {
     subject,
     paragraphs,
     button,
+    outside,
   };
 }
 
@@ -189,6 +247,8 @@ type Reserved =
 
 /** plugin_emails, as backcast_system: the counting, the record and the listing. */
 export interface PluginMailStore {
+  /** Sends to addresses outside a workspace (ADR 0059). */
+  outside: OutsideMailStore;
   /**
    * Looks up the recipients and, under a lock per plugin and kind, checks the hourly limits, then
    * records the send: as "limited" or "not_needed" when it won't go, otherwise as "sent" with its
@@ -222,6 +282,7 @@ export function pluginMailStore(db: NodePgDatabase): PluginMailStore {
     audience: email.audience,
   });
   return {
+    outside: outsideMailStore(db),
     async reserve(plugin, email, caps) {
       return db.transaction(async (tx) => {
         // One send at a time per plugin and kind, so two can't both slip under a limit.
@@ -322,6 +383,8 @@ export function pluginMailStore(db: NodePgDatabase): PluginMailStore {
         audience: r.audience,
         recipients: r.recipients,
         failed: r.failed,
+        outside: r.outside.length,
+        outsideFailed: r.outsideFailed.length,
         outcome: r.result,
         createdAt: r.createdAt,
       }));
@@ -329,7 +392,12 @@ export function pluginMailStore(db: NodePgDatabase): PluginMailStore {
   };
 }
 
-export interface PluginMailDeps {
+export interface PluginMailDeps extends PluginChangeDeps {
+  /**
+   * What a send outside the workspace needs: its keys, to hash addresses (ADR 0059). Asked for
+   * only then, so member email works without a master key.
+   */
+  outside?: () => { tenant: TenantDatabase; vault: Pick<Vault, "fingerprint"> };
   /** The system database's store, or undefined without DATABASE_SYSTEM_URL. */
   system: () => { pluginMail: PluginMailStore } | undefined;
   canSend: () => boolean;
@@ -352,11 +420,110 @@ export function pluginMailServices(
     if (!found) throw new Error("email from a plugin needs DATABASE_SYSTEM_URL");
     return found;
   };
+  /** One copy each to addresses outside the workspace, each with its own unsubscribe link. */
+  const sendOutside = async (
+    mail: PluginMailStore,
+    checked: CheckedEmail,
+    outside: OutsideRequest,
+    env: Readonly<Record<string, string | undefined>>,
+  ): Promise<PluginEmailReceipt> => {
+    const { workspaceId, kind } = checked;
+    const { tenant, vault } = deps.outside?.() ?? {};
+    if (!tenant || !vault) throw new Error("email outside a workspace isn't offered here");
+    await refuseInSession(deps);
+    await refuseReadOnly(
+      deps,
+      await tenant.withWorkspace(workspaceId, (tx) => openWorkspace(tx, workspaceId)),
+    );
+    const none = { sent: 0, failed: 0, unsubscribed: 0 };
+    if (!deps.canSend()) {
+      return { outcome: "off", emailId: await mail.record(pluginName, checked, "off"), ...none };
+    }
+    const recipients = await outsideRecipientsFor(
+      tenant,
+      vault,
+      workspaceId,
+      pluginName,
+      kind,
+      outside.addresses,
+    );
+    const reserved = await mail.outside.reserve(
+      {
+        workspaceId,
+        plugin: pluginName,
+        kind,
+        recipients,
+        brandId: outside.brandId,
+        replyTo: outside.replyTo,
+      },
+      PLUGIN_EMAIL_CAP.install(env),
+      fail,
+    );
+    const { emailId, unsubscribed } = reserved;
+    if (reserved.outcome !== "send") {
+      return { ...none, outcome: reserved.outcome, emailId, unsubscribed };
+    }
+    const { button } = checked;
+    const failed: string[] = [];
+    let sent = 0;
+    for (const [i, address] of outside.addresses.entries()) {
+      const recipient = recipients[i];
+      if (!recipient || !reserved.sendTo.has(recipient.id)) continue;
+      const links = unsubscribeUrls(env, recipient);
+      const notice = noticeEmail({
+        to: address,
+        subject: checked.subject,
+        paragraphs: checked.paragraphs,
+        // A reader outside has no way into the workspace: a path is on the shared address, where
+        // share links open.
+        ...(button
+          ? {
+              button: isPath(button.href)
+                ? { ...button, href: `${appBaseUrl(env) ?? ""}${button.href}` }
+                : button,
+            }
+          : {}),
+        footer: `${clipName(reserved.workspaceName) || "A workspace"} sent you this with Backcast.`,
+        ...(reserved.brand ? { brand: emailBrand(reserved.brand) } : {}),
+        unsubscribeUrl: links.page,
+      });
+      const attachments = [
+        ...(notice.attachments ?? []),
+        ...(outside.attachment ? [pdfAttachment(outside.attachment)] : []),
+      ];
+      try {
+        await deps.send({
+          ...notice,
+          ...(outside.fromName ? { fromName: outside.fromName } : {}),
+          ...(outside.replyTo ? { replyTo: outside.replyTo } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
+          // One click in the reader's mail program (RFC 8058).
+          headers: {
+            "List-Unsubscribe": `<${links.oneClick}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
+        });
+        sent++;
+      } catch (error) {
+        deps.onError?.(error);
+        failed.push(recipient.hash);
+      }
+    }
+    await mail.outside.finish(emailId, failed, sent === 0);
+    return {
+      outcome: sent === 0 ? "failed" : "sent",
+      emailId,
+      sent,
+      failed: failed.length,
+      unsubscribed,
+    };
+  };
   return {
     async send(email) {
       const checked = checkPluginEmail(email);
       const env = deps.env ?? process.env;
       const mail = store();
+      if (checked.outside) return sendOutside(mail, checked, checked.outside, env);
       if (!deps.canSend()) {
         return {
           outcome: "off",

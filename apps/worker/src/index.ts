@@ -236,6 +236,8 @@ startPlugins(
         system: () => system,
         canSend: canSendEmail,
         send: sendEmail,
+        outside: () => ({ tenant: db.tenant, vault }),
+        readOnly,
         onError: (error) =>
           log.warn("a plugin's email failed", {
             error: error instanceof Error ? error.name : "unknown",

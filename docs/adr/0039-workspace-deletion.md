@@ -212,3 +212,13 @@ member. The plugin names who it's for, never an address, and each person gets th
 - Should the window depend on the host? No: it stays seven days in the core. A host that wants
   another window sets its own time with `deleteWorkspace`'s `after` or `immediately`, so this needs
   no core change.
+
+### Amended at build: email outside a workspace
+
+- Date: 2026-12-27
+
+`core.mail` also sends to addresses outside a workspace ([ADR 0059](0059-published-reports-for-plugins.md),
+migration 0121). `plugin_emails` keeps those recipients as keyed hashes, never addresses, and
+`outside_recipients` holds who has unsubscribed. Both go with their workspace, whose deleted keys
+make the hashes mean nothing in a backup. A workspace scheduled for deletion sends none; its
+members can still be told.

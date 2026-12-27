@@ -331,6 +331,12 @@ export {
   type PluginMailDeps,
   type PluginMailStore,
 } from "./plugin-mail.ts";
+export {
+  MAX_ATTACHMENT_BYTES,
+  MAX_OUTSIDE_ADDRESSES,
+  OUTSIDE_EMAIL_CAP,
+  type PluginEmailAttachment,
+} from "./outside-mail.ts";
 export { QUERY_LOG_DAYS, recordQuery, type QueryLogEntry } from "./query-logs.ts";
 export {
   addPlatformApp,
