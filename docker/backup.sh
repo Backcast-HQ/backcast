@@ -2,6 +2,8 @@
 # Runs in the compose `backup` service: a pg_dump every 24 hours into /backups, keeping the
 # newest 14 dumps. Connection settings come from PGHOST, PGUSER, PGPASSWORD and PGDATABASE.
 set -u
+# Dumps hold every workspace's data: readable by this user only.
+umask 077
 KEEP=14
 while true; do
   file="/backups/backcast-$(date +%Y%m%d-%H%M).dump"

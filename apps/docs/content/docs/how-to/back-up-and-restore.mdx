@@ -36,7 +36,9 @@ docker compose -f docker/compose.yml exec backup \
 docker compose -f docker/compose.yml cp backup:/backups ./backcast-backups
 ```
 
-Then move `./backcast-backups` to storage somewhere else. Keep `BACKCAST_MASTER_KEY` with your other
+Then move `./backcast-backups` to storage somewhere else. A dump isn't encrypted, and it holds all
+your workspaces' data, so encrypt it on the way (for example with `age` or `gpg`) unless the storage
+already encrypts it and only you can reach it. Keep `BACKCAST_MASTER_KEY` with your other
 secrets, not with the backups: without it, the connection credentials, app secrets and AI keys in
 a dump can't be decrypted.
 
