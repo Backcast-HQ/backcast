@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -894,6 +894,44 @@ export async function removeFeedsFixture(project: "phone" | "desktop"): Promise<
 }
 
 /**
+ * A published report in the demo brand and a share link to it, written straight to the tables.
+ * Returns the link's path, `/r/<token>`, and the report's id; `removeSeededReport` takes it out.
+ */
+export async function seedReportLink(
+  name: string,
+  definition: Record<string, unknown>,
+): Promise<{ path: string; reportId: string }> {
+  const reportId = randomUUID();
+  await inDemo(async (c) => {
+    await c.query(
+      `insert into reports (workspace_id, id, brand_id, name, definition, published_version)
+       values ($1, $2, $3, $4, $5, 1)`,
+      [DEMO_WORKSPACE_ID, reportId, DEMO_BRAND_ID, name, definition],
+    );
+    await c.query(
+      `insert into report_versions (workspace_id, id, report_id, version, name, definition)
+       values ($1, gen_random_uuid(), $2, 1, $3, $4)`,
+      [DEMO_WORKSPACE_ID, reportId, name, definition],
+    );
+  });
+  return { path: await seedLink("saved_report", reportId, {}, name.slice(0, 80)), reportId };
+}
+
+/** Takes out a report `seedReportLink` made, and revokes its links (they're never deleted). */
+export async function removeSeededReport(reportId: string): Promise<void> {
+  await inDemo(async (c) => {
+    await c.query(
+      "update share_links set revoked_at = now() where workspace_id = $1 and view_id = $2 and revoked_at is null",
+      [DEMO_WORKSPACE_ID, reportId],
+    );
+    await c.query("delete from reports where workspace_id = $1 and id = $2", [
+      DEMO_WORKSPACE_ID,
+      reportId,
+    ]);
+  });
+}
+
+/**
  * A brand-level share link as an earlier version made it (ADR 0020's `brand_report` or
  * `brand_overview`), written straight to the table: the app no longer offers them, but links already
  * sent keep opening until they're revoked. Returns its path, `/r/<token>`. Its sealed copy is a
@@ -904,6 +942,16 @@ export async function seedBrandLink(
   controls: Record<string, unknown>,
   label: string,
 ): Promise<string> {
+  return seedLink(kind, DEMO_BRAND_ID, controls, label);
+}
+
+/** A share link to any view of the demo brand; returns its path. */
+async function seedLink(
+  kind: "brand_report" | "brand_overview" | "saved_report",
+  viewId: string,
+  controls: Record<string, unknown>,
+  label: string,
+): Promise<string> {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   const linkId = [...randomBytes(16)].map((b) => alphabet[b % 36]).join("");
   const secret = randomBytes(32).toString("base64url");
@@ -911,7 +959,7 @@ export async function seedBrandLink(
     c
       .query(
         // Made by the e2e user, a member of the demo workspace, so it's theirs to see and revoke.
-        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $3, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
+        "insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, controls, label, secret_hash, token_sealed, created_by) values ($1, $2, $3, $4, $9, $5, $6, $7, 'e2e-placeholder', (select id from users where email = $8))",
         [
           DEMO_WORKSPACE_ID,
           linkId,
@@ -921,6 +969,7 @@ export async function seedBrandLink(
           label,
           createHash("sha256").update(secret).digest("hex"),
           "e2e-owner@example.com",
+          viewId,
         ],
       )
       .then(() => undefined),

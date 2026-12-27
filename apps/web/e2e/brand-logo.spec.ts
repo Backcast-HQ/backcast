@@ -6,7 +6,9 @@ import {
   DEMO_WORKSPACE_ID,
   inDemo,
   makeDemoAdmin,
+  removeSeededReport,
   seedBrandLink,
+  seedReportLink,
 } from "./fixtures.ts";
 import { appMenu, expectAccessible, toast, useTheme } from "./support.ts";
 
@@ -144,6 +146,29 @@ test("an admin uploads a logo, which the menu, brands list and share links show"
   await expect(toast(page)).toContainText("Logo removed.");
   await expect(page.getByText("No logo yet")).toBeVisible();
   expect((await page.request.get(src)).status()).toBe(404);
+});
+
+test("a saved report's share link shows the brand's logo", async ({ page, browser }) => {
+  await page.goto(SETTINGS);
+  await upload(page, "logo.png", png(160, 48, [22, 48, 42]), "image/png");
+  await expect(toast(page)).toContainText("Logo saved.");
+  const { path, reportId } = await seedReportLink(`${LABEL}report ${Date.now()}`, {
+    version: 1,
+    controls: [
+      { id: "range", type: "date_range", default: "last_month", interactive: true },
+      { id: "compare", type: "compare", default: "none", interactive: true },
+    ],
+    tabs: [{ id: "t", name: "Notes", modules: [{ id: "a", type: "text", body: "Hello." }] }],
+  });
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  try {
+    const reader = await context.newPage();
+    await reader.goto(path);
+    await expect(reader.locator(`img[src="${path}/logo"]`)).toHaveCount(1);
+  } finally {
+    await context.close();
+    await removeSeededReport(reportId);
+  }
 });
 
 test("an SVG, or a file that isn't an image, is refused", async ({ page }) => {
