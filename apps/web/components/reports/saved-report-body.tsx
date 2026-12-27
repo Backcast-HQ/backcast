@@ -1,3 +1,4 @@
+import type { ChartNotes } from "../flags/flag-row.tsx";
 import { RANGE_LABELS, readControlValues, type ReadDefinition } from "@backcast/reporting";
 import { cn } from "@backcast/ui";
 import Link from "next/link";
@@ -54,7 +55,7 @@ export function SavedReportBody({
   /** The Overview's own tab, whose charts start with creative and post flags hidden (ADR 0053). */
   overviewTab?: string | undefined;
   /** Where a note added from a chart is saved; none on a share link or a read-only workspace. */
-  notes?: { slug: string; brandId: string } | undefined;
+  notes?: ChartNotes | undefined;
 }) {
   const run = pages[0];
   const resolved = run.resolved;

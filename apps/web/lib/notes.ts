@@ -1,6 +1,15 @@
 // A brand's notes as the Notes list and a chart's "Add a note" send and show them (ADR 0053).
 // Pure, so it's tested without a database. A note's text is data, shown as text.
 import type { NoteInput } from "@backcast/core";
+import type { MembershipRole } from "@backcast/db";
+
+/**
+ * Who may share a note, and change or delete a shared one: it shows to anyone the brand reports to,
+ * as a shared target or a share link does. Any member writes internal ones.
+ */
+export function canShareNotes(role: MembershipRole): boolean {
+  return role === "owner" || role === "admin";
+}
 
 /** What a form or a chart sent, as a note's input: only the fields a note has, blanks as none. */
 export function noteInputOf(input: unknown): NoteInput {

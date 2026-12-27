@@ -42,6 +42,7 @@ export function NotesManager({
   today,
   draft,
   canWrite,
+  canShare,
 }: {
   slug: string;
   brandId: string;
@@ -50,6 +51,8 @@ export function NotesManager({
   today: string;
   draft: NoteDraftView | "gone" | null;
   canWrite: boolean;
+  /** Owners and admins share notes, and change or delete shared ones. */
+  canShare: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -85,6 +88,7 @@ export function NotesManager({
           <NoteForm
             initial={draft.values}
             connections={connections}
+            canShare={canShare}
             submitLabel="Add this note"
             save={(input) => acceptNoteDraft(slug, brandId, draft.id, input)}
             onDone={(message) => {
@@ -110,6 +114,7 @@ export function NotesManager({
             <NoteForm
               initial={{ date: today }}
               connections={connections}
+              canShare={canShare}
               save={(input) => addNote(slug, brandId, input)}
               onDone={(message) => {
                 setAdding(false);
@@ -139,6 +144,7 @@ export function NotesManager({
                 <NoteForm
                   initial={n.values}
                   connections={connections}
+                  canShare={canShare}
                   submitLabel="Save note"
                   save={(input) => editNote(slug, brandId, n.id, input)}
                   onDone={(message) => {
@@ -161,7 +167,7 @@ export function NotesManager({
                   <p className="text-xs text-muted">
                     {n.scope} · {n.by}
                   </p>
-                  {canWrite ? (
+                  {canWrite && (canShare || !n.values.shared) ? (
                     <div className="flex gap-3 text-[13px]">
                       <button
                         type="button"

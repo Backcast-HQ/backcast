@@ -16,6 +16,7 @@ import { readOnly } from "../../../../../../lib/workspace-access.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import { canAddBrands } from "../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../lib/workspace-hosts.ts";
+import { canShareNotes } from "../../../../../../lib/notes.ts";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -106,7 +107,15 @@ export default async function OverviewPage({
           internal={internal}
           internalToggle={`?${otherReader.toString()}`}
           overviewTab={dashboard.definition.tabs[0]?.id}
-          notes={make ? { slug: ctx.workspace.slug, brandId: brand.id } : undefined}
+          notes={
+            make
+              ? {
+                  slug: ctx.workspace.slug,
+                  brandId: brand.id,
+                  canShare: canShareNotes(ctx.workspace.role),
+                }
+              : undefined
+          }
           csvHref={
             report
               ? (moduleId, tabId) => {

@@ -102,11 +102,13 @@ describe.runIf(adminUrl)("brand notes", () => {
         brandId: brandA,
         input: { date: "2026-03-12", text: "  Site migration  " },
         by: userA,
+        mayShare: true,
       });
       await createBrandNote(tx, {
         brandId: brandA,
         input: { date: "2026-03-01", through: "2026-03-07", text: "Spring sale", shared: true },
         by: userA,
+        mayShare: true,
       });
       await createBrandNote(tx, {
         brandId: brandA,
@@ -117,6 +119,7 @@ describe.runIf(adminUrl)("brand notes", () => {
           campaign_id: "120200000000001",
         },
         by: userA,
+        mayShare: true,
       });
     });
     const all = await inA((tx) => listBrandNotes(tx, brandA));
@@ -141,7 +144,7 @@ describe.runIf(adminUrl)("brand notes", () => {
 
   it("refuses what the rules don't allow, and another brand's connection", async () => {
     const make = (input: Parameters<typeof createBrandNote>[1]["input"], brandId = brandA) =>
-      refused(inA((tx) => createBrandNote(tx, { brandId, input, by: userA })));
+      refused(inA((tx) => createBrandNote(tx, { brandId, input, by: userA, mayShare: true })));
     expect(await make({ date: "2026-03-01", text: "   " })).toBe("Write the note");
     expect(await make({ date: "2026-03-01", text: "x".repeat(501) })).toBe(
       "A note is at most 500 characters",
@@ -168,6 +171,7 @@ describe.runIf(adminUrl)("brand notes", () => {
         id: note.id,
         input: { date: "2026-03-13", text: "Site migration, moved a day", shared: true },
         by: userA,
+        mayShare: true,
       }),
     );
     expect(edited?.date).toBe("2026-03-13");
@@ -180,14 +184,19 @@ describe.runIf(adminUrl)("brand notes", () => {
           id: note.id,
           input: { date: "2026-03-01", text: "x" },
           by: userA,
+          mayShare: true,
         }),
       ),
     ).toBeNull();
     expect(
-      await inA((tx) => deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userA })),
+      await inA((tx) =>
+        deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userA, mayShare: true }),
+      ),
     ).toBe(true);
     expect(
-      await inA((tx) => deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userA })),
+      await inA((tx) =>
+        deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userA, mayShare: true }),
+      ),
     ).toBe(false);
     expect(await inA((tx) => getBrandNote(tx, note.id))).toBeNull();
     const log = await inA((tx) => listBrandNoteChanges(tx, note.id));
@@ -200,6 +209,40 @@ describe.runIf(adminUrl)("brand notes", () => {
       before: { date: "2026-03-12", text: "Site migration", shared: false },
       after: { date: "2026-03-13", text: "Site migration, moved a day", shared: true },
     });
+  });
+
+  it("without mayShare, writes internal notes but shares none and leaves shared ones alone", async () => {
+    const share = "Only owners and admins can share a note";
+    const shared = "Only owners and admins can change or delete a shared note";
+    const day = { date: "2026-05-02", text: "Member's note" };
+    const by = { brandId: brandA, by: userA };
+    expect(
+      await refused(
+        inA((tx) =>
+          createBrandNote(tx, { ...by, input: { ...day, shared: true }, mayShare: false }),
+        ),
+      ),
+    ).toBe(share);
+    const own = await inA((tx) => createBrandNote(tx, { ...by, input: day, mayShare: false }));
+    const edit = (input: Parameters<typeof createBrandNote>[1]["input"], mayShare: boolean) =>
+      inA((tx) => updateBrandNote(tx, { ...by, id: own.id, input, mayShare }));
+    expect((await edit({ ...day, text: "Reworded" }, false))?.text).toBe("Reworded");
+    expect(await refused(edit({ ...day, shared: true }, false))).toBe(share);
+
+    // Shared by an admin: its writer can't reword it, take it back or delete it.
+    await edit({ ...day, shared: true }, true);
+    expect(await refused(edit({ ...day, text: "New words", shared: true }, false))).toBe(shared);
+    expect(await refused(edit(day, false))).toBe(shared);
+    expect(
+      await refused(inA((tx) => deleteBrandNote(tx, { ...by, id: own.id, mayShare: false }))),
+    ).toBe(shared);
+    expect((await inA((tx) => getBrandNote(tx, own.id)))?.text).toBe("Member's note");
+
+    // Internal again, it's the team's to delete.
+    await edit(day, true);
+    expect(await inA((tx) => deleteBrandNote(tx, { ...by, id: own.id, mayShare: false }))).toBe(
+      true,
+    );
   });
 
   it("keeps each workspace's notes to itself", async () => {
@@ -215,11 +258,14 @@ describe.runIf(adminUrl)("brand notes", () => {
           id: note.id,
           input: { date: "2026-03-01", text: "x" },
           by: userB,
+          mayShare: true,
         }),
       ),
     ).toBeNull();
     expect(
-      await inB((tx) => deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userB })),
+      await inB((tx) =>
+        deleteBrandNote(tx, { brandId: brandA, id: note.id, by: userB, mayShare: true }),
+      ),
     ).toBe(false);
     // Writing into another workspace's brand is refused by the database.
     await expect(
@@ -228,6 +274,7 @@ describe.runIf(adminUrl)("brand notes", () => {
           brandId: brandA,
           input: { date: "2026-03-01", text: "x" },
           by: userB,
+          mayShare: true,
         }),
       ),
     ).rejects.toThrow();

@@ -30,6 +30,7 @@ import {
 import { loadShareLinks } from "../../../../../../../../lib/share-links.ts";
 import { canAddBrands } from "../../../../../../../../lib/tenancy-forms.ts";
 import { workspacePath } from "../../../../../../../../lib/workspace-hosts.ts";
+import { canShareNotes } from "../../../../../../../../lib/notes.ts";
 
 export const metadata: Metadata = { title: "Report" };
 
@@ -207,7 +208,11 @@ export default async function SavedReportPage({
         picks={one(query.c)}
         internal={internal}
         internalToggle={`?${otherReader.toString()}`}
-        notes={writable ? { slug: ctx.workspace.slug, brandId: brand.id } : undefined}
+        notes={
+          writable
+            ? { slug: ctx.workspace.slug, brandId: brand.id, canShare: canShareNotes(data.role) }
+            : undefined
+        }
         csvHref={(moduleId, tabId) => {
           const q = new URLSearchParams({ module: moduleId, tab: tabId });
           const c = one(query.c);

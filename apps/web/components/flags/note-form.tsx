@@ -1,7 +1,8 @@
 "use client";
 
 // The form that writes a note (ADR 0053): from the Notes list, from a chart's marker row (with its
-// day filled in), or accepting the assistant's draft. A note is internal unless marked shared.
+// day filled in), or accepting the assistant's draft. A note is internal unless an owner or admin
+// marks it shared.
 import type { NoteInput } from "@backcast/core";
 import { Alert, Button, Field, Input } from "@backcast/ui";
 import { useId, useState, useTransition } from "react";
@@ -18,6 +19,7 @@ export interface NoteFormValues {
 export function NoteForm({
   initial,
   connections,
+  canShare,
   save,
   submitLabel = "Add note",
   onDone,
@@ -26,6 +28,8 @@ export function NoteForm({
   initial: NoteFormValues;
   /** The brand's connections a note can be scoped to; none hides the choice. */
   connections?: readonly { id: string; label: string }[] | undefined;
+  /** Owners and admins: anyone else writes internal notes, and gets no Shared box. */
+  canShare: boolean;
   save: (input: NoteInput) => Promise<NoteResult>;
   submitLabel?: string;
   onDone?: ((done: string) => void) | undefined;
@@ -104,21 +108,27 @@ export function NoteForm({
         // No choice offered (a chart's form): an edited note keeps where it's shown.
         <input type="hidden" name="connection_id" value={initial.connection_id ?? ""} />
       )}
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="shared"
-          value="yes"
-          defaultChecked={initial.shared ?? false}
-          className="mt-0.5 size-4"
-        />
-        <span>
-          Shared
-          <span className="block text-xs text-muted">
-            Shown to anyone the brand reports to. Otherwise only your team sees it.
+      {canShare ? (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="shared"
+            value="yes"
+            defaultChecked={initial.shared ?? false}
+            className="mt-0.5 size-4"
+          />
+          <span>
+            Shared
+            <span className="block text-xs text-muted">
+              Shown to anyone the brand reports to. Otherwise only your team sees it.
+            </span>
           </span>
-        </span>
-      </label>
+        </label>
+      ) : (
+        <p className="text-xs text-muted">
+          Only your team sees this note. An owner or admin can share it.
+        </p>
+      )}
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={pending}>

@@ -1,6 +1,7 @@
 // A brand's notes (ADR 0053, migration 0108), through the RLS-scoped transaction. Run each inside
 // withWorkspace or withMember; the caller decides who may write (every member who can edit the
-// brand). Which notes a reader outside the team gets is the semantic layer's call: `sharedOnly`
+// brand) and says who may share (`mayShare`: owners and admins): without it, a note can't be made
+// shared, and one that's shared can't be changed or deleted. Which notes a reader outside the team gets is the semantic layer's call: `sharedOnly`
 // here is how it asks. A deleted note stays, marked, so its change log keeps what it said.
 import { NoteChangeDetail, NoteInput, type NoteSnapshot, type NoteValues } from "@backcast/core";
 import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -101,12 +102,25 @@ async function log(
   });
 }
 
+const SHARE_REFUSED = "Only owners and admins can share a note";
+const SHARED_REFUSED = "Only owners and admins can change or delete a shared note";
+
+/** Holds the note until the transaction ends, so no one shares it between the check and the change. */
+async function lockNote(tx: ScopedTx, id: string): Promise<void> {
+  await tx
+    .select({ id: brandNotes.id })
+    .from(brandNotes)
+    .where(eq(brandNotes.id, id))
+    .for("update");
+}
+
 /** Adds a note to the brand, and logs it. `by` is the member writing it. */
 export async function createBrandNote(
   tx: ScopedTx,
-  note: { brandId: string; input: NoteInput; by: string | null },
+  note: { brandId: string; input: NoteInput; by: string | null; mayShare: boolean },
 ): Promise<BrandNote> {
   const v = parse(note.input);
+  if (v.shared && !note.mayShare) throw new NoteError(SHARE_REFUSED);
   const id = randomUUID();
   try {
     await tx.insert(brandNotes).values({
@@ -134,11 +148,14 @@ export async function createBrandNote(
 /** Changes a note, and logs what it said before. Null when it's gone (or another brand's). */
 export async function updateBrandNote(
   tx: ScopedTx,
-  note: { brandId: string; id: string; input: NoteInput; by: string | null },
+  note: { brandId: string; id: string; input: NoteInput; by: string | null; mayShare: boolean },
 ): Promise<BrandNote | null> {
   const v = parse(note.input);
+  await lockNote(tx, note.id);
   const before = await getBrandNote(tx, note.id);
   if (!before || before.brandId !== note.brandId) return null;
+  if (before.shared && !note.mayShare) throw new NoteError(SHARED_REFUSED);
+  if (v.shared && !note.mayShare) throw new NoteError(SHARE_REFUSED);
   const after = snapshot(v);
   const was = snapshot(before);
   if (JSON.stringify(was) === JSON.stringify(after)) return before;
@@ -166,10 +183,12 @@ export async function updateBrandNote(
 /** Marks a note deleted, and logs it. False when it was already gone (or another brand's). */
 export async function deleteBrandNote(
   tx: ScopedTx,
-  note: { brandId: string; id: string; by: string | null },
+  note: { brandId: string; id: string; by: string | null; mayShare: boolean },
 ): Promise<boolean> {
+  await lockNote(tx, note.id);
   const before = await getBrandNote(tx, note.id);
   if (!before || before.brandId !== note.brandId) return false;
+  if (before.shared && !note.mayShare) throw new NoteError(SHARED_REFUSED);
   await tx
     .update(brandNotes)
     .set({ deletedAt: sql`now()`, updatedBy: note.by, updatedAt: sql`now()` })

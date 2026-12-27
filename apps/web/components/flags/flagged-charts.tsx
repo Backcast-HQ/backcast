@@ -6,14 +6,14 @@ import type { QueryFlag } from "@backcast/core";
 import { ComboChart, LineChart, type ComboChartProps, type LineChartProps } from "@backcast/ui";
 import { useState } from "react";
 import type { FlagPlace } from "../../lib/flags.ts";
-import { FlagRow } from "./flag-row.tsx";
+import { FlagRow, type ChartNotes } from "./flag-row.tsx";
 
 export interface ChartFlags {
   periods: readonly { from: string; to: string }[];
   flags: readonly QueryFlag[];
   place: FlagPlace;
   sourceNames: Readonly<Record<string, string>>;
-  notes?: { slug: string; brandId: string } | undefined;
+  notes?: ChartNotes | undefined;
 }
 
 /** Same as two arrays of positions, to the pixel: a resize to the same layout redraws nothing. */
