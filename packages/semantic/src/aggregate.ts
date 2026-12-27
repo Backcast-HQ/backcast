@@ -1,5 +1,12 @@
 import Decimal from "decimal.js";
-import { baseInput, getMetric, isRate, partKey, type MetricDefinition } from "./catalog.ts";
+import {
+  baseInput,
+  getMetric,
+  isRate,
+  partKey,
+  type MetricDefinition,
+  type RateMetric,
+} from "./catalog.ts";
 
 const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 
@@ -7,6 +14,12 @@ const D = Decimal.clone({ precision: 34, rounding: Decimal.ROUND_HALF_EVEN });
 export interface DailyValues {
   date: string; // YYYY-MM-DD
   values: Readonly<Record<string, string | null | undefined>>;
+}
+
+/** What a ratio divides, as exact decimals: null for a part with no data, or no FX rate. */
+export interface RatioParts {
+  numerator: string | null;
+  denominator: string | null;
 }
 
 function present(value: string | null | undefined): value is string {
@@ -55,6 +68,16 @@ export function aggregate(
   const denominator = aggregateInput(partKey(metric, "denominator"), days);
   if (numerator === null || denominator === null || denominator.isZero()) return null;
   return numerator.div(denominator).times(metric.multiplier).toString();
+}
+
+/**
+ * A rate's two parts over a period, each aggregated as `aggregate` divides them: the rate is the
+ * numerator over the denominator, times its multiplier. Null for a part with no data.
+ */
+export function rateParts(metric: RateMetric, days: readonly DailyValues[]): RatioParts {
+  const part = (name: "numerator" | "denominator") =>
+    aggregateInput(partKey(metric, name), days)?.toFixed() ?? null;
+  return { numerator: part("numerator"), denominator: part("denominator") };
 }
 
 function aggregateInput(key: string, days: readonly DailyValues[]): Decimal | null {

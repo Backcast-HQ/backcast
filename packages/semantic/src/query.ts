@@ -39,7 +39,7 @@ import type { FieldMatch, FieldTest } from "@backcast/core/fields";
 import Decimal from "decimal.js";
 import { and, between, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
-import { aggregate, type DailyValues } from "./aggregate.ts";
+import { aggregate, rateParts, type DailyValues, type RatioParts } from "./aggregate.ts";
 import {
   AD_PROVIDERS,
   bindingCarrying,
@@ -86,6 +86,7 @@ import {
   isRate,
   metricDefinition,
   PAIRED,
+  type MetricDefinition,
   REVENUE_BASES,
   REVENUE_SCOPES,
   type RevenueBasis,
@@ -125,6 +126,13 @@ export interface MetricQuery {
   effort?: EffortScope;
   /** The current time, for tests. Default: now. */
   now?: Date;
+  /**
+   * The ISO 4217 code amounts are answered in, instead of the brand's own (ADR 0062): each amount
+   * is converted from the currency it's stored in, at its own day's rate. Not on the wire.
+   */
+  currency?: string;
+  /** Also answer each rate's numerator and denominator (`PeriodRow.ratios`, ADR 0062). */
+  parts?: boolean;
   /** How many months report data is kept (ADR 0025), for tests. Default: the install's setting. */
   whRetentionMonths?: number | null;
   /** The most rows a source's own breakdown may answer, for tests. Default: MAX_QUERY_ROWS. */
@@ -274,6 +282,8 @@ export interface PeriodRow {
   values: Record<string, string | null>;
   /** For efforts across platforms (ADR 0042): each bare key's part per source in this row. */
   parts?: Record<string, Record<string, string | null>>;
+  /** With the query's `parts`: what each ratio divides, by key (ADR 0062). */
+  ratios?: Record<string, RatioParts>;
 }
 
 export interface MetricResult {
@@ -369,6 +379,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     .where(eq(brands.id, query.brandId));
   if (!brand) throw new QueryError(`brand ${query.brandId} not found`, "not_found");
   const zone = brand.tz;
+  const answerCurrency = query.currency ?? brand.currency;
   const accounts = await tx
     .select({ id: connections.id, provider: connections.provider, name: connections.name })
     .from(connections)
@@ -893,7 +904,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     if (w.code === "sync_behind" && w.completeThrough < to) to = w.completeThrough;
   }
   const empty = {
-    currency: brand.currency,
+    currency: answerCurrency,
     timeZone: brand.tz,
     completeThrough: to,
     ...(pickedUses.length > 0 ? { pickedDimensions: pickedUses } : {}),
@@ -985,7 +996,8 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         days.set(day, byCurrency);
         // A distinct input's day only says it was reported: it's counted per period below.
         if (binding.distinct) continue;
-        const currency = row.currency ?? brand.currency; // counts need no conversion
+        // A count needs no conversion; an amount stored with no currency is in the brand's.
+        const currency = row.currency ?? (binding.currency ? brand.currency : answerCurrency);
         currencies.add(currency);
         byCurrency.set(currency, (byCurrency.get(currency) ?? new D(0)).plus(row.value));
       }
@@ -1175,7 +1187,7 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
     warnings.push({ code: "custom_metric_mixed_sources", metric, connections: named });
   }
 
-  const rates = await fxTable(tx, currencies, brand.currency, query.from, to);
+  const rates = await fxTable(tx, currencies, answerCurrency, query.from, to);
   const missing = new Map<string, string>(); // currency -> first day without a rate
   const dailyByGroup = new Map<string, Map<string, Map<string, DayValue>>>();
   for (const [group, sums] of groups) {
@@ -1263,6 +1275,22 @@ export async function queryMetrics(tx: ScopedTx, query: MetricQuery): Promise<Me
         );
         if (value === NO_FX) unconverted.add(cellKey(row, key));
         row.values[key] = value === NO_FX ? null : value;
+        const metric = definitionOf(key);
+        if (query.parts && isRate(metric)) {
+          // From the same day values its value divides.
+          const days = dayValues(
+            metric,
+            period,
+            dailyByGroup.get(group) ?? new Map(),
+            unbound,
+            (input) => counted.get(group)?.get(input)?.get(index) ?? 0,
+            byPeriod.values.get(group)?.get(period.from),
+          );
+          (row.ratios ??= {})[key] =
+            days === null || days === NO_FX
+              ? { numerator: null, denominator: null }
+              : rateParts(metric, days);
+        }
       }
       return row;
     }),
@@ -1922,6 +1950,24 @@ function valueFor(
     const value = grain ? daily.get(metric.key)?.get(`${grain}:${period.from}`) : undefined;
     return value === undefined ? null : value === NO_FX ? NO_FX : value.toFixed();
   }
+  const days = dayValues(metric, period, daily, unbound, countOf, stored);
+  if (days === null || days === NO_FX) return days;
+  const value = aggregate(metric, days);
+  return value === null ? null : new D(value).toFixed();
+}
+
+/**
+ * The day values a metric is aggregated from over a period: null when an input has no source or no
+ * stored period, NO_FX when an amount in it has no rate.
+ */
+function dayValues(
+  metric: MetricDefinition,
+  period: { from: string; to: string },
+  daily: Map<string, Map<string, DayValue>>,
+  unbound: Set<string>,
+  countOf: (input: string) => number,
+  stored: Readonly<Record<string, string>> | undefined,
+): DailyValues[] | null | typeof NO_FX {
   const byDay = new Map<string, Record<string, string>>();
   for (const input of inputsOf(metric)) {
     if (unbound.has(input)) return null;
@@ -1981,9 +2027,7 @@ function valueFor(
     }
     if (first !== null) byDay.set(first, { ...byDay.get(first), [input]: String(countOf(input)) });
   }
-  const days: DailyValues[] = [...byDay].map(([date, values]) => ({ date, values }));
-  const value = aggregate(metric, days);
-  return value === null ? null : new D(value).toFixed();
+  return [...byDay].map(([date, values]) => ({ date, values }));
 }
 
 /** Whether an input is a level read as each subject's latest day (`last`, ADR 0022). */
@@ -2053,6 +2097,9 @@ function checkQuery(query: MetricQuery): void {
   // Attributed revenue is the ad platform's own value: it has no gross or net to choose.
   if (basis !== undefined && scope === "attributed") {
     throw new QueryError("revenue basis applies to whole-store revenue only");
+  }
+  if (query.currency !== undefined && !/^[A-Z]{3}$/.test(query.currency)) {
+    throw new QueryError(`${query.currency} is not a currency code`);
   }
   if (!UUID.test(query.brandId)) throw new QueryError(`${query.brandId} is not a brand id`);
   for (const id of query.connectionIds ?? []) {
@@ -2215,7 +2262,7 @@ async function readDistinct(
   return result.rows;
 }
 
-/** Rates on each day into the brand's currency: direct, inverse, or across a shared base. */
+/** Rates on each day into `target`, usually the brand's currency: direct, inverse, or across a shared base. */
 export async function fxTable(
   tx: ScopedTx,
   seen: ReadonlySet<string>,

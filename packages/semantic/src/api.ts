@@ -7,6 +7,7 @@ import {
   type QueryCustomMetric,
   type QueryRequest,
   type QueryResponse,
+  type QueryRow,
   type QuerySource,
   type QueryWarning as WireWarning,
 } from "@backcast/core";
@@ -15,6 +16,7 @@ import { getMetric, isCustomMetricKey, isPickedMetricKey } from "./catalog.ts";
 import { customMetricSources } from "./custom.ts";
 import { queryCustomMetrics, type CustomMetricResult } from "./custom-metrics.ts";
 import {
+  cellKey,
   QueryError,
   UUID,
   type MetricQuery,
@@ -73,6 +75,23 @@ export function comparePeriods(
   return reported.map((p) => ({ from: shift(p.from), to: shift(p.to) }));
 }
 
+/** The API's response; with `parts`, each row's ratio parts and what had no FX rate beside it. */
+export type RunResponse = Omit<QueryResponse, "rows" | "compare_rows"> & {
+  rows: RunRow[];
+  compare_rows?: RunRow[] | undefined;
+};
+export type RunRow = QueryRow &
+  Pick<PeriodRow, "ratios"> & {
+    /** The sourced keys whose value is null for want of an FX rate, not of data. */
+    unconverted?: string[];
+  };
+
+const told = (result: MetricResult): RunRow[] =>
+  result.rows.map((row) => ({
+    ...row,
+    unconverted: Object.keys(row.values).filter((k) => result.unconverted?.has(cellKey(row, k))),
+  }));
+
 export async function runQuery(
   tx: ScopedTx,
   request: QueryRequest,
@@ -88,8 +107,12 @@ export async function runQuery(
      * one, or for a provider it doesn't know, the provider's key.
      */
     sourceName?: (provider: string) => string | undefined;
+    /** Answers amounts in this currency instead of the brand's own (ADR 0062). */
+    currency?: string;
+    /** Gives each row its ratios' parts, in `ratios`, and `unconverted` (ADR 0062). */
+    parts?: boolean;
   } = {},
-): Promise<QueryResponse> {
+): Promise<RunResponse> {
   // Picked fields (ADR 0044) are asked for with their source. Checked first, so a picked field
   // without its source is told so in its own words.
   const picked = request.metrics.filter((key) =>
@@ -139,12 +162,15 @@ export async function runQuery(
     ...(request.revenue_scope ? { revenueScope: request.revenue_scope } : {}),
     ...(request.revenue_basis ? { revenueBasis: request.revenue_basis } : {}),
     ...(opts.now ? { now: opts.now } : {}),
+    ...(opts.currency ? { currency: opts.currency } : {}),
+    ...(opts.parts ? { parts: true } : {}),
     ...(request.group_by ? { groupBy: request.group_by } : {}),
     ...(request.filter ? { filter: request.filter } : {}),
   };
   const main = await queryMetrics(tx, { ...base, from: request.from, to: request.to });
-  const response: QueryResponse = {
-    rows: main.rows,
+  const rowsOf = (result: MetricResult) => (opts.parts ? told(result) : result.rows);
+  const response: RunResponse = {
+    rows: rowsOf(main),
     meta: {
       currency: main.currency,
       time_zone: main.timeZone,
@@ -177,13 +203,13 @@ export async function runQuery(
             periods: main.periods,
             groups,
           });
-          response.rows = again.rows;
+          response.rows = rowsOf(again);
         }
         if (lacks(compared.rows)) {
           compared = await queryMetrics(tx, { ...base, ...range, periods: shifted, groups });
         }
       }
-      response.compare_rows = compared.rows;
+      response.compare_rows = rowsOf(compared);
       response.meta.compare_range = range;
       response.meta.compare_warnings = dedupe(compared.warnings.map(toWire));
     }

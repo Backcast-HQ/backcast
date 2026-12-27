@@ -1,5 +1,5 @@
 export * from "./catalog.ts";
-export { aggregate, type DailyValues } from "./aggregate.ts";
+export { aggregate, type DailyValues, type RatioParts } from "./aggregate.ts";
 export {
   AD_PROVIDERS,
   catalogInputs,
@@ -56,7 +56,7 @@ export {
   type PeriodRow,
   type QueryWarning,
 } from "./query.ts";
-export { comparePeriods, runQuery, type Compare } from "./api.ts";
+export { comparePeriods, runQuery, type Compare, type RunResponse } from "./api.ts";
 export {
   bareKeyReads,
   bindingSources,
