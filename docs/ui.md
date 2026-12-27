@@ -223,6 +223,17 @@ memberships, the second runs `fn` through `withMember` from `@backcast/db`, whic
 again inside the same transaction before anything is read. A workspace someone doesn't belong to
 is a 404, the same as one that doesn't exist.
 
+`withMember` also holds the transaction to the person's brands (ADR 0060): row level security shows
+no others, so `getBrand` finds nothing and the page is a 404. Never read for a signed-in person with
+`withWorkspace`, which sees every brand; `test/member-reads.test.ts` lists the few places that may
+use it. A **client** is refused by `inWorkspace` and `workspaceAction` unless the page passes
+`{ clients: "read" }`, which runs `fn` in a read-only transaction, and is added to the list in
+`test/client-role.test.ts`. Such a page reads targets and notes with `pageReader` (`lib/clients.ts`)
+and shows no control that changes anything. The forms (`components/brand-access-fields.tsx`) show
+only where a host's `memberScopes` says so; the browser checks turn it on in workspaces whose
+address starts `e2e-scopes-` (`e2e/member-scopes.create.spec.ts`): `docs/screenshots/members-access-*`,
+`members-invite-client-*`, `client-overview-*` and `client-access-*`.
+
 With `BACKCAST_DEMO=on` and the demo loaded, anyone signed in who isn't in it yet sees "Open the
 demo workspace" on the workspace list: in the empty state with no workspaces, and beside "Create a
 workspace" otherwise (the workspace card leads there). It adds them to it as a member and opens it;

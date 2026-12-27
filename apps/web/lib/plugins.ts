@@ -4,6 +4,7 @@
 import { lockActiveBrandCount, type MembershipRole, type ScopedTx } from "@backcast/db";
 import {
   askHostTemplates,
+  askMemberScopes,
   hostServiceOwners,
   resolveHostServices,
   type BrandAllowance,
@@ -86,6 +87,22 @@ export async function brandAllowed(
   const action = safeLink(verdict.action);
   const refused = { ok: false as const, reason: reason || "This workspace can't add a brand." };
   return action ? { ...refused, action } : refused;
+}
+
+/**
+ * Whether the members page and the invite form offer brand scopes and the client role (ADR 0060):
+ * only with a memberScopes service that says so. One that fails is logged and offers neither, which
+ * changes nothing for the scopes there are.
+ */
+export async function memberScopesOffered(workspace: HostWorkspace): Promise<boolean> {
+  const service = hostServices().memberScopes;
+  if (!service) return false;
+  try {
+    return await askMemberScopes(service, { id: workspace.id, slug: workspace.slug });
+  } catch (error) {
+    console.error("The host's memberScopes service failed:", error);
+    return false;
+  }
 }
 
 /**

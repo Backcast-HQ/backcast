@@ -18,7 +18,15 @@ const LOGGED: Record<string, AuditAction[]> = {
   revokeInvite: ["member.invitation_revoked"],
   acceptInvite: ["member.joined"],
   openDemo: ["member.joined"],
-  changeRole: ["member.role_changed", "member.invitation_revoked"],
+  // Made an admin or owner, someone held to some brands has every one.
+  changeRole: ["member.role_changed", "member.scope_changed", "member.invitation_revoked"],
+  changeAccess: [
+    "member.role_changed",
+    "member.scope_changed",
+    "api_key.revoked",
+    "share_link.revoked",
+    "member.invitation_revoked",
+  ],
   removeFromWorkspace: [
     "member.removed",
     "api_key.revoked",

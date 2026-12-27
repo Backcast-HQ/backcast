@@ -25,6 +25,10 @@ A workspace's people are on its **Members** page: **Settings** in the menu opens
   publishes what readers see and makes share links. Links a member made before this changed keep
   working, and the member can still see and copy them; an owner or admin revokes them.
 
+Two more choices appear on a hosted Backcast, or with a [plugin](../develop/plugins.mdx#memberscopes),
+that offers them: [some brands only](#give-someone-some-brands), and a **Client** role for the
+people you report to.
+
 ## Invite someone
 
 Owners and admins invite people. On **Members**, select **Invite someone**, enter their email,
@@ -58,6 +62,51 @@ without an invitation.
 
 To make someone an owner, invite them as an admin, then change their role.
 
+## Give someone some brands
+
+Where your Backcast offers it, **Brands they can open** is under **Role** when you invite someone:
+
+- **Every brand** is what everyone has otherwise, brands added later included. Owners and admins
+  always have every brand.
+- **Only some brands** gives a member the ones you tick. They work in those as any member does. The
+  other brands aren't found, in the app, its assistant or a link someone sends them, and nothing
+  tells them there are others. On **Members** they see the people with every brand and those they
+  share a brand with. They do see what the whole workspace shares: its fields, custom metrics,
+  lookups and report templates. Don't name clients in those. A shared lookup lists only the names
+  for values their brand's own data has, with a count of the rest.
+
+A **Client** is someone outside your team, such as the marketing lead at a brand you report to. They
+always get only the brands you tick, and can read:
+
+- each brand's **Overview**, its **Social posts**, and the **Reports** you've published, with their
+  CSV files and printing;
+- [shared targets](./targets.mdx) and shared notes, never internal ones.
+
+A client changes nothing. Of what the workspace shares, they see only what their brand's own pages
+show. They never see drafts, connections, fields, settings, API keys, the
+assistant, or who on your team did what, and the only person they see is themselves. Their
+**Your access** page lists their brands and lets them leave.
+
+Owners change both later, under **Change access…** on the person's card. It holds from the next page
+they open. What they made that opens more than they now can stops working in the same step: API keys
+for every brand or one they've lost, and share links to a brand they've lost. Someone made a client
+keeps none of the keys or links they made. As with any change of role, the invitations they sent go
+once they can't invite. What stopped is said after you save, and keys and links stay listed as
+**Revoked**.
+
+An admin can't change someone's access, but can remove them and invite them again with more, as an
+admin can invite another admin. Make someone an admin only if you'd trust them with every brand.
+
+An archived brand stays with the people who had it, and is back for them if the brand is. Untick it
+under **Change access…** to take it away. Someone made a client gets only the brands you leave ticked
+then.
+
+Deleting a brand takes it away from everyone who had it. Someone left with no brands stays a member
+and sees none, never all of them.
+
+If your Backcast stops offering this, the limits people have stay in force. You can still take brands
+away, give every brand, or remove them.
+
 ## See who's active
 
 Owners and admins see when each person last used the workspace, under their name on **Members**:
@@ -75,7 +124,7 @@ Members don't see it.
 
 ## Change a role, remove someone, or leave
 
-Owners change roles on **Members**. Owners can remove anyone, admins can remove members, and
+Owners change roles on **Members**. Owners can remove anyone, admins can remove members and clients, and
 anyone can leave a workspace with **Leave…**. The only owner can't leave or step down: make someone
 else an owner first.
 

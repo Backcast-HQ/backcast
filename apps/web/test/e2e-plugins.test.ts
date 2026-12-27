@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { e2ePlugins, E2E_HOST_LINKS, E2E_HOST_LINKS_PREFIX } from "../lib/e2e-plugins.ts";
+import {
+  e2ePlugins,
+  E2E_HOST_LINKS,
+  E2E_HOST_LINKS_PREFIX,
+  E2E_SCOPES_PREFIX,
+} from "../lib/e2e-plugins.ts";
 
 describe("the browser checks' stand-in host", () => {
   it("runs only when asked for, and never in production", () => {
@@ -16,5 +21,13 @@ describe("the browser checks' stand-in host", () => {
       E2E_HOST_LINKS,
     );
     expect(await links({ id: "w", slug: "demo" }, "owner")).toEqual([]);
+  });
+
+  it("offers brand scopes only in its own workspaces", async () => {
+    const [host] = e2ePlugins({ BACKCAST_E2E_HOST_LINKS: "on" });
+    const offers = host?.services?.memberScopes;
+    if (!offers) throw new Error("no memberScopes");
+    expect(await offers({ id: "w", slug: `${E2E_SCOPES_PREFIX}x` })).toBe(true);
+    expect(await offers({ id: "w", slug: "demo" })).toBe(false);
   });
 });

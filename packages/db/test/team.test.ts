@@ -215,6 +215,7 @@ describe.runIf(adminUrl)("team", () => {
       workspaceSlug: "team-alpha",
       email: "new@example.com",
       role: "member",
+      allBrands: true,
       state: "open",
     });
     expect(await system.invitationByToken("not-a-token")).toBeNull();

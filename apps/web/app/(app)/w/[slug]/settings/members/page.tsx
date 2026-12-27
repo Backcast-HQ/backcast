@@ -1,4 +1,11 @@
-import { listBrands, listInvitations, listMembers, memberAccess } from "@backcast/db";
+import {
+  listBrands,
+  listInvitations,
+  listMembers,
+  memberAccess,
+  MEMBERSHIP_ROLES,
+  type ScopeBrand,
+} from "@backcast/db";
 import { Badge, Button, Card } from "@backcast/ui";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -8,12 +15,15 @@ import { NewBadge, NewMarksProvider } from "../../../../../../components/new-mar
 import { isClient } from "../../../../../../lib/clients.ts";
 import { hidesPeople, visibleMembers } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail } from "../../../../../../lib/email.ts";
-import { RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
+import { AccessForm, RemoveForm, RoleForm } from "../../../../../../components/member-controls.tsx";
 import { formatKeyTime } from "../../../../../../lib/api-keys.ts";
+import { memberScopesOffered } from "../../../../../../lib/plugins.ts";
 import { pickLocale } from "../../../../../../lib/locale.ts";
 import {
   accessEnding,
+  accessNarrowing,
   activeAgo,
+  brandChoices,
   canChangeRoles,
   canInvite,
   canRemove,
@@ -25,14 +35,20 @@ import {
   requireWorkspace,
   type WorkspaceContext,
 } from "../../../../../../lib/workspace.ts";
-import { changeRole, inviteMember, removeFromWorkspace, revokeInvite } from "./actions.ts";
+import {
+  changeAccess,
+  changeRole,
+  inviteMember,
+  removeFromWorkspace,
+  revokeInvite,
+} from "./actions.ts";
 
 export const metadata: Metadata = { title: "Members" };
 
 /**
  * The workspace's people. Owners and admins invite by email, in a dialog that shows the link to
  * send once; the new invitation is marked New under "Waiting to join". Owners change
- * roles; owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
+ * roles, and with a host that offers it, brands (ADR 0060); owners remove anyone, admins remove members, and anyone can leave. Everyone sees the list,
  * but for a member of the demo workspace, who sees only themselves (lib/demo-privacy.ts). Owners and
  * admins also see when each member was last active. Removing someone, or leaving, revokes the API
  * keys, share links and invitations they made, and the confirmation says how many.
@@ -42,17 +58,24 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
   const ctx = await requireWorkspace(slug);
   if (isClient(ctx.workspace.role)) return <ClientAccess ctx={ctx} />;
   const locale = pickLocale((await headers()).get("accept-language"));
-  const { members, invitations, access, role } = await inWorkspace(ctx, async (tx, role) => ({
-    members: visibleMembers(
-      await listMembers(tx),
-      ctx.user.id,
-      hidesPeople(ctx.workspace.id, role),
-    ),
-    invitations: canInvite(role) ? await listInvitations(tx) : [],
-    // What removing each person also revokes, for the confirmation.
-    access: await memberAccess(tx),
-    role,
-  }));
+  // Asked outside the transaction, and only for someone it shows a form.
+  const offered = canInvite(ctx.workspace.role) && (await memberScopesOffered(ctx.workspace));
+  const { members, invitations, access, brands, role } = await inWorkspace(
+    ctx,
+    async (tx, role) => ({
+      members: visibleMembers(
+        await listMembers(tx),
+        ctx.user.id,
+        hidesPeople(ctx.workspace.id, role),
+      ),
+      invitations: canInvite(role) ? await listInvitations(tx) : [],
+      // What removing each person also revokes, for the confirmation.
+      access: await memberAccess(tx),
+      // The brands someone can be given (ADR 0060).
+      brands: canInvite(role) ? (await listBrands(tx)).map(({ id, name }) => ({ id, name })) : [],
+      role,
+    }),
+  );
   const me = { id: ctx.user.id, role };
   // Real time, not the pinned demo clock: this is when people used the app.
   const now = new Date();
@@ -78,6 +101,7 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
               <InviteButton
                 action={inviteMember.bind(null, ctx.workspace.slug)}
                 emails={canSendEmail()}
+                brands={offered ? brands : null}
               />
             ) : null}
           </div>
@@ -98,6 +122,7 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                         {m.name ? (
                           <span className="text-sm break-all text-text-2">{m.email}</span>
                         ) : null}
+                        {m.brands ? <ScopeLine brands={m.brands} /> : null}
                         {canSeeActivity(role) ? (
                           <LastActive
                             at={self && ctx.user.own ? now : m.lastActiveAt}
@@ -108,14 +133,27 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                       </div>
                       <Badge>{ROLE_COPY[m.role].label}</Badge>
                     </div>
-                    {canChangeRoles(role) ? (
+                    {!canChangeRoles(role) ? null : offered || m.brands ? (
+                      <AccessForm
+                        action={changeAccess.bind(null, ctx.workspace.slug, m.userId)}
+                        role={m.role}
+                        roles={MEMBERSHIP_ROLES.filter(
+                          (r) => r !== "client" || offered || m.role === "client",
+                        )}
+                        brands={brandChoices(offered ? brands : [], m.brands)}
+                        picked={m.brands?.map((b) => b.id) ?? null}
+                        name={name}
+                        id={id}
+                        warns={accessNarrowing(access.get(m.userId))}
+                      />
+                    ) : (
                       <RoleForm
                         action={changeRole.bind(null, ctx.workspace.slug, m.userId)}
                         role={m.role}
                         name={name}
                         id={id}
                       />
-                    ) : null}
+                    )}
                     {removable(m) ? (
                       <RemoveForm
                         action={removeFromWorkspace.bind(null, ctx.workspace.slug, m.userId)}
@@ -149,7 +187,8 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
                         <NewBadge mark={i.email} />
                       </span>
                       <span className="text-sm text-text-2">
-                        {ROLE_COPY[i.role].label} ·{" "}
+                        {ROLE_COPY[i.role].label}
+                        {i.brands ? ` · ${scopeText(i.brands)}` : ""} ·{" "}
                         {i.expired
                           ? "Link expired: invite them again"
                           : `Link works until ${formatKeyTime(i.expiresAt, locale)}`}
@@ -169,6 +208,21 @@ export default async function MembersPage({ params }: PageProps<"/w/[slug]/setti
         ) : null}
       </NewMarksProvider>
     </>
+  );
+}
+
+/** The brands someone is held to, by name (ADR 0060); an archived one says so. */
+function scopeText(brands: readonly ScopeBrand[]): string {
+  if (brands.length === 0) return "No brands";
+  return brands.map((b) => (b.archived ? `${b.name} (archived)` : b.name)).join(", ");
+}
+
+function ScopeLine({ brands }: { brands: readonly ScopeBrand[] }) {
+  return (
+    <span className="text-sm break-words text-text-2">
+      <span className="sr-only">Brands: </span>
+      {scopeText(brands)}
+    </span>
   );
 }
 

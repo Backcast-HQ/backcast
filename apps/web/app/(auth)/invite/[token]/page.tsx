@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "../../actions.ts";
 import { getSystemDb } from "../../../../lib/db.ts";
-import { ROLE_COPY } from "../../../../lib/members.ts";
+import { roleHelp, ROLE_COPY } from "../../../../lib/members.ts";
 import { signInProviders } from "../../../../lib/auth.ts";
 import { currentUser } from "../../../../lib/session.ts";
 import { SocialButtons } from "../../social-buttons.tsx";
@@ -51,7 +51,7 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
       </h1>
       <p className="text-sm text-text-2">
         You&apos;re invited as {ROLE_COPY[view.role].label.toLowerCase()}, for {view.email}.{" "}
-        {ROLE_COPY[view.role].help}
+        {roleHelp(view.role, view.allBrands)}
       </p>
     </div>
   );

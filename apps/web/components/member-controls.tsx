@@ -4,7 +4,8 @@ import type { MembershipRole } from "@backcast/db";
 import { Alert, Button, Select } from "@backcast/ui";
 import { useActionState } from "react";
 import type { MemberActionState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
-import { ROLE_COPY } from "../lib/members.ts";
+import { ROLE_COPY, type BrandOption } from "../lib/members.ts";
+import { BrandAccessFields } from "./brand-access-fields.tsx";
 
 type Action = (prev: MemberActionState, form: FormData) => Promise<MemberActionState>;
 
@@ -44,6 +45,73 @@ export function RoleForm({
         </Alert>
       ) : null}
     </form>
+  );
+}
+
+/**
+ * An owner's control for one member's role and brands together (ADR 0060), where the workspace may
+ * hold people to some brands, or someone already is. `warns` says what narrowing may revoke.
+ */
+export function AccessForm({
+  action,
+  role,
+  roles,
+  brands,
+  picked,
+  name,
+  id,
+  warns,
+}: {
+  action: Action;
+  role: MembershipRole;
+  roles: readonly MembershipRole[];
+  /** The brands that can be given. */
+  brands: readonly BrandOption[];
+  /** The brands they have; null for every one. */
+  picked: readonly string[] | null;
+  name: string;
+  id: string;
+  warns: string | null;
+}) {
+  const [state, formAction, pending] = useActionState<MemberActionState, FormData>(action, {});
+  return (
+    <details className="group">
+      <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-sm px-3 text-[13px] font-semibold text-action hover:bg-canvas [&::-webkit-details-marker]:hidden">
+        <span className="group-open:hidden">
+          Change access…<span className="sr-only"> for {name}</span>
+        </span>
+        <span className="hidden group-open:inline">Close</span>
+      </summary>
+      <form
+        action={formAction}
+        aria-label={`Access for ${name}`}
+        className="mt-2 flex flex-col gap-4"
+      >
+        <BrandAccessFields
+          id={id}
+          roles={roles}
+          role={role}
+          brands={brands}
+          picked={picked}
+          roleLabel={`Role for ${name}`}
+          {...(state.error ? { invalid: true, errorId: `${id}-access-error` } : {})}
+        />
+        {warns ? <p className="text-sm text-text-2">{warns}</p> : null}
+        {state.error ? (
+          <Alert tone="danger" role="alert" id={`${id}-access-error`}>
+            {state.error}
+          </Alert>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" variant="secondary" size="sm" disabled={pending}>
+            Save access
+          </Button>
+          <span role="status" className="text-sm text-text-2">
+            {pending ? "" : (state.saved ?? "")}
+          </span>
+        </div>
+      </form>
+    </details>
   );
 }
 
