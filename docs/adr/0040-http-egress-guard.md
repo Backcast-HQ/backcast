@@ -161,7 +161,10 @@ SDK's. The "One exception" note in the "Write a connector" docs goes.
 The AI package keeps its own policy and request loop, and imports `guardedDispatcher`,
 `isPublicAddress`, `isMetadataAddress` and `privateAddressIn` from the SDK's subpath instead of the
 CSV package and itself. Its setting, `BACKCAST_AI_PRIVATE_URLS`, doesn't change: a base URL is
-typed by an owner or admin for a model, not by anyone who can add a connection.
+typed by an owner or admin for a model, not by anyone who can add a connection. (Since replaced:
+see ADR 0024's "Amended at build". The AI package now reads `BACKCAST_AI_EGRESS_ALLOW` with the
+SDK's exported `parseAddressRange` and checks each connection with `guardedLookup` and the
+request's port.)
 
 The Sheets connector reads through Google's API and takes no URL, so it changes nothing.
 
@@ -211,3 +214,10 @@ None. EJ settled them on acceptance:
 - **The relicense** of the moved code to Apache-2.0 is approved.
 - **Loopback** may be listed in `BACKCAST_EGRESS_ALLOW`.
 - **The changeset** keeps its `Security:` line.
+
+## Amended at build
+
+- **The allowlist parser is exported.** `parseAddressRange` reads one address or CIDR range as
+  `BACKCAST_EGRESS_ALLOW` does and returns a test for addresses, so the AI package reads its own
+  allowlist, `BACKCAST_AI_EGRESS_ALLOW` (ADR 0024), the same way without reaching into the SDK.
+  `egressPolicy` uses it; connectors' behavior doesn't change.

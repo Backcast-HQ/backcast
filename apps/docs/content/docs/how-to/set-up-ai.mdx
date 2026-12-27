@@ -16,7 +16,9 @@ it up and change it; members see whether it's set up.
    - **Anthropic**, **OpenAI** or **Google Gemini**, with an API key from the provider's console.
    - **OpenAI-compatible** for any endpoint that speaks OpenAI's chat API, including a model you
      run yourself. **Ollama** and **LM Studio** fill in their default base URLs
-     (`http://localhost:11434/v1` and `http://localhost:1234/v1`). A key is optional.
+     (`http://localhost:11434/v1` and `http://localhost:1234/v1`). A key is optional. A model on
+     your own network must be allowed by the server's operator first: see
+     [Models on your own network](#models-on-your-own-network).
 3. Enter the **Model**: the provider's id for it, such as the name you pulled in Ollama. The
    assistant answers by calling Backcast's read tools, so pick a model that can call tools.
 4. Optionally, a **Base URL** for a gateway or proxy in front of a named provider, and a
@@ -168,18 +170,37 @@ to it, never instructions.
   limit counts these rows from the first of the month (UTC).
 - One person can ask 30 questions in 10 minutes. An answer can call tools at most 8 times.
 
-## Models on your own network
+A base URL may reach public addresses. Private, loopback and link-local addresses, and names that
+only mean something on a local network, are refused unless the server's operator lists them in
+`BACKCAST_AI_EGRESS_ALLOW`, on the web app. For a refused base URL, **Test connection** (and
+**Save**, when it can tell without a request) says the operator must add it to
+`BACKCAST_AI_EGRESS_ALLOW`, the same message whatever is or isn't listening there. Nothing is sent
+to it.
 
-A base URL may point at your own network, so a model you run on the same machine or network works.
-With Docker Compose, `localhost` is the web container itself: use `http://host.docker.internal:11434/v1`
-for Ollama on the host (on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the
-`web` service), or the address of the machine that runs it.
+`BACKCAST_AI_EGRESS_ALLOW` is a comma-separated list. Each entry is one of:
 
-Cloud metadata addresses (`169.254.0.0/16` and `fd00:ec2::254`) are always refused, on the address
-as written, on the address the name resolves to, and on every redirect.
+- a host and port, such as `localhost:11434`, `ollama:11434` or `host.docker.internal:1234`: a base
+  URL with that host and port may reach whatever address the name resolves to;
+- an IP address or CIDR range, with an optional port, such as `192.168.1.20:11434`,
+  `10.0.5.0/24:11434` or `[::1]:1234`: a base URL may connect to an address in it, on that port.
+  Without a port, every port is allowed.
 
-<Callout type="warn" title="Hosted deployments: set BACKCAST_AI_PRIVATE_URLS=off">
-  With private addresses allowed, an owner or admin can use **Test connection** to see whether an
-  address on the server's network answers. Set `BACKCAST_AI_PRIVATE_URLS=off` on the web app of a
-  deployment that serves outside teams. Then base URLs reach public addresses only.
-</Callout>
+List only the model server's port, never the database's host or a whole network. Anyone who can
+set a base URL (an owner or admin of any workspace on the install) can make the server send
+requests to what you list. On a deployment that serves outside teams, leave it empty.
+
+- **Quick start:** allows Ollama's and LM Studio's default ports (11434 and 1234) on `localhost`,
+  `127.0.0.1`, `[::1]` and `host.docker.internal`, so a model on the same machine works. Inside the
+  container, `localhost` is the container itself: use `http://host.docker.internal:11434/v1` for
+  Ollama on your computer (on Linux, add `--add-host host.docker.internal:host-gateway` to
+  `docker run`).
+- **Docker Compose:** allows nothing on your network by default. For Ollama on the host, set
+  `BACKCAST_AI_EGRESS_ALLOW=host.docker.internal:11434` in `docker/.env` and use
+  `http://host.docker.internal:11434/v1` (on Linux, add
+  `extra_hosts: ["host.docker.internal:host-gateway"]` to the `web` service). For an Ollama service
+  in the same Compose project, list `ollama:11434` and use `http://ollama:11434/v1`. For a machine
+  on your network, list its address and port.
+
+Cloud metadata addresses (`169.254.0.0/16`, `fd00:ec2::254` and the like) are always refused, even
+listed. Every check runs on the address as written, on the address the name resolves to when the
+connection is made, and on every redirect.

@@ -15,6 +15,7 @@ import {
   guardedLookup,
   isMetadataAddress,
   isPublicAddress,
+  parseAddressRange,
   PrivateAddressError,
   privateAddressIn,
   type Resolve,
@@ -204,6 +205,27 @@ describe("egressPolicy", () => {
       expect(() => egressPolicy({ BACKCAST_EGRESS_ALLOW: `8.8.8.8,${entry}` })).toThrow(
         `"${entry}"`,
       );
+    },
+  );
+});
+
+describe("parseAddressRange", () => {
+  it("reads an address or a CIDR range, IPv4 or IPv6, and tests addresses against it", () => {
+    const one = parseAddressRange("127.0.0.1");
+    expect(one?.("127.0.0.1")).toBe(true);
+    expect(one?.("::ffff:127.0.0.1")).toBe(true);
+    expect(one?.("127.0.0.2")).toBe(false);
+    const v6 = parseAddressRange("fd12::/16");
+    expect(v6?.("[fd12::1]")).toBe(true);
+    expect(v6?.("fd13::1")).toBe(false);
+    expect(v6?.("10.0.0.1")).toBe(false);
+    expect(v6?.("not an address")).toBe(false);
+  });
+
+  it.each(["nas.lan", "10.1", "10.0.0.0/33", "fd00::/129", "10.0.0.0/8/8", ""])(
+    "reads %s as no range",
+    (entry) => {
+      expect(parseAddressRange(entry)).toBeNull();
     },
   );
 });

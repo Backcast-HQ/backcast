@@ -1,4 +1,4 @@
-import { privateUrlsAllowed } from "@backcast/ai";
+import { aiEgressPolicy } from "@backcast/ai";
 import { getAiSettings } from "@backcast/db";
 import { Badge, Card } from "@backcast/ui";
 import type { Metadata } from "next";
@@ -95,9 +95,9 @@ export default async function AiSettingsPage({ params }: PageProps<"/w/[slug]/se
           {editable ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="min-w-0 text-xs text-muted">
-                {privateUrlsAllowed()
-                  ? "This server may reach models on its own network."
-                  : "This server only reaches public addresses."}
+                {aiEgressPolicy().opened
+                  ? "This server reaches public addresses, and only the addresses on its own network that its operator allows."
+                  : "This server only reaches public addresses. For a model on its own network, its operator adds the address to BACKCAST_AI_EGRESS_ALLOW."}
               </p>
               <div className="flex gap-2">
                 {settings ? <RemoveAiButton slug={ctx.workspace.slug} /> : null}

@@ -1,13 +1,14 @@
 // The AI settings (ADR 0024): behind their flag, for owners and admins, the form's rules, and the
 // connection test, which keeps a saved key only for the same provider and base URL and never puts
 // the key, or a provider's text that repeats it, on the page or in the log.
+import { aiEgressPolicy, PRIVATE_REFUSAL, refuseBaseUrl } from "@backcast/ai";
 import { Secret } from "@backcast/core";
 import type { AiSettings } from "@backcast/db";
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { AiSettingsForm, canManageAi, normalBaseUrl } from "../lib/ai-forms.ts";
-import { KEY_AGAIN, keyModeFor, runConnectionTest } from "../lib/ai-settings.ts";
+import { baseUrlProblem, KEY_AGAIN, keyModeFor, runConnectionTest } from "../lib/ai-settings.ts";
 import { settingsNav } from "../lib/workspace-nav.ts";
 
 vi.mock("server-only", () => ({}));
@@ -104,6 +105,28 @@ describe("AiSettingsForm", () => {
   it("compares base URLs without their trailing slash", () => {
     expect(normalBaseUrl("http://localhost:11434/v1/")).toBe("http://localhost:11434/v1");
     expect(normalBaseUrl(undefined)).toBeNull();
+  });
+});
+
+describe("baseUrlProblem", () => {
+  const policy = (list: string) => (url: string) =>
+    refuseBaseUrl(url, aiEgressPolicy({ BACKCAST_AI_EGRESS_ALLOW: list }));
+
+  it("refuses a private base URL the operator hasn't listed, on the base URL's field", () => {
+    const problem = baseUrlProblem({ baseUrl: "http://localhost:11434/v1" }, policy(""));
+    expect(problem).toEqual({ error: PRIVATE_REFUSAL, field: "baseUrl" });
+    expect(problem?.error).toMatch(/BACKCAST_AI_EGRESS_ALLOW/);
+    expect(
+      baseUrlProblem({ baseUrl: "http://10.0.0.5:8080/v1" }, policy("10.0.0.5:11434")),
+    ).toEqual({ error: PRIVATE_REFUSAL, field: "baseUrl" });
+  });
+
+  it("passes a listed local server, a public one, and no base URL", () => {
+    expect(
+      baseUrlProblem({ baseUrl: "http://localhost:11434/v1" }, policy("localhost:11434")),
+    ).toBeNull();
+    expect(baseUrlProblem({ baseUrl: "https://api.example.com/v1" }, policy(""))).toBeNull();
+    expect(baseUrlProblem({}, policy(""))).toBeNull();
   });
 });
 

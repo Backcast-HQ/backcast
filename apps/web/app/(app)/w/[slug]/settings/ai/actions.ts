@@ -16,6 +16,7 @@ import {
   type AiField,
 } from "../../../../../../lib/ai-forms.ts";
 import {
+  baseUrlProblem,
   KEY_AGAIN,
   keyModeFor,
   runConnectionTest,
@@ -35,7 +36,11 @@ type Parsed = { ok: true; form: AiSettingsForm } | { ok: false; state: SaveState
 
 function parse(form: FormData): Parsed {
   const parsed = AiSettingsForm.safeParse(Object.fromEntries(form));
-  if (parsed.success) return { ok: true, form: parsed.data };
+  if (parsed.success) {
+    // A base URL this server may not reach is refused before anything is saved or sent.
+    const problem = baseUrlProblem(parsed.data);
+    return problem ? { ok: false, state: problem } : { ok: true, form: parsed.data };
+  }
   const issue = parsed.error.issues[0];
   const field = issue?.path[0];
   if (field === "slug" || field === undefined) notFound();

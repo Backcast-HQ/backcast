@@ -9,7 +9,7 @@
 import { Secret } from "@backcast/core";
 import { z } from "zod";
 import { PROVIDERS, type Provider } from "../src/catalog.ts";
-import { aiFetch } from "../src/egress.ts";
+import { aiEgressPolicy, aiFetch } from "../src/egress.ts";
 import { systemPrompt } from "../src/prompt.ts";
 import { languageModel } from "../src/providers.ts";
 import { runTurn, type DataTool, type ToolAnswer, type TurnResult } from "../src/turn.ts";
@@ -117,7 +117,10 @@ async function main(): Promise<number> {
   const model = languageModel(
     { provider, model: modelId, baseUrl },
     key ? new Secret(key) : null,
-    aiFetch({ allowPrivate: true }),
+    // The eval's own server may be on this machine or network: its host and port are allowed.
+    aiFetch({
+      policy: aiEgressPolicy({ BACKCAST_AI_EGRESS_ALLOW: baseUrl ? new URL(baseUrl).host : "" }),
+    }),
   );
   let failed = 0;
   for (const c of CASES) {

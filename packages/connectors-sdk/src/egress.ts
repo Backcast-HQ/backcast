@@ -162,20 +162,34 @@ export function isMetadataAddress(address: string): boolean {
   return false;
 }
 
-type Range = [ipaddr.IPv4 | ipaddr.IPv6, number];
+/** Whether an address is in a range: true or false, and false for anything that isn't an IP. */
+export type AddressRange = (address: string) => boolean;
 
-/** An allowlist entry as a range: an address alone is a range of one. Null if it's neither. */
-function parseRange(entry: string): Range | null {
+/**
+ * An allowlist entry as a range: an IPv4 or IPv6 address, or a CIDR range such as `10.0.5.0/24`
+ * (an address alone is a range of one). Null if it's neither. IPv4 must be written in four decimal
+ * parts. An IPv4-mapped IPv6 address is matched as its IPv4 address. BACKCAST_EGRESS_ALLOW's
+ * entries are read with it, and so are the AI package's (ADR 0024).
+ */
+export function parseAddressRange(entry: string): AddressRange | null {
   const [address = "", bits, ...rest] = entry.split("/");
   if (rest.length > 0) return null;
   // Four-part decimal IPv4 only: ipaddr.js would also read "10.1" or "0x0a000001".
   const v4 = ipaddr.IPv4.isValidFourPartDecimal(address);
   if (!v4 && !ipaddr.IPv6.isValid(address)) return null;
-  const parsed = ipaddr.parse(address);
+  const net = ipaddr.parse(address);
   const max = v4 ? 32 : 128;
-  if (bits === undefined) return [parsed, max];
-  if (!/^\d{1,3}$/.test(bits) || Number(bits) > max) return null;
-  return [parsed, Number(bits)];
+  if (bits !== undefined && (!/^\d{1,3}$/.test(bits) || Number(bits) > max)) return null;
+  const prefix = bits === undefined ? max : Number(bits);
+  return (candidate) => {
+    let parsed: ipaddr.IPv4 | ipaddr.IPv6;
+    try {
+      parsed = ipaddr.process(unbracket(candidate));
+    } catch {
+      return false;
+    }
+    return net.kind() === parsed.kind() && parsed.match(net, prefix);
+  };
 }
 
 /** Where connectors may connect: the policy, and whether a self-hoster opened anything private. */
@@ -197,11 +211,11 @@ export interface EgressPolicy {
  * those. Throws, naming the entry, if an entry is neither an address nor a range.
  */
 export function egressPolicy(env: Record<string, string | undefined> = process.env): EgressPolicy {
-  const ranges: Range[] = [];
+  const ranges: AddressRange[] = [];
   for (const raw of (env.BACKCAST_EGRESS_ALLOW ?? "").split(",")) {
     const entry = raw.trim();
     if (!entry) continue;
-    const range = parseRange(entry);
+    const range = parseAddressRange(entry);
     if (!range) {
       throw new Error(
         `BACKCAST_EGRESS_ALLOW has an entry that isn't an IP address or CIDR range: "${entry}"`,
@@ -210,17 +224,7 @@ export function egressPolicy(env: Record<string, string | undefined> = process.e
     ranges.push(range);
   }
   const legacy = env.BACKCAST_CSV_ALLOW_PRIVATE === "on";
-  const listed = (address: string) => {
-    if (legacy) return true;
-    let parsed: ipaddr.IPv4 | ipaddr.IPv6;
-    try {
-      // An IPv4-mapped IPv6 address is matched as its IPv4 address.
-      parsed = ipaddr.process(unbracket(address));
-    } catch {
-      return false;
-    }
-    return ranges.some(([net, bits]) => net.kind() === parsed.kind() && parsed.match(net, bits));
-  };
+  const listed = (address: string) => legacy || ranges.some((inRange) => inRange(address));
   return {
     allows: (address) =>
       !isMetadataAddress(address) && (isPublicAddress(address) || listed(address)),

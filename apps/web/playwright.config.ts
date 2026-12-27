@@ -137,6 +137,8 @@ export default defineConfig({
               // Report data kept 25 months (ADR 0025): the demo year is inside it, and the retention
               // spec opens a month before it.
               BACKCAST_WH_RETENTION_MONTHS: "25",
+              // The stand-in model server (e2e/fake-openai.ts) listens on a free port on 127.0.0.1.
+              BACKCAST_AI_EGRESS_ALLOW: "127.0.0.1",
               // A test-only master key, so the Apps specs can seal their fake secrets.
               BACKCAST_MASTER_KEY:
                 process.env.BACKCAST_MASTER_KEY ?? "ZTJlLW9ubHktbWFzdGVyLWtleS1ub3QtcmVhbC0wMDA=",

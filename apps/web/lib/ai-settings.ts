@@ -7,6 +7,7 @@ import {
   aiFetch,
   languageModel,
   PROVIDER_COPY,
+  refuseBaseUrl,
   testConnection,
   type ConnectionTest,
   type FetchFunction,
@@ -51,6 +52,20 @@ export function keyModeFor(
   if (key) return { set: key };
   if (canKeepKey(saved, next)) return "keep";
   return saved?.hasKey && next.provider !== "openai_compatible" ? "keep" : "none";
+}
+
+/**
+ * Why the form's base URL can't be used, as an error on its field, or null: a private address the
+ * operator hasn't listed in BACKCAST_AI_EGRESS_ALLOW, a cloud metadata address, a login in the
+ * URL. Checked before saving or testing, without a request; the connection test checks again on
+ * the address each name resolves to. `refuse` is for tests.
+ */
+export function baseUrlProblem(
+  form: Pick<AiSettingsForm, "baseUrl">,
+  refuse: (url: string) => string | null = refuseBaseUrl,
+): { error: string; field: AiField } | null {
+  const why = form.baseUrl ? refuse(form.baseUrl) : null;
+  return why ? { error: why, field: "baseUrl" } : null;
 }
 
 export const KEY_AGAIN =

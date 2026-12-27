@@ -284,3 +284,25 @@ Every other guarantee above stands unchanged: numbers checked against re-run que
 in place, answers labeled as drafts written by AI with the model's name, conversations private to
 the person, and the same rate, tool-call, output and monthly token limits, all enforced by the same
 `/api/assistant` route.
+
+## Amended at build
+
+- **Private base URLs are closed by default, with an operator allowlist** (replacing "Private and
+  loopback base URLs are allowed by default" under Settled at acceptance). An owner or admin could
+  point an OpenAI-compatible base URL at the server's own network and read **Test connection**'s
+  distinct failures as a port scanner, and anyone signed in can make a workspace and own it. So
+  `BACKCAST_AI_PRIVATE_URLS` is removed, and base URLs reach public addresses plus what the
+  operator lists in `BACKCAST_AI_EGRESS_ALLOW`: comma-separated `host:port` entries (a name the URL
+  must use, whatever it resolves to) and addresses or CIDR ranges with an optional port, the
+  addresses read by the connector SDK's `parseAddressRange` (ADR 0040). Without a port, an entry
+  allows every port. Cloud metadata addresses are refused even listed. The check still runs on the
+  URL as written and inside each connection's own lookup, now with the request's host and port, on
+  every redirect hop.
+- **One refusal message.** A refused base URL is never connected to, and every refusal of a private
+  address, as written or as resolved, says the same thing: the operator must add it to
+  `BACKCAST_AI_EGRESS_ALLOW`. Saving and testing refuse a base URL they can judge without a request
+  on the base URL's field. Allowed private targets keep the useful errors (key, model, rate,
+  unreachable, timeout).
+- **Defaults.** Compose lists nothing. The quick start image lists Ollama's and LM Studio's default
+  ports (11434 and 1234) on `localhost`, `127.0.0.1`, `[::1]` and `host.docker.internal`, so a model
+  on the same machine works out of the box. The web app refuses to start on an entry it can't read.
