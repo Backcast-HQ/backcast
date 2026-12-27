@@ -83,6 +83,23 @@ Each release is also published as `major.minor`, such as `:0.12`, which moves to
 version's patch releases only. Patches never need action from you, so it's a safe middle ground.
 
 </Step>
+<Step>
+
+### Check where the image came from
+
+Each image released after 0.22.0 carries a signed attestation that it was built by Backcast's
+own release workflow, from the release's commit on main. Images up to 0.22.0 have none, so
+this check fails on them. With the [GitHub CLI](https://cli.github.com), check the version you're moving to:
+
+```sh
+gh attestation verify oci://ghcr.io/backcast-hq/backcast:0.23.0 --owner Backcast-HQ
+```
+
+It works the same for the all-in-one image, such as `:0.23.0-quickstart`. If the check fails
+on an image released after 0.22.0, don't run the image, and report it privately as
+[SECURITY.md](https://github.com/Backcast-HQ/backcast/blob/main/SECURITY.md) says.
+
+</Step>
 </Steps>
 
 ## Upgrade with Docker Compose

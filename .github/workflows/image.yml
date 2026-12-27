@@ -9,6 +9,10 @@ name: Image
 #   ghcr.io/backcast-hq/backcast:1.2.3, :1.2, :latest
 #   ghcr.io/backcast-hq/backcast:1.2.3-quickstart, :quickstart
 # :1.2, :latest and :quickstart only when it's the newest release.
+#
+# Only a tag on a commit that's on main is published. Each image gets a signed build provenance
+# attestation, so anyone can check it was built here from that release:
+#   gh attestation verify oci://ghcr.io/backcast-hq/backcast:1.2.3 --owner Backcast-HQ
 on:
   release:
     types: [published]
@@ -37,6 +41,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Signed build provenance for each image, which `gh attestation verify` checks.
+      id-token: write
+      attestations: write
     steps:
       - name: Release tag
         id: tag
@@ -61,10 +68,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Commit
         id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          # Only a commit that's on main: a tag pointing anywhere else, such as a pull request's
+          # head, never becomes an image.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          sha=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$TAG points at $sha, which isn't on main"; exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -73,6 +91,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - name: App image
+        id: app
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -94,7 +113,15 @@ jobs:
             org.opencontainers.image.description=Marketing data platform for Shopify brands and agencies
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
+      - name: App image provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.app.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
       - name: Quick start image
+        id: quickstart
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -114,6 +141,13 @@ jobs:
             org.opencontainers.image.title=Backcast quick start
           cache-from: type=gha,scope=image
           cache-to: type=gha,scope=image,mode=max
+      - name: Quick start image provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.quickstart.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
       - name: Pull and check the app image
         run: |
           docker pull "$IMAGE:${{ steps.tag.outputs.version }}"
