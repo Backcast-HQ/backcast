@@ -663,6 +663,83 @@ for (by user id) and who it failed for, and when. It keeps no addresses and not 
 your plugin's own with `mail.sent(workspaceId, since?)`, newest first (up to 500), to show what went
 out or to tell support whether a message did. The records go when the workspace does.
 
+## Many brands at once
+
+A host may show a team all of its brands side by side. Your plugin gets `core.query` and
+`core.goals` in its `start`, in the web app and the worker (absent from a core older than this
+feature, so check for them).
+
+```ts
+const answers = await core.query.run({
+  workspaceId,
+  userId, // the member it's for
+  brandIds,
+  metrics: ["spend@meta-ads", "aov@shopify"],
+  range: { from: "2026-11-01", to: "2026-11-30" },
+  compare: "previous_period",
+  currency: "USD",
+});
+```
+
+Everything is read as the member you name, so an answer holds only what they may see. A brand they
+can't see, an archived one and an id that names nothing are left out, and nothing says so. A user
+who isn't a member of the workspace gets an empty list.
+
+There's one answer per brand, in the order you asked:
+
+- `metrics`: each metric's `value` and, with `compare`, its `previous`, as exact decimals in text.
+  `null` is no data, never zero.
+- `currency` and `timeZone`: what amounts are in, and the zone the brand's days are in.
+- `completeThrough`: the last day the values cover. A brand whose source is still syncing stops
+  earlier, with a `sync_behind` warning.
+- `warnings`: why a value is missing or partial.
+
+Every metric names its one source (`spend@meta-ads`), or is one of the brand's custom metrics
+(`metric.mer`). `spend` alone is refused: Backcast never picks a source or adds two together.
+
+### Totaling across brands
+
+Backcast never totals across brands. It tells you what may be totaled:
+
+- `additive` is true for a metric that may be added across brands, from the same source and in one
+  currency. It's false for reach, people, levels such as followers, and every ratio.
+- A ratio has `parts`: its `numerator` and `denominator`. When `parts.additive` is true, divide the
+  sum of the numerators by the sum of the denominators, over the brands where neither is `null`.
+  Never average ratios. A `percent` is times 100.
+
+### Currency
+
+`currency` converts each amount from the currency it's stored in, at its own day's rate, and
+leaves counts alone. Without it, each brand answers in its own. If a day has no rate, the value is
+`null`, with a `missing_fx_rate` warning naming the currency and the day. A custom metric that makes
+an amount with a plain number, such as orders times 12.5, is refused in another currency, since
+nothing says what currency the number is in.
+
+### Targets
+
+`core.goals.progress({ workspaceId, userId, brandIds, range, reader? })` gives each brand's targets
+on the engagements running in `range`, as its own page shows them: `target`, `actual`, `status`,
+`endsOn` and `pace`. A `pace` of 1 is on track, and it's `null` where the page shows none, such as
+for a rate. `sources` names what each reads: one source, or several for a custom metric or a target
+on efforts across platforms. A target that can't be judged says why in `unmeasured`, and one
+whose `actual` is `null` for want of an exchange rate says which in `missingRates`. You get shared targets only,
+unless you pass `reader: "internal"`: do that only for the brand's own team.
+
+### When a brand can't be answered
+
+One brand's trouble doesn't cost you the others. Its answer is
+`{ brandId, ok: false, reason, message? }`:
+
+| Reason        | When                                                                         |
+| ------------- | ---------------------------------------------------------------------------- |
+| `"refused"`   | It can't be answered for this brand, such as a custom metric it doesn't have |
+| `"timed_out"` | A read took over 10 seconds, or the call reached 60 before it started        |
+| `"failed"`    | Anything else, logged by the error's class                                   |
+
+A request that's wrong for every brand (an unknown metric, bad days) rejects. So does one naming
+more than 200 brands. Your plugin's calls read three brands at a time in each process, so many
+calls at once wait their turn.
+
 ## Reading data as a host
 
 A host can read some of what the core records straight from the database, connected as

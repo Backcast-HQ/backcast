@@ -23,6 +23,13 @@ import type {
   TemplateReport,
   TemplateReportServices,
 } from "@backcast/db";
+import type {
+  BrandAnswer,
+  BrandFailure,
+  BrandGoals,
+  BrandsGoalsQuery,
+  BrandsQuery,
+} from "@backcast/semantic";
 
 export type { OperateAsRequest, OperateAsStaff, OperateAsWriteCheck, ProposalOutcome };
 export type { TemplateReport };
@@ -43,6 +50,49 @@ export type {
   PluginEmailRecord,
   PluginEmailTo,
 };
+
+export type {
+  BrandAnswer,
+  BrandDays,
+  BrandFailure,
+  BrandGoals,
+  BrandMetric,
+  BrandRatioParts,
+  BrandsGoalsQuery,
+  BrandsQuery,
+  BrandsScope,
+  BrandTarget,
+  MetricSource,
+  MissingRate,
+} from "@backcast/semantic";
+
+/**
+ * Numbers for many brands at once, side by side (ADR 0062), in the web app and the worker. The
+ * core never totals across brands or picks a source: it says what may be totaled and gives a
+ * ratio's parts. Everything is read as the member named: a brand they can't see is left out
+ * without a word, and a user who isn't a member gets none.
+ */
+export interface QueryServices {
+  /**
+   * One answer per brand, in the order asked, each on its own reporting days and through its own
+   * last complete day. Every metric names its one source (`spend@meta-ads`) or is a custom metric.
+   * `currency` converts each amount at its day's rate; a day with no rate makes the value null,
+   * with a `missing_fx_rate` warning. A brand that can't be answered is an `ok: false` answer and
+   * the others still come. Rejects a request that's wrong for every brand (an unknown metric, one
+   * with no source, bad days, more than 200 brands).
+   */
+  run(query: BrandsQuery): Promise<(BrandAnswer | BrandFailure)[]>;
+}
+
+/** Many brands' targets at once (ADR 0062), read as `QueryServices` reads. */
+export interface GoalServices {
+  /**
+   * Each brand's targets on the engagements running in `range`, with their pace, as the brand's
+   * own page shows them. Shared targets only, unless `reader` is `internal`: ask for those only
+   * for the brand's own team.
+   */
+  progress(query: BrandsGoalsQuery): Promise<(BrandGoals | BrandFailure)[]>;
+}
 
 /**
  * Email through the core's own email setup (ADR 0039, "Amended at build: email from plugins"), in
@@ -445,6 +495,16 @@ export interface CoreServices {
    * from a core older than this release, so check for it before use.
    */
   audit?: AuditServices;
+  /**
+   * Numbers for many brands at once, in the web app and the worker. Absent from a core older than
+   * this release, so check for it before use.
+   */
+  query?: QueryServices;
+  /**
+   * Many brands' targets and their pace, in the web app and the worker. Absent from a core older
+   * than this release, so check for it before use.
+   */
+  goals?: GoalServices;
 }
 
 export interface BackcastPlugin {

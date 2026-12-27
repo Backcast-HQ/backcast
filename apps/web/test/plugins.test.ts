@@ -35,6 +35,13 @@ vi.mock("@backcast/db", () => ({
     sent: async () => [],
   }),
 }));
+// Many brands at once (ADR 0062) has its own tests, against a database.
+vi.mock("@backcast/semantic", () => ({
+  brandServices: () => ({
+    query: { run: async () => ["a brand"] },
+    goals: { progress: async () => ["its targets"] },
+  }),
+}));
 vi.mock("@backcast/auth", () => ({
   createAuth: (config: Record<string, unknown>) => {
     authConfigs.push(config);
@@ -140,13 +147,20 @@ describe("with a plugin", () => {
             resolve([
               await core.reports.proposeDraft("w", {} as never),
               (await core.mail?.send({} as never))?.emailId,
+              await core.query?.run({} as never),
+              await core.goals?.progress({} as never),
             ]),
         }),
       );
     });
     const { register } = await import("../instrumentation.ts");
     await register();
-    expect(await answered).toEqual(["bound to @example/library", "sent by @example/library"]);
+    expect(await answered).toEqual([
+      "bound to @example/library",
+      "sent by @example/library",
+      ["a brand"],
+      ["its targets"],
+    ]);
   });
 
   it("refuses to start when two plugins set the same host service", async () => {

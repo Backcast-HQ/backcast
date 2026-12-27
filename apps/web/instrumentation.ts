@@ -68,6 +68,8 @@ export async function register(): Promise<void> {
   const { getDb, getSystemDb } = await import("./lib/db.ts");
   const { auditLog } = await import("./lib/audit.ts");
   const { operateAsServices } = await import("./lib/operate-as-service.ts");
+  const { brandServices } = await import("@backcast/semantic");
+  const { appNow } = await import("./lib/clock.ts");
   startPlugins(
     plugins,
     (plugin) => ({
@@ -104,6 +106,16 @@ export async function register(): Promise<void> {
         },
         plugin.name,
       ),
+      // Many brands at once (ADR 0062), as the app role and the member named.
+      ...brandServices({
+        tenant: getDb().tenant,
+        now: () => appNow(),
+        // Only the error's class: a query's message can echo its values.
+        onError: (error) =>
+          console.warn(
+            `A brand couldn't be read for a plugin: ${error instanceof Error ? error.name : "unknown"}`,
+          ),
+      }),
     }),
     (plugin, error) => {
       Sentry?.captureException(error);
