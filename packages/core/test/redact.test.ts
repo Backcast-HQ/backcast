@@ -51,6 +51,14 @@ describe("redactText", () => {
     );
   });
 
+  it("scrubs an invitation's token from its link's path", () => {
+    const token = "A1_-".repeat(10) + "xyz";
+    expect(redactText(`GET https://app.example.com/invite/${token}`)).toBe(
+      "GET https://app.example.com/invite/[redacted]",
+    );
+    expect(redactText("/invite/expired")).toBe("/invite/expired");
+  });
+
   it("leaves ordinary text alone", () => {
     const text = "synced 1,204 rows for google-ads/ad_performance_daily in 3.2s";
     expect(redactText(text)).toBe(text);

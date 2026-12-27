@@ -15,6 +15,9 @@ const PATTERNS: [RegExp, string][] = [
   // A session-as-a-member link's token in its path, /operate-as/<token> (ADR 0030): until it's
   // opened, it signs in as the member.
   [/(\/operate-as\/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, `$1${REDACTED}`],
+  // An invitation's token in its link's path, /invite/<token>: until it's accepted or expires, it
+  // lets the invited address join with the invitation's role.
+  [/(\/invite\/)[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, `$1${REDACTED}`],
   // Credentials passed in query strings.
   [
     /([?&](?:access_token|refresh_token|id_token|token|code|api_key|apikey|key|client_secret|secret|password|signature|sig)=)[^&#\s]+/gi,

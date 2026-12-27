@@ -32,7 +32,7 @@ import {
   type StreamState,
   type SyncResult,
 } from "@backcast/connectors-sdk";
-import type { Logger } from "@backcast/core";
+import { redactText, type Logger } from "@backcast/core";
 import {
   brands,
   clearLiveIdsHeld,
@@ -928,8 +928,12 @@ export function rangeState(previous: StreamState | null, after: StreamState): St
   return nextState(previous, { ok: false, status: "failing" });
 }
 
+/**
+ * An error as one line for the sync run and stream rows, which members see on the Health page and
+ * which end up in backups. Scrubbed like a log line, in case a platform or SDK echoed a token.
+ */
 function describe(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  return redactText(error instanceof Error ? `${error.name}: ${error.message}` : String(error));
 }
 
 function toStreamState(row: typeof syncState.$inferSelect): StreamState {
