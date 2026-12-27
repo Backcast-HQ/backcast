@@ -5,6 +5,8 @@
   each one fails, and how they may change.
 - Amended by: [0024](0024-ai-assistant.md): a read-only workspace still saves a person's own
   assistant conversations and usage rows, and lets them delete their conversations.
+- Amended by: [0060](0060-brand-scopes-and-clients.md): adds `memberScopes`, which fails closed and
+  decides only what can be newly given; `workspaceLinks` isn't asked for a client.
 - Date: 2026-12-09
 
 ## Context

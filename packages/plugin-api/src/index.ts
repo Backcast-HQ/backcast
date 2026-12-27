@@ -450,8 +450,9 @@ export interface HostServices {
   ) => BrandAllowance | Promise<BrandAllowance>;
   /**
    * Links the host adds to the workspace's menu, below the core's settings pages, for a member
-   * with this role. Asked on each page view. A link that isn't a path or an http(s) URL is
-   * dropped; a thrown error is logged and shows no links.
+   * with this role. Asked on each page view, but never for a client (ADR 0060), whose menu has no
+   * host links. A link that isn't a path or an http(s) URL is dropped; a thrown error is logged and
+   * shows no links.
    */
   workspaceLinks?: (
     workspace: HostWorkspace,
@@ -519,6 +520,17 @@ export interface HostServices {
    * and never prunes it.
    */
   auditLog?: (workspace: HostWorkspace) => boolean | Promise<boolean>;
+  /**
+   * Whether the workspace may hold people to some of its brands and give the client role (ADR
+   * 0060): say true and the invite form and the members page offer both. Asked when either is
+   * shown to someone who may invite, and again when one is saved. Anything but true, a throw, a
+   * rejection or no answer within MEMBER_SCOPES_TIMEOUT_MS: they aren't offered, new ones are
+   * refused, and the pages look as they do without a plugin.
+   *
+   * It decides only what can be newly set. Brand scopes and clients that exist hold whatever it
+   * answers, enforced by the database, and an owner can always narrow, widen or remove them.
+   */
+  memberScopes?: (workspace: HostWorkspace) => boolean | Promise<boolean>;
 }
 
 export type HostServiceName = keyof HostServices;
@@ -728,6 +740,31 @@ export function askHostTemplates(
       return list as readonly unknown[];
     });
   return Promise.race([answer, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** How long the core waits for a host's memberScopes before offering no scopes. */
+export const MEMBER_SCOPES_TIMEOUT_MS = 2_000;
+
+/**
+ * Asks the host's memberScopes about a workspace, failing if it takes longer than `timeoutMs`.
+ * Only `true` is a yes.
+ */
+export function askMemberScopes(
+  service: NonNullable<HostServices["memberScopes"]>,
+  workspace: HostWorkspace,
+  timeoutMs = MEMBER_SCOPES_TIMEOUT_MS,
+): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the host's memberScopes took longer than ${timeoutMs} ms`)),
+      timeoutMs,
+    );
+  });
+  const asked = Promise.resolve()
+    .then(() => service(workspace))
+    .then((answer) => answer === true);
+  return Promise.race([asked, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** Two plugins set the same host service, or two share a name. Thrown at startup. */

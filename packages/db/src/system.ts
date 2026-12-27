@@ -91,6 +91,8 @@ export interface InvitationView {
   workspaceSlug: string;
   email: string;
   role: InvitationRole;
+  /** Whether it gives every brand; the page never names the ones it gives otherwise. */
+  allBrands: boolean;
   state: "open" | "expired" | "accepted" | "revoked";
 }
 
@@ -391,6 +393,7 @@ export function systemDatabase(
           workspaceSlug: workspaces.slug,
           email: invitations.email,
           role: invitations.role,
+          allBrands: invitations.allBrands,
           expiresAt: invitations.expiresAt,
           acceptedAt: invitations.acceptedAt,
           revokedAt: invitations.revokedAt,
@@ -413,6 +416,7 @@ export function systemDatabase(
         workspaceSlug: row.workspaceSlug,
         email: row.email,
         role: row.role,
+        allBrands: row.allBrands,
         state,
       };
     },

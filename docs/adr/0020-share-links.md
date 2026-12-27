@@ -213,3 +213,8 @@ or expires; they are listed under Older brand links on the brand's Reports page.
    (`plugin`, its name), never both. Point 1 has nothing to act on for a plugin's link, so it
    outlives every member; owners and admins see, copy and revoke it as any other, and the plugin
    can revoke only its own.
+4. **A link ends when its maker's access narrows** (ADR 0060). Changing someone's brands
+   (`setMemberAccess`) revokes, in the same transaction, the links they made to a brand they've lost,
+   and making them a client revokes every link of theirs, as removing them does. The page that makes a
+   link holds the maker's membership until it's saved, so a change at the same moment waits and then
+   finds it.

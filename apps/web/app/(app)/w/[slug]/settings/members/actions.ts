@@ -5,6 +5,10 @@ import { createLogger } from "@backcast/core";
 import {
   AlreadyMemberError,
   createInvitation,
+  getMembership,
+  listBrands,
+  type MembershipRole,
+  setMemberAccess,
   INVITATION_DAYS,
   invitationsSince,
   setInvitationEmailed,
@@ -20,10 +24,14 @@ import {
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
+  accessEnded,
+  accessRefusal,
   canChangeRoles,
   canInvite,
   canRemove,
+  type InviteField,
   invitationLink,
+  parseAccess,
   parseInvite,
 } from "../../../../../../lib/members.ts";
 import { getSystemDb } from "../../../../../../lib/db.ts";
@@ -31,6 +39,7 @@ import { hidesPeople } from "../../../../../../lib/demo-privacy.ts";
 import { canSendEmail, sendEmail } from "../../../../../../lib/email.ts";
 import { invitationEmail, sentNothing } from "../../../../../../lib/email-settings.ts";
 import { INVITATION_EMAIL_CAP } from "../../../../../../lib/invitation-emails.ts";
+import { memberScopesOffered } from "../../../../../../lib/plugins.ts";
 import { inWorkspace, requireWorkspace } from "../../../../../../lib/workspace.ts";
 import {
   sharedUrl,
@@ -68,7 +77,7 @@ export interface InviteState {
    */
   emailed?: "sent" | "failed" | "limited";
   error?: string;
-  field?: "email" | "role";
+  field?: InviteField;
   /** What was typed and picked, kept after an error. */
   email?: string;
   role?: string;
@@ -76,12 +85,20 @@ export interface InviteState {
 
 export interface MemberActionState {
   error?: string;
+  /** What a change of access did, in words. */
+  saved?: string;
 }
 
 const text = (form: FormData, key: string) => {
   const value = form.get(key);
   return typeof value === "string" ? value : "";
 };
+
+/** The brands a form asks for (components/brand-access-fields.tsx); nothing when it has none. */
+const brandFields = (form: FormData) => ({
+  scope: text(form, "scope"),
+  brands: form.getAll("brands").filter((b): b is string => typeof b === "string"),
+});
 
 /**
  * Invites someone by email. A server action can be called directly, so the role is checked here,
@@ -99,11 +116,20 @@ export const inviteMember = workspaceAction(
     const emails = canSendEmail();
     const hourAgo = new Date(Date.now() - 3_600_000);
     const typed = { email: text(form, "email"), role: text(form, "role") };
+    const access = { ...typed, ...brandFields(form) };
+    // Asked outside the transaction: a host may take a while to answer.
+    const offered = await memberScopesOffered(ctx.workspace);
     const result = await inWorkspace(
       ctx,
       async (tx, role) => {
-        const parsed = parseInvite(typed, role);
+        const parsed = parseInvite(access, role);
         if (!parsed.ok) return parsed;
+        const refused = accessRefusal(parsed.data, {
+          offered,
+          current: null,
+          brands: parsed.data.brandIds ? (await listBrands(tx)).map((b) => b.id) : [],
+        });
+        if (refused) return { ok: false as const, field: "brands" as const, error: refused };
         try {
           // Counted before this one, so the cap is how many emails an hour, not one fewer.
           let limited = false;
@@ -229,9 +255,56 @@ export const changeRole = workspaceAction(
   },
 );
 
+const CHANGED_ROLES: readonly MembershipRole[] = MEMBERSHIP_ROLES;
+
 /**
- * Takes someone out of the workspace: an owner anyone, an admin only members, and anyone
- * themselves. Someone who leaves goes back to their workspaces.
+ * Changes a member's role and brands together (ADR 0060), and revokes what they made that then
+ * opens more than they can. Owners only; a workspace always keeps an owner. Whether scopes and the
+ * client role can be newly given is the host's to say; what someone has can always be made less, or
+ * every brand.
+ */
+export const changeAccess = workspaceAction(
+  asError,
+  async function changeAccess(
+    slug: string,
+    userId: string,
+    _prev: MemberActionState,
+    form: FormData,
+  ): Promise<MemberActionState> {
+    const ctx = await requireWorkspace(slug);
+    const parsed = parseAccess({ role: text(form, "role"), ...brandFields(form) }, CHANGED_ROLES);
+    if (!parsed.ok) return { error: parsed.error };
+    const offered = await memberScopesOffered(ctx.workspace);
+    const outcome = await changePeople(() =>
+      inWorkspace(ctx, async (tx, actor) => {
+        if (!canChangeRoles(actor))
+          return { error: "Only owners can change what people can open." };
+        const current = await getMembership(tx, userId);
+        if (!current) return { error: "They're no longer in this workspace." };
+        const brands = (await listBrands(tx)).map((b) => b.id);
+        const refused = accessRefusal(parsed.data, { offered, current, brands });
+        if (refused) return { error: refused };
+        try {
+          const revoked = await setMemberAccess(tx, userId, parsed.data);
+          if (!revoked) return { error: "They're no longer in this workspace." };
+          return { saved: ["Saved.", accessEnded(revoked)].filter(Boolean).join(" ") };
+        } catch (error) {
+          if (error instanceof LastOwnerError) {
+            return { error: "A workspace needs an owner. Make someone else an owner first." };
+          }
+          throw error;
+        }
+      }),
+    );
+    if (outcome === null) return { error: NOT_SAVED };
+    if (outcome.error === undefined) revalidatePath(`/w/${slug}`, "layout");
+    return outcome;
+  },
+);
+
+/**
+ * Takes someone out of the workspace: an owner anyone, an admin only members and clients,
+ * and anyone themselves. Someone who leaves goes back to their workspaces.
  */
 export const removeFromWorkspace = workspaceAction(
   asError,

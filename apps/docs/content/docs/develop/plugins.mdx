@@ -110,6 +110,7 @@ and name both plugins.
 | `onOperateAs`         | Nothing: hears when a session as a member starts, ends | web, worker     |
 | `allowOperateAsWrite` | Nothing: may refuse a session that can make changes    | web, worker     |
 | `auditLog`            | Nothing: turns on a workspace's audit log              | web, worker     |
+| `memberScopes`        | Nothing: offers brand scopes and the client role       | web (members)   |
 
 ### masterKeyring
 
@@ -193,7 +194,8 @@ A function given the workspace (`{ id, slug }`) and the signed-in member's role 
 `member`), returning a list of links, or a promise of one. They appear at the end of the workspace's
 menu, after **Brands**, **Health** and **Settings**, as plain links (they're never marked as the current page). It's
 asked on each page of the workspace, so keep it fast. Return links only for the roles that should
-see them. If it throws, the error is logged and the menu shows no host links.
+see them. If it throws, the error is logged and the menu shows no host links. It isn't asked for a
+[client](../how-to/members.mdx#give-someone-some-brands), whose menu never has a host's links.
 
 A link can name an `icon`, shown before its label in the menu's own style. It's one of a fixed set,
 exported as `HOST_LINK_ICONS` (type `HostLinkIcon`):
@@ -472,6 +474,33 @@ definePlugin({
 });
 ```
 
+### memberScopes
+
+A function given the workspace (`{ id, slug }`), returning whether it may
+[give people some of its brands and make them clients](../how-to/members.mdx#give-someone-some-brands),
+or a promise of that. With `true`, the invite form and the **Members** page offer both.
+
+```ts
+definePlugin({
+  name: "@example/client-access",
+  services: {
+    memberScopes: (workspace) => features.has(workspace.id, "client-access"),
+  },
+});
+```
+
+It's asked when someone who may invite opens **Members**, and again when an invitation or a change of
+access is saved, so an old form can't slip past a no. Anything but `true`, a throw, a rejection, or no
+answer within 2 seconds counts as no: neither is offered, and a new one is refused.
+
+It decides only what can be newly given. **The scopes and clients a workspace has stay in force
+whatever it answers**: the database enforces them. An owner can still narrow them, give every brand,
+or remove the person.
+
+If your plugin serves pages of its own, remember that a client is signed in like anyone else. Check
+their role (`client`) in the workspace before showing them anything of the team's, and a member's
+brands before showing one.
+
 ## Operate as
 
 A plugin can ask the core for a session as one of a workspace's members, so your support staff (or,
@@ -634,9 +663,12 @@ definePlugin({
 
 `mail.send({ workspaceId, to, kind, subject, paragraphs, button? })`:
 
-- `to` is `"owners"`, `"members"` or `{ userId }` for one member, or
-  [addresses outside the workspace](#email-outside-the-workspace). For members you never handle
-  addresses: the core looks them up when it sends, and each person gets a copy of their own, so nobody sees who
+- `to` is `"owners"`, `"members"` or `{ userId }` for one person, or
+  [addresses outside the workspace](#email-outside-the-workspace). `"members"` is the team, people
+  held to some brands included, and never its
+  [clients](../how-to/members.mdx#give-someone-some-brands); to write to a client, name them. For
+  people in the workspace you never handle addresses: the
+  core looks them up when it sends, and each person gets a copy of their own, so nobody sees who
   else it went to. A line at the bottom says why it came ("You're getting this as an owner of
   Acme on Backcast.").
 - `kind` is your name for this kind of email (1 to 64 of `a-z`, `0-9`, `-` and `_`). Each kind of
@@ -876,6 +908,11 @@ one: false for any other link. It works in a read-only workspace too. In a
 [session as a member](#operate-as), both reject.
 
 Where the workspace keeps an audit log, making and revoking a link are both in it, by the system.
+
+Both act for the workspace and don't ask who wanted it. If a person's request is behind the call,
+check that person first: in the app, only owners and admins make links, and
+[a client or someone held to some brands](../how-to/members.mdx#give-someone-some-brands) must not
+get another brand's.
 
 ### Printing a report
 

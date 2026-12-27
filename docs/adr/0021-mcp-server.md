@@ -119,3 +119,6 @@ A maintainer accepted this ADR on December 9, 2026.
    workspace, the MCP key included, in the same transaction as the membership's delete
    (`removeMember`; ADR 0020's amendment has the rest). MCP stays on; someone else makes a new MCP
    key. The confirmation says how many keys will stop working.
+5. **A key ends when its maker's access narrows** (ADR 0060): one for every brand, or for a brand
+   they've lost, and all of a new client's. A key otherwise reads what it was made for, never its
+   maker's brands: it's the workspace's.

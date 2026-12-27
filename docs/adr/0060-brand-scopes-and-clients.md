@@ -79,7 +79,7 @@ alone:
 1. **`withMember` refuses a client** as if they weren't a member, unless its caller says
    `clients: "read"` (or `"write"`, for leaving the workspace only). A page, route or action that
    doesn't opt in answers a client with the same 404 as another workspace. `workspaceAction` refuses
-   before anything else unless the action opts in, so an action that does its work outside a
+   before the action runs unless it opts in, so an action that does its work outside a
    transaction (an email, a job) is covered too. A test holds the exact list of both.
 2. **A client's transaction is read-only** (`SET TRANSACTION READ ONLY`) with `"read"`. Postgres
    refuses any write, and refuses to turn it back.
@@ -109,6 +109,7 @@ Everything a member does, in their brands. In the workspace's own pages:
 | Saved logins, API keys, share links        | Logins their brands' connections use; keys and links for their brands. All stay owners' and admins' |
 | Assistant                                  | Asks as them: its tools open the same `withMember`, so another brand is not found                   |
 | Workspace fields, custom metrics, lookups  | Read, since they shape their brands' numbers                                                        |
+| Platform apps                              | None: a label or client id often names a client                                                     |
 | Report templates of the workspace          | Offered as today: a template is made to be used on any brand and holds no numbers                   |
 | Someone's own conversations on lost brands | Kept but hidden, and back if the brand is                                                           |
 
@@ -123,10 +124,18 @@ request. In the same transaction, which locks the membership first, what they ma
 more than they can is revoked, keeping the rows, as `removeMember` does (ADR 0020, 0021):
 
 - made a client: every API key (the MCP key too), share link and open invitation of theirs;
-- scoped as a member: keys for every brand or for a brand outside the scope, links to a brand
-  outside it, and every open invitation, since inviting takes every brand;
-- widened, or an owner or admin made a member with every brand: nothing. A member already reads
-  every brand and both kinds of target, so a key or link of theirs shows them nothing new.
+- scoped as a member: keys for every brand or for a brand outside the scope, and links to a brand
+  outside it;
+- widened, or an owner or admin made a member with every brand: no key or link. A member already
+  reads every brand and both kinds of target, so theirs shows them nothing new;
+- whoever can no longer invite: every open invitation they sent, whatever their brands (ADR 0007). One
+  sent as an admin to a second address of their own would make them an admin again;
+- in every case, and when they're removed or leave: an open invitation to their own address, which
+  could give back what was taken.
+
+**This isn't a barrier against an admin.** "Only owners change access" keeps changes in one place; it
+doesn't contain an admin, who can remove a scoped person and invite them again with every brand, as
+they can already invite another admin. Making someone an admin trusts them with every brand.
 
 The members page says what will stop working before it happens. A workspace keeps an owner with every
 rule above: an owner can't be scoped, so scoping the last one is refused like demoting them.
@@ -181,4 +190,62 @@ scope and, for a client, reads only.
 
 ## Amended at build
 
-Nothing yet.
+1. **Two migrations.** 0122 adds the scopes and the brand policies (`brand_scope`), 0123 the client
+   role and its policies (`client_scope`). Their downs remove the people and invitations they can no
+   longer hold to some brands, rather than give them every one.
+2. **`hold`.** Making an API key, a share link or an invitation locks the maker's membership
+   `for share` before its role is read (`inWorkspace`'s `hold`), and `setMemberAccess` and
+   `removeMember` lock it `for update` before they revoke anything. A change waits for what's being
+   made and then revokes it, or goes first and the maker is refused. Postgres applies the policies on
+   _updating_ to a row lock, and one that matches nothing locks nothing without a word, so each of
+   these is an error if a membership that's there couldn't be locked.
+   Everything that changes a workspace's people, accepting an invitation included, takes its locks in
+   one order, written down once at the top of `team.ts`: the workspace, memberships, what they made,
+   invitations. Out of order, someone holding links could make an owner's change fail by posting
+   them. Accepting checks the address and that the link is open before it locks anything. A change
+   waits two seconds for a lock at most, is run once more after a deadlock, and then says that
+   nothing was changed.
+3. **Fields, custom metrics and lookups** take four policies rather than one: everyone reads the
+   workspace's own (a null `brand_id`), and changing or deleting one takes every brand. They, and
+   report templates, stay shared with someone held to some brands, and the form says so where such a
+   person is invited: don't name clients in them. A lookup's _entries_ do name other brands'
+   campaigns, so the app gives anyone without every brand only those naming a value in the brand
+   they're on, and counts the rest (`loadLookups`). The policy lets them all through, as the semantic
+   layer matches values against them. A client's pages carry only the names of the fields and lookups
+   the page itself shows.
+4. **Platform apps** show only to someone with every brand: a label or client id often names a
+   client. **Saved logins** show only when a connection of the person's brands uses them, since a login's
+   label often names a client. **Shopify's erasure requests** and **invitations** show only to someone
+   with every brand, but for an invitation to the person's own address, which leaving revokes.
+5. **A client's membership row** can be deleted by them and never changed, so the one transaction a
+   client may write in (leaving) can't raise their role.
+6. **Who gives what.** Owners and admins invite with a scope or as a client. Only owners change either
+   afterwards, as with roles. The form lists an archived brand to someone who has it, ticked, so it
+   can be taken away. Choosing Client unticks it: a client gets an archived brand only if it's ticked
+   for them.
+7. **What a change may revoke** is said on the form as a rule, with how many keys, links and
+   invitations the person made, because which of them go depends on the brands ticked. What did go is
+   counted once saved.
+8. **A client's Reports** list the published names and days, from `listReportsAsPublished`, never the
+   draft's name. Their menu has Overview, Reports and Social posts, and in the workspace, Brands and
+   Your access. A read-only workspace's notice, whose words are to the team, isn't shown to them.
+9. **Cost.** On the demo's largest warehouse table (120,000 rows, read whole), the policy is inside
+   the noise: 39 ms with it, for someone with every brand or with one, and 38 ms without. The plan
+   keeps the primary key and the month's partition, and a test pins both.
+10. **The audit log** (ADR 0061) shows nothing to a client or to someone held to some brands, since
+    its events name other brands and people, and takes an event from anyone: both policies are on
+    reading alone. `setMemberAccess` writes who changed whose role and brands, and each key, link and
+    invitation it revokes. `withMember` carries the log into its transaction as `withWorkspace` does.
+11. **Queries across brands** (ADR 0062) answer someone held to some brands for those, and a client
+    for theirs with shared targets alone.
+12. **Sessions as a member** (ADR 0030) needed nothing: they open the same `withMember`, so a session
+    has the member's brands at each request, and one as a client changes nothing even when it was
+    started with `write`.
+13. **What a plugin does itself** (ADR 0059): listing published reports, making share links and
+    emailing people outside read or write for the workspace, not for a person, so no scope applies to
+    them. Only a plugin's own code can call them; no page, route or tool in the app does, and a test
+    says so. A link a plugin made has no member behind it, so changing or removing someone neither
+    revokes it nor counts it as theirs, and it's listed only for owners and admins. A `replyTo` is
+    never a client's address. Outside recipients and what unsubscribes them are for the system role
+    alone, so they need no brand policy. A share page laid out to print is the link's one view, as
+    ever: it reads nothing about who is signed in.

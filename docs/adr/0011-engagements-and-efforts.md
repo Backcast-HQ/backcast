@@ -5,6 +5,8 @@
   may have no engagement.
 - Amended by: [0012](0012-brand-not-client.md): the client is a brand, and a target shown
   beyond the team is `shared`.
+- Amended by: [0060](0060-brand-scopes-and-clients.md): the client role is in the core, and row level
+  security keeps internal targets from it as well as the semantic layer.
 - Date: 2026-12-07
 
 ## Context

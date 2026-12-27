@@ -306,3 +306,8 @@ the person, and the same rate, tool-call, output and monthly token limits, all e
 - **Defaults.** Compose lists nothing. The quick start image lists Ollama's and LM Studio's default
   ports (11434 and 1234) on `localhost`, `127.0.0.1`, `[::1]` and `host.docker.internal`, so a model
   on the same machine works out of the box. The web app refuses to start on an entry it can't read.
+- **The tools read as the person asking** (ADR 0060). They opened the workspace once the brand was
+  checked; each call now goes through `withMember`, so someone held to some brands can't be answered
+  about another, and access taken away mid-answer stops there. Clients aren't offered the assistant,
+  and its route answers them 404. Conversations about a brand someone has lost are hidden, not
+  deleted.

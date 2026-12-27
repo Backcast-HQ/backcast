@@ -3,7 +3,8 @@
 import { Alert, Button, Field, Input, Modal, ModalButtons, Select } from "@backcast/ui";
 import { useActionState, useEffect, useState } from "react";
 import type { InviteState } from "../app/(app)/w/[slug]/settings/members/actions.ts";
-import { ROLE_COPY } from "../lib/members.ts";
+import { INVITED_ROLES, ROLE_COPY, type BrandOption } from "../lib/members.ts";
+import { BrandAccessFields } from "./brand-access-fields.tsx";
 import { useMarkNew } from "./new-marks.tsx";
 
 type Action = (prev: InviteState, form: FormData) => Promise<InviteState>;
@@ -19,7 +20,16 @@ interface Invited {
  * them the link; either way the same dialog then shows the link once, so it can be passed on by
  * hand. Closing it moves focus to the invitation under "Waiting to join", marked "New".
  */
-export function InviteButton({ action, emails }: { action: Action; emails: boolean }) {
+export function InviteButton({
+  action,
+  emails,
+  brands = null,
+}: {
+  action: Action;
+  emails: boolean;
+  /** The brands to choose from, where people can be given some of them (ADR 0060); null where not. */
+  brands?: readonly BrandOption[] | null;
+}) {
   const markNew = useMarkNew();
   const [invited, setInvited] = useState<Invited | null>(null);
   const [sending, setSending] = useState(false);
@@ -58,6 +68,7 @@ export function InviteButton({ action, emails }: { action: Action; emails: boole
           <InviteForm
             action={action}
             emails={emails}
+            brands={brands}
             onCancel={close}
             onSending={setSending}
             onInvited={(i) => {
@@ -74,12 +85,14 @@ export function InviteButton({ action, emails }: { action: Action; emails: boole
 function InviteForm({
   action,
   emails,
+  brands,
   onCancel,
   onSending,
   onInvited,
 }: {
   action: Action;
   emails: boolean;
+  brands: readonly BrandOption[] | null;
   onCancel: () => void;
   onSending: (sending: boolean) => void;
   onInvited: (invited: Invited) => void;
@@ -116,21 +129,32 @@ function InviteForm({
           aria-describedby={state.field === "email" ? "invite-error" : undefined}
         />
       </Field>
-      <Field
-        id="invite-role"
-        label="Role"
-        help="Members see every brand and report and change nothing. Admins also add brands, connections and targets, and invite people."
-      >
-        <Select
+      {brands ? (
+        <BrandAccessFields
+          id="invite"
+          roles={INVITED_ROLES}
+          role="member"
+          brands={brands}
+          picked={null}
+          {...(state.field === "brands" ? { invalid: true, errorId: "invite-error" } : {})}
+        />
+      ) : (
+        <Field
           id="invite-role"
-          name="role"
-          defaultValue={state.role ?? "member"}
-          aria-describedby="invite-role-help"
+          label="Role"
+          help="Members see every brand and report and change nothing. Admins also add brands, connections and targets, and invite people."
         >
-          <option value="member">{ROLE_COPY.member.label}</option>
-          <option value="admin">{ROLE_COPY.admin.label}</option>
-        </Select>
-      </Field>
+          <Select
+            id="invite-role"
+            name="role"
+            defaultValue={state.role ?? "member"}
+            aria-describedby="invite-role-help"
+          >
+            <option value="member">{ROLE_COPY.member.label}</option>
+            <option value="admin">{ROLE_COPY.admin.label}</option>
+          </Select>
+        </Field>
+      )}
       <ModalButtons onCancel={onCancel} busy={pending}>
         <Button type="submit" disabled={pending}>
           {emails
