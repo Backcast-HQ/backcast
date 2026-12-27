@@ -347,6 +347,22 @@ test("connecting a Google account returns to the workspace's host", async ({
   await expect(page).toHaveURL(new RegExp(`^${workspace("acme")}/b/[0-9a-f-]{36}$`));
   const brand = new URL(page.url()).pathname;
 
+  // The assistant answers where its pages are. It isn't set up here, so it says so: a call sent on
+  // to the shared host would be refused as another site's instead.
+  const asked = await page.evaluate(
+    async (body) => {
+      const res = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, url: res.url, text: await res.text() };
+    },
+    { slug: "acme", brandId: brand.split("/").pop(), conversationId: null, question: "Hello" },
+  );
+  expect(asked.status, asked.text).toBe(200);
+  expect(new URL(asked.url).origin).toBe(workspace("acme"));
+
   // The connector's start and callback stay on the shared host; the state names the workspace.
   await refuseConnectorSignIn(page, shared);
   await page.goto(`${brand}/connections/new?provider=ga4`);

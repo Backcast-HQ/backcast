@@ -347,6 +347,17 @@ describe("with workspace subdomains", () => {
     }
   });
 
+  it("answers the assistant on the workspace's own host, where its pages call it", () => {
+    on();
+    for (const path of ["/api/assistant", "/api/assistant/conversations?brand=1"]) {
+      expect(passed(proxy(request(`${ACME}${path}`, { session: true, method: "POST" })))).toBe(
+        true,
+      );
+    }
+    // Only the assistant's: another API's name that starts the same isn't it.
+    expect(proxy(request(`${ACME}/api/assistants`, { session: true })).status).toBe(307);
+  });
+
   it("drops /w/<slug> on its own host, and moves another workspace's to its host", () => {
     on();
     const own = proxy(request(`${ACME}/w/acme/b/1?x=1`, { session: true }));

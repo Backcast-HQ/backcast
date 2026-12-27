@@ -30,6 +30,9 @@ const OPEN = /^\/(?:(?:sign-in|sign-up|invite|mcp|r|unsubscribe)(?:\/|$)|api\/|v
 // With workspace subdomains, what only the shared host serves: the open paths above, and the
 // workspace list's own pages. A workspace's host sends them there.
 const SHARED_ONLY = /^\/(?:(?:sign-in|sign-up|invite|r|unsubscribe|api|v1|mcp|workspaces)(?:\/|$))/;
+// The assistant's API, which a workspace's pages call from the browser. Its own host answers it: a
+// call sent on to the shared host comes from another site, and is refused.
+const ASSISTANT = /^\/api\/assistant(?:\/|$)/;
 const WORKSPACE_PATH = /^\/w\/([^/]+)(\/.*)?$/;
 const SHARED_PAGE = /^\/r(?:\/|$)/;
 // An unsubscribe link's page and the address its button and mail programs post to (ADR 0059).
@@ -219,8 +222,11 @@ function onWorkspaceHost(
   slug: string,
 ) {
   const { pathname, search } = request.nextUrl;
-  // Sign-in, invitations, the APIs and the workspace list live on the shared host. 307 keeps a
-  // POST a POST.
+  if (ASSISTANT.test(pathname)) {
+    return NextResponse.next({ request: { headers: forwardedHeaders } });
+  }
+  // Sign-in, invitations, the other APIs and the workspace list live on the shared host. 307 keeps
+  // a POST a POST.
   if (SHARED_ONLY.test(pathname)) {
     return NextResponse.redirect(new URL(`${pathname}${search}`, config.shared), 307);
   }
