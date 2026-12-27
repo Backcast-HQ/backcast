@@ -314,33 +314,82 @@ export function guardedDispatcher(
 
 let shared: Dispatcher | undefined;
 
+/** Redirects a connector's request follows before giving up, as fetch does. */
+const MAX_REDIRECTS = 20;
+
+/**
+ * Request headers that may follow a redirect to another origin. Everything else is dropped there:
+ * platforms send credentials in headers of their own (`X-Shopify-Access-Token`, `Amazon-Advertising-
+ * API-ClientId`, API key headers), which fetch would forward, since it only drops `Authorization`.
+ */
+const CROSS_ORIGIN_HEADERS = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "content-language",
+  "content-type",
+  "user-agent",
+]);
+
+function isRedirect(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
 /**
  * The `ctx.http` the platform hands every connector: requests sent with undici's own fetch through
- * a guarded pool, honoring the request's method, headers, body, signal and redirect mode. Each
- * redirect hop undici follows opens its connection through the same guard, and loses its
- * `Authorization` header on the way to another origin, as fetch does. A refused address throws
- * `PermanentError`, with the `PrivateAddressError` in its causes. `dispatcher` is for tests; by
- * default, one pool per process with the environment's policy.
+ * a guarded pool, honoring the request's method, headers, body, signal and redirect mode. Redirects
+ * are followed here, not by undici: each hop opens its connection through the same guard, and a hop
+ * to another origin (or scheme) keeps only plain content headers, so no credential header reaches a
+ * host the connector didn't name. A refused address throws `PermanentError`, with the
+ * `PrivateAddressError` in its causes. `dispatcher` is for tests; by default, one pool per process
+ * with the environment's policy.
  */
 export function guardedHttp(opts: { dispatcher?: Dispatcher } = {}): Http {
   return async (request) => {
     const dispatcher =
       opts.dispatcher ?? (shared ??= guardedDispatcher({ allow: egressPolicy().allows }));
-    const body =
-      request.method === "GET" || request.method === "HEAD"
-        ? undefined
-        : await request.arrayBuffer();
+    let method = request.method;
+    let body: ArrayBuffer | undefined =
+      method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
+    let headers: [string, string][] = [...request.headers];
+    let url = new URL(request.url);
     try {
-      const res = await undiciFetch(request.url, {
-        method: request.method,
-        headers: [...request.headers],
-        ...(body === undefined ? {} : { body }),
-        signal: request.signal,
-        redirect: request.redirect,
-        dispatcher,
-      });
-      // undici's Response is the platform's in all but name: same status, headers and body stream.
-      return res as unknown as Response;
+      for (let hops = 0; ; hops += 1) {
+        const res = await undiciFetch(url, {
+          method,
+          headers,
+          ...(body === undefined ? {} : { body }),
+          signal: request.signal,
+          redirect: "manual",
+          dispatcher,
+        });
+        const location = res.headers.get("location");
+        if (!isRedirect(res.status) || location === null || request.redirect === "manual") {
+          // undici's Response is the platform's in all but name: same status, headers and body.
+          return res as unknown as Response;
+        }
+        await res.body?.cancel();
+        if (request.redirect === "error") throw new TypeError(`redirected to ${location}`);
+        if (hops >= MAX_REDIRECTS) throw new TypeError(`more than ${MAX_REDIRECTS} redirects`);
+        const next = new URL(location, url);
+        if (next.protocol !== "https:" && next.protocol !== "http:") {
+          throw new TypeError(`redirected to a ${next.protocol} URL`);
+        }
+        // As fetch: a 303, or a 301 or 302 answering a POST, is followed with a GET and no body.
+        if (
+          res.status === 303
+            ? method !== "HEAD"
+            : (res.status === 301 || res.status === 302) && method === "POST"
+        ) {
+          method = "GET";
+          body = undefined;
+          headers = headers.filter(([name]) => !name.toLowerCase().startsWith("content-"));
+        }
+        if (next.origin !== url.origin) {
+          headers = headers.filter(([name]) => CROSS_ORIGIN_HEADERS.has(name.toLowerCase()));
+        }
+        url = next;
+      }
     } catch (error) {
       const refused = privateAddressIn(error);
       if (!refused) throw error;
