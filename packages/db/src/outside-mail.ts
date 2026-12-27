@@ -4,7 +4,7 @@
 // key (the vault), so an opt-out holds and nothing else can be read back.
 import { brandTheme } from "@backcast/branding";
 import { appBaseUrl, clipName, type EmailAttachment, type EmailBrand } from "@backcast/core/email";
-import { and, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { createHash } from "node:crypto";
 import { hashSecret } from "./api-keys.ts";
@@ -208,6 +208,7 @@ export function outsideMailStore(db: NodePgDatabase): OutsideMailStore {
         );
         const workspace = await openWorkspace(tx, workspaceId);
         if (send.replyTo !== null) {
+          // Someone on the team: a client (ADR 0060) reads its reports and answers for none of them.
           const [member] = await tx
             .select({ id: users.id })
             .from(memberships)
@@ -217,9 +218,11 @@ export function outsideMailStore(db: NodePgDatabase): OutsideMailStore {
                 eq(memberships.workspaceId, workspaceId),
                 eq(sql`lower(${users.email})`, send.replyTo.toLowerCase()),
                 eq(users.emailVerified, true),
+                ne(memberships.role, "client"),
               ),
             );
-          if (!member) fail("replyTo must be the confirmed address of a member of the workspace");
+          if (!member)
+            fail("replyTo must be the confirmed address of someone on the workspace's team");
         }
         const brand = send.brandId === null ? null : await findBrand(tx, workspaceId, send.brandId);
         if (send.brandId !== null && !brand) fail("no active brand in this workspace has that id");

@@ -14,14 +14,17 @@ import { NavItems } from "./nav-links.tsx";
  */
 export function BrandNav({
   brands,
+  client = false,
 }: {
   /** The workspace's brands the person can open (listBrands, under RLS). */
   brands: readonly NavBrand[];
+  /** A client's menu (ADR 0060): only the pages they may open. */
+  client?: boolean;
 }) {
   const pathname = usePathname();
   const headingId = useId();
   const brand = currentBrand(pathname, brands);
-  const groups = brand ? brandPages(brand.href) : [];
+  const groups = brand ? brandPages(brand.href, client) : [];
   const current = activeHref(pathname, groups.flat());
   return (
     <>

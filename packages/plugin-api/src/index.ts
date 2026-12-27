@@ -120,7 +120,8 @@ export type {
  * Numbers for many brands at once, side by side (ADR 0062), in the web app and the worker. The
  * core never totals across brands or picks a source: it says what may be totaled and gives a
  * ratio's parts. Everything is read as the member named: a brand they can't see is left out
- * without a word, and a user who isn't a member gets none.
+ * without a word, and a user who isn't a member gets none. A client (ADR 0060) gets their own brands
+ * and shared targets, whatever `reader` says.
  */
 export interface QueryServices {
   /**
@@ -160,8 +161,9 @@ export interface GoalServices {
  */
 export interface MailServices {
   /**
-   * Sends one email, in the core's usual layout, to the workspace's owners, all its members, or
-   * one member (`{ userId }`), each getting a copy of their own with a line saying why it came.
+   * Sends one email, in the core's usual layout, to the workspace's owners, its members (the team,
+   * never its clients: ADR 0060), or one person in it (`{ userId }`, a client included), each
+   * getting a copy of their own with a line saying why it came.
    * Each kind has hourly limits of its own, per workspace and for the install, counted in
    * recipients (PLUGIN_EMAIL_CAP). Resolves to what happened ("sent", "failed", "limited", "off",
    * "not_needed"), and every send is recorded, whatever its outcome. Rejects for a request that

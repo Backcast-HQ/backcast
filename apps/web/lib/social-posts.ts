@@ -210,10 +210,14 @@ function byPost(result: MetricResult, metric: string): Map<string, string | null
   return out;
 }
 
-/** The fields a brand can sort posts by: those reading a post's dimensions or a lookup on posts. */
+/**
+ * The fields a brand can sort posts by: those reading a post's dimensions or a lookup on posts. To a
+ * client (`shared`, ADR 0060) only the brand's own, never one the whole workspace shares.
+ */
 async function postFields(
   tx: ScopedTx,
   brandId: string,
+  reader: "internal" | "shared",
 ): Promise<{ key: string; label: string }[]> {
   const fields = (await listBrandFields(tx, brandId)).filter((f) => f.enabled);
   // A workspace lookup only on a source the brand has in reports, as the report pickers offer them
@@ -225,7 +229,10 @@ async function postFields(
     (l) => l.archivedAt === null && (!l.template || has.has(l.source)),
   );
   const handSet = new Set(fields.flatMap((f) => POST_SOURCES.map((s) => handSetKey(f.key, s))));
-  const postLookups = lookups.filter((l) => l.dimension === "post.id" && !handSet.has(l.key));
+  const offered = (shared: boolean) => reader === "internal" || !shared;
+  const postLookups = lookups.filter(
+    (l) => l.dimension === "post.id" && !handSet.has(l.key) && offered(l.template),
+  );
   const byKey = new Map<string, RulesOf>([
     ...fields.map((f) => [f.key, f] as const),
     ...lookups.map(
@@ -241,8 +248,10 @@ async function postFields(
         ] as const,
     ),
   ]);
-  const overPosts = fields.filter((f) =>
-    builtInReads(byKey, f.key).some((r) => r.startsWith("post.")),
+  const overPosts = fields.filter(
+    (f) =>
+      offered(f.source === "template") &&
+      builtInReads(byKey, f.key).some((r) => r.startsWith("post.")),
   );
   return [
     ...overPosts.map((f) => ({ key: f.key, label: f.label })),
@@ -256,6 +265,7 @@ export async function loadPostsTab(
   brandId: string,
   query: Record<string, string | undefined>,
   now: Date,
+  reader: "internal" | "shared",
 ): Promise<PostsTab | null> {
   const brand = await getBrand(tx, brandId);
   if (!brand) return null;
@@ -272,7 +282,7 @@ export async function loadPostsTab(
   const rank = pick(query.rank, Object.keys(RANKS) as Rank[], "engagements");
   const to = addDays(todayIn(zone, now), -1);
   const from = addDays(to, -(POST_RANGES[range] - 1));
-  const fields = await postFields(tx, brandId);
+  const fields = await postFields(tx, brandId, reader);
   const field = fields.find((f) => f.key === query.field) ?? fields[0] ?? null;
   const sites = connections.flatMap((c) =>
     c.provider === "ga4"
@@ -322,7 +332,7 @@ export async function loadPostsTab(
     metrics: [...(metric ? [metric.key] : []), "social_posts_published"],
   });
   const days = daily.rows.map((r) => r.from);
-  // The flags of this account (ADR 0053), read as the team reads them: internal notes too.
+  // The flags of this account (ADR 0053): the team reads internal notes too, a client never.
   const { flags } = await queryFlags(tx, {
     brandId,
     from,
@@ -330,7 +340,7 @@ export async function loadPostsTab(
     kinds: true,
     sources: [source.provider],
     connectionIds: [source.id],
-    reader: "internal",
+    reader,
     completeThrough: daily.completeThrough,
   });
   const siteDaily = site

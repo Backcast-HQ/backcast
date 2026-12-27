@@ -7,17 +7,25 @@ import { workspacePath } from "./workspace-hosts.ts";
 /**
  * The workspace's menu: its brands, health and settings, then any links a host adds for this
  * member (already checked as safe: lib/host-links.ts). Settings is one item; its pages are tabs on
- * the Settings page (`settingsNav`).
+ * the Settings page (`settingsNav`). A client (ADR 0060) has their brands and their own access.
  */
-export function workspaceNav(slug: string, hostLinks: readonly HostLink[] = []): NavItem[] {
+export function workspaceNav(
+  slug: string,
+  hostLinks: readonly HostLink[] = [],
+  role?: MembershipRole,
+): NavItem[] {
+  const brands: NavItem = {
+    href: workspacePath(slug),
+    label: "Brands",
+    icon: "brands",
+    root: true,
+    notUnder: workspacePath(slug, "/b"),
+  };
+  if (role === "client") {
+    return [brands, { href: settingsHome(slug), label: "Your access", icon: "person" }];
+  }
   return [
-    {
-      href: workspacePath(slug),
-      label: "Brands",
-      icon: "brands",
-      root: true,
-      notUnder: workspacePath(slug, "/b"),
-    },
+    brands,
     { href: workspacePath(slug, `/health`), label: "Health", icon: "sync" },
     {
       href: settingsHome(slug),
@@ -50,6 +58,8 @@ const HOST_ICONS: Record<HostLinkIcon, IconName> = {
 
 /** The workspace's settings pages, in the order of the Settings page's tabs. */
 export function settingsNav(slug: string, role?: MembershipRole): NavItem[] {
+  // A client's one page shows its own title: no tabs.
+  if (role === "client") return [];
   return [
     { href: workspacePath(slug, `/settings/members`), label: "Members", icon: "members" },
     { href: workspacePath(slug, `/settings/integrations`), label: "Integrations", icon: "connect" },

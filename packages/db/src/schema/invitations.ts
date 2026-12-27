@@ -16,7 +16,7 @@ import { brands, memberships, users, workspaces } from "./tenancy.ts";
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /** The roles an invitation can give. Owners are made by an owner, never by invitation. */
-export const INVITATION_ROLES = ["admin", "member"] as const;
+export const INVITATION_ROLES = ["admin", "member", "client"] as const;
 export type InvitationRole = (typeof INVITATION_ROLES)[number];
 
 /** Invitations to a workspace. Only a hash of the link's token is stored; the link is shown once. */

@@ -1,4 +1,10 @@
-import { getBrand, listBrandConnections, listReports, listReportTemplates } from "@backcast/db";
+import {
+  getBrand,
+  listBrandConnections,
+  listReportsAsPublished,
+  listReports,
+  listReportTemplates,
+} from "@backcast/db";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -9,6 +15,7 @@ import { LinkList, LinkListItem } from "../../../../../../../components/list.tsx
 import { NewReportButton } from "../../../../../../../components/reports/report-dialogs.tsx";
 import { TemplateList } from "../../../../../../../components/reports/template-dialogs.tsx";
 import { ShareLinkCard } from "../../../../../../../components/share-link-card.tsx";
+import { isClient } from "../../../../../../../lib/clients.ts";
 import { appNow } from "../../../../../../../lib/clock.ts";
 import { hidesPeople, personName } from "../../../../../../../lib/demo-privacy.ts";
 import { pickLocale } from "../../../../../../../lib/locale.ts";
@@ -19,19 +26,29 @@ import { canManageTemplates } from "../../../../../../../lib/report-template-rol
 import { templateChoices } from "../../../../../../../lib/report-templates.ts";
 import { canManageAllShareLinks } from "../../../../../../../lib/share-link-forms.ts";
 import { loadShareLinks } from "../../../../../../../lib/share-links.ts";
-import { inWorkspace, requireWorkspace } from "../../../../../../../lib/workspace.ts";
+import {
+  inWorkspace,
+  requireWorkspace,
+  type WorkspaceContext,
+} from "../../../../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../../../../lib/workspace-hosts.ts";
 
 export const metadata: Metadata = { title: "Reports" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A brand's saved reports (ADR 0019), most recently saved first. */
+/**
+ * A brand's saved reports (ADR 0019), most recently saved first. A client (ADR 0060) gets the
+ * published ones, by the name and day they were published.
+ */
 export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[brandId]/reports">) {
   const { slug, brandId } = await params;
   if (!UUID.test(brandId)) notFound();
   const ctx = await requireWorkspace(slug);
   const locale = pickLocale((await headers()).get("accept-language"));
+  if (isClient(ctx.workspace.role)) {
+    return <ClientReports ctx={ctx} brandId={brandId} locale={locale} />;
+  }
   const data = await inWorkspace(ctx, async (tx, role) => {
     const brand = await getBrand(tx, brandId);
     if (!brand) return null;
@@ -150,6 +167,60 @@ export default async function ReportsPage({ params }: PageProps<"/w/[slug]/b/[br
           </ul>
         </section>
       ) : null}
+    </>
+  );
+}
+
+/** A client's list: published reports, with nothing about who made them or what isn't out. */
+async function ClientReports({
+  ctx,
+  brandId,
+  locale,
+}: {
+  ctx: WorkspaceContext;
+  brandId: string;
+  locale: string | undefined;
+}) {
+  const data = await inWorkspace(
+    ctx,
+    async (tx) => {
+      const brand = await getBrand(tx, brandId);
+      return brand ? { brand, reports: await listReportsAsPublished(tx, brandId) } : null;
+    },
+    { clients: "read" },
+  );
+  if (!data) notFound();
+  const { brand } = data;
+  // The Dashboard is the brand's Overview.
+  const reports = data.reports.filter((r) => !r.dashboard);
+  const base = workspacePath(ctx.workspace.slug, `/b/${brand.id}`);
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <Link href={base} className="underline-offset-2 hover:underline">
+            {brand.name}
+          </Link>
+        }
+        title="Reports"
+      />
+      {reports.length > 0 ? (
+        <LinkList label="Reports">
+          {reports.map((r) => (
+            <LinkListItem
+              key={r.id}
+              href={`${base}/reports/${r.id}`}
+              name={r.name}
+              detail={`Published ${day.format(r.publishedAt)}`}
+            />
+          ))}
+        </LinkList>
+      ) : (
+        <EmptyState title="No reports yet">
+          Reports the team publishes for {brand.name} will show here.
+        </EmptyState>
+      )}
     </>
   );
 }

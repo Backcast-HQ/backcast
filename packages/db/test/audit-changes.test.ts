@@ -245,6 +245,31 @@ const CASES: Case<never>[] = [
     ],
   }),
   define({
+    name: "making someone a client, with all they made",
+    given: async (tx, w) => {
+      await setMemberRole(tx, w.bo, "admin");
+      await createApiKey(tx, w.ws, { name: "Their brand's", brandId: w.brand, createdBy: w.bo });
+    },
+    change: (tx, w) => setMemberAccess(tx, w.bo, { role: "client", brandIds: [w.brand] }),
+    events: [
+      ["member.role_changed", "Bo", /a client/],
+      ["member.scope_changed", "Bo", /^Changed which brands/],
+      ["api_key.revoked", "Their brand's", /now sees less/],
+    ],
+  }),
+  define({
+    name: "inviting a client",
+    change: (tx, w) =>
+      createInvitation(tx, {
+        workspaceId: w.ws,
+        email: "cleo@example.com",
+        role: "client",
+        brandIds: [w.brand],
+        invitedBy: w.ada,
+      }),
+    events: [["member.invited", "cleo@example.com", /as a client/]],
+  }),
+  define({
     name: "saving the brands someone already has",
     given: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),
     change: (tx, w) => setMemberAccess(tx, w.bo, { role: "member", brandIds: [w.brand] }),

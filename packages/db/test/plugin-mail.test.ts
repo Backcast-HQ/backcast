@@ -118,6 +118,25 @@ describe.runIf(adminUrl)("email from plugins", () => {
     expect(outbox.map((m) => m.to)).toEqual(["member@example.com"]);
   });
 
+  it("counts a client out of the members, and in when named (ADR 0060)", async () => {
+    const client = randomUUID();
+    await admin.query("insert into users (id, email) values ($1, 'client@example.com')", [client]);
+    await admin.query(
+      `insert into memberships (workspace_id, user_id, role, all_brands)
+       values ($1, $2, 'client', false)`,
+      [W, client],
+    );
+    try {
+      await mail().send(notice({ to: "members" }));
+      expect(outbox.map((m) => m.to).sort()).toEqual(["member@example.com", "owner@example.com"]);
+      outbox = [];
+      await mail().send(notice({ to: { userId: client } }));
+      expect(outbox.map((m) => m.to)).toEqual(["client@example.com"]);
+    } finally {
+      await admin.query("delete from memberships where user_id = $1", [client]);
+    }
+  });
+
   it("sends nothing to someone outside the workspace", async () => {
     const receipt = await mail().send(notice({ to: { userId: outsider } }));
     expect(receipt.outcome).toBe("not_needed");

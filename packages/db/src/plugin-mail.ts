@@ -10,7 +10,7 @@ import {
   workspaceBaseUrl,
   type EmailMessage,
 } from "@backcast/core/email";
-import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import {
   checkOutside,
@@ -39,7 +39,8 @@ import type { Vault } from "./secrets/vault.ts";
 import type { TenantDatabase } from "./tenant.ts";
 
 /**
- * Who a plugin's email goes to: the workspace's owners, all its members, one member, or 1 to 20
+ * Who a plugin's email goes to: the workspace's owners; its members, which is the team and never the
+ * clients it reports to (ADR 0060); one person in it, a client if the plugin means one; or 1 to 20
  * addresses outside it (ADR 0059).
  */
 export type PluginEmailTo =
@@ -70,7 +71,7 @@ export interface PluginEmail {
    * to 60 characters. The address is always the install's own.
    */
   fromName?: string;
-  /** With `to.emails` only: where replies go, the confirmed address of a member of the workspace. */
+  /** With `to.emails` only: where replies go, the confirmed address of someone on the team. */
   replyTo?: string;
   /** With `to.emails` only: one PDF of up to 10 MB. */
   attachment?: PluginEmailAttachment;
@@ -302,6 +303,9 @@ export function pluginMailStore(db: NodePgDatabase): PluginMailStore {
             and(
               eq(memberships.workspaceId, email.workspaceId),
               email.audience === "owners" ? eq(memberships.role, "owner") : undefined,
+              // The team, never the clients it reports to (ADR 0060): a host that means a client
+              // names them, with { userId }.
+              email.audience === "members" ? ne(memberships.role, "client") : undefined,
               email.userId ? eq(memberships.userId, email.userId) : undefined,
             ),
           )

@@ -113,9 +113,10 @@ export interface Membership {
 }
 
 /**
- * Reads the member's role and brands and, in the same statement, sets app.brand_ids from what it
- * read, so there's no step between them to forget. app.member_id is already set: until this row is
- * found, and for good if it isn't, RLS shows the transaction no brand (app_all_brands, 0122).
+ * Reads the member's role and brands and, in the same statement, sets app.brand_ids and
+ * app.member_role from what it read, so there's no step between them to forget. app.member_id is
+ * already set: until this row is found, and for good if it isn't, RLS shows the transaction no brand
+ * (app_all_brands, 0122) and only what a client sees (app_is_client, 0123).
  *
  * `hold` keeps the membership as it is until the transaction ends: someone changing the person's
  * role or brands, or removing them, waits, and then revokes what this transaction made.
@@ -146,7 +147,8 @@ async function enterMembership(
     brand_ids: string[];
   }>(sql`
     select s.role, s.all_brands, s.brand_ids,
-      set_config('app.brand_ids', case when s.all_brands then '*' else s.brand_ids::text end, true)
+      set_config('app.brand_ids', case when s.all_brands then '*' else s.brand_ids::text end, true),
+      set_config('app.member_role', s.role, true)
     from (
       select m.role, m.all_brands, array(
         select b.brand_id from membership_brands b

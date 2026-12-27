@@ -3,6 +3,9 @@
  * sources (ADR 0042). For a plugin's `core.query` and `core.goals`. Each brand is read as the user
  * named, as backcast_app, in a transaction of its own that checks they're a member: whatever
  * narrows what a member sees narrows this too. A brand they can't see is left out without a word.
+ *
+ * A client (ADR 0060) gets their own brands, whose numbers they already read in the app, in a
+ * read-only transaction, with shared targets alone whatever is asked for (`readerFor`).
  */
 import { isCustomMetricQueryKey, QueryRequest, type QueryWarning } from "@backcast/core";
 import {
@@ -13,6 +16,7 @@ import {
   postgresError,
   withMember,
   type BrandSummary,
+  type MembershipRole,
   type ScopedTx,
   type TenantDatabase,
 } from "@backcast/db";
@@ -81,6 +85,14 @@ export interface BrandsQuery extends BrandsScope {
   currency?: string;
 }
 
+/**
+ * Which targets someone gets: shared unless the caller asks for internal ones, and never internal
+ * ones for a client, whatever it asks. Row level security hides them from a client as well.
+ */
+export function readerFor(role: MembershipRole, asked: TargetReader | undefined): TargetReader {
+  return asked === "internal" && role !== "client" ? "internal" : "shared";
+}
+
 /** A brand that couldn't be answered, beside those that were. */
 export interface BrandFailure {
   brandId: string;
@@ -140,7 +152,10 @@ export interface BrandAnswer {
 export interface BrandsGoalsQuery extends BrandsScope {
   /** Targets of engagements running in these days, as they stood on the last of them. */
   range: BrandDays;
-  /** `internal` also gives targets the team keeps to itself. Default: `shared`. */
+  /**
+   * `internal` also gives targets the team keeps to itself. Default: `shared`, which is all a
+   * client (ADR 0060) ever gets.
+   */
   reader?: TargetReader;
 }
 
@@ -234,11 +249,15 @@ export class BrandReader {
   async goals(query: BrandsGoalsQuery): Promise<(BrandGoals | BrandFailure)[]> {
     checkRequest(query);
     const now = this.now();
-    return this.each(query, async (tx, brand) => ({
+    return this.each(query, async (tx, brand, role) => ({
       brandId: brand.id,
       ok: true as const,
       currency: brand.reportingCurrency,
-      targets: await brandTargets(tx, brand, { ...query, now }),
+      targets: await brandTargets(tx, brand, {
+        range: query.range,
+        reader: readerFor(role, query.reader),
+        now,
+      }),
     }));
   }
 
@@ -248,7 +267,7 @@ export class BrandReader {
    */
   async each<T extends object>(
     scope: Omit<BrandsScope, "brandIds"> & { brandIds?: readonly string[] | undefined },
-    read: (tx: ScopedTx, brand: BrandSummary) => Promise<T>,
+    read: (tx: ScopedTx, brand: BrandSummary, role: MembershipRole) => Promise<T>,
   ): Promise<(T | BrandFailure)[]> {
     const { workspaceId, userId } = scope;
     const until = Date.now() + (this.#deps.limits?.callMs ?? BRANDS_CALL_TIMEOUT_MS);
@@ -264,9 +283,9 @@ export class BrandReader {
           if (Date.now() >= until) return { brandId: id, ok: false, reason: "timed_out" };
           try {
             // Read again: they may have stopped seeing it, or it was archived, since the list.
-            return await this.#member(workspaceId, userId, async (tx) => {
+            return await this.#member(workspaceId, userId, async (tx, role) => {
               const brand = await getBrand(tx, id);
-              return brand && (await read(tx, brand));
+              return brand && (await read(tx, brand, role));
             });
           } catch (error) {
             return this.#failure(id, error);
@@ -281,14 +300,15 @@ export class BrandReader {
   async #member<T>(
     workspaceId: string,
     userId: string,
-    fn: (tx: ScopedTx) => Promise<T>,
+    fn: (tx: ScopedTx, role: MembershipRole) => Promise<T>,
   ): Promise<T | null> {
     const ms = this.#deps.limits?.statementMs ?? BRAND_STATEMENT_TIMEOUT_MS;
     try {
-      return await withMember(this.#deps.tenant, userId, workspaceId, async (tx) => {
+      const run = async (tx: ScopedTx, role: MembershipRole) => {
         await tx.execute(sql`select set_config('statement_timeout', ${String(ms)}, true)`);
-        return fn(tx);
-      });
+        return fn(tx, role);
+      };
+      return await withMember(this.#deps.tenant, userId, workspaceId, run, { clients: "read" });
     } catch (error) {
       if (error instanceof NotAMemberError) return null;
       throw error;

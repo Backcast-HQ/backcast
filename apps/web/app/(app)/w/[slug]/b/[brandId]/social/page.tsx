@@ -21,6 +21,7 @@ import {
   TOP_POSTS,
   type PostsTab,
 } from "../../../../../../../lib/social-posts.ts";
+import { isClient, pageReader } from "../../../../../../../lib/clients.ts";
 import { canAddBrands } from "../../../../../../../lib/tenancy-forms.ts";
 import { providerName } from "../../../../../../../lib/connections.ts";
 import { readOnly } from "../../../../../../../lib/workspace-access.ts";
@@ -77,9 +78,14 @@ export default async function SocialPostsPage({
     Object.entries(await searchParams).map(([k, v]) => [k, one(v)]),
   ) as Record<string, string | undefined>;
   const locale = pickLocale((await headers()).get("accept-language"));
-  const tab = await inWorkspace(ctx, (tx) => loadPostsTab(tx, brandId, query, appNow()));
+  const client = isClient(ctx.workspace.role);
+  const tab = await inWorkspace(
+    ctx,
+    (tx) => loadPostsTab(tx, brandId, query, appNow(), pageReader(ctx.workspace.role, true)),
+    { clients: "read" },
+  );
   if (!tab) notFound();
-  const writable = (await readOnly(ctx.workspace)) === null;
+  const writable = !client && (await readOnly(ctx.workspace)) === null;
   const canSet = canAddBrands(ctx.workspace.role) && writable;
   const base = workspacePath(ctx.workspace.slug, `/b/${brandId}`);
   return (
@@ -101,7 +107,15 @@ export default async function SocialPostsPage({
           canSet={canSet}
           writable={writable}
           canShare={canShareNotes(ctx.workspace.role)}
+          client={client}
         />
+      ) : client ? (
+        <Card className="flex flex-col items-start gap-3">
+          <CardTitle>No social accounts yet</CardTitle>
+          <p className="text-sm text-text-2">
+            What {tab.brand.name} posts will show here once the team connects its accounts.
+          </p>
+        </Card>
       ) : (
         <Card className="flex flex-col items-start gap-3">
           <CardTitle>No social accounts yet</CardTitle>
@@ -126,6 +140,7 @@ function PostsBody({
   canSet,
   writable,
   canShare,
+  client,
 }: {
   tab: PostsTab;
   locale: string | undefined;
@@ -136,6 +151,8 @@ function PostsBody({
   writable: boolean;
   /** Owners and admins share notes, and change or delete shared ones. */
   canShare: boolean;
+  /** A client (ADR 0060) isn't pointed at connections and fields, which aren't theirs to open. */
+  client: boolean;
 }) {
   const source = tab.source;
   if (!source) return null;
@@ -230,7 +247,7 @@ function PostsBody({
         </Button>
       </form>
 
-      {tab.access.ok ? null : (
+      {tab.access.ok || client ? null : (
         <Alert tone="warning">
           Backcast can&apos;t read the post insights of {source.name}, so its posts have no numbers
           yet; the account&apos;s own totals still sync. Sign in with{" "}
@@ -356,7 +373,9 @@ function PostsBody({
 
       <Card className="flex flex-col gap-4">
         <CardTitle>By category</CardTitle>
-        {tab.field === null ? (
+        {tab.field === null && client ? (
+          <p className="text-sm text-text-2">The team hasn&apos;t sorted posts into categories.</p>
+        ) : tab.field === null ? (
           <p className="text-sm text-text-2">
             Sort posts into your own categories with a field over posts: a caption&apos;s hashtag,
             the format, the weekday.{" "}

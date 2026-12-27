@@ -181,8 +181,9 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
       ["confirmed@acme.example", true, W],
       ["unconfirmed@acme.example", false, W],
       ["other@acme.example", true, OTHER],
+      ["client@acme.example", true, W, "client"],
     ] as const;
-    for (const [email, verified, workspace] of people) {
+    for (const [email, verified, workspace, role = "owner"] of people) {
       const id = randomUUID();
       await admin.query("insert into users (id, email, email_verified) values ($1, $2, $3)", [
         id,
@@ -190,8 +191,8 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
         verified,
       ]);
       await admin.query(
-        "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'owner')",
-        [workspace, id],
+        "insert into memberships (workspace_id, user_id, role, all_brands) values ($1, $2, $3, $4)",
+        [workspace, id, role, role === "owner"],
       );
     }
   }, 120_000);
@@ -361,11 +362,12 @@ describe.runIf(adminUrl)("plugin email outside a workspace", () => {
     ]);
   });
 
-  it("refuses a reply address that isn't a confirmed member's, and a brand that isn't here", async () => {
+  it("refuses a reply address that isn't confirmed or on the team, a client's too, and a brand that isn't here", async () => {
     for (const replyTo of [
       "unconfirmed@acme.example",
       "other@acme.example",
       "nobody@acme.example",
+      "client@acme.example",
     ]) {
       await expect(mail().send(report({ replyTo }))).rejects.toThrow(/confirmed address/);
     }

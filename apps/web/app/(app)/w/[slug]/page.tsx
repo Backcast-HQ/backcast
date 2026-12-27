@@ -7,6 +7,7 @@ import Link from "next/link";
 import { PageHeader } from "../../../../components/app-shell.tsx";
 import { EmptyState } from "../../../../components/empty-state.tsx";
 import { LinkList, LinkListItem } from "../../../../components/list.tsx";
+import { isClient } from "../../../../lib/clients.ts";
 import { canAddBrands } from "../../../../lib/tenancy-forms.ts";
 import { inWorkspace, requireWorkspace } from "../../../../lib/workspace.ts";
 import { workspacePath } from "../../../../lib/workspace-hosts.ts";
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "Brands" };
 export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {
   const { slug } = await params;
   const ctx = await requireWorkspace(slug);
-  const brands = await inWorkspace(ctx, (tx) => listBrands(tx));
+  const brands = await inWorkspace(ctx, (tx) => listBrands(tx), { clients: "read" });
   const addBrand = canAddBrands(ctx.workspace.role) ? (
     <Button asChild size="sm" variant={brands.length > 0 ? "secondary" : "primary"}>
       <Link href={workspacePath(ctx.workspace.slug, `/brands/new`)}>Add a brand</Link>
@@ -50,7 +51,9 @@ export default async function BrandsPage({ params }: PageProps<"/w/[slug]">) {
         </LinkList>
       ) : (
         <EmptyState title="No brands yet" action={addBrand}>
-          Brands in this workspace will show here, with their reporting currency and time zone.
+          {isClient(ctx.workspace.role)
+            ? "Brands shared with you will show here. Ask the team that invited you if you expected one."
+            : "Brands in this workspace will show here, with their reporting currency and time zone."}
         </EmptyState>
       )}
     </>

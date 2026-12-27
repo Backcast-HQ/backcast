@@ -552,5 +552,17 @@ describe.runIf(adminUrl)("core.query and core.goals", () => {
       // The team's own targets are a member's to see, in their brands.
       expect(mine.targets.map((t) => t.visibility)).toContain("internal");
     });
+
+    it("answers a client for theirs, with shared targets whatever is asked for", async () => {
+      await hold("client", [brand.cad]);
+      expect(ok(await ask()).map((a) => [a.brandId, a.metrics[0]?.value])).toEqual([
+        [brand.cad, "180"],
+      ]);
+      const [mine, ...rest] = await goals({ reader: "internal" });
+      expect(rest).toEqual([]);
+      if (!mine?.ok) throw new Error("not answered");
+      expect(mine.targets.map((t) => t.visibility)).toEqual(["shared", "shared"]);
+      expect(errors).toEqual([]);
+    });
   });
 });

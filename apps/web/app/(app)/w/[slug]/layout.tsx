@@ -7,6 +7,7 @@ import { DeletionScheduled } from "../../../../components/deletion-scheduled.tsx
 import { ReadOnlyBanner } from "../../../../components/read-only-banner.tsx";
 import { UpdateBanner } from "../../../../components/update-banner.tsx";
 import { WorkspaceSwitcher } from "../../../../components/workspace-switcher.tsx";
+import { isClient } from "../../../../lib/clients.ts";
 import { getDb } from "../../../../lib/db.ts";
 import { currentOperateAs } from "../../../../lib/operate-as.ts";
 import { walkthroughFeatures, walkthroughSteps } from "../../../../lib/walkthrough.ts";
@@ -24,10 +25,12 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const { workspace, workspaces } = ctx;
   const jar = await cookies();
   const operating = await currentOperateAs();
+  const client = isClient(workspace.role);
   const [links, access, { brands, aiModel, deletion }, update, seen] = await Promise.all([
     // The host's links lead to its own pages (billing, for one), which a session as a member
     // never reaches: none in a session, nor a read-only notice's link.
-    operating ? [] : workspaceLinks(workspace, workspace.role),
+    // Nor does a client (ADR 0060), who has no business with the host.
+    operating || client ? [] : workspaceLinks(workspace, workspace.role),
     workspaceAccess(workspace.id, workspace.slug),
     // The switcher lists the brands this person can open: listBrands reads under RLS, in the
     // workspace, after the membership check.
@@ -36,11 +39,11 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       ctx,
       async (tx) => ({
         brands: await listBrands(tx),
-        aiModel: (await getAiSettings(tx, workspace.id))?.model ?? null,
+        aiModel: client ? null : ((await getAiSettings(tx, workspace.id))?.model ?? null),
         // Scheduled for deletion (ADR 0039): every page shows that instead of itself.
         deletion: workspace.deleteAfter ? await workspaceDeletion(tx, workspace.id) : null,
       }),
-      { whileLocked: true },
+      { whileLocked: true, clients: "read" },
     ),
     // Owners and admins hear about a newer release (issue #192); members never do.
     // Not in a session as a member: the install's updates are for its own owners and admins.
@@ -54,14 +57,19 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   ]);
   return (
     <SignedInShell
-      nav={workspaceNav(workspace.slug, links)}
-      walkthrough={{
-        steps: walkthroughSteps({
-          role: workspace.role,
-          features: walkthroughFeatures({ role: workspace.role, aiModel }),
-        }),
-        firstVisit: !seen,
-      }}
+      nav={workspaceNav(workspace.slug, links, workspace.role)}
+      // The walkthrough shows a team how to set a workspace up: none of it is a client's to do.
+      {...(client
+        ? {}
+        : {
+            walkthrough: {
+              steps: walkthroughSteps({
+                role: workspace.role,
+                features: walkthroughFeatures({ role: workspace.role, aiModel }),
+              }),
+              firstVisit: !seen,
+            },
+          })}
       context={
         <WorkspaceSwitcher
           workspace={workspace}
@@ -71,6 +79,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       }
       sections={
         <BrandNav
+          client={client}
           brands={brands.map((b) => ({
             id: b.id,
             name: b.name,
@@ -81,7 +90,8 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         />
       }
     >
-      {access.mode === "read_only" ? (
+      {/* The host's message is to the team (its plan, say). A client could change nothing anyway. */}
+      {access.mode === "read_only" && !client ? (
         <ReadOnlyBanner
           access={operating ? { mode: access.mode, message: access.message } : access}
         />

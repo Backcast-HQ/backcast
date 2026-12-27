@@ -578,6 +578,40 @@ export async function getPublishedReport(
   return { ...row, version: row.version };
 }
 
+/** A published report as a list for a reader outside the team shows it. */
+export interface ReportAsPublished {
+  id: string;
+  /** Its name as published, not as the draft has it. */
+  name: string;
+  dashboard: boolean;
+  publishedAt: Date;
+}
+
+/** The brand's published reports, last published first, as published: nothing of their drafts. */
+export async function listReportsAsPublished(
+  tx: ScopedTx,
+  brandId: string,
+): Promise<ReportAsPublished[]> {
+  return tx
+    .select({
+      id: reports.id,
+      name: reportVersions.name,
+      dashboard: reports.dashboard,
+      publishedAt: reportVersions.savedAt,
+    })
+    .from(reports)
+    .innerJoin(
+      reportVersions,
+      and(
+        eq(reportVersions.workspaceId, reports.workspaceId),
+        eq(reportVersions.reportId, reports.id),
+        eq(reportVersions.version, reports.publishedVersion),
+      ),
+    )
+    .where(eq(reports.brandId, brandId))
+    .orderBy(desc(reportVersions.savedAt), reports.id);
+}
+
 /**
  * Puts the draft back to the latest published version. Refused (ReportInvalidError) before the
  * first publish, as there's nothing to go back to. Null when there's no such report. On a locked

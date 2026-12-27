@@ -120,3 +120,8 @@ an unexpected error goes to nobody: its class is logged.
   as a share times 100, has none, so it can't be totaled.
 - The bounds as built: three brands at a time per plugin and process, 10 seconds a statement, 60
   seconds before a brand not started is given up on.
+- **Scopes and clients** (ADR 0060). Someone held to some brands gets those. A client gets theirs too,
+  since these are the numbers they read in the app, in a read-only transaction and with shared
+  targets whatever `reader` asks for: `readerFor` decides, and row level security hides internal ones
+  besides. `portfolioRows` refuses a transaction that isn't `withMember`'s for that user, with an
+  error, since in any other nothing holds the answer to their brands.

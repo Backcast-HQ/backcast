@@ -226,7 +226,23 @@ describe.runIf(adminUrl)("a workspace's lookups, to someone held to one brand", 
   it("offers the Posts tab only lookups on the brand's own sources", async () => {
     const offered = await inA((tx) => listBrandLookups(tx, acorn));
     expect(offered.map((l) => l.key)).toContain("birch_only_topics");
-    const tab = await withMember(conn.tenant, sam, A, (tx) => loadPostsTab(tx, acorn, {}, NOW));
+    const tab = await withMember(conn.tenant, sam, A, (tx) =>
+      loadPostsTab(tx, acorn, {}, NOW, "internal"),
+    );
     expect(tab?.fields.map((f) => f.key)).toEqual(["ig_topics"]);
+    // A client gets none of what the workspace shares, asked for by name or not.
+    await inA((tx) => setMemberAccess(tx, sam, { role: "client", brandIds: [acorn] }));
+    try {
+      const theirs = await withMember(
+        conn.tenant,
+        sam,
+        A,
+        (tx) => loadPostsTab(tx, acorn, { field: "ig_topics" }, NOW, "shared"),
+        { clients: "read" },
+      );
+      expect(theirs).toMatchObject({ fields: [], field: null });
+    } finally {
+      await inA((tx) => setMemberAccess(tx, sam, { role: "member", brandIds: [acorn] }));
+    }
   });
 });
