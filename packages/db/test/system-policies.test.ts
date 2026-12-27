@@ -187,4 +187,31 @@ describe.runIf(adminUrl)("system role policies", () => {
       }
     }
   });
+  it("turns on and forces RLS on every table, and grants nothing on partitions", async () => {
+    // The app role may set any workspace, so RLS is the backstop for a query that forgets its
+    // filter. A migration that grants a table but forgets RLS would leave it out of the plan check
+    // above, which only covers tables that have it: this catches that. Tables neither role can
+    // touch (the migrations ledger) need none.
+    const { rows: unprotected } = await admin.query<{ name: string }>(
+      `select c.oid::regclass::text as name
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'raw', 'wh', 'agg') and c.relkind in ('r', 'p')
+         and not c.relispartition
+         and not (c.relrowsecurity and c.relforcerowsecurity)
+         and (has_table_privilege('backcast_app', c.oid, 'select, insert, update, delete')
+           or has_table_privilege('backcast_system', c.oid, 'select, insert, update, delete'))
+       order by 1`,
+    );
+    expect(unprotected.map((r) => r.name)).toEqual([]);
+
+    const { rows: grantedPartitions } = await admin.query<{ name: string }>(
+      `select c.oid::regclass::text as name
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname in ('public', 'raw', 'wh', 'agg') and c.relispartition
+         and (has_table_privilege('backcast_app', c.oid, 'select, insert, update, delete')
+           or has_table_privilege('backcast_system', c.oid, 'select, insert, update, delete'))
+       order by 1`,
+    );
+    expect(grantedPartitions.map((r) => r.name)).toEqual([]);
+  });
 });
