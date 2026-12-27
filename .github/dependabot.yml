@@ -16,8 +16,15 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      # These three only work with each other's matching version.
+      fumadocs:
+        patterns: ["fumadocs-*"]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Fumadocs 17 changes how pages load, so it's done by hand (#650). Remove this then.
+      - dependency-name: "fumadocs-*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
