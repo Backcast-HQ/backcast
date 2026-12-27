@@ -9,6 +9,7 @@ import {
   type AccountContext,
   type RefreshContext,
 } from "@backcast/connectors-sdk";
+import { MAX_TABLE_BYTES, readText } from "@backcast/connector-csv";
 import { z } from "zod";
 
 /**
@@ -112,7 +113,7 @@ export async function googleJson(
   const headers = new Headers(request.headers);
   headers.set("Authorization", `Bearer ${ctx.credentials.accessToken}`);
   const res = await ctx.http(new Request(request, { headers, signal: ctx.signal }));
-  if (res.ok) return res.json();
+  if (res.ok) return JSON.parse(await readText(res, MAX_TABLE_BYTES, "the sheet"));
   const text = await res.text().catch(() => "");
   throw classifyGoogleError(res.status, text, what, res.headers.get("retry-after"));
 }

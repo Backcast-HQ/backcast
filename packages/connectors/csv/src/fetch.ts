@@ -6,6 +6,7 @@
 import { isIP } from "node:net";
 import { PermanentError } from "@backcast/connectors-sdk";
 import { egressPolicy, privateAddressIn, type EgressPolicy } from "@backcast/connectors-sdk/egress";
+import { TableTooLargeError } from "./table.ts";
 
 type Http = (request: Request) => Promise<Response>;
 
@@ -80,8 +81,8 @@ export async function guardedGet(
  * The body as text, refusing more than `max` bytes without buffering them. UTF-8, or Windows-1252
  * (what Excel on Windows saves as CSV) when the bytes aren't valid UTF-8.
  */
-export async function readText(res: Response, max: number): Promise<string> {
-  if (Number(res.headers.get("content-length") ?? 0) > max) throw tooLarge(max);
+export async function readText(res: Response, max: number, what = "the CSV"): Promise<string> {
+  if (Number(res.headers.get("content-length") ?? 0) > max) throw tooLarge(max, what);
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (res.body) {
@@ -92,7 +93,7 @@ export async function readText(res: Response, max: number): Promise<string> {
       size += value.byteLength;
       if (size > max) {
         await reader.cancel();
-        throw tooLarge(max);
+        throw tooLarge(max, what);
       }
       chunks.push(value);
     }
@@ -135,6 +136,6 @@ export function decodeWindows1252(bytes: Uint8Array): string {
   return parts.join("");
 }
 
-function tooLarge(max: number) {
-  return new PermanentError(`the CSV is larger than ${Math.round(max / 1024 / 1024)} MB`);
+function tooLarge(max: number, what: string) {
+  return new TableTooLargeError(`${what} is larger than ${Math.round(max / 1024 / 1024)} MB`);
 }

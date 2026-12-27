@@ -110,6 +110,11 @@ describe("health", () => {
   it("words every stored error, never the platform's own text", () => {
     expect(syncErrorWords("no_login")).toMatch(/Sign in/);
     expect(syncErrorWords("held")).toMatch(/held back for review/);
+    for (const provider of ["sheets", "csv"]) {
+      expect(syncErrorWords("platform_refused", { provider, stream: "table_daily" })).toMatch(
+        /50 MB, or 100,000 different rows in 90 days/,
+      );
+    }
   });
 
   it("says when every stream last synced, and the day all are complete through", () => {

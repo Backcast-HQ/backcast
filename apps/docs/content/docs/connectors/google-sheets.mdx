@@ -90,17 +90,20 @@ saving.
 
 ## Troubleshooting
 
-| What you see                                                   | Usual cause                                                                                               | What to do                                                                                                      |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).        | Sign in with Google again as the same account.                                                                  |
-| **Failing**, "The login no longer has access to this account." | The sheet was unshared from the Google account, or deleted.                                               | Share it with the account again.                                                                                |
-| "The platform refused the request."                            | The Google Sheets API isn't enabled; the tab was renamed or deleted; or a mapped column's header changed. | Enable the API. For a renamed tab or header, connect the sheet again and map its columns.                       |
-| Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                         | Fix the date cell. When you map the columns, Backcast says how many of the first 50 rows have no readable date. |
-| A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                 | Fix the cell; the next sync reads it again.                                                                     |
+| What you see                                                   | Usual cause                                                                                                                                     | What to do                                                                                                      |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Needs a login**                                              | Google refused the refresh token (revoked, or the consent screen is in Testing and 7 days passed).                                              | Sign in with Google again as the same account.                                                                  |
+| **Failing**, "The login no longer has access to this account." | The sheet was unshared from the Google account, or deleted.                                                                                     | Share it with the account again.                                                                                |
+| "The sheet couldn't be read."                                  | The Google Sheets API isn't enabled; the tab was renamed or deleted; a mapped column's header changed; or the sheet is past a [limit](#limits). | Enable the API. For a renamed tab or header, connect the sheet again and map its columns.                       |
+| Some rows don't show up                                        | Their date can't be read (a totals row, a typo), or they're more than a year old.                                                               | Fix the date cell. When you map the columns, Backcast says how many of the first 50 rows have no readable date. |
+| A number reads as blank                                        | The cell isn't a number. Currency signs, thousands separators and percent signs are fine.                                                       | Fix the cell; the next sync reads it again.                                                                     |
 
 ## Limits
 
 - **One tab per connection.** To read several tabs, connect each one.
+- **Up to 50 MB a tab, and 100,000 different rows in 90 days.** Rows with the same day and text
+  values count once. Past it, map fewer columns as text, or total the rows by day first. The data
+  already loaded stays.
 - **Custom metrics only.** The number columns are `custom.` metrics: the query API reads them, but
   dashboards can't pick them yet.
 - **The last year.** Rows older than a year are never loaded, and a change to a row older than 90

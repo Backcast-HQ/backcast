@@ -15,19 +15,23 @@ import { DELIMITERS, detectDelimiter, parseCsv } from "./csv.ts";
 import { guardedGet, readText, refuseUrl } from "./fetch.ts";
 import {
   mapColumns,
+  MAX_TABLE_BYTES,
   tableColumns,
   tableOptions,
   tableRow,
   tableRows,
+  tooLarge,
   type TableOptions,
   type TableRow,
 } from "./table.ts";
 
 export { detectDelimiter, parseCsv } from "./csv.ts";
-export { refuseUrl } from "./fetch.ts";
+export { readText, refuseUrl } from "./fetch.ts";
 export {
   addDecimal,
   mapColumns,
+  MAX_TABLE_BYTES,
+  MAX_TABLE_ROWS,
   normalizeHeader,
   numberText,
   parseDate,
@@ -36,6 +40,8 @@ export {
   tableOptions,
   tableRow,
   tableRows,
+  TableTooLargeError,
+  tooLarge,
   type TableOptions,
   type TableRead,
   type TableRow,
@@ -78,9 +84,6 @@ const credentials = z
 type Credentials = z.infer<typeof credentials>;
 type Ctx = ConnectorContext<Config, Credentials>;
 
-/** Larger than this and the file is a data dump, not a table a person keeps. */
-const MAX_BYTES = 50 * 1024 * 1024;
-
 interface Fetcher {
   http: (request: Request) => Promise<Response>;
   signal: AbortSignal;
@@ -114,7 +117,7 @@ async function downloadText(ctx: Fetcher, url: string, login: Credentials): Prom
   }
   if (res.status === 408 || res.status >= 500) throw new TransientError(what);
   if (!res.ok) throw new PermanentError(what);
-  return readText(res, MAX_BYTES);
+  return readText(res, MAX_TABLE_BYTES);
 }
 
 const downloadConfigured = async (ctx: Ctx) =>
@@ -209,12 +212,14 @@ export const connector = defineConnector<Config, Credentials>({
   rateLimit: { concurrency: 1 },
 
   async check(ctx) {
-    const [header = []] = await downloadConfigured(ctx);
+    const values = await downloadConfigured(ctx);
     const c = ctx.config;
-    const { missing } = mapColumns(header, [c.dateColumn, ...c.dimensions, ...c.measures]);
-    return missing.length === 0
-      ? { ok: true }
-      : { ok: false, reason: `the CSV has no column for ${missing.join(", ")}` };
+    const { missing } = mapColumns(values[0] ?? [], [c.dateColumn, ...c.dimensions, ...c.measures]);
+    if (missing.length > 0) {
+      return { ok: false, reason: `the CSV has no column for ${missing.join(", ")}` };
+    }
+    const reason = tooLarge(values, tableOptions(c));
+    return reason === null ? { ok: true } : { ok: false, reason };
   },
 
   // A file has no zone or currency: its days are the brand's reporting days.

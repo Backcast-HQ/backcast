@@ -8,6 +8,17 @@ function distinct(headers: readonly string[]): boolean {
   return new Set(headers.map(normalizeHeader)).size === headers.length;
 }
 
+/** Larger than this and it's a data dump, not a table a person keeps. */
+export const MAX_TABLE_BYTES = 50 * 1024 * 1024;
+/**
+ * Distinct days and text values one window may land, as the HTTP connector allows. Each one makes
+ * a warehouse row per number column.
+ */
+export const MAX_TABLE_ROWS = 100_000;
+
+/** The table is past a size limit. Its message says which, in words a person can act on. */
+export class TableTooLargeError extends PermanentError {}
+
 /** The columns to read, chosen when connecting. Shared by every table connector's config. */
 export const tableColumns = {
   /** The header of the column that dates each row. */
@@ -304,6 +315,11 @@ export function tableRows(
     const id = `${date}\u0000${key}`;
     const into = out.get(id);
     if (!into) {
+      if (out.size >= MAX_TABLE_ROWS) {
+        throw new TableTooLargeError(
+          `the table has more than ${MAX_TABLE_ROWS.toLocaleString("en-US")} different rows between ${window.from} and ${window.to}. Mark fewer columns as text, or total the rows by day first`,
+        );
+      }
       out.set(id, { date, key, dimensions, measures });
       continue;
     }
@@ -313,4 +329,24 @@ export function tableRows(
     }
   }
   return { rows: [...out.values()], undated, unreadable };
+}
+
+/**
+ * Why the last 90 days of a table are too large to sync, or null: checked when connecting, so a
+ * person hears it then and not from a failed sync.
+ */
+export function tooLarge(
+  values: readonly (readonly unknown[])[],
+  options: TableOptions,
+  now = new Date(),
+): string | null {
+  const day = (back: number) =>
+    new Date(now.getTime() - back * 86_400_000).toISOString().slice(0, 10);
+  try {
+    tableRows(values, options, { from: day(89), to: day(0) });
+    return null;
+  } catch (error) {
+    if (error instanceof TableTooLargeError) return error.message;
+    throw error;
+  }
 }
