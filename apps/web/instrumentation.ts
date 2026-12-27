@@ -62,18 +62,40 @@ export async function register(): Promise<void> {
   // time. A plugin's failure is logged; the app carries on.
   const { plugins } = await import("@backcast/plugins");
   const { startPlugins } = await import("@backcast/plugin-api");
-  const { auditServices, pluginMailServices, templateReportServices, workspaceDeletionServices } =
-    await import("@backcast/db");
+  const {
+    auditServices,
+    pluginMailServices,
+    pluginShareLinkServices,
+    publishedReports,
+    templateReportServices,
+    workspaceDeletionServices,
+  } = await import("@backcast/db");
   const { canSendEmail, sendEmail } = await import("@backcast/core/email");
-  const { getDb, getSystemDb } = await import("./lib/db.ts");
+  const { getDb, getSystemDb, getVault } = await import("./lib/db.ts");
   const { auditLog } = await import("./lib/audit.ts");
   const { operateAsServices } = await import("./lib/operate-as-service.ts");
   const { brandServices } = await import("@backcast/semantic");
   const { appNow } = await import("./lib/clock.ts");
+  const { pluginChangeDeps } = await import("./lib/plugin-changes.ts");
   startPlugins(
     plugins,
     (plugin) => ({
-      reports: templateReportServices(getDb().tenant, plugin.name, (id) => auditLog().system(id)),
+      reports: {
+        ...templateReportServices(getDb().tenant, plugin.name, (id) => auditLog().system(id)),
+        // Published reports (ADR 0059), under RLS.
+        published: (workspaceId, brandId) => publishedReports(getDb().tenant, workspaceId, brandId),
+      },
+      // Links to published reports, recorded as this plugin's (ADR 0059).
+      shareLinks: pluginShareLinkServices(
+        {
+          tenant: getDb().tenant,
+          vault: getVault,
+          system: () => (process.env.DATABASE_SYSTEM_URL ? getSystemDb() : undefined),
+          audit: (id) => auditLog().system(id),
+          ...pluginChangeDeps(plugin.name),
+        },
+        plugin.name,
+      ),
       // Sessions as a member (ADR 0030): only a plugin can start one.
       sessions: operateAsServices(plugin.name),
       // Support actions for a host's staff, loaded on first use: they need the auth server.

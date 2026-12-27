@@ -41,6 +41,8 @@ export interface ShareLinkRow {
   state: ShareLinkState;
   /** The member who made it, by name or email; null once they've left. */
   madeBy: string | null;
+  /** The plugin that made it, by name (ADR 0059); null for a member's link. */
+  plugin: string | null;
   /** Whether the reader of this list may see and copy it: theirs, or they're an owner or admin. */
   mine: boolean;
   /** Whether the reader of this list may revoke it: they're an owner or admin. */
@@ -156,6 +158,7 @@ export function describeLinks(
     kind: l.view.kind,
     state: l.revokedAt ? "revoked" : l.expiresAt && l.expiresAt <= now ? "expired" : "live",
     madeBy: l.createdBy ? (names.get(l.createdBy) ?? null) : null,
+    plugin: l.plugin,
     mine: all || l.createdBy === who.userId,
     revocable,
     createdAt: l.createdAt,

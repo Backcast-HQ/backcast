@@ -31,6 +31,8 @@ export interface NewShareLink {
   label?: string | null;
   expiresAt?: Date | null;
   createdBy?: string | null;
+  /** The plugin making it (ADR 0059), by name. Never with `createdBy`. */
+  plugin?: string | null;
 }
 
 export interface ShareLinkSummary {
@@ -39,6 +41,8 @@ export interface ShareLinkSummary {
   view: ShareView;
   label: string | null;
   createdBy: string | null;
+  /** The plugin that made it, by name; null for a member's link. */
+  plugin: string | null;
   createdAt: Date;
   expiresAt: Date | null;
   revokedAt: Date | null;
@@ -122,6 +126,7 @@ export async function createShareLink(
     secretHash: hashSecret(secret),
     tokenSealed: await vault.encrypt(tx, `${id}_${secret}`, sealContext(id)),
     createdBy: link.createdBy ?? null,
+    plugin: link.plugin ?? null,
     createdAt: now,
     expiresAt: link.expiresAt ?? null,
   });
@@ -137,6 +142,7 @@ const summary = {
   controls: shareLinks.controls,
   label: shareLinks.label,
   createdBy: shareLinks.createdBy,
+  plugin: shareLinks.plugin,
   createdAt: shareLinks.createdAt,
   expiresAt: shareLinks.expiresAt,
   revokedAt: shareLinks.revokedAt,
@@ -202,14 +208,14 @@ export async function shareLinkToken(
 }
 
 /**
- * Revokes a link at once. With `createdBy`, only a link that member made. Returns whether a live
- * link was revoked.
+ * Revokes a link at once. With `createdBy`, only a link that member made; with `plugin`, only one
+ * that plugin made. Returns whether a live link was revoked.
  */
 export async function revokeShareLink(
   tx: ScopedTx,
   workspaceId: string,
   id: string,
-  opts: { now?: Date; createdBy?: string } = {},
+  opts: { now?: Date; createdBy?: string; plugin?: string } = {},
 ): Promise<boolean> {
   const rows = await tx
     .update(shareLinks)
@@ -220,6 +226,7 @@ export async function revokeShareLink(
         eq(shareLinks.linkId, id),
         isNull(shareLinks.revokedAt),
         opts.createdBy === undefined ? undefined : eq(shareLinks.createdBy, opts.createdBy),
+        opts.plugin === undefined ? undefined : eq(shareLinks.plugin, opts.plugin),
       ),
     )
     .returning({ id: shareLinks.linkId, label: shareLinks.label });

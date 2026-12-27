@@ -2197,6 +2197,47 @@ describe.runIf(adminUrl)("migrations", { timeout: 60_000 }, () => {
     await migrateUp(c);
   });
 
+  it("0120 names the plugin that made a share link, never beside a member, and its down keeps the link", async () => {
+    const before = loadMigrations()
+      .map((m) => m.id)
+      .filter((id) => id < "0120");
+    await migrateUp(c);
+    const ws = "00000000-0000-4000-8000-000000000120";
+    const brand = "00000000-0000-4000-8000-000000000220";
+    const user = "00000000-0000-4000-8000-000000000320";
+    await c.query("insert into workspaces (id, name, slug) values ($1, 'w', 'm0120')", [ws]);
+    await c.query(
+      `insert into brands (workspace_id, id, name, reporting_time_zone, reporting_currency)
+       values ($1, $2, 'b', 'UTC', 'USD')`,
+      [ws, brand],
+    );
+    await c.query("insert into users (id, email) values ($1, 'm0120@example.com')", [user]);
+    await c.query(
+      "insert into memberships (workspace_id, user_id, role) values ($1, $2, 'owner')",
+      [ws, user],
+    );
+    const insert = (id: string, plugin: string | null, by: string | null) =>
+      c.query(
+        `insert into share_links (workspace_id, link_id, brand_id, view_kind, view_id, secret_hash, token_sealed, plugin, created_by)
+         values ($1, $2, $3, 'saved_report', $3, $4, 'x', $5, $6)`,
+        [ws, id, brand, "0".repeat(64), plugin, by],
+      );
+    await insert("m0120aaaaaaaaaaa", "@example/host", null);
+    await insert("m0120bbbbbbbbbbb", null, user);
+    await insert("m0120ccccccccccc", null, null);
+    await expect(insert("m0120ddddddddddd", "@example/host", user)).rejects.toThrow(
+      /share_links_one_maker/,
+    );
+    await expect(insert("m0120eeeeeeeeeee", "", null)).rejects.toThrow(/share_links_plugin_check/);
+    await migrateDown(c, before.at(-1) ?? null);
+    const left = await c.query("select * from share_links where workspace_id = $1", [ws]);
+    expect(left.rowCount).toBe(3);
+    expect(left.rows[0]).not.toHaveProperty("plugin");
+    await c.query("delete from workspaces where id = $1", [ws]);
+    await c.query("delete from users where id = $1", [user]);
+    expect(await migrateUp(c)).toContain("0120_plugin_share_links");
+  });
+
   it("0117 adds post permalinks, null on the posts already there, checked as https and short, and its down drops them", async () => {
     const before = loadMigrations()
       .map((m) => m.id)

@@ -279,6 +279,17 @@ export {
   type ShareView,
 } from "./share-links.ts";
 export {
+  listPublishedReports,
+  pluginShareLinkServices,
+  publishedReports,
+  type PluginShareLink,
+  type PluginShareLinkDeps,
+  type PluginShareLinkRequest,
+  type PluginShareLinkServices,
+  type PublishedReportSummary,
+} from "./plugin-shares.ts";
+export { PluginRefusedError, type PluginChangeDeps } from "./plugin-refusals.ts";
+export {
   checkOperateAsRequest,
   hashOperateAsToken,
   isOperateAsToken,
