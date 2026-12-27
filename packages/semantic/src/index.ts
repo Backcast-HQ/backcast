@@ -134,6 +134,7 @@ export {
   type FlagConnection,
   type FlagQuery,
 } from "./flags.ts";
+export { brandDimensionNames, pickedDimensionLabels } from "./dimension-names.ts";
 export { providerName } from "./provider-names.ts";
 export { metricInfo, type MetricInfo, type MetricNames } from "./metric-info.ts";
 export { brandStarterSources, starterSources } from "./overview-sources.ts";

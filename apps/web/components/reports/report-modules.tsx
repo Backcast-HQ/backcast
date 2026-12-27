@@ -1,11 +1,10 @@
 import type { ChartNotes } from "../flags/flag-row.tsx";
 import type { QueryResponse, QueryRow, QueryTarget } from "@backcast/core";
+import { answerNotices, autoTitle, noteText } from "@backcast/report-run";
 import {
-  MAX_PIVOT_DAYS,
   type ChartModule,
   type KpisModule,
   type ScorecardModule,
-  type Module,
   type TableModule,
 } from "@backcast/reporting";
 import {
@@ -40,8 +39,6 @@ import {
   canShare,
   comboParts,
   dimensionLabel,
-  dimensionPhrase,
-  isBuiltInDimension,
   donutSlices,
   funnelSteps,
   mapPlaces,
@@ -60,7 +57,6 @@ import {
   type Slice,
   type Step,
 } from "../../lib/report-view.ts";
-import { warningNotices } from "../../lib/notices.ts";
 import {
   changeCaveat,
   comparedRemovedFor,
@@ -206,16 +202,6 @@ export function ModuleView({ run, ctx }: { run: ModuleRun; ctx: ViewContext }) {
   );
 }
 
-const DEFAULT_TITLES: Record<Module["type"], string> = {
-  kpis: "Key numbers",
-  scorecard: "Scorecard",
-  chart: "Chart",
-  table: "Table",
-  targets: "Targets",
-  text: "",
-  column: "",
-};
-
 function ModuleCard({
   run,
   ctx,
@@ -286,21 +272,6 @@ function ModuleCard({
   );
 }
 
-export function autoTitle(module: Exclude<Module, { type: "text" }>, ctx: ViewContext): string {
-  if (module.type === "chart" && module.breakdown) {
-    return `${metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label} by ${dimensionPhrase(module.breakdown, ctx.dimensions)}`;
-  }
-  if (module.type === "chart")
-    return module.metrics.map((m) => metricInfo(m, undefined, ctx.metrics).label).join(", ");
-  if (module.type === "table" && "breakdown" in module.rows) {
-    return `By ${dimensionPhrase(module.rows.breakdown, ctx.dimensions)}`;
-  }
-  if (module.type === "table" && "period" in module.rows) return `By ${module.rows.period}`;
-  if (module.type === "scorecard")
-    return metricInfo(module.metrics[0] ?? "", undefined, ctx.metrics).label;
-  return DEFAULT_TITLES[module.type];
-}
-
 function ModuleBody({
   run,
   ctx,
@@ -328,15 +299,7 @@ function ModuleBody({
   if (module.type === "text" || module.type === "column") return null;
   const note = compiled.notes[0];
   if (note) {
-    return (
-      <p className="text-sm text-text-2">
-        {note.code === "filter_excludes_all"
-          ? `Its own ${dimensionPhrase(note.dimension, ctx.dimensions)} filter and the report's have no value in common, so there's nothing to show.`
-          : note.code === "too_many_columns"
-            ? `A column per day would be ${note.days} columns, more than the ${MAX_PIVOT_DAYS} a table shows. Pick weeks or months in its settings for days this long.`
-            : "It filters by more dimensions than one query can, so there's nothing to show."}
-      </p>
-    );
+    return <p className="text-sm text-text-2">{noteText(note, ctx)}</p>;
   }
   const main = answers.main;
   if (!main) return null;
@@ -382,25 +345,10 @@ function ModuleBody({
 }
 
 function Notices({ response, ctx, to }: { response: QueryResponse; ctx: ViewContext; to: string }) {
-  const label = (key: string) =>
-    isBuiltInDimension(key) || ctx.dimensions.has(key)
-      ? dimensionPhrase(key, ctx.dimensions)
-      : metricInfo(key, undefined, ctx.metrics).label;
-  // Days data retention removed from the compared period say so too (ADR 0025).
-  const compared = (response.meta.compare_warnings ?? []).filter(
-    (w) => w.code === "data_retention",
-  );
-  const notices = warningNotices([...response.meta.warnings, ...compared], label, ctx.locale);
-  const partial = response.meta.complete_through < to;
-  if (notices.length === 0 && !partial) return null;
+  const notices = answerNotices(response, ctx, to);
+  if (notices.length === 0) return null;
   return (
     <ul className="flex flex-col gap-1 text-xs text-text-2">
-      {partial ? (
-        <li>
-          Some sources have synced only through{" "}
-          {formatDay(response.meta.complete_through, ctx.locale)}, so the last days are missing.
-        </li>
-      ) : null}
       {notices.map((n) => (
         <li key={n}>{n}</li>
       ))}

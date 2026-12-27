@@ -64,6 +64,7 @@
     "@backcast/goals": "workspace:*",
     "@backcast/plugin-api": "workspace:*",
     "@backcast/plugins": "workspace:*",
+    "@backcast/report-run": "workspace:*",
     "@backcast/reporting": "workspace:*",
     "@backcast/semantic": "workspace:*",
     "@backcast/ui": "workspace:*",

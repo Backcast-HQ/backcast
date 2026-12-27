@@ -12,6 +12,7 @@
     "./email": "./src/email.ts",
     "./field-templates": "./src/field-templates.ts",
     "./fields": "./src/fields.ts",
+    "./format": "./src/format.ts",
     "./hosts": "./src/hosts.ts",
     "./lookups": "./src/lookups.ts",
     "./query": "./src/query.ts",

@@ -3,6 +3,8 @@
 import type { BusinessType } from "@backcast/db";
 import type { MetricDirection } from "@backcast/semantic";
 
+export { formatDay, formatDays, todayIn } from "@backcast/report-run/dates";
+
 /**
  * The tiles each kind of business starts from, in order. All are catalog keys; labels, units and
  * directions come from the catalog.
@@ -82,16 +84,6 @@ export function viewQuery(view: OverviewView): string {
   return s ? `?${s}` : "";
 }
 
-/** Today's date, YYYY-MM-DD, in a time zone. */
-export function todayIn(timeZone: string, now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
 const DAY_MS = 86_400_000;
 const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -133,24 +125,4 @@ export function changeTone(change: number, direction: MetricDirection): ChangeTo
   if (Math.abs(change) < 0.0005) return "same";
   if (direction === "neutral") return "neutral";
   return change > 0 === (direction === "up") ? "better" : "worse";
-}
-
-/** "Nov 1 – 30, 2026"-style text for a span of days, in a locale. */
-export function formatDays(from: string, to: string, locale?: string): string {
-  const fmt = new Intl.DateTimeFormat(locale, {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-  return fmt.formatRange(new Date(toMs(from)), new Date(toMs(to)));
-}
-
-/** A short axis label for a day. */
-export function formatDay(day: string, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(toMs(day)));
 }

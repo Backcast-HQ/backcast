@@ -240,6 +240,9 @@ importers:
       '@backcast/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
+      '@backcast/report-run':
+        specifier: workspace:*
+        version: link:../../packages/report-run
       '@backcast/reporting':
         specifier: workspace:*
         version: link:../../packages/reporting
@@ -1151,6 +1154,24 @@ importers:
         specifier: workspace:*
         version: link:../plugin-api
 
+  packages/report-run:
+    dependencies:
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
+      '@backcast/db':
+        specifier: workspace:*
+        version: link:../db
+      '@backcast/goals':
+        specifier: workspace:*
+        version: link:../goals
+      '@backcast/reporting':
+        specifier: workspace:*
+        version: link:../reporting
+      '@backcast/semantic':
+        specifier: workspace:*
+        version: link:../semantic
+
   packages/reporting:
     dependencies:
       '@backcast/core':
@@ -1199,6 +1220,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@backcast/core':
+        specifier: workspace:*
+        version: link:../core
       '@radix-ui/react-slot':
         specifier: ^1.5.4
         version: 1.5.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
