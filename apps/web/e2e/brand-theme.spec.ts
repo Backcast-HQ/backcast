@@ -5,7 +5,9 @@ import {
   DEMO_WORKSPACE_ID,
   inDemo,
   makeDemoAdmin,
+  removeSeededReport,
   seedBrandLink,
+  seedReportLink,
 } from "./fixtures.ts";
 import { expectAccessible, toast, useTheme } from "./support.ts";
 
@@ -133,6 +135,28 @@ test("a share link wears the brand's accent, and prints in its light colors", as
     })
     .toBe("#5e2f6e");
   await context.close();
+});
+
+test("a saved report's share link wears the brand's accent", async ({ browser }) => {
+  await setAccent("#5e2f6e");
+  const { path, reportId } = await seedReportLink(`${LABEL}report ${Date.now()}`, {
+    version: 1,
+    controls: [
+      { id: "range", type: "date_range", default: "last_month", interactive: true },
+      { id: "compare", type: "compare", default: "none", interactive: true },
+    ],
+    tabs: [{ id: "t", name: "Notes", modules: [{ id: "a", type: "text", body: "Hello." }] }],
+  });
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  try {
+    const reader = await context.newPage();
+    await reader.goto(path);
+    await expect(themeStyle(reader)).toHaveCount(1);
+    expect(await token(reader, "--action")).toBe("#5e2f6e");
+  } finally {
+    await context.close();
+    await removeSeededReport(reportId);
+  }
 });
 
 for (const theme of ["light", "dark"] as const) {

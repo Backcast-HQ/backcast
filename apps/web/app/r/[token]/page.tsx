@@ -77,7 +77,7 @@ export default async function SharedPage(props: PageProps<"/r/[token]">) {
 
   if (data.kind === "saved_report") {
     return (
-      <SharedFrame brand={data.brand.name}>
+      <SharedFrame brand={data.brand.name} accent={data.brand.accentColor} logo={logo}>
         <PageHeader
           eyebrow={data.brand.name}
           title={data.report.name}
