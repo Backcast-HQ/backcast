@@ -12,6 +12,7 @@ import {
   PermanentError,
   TransientError,
 } from "@backcast/connectors-sdk";
+import { gunzipSync } from "node:zlib";
 import { z } from "zod";
 import { adsHeaders, adsJson, amazonError, type CallContext, parseExact, send } from "./client.ts";
 
@@ -162,13 +163,25 @@ export async function awaitReport(
   }
 }
 
-/** Gunzips a body when it's gzip (its magic bytes); a body already inflated passes through. */
-async function inflate(bytes: Uint8Array): Promise<string> {
+/** The most a report may inflate to: far past any real report, short of exhausting memory. */
+const MAX_REPORT_BYTES = 512 * 1024 * 1024;
+
+/**
+ * Gunzips a body when it's gzip (its magic bytes); a body already inflated passes through. A body
+ * that inflates past `limit` is refused rather than inflated in full.
+ */
+export function inflate(bytes: Uint8Array, limit = MAX_REPORT_BYTES): string {
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return new TextDecoder().decode(bytes);
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).text();
+  let out: Buffer;
+  try {
+    out = gunzipSync(bytes, { maxOutputLength: limit });
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new PermanentError(`Amazon report inflates past ${limit} bytes`);
+    }
+    throw new TransientError("Amazon report download isn't valid gzip");
+  }
+  return new TextDecoder().decode(out);
 }
 
 /**
@@ -188,7 +201,7 @@ export async function downloadReport(
     }
     throw new PermanentError(`Amazon report download returned ${res.status}`);
   }
-  const text = await inflate(new Uint8Array(await res.arrayBuffer()));
+  const text = inflate(new Uint8Array(await res.arrayBuffer()));
   let records: unknown;
   try {
     records = parseExact(text, exact);
