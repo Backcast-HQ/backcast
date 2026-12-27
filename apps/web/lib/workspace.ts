@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  type AuditContext,
   NotAMemberError,
   withMember,
   workspacesForUser,
@@ -9,6 +10,7 @@ import {
 } from "@backcast/db";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { auditLog } from "./audit.ts";
 import { getDb } from "./db.ts";
 import { currentOperateAs } from "./operate-as.ts";
 import { requireUser, type SignedInUser } from "./session.ts";
@@ -45,6 +47,24 @@ export const requireWorkspace = cache(async (slug: string): Promise<WorkspaceCon
 });
 
 /**
+ * Whose name a change in this request goes under in the workspace's audit log (ADR 0061): the
+ * signed-in person's or, in an operate-as session, the staff member's, viewing as them. Null, and
+ * nothing asked, when no host keeps logs.
+ */
+async function auditFor({ user, workspace }: WorkspaceContext): Promise<AuditContext | null> {
+  const log = auditLog();
+  if (!log.enabled) return null;
+  const person = { userId: user.id, name: user.name, email: user.email };
+  const operating = await currentOperateAs();
+  return log.context(
+    workspace,
+    operating
+      ? { kind: "staff", staffEmail: operating.staff.email, ...person }
+      : { kind: "user", ...person },
+  );
+}
+
+/**
  * Reads the workspace's data as the user, checking membership again inside the transaction (it
  * may have been removed since the page started). Not a member: a 404. Every signed-in page load
  * and action passes here, so it's where the member is noted as active, when it's their own session.
@@ -58,9 +78,12 @@ export async function inWorkspace<T>(
   { whileLocked = false }: { whileLocked?: boolean } = {},
 ): Promise<T> {
   if (ctx.workspace.deleteAfter && !whileLocked) notFound();
+  // Asked before the transaction, so a slow host never holds its locks.
+  const audit = await auditFor(ctx);
   try {
     return await withMember(getDb().tenant, ctx.user.id, ctx.workspace.id, fn, {
       active: ctx.user.own,
+      audit,
     });
   } catch (error) {
     if (error instanceof NotAMemberError) notFound();

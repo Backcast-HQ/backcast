@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { Logger } from "@backcast/core";
+import { auditTx, type AuditContext } from "./audit.ts";
 import { guardedPool } from "./pool.ts";
 
 export type Database = NodePgDatabase;
@@ -27,9 +28,23 @@ export class TenantDatabase {
     this.#db = db;
   }
 
-  async withWorkspace<T>(workspaceId: string, fn: (tx: ScopedTx) => Promise<T>): Promise<T> {
+  /**
+   * Runs `fn` inside the workspace. With `audit`, changes it makes are written to the workspace's
+   * audit log as that actor's (ADR 0061); without, none are. Ask the audit gate for it before
+   * calling, never inside.
+   */
+  async withWorkspace<T>(
+    workspaceId: string,
+    fn: (tx: ScopedTx) => Promise<T>,
+    options: { audit?: AuditContext | null | undefined } = {},
+  ): Promise<T> {
     assertUuid(workspaceId, "workspaceId");
+    const { audit } = options;
+    if (audit && audit.workspaceId !== workspaceId) {
+      throw new Error("the audit context is another workspace's");
+    }
     return this.#db.transaction(async (tx) => {
+      if (audit) auditTx(tx, audit);
       await tx.execute(sql`select set_config('app.workspace_id', ${workspaceId}, true)`);
       return fn(tx);
     });

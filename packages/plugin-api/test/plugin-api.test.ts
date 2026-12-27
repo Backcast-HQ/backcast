@@ -2,6 +2,7 @@ import * as branding from "@backcast/branding";
 import type { MasterKeyring } from "@backcast/db";
 import { describe, expect, it } from "vitest";
 import {
+  askAuditLog,
   askHostTemplates,
   brandTheme,
   definePlugin,
@@ -186,6 +187,38 @@ describe("askOperateAsWrite", () => {
     ).rejects.toThrow("down");
     await expect(
       askOperateAsWrite(() => new Promise<boolean>(() => undefined), check, 20),
+    ).rejects.toThrow(/took longer than 20 ms/);
+  });
+});
+
+describe("askAuditLog", () => {
+  const workspace = { id: "w", slug: "acme", name: "not the host's to know" };
+
+  it("passes the id and slug, and takes a plain yes or no", async () => {
+    const asked: unknown[] = [];
+    const hook = (answer: boolean) => (w: unknown) => {
+      asked.push(w);
+      return answer;
+    };
+    expect(await askAuditLog(hook(true), workspace)).toBe(true);
+    expect(await askAuditLog(async (w) => hook(false)(w), workspace)).toBe(false);
+    expect(asked).toEqual([
+      { id: "w", slug: "acme" },
+      { id: "w", slug: "acme" },
+    ]);
+  });
+
+  it("fails for any other answer, a throw, and one that takes too long", async () => {
+    await expect(askAuditLog(() => undefined as unknown as boolean, workspace)).rejects.toThrow(
+      "true or false",
+    );
+    await expect(
+      askAuditLog(() => {
+        throw new Error("down");
+      }, workspace),
+    ).rejects.toThrow("down");
+    await expect(
+      askAuditLog(() => new Promise<boolean>(() => undefined), workspace, 20),
     ).rejects.toThrow(/took longer than 20 ms/);
   });
 });

@@ -16,6 +16,25 @@ export {
   type SyncJob,
   type SyncJobState,
 } from "./sync-runs.ts";
+export {
+  AUDIT_ACTIONS,
+  AUDIT_PAGE,
+  AUDIT_PAGE_MAX,
+  auditServices,
+  listAuditEvents,
+  recordAudit,
+  type AuditAction,
+  type AuditActor,
+  type AuditContext,
+  type AuditEvent,
+  type AuditFilter,
+  type AuditPage,
+  type AuditServices,
+  type AuditStore,
+  type AuditTarget,
+  type AuditVariant,
+} from "./audit.ts";
+export { AUDIT_ANSWER_MS, auditGate, type AuditGate, type AuditGateDeps } from "./audit-gate.ts";
 export { markWalkthroughSeen, walkthroughSeen } from "./walkthrough.ts";
 export {
   connectionCountsByProvider,
