@@ -1,5 +1,51 @@
 # @backcast/warehouse
 
+## 0.21.0
+
+### Minor Changes
+
+- 3edd1c7: The warehouse gains the affiliate tables of ADR 0056, named for the subject so any affiliate network can fill them: `wh.affiliate_action_daily` (actions per day by partner, state and currency, with the count, sale amount and commission), `wh.affiliate_click_daily` (clicks per day by partner, where a network gives them) and `wh.affiliate_partners` (each partner's latest name). States are `pending`, `approved` and `reversed`, as of the latest sync. Impact.com's `affiliate_action_daily` stream has its warehouse mapping. Nothing about an order or a customer is stored.
+
+  Upgrade: none.
+
+- be3df4b: Attentive as its own SMS and email source (ADR 0055). Its one-time messages load into the email tables as campaigns and its automated messages as flows, by channel, with the orders its Conversions feed attributes to them as `attentive_attributed_order`. Its texts feed the SMS metrics (`sms_clicks@attentive`, `sms_conversions@attentive` and so on) and its emails the email metrics (`open_rate@attentive`), never added into another platform's. Attentive's feed has no text delivery event, so a text's delivered is its sends: the catalog gains a rate-level source rule (`notFrom`, ADR 0058 item 2), and `sms_delivery_rate` has no Attentive source, so asking for `sms_delivery_rate@attentive` is refused, and a bare `sms_delivery_rate` leaves Attentive's rows out of both its parts, while its click and unsubscribe rates still read it. Effort discovery covers Attentive's messages. The metric reference lists Attentive where it feeds a metric. No migration.
+
+  Upgrade: none.
+
+- 97ddd63: Mailchimp becomes a third email source (ADR 0026, amended at build). Its campaigns load into the email campaign tables as `send_channel` `email`, one row per campaign on the brand day it was sent, so every email input and rate has a Mailchimp source, `delivered@mailchimp`, `open_rate@mailchimp` and so on, never added to Klaviyo's or HubSpot's. **Email conversions** and **Email conversion value** gain Mailchimp as a source too, from the orders a connected store attributes to a campaign; an account with no store leaves them unknown. Each Mailchimp campaign becomes an email campaign effort. The worker syncs Mailchimp, and the generated email metric docs list it.
+
+  Upgrade: none.
+
+- 96a4338: Omnisend becomes an email source (issue #339, ADR 0026 amended at build). The worker syncs Omnisend connections, and their campaigns and automations land in the email tables as campaigns and flows, by email, SMS and push. Every email metric and rate has an Omnisend source (`delivered@omnisend`, `open_rate@omnisend` and so on), never added into Klaviyo's or HubSpot's, and Omnisend's attributed orders and revenue are its `email_conversions@omnisend` and `email_conversion_value@omnisend`. Each campaign and automation with data becomes an effort.
+
+  Upgrade: none.
+
+- 4dbf516: Instagram and organic TikTok read the address each platform gives for a post (ADR 0054): the media's
+  `permalink` on Instagram and the video's `share_url` on TikTok, landed in `wh.social_posts.permalink`.
+  Only an `https://` address of at most 2,048 characters is kept; anything else is stored as null. A
+  row that carries none leaves a stored address alone.
+
+  Upgrade: none. Recent posts get their permalink on the next sync (Instagram's 60-day re-read,
+  TikTok's weekly whole listing); older ones stay null.
+
+- 0adc04f: Yotpo's review counts land in the product review tables as their own source (ADR 0047, #344), so `new_reviews@yotpo`, `review_rating@yotpo` and the other review metrics read them, never added to Okendo's or Judge.me's. Yotpo's site reviews are `store` reviews under `review.subject`, and a breakdown by `review.product` names Yotpo's products by id, since its reviews carry no product name.
+
+  Upgrade: none.
+
+- 30b88a9: Skio as its own subscriptions source (ADR 0057, issue #350). The worker syncs Skio, and its subscription lines land in `wh.subscriptions`, `wh.subscription_products` and `wh.subscription_snapshot` beside Recharge's, never added to them: new, canceled and active subscriptions, churn and their breakdowns now answer `@skio`. Skio writes no charges, so subscription charges, revenue and refunds stay Recharge's alone. Migration 0115 adds `paused` to `wh.subscriptions.status`: a paused subscription is neither active nor canceled, so a pause is never churn.
+
+  Upgrade: migration 0115 runs on its own. Its down deletes paused subscriptions, which a Skio backfill reads back.
+
+### Patch Changes
+
+- Updated dependencies [e4dd7c0]
+- Updated dependencies [3edd1c7]
+- Updated dependencies [6266fb6]
+- Updated dependencies [30b88a9]
+  - @backcast/core@0.21.0
+  - @backcast/db@0.21.0
+  - @backcast/connectors-sdk@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

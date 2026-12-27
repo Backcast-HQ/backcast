@@ -1,5 +1,13 @@
 # @backcast/ai
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies [e4dd7c0]
+  - @backcast/core@0.21.0
+  - @backcast/connectors-sdk@0.21.0
+
 ## 0.20.0
 
 ### Minor Changes

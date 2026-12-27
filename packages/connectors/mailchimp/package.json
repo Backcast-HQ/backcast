@@ -1,6 +1,6 @@
 {
   "name": "@backcast/connector-mailchimp",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "description": "Mailchimp connector: email campaign reports",
   "license": "AGPL-3.0-only",
