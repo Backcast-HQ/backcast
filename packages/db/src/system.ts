@@ -19,15 +19,15 @@ import { workspaceDeletionStore, type WorkspaceDeletionStore } from "./workspace
 import { jobs, JOBS_SCHEMA } from "./jobs.ts";
 import { apiKeys } from "./schema/api-keys.ts";
 import { connectionAlerts } from "./schema/connection-alerts.ts";
-import { invitations, type InvitationRole } from "./schema/invitations.ts";
+import { invitationBrands, invitations, type InvitationRole } from "./schema/invitations.ts";
 import { queryLogs } from "./schema/query-logs.ts";
 import { syncRuns } from "./schema/sync-runs.ts";
 import { rawLiveIdListings, rawLiveIds } from "./schema/raw.ts";
 import { shareLinks } from "./schema/share-links.ts";
 import { shopifyRedactions } from "./schema/shopify-redactions.ts";
 import { parseShareToken, type ShareView } from "./share-links.ts";
-import { brands, memberships, users, workspaces } from "./schema/tenancy.ts";
-import { hashInvitationToken } from "./team.ts";
+import { brands, membershipBrands, memberships, users, workspaces } from "./schema/tenancy.ts";
+import { hashInvitationToken, retryDeadlock } from "./team.ts";
 import { fxRates } from "./schema/wh.ts";
 import { workspaceKeys } from "./schema/keys.ts";
 import {
@@ -152,8 +152,10 @@ export interface SystemDatabase {
   invitationsSince(since: Date, userId: string): Promise<{ all: number; byUser: number }>;
   /**
    * Accepts an open invitation for the signed-in user, whose email must be the one invited: adds
-   * them to the workspace with its role (or leaves their role alone if they're in it already) and
-   * marks it accepted, in one transaction. `audit` logs their joining, in the workspace it's for.
+   * them to the workspace with its role and brands (or leaves their membership alone if they're in
+   * it already) and marks it accepted, in one transaction. A brand deleted since isn't given; with
+   * none left, they join with no brands, never with every one (ADR 0060).
+   * `audit` logs their joining, in the workspace it's for.
    */
   acceptInvitation(
     token: string,
@@ -415,49 +417,97 @@ export function systemDatabase(
       };
     },
     async acceptInvitation(token, user, now = new Date(), audit = null) {
-      return db.transaction(async (tx) => {
-        // Locked, so the same link accepted twice at once joins once.
-        const [row] = await tx
-          .select({
-            workspaceId: invitations.workspaceId,
-            id: invitations.id,
-            email: invitations.email,
-            role: invitations.role,
-            expiresAt: invitations.expiresAt,
-            acceptedAt: invitations.acceptedAt,
-            revokedAt: invitations.revokedAt,
-            slug: workspaces.slug,
-            deleteAfter: workspaces.deleteAfter,
-          })
-          .from(invitations)
-          .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
-          .where(eq(invitations.tokenHash, hashInvitationToken(token)))
-          // The workspace too, so a purge can't start between this check and the join.
-          .for("update", { of: [invitations, workspaces] });
-        if (!row) return { ok: false, reason: "invalid" } as const;
-        if (row.acceptedAt) return { ok: false, reason: "accepted" } as const;
+      const tokenHash = hashInvitationToken(token);
+      const columns = {
+        workspaceId: invitations.workspaceId,
+        id: invitations.id,
+        email: invitations.email,
+        role: invitations.role,
+        allBrands: invitations.allBrands,
+        expiresAt: invitations.expiresAt,
+        acceptedAt: invitations.acceptedAt,
+        revokedAt: invitations.revokedAt,
+      };
+      type Found = typeof invitations.$inferSelect;
+      /** Why it can't be accepted, or null. */
+      const refusal = (
+        row: Pick<Found, keyof typeof columns> | undefined,
+        workspace: { deleteAfter: Date | null } | undefined,
+      ) => {
+        if (!row || !workspace) return "invalid" as const;
+        if (row.acceptedAt) return "accepted" as const;
         // A workspace scheduled for deletion takes no one new (ADR 0039).
-        if (row.revokedAt || row.deleteAfter) return { ok: false, reason: "revoked" } as const;
-        if (row.expiresAt <= now) return { ok: false, reason: "expired" } as const;
-        if (row.email !== user.email.trim().toLowerCase()) {
-          return { ok: false, reason: "wrong_email" } as const;
-        }
-        const joined = await tx
-          .insert(memberships)
-          .values({ workspaceId: row.workspaceId, userId: user.id, role: row.role })
-          .onConflictDoNothing()
-          .returning({ id: memberships.userId });
-        if (audit && audit.workspaceId === row.workspaceId) {
-          auditTx(tx, audit);
-          const targets = joined.map((m) => ({ type: "member", id: m.id, label: row.email }));
-          await recordAudit(tx, "member.joined", targets);
-        }
-        await tx
-          .update(invitations)
-          .set({ acceptedAt: now, acceptedBy: user.id })
-          .where(and(eq(invitations.workspaceId, row.workspaceId), eq(invitations.id, row.id)));
-        return { ok: true, workspaceSlug: row.slug } as const;
-      });
+        if (row.revokedAt || workspace.deleteAfter) return "revoked" as const;
+        if (row.expiresAt <= now) return "expired" as const;
+        if (row.email !== user.email.trim().toLowerCase()) return "wrong_email" as const;
+        return null;
+      };
+      // Before any lock: someone with a link that isn't theirs, or isn't open, never holds a row
+      // that a change to the workspace's people is waiting for.
+      const [asked] = await db
+        .select({ ...columns, deleteAfter: workspaces.deleteAfter })
+        .from(invitations)
+        .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
+        .where(eq(invitations.tokenHash, tokenHash));
+      const early = refusal(asked, asked);
+      if (early || !asked) return { ok: false, reason: early ?? "invalid" } as const;
+      const accept = () =>
+        db.transaction(async (tx) => {
+          // The one order everything that changes a workspace's people locks in (team.ts): the
+          // workspace, the person's membership, the invitation. The workspace so a purge or a
+          // deletion can't start between this check and the join: both take a lock this one stops,
+          // while a new row naming the workspace, which is all most changes need, goes on.
+          const [workspace] = await tx
+            .select({ slug: workspaces.slug, deleteAfter: workspaces.deleteAfter })
+            .from(workspaces)
+            .where(eq(workspaces.id, asked.workspaceId))
+            .for("no key update");
+          await tx
+            .select({ userId: memberships.userId })
+            .from(memberships)
+            .where(
+              and(eq(memberships.workspaceId, asked.workspaceId), eq(memberships.userId, user.id)),
+            )
+            .for("update");
+          // Locked, so the same link accepted twice at once joins once.
+          const [row] = await tx
+            .select(columns)
+            .from(invitations)
+            .where(eq(invitations.tokenHash, tokenHash))
+            .for("update");
+          const reason = refusal(row, workspace);
+          if (reason || !row || !workspace) {
+            return { ok: false, reason: reason ?? "invalid" } as const;
+          }
+          const { workspaceId, role, allBrands } = row;
+          const [joined] = await tx
+            .insert(memberships)
+            .values({ workspaceId, userId: user.id, role, allBrands })
+            .onConflictDoNothing()
+            .returning({ id: memberships.userId });
+          if (joined && !allBrands) {
+            const scope = await tx
+              .select({ brandId: invitationBrands.brandId })
+              .from(invitationBrands)
+              .where(eq(invitationBrands.invitationId, row.id));
+            if (scope.length > 0) {
+              await tx
+                .insert(membershipBrands)
+                .values(scope.map(({ brandId }) => ({ workspaceId, userId: user.id, brandId })));
+            }
+          }
+          if (joined && audit && audit.workspaceId === workspaceId) {
+            auditTx(tx, audit);
+            const target = { type: "member", id: joined.id, label: row.email };
+            await recordAudit(tx, "member.joined", target);
+          }
+          await tx
+            .update(invitations)
+            .set({ acceptedAt: now, acceptedBy: user.id })
+            .where(and(eq(invitations.workspaceId, row.workspaceId), eq(invitations.id, row.id)));
+          return { ok: true, workspaceSlug: workspace.slug } as const;
+        });
+      return retryDeadlock(accept);
     },
     async dueSyncs(opts) {
       if (opts.providers.length === 0) return [];

@@ -1,8 +1,17 @@
 import { sql } from "drizzle-orm";
-import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { memberships, users, workspaces } from "./tenancy.ts";
+import {
+  boolean,
+  foreignKey,
+  index,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { brands, memberships, users, workspaces } from "./tenancy.ts";
 
-// Mirrors migrations/0020_invitations/up.sql and 0021_invitation_emails. The drift test fails if the two disagree.
+// Mirrors migrations/0020_invitations/up.sql, 0021_invitation_emails and 0122_brand_scopes. The drift test fails if the two disagree.
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -20,6 +29,8 @@ export const invitations = pgTable(
     id: uuid("id").notNull().unique("invitations_id_key"),
     email: text("email").notNull(),
     role: text("role", { enum: INVITATION_ROLES }).notNull(),
+    /** Whether it gives every brand (0122); false: those in invitationBrands. */
+    allBrands: boolean("all_brands").notNull().default(true),
     tokenHash: text("token_hash").notNull().unique("invitations_token_hash_key"),
     /** A member of this workspace; set null (only this column) when they leave, once revoked. */
     invitedBy: uuid("invited_by"),
@@ -43,5 +54,28 @@ export const invitations = pgTable(
       columns: [t.workspaceId, t.invitedBy],
       foreignColumns: [memberships.workspaceId, memberships.userId],
     }),
+  ],
+);
+
+/** The brands an invitation gives when it doesn't give every one (0122, ADR 0060). */
+export const invitationBrands = pgTable(
+  "invitation_brands",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    invitationId: uuid("invitation_id").notNull(),
+    brandId: uuid("brand_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.invitationId, t.brandId] }),
+    foreignKey({
+      columns: [t.workspaceId, t.invitationId],
+      foreignColumns: [invitations.workspaceId, invitations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.brandId],
+      foreignColumns: [brands.workspaceId, brands.id],
+    }).onDelete("cascade"),
   ],
 );

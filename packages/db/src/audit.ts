@@ -15,9 +15,10 @@ import type { InvitationRole } from "./schema/invitations.ts";
 import type { MembershipRole } from "./schema/tenancy.ts";
 import type { ScopedTx, TenantDatabase } from "./tenant.ts";
 
-const INVITED: Record<InvitationRole | "resent", string> = {
+const INVITED: Record<InvitationRole | "member_scoped" | "resent", string> = {
   admin: "Invited someone to join as an admin.",
   member: "Invited someone to join as a member.",
+  member_scoped: "Invited someone to join as a member who sees only some brands.",
   resent: "Sent an invitation again.",
 };
 const ROLE_CHANGED: Record<MembershipRole, string> = {
@@ -37,6 +38,8 @@ const EVENTS = {
     revoked: "Revoked an invitation.",
     member_removed: "Revoked an invitation, because the person who sent it left the workspace.",
     role_changed: "Revoked an invitation, because the person who sent it may no longer invite.",
+    invitee_changed:
+      "Revoked an invitation, because the person it was for was removed or given other access.",
   },
   "member.joined": "Joined the workspace.",
   "member.role_changed": ROLE_CHANGED,
@@ -79,12 +82,14 @@ const EVENTS = {
   "share_link.revoked": {
     revoked: "Revoked a share link.",
     member_removed: "Revoked a share link, because the person who made it left the workspace.",
+    access_changed: "Revoked a share link, because the person who made it now sees less.",
     report_deleted: "Revoked a share link, because its report was deleted.",
   },
   "api_key.created": "Made an API key.",
   "api_key.revoked": {
     revoked: "Revoked an API key.",
     member_removed: "Revoked an API key, because the person who made it left the workspace.",
+    access_changed: "Revoked an API key, because the person who made it now sees less.",
   },
   "brand.added": "Added a brand.",
   "brand.changed": {

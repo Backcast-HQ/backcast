@@ -22,7 +22,7 @@ import { lookupChanges, lookupEntries, lookupTables } from "./lookups.ts";
 import { brandNoteChanges, brandNotes } from "./notes.ts";
 import { connectionFieldPicks, pickedDaily, pickedRecordFields } from "./field-picks.ts";
 import { customMetricChanges, customMetrics } from "./custom-metrics.ts";
-import { invitations } from "./invitations.ts";
+import { invitationBrands, invitations } from "./invitations.ts";
 import { platformApps } from "./platform-apps.ts";
 import { hiddenConnectors } from "./hidden-connectors.ts";
 import { brandLeadActions } from "./lead-actions.ts";
@@ -115,7 +115,7 @@ import {
   affiliateClickDaily,
   affiliatePartners,
 } from "./wh.ts";
-import { brandLogos, brands, memberships, users, workspaces } from "./tenancy.ts";
+import { brandLogos, brands, membershipBrands, memberships, users, workspaces } from "./tenancy.ts";
 
 export * from "./ai.ts";
 export * from "./auth.ts";
@@ -164,6 +164,8 @@ export const allTables = {
   memberships,
   brands,
   brandLogos,
+  membershipBrands,
+  invitationBrands,
   workspaceKeys,
   apiKeys,
   shareLinks,

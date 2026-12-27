@@ -419,10 +419,10 @@ describe.runIf(adminUrl)("core.query and core.goals", () => {
     let most = 0;
     const counted = brandServices({
       tenant: {
-        withWorkspace: async (...args: Parameters<typeof c.tenant.withWorkspace>) => {
+        withMembership: async (...args: Parameters<typeof c.tenant.withMembership>) => {
           most = Math.max(most, ++open);
           try {
-            return await c.tenant.withWorkspace(...args);
+            return await c.tenant.withMembership(...args);
           } finally {
             open--;
           }
